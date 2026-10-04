@@ -100,6 +100,10 @@ reuse_is false 'timeout'
 [ "$(wc -l <"$fixture/gh.calls" | tr -d ' ')" = 4 ] || fail 'timeout: did not stop after the poll budget'
 grep -q 'did not publish the images within' "$fixture/stdout" || fail 'timeout: no message'
 
+# --- The default wait budget stays short: a slow (cold) deploy must not hold the images job. ---
+grep -Fq 'max_polls=${REUSE_MAX_POLLS:-24}' "$script" || fail 'the default poll budget is not 24 polls'
+grep -Fq 'poll_secs=${REUSE_POLL_SECS:-5}' "$script" || fail 'the default poll interval is not 5 s'
+
 # --- A broken gh (API error, no token) is not a deploy run: build. ---
 cat >"$fixture/bin/gh" <<'EOF'
 #!/usr/bin/env bash

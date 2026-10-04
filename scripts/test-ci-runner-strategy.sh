@@ -389,7 +389,7 @@ has_text "$images" 'TAG: ${{ github.sha }}' || fail 'images are not tagged with 
 has_text "$images" 'source: .' || fail 'bake builds a remote Git context instead of the checked-out tree'
 has_line "$images" '          targets: release,rnsquadjs' || fail 'images job does not build the release group and rnsquadjs'
 # The images the stand deploy builds for the same commit are reused when they exist; ci builds them
-# only as the fallback, and rnsquadjs (which no deploy builds) is built either way.
+# only as the fallback, and rnsquadjs (which no deploy builds) is built when its inputs changed.
 has_line "$images" '      actions: read' || fail 'images job cannot look up the deploy run of its commit'
 has_text "$images" 'run: bash scripts/ci-reuse-deploy-images.sh' ||
   fail 'images job does not try to reuse the stand deploy images'
@@ -397,6 +397,11 @@ has_text "$images" "if: steps.deployed.outputs.reuse != 'true'" ||
   fail 'the full image build is not the fallback of the reuse step'
 has_line "$images" '          targets: rnsquadjs' ||
   fail 'rnsquadjs is not built when the release images are reused'
+# ...but only when its inputs changed in the pushed range; a skipped build must not fail the job.
+has_text "$images" "if: steps.deployed.outputs.reuse == 'true' && steps.rnsquadjs.outputs.run == 'true'" ||
+  fail 'the rnsquadjs build is not conditional on its inputs having changed'
+has_text "$images" '-- docker/rnsquadjs.Dockerfile docker/rnsquadjs; then' ||
+  fail 'the rnsquadjs decision does not diff its Dockerfile and docker/rnsquadjs/'
 has_line "$images" '          load: true' || fail 'images are not loaded for the smoke tests'
 has_line "$images" '      packages: read' || fail 'images job cannot read the GHCR layer cache'
 if has_text "$images" 'packages: write' || has_text "$images" 'cache-to=type=registry'; then
