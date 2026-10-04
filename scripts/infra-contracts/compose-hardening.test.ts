@@ -119,9 +119,14 @@ describe('stand persistence and backups (#1030)', () => {
     // The stand keeps requirepass, the rnsquadjs ACL user and AOF on the same command.
     const stand = block('docker/compose.stand.yml', 'redis');
     expect(stand).toMatch(
-      /exec docker-entrypoint\.sh redis-server --appendonly yes --save 60 1 \\\n {10}--maxmemory 768mb --maxmemory-policy noeviction \\\n {10}--requirepass /,
+      /exec docker-entrypoint\.sh redis-server --appendonly yes --save '' \\\n {10}--maxmemory 768mb --maxmemory-policy noeviction \\\n {10}--requirepass /,
     );
     expect(stand).toContain('--user rnsquadjs on');
+  });
+
+  it('keeps periodic RDB snapshots off on both deployments: the AOF holds every write and backups take their own RDB', () => {
+    expect(block('docker/compose.yml', 'redis')).toMatch(/^ {6}- --save\n {6}- ''$/m);
+    expect(block('docker/compose.stand.yml', 'redis')).toContain("--appendonly yes --save '' \\");
   });
 
   it("converts the stand's existing RDB into the AOF once instead of starting empty", () => {
