@@ -177,6 +177,9 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         await app.db.transaction(
           async (tx) => {
             await tx.execute(sql`SET LOCAL "TimeZone" = 'UTC'`);
+            // A keyset page of a large chain may outlast the API's 30 s
+            // statement budget; the run as a whole is bounded by the lock TTL.
+            await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${AUDIT_VERIFY_LOCK_TTL_MS}`));
             let cursor = '0';
             for (;;) {
               const rows = await tx.execute<AuditChainRow>(sql`

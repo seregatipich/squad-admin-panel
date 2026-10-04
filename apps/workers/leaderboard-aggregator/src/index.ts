@@ -7,7 +7,7 @@ import {
   recomputeLeaderboardPeriods,
 } from '@squad/db';
 import type { Diag } from '@squad/diag';
-import { createWorkerLog, runWorker } from '@squad/worker-kit';
+import { createWorkerLog, LONG_JOB_SESSION_TIMEOUTS, runWorker } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type postgres from 'postgres';
 
@@ -207,7 +207,7 @@ runWorker({
   name: 'leaderboard-aggregator',
   log,
   entrypoint: import.meta.url,
-  postgres: { options: { max: 1 } },
+  postgres: { options: { max: 1 }, timeouts: LONG_JOB_SESSION_TIMEOUTS },
   redis: { optional: true },
   heartbeatStatus: 'idle',
   setup: ({ sql, redis, diag }) => {
