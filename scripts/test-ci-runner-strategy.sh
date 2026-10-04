@@ -128,7 +128,7 @@ for gone in 'Require a green dev CI run' 'check-runner-health' 'lcov.info' 'dock
 done
 
 ci_jobs=$(job_names "$ci_workflow")
-expected_jobs='branch-guard lint test-api test-web test-packages scripts mutation go images backup coverage gate'
+expected_jobs='branch-guard lint test-api test-web test-packages scripts mutation go images backup gate'
 [ "$(printf '%s\n' "$ci_jobs" | tr '\n' ' ' | sed 's/ $//')" = "$expected_jobs" ] ||
   fail "ci jobs are '$(printf '%s\n' "$ci_jobs" | tr '\n' ' ')', expected '$expected_jobs'"
 
@@ -437,27 +437,37 @@ gate_accepts() {
 gate_accepts '' || fail 'the gate rejects a run where every job succeeded'
 gate_accepts 'mutation=skipped' || fail 'the gate rejects a run where only Stryker was skipped'
 for verdict in 'mutation=failure' 'mutation=cancelled' 'test-api=skipped' 'test-api=failure' \
-  'lint=cancelled' 'coverage=skipped' 'images=failure' 'backup=skipped' 'branch-guard=failure'; do
+  'lint=cancelled' 'test-web=skipped' 'images=failure' 'backup=skipped' 'branch-guard=failure'; do
   if gate_accepts "$verdict"; then
     fail "the gate accepts a run where ${verdict/=/ was }"
   fi
 done
 
-# The coverage merge lives in its own job that waits only for the two sharded suites, so it overlaps
-# the slower jobs; the gate itself stays a thin aggregate that needs no toolchain.
-coverage=$(job_block "$ci_workflow" coverage)
-has_line "$coverage" '    needs: [test-api, test-web]' ||
-  fail 'the coverage merge does not wait for exactly the two sharded suites'
-for package in api web; do
-  has_line "$coverage" "          pattern: vitest-blob-${package}-*" ||
-    fail "the coverage job does not download every ${package} shard's blob report"
-  has_line "$coverage" "          path: apps/${package}/.vitest-reports" ||
-    fail "the coverage job does not place the ${package} blobs where --merge-reports reads them"
-  has_line "$coverage" "        working-directory: apps/${package}" ||
-    fail "the coverage job does not merge in apps/${package}, whose vitest.config.ts holds the thresholds"
+# The coverage merge has no job of its own (it sat at the tail of the run, paying a checkout and an
+# install after the slowest shard): the last finishing shard of each sharded suite merges the blobs
+# through scripts/ci-merge-coverage.sh, whose vitest --merge-reports applies the thresholds of the
+# package's vitest.config.ts. The gate then demands the marker artifact that merge leaves.
+if printf '%s\n' "$ci_jobs" | grep -qx coverage; then
+  fail 'a separate coverage job is back at the tail of the run'
+fi
+for job_package in 'test-api api 5' 'test-web web 2'; do
+  read -r job package count <<<"$job_package"
+  block=$(job_block "$ci_workflow" "$job")
+  has_line "$block" '      actions: read' ||
+    fail "${job} cannot list the run's artifacts, so its last shard could not find the sibling blobs"
+  has_text "$block" "run: bash scripts/ci-merge-coverage.sh ${package} ${count}" ||
+    fail "${job} does not merge and enforce the ${package} coverage in its last shard"
+  has_line "$block" "          name: coverage-enforced-${package}" ||
+    fail "${job} does not leave the marker the gate requires for ${package}"
+  merge_line=$(printf '%s\n' "$block" | grep -n 'run: bash scripts/ci-merge-coverage.sh' | cut -d: -f1)
+  upload_line=$(printf '%s\n' "$block" | grep -n "name: vitest-blob-${package}-" | cut -d: -f1)
+  [ "$upload_line" -lt "$merge_line" ] ||
+    fail "${job} merges before it uploads its own blob, so the other shards could miss it"
 done
-[ "$(printf '%s\n' "$coverage" | grep -Fxc '        run: pnpm exec vitest run --merge-reports --coverage')" -eq 2 ] ||
-  fail 'the coverage job does not enforce merged coverage for both sharded suites'
+has_text "$gate" 'coverage-enforced-${package}' ||
+  fail 'the gate does not require the coverage markers of both sharded suites'
+has_line "$gate" '          for package in api web; do' ||
+  fail 'the gate does not check the markers of both sharded suites'
 if has_text "$gate" 'pnpm install' || has_text "$gate" 'vitest'; then
   fail 'the gate installs the toolchain or runs tests again instead of only aggregating results'
 fi
