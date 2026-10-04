@@ -174,6 +174,14 @@ if [[ ! "$compose_version" =~ ^([0-9]+)\.([0-9]+) ]] ||
   fatal "Docker Compose 2.17+ is required to merge $ENV_FILE and $RELEASE_FILE (found '${compose_version:-none}')"
 fi
 
+# docker/compose.stand.yml sets `start_interval` on the api and web
+# healthchecks, which an engine older than 25 makes Compose refuse for the
+# whole file.
+engine_version="$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)"
+if [[ ! "$engine_version" =~ ^([0-9]+)\. ]] || ((BASH_REMATCH[1] < 25)); then
+  fatal "Docker Engine 25+ is required for the healthchecks' start_interval (found '${engine_version:-none}')"
+fi
+
 compose() {
   docker compose --env-file "$ENV_FILE" --env-file "$NEXT_FILE" -f "$COMPOSE_FILE" "$@"
 }
@@ -187,7 +195,9 @@ changed() {
 # Waits until every SERVICE is running and, if it has a healthcheck, healthy.
 wait_until_ready() {
   local attempt status service state pending=""
-  for ((attempt = 1; attempt <= HEALTH_TIMEOUT; attempt++)); do
+  # Polled twice a second, so a service that turns healthy is noticed within
+  # 0.5 s; HEALTH_TIMEOUT stays in seconds.
+  for ((attempt = 1; attempt <= HEALTH_TIMEOUT * 2; attempt++)); do
     status="$(compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null || true)"
     pending=""
     for service in "$@"; do
@@ -199,7 +209,7 @@ wait_until_ready() {
     if [[ -z "$pending" ]]; then
       return 0
     fi
-    sleep 1
+    sleep 0.5
   done
   echo "fatal: not ready after ${HEALTH_TIMEOUT}s:${pending}" >&2
   return 1

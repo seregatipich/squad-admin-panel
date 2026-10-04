@@ -41,8 +41,9 @@ RUN --mount=type=bind,from=deps,source=/pnpm/store,target=/pnpm/store,rw \
       --filter "@squad/api..."
 
 # One turbo run builds the api and its workspace packages in dependency order,
-# in parallel where the graph allows; its cache is off because it would die
-# with this stage. /out gathers what the runtime needs at the paths it runs
+# in parallel where the graph allows. Turbo's cache sits in a BuildKit cache
+# mount, which outlives the stage: a rebuild after a source change recompiles
+# only the packages whose inputs changed. /out gathers what the runtime needs at the paths it runs
 # them from: every package's dist, and the migrations the migrator service
 # reads from /app/packages/db/drizzle.
 FROM deps AS builder
@@ -56,7 +57,8 @@ COPY packages/diag packages/diag
 COPY packages/db packages/db
 COPY packages/steam-api packages/steam-api
 COPY apps/api apps/api
-RUN pnpm turbo run build --filter=@squad/api... --cache=local:,remote: && \
+RUN --mount=type=cache,id=squad-api-turbo,target=/turbo-cache,sharing=locked \
+    pnpm turbo run build --filter=@squad/api... --cache=local:rw --cache-dir=/turbo-cache && \
     mkdir /out && \
     cp -a --parents packages/*/dist packages/db/drizzle apps/api/dist /out/
 

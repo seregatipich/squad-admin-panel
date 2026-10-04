@@ -5,7 +5,7 @@ Single-host deployment model. The entire panel stack runs via `docker compose up
 ## Prerequisites
 
 - Ubuntu 22.04 / 24.04 LTS or Debian 12.
-- Docker Engine 24+ with Compose v2 (`docker compose version`).
+- Docker Engine 24+ with Compose v2 (`docker compose version`); the dev stand deployed by `scripts/deploy-stand.sh` needs Engine 25+ (healthcheck `start_interval`).
 - Go 1.25.13+ if building the bridge locally (binary can also be pre-built in CI).
 - ~50 GB free disk for the `squad-depot` volume.
 - `sudo` access on the host.
