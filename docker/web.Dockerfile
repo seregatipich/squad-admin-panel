@@ -57,10 +57,13 @@ RUN --mount=type=bind,from=deps,source=/pnpm/store,target=/pnpm/store,rw \
     find node_modules apps/web/node_modules packages/*/node_modules -xtype l -delete
 
 # One turbo run builds the web app and its workspace packages in dependency
-# order; its cache is off because it would die with this stage. /out gathers
-# what `next start` serves, at the paths it serves them from: the build
-# without its webpack cache, public/ with the vendored Monaco bundle, the
-# config (rewrites, security headers) and the packages' dist.
+# order. Two BuildKit cache mounts outlive this stage: turbo's cache, so a
+# rebuild recompiles only the packages whose inputs changed, and Next's
+# webpack cache (.next/cache), so a rebuilt app does not start from scratch.
+# /out gathers what `next start` serves, at the paths it serves them from: the
+# build without its webpack cache (a mount is not part of the layer, but the
+# copy picks its contents up, so they are deleted from /out), public/ with the
+# vendored Monaco bundle, the config (rewrites, security headers) and the packages' dist.
 FROM deps AS builder
 ENV TURBO_TELEMETRY_DISABLED=1
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -69,10 +72,12 @@ COPY packages/tsconfig.base.json packages/
 COPY packages/shared-config packages/shared-config
 COPY packages/shared-types packages/shared-types
 COPY apps/web apps/web
-RUN pnpm turbo run build --filter=@squad/web... --cache=local:,remote: && \
-    rm -rf apps/web/.next/cache && \
+RUN --mount=type=cache,id=squad-web-turbo,target=/turbo-cache,sharing=locked \
+    --mount=type=cache,id=squad-web-next,target=/app/apps/web/.next/cache,sharing=locked \
+    pnpm turbo run build --filter=@squad/web... --cache=local:rw --cache-dir=/turbo-cache && \
     mkdir /out && \
-    cp -a --parents packages/*/dist apps/web/.next apps/web/public apps/web/next.config.mjs /out/
+    cp -a --parents packages/*/dist apps/web/.next apps/web/public apps/web/next.config.mjs /out/ && \
+    rm -rf /out/apps/web/.next/cache
 
 FROM base AS runtime
 # Spared by the panel's docker prune (--filter label!=panel.preserve=true) so the
