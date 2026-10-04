@@ -80,7 +80,7 @@ async function main() {
   const openBridge = () =>
     new BridgeClient({
       socketPath: process.env.BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
-      onLog: (m, meta) => log.info({ ...meta }, m),
+      onLog: (m, meta, level) => log[level ?? 'info']({ ...meta }, m),
     });
   const bridge = openBridge();
 

@@ -36,28 +36,65 @@ export type RoleFlagName = {
 }[keyof PermissionContext];
 
 /**
- * Process-local permission cache keyed by player id. Entries live {@link TTL_MS};
- * changes made outside this process (workers editing `players.role_id`) are
- * therefore picked up within that window. Bounded twice so it cannot grow with
- * every player who ever logged in: expired entries are swept when an entry is
- * stored, and past {@link PERMISSION_CACHE_MAX_ENTRIES} the oldest entry is
- * evicted. Every store re-inserts its key, so Map iteration order (insertion
- * order) is also expiry order and both sweeps stop at the first live entry.
+ * The `players` columns the auth hook copies onto `req.user`, cached together
+ * with the player's permission context so a steady-state request needs no
+ * Postgres query to authenticate.
  */
-const cache = new Map<string, { value: PermissionContext; expiresAt: number }>();
+export interface AuthPlayer {
+  id: string;
+  steamId64: bigint | null;
+  canonicalName: string;
+}
+
+/** A player's identity and live permission context, as one cache entry holds them. */
+export interface AuthContext {
+  player: AuthPlayer;
+  permissions: PermissionContext;
+}
+
+interface CacheEntry {
+  /** `null` when no `players` row has this id; the empty context is cached alongside. */
+  player: AuthPlayer | null;
+  permissions: PermissionContext;
+  expiresAt: number;
+}
+
+/**
+ * Process-local auth cache keyed by player id: the player's identity
+ * ({@link AuthPlayer}) and permission context, read by one query. Entries live
+ * {@link TTL_MS}; changes made outside this process (workers editing
+ * `players.role_id`, log-ingest renaming a player, a manual row delete) are
+ * therefore picked up within that window, while routes that change a role in
+ * this process invalidate the entry at once. Session and API-token revocation
+ * never wait on this cache: the auth hook resolves the session (Redis, backed
+ * by Postgres) and the token row (Postgres) on every request before reading it.
+ *
+ * Bounded twice so it cannot grow with every player who ever logged in:
+ * expired entries are swept when an entry is stored, and past
+ * {@link PERMISSION_CACHE_MAX_ENTRIES} the oldest entry is evicted. Every store
+ * re-inserts its key, so Map iteration order (insertion order) is also expiry
+ * order and both sweeps stop at the first live entry.
+ */
+const cache = new Map<string, CacheEntry>();
 const TTL_MS = 30_000;
 
 /** Upper bound on cached permission contexts. */
 export const PERMISSION_CACHE_MAX_ENTRIES = 5_000;
 
-function cachePermissions(playerId: string, value: PermissionContext): void {
+function storeCacheEntry(
+  playerId: string,
+  player: AuthPlayer | null,
+  permissions: PermissionContext,
+): CacheEntry {
   const now = Date.now();
   cache.delete(playerId);
   for (const [key, entry] of cache) {
     if (entry.expiresAt > now && cache.size < PERMISSION_CACHE_MAX_ENTRIES) break;
     cache.delete(key);
   }
-  cache.set(playerId, { value, expiresAt: now + TTL_MS });
+  const entry: CacheEntry = { player, permissions, expiresAt: now + TTL_MS };
+  cache.set(playerId, entry);
+  return entry;
 }
 
 /** Number of cached permission contexts; exposed for tests and diagnostics. */
@@ -227,7 +264,11 @@ function derivePanelPermissions(
   return out;
 }
 
-interface RoleContextRow extends Record<string, unknown> {
+interface AuthContextRow extends Record<string, unknown> {
+  player_id: string;
+  /** `bigint` read as text: the raw query bypasses drizzle's column mapping. */
+  steam_id64: string | null;
+  canonical_name: string;
   role_id: string | null;
   role_name: string | null;
   is_system_role: boolean | null;
@@ -247,16 +288,47 @@ interface RoleContextRow extends Record<string, unknown> {
   squad_permissions: string[] | null;
 }
 
+/**
+ * Loads a player's permission context, from the auth cache when warm.
+ *
+ * @param db - Database client.
+ * @param playerId - The player to evaluate.
+ * @returns The context; empty when the player does not exist or holds no live role.
+ */
 export async function loadUserPermissions(
   db: DatabaseClient,
   playerId: string,
 ): Promise<PermissionContext> {
+  return (await loadCacheEntry(db, playerId)).permissions;
+}
+
+/**
+ * Loads what the auth hook needs to build `req.user`: the player's identity
+ * and permission context, from the same cache entry as
+ * {@link loadUserPermissions}. A warm entry costs no query.
+ *
+ * @param db - Database client.
+ * @param playerId - The player behind an authenticated session or API token.
+ * @returns The context, or `null` when no `players` row has this id.
+ */
+export async function loadAuthContext(
+  db: DatabaseClient,
+  playerId: string,
+): Promise<AuthContext | null> {
+  const entry = await loadCacheEntry(db, playerId);
+  return entry.player ? { player: entry.player, permissions: entry.permissions } : null;
+}
+
+async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<CacheEntry> {
   const hit = cache.get(playerId);
-  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  if (hit && hit.expiresAt > Date.now()) return hit;
   if (hit) cache.delete(playerId);
 
-  const rows = await db.execute<RoleContextRow>(sql`
+  const rows = await db.execute<AuthContextRow>(sql`
     SELECT
+      p.id               AS player_id,
+      p.steam_id64::text AS steam_id64,
+      p.canonical_name,
       r.id   AS role_id,
       r.name AS role_name,
       r.is_system_role,
@@ -285,7 +357,14 @@ export async function loadUserPermissions(
     WHERE p.id = ${playerId}
     LIMIT 1
   `);
-  const row = (rows as unknown as RoleContextRow[])[0];
+  const row = (rows as unknown as AuthContextRow[])[0];
+  const player: AuthPlayer | null = row
+    ? {
+        id: row.player_id,
+        steamId64: row.steam_id64 === null ? null : BigInt(row.steam_id64),
+        canonicalName: row.canonical_name,
+      }
+    : null;
 
   if (!row || !row.role_id) {
     const empty: PermissionContext = {
@@ -307,8 +386,7 @@ export async function loadUserPermissions(
       combatView: false,
       isOwner: false,
     };
-    cachePermissions(playerId, empty);
-    return empty;
+    return storeCacheEntry(playerId, player, empty);
   }
 
   const explicit = await db
@@ -338,8 +416,7 @@ export async function loadUserPermissions(
     },
     explicit.map((entry) => entry.key),
   );
-  cachePermissions(playerId, value);
-  return value;
+  return storeCacheEntry(playerId, player, value);
 }
 
 /**

@@ -90,7 +90,7 @@ Pages in `apps/web` reach the API through `apps/web/src/lib/api.ts` and `apps/we
 
 Defaults: `credentials: 'include'`, `cache: 'no-store'`, `accept: application/json`, and a 10 s timeout for reads (a mutation is not time-bounded; pass `timeoutMs` to bound it). A non-2xx answer throws `ApiError` (`status`, `responseText`, `jsonBody()`, `codeOrStatus()`); `describeHttpError(error, withBody?)` renders it as `HTTP <status>`, so the strings pages show stay what they were.
 
-`usePolledResource` aborts the in-flight request on unmount, on a key change and on every explicit `refresh()`, never leaks its timer, skips a poll tick while a request is still in flight, and keeps the last data when a refetch fails. `refresh({ skipIfInFlight: true })` is for nudges that can fire faster than the API answers (live-bus events). `pauseWhenHidden` skips ticks on a hidden tab and refetches when it returns.
+`usePolledResource` aborts the in-flight request on unmount, on a key change and on every explicit `refresh()`, never leaks its timer, skips a poll tick while a request is still in flight, and keeps the last data when a refetch fails. `refresh({ skipIfInFlight: true })` is for nudges that can fire faster than the API answers (live-bus events). `pauseWhenHidden` skips ticks on a hidden tab and refetches when it returns; it defaults to `true` whenever `intervalMs` is set (pass `false` to keep polling from a background tab) and to `false` for a one-shot read (pass `true` to refetch it on every return to the tab).
 
 ### Raw-fetch ratchet
 
@@ -106,6 +106,7 @@ The script refuses to raise a count: a new raw `fetch(` is fixed in the code, ne
 
 - Framework: Fastify 5 with `@fastify/type-provider-zod`. All route schemas are Zod objects.
 - Every POST/PUT/PATCH/DELETE route that mutates state **must** include `config: { audit: { action, resource } }`. The `audit-coverage.test.ts` integration test fails the suite for any mutating route that omits this.
+- An audit row written inside a transaction (`auditRequestInTransaction`, `writeAuditEntry(tx, …)`, a worker's `tx.insert(auditLog)`) is the transaction's **last** statement: the `audit_log` trigger holds a global advisory lock until commit. `audit-insert-last.regression.test.ts` enforces it; see [`audit_log`](../components/db/data-model.md#audit_log).
 - Route files live in `apps/api/src/routes/`. One file per resource group.
 - Plugin decorators (bridge, redis, db, auth) are registered in `apps/api/src/plugins/`.
 - Permission checks use `app.requirePermission(req, 'permission:key')` — never inline the RBAC logic in a route handler.

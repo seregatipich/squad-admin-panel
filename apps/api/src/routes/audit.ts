@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 import { auditLog } from '@squad/db/schema';
-import { desc, sql } from 'drizzle-orm';
+import { desc, lt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -17,9 +17,26 @@ const AUDIT_VERIFY_LOCK_TTL_MS = 10 * 60_000;
 /** Rows read and hashed per keyset page. */
 const AUDIT_VERIFY_BATCH_SIZE = 5_000;
 
+/**
+ * Up to this many rows `GET /api/v1/audit` counts exactly; past it `total`
+ * is the planner's `pg_class.reltuples` estimate (`total_is_estimate: true`).
+ * Counting stops at the cap, so the per-poll cost stays bounded however long
+ * the append-only log grows.
+ */
+export const AUDIT_EXACT_COUNT_CAP = 10_000;
+
+/**
+ * `page` + `page_size` is the original OFFSET pagination. `cursor` (an `id`
+ * from a previous `next_cursor`) switches to keyset pagination: rows with a
+ * smaller id, newest first, with no OFFSET scan; `page` is then ignored.
+ */
 const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .optional(),
 });
 
 /**
@@ -43,6 +60,12 @@ const verifyChainQuery = z
 
 const auditRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
+  /**
+   * Lists audit rows newest first. Returns `{ items, total, total_is_estimate,
+   * page, page_size, next_cursor }`: `next_cursor` is the last item's id when
+   * more rows follow (pass it back as `cursor` for an OFFSET-free next page),
+   * else `null`; see {@link countAuditLog} for `total`.
+   */
   fast.get(
     '/api/v1/audit',
     {
@@ -50,8 +73,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: listQuery },
     },
     async (req) => {
-      const { page, page_size } = req.query;
-      const offset = (page - 1) * page_size;
+      const { page, page_size, cursor } = req.query;
       const rows = await app.db
         .select({
           id: auditLog.id,
@@ -71,25 +93,49 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
           row_hash: sql<string>`encode(${auditLog.rowHash}, 'hex')`,
         })
         .from(auditLog)
+        .where(cursor === undefined ? undefined : lt(auditLog.id, BigInt(cursor)))
         .orderBy(desc(auditLog.id))
-        .limit(page_size)
-        .offset(offset);
-      // `total` counts the whole log (#94), matching the appeals/players list
-      // contract, so a client can page past the first `page_size` rows.
-      const [countRow] = await app.db.select({ total: sql<number>`count(*)::int` }).from(auditLog);
-      const items = rows.map((r) => ({
+        // One extra row tells whether a next page exists.
+        .limit(page_size + 1)
+        .offset(cursor === undefined ? (page - 1) * page_size : 0);
+      const hasMore = rows.length > page_size;
+      const items = rows.slice(0, page_size).map((r) => ({
         ...r,
         id: String(r.id),
         actor_player_id: r.actor_player_id ?? null,
       }));
+      const { total, isEstimate } = await countAuditLog();
       return {
         items,
-        total: countRow?.total ?? 0,
+        total,
+        total_is_estimate: isEstimate,
         page,
         page_size,
+        next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
       };
     },
   );
+
+  /**
+   * `total` for the audit list (#94): the whole log, so a client can page past
+   * the first `page_size` rows. The list is polled every few seconds, and an
+   * exact `count(*)` over the ever-growing append-only `audit_log` costs a
+   * full scan per poll, so rows are counted exactly only up to
+   * {@link AUDIT_EXACT_COUNT_CAP}; a larger log reports the `reltuples`
+   * estimate kept current by autovacuum/ANALYZE (never below the counted cap).
+   */
+  async function countAuditLog(): Promise<{ total: number; isEstimate: boolean }> {
+    const [row] = await app.db.execute<{ capped: number; estimate: number }>(sql`
+      SELECT
+        (SELECT count(*) FROM (SELECT 1 FROM audit_log LIMIT ${AUDIT_EXACT_COUNT_CAP + 1}) capped)::int
+          AS capped,
+        (SELECT reltuples FROM pg_class WHERE oid = 'audit_log'::regclass)::float8 AS estimate
+    `);
+    const capped = Number(row?.capped ?? 0);
+    if (capped <= AUDIT_EXACT_COUNT_CAP) return { total: capped, isEstimate: false };
+    // reltuples is -1 on a never-analysed table; the counted cap is a floor.
+    return { total: Math.max(Math.round(Number(row?.estimate ?? 0)), capped), isEstimate: true };
+  }
 
   /**
    * Verifies the whole audit hash chain. Reads `audit_log` in keyset pages of
@@ -131,6 +177,9 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         await app.db.transaction(
           async (tx) => {
             await tx.execute(sql`SET LOCAL "TimeZone" = 'UTC'`);
+            // A keyset page of a large chain may outlast the API's 30 s
+            // statement budget; the run as a whole is bounded by the lock TTL.
+            await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${AUDIT_VERIFY_LOCK_TTL_MS}`));
             let cursor = '0';
             for (;;) {
               const rows = await tx.execute<AuditChainRow>(sql`

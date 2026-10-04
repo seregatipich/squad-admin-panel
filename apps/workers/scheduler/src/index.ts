@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BridgeClient } from '@squad/bridge-client';
-import type { DatabaseClient } from '@squad/db';
+import { type DatabaseClient, sessionTimeoutParameters, WORKER_SESSION_TIMEOUTS } from '@squad/db';
 import * as schema from '@squad/db/schema';
 import { createDiag, type Diag } from '@squad/diag';
 import {
@@ -66,7 +66,11 @@ function rotationProfileApplyHour(): number {
  * the host bridge to replace only the managed LayerRotation.cfg segment.
  */
 async function main() {
-  const sql = postgres(requiredEnv('DATABASE_URL'), { max: 4, prepare: false });
+  const sql = postgres(requiredEnv('DATABASE_URL'), {
+    max: 4,
+    prepare: false,
+    connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
+  });
   const db = drizzle(sql, { schema }) as DatabaseClient;
   const redis = new Redis(requiredEnv('REDIS_URL'), {
     maxRetriesPerRequest: null,
@@ -79,7 +83,7 @@ async function main() {
   const diag: Diag = createDiag({ redis, log });
   const bridge = new BridgeClient({
     socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
-    onLog: (message, meta) => log.info({ ...meta }, message),
+    onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
   });
   let lastTickAt: string | null = null;
   const stopHeartbeat = startHeartbeat({

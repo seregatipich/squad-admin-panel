@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { DatabaseClient } from '@squad/db';
+import { type DatabaseClient, sessionTimeoutParameters, WORKER_SESSION_TIMEOUTS } from '@squad/db';
 import * as schema from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
 import { createDiag } from '@squad/diag';
@@ -59,7 +59,11 @@ async function main() {
   const redisUrl = requiredEnv('REDIS_URL');
   const encryptionKey = requiredEnv('APP_ENCRYPTION_KEY');
 
-  const sql = postgres(databaseUrl, { max: 4, prepare: false });
+  const sql = postgres(databaseUrl, {
+    max: 4,
+    prepare: false,
+    connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
+  });
   const db = drizzle(sql, { schema }) as DatabaseClient;
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,

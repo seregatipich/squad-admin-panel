@@ -7,6 +7,8 @@
 # ~180-230 s whenever source layers changed (the deploy's layer cache is not pushed yet while both
 # run at once), and made the images job the slowest job of the run.
 #
+# The wait is capped at two minutes: a warm deploy publishes api and workers within ~40 s, while a cold
+# one (3.5-5 min) is slower than building here from its layer cache, so a slow deploy is not waited for.
 # The script waits, bounded, for the images to appear while a deploy run for this commit exists, pulls
 # them and tags them like docker-bake.hcl does (squad-panel/<image>:<sha>) so the smoke tests run
 # unchanged, and writes `reuse=true|false` to $GITHUB_OUTPUT. It never fails the job: with no deploy run
@@ -18,7 +20,7 @@
 #   GITHUB_OUTPUT                  where reuse=... is written (default: stdout)
 #   REUSE_IMAGES                   space-separated images the smoke tests need (default: api workers)
 #   IMAGE_PREFIX                   registry prefix (default: ghcr.io/seregatipich/squad-panel)
-#   REUSE_MAX_POLLS, REUSE_POLL_SECS  wait budget (default 72 polls of 5 s = 6 min)
+#   REUSE_MAX_POLLS, REUSE_POLL_SECS  wait budget (default 24 polls of 5 s = 2 min)
 set -uo pipefail
 
 : "${GITHUB_SHA:?GITHUB_SHA is not set}"
@@ -26,7 +28,7 @@ set -uo pipefail
 
 prefix=${IMAGE_PREFIX:-ghcr.io/seregatipich/squad-panel}
 read -r -a images <<<"${REUSE_IMAGES:-api workers}"
-max_polls=${REUSE_MAX_POLLS:-72}
+max_polls=${REUSE_MAX_POLLS:-24}
 poll_secs=${REUSE_POLL_SECS:-5}
 output=${GITHUB_OUTPUT:-/dev/stdout}
 

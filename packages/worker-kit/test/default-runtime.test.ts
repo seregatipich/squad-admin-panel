@@ -79,7 +79,18 @@ describe('startWorker default runtime', () => {
     );
 
     expect(postgresCalls).toEqual([
-      { url: 'postgres://db/test', options: { max: 4, prepare: false } },
+      {
+        url: 'postgres://db/test',
+        options: {
+          max: 4,
+          prepare: false,
+          connection: {
+            statement_timeout: '600000',
+            lock_timeout: '60000',
+            idle_in_transaction_session_timeout: '600000',
+          },
+        },
+      },
     ]);
     expect(drizzleCalls).toHaveLength(1);
     expect(drizzleCalls[0]?.config).toHaveProperty('schema');
