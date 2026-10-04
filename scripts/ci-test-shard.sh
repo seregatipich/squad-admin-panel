@@ -13,7 +13,7 @@
 # vitest's `--shard=<index>/<count>`. One shard sees only part of the suite, so
 # its coverage cannot meet the package's thresholds: the shard switches them off
 # and writes a blob report to <package>/.vitest-reports/blob-<index>-<count>.json
-# instead. The ci `gate` job merges every shard's blob with
+# instead. The last shard of the suite to finish (scripts/ci-merge-coverage.sh) merges every blob with
 # `vitest --merge-reports --coverage`, which applies the thresholds from the
 # package's vitest.config.ts to the merged coverage.
 #

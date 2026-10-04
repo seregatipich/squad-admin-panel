@@ -154,16 +154,15 @@ the newest SHA matters and nothing deploys from it.
 | `scripts` | migrations, then `pnpm test:scripts` |
 | `mutation` | Stryker on `packages/shared-config`, only when it changed between `github.event.before` and the pushed SHA (always on a dispatch, a new branch, or a range the checkout cannot resolve) | The decision is made inside the job, which succeeds without running Stryker when nothing changed; a separate job would only take a runner slot from a test shard (see "Concurrent job budget").
 | `go` | `go vet`, `go test -race`, `govulncheck` (pinned `v1.7.0`), and a static-link check of the bridge binary |
-| `images` | reuses the `api` and `workers` release images the stand deploy built for the same commit (`scripts/ci-reuse-deploy-images.sh` waits boundedly while that deploy run exists and tags them like bake), and builds `rnsquadjs` itself; with no deploy run for the commit, or one that ended without the images, it builds the `release` group and `rnsquadjs` of `docker/docker-bake.hcl` as before, reading (never writing) the GHCR layer cache the stand deploy writes. Then smoke tests: the api image imports `postgres`, every `WORKER` in `docker/compose.stand.yml` is in the workers image, and the workers image exits 64 without one |
+| `images` | reuses the `api` and `workers` release images the stand deploy built for the same commit (`scripts/ci-reuse-deploy-images.sh` waits at most 2 minutes while that deploy run exists and tags them like bake), and builds `rnsquadjs` itself only when `docker/rnsquadjs*` changed in the pushed range; with no deploy run for the commit, or one that ended without the images, it builds the `release` group and `rnsquadjs` of `docker/docker-bake.hcl` as before, reading (never writing) the GHCR layer cache the stand deploy writes. Then smoke tests: the api image imports `postgres`, every `WORKER` in `docker/compose.stand.yml` is in the workers image, and the workers image exits 64 without one |
 | `backup` | the INFRA-8 backup/restore round trip (`scripts/test-backup-restore.sh`) |
-| `coverage` | `needs` only `test-api` and `test-web` and merges their blob reports with `vitest --merge-reports --coverage`, which enforces those packages' coverage thresholds on the whole suite; it overlaps the slower package shards instead of running after them |
-| `gate` | `needs` every other job (including `coverage`) with `if: always()` and fails unless all of them succeeded (only `mutation` may be skipped); it installs nothing |
+| `gate` | `needs` every other job with `if: always()` and fails unless all of them succeeded (only `mutation` may be skipped) and unless both `coverage-enforced-<package>` marker artifacts exist (the last `test-api` / `test-web` shard merges the blob reports and enforces the coverage thresholds, see [ci.md](ci.md)); it installs nothing |
 
 The API and web suites need no build: vitest resolves every `@squad/*` import to its
 source through the packages' `development` export condition, and the API harness builds
 its template database from the SQL migrations itself. One shard cannot meet its
 package's thresholds, so [`scripts/ci-test-shard.sh`](../../scripts/ci-test-shard.sh)
-switches them off per shard and writes a blob report, and `coverage` applies them to the
+switches them off per shard and writes a blob report, and the last finishing shard applies them to the
 merged coverage. [`scripts/test-ci-test-shard.sh`](../../scripts/test-ci-test-shard.sh)
 fails CI if the slices stop adding up to the `test:cov` list exactly, the shard
 arguments drift, or the weighted package assignment stops balancing the shards
