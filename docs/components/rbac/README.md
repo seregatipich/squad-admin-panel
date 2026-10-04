@@ -45,7 +45,7 @@ Controls which Steam users can log into the panel and what they can do once insi
 
 - `@squad/db` — `roles`, `role_permissions`, `players`, `panel_meta` tables.
 - `@squad/shared-config` — `PERMISSIONS`, `PERMISSION_KEYS`, `PermissionKey`, `ROLE_COLORS`.
-- `apps/api/src/plugins/auth.ts` — calls `loadUserPermissions` on every authed request.
+- `apps/api/src/plugins/auth.ts` — calls `loadAuthContext` (the player's `id`/`steam_id64`/`canonical_name` plus the `loadUserPermissions` context, one cache entry) on every authed request; a warm entry costs no Postgres query.
 - No Redis dependency: the permission cache is a process-local `Map` in `apps/api/src/lib/rbac.ts` (TTL 30 s, at most 5,000 entries).
 
 ## Components depending on this

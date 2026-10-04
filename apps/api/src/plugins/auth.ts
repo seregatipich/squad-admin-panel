@@ -1,4 +1,4 @@
-import { playerApiTokens, players, sessions as sessionsTable } from '@squad/db/schema';
+import { playerApiTokens, sessions as sessionsTable } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
@@ -8,7 +8,7 @@ import {
   hashApiToken,
   looksLikeApiToken,
 } from '../lib/api-tokens.js';
-import { loadUserPermissions, narrowToTokenScopes } from '../lib/rbac.js';
+import { loadAuthContext, narrowToTokenScopes } from '../lib/rbac.js';
 import { invalidateSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
 
 export const SESSION_COOKIE = '__Host-sid';
@@ -36,53 +36,49 @@ export default fp(async (app) => {
   app.addHook('onRequest', async (req, reply) => {
     const cookieToken = req.cookies[SESSION_COOKIE];
     if (cookieToken) {
+      // The session itself is resolved on every request, so revoking it (Redis
+      // entry and row deleted) takes effect at once; only the player's identity
+      // and role come from the 30 s auth cache (`loadAuthContext`).
       const session = await resolveSession(app.db, app.redis, cookieToken);
-      if (session) {
-        const playerRows = await app.db
-          .select({
-            id: players.id,
-            steamId64: players.steamId64,
-            canonicalName: players.canonicalName,
-          })
-          .from(players)
-          .where(eq(players.id, session.playerId))
-          .limit(1);
-        const player = playerRows[0];
-        if (player) {
-          req.session = { id: session.id, playerId: player.id, scope: session.scope };
-          req.user = {
-            playerId: player.id,
-            steamId64: player.steamId64,
-            canonicalName: player.canonicalName,
-            avatarUrl: null,
-            permissions: await loadUserPermissions(app.db, player.id),
-          };
-          const touched = await touchSession({
-            sessionId: session.id,
-            redis: app.redis,
-            now: new Date(),
-            ttlSeconds,
-            throttleSeconds,
-            updateDb: async (expiresAt, lastActivity) => {
-              await app.db
-                .update(sessionsTable)
-                .set({ expiresAt, lastActivityAt: lastActivity })
-                .where(eq(sessionsTable.id, session.id));
-              // The cached entry still carries the pre-touch deadline (#52).
-              await invalidateSessionCache(app.redis, session.id);
-            },
+      const auth = session ? await loadAuthContext(app.db, session.playerId) : null;
+      if (session && auth) {
+        const { player, permissions } = auth;
+        req.session = { id: session.id, playerId: player.id, scope: session.scope };
+        req.user = {
+          playerId: player.id,
+          steamId64: player.steamId64,
+          canonicalName: player.canonicalName,
+          avatarUrl: null,
+          permissions,
+        };
+        const touched = await touchSession({
+          sessionId: session.id,
+          redis: app.redis,
+          now: new Date(),
+          ttlSeconds,
+          throttleSeconds,
+          updateDb: async (expiresAt, lastActivity) => {
+            await app.db
+              .update(sessionsTable)
+              .set({ expiresAt, lastActivityAt: lastActivity })
+              .where(eq(sessionsTable.id, session.id));
+            // The cached entry still carries the pre-touch deadline (#52).
+            await invalidateSessionCache(app.redis, session.id);
+          },
+        });
+        if (touched) {
+          reply.setCookie(SESSION_COOKIE, cookieToken, {
+            ...HOST_COOKIE_ATTRIBUTES,
+            maxAge: ttlSeconds,
           });
-          if (touched) {
-            reply.setCookie(SESSION_COOKIE, cookieToken, {
-              ...HOST_COOKIE_ATTRIBUTES,
-              maxAge: ttlSeconds,
-            });
-          }
         }
       }
     } else {
       const bearer = extractBearerToken(req.headers.authorization);
       if (bearer && looksLikeApiToken(bearer)) {
+        // The token row is read on every request (not cached) so that setting
+        // `revoked_at` takes effect at once; the owner's identity and role
+        // come from the 30 s auth cache.
         const tokenHash = hashApiToken(bearer);
         const tokenRows = await app.db
           .select({
@@ -94,37 +90,26 @@ export default fp(async (app) => {
           .where(and(eq(playerApiTokens.tokenHash, tokenHash), isNull(playerApiTokens.revokedAt)))
           .limit(1);
         const token = tokenRows[0];
-        if (token) {
-          const playerRows = await app.db
-            .select({
-              id: players.id,
-              steamId64: players.steamId64,
-              canonicalName: players.canonicalName,
-            })
-            .from(players)
-            .where(eq(players.id, token.playerId))
-            .limit(1);
-          const player = playerRows[0];
-          const rolePerms = player ? await loadUserPermissions(app.db, player.id) : null;
-          // #7 — a token delegates its owner's *panel* access. Once the
-          // owner's live role no longer grants `panel_access` (demotion,
-          // expiry, removal) the token stops authenticating at all, instead
-          // of reaching the routes that authorise on `req.user` alone. The
-          // row is not revoked: restoring the role restores the token, the
-          // "live intersect" rule in docs/architecture/decisions.md. Role
-          // flags and Squad permissions are narrowed to the token's scopes
-          // as well as the catalogue set — see `narrowToTokenScopes`.
-          if (player && rolePerms?.panelAccess) {
-            req.user = {
-              playerId: player.id,
-              steamId64: player.steamId64,
-              canonicalName: player.canonicalName,
-              avatarUrl: null,
-              permissions: narrowToTokenScopes(rolePerms, token.scopes),
-            };
-            req.apiTokenId = token.id;
-            await touchApiTokenLastUsed(app, token.id);
-          }
+        const auth = token ? await loadAuthContext(app.db, token.playerId) : null;
+        // #7 — a token delegates its owner's *panel* access. Once the
+        // owner's live role no longer grants `panel_access` (demotion,
+        // expiry, removal) the token stops authenticating at all, instead
+        // of reaching the routes that authorise on `req.user` alone. The
+        // row is not revoked: restoring the role restores the token, the
+        // "live intersect" rule in docs/architecture/decisions.md. Role
+        // flags and Squad permissions are narrowed to the token's scopes
+        // as well as the catalogue set — see `narrowToTokenScopes`.
+        if (token && auth?.permissions.panelAccess) {
+          const { player, permissions } = auth;
+          req.user = {
+            playerId: player.id,
+            steamId64: player.steamId64,
+            canonicalName: player.canonicalName,
+            avatarUrl: null,
+            permissions: narrowToTokenScopes(permissions, token.scopes),
+          };
+          req.apiTokenId = token.id;
+          await touchApiTokenLastUsed(app, token.id);
         }
       }
     }
