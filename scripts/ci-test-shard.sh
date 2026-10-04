@@ -48,40 +48,40 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
-# Seconds each `packages` suite took on CI run 36859451031 (ubuntu-24.04, four
+# Seconds each `packages` suite took on CI run 37135019427 (ubuntu-24.04, four
 # suites in parallel per slice). Only the relative sizes matter; a stale entry
 # merely unbalances the slices, never drops a package.
 WEIGHTS=(
-  @squad/db=72
-  @squad/worker-log-ingest=63
-  @squad/worker-rcon=52
+  @squad/db=82
+  @squad/worker-log-ingest=70
+  @squad/worker-rcon=59
+  @squad/worker-event-partition=39
   @squad/worker-ban-sync=36
-  @squad/worker-discord=32
-  @squad/worker-event-partition=32
-  @squad/worker-role-expirer=31
-  @squad/worker-config-sync=30
-  @squad/worker-automation=29
-  @squad/worker-media-publisher=27
-  @squad/worker-clan-guard=23
+  @squad/worker-automation=35
+  @squad/worker-role-expirer=33
+  @squad/worker-media-publisher=30
+  @squad/worker-config-sync=27
+  @squad/worker-discord=27
+  @squad/worker-scheduler=26
+  @squad/worker-seed-reward=22
+  @squad/worker-clan-guard=21
   @squad/worker-clan-priority-expirer=21
-  @squad/worker-scheduler=21
-  @squad/worker-seed-reward=19
-  @squad/shared-config=17
-  @squad/shared-types=14
-  @squad/worker-diag-flush=12
-  @squad/worker-kit=11
+  @squad/shared-config=20
+  @squad/shared-types=15
+  @squad/worker-diag-flush=13
+  @squad/worker-kit=13
+  @squad/worker-stats=12
   @squad/worker-leaderboard-aggregator=11
+  @squad/bridge-client=10
+  @squad/worker-metrics-sampler=10
   @squad/worker-presence-daily=10
-  @squad/worker-stats=10
-  @squad/chat-ingest=9
-  @squad/bridge-client=8
-  @squad/worker-metrics-sampler=8
+  @squad/worker-audit-archiver=9
+  @squad/chat-ingest=8
+  @squad/worker-backup=8
   @squad/worker-steam-refresh=8
-  @squad/worker-audit-archiver=7
-  @squad/worker-backup=7
+  @squad/steam-api=5
   panel-bridge=5
-  @squad/diag=4
-  @squad/steam-api=3
+  @squad/diag=3
 )
 
 usage() {
