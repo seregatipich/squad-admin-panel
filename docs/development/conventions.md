@@ -106,6 +106,7 @@ The script refuses to raise a count: a new raw `fetch(` is fixed in the code, ne
 
 - Framework: Fastify 5 with `@fastify/type-provider-zod`. All route schemas are Zod objects.
 - Every POST/PUT/PATCH/DELETE route that mutates state **must** include `config: { audit: { action, resource } }`. The `audit-coverage.test.ts` integration test fails the suite for any mutating route that omits this.
+- An audit row written inside a transaction (`auditRequestInTransaction`, `writeAuditEntry(tx, …)`, a worker's `tx.insert(auditLog)`) is the transaction's **last** statement: the `audit_log` trigger holds a global advisory lock until commit. `audit-insert-last.regression.test.ts` enforces it; see [`audit_log`](../components/db/data-model.md#audit_log).
 - Route files live in `apps/api/src/routes/`. One file per resource group.
 - Plugin decorators (bridge, redis, db, auth) are registered in `apps/api/src/plugins/`.
 - Permission checks use `app.requirePermission(req, 'permission:key')` — never inline the RBAC logic in a route handler.

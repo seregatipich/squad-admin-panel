@@ -229,10 +229,11 @@ export async function expireClans(
     const expired = candidates.filter((clan) => updatedIds.has(clan.clanId));
     if (expired.length === 0) return { expired, enqueued: 0 };
 
+    const { enqueued } = await enqueueAdminsCfgSyncForAllServers(tx, event);
+    // Audit rows last: the audit_log trigger holds a global advisory lock until commit.
     for (const clan of expired) {
       await writeClanPriorityExpiryAuditEntry(tx, buildClanPriorityExpiryAuditEntry(clan, now));
     }
-    const { enqueued } = await enqueueAdminsCfgSyncForAllServers(tx, event);
     return { expired, enqueued };
   });
 }
