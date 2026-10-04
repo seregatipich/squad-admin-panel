@@ -407,7 +407,9 @@ every 5 s:
 
 ## Per-RPC bridge logging
 
-`packages/bridge-client/src/client.ts` wraps the private dispatcher (`call`) so every RPC emits three structured log records via `onLog` — `rpc <method> start`, `rpc <method> <ms>ms ok`, `rpc <method> <ms>ms err: <message>`. The api wires `onLog` to `app.log` (`src: 'bridge'`), so all RPCs land in `panel:logs` for the connector-logs UI without any per-method instrumentation.
+`packages/bridge-client/src/client.ts` wraps the private dispatcher (`call`) so every RPC emits three structured log records via `onLog` — `rpc <method> start`, `rpc <method> <ms>ms ok`, `rpc <method> <ms>ms err: <message>`. The api wires `onLog` to `app.log` (`src: 'bridge'`) at the level the client passes — `debug` for start/ok, `warn` for an error — so failures land in `panel:logs` for the connector-logs UI without any per-method instrumentation, while successes (the 5 s heartbeat ping alone made ~35k lines a day) appear only when `LOG_LEVEL=debug`.
+
+The status GETs the dashboard polls every 4 s (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: `/api/v1/health/dependencies`, `/api/v1/health/workers`, `/api/v1/host/bridge-status`, `/api/v1/host/metrics`) get a `warn` route log level through an `onRoute` hook, so Fastify's `incoming request`/`request completed` info lines are not written for them; `request errored` and handler warnings still are, and a 5xx still emits the `http.5xx` diag event.
 
 ## Live log WebSocket
 

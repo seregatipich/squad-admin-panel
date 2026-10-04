@@ -40,10 +40,19 @@ import type {
   UfwRuleParams,
 } from './types.js';
 
+/** Severity the client suggests for a per-RPC log line; see {@link BridgeClientOptions.onLog}. */
+export type BridgeLogLevel = 'debug' | 'warn';
+
 export interface BridgeClientOptions {
   socketPath?: string;
   defaultTimeoutMs?: number;
-  onLog?: (msg: string, meta?: Record<string, unknown>) => void;
+  /**
+   * Receives the client's log lines. The per-RPC lines carry a `level`:
+   * `debug` for `rpc <method> start` and `rpc <method> <ms>ms ok` (the API's
+   * 5 s heartbeat ping alone makes ~35k of them a day), `warn` for a failed
+   * attempt. Connection and framing lines carry none; the caller picks.
+   */
+  onLog?: (msg: string, meta?: Record<string, unknown>, level?: BridgeLogLevel) => void;
 }
 
 const BRIDGE_ERROR_CODES = [
@@ -151,7 +160,7 @@ interface TypedEmitter<Events> {
 export class BridgeClient extends (EventEmitter as new () => TypedEmitter<BridgeClientEvents>) {
   private readonly socketPath: string;
   private readonly defaultTimeoutMs: number;
-  private readonly onLog: (msg: string, meta?: Record<string, unknown>) => void;
+  private readonly onLog: NonNullable<BridgeClientOptions['onLog']>;
   private socket?: Socket;
   private readonly frames = new FrameAccumulator();
   private readonly pending = new Map<string, PendingCall>();
@@ -379,18 +388,17 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
     } = {},
   ): Promise<Result> {
     const t0 = Date.now();
-    this.onLog(`rpc ${method} start`, { src: 'bridge', method });
+    this.onLog(`rpc ${method} start`, { src: 'bridge', method }, 'debug');
     const maxAttempts = opts.retryOnTransport && !opts.onStream ? 2 : 1;
     let lastErr: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const result = await this.callImpl<Result, Params>(method, params, opts);
-        this.onLog(`rpc ${method} ${Date.now() - t0}ms ok`, {
-          src: 'bridge',
-          method,
-          ms: Date.now() - t0,
-          attempt,
-        });
+        this.onLog(
+          `rpc ${method} ${Date.now() - t0}ms ok`,
+          { src: 'bridge', method, ms: Date.now() - t0, attempt },
+          'debug',
+        );
         return result;
       } catch (err) {
         lastErr = err;
@@ -409,6 +417,7 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
             attempt,
             ...(willRetry ? { retrying: true } : {}),
           },
+          'warn',
         );
         if (!willRetry) break;
         if (this.socket) {
