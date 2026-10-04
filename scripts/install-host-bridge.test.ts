@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import {
+  copyScript,
+  executable,
+  loggingShim,
+  logLines,
+  run,
+  shimDirectory,
+} from './test-helpers/ops.ts';
+
+const TRY_RESTART = 'systemctl|try-restart|panel-host-bridge.service';
+const fakeFilesystems: string[] = [];
+
+after(() => {
+  for (const directory of fakeFilesystems) rmSync(directory, { recursive: true, force: true });
+});
+
+interface InstallerFixture {
+  repository: string;
+  binarySource: string;
+  installedDropIn: string;
+  /** Runs the installer to the end and returns the logged host commands. */
+  install(options?: { sudoUser?: string }): {
+    status: number | null;
+    stderr: string;
+    commands: string[];
+  };
+}
+
+/**
+ * Builds a sandbox where install-host-bridge.sh runs start to finish. The
+ * script's absolute host paths are rewritten into a throw-away filesystem
+ * root (without spaces, so the script's unquoted uses stay valid) and every
+ * mutating command is a shim that logs the call and only touches files below
+ * that root. Reusing one fixture across `install()` calls models a re-run
+ * against the state the previous run left behind.
+ */
+function installerFixture(): InstallerFixture {
+  const { root: repository, script } = copyScript('scripts/install-host-bridge.sh');
+  const filesystem = mkdtempSync(path.join(tmpdir(), 'squad-host-fs-'));
+  fakeFilesystems.push(filesystem);
+
+  const rewritten = readFileSync(script, 'utf8')
+    .replaceAll('"/etc/systemd/system"', `"${filesystem}/etc/systemd/system"`)
+    .replaceAll(
+      '"/usr/local/bin/panel-host-bridge"',
+      `"${filesystem}/usr/local/bin/panel-host-bridge"`,
+    )
+    .replaceAll('/var/lib/squad-panel', `${filesystem}/var/lib/squad-panel`)
+    .replaceAll('/run/panel-host-bridge.sock', `${filesystem}/run/panel-host-bridge.sock`);
+  writeFileSync(script, rewritten, { mode: 0o755 });
+  mkdirSync(path.join(filesystem, 'var/lib'), { recursive: true });
+
+  const deploy = path.join(repository, 'apps/bridge/deploy');
+  mkdirSync(deploy, { recursive: true });
+  writeFileSync(path.join(deploy, 'panel-host-bridge.service'), '[Service]\nExecStart=/bin/true\n');
+  writeFileSync(path.join(deploy, 'panel-host-bridge.socket'), '[Socket]\n');
+  writeFileSync(path.join(deploy, 'panel-host-bridge.tmpfiles.conf'), 'd /run/panel-host-bridge\n');
+
+  const binarySource = path.join(repository, 'apps/bridge/bin/panel-host-bridge');
+  mkdirSync(path.dirname(binarySource), { recursive: true });
+  executable(binarySource, 'exit 0');
+
+  const shims = shimDirectory();
+  executable(
+    path.join(shims, 'grep'),
+    `if [[ "\${1:-}" == '-qE' ]]; then exit 0; fi; exec /usr/bin/grep "$@"`,
+  );
+  executable(path.join(shims, 'getent'), "printf 'panel:x:1234:\\n'; exit 0");
+  loggingShim(
+    shims,
+    'id',
+    [
+      'case "$*" in',
+      "  '-u squad') printf '1001\\n' ;;",
+      "  '-nG '*) printf 'users\\n' ;;",
+      "  *) printf '0\\n' ;;",
+      'esac',
+    ].join('\n'),
+  );
+  // install and mkdir really act, but only below the fake filesystem root or
+  // the repository copy, so a re-run sees what the previous run installed.
+  loggingShim(
+    shims,
+    'install',
+    [
+      'destination="${*: -1}"; source="${*: -2:1}"',
+      `if [[ "$destination" == "${filesystem}"/* ]]; then`,
+      '  if [[ -d "$destination" || "$destination" == */ ]]; then destination="${destination%/}/$(basename "$source")"; fi',
+      '  /bin/mkdir -p "$(dirname "$destination")" && /bin/cp "$source" "$destination"',
+      'fi',
+    ].join('\n'),
+  );
+  loggingShim(
+    shims,
+    'mkdir',
+    `for argument in "$@"; do if [[ "$argument" == "${filesystem}"/* || "$argument" == "${repository}"/* ]]; then /bin/mkdir -p "$argument"; fi; done`,
+  );
+  for (const command of [
+    'chown',
+    'chmod',
+    'ln',
+    'rm',
+    'make',
+    'go',
+    'systemctl',
+    'systemd-tmpfiles',
+    'groupadd',
+    'useradd',
+    'usermod',
+    'docker',
+  ]) {
+    loggingShim(shims, command);
+  }
+
+  return {
+    repository,
+    binarySource,
+    installedDropIn: path.join(
+      filesystem,
+      'etc/systemd/system/panel-host-bridge.service.d/install.conf',
+    ),
+    install({ sudoUser = '' } = {}) {
+      const log = path.join(repository, 'commands.log');
+      writeFileSync(log, '');
+      const result = run('/bin/bash', [script], {
+        env: { OPS_LOG: log, PATH: `${shims}:/usr/bin:/bin`, SUDO_USER: sudoUser },
+      });
+      return { status: result.status, stderr: result.stderr, commands: logLines(log) };
+    },
+  };
+}
+
+describe('install-host-bridge restart decision', () => {
+  it('restarts the bridge on a first install, when binary and units are new', () => {
+    const { install } = installerFixture();
+    const { status, stderr, commands } = install();
+    assert.equal(status, 0, stderr);
+    assert.ok(commands.includes(TRY_RESTART), commands.join('\n'));
+  });
+
+  it('does not restart the bridge when the binary and every unit are unchanged', () => {
+    const { install } = installerFixture();
+    assert.equal(install().status, 0);
+    const { status, stderr, commands } = install();
+    assert.equal(status, 0, stderr);
+    assert.ok(!commands.includes(TRY_RESTART), commands.join('\n'));
+    assert.ok(commands.includes('systemctl|start|panel-host-bridge.socket'));
+  });
+
+  it('restarts the bridge when only the unit file changed', () => {
+    const { install, repository } = installerFixture();
+    assert.equal(install().status, 0);
+    writeFileSync(
+      path.join(repository, 'apps/bridge/deploy/panel-host-bridge.service'),
+      '[Service]\nExecStart=/bin/true\nCapabilityBoundingSet=CAP_CHOWN\n',
+    );
+    const { status, stderr, commands } = install();
+    assert.equal(status, 0, stderr);
+    assert.ok(commands.includes(TRY_RESTART), commands.join('\n'));
+  });
+
+  it('restarts the bridge when only the drop-in content changed', () => {
+    const { install, installedDropIn } = installerFixture();
+    assert.equal(install().status, 0);
+    appendFileSync(installedDropIn, 'Environment=STALE=1\n');
+    const { status, stderr, commands } = install();
+    assert.equal(status, 0, stderr);
+    assert.ok(commands.includes(TRY_RESTART), commands.join('\n'));
+  });
+
+  it('restarts the bridge when only the binary changed', () => {
+    const { install, binarySource } = installerFixture();
+    assert.equal(install().status, 0);
+    executable(binarySource, 'printf "new build"; exit 0');
+    const { status, stderr, commands } = install();
+    assert.equal(status, 0, stderr);
+    assert.ok(commands.includes(TRY_RESTART), commands.join('\n'));
+  });
+});
+
+describe('install-host-bridge build output ownership', () => {
+  function staleBinaryFixture(): InstallerFixture {
+    const fixture = installerFixture();
+    const sources = path.join(fixture.repository, 'apps/bridge');
+    writeFileSync(path.join(sources, 'go.mod'), 'module bridge\n');
+    const longAgo = new Date(Date.now() - 3_600_000);
+    utimesSync(fixture.binarySource, longAgo, longAgo);
+    return fixture;
+  }
+
+  it('hands the rebuilt bin directory to the invoking sudo user', () => {
+    const fixture = staleBinaryFixture();
+    const { status, stderr, commands } = fixture.install({ sudoUser: 'alice' });
+    assert.equal(status, 0, stderr);
+    assert.ok(commands.includes('make|build'), commands.join('\n'));
+    assert.ok(
+      commands.includes(`chown|-R|alice:alice|${fixture.repository}/apps/bridge/bin`),
+      commands.join('\n'),
+    );
+  });
+
+  it('leaves the rebuilt bin directory alone when there is no sudo user', () => {
+    const fixture = staleBinaryFixture();
+    const { status, stderr, commands } = fixture.install();
+    assert.equal(status, 0, stderr);
+    assert.ok(commands.includes('make|build'), commands.join('\n'));
+    assert.deepEqual(
+      commands.filter((line) => line.startsWith('chown|-R|')),
+      [],
+    );
+  });
+
+  it('does not chown the bin directory when no rebuild was needed', () => {
+    const { install } = installerFixture();
+    const { status, stderr, commands } = install({ sudoUser: 'alice' });
+    assert.equal(status, 0, stderr);
+    assert.ok(!commands.includes('make|build'), commands.join('\n'));
+    assert.deepEqual(
+      commands.filter((line) => line.startsWith('chown|-R|')),
+      [],
+    );
+  });
+});
