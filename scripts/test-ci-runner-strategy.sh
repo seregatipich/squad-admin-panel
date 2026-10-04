@@ -144,6 +144,10 @@ fi
 [ "$(grep -Fc '        cache: pnpm' "$setup_action")" -eq 1 ] || fail 'the setup-node-pnpm action lost its pnpm cache'
 grep -Fq 'pnpm install --frozen-lockfile' "$setup_action" || fail 'the setup-node-pnpm action does not install'
 
+# verify-done --wait polls fast so the wait ends when the run does, not up to one interval later.
+grep -Fq 'POLL_SECS=${VERIFY_DONE_POLL_SECS:-3}' "$repo_root/scripts/verify-done.sh" ||
+  fail 'verify-done.sh --wait no longer polls every 3 s by default'
+
 branch_guard=$(job_block "$ci_workflow" branch-guard)
 if printf '%s\n' "$branch_guard" | grep -Eq '^    if:'; then
   fail 'branch-guard must run on every ci run'
@@ -202,9 +206,14 @@ runner_run 'test-ok-one test-ok-two' || fail "the contracts runner fails when ev
 rm -rf "$runner_fixture"
 
 lint=$(job_block "$ci_workflow" lint)
+# gitleaks is installed once, in branch-guard, which also runs the secret scan.
+if has_text "$lint" 'gitleaks'; then
+  fail 'lint installs or runs gitleaks again; branch-guard owns the secret scan'
+fi
+has_text "$branch_guard" 'gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1' ||
+  fail 'branch-guard does not scan for secrets'
 for command in 'pnpm exec biome check .' 'bash scripts/test-cov-complete.sh' \
-  'pnpm run solve:issues:test' 'pnpm turbo run typecheck --concurrency=4' \
-  './gitleaks git --config .github/gitleaks.toml'; do
+  'pnpm run solve:issues:test' 'pnpm turbo run typecheck --concurrency=4'; do
   has_text "$lint" "$command" || fail "lint does not run '$command'"
 done
 printf '%s\n' "$lint" | grep -Eq 'uses:[[:space:]]+actions/cache@[0-9a-f]{40}' ||
