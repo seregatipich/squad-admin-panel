@@ -13,7 +13,11 @@ import {
 import type { AppConfig } from './config.js';
 import { loadEncryptionKey } from './lib/crypto.js';
 import diagPlugin from './lib/diag.js';
-import { buildLogger, shouldDisableSensitiveAuthRequestLogging } from './lib/logger.js';
+import {
+  buildLogger,
+  quietPollingRouteLogs,
+  shouldDisableSensitiveAuthRequestLogging,
+} from './lib/logger.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from './lib/media-storage.js';
 import auditPlugin from './plugins/audit.js';
 import authPlugin from './plugins/auth.js';
@@ -50,6 +54,8 @@ export async function buildServer(config: AppConfig) {
     genReqId: genRequestId,
   });
 
+  // Before any plugin or route is registered, so every polled route sees it.
+  app.addHook('onRoute', quietPollingRouteLogs);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
