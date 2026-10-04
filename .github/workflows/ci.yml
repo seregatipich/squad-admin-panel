@@ -491,10 +491,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-reuse-deploy-images.sh
-      # rnsquadjs is not part of a release, so no deploy builds or pushes it; it is always built here
-      # and keeps its GitHub Actions layer cache instead of the registry cache.
+      # rnsquadjs is not part of a release, so no deploy builds or pushes it, and it keeps its GitHub
+      # Actions layer cache instead of the registry cache. Everything that goes into the image is
+      # docker/rnsquadjs.Dockerfile (which pins the upstream repository by SHA and the base image by
+      # digest) and docker/rnsquadjs/, so the build only runs when the pushed range touched them: a cache
+      # miss (the GHA cache expires after a week) costs ~100 s. A dispatch, a new branch, or a range the
+      # shallow checkout cannot resolve always builds. A skipped build leaves the job green.
+      - name: Decide whether the rnsquadjs image inputs changed
+        id: rnsquadjs
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != push || -z "${BEFORE}" || "${BEFORE}" =~ ^0+$ ]] ||
+             ! git fetch --no-tags --depth=1 origin "${BEFORE}" ||
+             ! git diff --quiet "${BEFORE}" "${GITHUB_SHA}" -- docker/rnsquadjs.Dockerfile docker/rnsquadjs; then
+            echo "run=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "run=false" >> "${GITHUB_OUTPUT}"
+            echo "rnsquadjs inputs unchanged since ${BEFORE}: the image is not rebuilt"
+          fi
       - name: build the rnsquadjs image
-        if: steps.deployed.outputs.reuse == 'true'
+        if: steps.deployed.outputs.reuse == 'true' && steps.rnsquadjs.outputs.run == 'true'
         uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
         env:
           TAG: ${{ github.sha }}
