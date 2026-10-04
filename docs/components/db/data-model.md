@@ -95,6 +95,8 @@ v2 (hash_version = 2):           sha256( prev_hash || utf8( 'v2' || field(id) ||
 
 The trigger pins `TimeZone = 'UTC'` on itself (migration 0135), so the hash does not depend on the writer's session settings; verifiers read `created_at::text` under a UTC session. The trigger also assigns `id` itself, after taking the advisory lock; the column has no default.
 
+**Audit insert last.** The advisory lock is transaction-scoped and global: from the first `audit_log` insert until `COMMIT`, every other audit writer of the panel waits. A transaction that writes an audit row must therefore make its audit insert(s) its last statement(s) — run the updates, outbox enqueues (`enqueueAdminsCfgSyncForAllServers`) and session deletes first, then the audit rows, then commit. `apps/api/test/audit-insert-last.regression.test.ts` scans every `.transaction(async (tx) => { … })` / `sql.begin(…)` callback (plus helpers that always run inside one, such as `upsertPlayer` in `apps/workers/rcon/src/persist.ts`) and fails on a database statement that can run after an audit insert. Known exception the scan cannot see: the config-sync outbox delivery (`apps/workers/config-sync/src/delivery.ts`) appends `admins_cfg.synced` inside its per-server lease transaction and then waits for the RCON reload confirmation before committing.
+
 **Example row:**
 
 ```json

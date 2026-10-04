@@ -269,8 +269,17 @@ export async function clearExpiredAssignments(
       if (!updated) continue;
       cleared.push(assignment);
 
-      // Audit entry and session delete happen inside this same transaction
+      // Session delete and audit entry happen inside this same transaction
       // so they commit or roll back together with the role clear (#992).
+      const sessionIds = await deleteSessionRowsForPlayer(tx, assignment.playerId);
+      if (sessionIds.length > 0) revokedSessionIds.set(assignment.playerId, sessionIds);
+    }
+    const { enqueued } =
+      cleared.length === 0 ? { enqueued: 0 } : await enqueueAdminsCfgSyncForAllServers(tx, event);
+    // Audit rows last: the audit_log trigger holds a global advisory lock
+    // until commit, so any statement after them would stall every other
+    // audit writer.
+    for (const assignment of cleared) {
       await writeRoleExpiryAuditEntry(tx, {
         actor: { kind: 'system', label: 'role-expirer' },
         actorIp: null,
@@ -286,11 +295,7 @@ export async function clearExpiredAssignments(
         context: { expired_at: now.toISOString() },
         statusCode: 200,
       });
-      const sessionIds = await deleteSessionRowsForPlayer(tx, assignment.playerId);
-      if (sessionIds.length > 0) revokedSessionIds.set(assignment.playerId, sessionIds);
     }
-    const { enqueued } =
-      cleared.length === 0 ? { enqueued: 0 } : await enqueueAdminsCfgSyncForAllServers(tx, event);
     return { cleared, enqueued, revokedSessionIds };
   });
 }
