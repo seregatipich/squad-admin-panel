@@ -167,7 +167,7 @@ Look for `idle in transaction` rows — these indicate transactions that were op
 
 **Symptom:** a request or worker tick fails with SQLSTATE `57014` (`canceling statement due to statement timeout`) or `55P03` (`canceling statement due to lock timeout`), or a session is terminated with `25P03` (`terminating connection due to idle-in-transaction timeout`).
 
-**Cause:** the statement exceeded its process's session-timeout profile (API: 30 s statement, 10 s lock wait, 60 s idle in a transaction; workers: 10 min / 60 s / 10 min; see [configuration](configuration.md#session-timeouts)). A `55P03` on an `INSERT INTO audit_log` means another transaction held the global audit-chain lock that long — usually one that kept working after its audit insert (see [`audit_log`](data-model.md#audit_log)).
+**Cause:** the statement exceeded its process's session-timeout profile (API: 30 s statement, 20 s lock wait, 60 s idle in a transaction; workers: 10 min / 60 s / 10 min; see [configuration](configuration.md#session-timeouts)). A `55P03` on an `INSERT INTO audit_log` means another transaction held the global audit-chain lock that long — usually one that kept working after its audit insert (see [`audit_log`](data-model.md#audit_log)).
 
 **Fix:** find the slow statement (`pg_stat_activity`, `EXPLAIN (ANALYZE)`) and the lock holder:
 

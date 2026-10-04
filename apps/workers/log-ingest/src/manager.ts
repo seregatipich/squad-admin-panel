@@ -57,7 +57,7 @@ export function tailSourceKey(wanted: TailWanted): string {
 /** First wait before redialing a tail that died quickly; doubles per consecutive quick death. */
 export const TAIL_BACKOFF_BASE_MS = 30_000;
 /** Longest wait between redials of a tail that keeps dying quickly. */
-export const TAIL_BACKOFF_MAX_MS = 300_000;
+export const TAIL_BACKOFF_MAX_MS = 120_000;
 /** A tail that stayed up this long counts as healthy: its death is redialed at once and the backoff resets. */
 export const TAIL_STABLE_MS = 60_000;
 
