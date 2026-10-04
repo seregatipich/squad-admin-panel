@@ -42,11 +42,11 @@ set -u
 #                      run that is still in progress. Start the deploy and the ci
 #                      run together (promote right after pushing dev) and let one
 #                      `verify-done.sh --wait` cover both. VERIFY_DONE_POLL_SECS
-#                      sets the poll interval (default 10).
+#                      sets the poll interval (default 3).
 MODE=dev
 FEATURE_BRANCH=""
 WAIT_SECS=0
-POLL_SECS=${VERIFY_DONE_POLL_SECS:-10}
+POLL_SECS=${VERIFY_DONE_POLL_SECS:-3}
 while [ $# -gt 0 ]; do
   case "$1" in
   --feature)
