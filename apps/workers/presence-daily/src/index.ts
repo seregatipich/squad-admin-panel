@@ -9,7 +9,7 @@ import {
   recomputeServerDailyStats,
 } from '@squad/db';
 import type { Diag } from '@squad/diag';
-import { createWorkerLog, runWorker } from '@squad/worker-kit';
+import { createWorkerLog, LONG_JOB_SESSION_TIMEOUTS, runWorker } from '@squad/worker-kit';
 import type postgres from 'postgres';
 
 const log = createWorkerLog('presence-daily');
@@ -193,7 +193,7 @@ runWorker({
   name: 'presence-daily',
   log,
   entrypoint: import.meta.url,
-  postgres: { options: { max: 1 } },
+  postgres: { options: { max: 1 }, timeouts: LONG_JOB_SESSION_TIMEOUTS },
   redis: { optional: true },
   heartbeatStatus: 'idle',
   setup: ({ sql, diag }) => ({

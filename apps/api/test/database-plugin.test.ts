@@ -24,3 +24,33 @@ describeIfDb('database plugin', () => {
     });
   });
 });
+
+describeIfDb('database plugin session timeouts', () => {
+  it('runs every pooled connection under the API statement, lock and idle budgets', async () => {
+    const app = Fastify({ logger: false });
+    await app.register(databasePlugin, {
+      config: { DATABASE_URL: databaseUrl } as AppConfig,
+    });
+    await app.ready();
+    try {
+      const [row] = (await app.db.execute(sql`
+        SELECT current_setting('statement_timeout') AS statement,
+               current_setting('lock_timeout') AS lock,
+               current_setting('idle_in_transaction_session_timeout') AS idle
+      `)) as unknown as Array<{ statement: string; lock: string; idle: string }>;
+      expect(row).toEqual({ statement: '30s', lock: '10s', idle: '1min' });
+
+      // A route that needs longer raises its own budget inside a transaction.
+      const raised = await app.db.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL statement_timeout = 600000`);
+        const [setting] = (await tx.execute(
+          sql`SELECT current_setting('statement_timeout') AS value`,
+        )) as unknown as Array<{ value: string }>;
+        return setting?.value;
+      });
+      expect(raised).toBe('10min');
+    } finally {
+      await app.close();
+    }
+  });
+});
