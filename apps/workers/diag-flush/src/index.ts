@@ -259,7 +259,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
-  const sql = postgres(databaseUrl, { max: 2 });
+  // The worker session timeouts of @squad/db (WORKER_SESSION_TIMEOUTS), inlined
+  // because this sink deliberately does not depend on @squad/db.
+  const sql = postgres(databaseUrl, {
+    max: 2,
+    connection: {
+      statement_timeout: 600_000,
+      lock_timeout: 60_000,
+      idle_in_transaction_session_timeout: 600_000,
+    },
+  });
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
     enableReadyCheck: false,

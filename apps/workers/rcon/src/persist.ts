@@ -175,6 +175,19 @@ async function upsertPlayer(db: DatabaseClient, p: RconPlayer): Promise<void> {
 
   await db.update(players).set(updates).where(eq(players.id, playerId));
 
+  await db
+    .insert(playerNameHistory)
+    .values({ playerId, name: p.name, nameNormalized: normalised })
+    .onConflictDoUpdate({
+      target: [playerNameHistory.playerId, playerNameHistory.nameNormalized],
+      set: {
+        lastSeenAt: new Date(),
+        observationCount: sql`${playerNameHistory.observationCount} + 1`,
+      },
+    });
+
+  // Audit rows last: the audit_log trigger holds a global advisory lock until
+  // the caller's transaction commits.
   if (linkSteam) {
     await writeSystemAudit(db, 'player.steam_linked', playerId, {
       steam_id64: p.steam_id64,
@@ -188,17 +201,6 @@ async function upsertPlayer(db: DatabaseClient, p: RconPlayer): Promise<void> {
       observed_steam_id64: p.steam_id64,
     });
   }
-
-  await db
-    .insert(playerNameHistory)
-    .values({ playerId, name: p.name, nameNormalized: normalised })
-    .onConflictDoUpdate({
-      target: [playerNameHistory.playerId, playerNameHistory.nameNormalized],
-      set: {
-        lastSeenAt: new Date(),
-        observationCount: sql`${playerNameHistory.observationCount} + 1`,
-      },
-    });
 }
 
 /**

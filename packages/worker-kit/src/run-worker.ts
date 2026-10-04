@@ -1,4 +1,9 @@
-import type { DatabaseClient } from '@squad/db';
+import {
+  type DatabaseClient,
+  type SessionTimeouts,
+  sessionTimeoutParameters,
+  WORKER_SESSION_TIMEOUTS,
+} from '@squad/db';
 import * as schema from '@squad/db/schema';
 import { createDiag, type Diag } from '@squad/diag';
 import {
@@ -13,8 +18,18 @@ import postgres from 'postgres';
 import { isMainEntrypoint } from './entrypoint.js';
 import { guardAgainstOverlap } from './overlap.js';
 
-/** Options handed to `postgres()`: four pooled connections, no prepared statements. */
-const DEFAULT_POSTGRES_OPTIONS = { max: 4, prepare: false } as const;
+/** Re-exported so a worker can pick its session-timeout profile without depending on `@squad/db`. */
+export {
+  LONG_JOB_SESSION_TIMEOUTS,
+  type SessionTimeouts,
+  WORKER_SESSION_TIMEOUTS,
+} from '@squad/db';
+
+/**
+ * Options handed to `postgres()`: four pooled connections, no prepared
+ * statements. The session timeouts are added on top (see `PostgresSpec.timeouts`).
+ */
+const DEFAULT_POSTGRES_OPTIONS: PostgresOptions = { max: 4, prepare: false };
 
 /** How long `sql.end()` waits for in-flight queries during shutdown, in seconds. */
 const POSTGRES_END_TIMEOUT_SECONDS = 5;
@@ -30,6 +45,12 @@ export interface PostgresSpec {
   optional?: boolean;
   /** Passed to `postgres()`; defaults to `{ max: 4, prepare: false }`. */
   options?: PostgresOptions;
+  /**
+   * Session timeouts of every pooled connection, sent as startup parameters
+   * (a `connection` entry in `options` still wins); defaults to
+   * `WORKER_SESSION_TIMEOUTS`. Long jobs pass `LONG_JOB_SESSION_TIMEOUTS`.
+   */
+  timeouts?: SessionTimeouts;
   /** Also build a Drizzle client over the pool as `ctx.db`. */
   drizzle?: boolean;
 }
@@ -223,8 +244,16 @@ export async function startWorker<
   let sql: postgres.Sql | null = null;
   if (spec.postgres) {
     const url = rt.env.DATABASE_URL;
-    if (url) sql = rt.createPostgres(url, spec.postgres.options ?? DEFAULT_POSTGRES_OPTIONS);
-    else if (!spec.postgres.optional) failMissing('DATABASE_URL');
+    if (url) {
+      const options = spec.postgres.options ?? DEFAULT_POSTGRES_OPTIONS;
+      sql = rt.createPostgres(url, {
+        ...options,
+        connection: {
+          ...sessionTimeoutParameters(spec.postgres.timeouts ?? WORKER_SESSION_TIMEOUTS),
+          ...options.connection,
+        },
+      });
+    } else if (!spec.postgres.optional) failMissing('DATABASE_URL');
   }
   const db = sql && spec.postgres?.drizzle ? rt.createDatabase(sql) : null;
 

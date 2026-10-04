@@ -57,9 +57,22 @@ Set in `packages/db/src/client.ts` (`createDatabaseClient`):
 
 Tests create their own client directly using `postgres(url, { max: 3, onnotice: () => undefined })`. The lower ceiling of 3 prevents port exhaustion when multiple test files run in parallel. The `onnotice` suppresses Postgres NOTICE messages from triggers during tests.
 
+### Session timeouts
+
+Every connection carries `statement_timeout`, `lock_timeout` and `idle_in_transaction_session_timeout` as postgres.js `connection` (startup) parameters, so they apply from the first statement and override role/database defaults. Profiles live in `packages/db/src/client.ts`:
+
+| Profile | `statement_timeout` | `lock_timeout` | `idle_in_transaction_session_timeout` | Used by |
+|---|---|---|---|---|
+| `API_SESSION_TIMEOUTS` | 30 s | 10 s | 60 s | `apps/api` (`plugins/database.ts`) |
+| `WORKER_SESSION_TIMEOUTS` (default of `createDatabaseClient` and `runWorker`) | 10 min | 60 s | 10 min | rcon, log-ingest, automation, discord, config-sync, scheduler, ban-sync, diag-flush and every `runWorker` worker without its own profile |
+| `LONG_JOB_SESSION_TIMEOUTS` | off | off | 10 min | leaderboard-aggregator, presence-daily, event-partition, stats (`postgres.timeouts` in `runWorker`) |
+| `NO_SESSION_TIMEOUTS` | off | off | off | the migrator (`src/migrate.ts`), `scripts/verify-audit-chain.ts` |
+
+A statement over budget fails with SQLSTATE `57014` (`canceling statement due to statement timeout`), a lock wait over budget with `55P03` (`canceling statement due to lock timeout`; the global `audit_log` chain lock counts), and a transaction left idle has its session terminated (`25P03`). A query that legitimately needs longer raises its own budget inside a transaction with `SET LOCAL statement_timeout = …` — `GET /api/v1/audit/verify-chain` raises it to its 10-minute lock TTL, `GET /api/v1/combat-events` lowers it for its filtered count. The values are sent as strings because postgres.js drops a falsy startup parameter, so a numeric `0` would not disable anything.
+
 ### Migration runner
 
-`packages/db/src/migrate.ts` uses `max: 1` — a single connection is sufficient for sequential DDL execution.
+`packages/db/src/migrate.ts` uses `max: 1` — a single connection is sufficient for sequential DDL execution — and `NO_SESSION_TIMEOUTS`, so a role- or database-level `statement_timeout` cannot cancel a migration.
 
 ---
 

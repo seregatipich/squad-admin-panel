@@ -28,7 +28,11 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
   logged as `fatal` and exits with code `1`; `optional: true` lets the worker run without it
   (without Redis there is no heartbeat and the diag emitter is a no-op). `postgres.drizzle`
   also builds the Drizzle client as `ctx.db`; `postgres.options` overrides the default
-  `{ max: 4, prepare: false }`.
+  `{ max: 4, prepare: false }`. Every pool gets session timeouts as startup parameters:
+  `WORKER_SESSION_TIMEOUTS` (10 min statement, 60 s lock wait, 10 min idle in a transaction) unless
+  `postgres.timeouts` names another profile — long jobs pass `LONG_JOB_SESSION_TIMEOUTS` (no statement
+  or lock timeout); a `connection` entry in `postgres.options` wins over both. See
+  [db configuration](../db/configuration.md#session-timeouts).
 - The heartbeat `worker:heartbeat:<name>` is published with `heartbeatStatus` (default `running`),
   and `<name_with_underscores>.started` / `.stopped` diag events are emitted unless
   `lifecycleDiag: false`.
