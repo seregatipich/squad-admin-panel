@@ -9,7 +9,9 @@ const RTT_OUTLIER_THROTTLE_MS = 60_000;
 export default fp<{ config: AppConfig }>(async (app, opts) => {
   const bridge = new BridgeClient({
     socketPath: opts.config.BRIDGE_SOCKET,
-    onLog: (msg, meta) => app.log.info({ ...meta }, msg),
+    // RPC successes arrive at `debug` (the 5 s heartbeat ping alone made ~35k
+    // info lines a day); failures at `warn`; connection lines stay at `info`.
+    onLog: (msg, meta, level) => app.log[level ?? 'info']({ ...meta }, msg),
   });
   bridge.on('connected', (info) => {
     app.diag

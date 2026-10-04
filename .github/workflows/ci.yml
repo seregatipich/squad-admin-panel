@@ -50,6 +50,9 @@ jobs:
           tar -xzf "$asset" gitleaks
           rm -f "$asset"
           echo "$PWD" >> "$GITHUB_PATH"
+      # The one gitleaks scan of the run (lint used to install and run its own copy).
+      - name: Scan for secrets
+        run: gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1
       # One step runs every contract suite (scripts/test-repo-contracts.sh): all of
       # them run even after one fails, and the failures are listed at the end.
       # It follows the gitleaks install because the pre-push-checklist suite
@@ -64,20 +67,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       # typecheck builds every dependency first (`^build`); the previous
       # master run's Turbo cache turns most of that into cache hits.
       - name: Restore the Turbo cache
@@ -92,17 +82,6 @@ jobs:
       - name: Run solve-issues runner tests
         run: pnpm run solve:issues:test
       - run: pnpm turbo run typecheck --concurrency=4
-      - name: Scan for secrets
-        env:
-          GITLEAKS_VERSION: 8.30.1
-          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        run: |
-          asset="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${asset}"
-          echo "${GITLEAKS_SHA256}  ${asset}" | sha256sum -c -
-          tar -xzf "$asset" gitleaks
-          rm -f "$asset"
-          ./gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1
 
   # The API suite is split by test file over four VMs. It needs no build and no
   # migration step: the harness builds its template database from the SQL
@@ -111,6 +90,9 @@ jobs:
   test-api:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -177,23 +159,10 @@ jobs:
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Run the API test shard with coverage
         run: bash scripts/ci-test-shard.sh api ${{ matrix.shard }} 5
-      # The gate job merges all four blobs and enforces the coverage thresholds.
+      # The last shard to finish merges all the blobs and enforces the coverage thresholds.
       - name: Upload the shard's blob report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -202,41 +171,69 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+      # The shard that finds every sibling's blob published merges them and enforces the package's
+      # coverage thresholds (scripts/ci-merge-coverage.sh); earlier shards do nothing. The gate fails
+      # unless this marker exists, so a skipped merge can never go unnoticed.
+      - name: Merge the api blobs and enforce coverage when this is the last shard
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-merge-coverage.sh api 5
+      - name: Write the coverage marker
+        if: steps.merge.outputs.merged == 'true'
+        run: echo enforced > "${RUNNER_TEMP}/coverage-enforced-api"
+      - name: Upload the coverage marker
+        if: steps.merge.outputs.merged == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-enforced-api
+          path: ${{ runner.temp }}/coverage-enforced-api
+          if-no-files-found: error
+          retention-days: 1
 
   # The web suite runs in jsdom and touches neither Postgres nor Redis, and
   # resolves @squad/* to source like the API suite: no services, no build.
   test-web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Run the web test shard with coverage
         run: bash scripts/ci-test-shard.sh web ${{ matrix.shard }} 2
-      # The gate job merges both blobs and enforces the coverage thresholds.
+      # The last shard to finish merges both blobs and enforces the coverage thresholds.
       - name: Upload the shard's blob report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: vitest-blob-web-${{ matrix.shard }}
           path: apps/web/.vitest-reports/blob-${{ matrix.shard }}-2.json
           include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      # The shard that finds every sibling's blob published merges them and enforces the package's
+      # coverage thresholds (scripts/ci-merge-coverage.sh); earlier shards do nothing. The gate fails
+      # unless this marker exists, so a skipped merge can never go unnoticed.
+      - name: Merge the web blobs and enforce coverage when this is the last shard
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-merge-coverage.sh web 2
+      - name: Write the coverage marker
+        if: steps.merge.outputs.merged == 'true'
+        run: echo enforced > "${RUNNER_TEMP}/coverage-enforced-web"
+      - name: Upload the coverage marker
+        if: steps.merge.outputs.merged == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-enforced-web
+          path: ${{ runner.temp }}/coverage-enforced-web
           if-no-files-found: error
           retention-days: 1
 
@@ -307,20 +304,7 @@ jobs:
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Restore the Turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -382,20 +366,7 @@ jobs:
             echo "TEST_REDIS_URL=$RD/15"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       # `pnpm test:scripts` builds the one package its contracts load
       # (panel-bridge); nothing else needs a build here.
       - name: Apply database migrations
@@ -430,23 +401,7 @@ jobs:
           else
             echo "run=false" >> "${GITHUB_OUTPUT}"
           fi
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        if: steps.shared-config.outputs.run == 'true'
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        if: steps.shared-config.outputs.run == 'true'
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        if: steps.shared-config.outputs.run == 'true'
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
         if: steps.shared-config.outputs.run == 'true'
       # Stryker's incremental report maps every mutant to the hashes of the source and the tests it
       # ran against, so a restored report only skips mutants whose code and tests are unchanged;
@@ -528,10 +483,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-reuse-deploy-images.sh
-      # rnsquadjs is not part of a release, so no deploy builds or pushes it; it is always built here
-      # and keeps its GitHub Actions layer cache instead of the registry cache.
+      # rnsquadjs is not part of a release, so no deploy builds or pushes it, and it keeps its GitHub
+      # Actions layer cache instead of the registry cache. Everything that goes into the image is
+      # docker/rnsquadjs.Dockerfile (which pins the upstream repository by SHA and the base image by
+      # digest) and docker/rnsquadjs/, so the build only runs when the pushed range touched them: a cache
+      # miss (the GHA cache expires after a week) costs ~100 s. A dispatch, a new branch, or a range the
+      # shallow checkout cannot resolve always builds. A skipped build leaves the job green.
+      - name: Decide whether the rnsquadjs image inputs changed
+        id: rnsquadjs
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != push || -z "${BEFORE}" || "${BEFORE}" =~ ^0+$ ]] ||
+             ! git fetch --no-tags --depth=1 origin "${BEFORE}" ||
+             ! git diff --quiet "${BEFORE}" "${GITHUB_SHA}" -- docker/rnsquadjs.Dockerfile docker/rnsquadjs; then
+            echo "run=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "run=false" >> "${GITHUB_OUTPUT}"
+            echo "rnsquadjs inputs unchanged since ${BEFORE}: the image is not rebuilt"
+          fi
       - name: build the rnsquadjs image
-        if: steps.deployed.outputs.reuse == 'true'
+        if: steps.deployed.outputs.reuse == 'true' && steps.rnsquadjs.outputs.run == 'true'
         uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
         env:
           TAG: ${{ github.sha }}
@@ -590,57 +562,16 @@ jobs:
           CI_BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
         run: bash scripts/test-backup-restore.sh
 
-  # Merges the API and web shards' blob reports so their coverage thresholds apply to the whole
-  # suite, which no single shard can meet on its own. It waits only for those two suites, so the
-  # merge overlaps the slower jobs (the package shards, the image build) instead of starting after
-  # all of them.
-  coverage:
-    runs-on: ubuntu-24.04
-    needs: [test-api, test-web]
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Download the API blob reports
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: vitest-blob-api-*
-          merge-multiple: true
-          path: apps/api/.vitest-reports
-      - name: Download the web blob reports
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: vitest-blob-web-*
-          merge-multiple: true
-          path: apps/web/.vitest-reports
-      - name: Enforce API coverage on the merged shards
-        working-directory: apps/api
-        run: pnpm exec vitest run --merge-reports --coverage
-      - name: Enforce web coverage on the merged shards
-        working-directory: apps/web
-        run: pnpm exec vitest run --merge-reports --coverage
-
   # The single required status check. It fails unless every job succeeded —
   # including when one was cancelled or skipped; only the mutation job may skip,
-  # when shared-config did not change.
+  # when shared-config did not change — and unless the merged coverage was enforced.
   gate:
     runs-on: ubuntu-24.04
-    needs: [branch-guard, lint, test-api, test-web, test-packages, scripts, mutation, go, images, backup, coverage]
+    needs: [branch-guard, lint, test-api, test-web, test-packages, scripts, mutation, go, images, backup]
     if: always()
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
       - name: Require every check
         env:
@@ -653,3 +584,17 @@ jobs:
             echo "::error::not every check passed: $(tr '\n' ' ' <<<"${failed}")"
             exit 1
           fi
+      # The coverage thresholds are enforced inside the last shard of test-api and test-web
+      # (scripts/ci-merge-coverage.sh), which leaves a marker artifact when it merged. Without both
+      # markers nothing proved the thresholds, so the run is red.
+      - name: Require the merged coverage of both sharded suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          markers=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[].name')
+          for package in api web; do
+            grep -Fxq "coverage-enforced-${package}" <<<"${markers}" || {
+              echo "::error::no shard merged and enforced the ${package} coverage thresholds"
+              exit 1
+            }
+          done

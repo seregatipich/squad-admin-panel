@@ -54,14 +54,53 @@ export function tailSourceKey(wanted: TailWanted): string {
   return ['ssh', wanted.beaconPort, s.host, s.port, s.username, s.logPath, s.keyVersion].join('|');
 }
 
+/** First wait before redialing a tail that died quickly; doubles per consecutive quick death. */
+export const TAIL_BACKOFF_BASE_MS = 30_000;
+/** Longest wait between redials of a tail that keeps dying quickly. */
+export const TAIL_BACKOFF_MAX_MS = 120_000;
+/** A tail that stayed up this long counts as healthy: its death is redialed at once and the backoff resets. */
+export const TAIL_STABLE_MS = 60_000;
+
+/** Redial state of a server whose tail died on its own. */
+interface RedialState {
+  /** Consecutive deaths of tails that did not reach {@link TAIL_STABLE_MS}. */
+  quickDeaths: number;
+  /** Earliest time (ms, per the manager's clock) a new tail may be dialed. */
+  notBefore: number;
+}
+
 export class TailManager {
   private readonly aborters = new Map<string, () => void>();
   private readonly keys = new Map<string, string>();
+  private readonly redial = new Map<string, RedialState>();
+  private readonly now: () => number;
 
+  /**
+   * @param options.now clock in epoch ms; injectable so tests need no real waiting.
+   *
+   * A container that is stopped or missing (the panel still lists the server as
+   * running) makes `docker logs -f` return at once, so without a backoff every
+   * `reconcile()` tick would dial it again, opening a bridge socket each time.
+   */
   constructor(
     private readonly factory: ManagedTailFactory,
     private readonly diag?: Diag,
-  ) {}
+    options: { now?: () => number } = {},
+  ) {
+    this.now = options.now ?? Date.now;
+  }
+
+  /** Books the death of a tail dialed at `startedAt` and schedules the earliest redial. */
+  private recordDeath(serverId: string, startedAt: number): void {
+    const diedAt = this.now();
+    if (diedAt - startedAt >= TAIL_STABLE_MS) {
+      this.redial.delete(serverId);
+      return;
+    }
+    const quickDeaths = (this.redial.get(serverId)?.quickDeaths ?? 0) + 1;
+    const wait = Math.min(TAIL_BACKOFF_BASE_MS * 2 ** (quickDeaths - 1), TAIL_BACKOFF_MAX_MS);
+    this.redial.set(serverId, { quickDeaths, notBefore: diedAt + wait });
+  }
 
   reconcile(wanted: TailWanted[]): {
     added: string[];
@@ -79,13 +118,17 @@ export class TailManager {
       if (running && this.keys.get(serverId) !== key) {
         running();
         this.aborters.delete(serverId);
+        this.redial.delete(serverId);
         replaced.push(serverId);
       }
       if (!this.aborters.has(serverId)) {
+        if (this.now() < (this.redial.get(serverId)?.notBefore ?? 0)) continue;
+        const startedAt = this.now();
         let registered: (() => void) | null = null;
         let diedBeforeRegistration = false;
         const handle = this.factory(t, () => {
           if (!registered) {
+            this.recordDeath(serverId, startedAt);
             diedBeforeRegistration = true;
             return;
           }
@@ -94,6 +137,7 @@ export class TailManager {
           if (this.aborters.get(serverId) !== registered) return;
           this.aborters.delete(serverId);
           this.keys.delete(serverId);
+          this.recordDeath(serverId, startedAt);
         });
         if (diedBeforeRegistration) continue;
         registered = () => handle.abort();
@@ -108,6 +152,11 @@ export class TailManager {
         this.aborters.delete(id);
         this.keys.delete(id);
         removed.push(id);
+      }
+    }
+    for (const id of Array.from(this.redial.keys())) {
+      if (!incoming.has(id)) {
+        this.redial.delete(id);
       }
     }
     const total = this.aborters.size;
@@ -133,5 +182,6 @@ export class TailManager {
     for (const abort of this.aborters.values()) abort();
     this.aborters.clear();
     this.keys.clear();
+    this.redial.clear();
   }
 }

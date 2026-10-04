@@ -3,7 +3,7 @@ import { normalizePlayerName } from '@squad/shared-config';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HOST_COOKIE_ATTRIBUTES, SESSION_COOKIE } from '../plugins/auth.js';
 import { claimFirstOwner } from './first-owner.js';
-import { loadUserPermissions } from './rbac.js';
+import { invalidatePermissionCache, loadUserPermissions } from './rbac.js';
 import { createSession } from './sessions.js';
 
 export type AuthenticatedPlayerSessionResult =
@@ -76,6 +76,10 @@ export async function establishAuthenticatedPlayerSession(
     return { ok: false, error: 'owner_role_missing' };
   }
 
+  // The upsert above may have renamed the player and `claimFirstOwner` may
+  // have granted a role: drop the cached identity/role so the new session
+  // starts from the rows just written.
+  invalidatePermissionCache(playerId);
   const permissions = await loadUserPermissions(app.db, playerId);
   const scope = permissions.panelAccess ? 'panel' : 'self_service';
   const { token } = await createSession(app.db, app.redis, {

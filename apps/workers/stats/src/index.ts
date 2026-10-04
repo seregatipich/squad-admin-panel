@@ -1,6 +1,6 @@
 import { reconcileDossierAggregates } from '@squad/db';
 import type { Diag } from '@squad/diag';
-import { createWorkerLog, runWorker } from '@squad/worker-kit';
+import { createWorkerLog, LONG_JOB_SESSION_TIMEOUTS, runWorker } from '@squad/worker-kit';
 import type postgres from 'postgres';
 
 const log = createWorkerLog('stats');
@@ -68,7 +68,7 @@ runWorker({
   name: 'stats',
   log,
   entrypoint: import.meta.url,
-  postgres: { optional: true, options: { max: 1 } },
+  postgres: { optional: true, options: { max: 1 }, timeouts: LONG_JOB_SESSION_TIMEOUTS },
   redis: { optional: true },
   heartbeatStatus: 'idle',
   lifecycleDiag: false,

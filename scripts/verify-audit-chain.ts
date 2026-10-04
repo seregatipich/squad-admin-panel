@@ -59,7 +59,20 @@ async function main() {
     process.exit(2);
   }
   const anchor = parseAnchor(process.env.AUDIT_CHAIN_ANCHOR);
-  const sql = postgres(url, { max: 1, prepare: false, connection: { TimeZone: 'UTC' } });
+  // A full-chain read is a long job: no statement, lock or idle-in-transaction
+  // timeout, whatever the role or database defaults say (NO_SESSION_TIMEOUTS
+  // in packages/db/src/client.ts). Strings, because postgres.js drops a
+  // falsy startup parameter such as a numeric 0.
+  const noTimeouts: Record<string, string> = {
+    statement_timeout: '0',
+    lock_timeout: '0',
+    idle_in_transaction_session_timeout: '0',
+  };
+  const sql = postgres(url, {
+    max: 1,
+    prepare: false,
+    connection: { TimeZone: 'UTC', ...noTimeouts },
+  });
 
   try {
     const verifier = new AuditChainVerifier({ anchor });

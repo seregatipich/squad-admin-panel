@@ -8,6 +8,93 @@ export type DatabaseClient = ReturnType<typeof createDatabaseClient>;
 const DEFAULT_POOL_MAX = 16;
 
 /**
+ * Per-session PostgreSQL timeouts, in milliseconds; `0` disables one.
+ *
+ * - `statementTimeoutMs` — `statement_timeout`: cancels one statement that
+ *   runs longer (SQLSTATE `57014`).
+ * - `lockTimeoutMs` — `lock_timeout`: cancels a statement that waits longer
+ *   for a lock, including advisory locks such as the `audit_log` chain lock
+ *   (SQLSTATE `55P03`).
+ * - `idleInTransactionSessionTimeoutMs` —
+ *   `idle_in_transaction_session_timeout`: terminates a session left idle
+ *   inside an open transaction, releasing its locks (SQLSTATE `25P03`).
+ *
+ * See https://www.postgresql.org/docs/16/runtime-config-client.html.
+ */
+export interface SessionTimeouts {
+  statementTimeoutMs: number;
+  lockTimeoutMs: number;
+  idleInTransactionSessionTimeoutMs: number;
+}
+
+/**
+ * The API's request-path budget. Interactive requests never legitimately run
+ * a 30 s statement; a runaway one now fails instead of pinning a pool
+ * connection, and a request stuck behind a lock (the global `audit_log` chain
+ * lock included) fails after 10 s instead of queueing every later request.
+ */
+export const API_SESSION_TIMEOUTS: SessionTimeouts = {
+  statementTimeoutMs: 30_000,
+  lockTimeoutMs: 20_000,
+  idleInTransactionSessionTimeoutMs: 60_000,
+};
+
+/**
+ * The default for background workers: generous, so a slow but legitimate
+ * batch is not cancelled, while a hung statement, lock wait or abandoned
+ * transaction is still bounded. config-sync deliberately keeps a transaction
+ * open across bridge and RCON I/O (seconds), well inside the idle budget.
+ */
+export const WORKER_SESSION_TIMEOUTS: SessionTimeouts = {
+  statementTimeoutMs: 10 * 60_000,
+  lockTimeoutMs: 60_000,
+  idleInTransactionSessionTimeoutMs: 10 * 60_000,
+};
+
+/**
+ * For long jobs whose statements may legitimately run for a long time
+ * (leaderboard and presence recomputation, partition DDL, statistics): no
+ * statement or lock timeout, but an abandoned transaction is still ended.
+ */
+export const LONG_JOB_SESSION_TIMEOUTS: SessionTimeouts = {
+  statementTimeoutMs: 0,
+  lockTimeoutMs: 0,
+  idleInTransactionSessionTimeoutMs: 10 * 60_000,
+};
+
+/**
+ * Every timeout off, explicitly: the migrator and the audit-chain verifier
+ * use it so a role- or database-level default (`ALTER ROLE … SET
+ * statement_timeout`) cannot cancel a migration or a full-chain read.
+ */
+export const NO_SESSION_TIMEOUTS: SessionTimeouts = {
+  statementTimeoutMs: 0,
+  lockTimeoutMs: 0,
+  idleInTransactionSessionTimeoutMs: 0,
+};
+
+/**
+ * Renders {@link SessionTimeouts} as postgres.js `connection` parameters. They
+ * travel in the startup packet, so they apply to every pooled connection
+ * from its first statement and override role/database defaults; a single
+ * transaction can still override them with `SET LOCAL`.
+ *
+ * The values are strings on purpose: postgres.js leaves every falsy
+ * parameter out of the startup packet, so a numeric `0` ("disabled") would
+ * silently fall back to the role/database default instead of disabling it.
+ *
+ * @param timeouts - The timeouts to apply.
+ * @returns Startup parameters to spread into the postgres.js `connection` option.
+ */
+export function sessionTimeoutParameters(timeouts: SessionTimeouts): Record<string, string> {
+  return {
+    statement_timeout: String(timeouts.statementTimeoutMs),
+    lock_timeout: String(timeouts.lockTimeoutMs),
+    idle_in_transaction_session_timeout: String(timeouts.idleInTransactionSessionTimeoutMs),
+  };
+}
+
+/**
  * Every process that calls this (the API, plus log-ingest, rcon, discord,
  * automation and config-sync, each with their own pool) used to hard-code
  * `max: 16` with no way to size it down. Summed across every process the
@@ -27,12 +114,26 @@ function resolvePoolMax(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_POOL_MAX;
 }
 
-export function createDatabaseClient(url: string) {
+/** Options of {@link createDatabaseClient}. */
+export interface DatabaseClientOptions {
+  /** Session timeouts of every pooled connection; defaults to {@link WORKER_SESSION_TIMEOUTS}. */
+  timeouts?: SessionTimeouts;
+}
+
+/**
+ * Creates the pooled Drizzle client of one process.
+ *
+ * @param url - PostgreSQL connection URL.
+ * @param options - See {@link DatabaseClientOptions}.
+ * @returns The Drizzle client; its postgres.js pool is `$client`.
+ */
+export function createDatabaseClient(url: string, options: DatabaseClientOptions = {}) {
   const sql = postgres(url, {
     max: resolvePoolMax(),
     idle_timeout: 30,
     connect_timeout: 10,
     prepare: false,
+    connection: sessionTimeoutParameters(options.timeouts ?? WORKER_SESSION_TIMEOUTS),
   });
   return drizzle(sql, { schema });
 }

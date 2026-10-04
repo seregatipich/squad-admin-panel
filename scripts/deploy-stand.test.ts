@@ -60,6 +60,7 @@ function hostShims(): string {
     [
       `last="\${@: -1}"`,
       `if [[ "$*" == 'compose version --short' ]]; then printf '%s\\n' "\${DOCKER_COMPOSE_VERSION-2.29.7}"; exit 0; fi`,
+      `if [[ "$*" == 'version --format {{.Server.Version}}' ]]; then printf '%s\\n' "\${DOCKER_ENGINE_VERSION-29.7.1}"; exit 0; fi`,
       `if [[ -n "\${FAIL_DOCKER_MATCH:-}" && "$*" == *"$FAIL_DOCKER_MATCH"* ]]; then exit "\${FAIL_CODE:-41}"; fi`,
       `ids='postgres p1,redis r1,api a1,web w1,caddy c1,worker-rcon k1'`,
       `health='postgres running healthy,redis running healthy,api running healthy,web running healthy,caddy running ,worker-rcon running '`,
@@ -309,6 +310,20 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     }
   });
 
+  it('refuses a Docker Engine older than 25, whose Compose rejects start_interval, before changing anything', async () => {
+    for (const version of ['24.0.7', '']) {
+      const fixture = deployFixture();
+      const result = await deploy(fixture, { DOCKER_ENGINE_VERSION: version });
+      assert.equal(result.status, 1, version);
+      assert.match(result.stderr, /Docker Engine 25\+ is required/);
+      assert.deepEqual(logLines(fixture.log), [
+        'docker|compose|version|--short',
+        'docker|version|--format|{{.Server.Version}}',
+      ]);
+      assert.equal(existsSync(path.join(fixture.root, '.release.env')), false);
+    }
+  });
+
   it('first release: pulls every image, backs up and migrates, starts, waits, records', async () => {
     const fixture = deployFixture();
     const result = await deploy(fixture, {
@@ -318,6 +333,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const images = releaseImages();
     assert.deepEqual(dockerCommands(fixture.log), [
       'docker|compose|version|--short',
+      'docker|version|--format|{{.Server.Version}}',
       ...IMAGES.flatMap(([key]) => [
         `docker|image|inspect|${images[key]}`,
         `docker|pull|--quiet|${images[key]}`,
@@ -538,7 +554,10 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /not ready after 3s: web\(running\/starting\)/);
-    assert.equal(logLines(fixture.log).filter((line) => line.startsWith('sleep|')).length, 3);
+    // HEALTH_TIMEOUT=3 seconds, polled every half second.
+    const sleeps = logLines(fixture.log).filter((line) => line.startsWith('sleep|'));
+    assert.equal(sleeps.length, 6);
+    assert.ok(sleeps.every((line) => line === 'sleep|0.5'));
     assert.equal(
       logLines(fixture.log).some((line) => line.startsWith('curl|')),
       false,

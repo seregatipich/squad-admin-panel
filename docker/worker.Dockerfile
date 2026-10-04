@@ -44,15 +44,28 @@ RUN --mount=type=bind,from=deps,source=/pnpm/store,target=/pnpm/store,rw \
 # `workers` image and each compose service picks its worker with WORKER at
 # run time, so a release carries one worker layer set instead of twenty. One
 # turbo run builds them and their workspace packages in dependency order, in
-# parallel where the graph allows; its cache is off because it would die with
-# this stage. /out gathers every dist at the path the runtime runs it from.
+# parallel where the graph allows. Only the workspace packages the workers
+# depend on are copied (the closure of apps/workers/*, kept in step with their
+# package.json files by scripts/infra-contracts/node-image-dockerfiles.test.ts),
+# so a change to any other package leaves this layer cached. Turbo's cache sits
+# in a BuildKit cache mount, which outlives the stage: a rebuild after a source
+# change recompiles only the packages whose inputs changed. /out gathers every
+# dist at the path the runtime runs it from.
 FROM deps AS builder
 ENV TURBO_TELEMETRY_DISABLED=1
 COPY turbo.json ./
 COPY packages/tsconfig.base.json packages/
-COPY packages packages
+COPY packages/shared-config packages/shared-config
+COPY packages/shared-types packages/shared-types
+COPY packages/bridge-client packages/bridge-client
+COPY packages/chat-ingest packages/chat-ingest
+COPY packages/diag packages/diag
+COPY packages/db packages/db
+COPY packages/steam-api packages/steam-api
+COPY packages/worker-kit packages/worker-kit
 COPY apps/workers apps/workers
-RUN pnpm turbo run build --filter="./apps/workers/*" --cache=local:,remote: && \
+RUN --mount=type=cache,id=squad-workers-turbo,target=/turbo-cache,sharing=locked \
+    pnpm turbo run build --filter="./apps/workers/*" --cache=local:rw --cache-dir=/turbo-cache && \
     mkdir /out && \
     cp -a --parents packages/*/dist apps/workers/*/dist /out/
 

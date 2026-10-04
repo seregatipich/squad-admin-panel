@@ -92,7 +92,10 @@ services:
     # AOF off and has Redis rewrite it into the AOF before the real server
     # starts; later starts find appendonlydir and skip straight to it. The
     # temporary server takes the same password, which redis-cli sends from
-    # REDISCLI_AUTH.
+    # REDISCLI_AUTH. `--save ''` switches the periodic RDB snapshots off: the
+    # AOF already holds every write, and the backup service takes its own RDB
+    # with `redis-cli --rdb`. With `--save 60 1` the stand forked and rewrote a
+    # ~46 MB snapshot every minute (~85 GB of writes a day) for nothing.
     command:
       - sh
       - -c
@@ -110,7 +113,7 @@ services:
           redis-cli shutdown || true
           wait "$$pid" || true
         fi
-        exec docker-entrypoint.sh redis-server --appendonly yes --save 60 1 \
+        exec docker-entrypoint.sh redis-server --appendonly yes --save '' \
           --maxmemory 768mb --maxmemory-policy noeviction \
           --requirepass '${REDIS_PASSWORD:?REDIS_PASSWORD must be set (see .env.example)}' \
           --user rnsquadjs on '>${REDIS_SIDECAR_PASSWORD:?REDIS_SIDECAR_PASSWORD must be set (see .env.example)}' \
@@ -221,16 +224,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    # A 5 s interval lets the deploy see a recreated api healthy within
-    # seconds of it listening. start_interval would allow a slower steady
-    # state, but Compose refuses it on a Docker Engine older than 25, and
-    # nothing checks the engine before a push reaches the stand.
+    # While the container starts, `start_interval` probes every second, so the
+    # deploy sees a recreated api healthy as soon as it listens; after
+    # `start_period` (or the first success) the probe drops to the steady-state
+    # `interval`. start_interval needs Docker Engine 25+, which
+    # scripts/deploy-stand.sh checks before it touches anything.
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
-      interval: 5s
+      interval: 15s
       timeout: 3s
       retries: 3
       start_period: 30s
+      start_interval: 1s
     logging: *default-logging
 
   worker-log-ingest:
@@ -621,10 +626,13 @@ services:
         - node
         - -e
         - "fetch('http://127.0.0.1:3000/dashboard',{redirect:'manual'}).then((r)=>process.exit(r.status<500?0:1),()=>process.exit(1))"
-      interval: 5s
+      # Every probe starts a Node VM, so the steady state is slow; `start_interval`
+      # keeps the wait after a deploy short (Docker Engine 25+, see the api).
+      interval: 30s
       timeout: 3s
       retries: 3
       start_period: 30s
+      start_interval: 1s
     logging: *default-logging
 
   caddy:

@@ -1,7 +1,10 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/"
+    # "/" covers .github/workflows; the local composite action is a separate manifest.
+    directories:
+      - "/"
+      - "/.github/actions/setup-node-pnpm"
     # Work lands on dev and reaches master only by fast-forward promotion.
     target-branch: "dev"
     schedule:

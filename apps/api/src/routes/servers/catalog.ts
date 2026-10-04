@@ -8,8 +8,10 @@ import { isExternalRuntime } from '../../lib/server-runtime.js';
 import { containerName, serverIdParams } from '../../lib/servers/common.js';
 import {
   normalizeA2sStatus,
+  parseSeedingSummary,
   readSeedingSummary,
   safeJsonParse,
+  seedingStateKey,
 } from '../../lib/servers/status-cache.js';
 
 const HOST_INFO_TTL_MS = 60_000;
@@ -55,47 +57,49 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(isNull(servers.deletedAt))
         .orderBy(servers.displayName);
-      const items = await Promise.all(
-        rows.map(async (r) => {
-          // #339: these three reads are independent — running them
-          // sequentially costs N·3 round trips for a list of N servers.
-          const [raw, a2sRaw, seeding] = await Promise.all([
-            app.redis.get(`rcon:status:${r.id}`),
-            app.redis.get(`a2s:status:${r.id}`),
-            readSeedingSummary(app.redis, r.id),
-          ]);
-          let rconState: string | null = null;
-          let playerCount: number | null = null;
-          let lastPollAt: string | null = null;
-          if (raw) {
-            try {
-              const s = JSON.parse(raw) as {
-                state?: string;
-                player_count?: number;
-                last_poll_at?: string;
-              };
-              rconState = s.state ?? null;
-              playerCount = typeof s.player_count === 'number' ? s.player_count : null;
-              lastPollAt = s.last_poll_at ?? null;
-            } catch {
-              // ignore
-            }
+      // One MGET for the three status keys of every server (#339 issued 3·N
+      // GETs); MGET rejects an empty key list, hence the guard.
+      const statusKeys = rows.flatMap((r) => [
+        `rcon:status:${r.id}`,
+        `a2s:status:${r.id}`,
+        seedingStateKey(r.id),
+      ]);
+      const statusValues = statusKeys.length > 0 ? await app.redis.mget(statusKeys) : [];
+      const items = rows.map((r, index) => {
+        const raw = statusValues[index * 3] ?? null;
+        const a2sRaw = statusValues[index * 3 + 1] ?? null;
+        const seeding = parseSeedingSummary(statusValues[index * 3 + 2] ?? null);
+        let rconState: string | null = null;
+        let playerCount: number | null = null;
+        let lastPollAt: string | null = null;
+        if (raw) {
+          try {
+            const s = JSON.parse(raw) as {
+              state?: string;
+              player_count?: number;
+              last_poll_at?: string;
+            };
+            rconState = s.state ?? null;
+            playerCount = typeof s.player_count === 'number' ? s.player_count : null;
+            lastPollAt = s.last_poll_at ?? null;
+          } catch {
+            // ignore
           }
-          return {
-            ...r,
-            rcon_state: rconState,
-            player_count: playerCount,
-            last_poll_at: lastPollAt,
-            a2s_status: a2sRaw
-              ? normalizeA2sStatus(
-                  safeJsonParse(a2sRaw, app.log, { serverId: r.id, key: 'a2s:status' }),
-                )
-              : null,
-            crash_loop: r.status === 'failed',
-            seeding,
-          };
-        }),
-      );
+        }
+        return {
+          ...r,
+          rcon_state: rconState,
+          player_count: playerCount,
+          last_poll_at: lastPollAt,
+          a2s_status: a2sRaw
+            ? normalizeA2sStatus(
+                safeJsonParse(a2sRaw, app.log, { serverId: r.id, key: 'a2s:status' }),
+              )
+            : null,
+          crash_loop: r.status === 'failed',
+          seeding,
+        };
+      });
       return { items, total: items.length };
     },
   );

@@ -128,9 +128,13 @@ describe('docker/compose.stand.yml deploy contract', () => {
     expect(block('api')).toContain(`      APP_VERSION: \${APP_VERSION:-dev}`);
   });
 
-  it.each(['api', 'web'])('%s has a fast healthcheck the deploy can wait on', (service) => {
+  it.each([
+    ['api', '15s'],
+    ['web', '30s'],
+  ])('%s probes every second while starting and every %s afterwards', (service, interval) => {
     const lines = healthcheck(service);
-    expect(lines).toContain('      interval: 5s');
+    expect(lines).toContain(`      interval: ${interval}`);
+    expect(lines).toContain('      start_interval: 1s');
     expect(lines.some((line) => /^ {6}start_period: \d+s$/.test(line))).toBe(true);
   });
 
@@ -141,8 +145,9 @@ describe('docker/compose.stand.yml deploy contract', () => {
     expect(read('docker/web.Dockerfile')).not.toMatch(/apt-get install[^\n]*\b(wget|curl)\b/);
   });
 
-  it('never uses start_interval, which Compose refuses on a Docker Engine older than 25', () => {
-    expect(read('docker/compose.stand.yml')).not.toMatch(/^\s+start_interval:/m);
+  it('uses start_interval only because the deploy refuses a Docker Engine older than 25', () => {
+    expect(read('docker/compose.stand.yml')).toMatch(/^\s+start_interval:/m);
+    expect(read('scripts/deploy-stand.sh')).toMatch(/Docker Engine 25\+ is required/);
   });
 
   it('recreates every service whose bind-mounted repository file changes', () => {

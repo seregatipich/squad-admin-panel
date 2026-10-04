@@ -128,9 +128,25 @@ for gone in 'Require a green dev CI run' 'check-runner-health' 'lcov.info' 'dock
 done
 
 ci_jobs=$(job_names "$ci_workflow")
-expected_jobs='branch-guard lint test-api test-web test-packages scripts mutation go images backup coverage gate'
+expected_jobs='branch-guard lint test-api test-web test-packages scripts mutation go images backup gate'
 [ "$(printf '%s\n' "$ci_jobs" | tr '\n' ' ' | sed 's/ $//')" = "$expected_jobs" ] ||
   fail "ci jobs are '$(printf '%s\n' "$ci_jobs" | tr '\n' ' ')', expected '$expected_jobs'"
+
+# Node and pnpm are set up by one local composite action, which keeps the deliberate second
+# setup-node call (#269: `cache: pnpm` needs pnpm on PATH to resolve its cache key).
+setup_action="$repo_root/.github/actions/setup-node-pnpm/action.yml"
+[ -f "$setup_action" ] || fail 'the setup-node-pnpm composite action is missing'
+if grep -Eq 'uses: (actions/setup-node|pnpm/action-setup)@' "$ci_workflow"; then
+  fail 'ci.yml sets up Node/pnpm itself instead of through the setup-node-pnpm composite action'
+fi
+[ "$(grep -Fc 'actions/setup-node@' "$setup_action")" -eq 2 ] ||
+  fail 'the setup-node-pnpm action no longer calls setup-node twice (#269)'
+[ "$(grep -Fc '        cache: pnpm' "$setup_action")" -eq 1 ] || fail 'the setup-node-pnpm action lost its pnpm cache'
+grep -Fq 'pnpm install --frozen-lockfile' "$setup_action" || fail 'the setup-node-pnpm action does not install'
+
+# verify-done --wait polls fast so the wait ends when the run does, not up to one interval later.
+grep -Fq 'POLL_SECS=${VERIFY_DONE_POLL_SECS:-3}' "$repo_root/scripts/verify-done.sh" ||
+  fail 'verify-done.sh --wait no longer polls every 3 s by default'
 
 branch_guard=$(job_block "$ci_workflow" branch-guard)
 if printf '%s\n' "$branch_guard" | grep -Eq '^    if:'; then
@@ -190,9 +206,14 @@ runner_run 'test-ok-one test-ok-two' || fail "the contracts runner fails when ev
 rm -rf "$runner_fixture"
 
 lint=$(job_block "$ci_workflow" lint)
+# gitleaks is installed once, in branch-guard, which also runs the secret scan.
+if has_text "$lint" 'gitleaks'; then
+  fail 'lint installs or runs gitleaks again; branch-guard owns the secret scan'
+fi
+has_text "$branch_guard" 'gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1' ||
+  fail 'branch-guard does not scan for secrets'
 for command in 'pnpm exec biome check .' 'bash scripts/test-cov-complete.sh' \
-  'pnpm run solve:issues:test' 'pnpm turbo run typecheck --concurrency=4' \
-  './gitleaks git --config .github/gitleaks.toml'; do
+  'pnpm run solve:issues:test' 'pnpm turbo run typecheck --concurrency=4'; do
   has_text "$lint" "$command" || fail "lint does not run '$command'"
 done
 printf '%s\n' "$lint" | grep -Eq 'uses:[[:space:]]+actions/cache@[0-9a-f]{40}' ||
@@ -377,7 +398,7 @@ has_text "$images" 'TAG: ${{ github.sha }}' || fail 'images are not tagged with 
 has_text "$images" 'source: .' || fail 'bake builds a remote Git context instead of the checked-out tree'
 has_line "$images" '          targets: release,rnsquadjs' || fail 'images job does not build the release group and rnsquadjs'
 # The images the stand deploy builds for the same commit are reused when they exist; ci builds them
-# only as the fallback, and rnsquadjs (which no deploy builds) is built either way.
+# only as the fallback, and rnsquadjs (which no deploy builds) is built when its inputs changed.
 has_line "$images" '      actions: read' || fail 'images job cannot look up the deploy run of its commit'
 has_text "$images" 'run: bash scripts/ci-reuse-deploy-images.sh' ||
   fail 'images job does not try to reuse the stand deploy images'
@@ -385,6 +406,11 @@ has_text "$images" "if: steps.deployed.outputs.reuse != 'true'" ||
   fail 'the full image build is not the fallback of the reuse step'
 has_line "$images" '          targets: rnsquadjs' ||
   fail 'rnsquadjs is not built when the release images are reused'
+# ...but only when its inputs changed in the pushed range; a skipped build must not fail the job.
+has_text "$images" "if: steps.deployed.outputs.reuse == 'true' && steps.rnsquadjs.outputs.run == 'true'" ||
+  fail 'the rnsquadjs build is not conditional on its inputs having changed'
+has_text "$images" '-- docker/rnsquadjs.Dockerfile docker/rnsquadjs; then' ||
+  fail 'the rnsquadjs decision does not diff its Dockerfile and docker/rnsquadjs/'
 has_line "$images" '          load: true' || fail 'images are not loaded for the smoke tests'
 has_line "$images" '      packages: read' || fail 'images job cannot read the GHCR layer cache'
 if has_text "$images" 'packages: write' || has_text "$images" 'cache-to=type=registry'; then
@@ -437,27 +463,37 @@ gate_accepts() {
 gate_accepts '' || fail 'the gate rejects a run where every job succeeded'
 gate_accepts 'mutation=skipped' || fail 'the gate rejects a run where only Stryker was skipped'
 for verdict in 'mutation=failure' 'mutation=cancelled' 'test-api=skipped' 'test-api=failure' \
-  'lint=cancelled' 'coverage=skipped' 'images=failure' 'backup=skipped' 'branch-guard=failure'; do
+  'lint=cancelled' 'test-web=skipped' 'images=failure' 'backup=skipped' 'branch-guard=failure'; do
   if gate_accepts "$verdict"; then
     fail "the gate accepts a run where ${verdict/=/ was }"
   fi
 done
 
-# The coverage merge lives in its own job that waits only for the two sharded suites, so it overlaps
-# the slower jobs; the gate itself stays a thin aggregate that needs no toolchain.
-coverage=$(job_block "$ci_workflow" coverage)
-has_line "$coverage" '    needs: [test-api, test-web]' ||
-  fail 'the coverage merge does not wait for exactly the two sharded suites'
-for package in api web; do
-  has_line "$coverage" "          pattern: vitest-blob-${package}-*" ||
-    fail "the coverage job does not download every ${package} shard's blob report"
-  has_line "$coverage" "          path: apps/${package}/.vitest-reports" ||
-    fail "the coverage job does not place the ${package} blobs where --merge-reports reads them"
-  has_line "$coverage" "        working-directory: apps/${package}" ||
-    fail "the coverage job does not merge in apps/${package}, whose vitest.config.ts holds the thresholds"
+# The coverage merge has no job of its own (it sat at the tail of the run, paying a checkout and an
+# install after the slowest shard): the last finishing shard of each sharded suite merges the blobs
+# through scripts/ci-merge-coverage.sh, whose vitest --merge-reports applies the thresholds of the
+# package's vitest.config.ts. The gate then demands the marker artifact that merge leaves.
+if printf '%s\n' "$ci_jobs" | grep -qx coverage; then
+  fail 'a separate coverage job is back at the tail of the run'
+fi
+for job_package in 'test-api api 5' 'test-web web 2'; do
+  read -r job package count <<<"$job_package"
+  block=$(job_block "$ci_workflow" "$job")
+  has_line "$block" '      actions: read' ||
+    fail "${job} cannot list the run's artifacts, so its last shard could not find the sibling blobs"
+  has_text "$block" "run: bash scripts/ci-merge-coverage.sh ${package} ${count}" ||
+    fail "${job} does not merge and enforce the ${package} coverage in its last shard"
+  has_line "$block" "          name: coverage-enforced-${package}" ||
+    fail "${job} does not leave the marker the gate requires for ${package}"
+  merge_line=$(printf '%s\n' "$block" | grep -n 'run: bash scripts/ci-merge-coverage.sh' | cut -d: -f1)
+  upload_line=$(printf '%s\n' "$block" | grep -n "name: vitest-blob-${package}-" | cut -d: -f1)
+  [ "$upload_line" -lt "$merge_line" ] ||
+    fail "${job} merges before it uploads its own blob, so the other shards could miss it"
 done
-[ "$(printf '%s\n' "$coverage" | grep -Fxc '        run: pnpm exec vitest run --merge-reports --coverage')" -eq 2 ] ||
-  fail 'the coverage job does not enforce merged coverage for both sharded suites'
+has_text "$gate" 'coverage-enforced-${package}' ||
+  fail 'the gate does not require the coverage markers of both sharded suites'
+has_line "$gate" '          for package in api web; do' ||
+  fail 'the gate does not check the markers of both sharded suites'
 if has_text "$gate" 'pnpm install' || has_text "$gate" 'vitest'; then
   fail 'the gate installs the toolchain or runs tests again instead of only aggregating results'
 fi

@@ -9,6 +9,7 @@ For an external server (`servers.runtime='external'`) with an enabled `server_lo
 ## Responsibilities
 
 - Reconcile the set of active log tails against live DB rows every 15 s. Only `runtime='container'` rows qualify — an external server (`runtime='external'`) has no `squad-<id>` container on this host and is never tailed.
+- A tail whose stream ends on its own is redialed by the next reconcile, but one that died within 60 s of starting (a container that is stopped or missing while the panel still lists the server as running) is redialed with a per-server exponential backoff: 30 s, 60 s, ... capped at 2 min (the cap bounds how long a server that really starts waits for its tail). A tail that stayed up 60 s resets the backoff. Without it each reconcile tick opened a bridge socket and a `container_logs_follow` call per such server.
 - Open a `container_logs_follow` stream per running server, each on its own `BridgeClient` connection; stopping a tail closes that connection, which is how the bridge stops the follow and kills its `docker logs -f`.
 - Parse each stdout line with `LogIngestor` (category dispatch + regex matching).
 - Publish events to `events:server:{serverId}` with client-side best-effort dedup.

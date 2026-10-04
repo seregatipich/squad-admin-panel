@@ -149,7 +149,10 @@ jobs:
           password: ${{ github.token }}
 
       # Digests, not tags, go to the host: a tag can move between this lookup
-      # and the pull, a digest cannot.
+      # and the pull, a digest cannot. docker/docker-bake.hcl disables the
+      # provenance and SBOM attestations, so the tag points straight at the
+      # image manifest and its digest is stable: rebuilding an unchanged tree
+      # yields the same digest and the host recreates nothing.
       - name: Resolve the image digests
         id: images
         env:
