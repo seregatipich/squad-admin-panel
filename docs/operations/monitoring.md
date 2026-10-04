@@ -47,7 +47,7 @@ docker compose exec redis redis-cli XRANGE host:metrics - + COUNT 5
 
 Workers publish a heartbeat to Redis at `worker:heartbeat:{name}` with a 30-second TTL on every iteration. If a worker hangs or crashes, its key expires and the UI shows it as dead.
 
-**API**: `GET /api/v1/health/workers` — returns `{items: HeartbeatPayload[], total}`. No permission required (public health endpoint).
+**API**: `GET /api/v1/health/workers` — returns `{items: HeartbeatPayload[], total}`, sorted by name; requires `host:view`. It reads the known heartbeat names with one `MGET` (no keyspace `SCAN`): every `MONITORED_WORKERS` entry (`packages/shared-config/src/heartbeat.ts`), `backup` and `stats`, and `rnsquadjs:<server id>` for every row in `servers`. A heartbeat published under any other name does not appear; `apps/api/test/health-routes.test.ts` fails when a worker directory is added without listing its name.
 
 Workers that publish a heartbeat in the default compose stack (19, one `worker-<name>` service each): `log-ingest`, `config-sync`, `rcon`, `audit-archiver`, `event-partition`, `presence-daily`, `role-expirer`, `seed-reward`, `steam-refresh`, `media-publisher`, `leaderboard-aggregator`, `diag-flush`, `metrics-sampler`, `clan-guard`, `automation`, `scheduler`, `ban-sync`, `clan-priority-expirer`, `discord`. `apps/workers/` holds 21 worker directories; `backup` (an idle placeholder, backups run in the restic `backup` compose profile) and `stats` have no compose service. See [workers](../components/workers/README.md).
 
