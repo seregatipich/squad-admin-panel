@@ -35,6 +35,40 @@ export function shouldDisableSensitiveAuthRequestLogging(request: { url: string 
   return SENSITIVE_AUTH_CALLBACK_PATHS.has(request.url.split('?', 1)[0] ?? '');
 }
 
+/**
+ * Status GETs the dashboard polls every 4 s per open tab. Their
+ * `incoming request`/`request completed` lines were the bulk of the API's
+ * stdout and of the `panel:logs` stream without saying anything the response
+ * itself does not.
+ */
+export const QUIET_POLLING_ROUTES: ReadonlySet<string> = new Set([
+  '/api/v1/health/dependencies',
+  '/api/v1/health/workers',
+  '/api/v1/host/bridge-status',
+  '/api/v1/host/metrics',
+]);
+
+/**
+ * Fastify `onRoute` hook: gives the {@link QUIET_POLLING_ROUTES} GETs (and
+ * their implicit HEADs) a `warn` route log level, which drops Fastify's
+ * info-level request/response lines while `request errored` (error level) and
+ * any warning the handler writes still reach the log. A route that declares
+ * its own `logLevel` keeps it. Unlike `disableRequestLogging`, this never
+ * silences a failing request.
+ *
+ * @param route - The route being registered; `logLevel` is set in place.
+ */
+export function quietPollingRouteLogs(route: {
+  method: string | string[];
+  url: string;
+  logLevel?: string;
+}): void {
+  // Fastify fills an unset level with the plugin's, which is '' by default.
+  if (route.logLevel || !QUIET_POLLING_ROUTES.has(route.url)) return;
+  const methods = Array.isArray(route.method) ? route.method : [route.method];
+  if (methods.every((method) => method === 'GET' || method === 'HEAD')) route.logLevel = 'warn';
+}
+
 const REDACTED = '[redacted]';
 /** Query parameters that carry a bearer credential (the public upload token). */
 const SENSITIVE_QUERY_PARAM_RE = /([?&]token=)[^&#]*/gi;

@@ -12,7 +12,11 @@ export interface PolledResourceOptions {
   /**
    * Skip poll ticks while the tab is hidden and refetch as soon as it is
    * visible again. The mount fetch and explicit `refresh()` calls always run.
-   * Defaults to `false`.
+   * Defaults to `true` for a polled resource (`intervalMs` set), so a
+   * background tab stops loading the API, and to `false` for a one-shot one,
+   * which would otherwise refetch on every return to the tab. Pass `true`
+   * without `intervalMs` to get exactly that refetch on return; pass `false`
+   * to keep polling from a hidden tab.
    */
   pauseWhenHidden?: boolean;
   /**
@@ -89,7 +93,13 @@ export function usePolledResource<T>(
   fetcher: (signal: AbortSignal) => Promise<T>,
   options: PolledResourceOptions = {},
 ): PolledResource<T> {
-  const { intervalMs, enabled = true, pauseWhenHidden = false, stopPolling } = options;
+  const {
+    intervalMs,
+    enabled = true,
+    // A falsy interval means no timer (see the effect below), i.e. one-shot.
+    pauseWhenHidden = Boolean(intervalMs),
+    stopPolling,
+  } = options;
   const active = enabled && key !== null;
 
   const [state, setState] = useState<State<T>>({

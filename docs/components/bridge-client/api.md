@@ -18,7 +18,7 @@ const client = new BridgeClient({ socketPath: '/run/panel-host-bridge/bridge.soc
 |---|---|---|---|
 | `socketPath` | `string` | `BRIDGE_SOCKET_DEFAULT` (`/run/panel-host-bridge/bridge.sock`) | Unix socket path |
 | `defaultTimeoutMs` | `number` | `15_000` | Timeout for unary calls. Streaming calls set their own. |
-| `onLog` | `(msg, meta?) => void` | no-op | Receives structured log lines; wire into pino or console |
+| `onLog` | `(msg, meta?, level?) => void` | no-op | Receives structured log lines; wire into pino or console. The per-RPC lines carry `level`: `'debug'` for `rpc <method> start` / `… ok`, `'warn'` for a failed attempt; connection and framing lines carry none (the caller picks, the API and workers use `info`) |
 
 ---
 

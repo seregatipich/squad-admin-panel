@@ -1,16 +1,22 @@
+import { readdirSync } from 'node:fs';
+import { MONITORED_WORKERS } from '@squad/shared-config';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import healthPlugin from '../src/plugins/health.js';
+import healthPlugin, { UNMONITORED_WORKER_HEARTBEATS } from '../src/plugins/health.js';
 
 function buildFakes() {
+  const serverIds: string[] = [];
   return {
+    serverIds,
     db: {
       execute: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+      select: () => ({ from: async () => serverIds.map((id) => ({ id })) }),
     },
     redis: {
       ping: vi.fn().mockResolvedValue('PONG'),
       scan: vi.fn().mockResolvedValue(['0', []]),
       get: vi.fn().mockResolvedValue(null),
+      mget: vi.fn(async (keys: string[]) => keys.map((): string | null => null)),
     },
     bridge: {
       ping: vi.fn().mockResolvedValue({ pong: true, version: '1.0.0', hostname: 'test' }),
@@ -167,6 +173,14 @@ describe('GET /api/v1/health/dependencies', () => {
 });
 
 describe('GET /api/v1/health/workers', () => {
+  const keyOf = (name: string) => `worker:heartbeat:${name}`;
+  /** Answers MGET with the given payloads by key, `null` for every other key. */
+  function heartbeats(byName: Record<string, string>) {
+    fakes.redis.mget.mockImplementationOnce(async (keys: string[]) =>
+      keys.map((key) => byName[key.slice('worker:heartbeat:'.length)] ?? null),
+    );
+  }
+
   it('returns empty items when no heartbeat keys exist', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/health/workers' });
     expect(res.statusCode).toBe(200);
@@ -175,56 +189,65 @@ describe('GET /api/v1/health/workers', () => {
     expect(body.total).toBe(0);
   });
 
+  it('reads every known heartbeat with one MGET instead of scanning the keyspace', async () => {
+    fakes.serverIds.push('srv-1', 'srv-2');
+
+    await app.inject({ method: 'GET', url: '/api/v1/health/workers' });
+
+    expect(fakes.redis.scan).not.toHaveBeenCalled();
+    expect(fakes.redis.get).not.toHaveBeenCalled();
+    expect(fakes.redis.mget).toHaveBeenCalledTimes(1);
+    expect(fakes.redis.mget.mock.calls[0]?.[0]).toEqual([
+      ...MONITORED_WORKERS.map(keyOf),
+      ...UNMONITORED_WORKER_HEARTBEATS.map(keyOf),
+      keyOf('rnsquadjs:srv-1'),
+      keyOf('rnsquadjs:srv-2'),
+    ]);
+  });
+
   it('returns parsed heartbeat payloads sorted by name', async () => {
     const now = Date.now();
-    const rconPayload = JSON.stringify({
-      name: 'rcon',
-      ts: new Date(now - 1000).toISOString(),
-      status: 'ok',
+    fakes.serverIds.push('srv-1');
+    heartbeats({
+      rcon: JSON.stringify({ name: 'rcon', ts: new Date(now - 1000).toISOString(), status: 'ok' }),
+      'log-ingest': JSON.stringify({
+        name: 'log-ingest',
+        ts: new Date(now - 500).toISOString(),
+        status: 'ok',
+      }),
+      'rnsquadjs:srv-1': JSON.stringify({
+        name: 'rnsquadjs:srv-1',
+        ts: new Date(now).toISOString(),
+        status: 'ok',
+      }),
     });
-    const ingestPayload = JSON.stringify({
-      name: 'log-ingest',
-      ts: new Date(now - 500).toISOString(),
-      status: 'ok',
-    });
-
-    fakes.redis.scan.mockResolvedValueOnce([
-      '0',
-      ['worker:heartbeat:rcon', 'worker:heartbeat:log-ingest'],
-    ]);
-    fakes.redis.get.mockResolvedValueOnce(rconPayload).mockResolvedValueOnce(ingestPayload);
 
     const res = await app.inject({ method: 'GET', url: '/api/v1/health/workers' });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.total).toBe(2);
-    expect(body.items[0].name).toBe('log-ingest');
-    expect(body.items[1].name).toBe('rcon');
+    expect(body.total).toBe(3);
+    expect(body.items.map((item: { name: string }) => item.name)).toEqual([
+      'log-ingest',
+      'rcon',
+      'rnsquadjs:srv-1',
+    ]);
     expect(typeof body.items[0].age_ms).toBe('number');
-  });
-
-  it('filters out keys with null values', async () => {
-    fakes.redis.scan.mockResolvedValueOnce(['0', ['worker:heartbeat:ghost']]);
-    fakes.redis.get.mockResolvedValueOnce(null);
-    const res = await app.inject({ method: 'GET', url: '/api/v1/health/workers' });
-    expect(res.json().total).toBe(0);
+    expect(body.items[1]).toMatchObject({ name: 'rcon', status: 'ok' });
   });
 
   it('filters out malformed JSON payloads', async () => {
-    fakes.redis.scan.mockResolvedValueOnce(['0', ['worker:heartbeat:bad']]);
-    fakes.redis.get.mockResolvedValueOnce('not-json');
+    heartbeats({ rcon: 'not-json' });
     const res = await app.inject({ method: 'GET', url: '/api/v1/health/workers' });
     expect(res.json().total).toBe(0);
   });
 
-  it('handles multi-page scan results', async () => {
-    const payload = JSON.stringify({ name: 'rcon', ts: new Date().toISOString(), status: 'ok' });
-    fakes.redis.scan
-      .mockResolvedValueOnce(['42', ['worker:heartbeat:rcon']])
-      .mockResolvedValueOnce(['0', []]);
-    fakes.redis.get.mockResolvedValueOnce(payload);
-    const res = await app.inject({ method: 'GET', url: '/api/v1/health/workers' });
-    expect(res.json().total).toBe(1);
+  it('knows the heartbeat name of every worker package', () => {
+    const workersDir = new URL('../../workers/', import.meta.url);
+    const workerNames = readdirSync(workersDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+      .map((entry) => entry.name);
+    const known = new Set<string>([...MONITORED_WORKERS, ...UNMONITORED_WORKER_HEARTBEATS]);
+    expect(workerNames.filter((name) => !known.has(name))).toEqual([]);
   });
 });
 
