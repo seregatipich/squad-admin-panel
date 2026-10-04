@@ -64,20 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       # typecheck builds every dependency first (`^build`); the previous
       # master run's Turbo cache turns most of that into cache hits.
       - name: Restore the Turbo cache
@@ -180,20 +167,7 @@ jobs:
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Run the API test shard with coverage
         run: bash scripts/ci-test-shard.sh api ${{ matrix.shard }} 5
       # The last shard to finish merges all the blobs and enforces the coverage thresholds.
@@ -239,20 +213,7 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Run the web test shard with coverage
         run: bash scripts/ci-test-shard.sh web ${{ matrix.shard }} 2
       # The last shard to finish merges both blobs and enforces the coverage thresholds.
@@ -351,20 +312,7 @@ jobs:
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       - name: Restore the Turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -426,20 +374,7 @@ jobs:
             echo "TEST_REDIS_URL=$RD/15"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
       # `pnpm test:scripts` builds the one package its contracts load
       # (panel-bridge); nothing else needs a build here.
       - name: Apply database migrations
@@ -474,23 +409,7 @@ jobs:
           else
             echo "run=false" >> "${GITHUB_OUTPUT}"
           fi
-      # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-      # bootstraps through Node rather than a platform-specific standalone exe.
-      # The second setup-node call stays because `cache: pnpm` needs pnpm already
-      # available to resolve its cache key (#269).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        if: steps.shared-config.outputs.run == 'true'
-        with:
-          node-version: 22
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        if: steps.shared-config.outputs.run == 'true'
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        if: steps.shared-config.outputs.run == 'true'
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-pnpm
         if: steps.shared-config.outputs.run == 'true'
       # Stryker's incremental report maps every mutant to the hashes of the source and the tests it
       # ran against, so a restored report only skips mutants whose code and tests are unchanged;

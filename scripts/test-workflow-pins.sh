@@ -11,7 +11,9 @@
 # commit SHA its tag currently resolves to (with the human-readable version
 # kept as a trailing `# vN` comment). Local (`./`-prefixed) and
 # `docker://`-prefixed uses are exempt — they don't resolve through a mutable
-# git tag the same way a remote `owner/repo@ref` does.
+# git tag the same way a remote `owner/repo@ref` does. Local composite actions
+# (.github/actions/*/action.yml) are scanned too: the remote actions they call
+# run in every job that uses them.
 #
 # Exit 0 = every remote `uses:` reference is SHA-pinned; exit 1 = at least one
 # is not, or the scan found no pinnable `uses:` lines at all.
@@ -24,7 +26,7 @@ cd "$repo_root"
 failures=()
 checked=0
 
-workflow_files=(.github/workflows/*.yml .github/workflows/*.yaml)
+workflow_files=(.github/workflows/*.yml .github/workflows/*.yaml .github/actions/*/action.yml .github/actions/*/action.yaml)
 if [ ${#workflow_files[@]} -eq 0 ]; then
   echo "test-workflow-pins: found no workflow files under .github/workflows/ — the scan is broken" >&2
   exit 1
