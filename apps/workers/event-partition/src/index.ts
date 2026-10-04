@@ -1,5 +1,5 @@
 import type { Diag } from '@squad/diag';
-import { createWorkerLog, runWorker } from '@squad/worker-kit';
+import { createWorkerLog, LONG_JOB_SESSION_TIMEOUTS, runWorker } from '@squad/worker-kit';
 import type postgres from 'postgres';
 import { pruneJournalTables } from './retention.js';
 
@@ -314,7 +314,7 @@ runWorker({
   name: 'event-partition',
   log,
   entrypoint: import.meta.url,
-  postgres: { options: { max: 1 } },
+  postgres: { options: { max: 1 }, timeouts: LONG_JOB_SESSION_TIMEOUTS },
   redis: { optional: true },
   heartbeatStatus: 'idle',
   setup: ({ sql, diag }) => ({

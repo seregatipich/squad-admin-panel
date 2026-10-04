@@ -6,6 +6,7 @@ import type { Logger } from 'pino';
 import type postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  LONG_JOB_SESSION_TIMEOUTS,
   runWorker,
   startWorker,
   type TickJob,
@@ -140,6 +141,11 @@ describe('startWorker resources', () => {
     expect(h.createPostgres).toHaveBeenCalledWith('postgres://db/test', {
       max: 4,
       prepare: false,
+      connection: {
+        statement_timeout: '600000',
+        lock_timeout: '60000',
+        idle_in_transaction_session_timeout: '600000',
+      },
     });
     expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', h.log);
     expect(h.createDatabase).toHaveBeenCalledWith(h.sql);
@@ -166,9 +172,42 @@ describe('startWorker resources', () => {
       h.runtime,
     );
 
-    expect(h.createPostgres).toHaveBeenCalledWith('postgres://db/test', { max: 1 });
+    expect(h.createPostgres).toHaveBeenCalledWith('postgres://db/test', {
+      max: 1,
+      connection: {
+        statement_timeout: '600000',
+        lock_timeout: '60000',
+        idle_in_transaction_session_timeout: '600000',
+      },
+    });
     expect(h.createDatabase).not.toHaveBeenCalled();
     expect(((setup.mock.calls[0] as unknown[])[0] as { db: unknown }).db).toBeNull();
+  });
+
+  it('applies a long-job timeout profile, and an explicit connection parameter wins', async () => {
+    const h = makeHarness();
+    await startWorker(
+      {
+        name: 'event-partition',
+        log: h.log as unknown as Logger,
+        entrypoint: 'file:///unused.js',
+        postgres: {
+          options: { max: 1, connection: { lock_timeout: 5000 } },
+          timeouts: LONG_JOB_SESSION_TIMEOUTS,
+        },
+        setup: () => ({ ticks: [] }),
+      },
+      h.runtime,
+    );
+
+    expect(h.createPostgres).toHaveBeenCalledWith('postgres://db/test', {
+      max: 1,
+      connection: {
+        statement_timeout: '0',
+        lock_timeout: 5000,
+        idle_in_transaction_session_timeout: '600000',
+      },
+    });
   });
 
   it('gives setup a null pool when the worker declares no Postgres', async () => {

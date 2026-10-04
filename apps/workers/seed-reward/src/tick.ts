@@ -265,11 +265,6 @@ export async function reconcileSeedRewardAssignments(
       });
     }
 
-    // One insert after every UPDATE: the audit_log trigger holds a global
-    // advisory lock until commit, so writing rows one by one inside the loop
-    // would block every other audit writer for the whole pass.
-    if (auditRows.length > 0) await tx.insert(auditLog).values(auditRows);
-
     const { enqueued } =
       changes.length === 0
         ? { enqueued: 0 }
@@ -279,6 +274,12 @@ export async function reconcileSeedRewardAssignments(
             enqueued_at: now.toISOString(),
             request_id: `seed-reward:${now.toISOString()}`,
           } satisfies SeedRewardSyncEvent);
+
+    // One insert, and the transaction's last statement: the audit_log trigger
+    // holds a global advisory lock until commit, so writing rows one by one
+    // inside the loop, or anything after them, would block every other audit
+    // writer for the rest of the pass.
+    if (auditRows.length > 0) await tx.insert(auditLog).values(auditRows);
     return { configured: true, ...window, rewardRoleId, thresholdSeconds, changes, enqueued };
   });
 }
