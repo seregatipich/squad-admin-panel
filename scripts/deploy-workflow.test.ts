@@ -189,6 +189,26 @@ describe('deploy build job', () => {
     }
   });
 
+  it('builds every bake target without provenance or SBOM attestations, so unchanged trees keep their digest', () => {
+    const bakeFile = readFileSync(path.join(REPOSITORY_ROOT, 'docker/docker-bake.hcl'), 'utf8');
+    assert.match(
+      bakeFile,
+      /target "_release" \{\n {2}attest = \["type=provenance,disabled=true", "type=sbom,disabled=true"\]\n\}/u,
+    );
+    const targets = [...bakeFile.matchAll(/^target "([a-z]+)" \{\n(.*)\n/gmu)];
+    assert.deepEqual(
+      targets.map((match) => match[1]),
+      ['api', 'web', 'workers', 'caddy', 'rnsquadjs'],
+    );
+    for (const [, name, firstLine] of targets) {
+      assert.match(
+        firstLine ?? '',
+        /inherits\s+= \["_release"\]/u,
+        `${name} does not inherit _release`,
+      );
+    }
+  });
+
   describe('release commit resolution', () => {
     const script = runScript(step(build, 'Resolve the release commit'));
     // `gh api …/compare/<sha>...dev --jq .status` answers STUB_STATUS, or fails on "error".

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -81,9 +81,11 @@ describe.each(IMAGES)('$path', ({ path, filter }) => {
     expect(prodInstall).toContain('pnpm install --frozen-lockfile --prod --offline');
     // Offline from the store the build stage downloaded, so it cannot drift from it.
     expect(prodInstall).toContain('--mount=type=bind,from=deps,source=/pnpm/store');
+    // The web runtime copies its files already owned by `node`; every other image stays root-owned.
+    const chown = path === 'docker/web.Dockerfile' ? '--chown=node:node ' : '';
     expect(copies(stage(dockerfile, 'runtime'))).toEqual([
-      'COPY --from=prod-deps /app /app',
-      'COPY --from=builder /out /app',
+      `COPY --from=prod-deps ${chown}/app /app`,
+      `COPY --from=builder ${chown}/out /app`,
     ]);
   });
 
@@ -93,6 +95,100 @@ describe.each(IMAGES)('$path', ({ path, filter }) => {
     expect(builds).toHaveLength(1);
     expect(builds[0]).toContain(`pnpm turbo run build --filter=${filter}`);
     expect(builder.some((line) => /pnpm (--\S+ )*--filter \S+ build/.test(line))).toBe(false);
+  });
+});
+
+describe('docker/web.Dockerfile image size', () => {
+  const dockerfile = readFileSync(resolve(REPO_ROOT, 'docker/web.Dockerfile'), 'utf-8');
+
+  it('never re-owns /app in a RUN, which duplicated the whole tree into a second layer', () => {
+    expect(dockerfile).not.toMatch(/\bchown\s+-R\b/);
+  });
+
+  it('removes what the server never loads from the production install', () => {
+    const install = stage(dockerfile, 'prod-deps').find((line) => line.includes('pnpm install'));
+    for (const unused of [
+      '@next+swc-linux-x64-musl@*',
+      '@img+sharp-linuxmusl-x64@*',
+      '@img+sharp-libvips-linuxmusl-x64@*',
+      'monaco-editor@*',
+      '@playwright+test@*',
+      'playwright@*',
+      'playwright-core@*',
+    ]) {
+      expect(install, unused).toContain(`node_modules/.pnpm/${unused}`);
+    }
+    // The removal must not leave links that resolve to nothing.
+    expect(install).toContain('-xtype l -delete');
+  });
+});
+
+describe.each([
+  { path: 'docker/api.Dockerfile', turbo: 'squad-api-turbo' },
+  { path: 'docker/web.Dockerfile', turbo: 'squad-web-turbo' },
+  { path: 'docker/worker.Dockerfile', turbo: 'squad-workers-turbo' },
+])('$path build caches', ({ path, turbo }) => {
+  const builder = stage(readFileSync(resolve(REPO_ROOT, path), 'utf-8'), 'builder');
+  const build = builder.find((line) => line.includes('pnpm turbo run build')) ?? '';
+
+  it("keeps turbo's cache in a BuildKit cache mount instead of switching it off", () => {
+    expect(build).toContain(`--mount=type=cache,id=${turbo},target=/turbo-cache`);
+    expect(build).toContain('--cache=local:rw --cache-dir=/turbo-cache');
+    expect(build).not.toContain('--cache=local:,remote:');
+  });
+});
+
+describe('docker/worker.Dockerfile builder inputs', () => {
+  const root = (relative: string) => resolve(REPO_ROOT, relative);
+  const manifest = (dir: string) =>
+    JSON.parse(readFileSync(root(`${dir}/package.json`), 'utf-8')) as {
+      dependencies?: Record<string, string>;
+    };
+
+  /** Workspace packages (directories under packages/) the workers need, transitively. */
+  function workerPackageClosure(): string[] {
+    const byName = new Map(
+      readdirSync(root('packages'), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => [`@squad/${entry.name}`, `packages/${entry.name}`]),
+    );
+    const pending = readdirSync(root('apps/workers'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+      .map((entry) => `apps/workers/${entry.name}`);
+    const closure = new Set<string>();
+    for (const dir of pending) {
+      for (const name of Object.keys(manifest(dir).dependencies ?? {})) {
+        const packageDir = byName.get(name);
+        if (packageDir && !closure.has(packageDir)) {
+          closure.add(packageDir);
+          pending.push(packageDir);
+        }
+      }
+    }
+    return [...closure].sort();
+  }
+
+  it('copies exactly the workspace packages the workers depend on, not all of packages/', () => {
+    const builder = stage(readFileSync(root('docker/worker.Dockerfile'), 'utf-8'), 'builder');
+    const copied = copies(builder)
+      .map((line) => /^COPY (packages\/[a-z-]+) packages\/[a-z-]+$/.exec(line)?.[1])
+      .filter((dir): dir is string => dir !== undefined)
+      .sort();
+    expect(copied).toEqual(workerPackageClosure());
+    expect(copies(builder)).not.toContain('COPY packages packages');
+  });
+});
+
+describe('docker/web.Dockerfile build caches', () => {
+  it("keeps Next's webpack cache in a BuildKit cache mount", () => {
+    const builder = stage(
+      readFileSync(resolve(REPO_ROOT, 'docker/web.Dockerfile'), 'utf-8'),
+      'builder',
+    );
+    const build = builder.find((line) => line.includes('pnpm turbo run build')) ?? '';
+    expect(build).toContain(
+      '--mount=type=cache,id=squad-web-next,target=/app/apps/web/.next/cache',
+    );
   });
 });
 
@@ -115,7 +211,8 @@ describe('runtime paths the compose files depend on', () => {
   it('web: the build without its webpack cache, public/ with Monaco, and the config', () => {
     const dockerfile = read('docker/web.Dockerfile');
     const collect = stage(dockerfile, 'builder').find((line) => line.includes('/out/'));
-    expect(collect).toContain('rm -rf apps/web/.next/cache');
+    // The Next cache is a mount; the copy of it into /out is what gets dropped.
+    expect(collect).toContain('rm -rf /out/apps/web/.next/cache');
     expect(collect).toContain('apps/web/.next');
     // public/monaco is vendored at build time (apps/web/scripts/sync-monaco.mjs).
     expect(collect).toContain('apps/web/public');

@@ -657,8 +657,7 @@ services:
       - --appendonly
       - 'yes'
       - --save
-      - '60'
-      - '1000'
+      - ''
       - --maxmemory
       - 768mb
       - --maxmemory-policy
