@@ -35,7 +35,7 @@ export interface SessionTimeouts {
  */
 export const API_SESSION_TIMEOUTS: SessionTimeouts = {
   statementTimeoutMs: 30_000,
-  lockTimeoutMs: 10_000,
+  lockTimeoutMs: 20_000,
   idleInTransactionSessionTimeoutMs: 60_000,
 };
 

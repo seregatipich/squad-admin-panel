@@ -38,7 +38,7 @@ describeIfDb('database plugin session timeouts', () => {
                current_setting('lock_timeout') AS lock,
                current_setting('idle_in_transaction_session_timeout') AS idle
       `)) as unknown as Array<{ statement: string; lock: string; idle: string }>;
-      expect(row).toEqual({ statement: '30s', lock: '10s', idle: '1min' });
+      expect(row).toEqual({ statement: '30s', lock: '20s', idle: '1min' });
 
       // A route that needs longer raises its own budget inside a transaction.
       const raised = await app.db.transaction(async (tx) => {

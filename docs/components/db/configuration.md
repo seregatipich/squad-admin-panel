@@ -63,7 +63,7 @@ Every connection carries `statement_timeout`, `lock_timeout` and `idle_in_transa
 
 | Profile | `statement_timeout` | `lock_timeout` | `idle_in_transaction_session_timeout` | Used by |
 |---|---|---|---|---|
-| `API_SESSION_TIMEOUTS` | 30 s | 10 s | 60 s | `apps/api` (`plugins/database.ts`) |
+| `API_SESSION_TIMEOUTS` | 30 s | 20 s | 60 s | `apps/api` (`plugins/database.ts`) |
 | `WORKER_SESSION_TIMEOUTS` (default of `createDatabaseClient` and `runWorker`) | 10 min | 60 s | 10 min | rcon, log-ingest, automation, discord, config-sync, scheduler, ban-sync, diag-flush and every `runWorker` worker without its own profile |
 | `LONG_JOB_SESSION_TIMEOUTS` | off | off | 10 min | leaderboard-aggregator, presence-daily, event-partition, stats (`postgres.timeouts` in `runWorker`) |
 | `NO_SESSION_TIMEOUTS` | off | off | off | the migrator (`src/migrate.ts`), `scripts/verify-audit-chain.ts` |
