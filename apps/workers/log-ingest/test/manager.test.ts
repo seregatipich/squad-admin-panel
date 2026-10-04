@@ -2,11 +2,24 @@ import type { Diag, DiagEvent } from '@squad/diag';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type SshTailSource,
+  TAIL_BACKOFF_BASE_MS,
+  TAIL_BACKOFF_MAX_MS,
+  TAIL_STABLE_MS,
   type TailHandle,
   TailManager,
   type TailWanted,
   tailSourceKey,
 } from '../src/manager.js';
+
+function makeClock(): { now: () => number; advance: (ms: number) => void } {
+  let current = 1_000_000;
+  return {
+    now: () => current,
+    advance: (ms) => {
+      current += ms;
+    },
+  };
+}
 
 function makeDiag(): Diag & { emit: ReturnType<typeof vi.fn> } {
   return { emit: vi.fn().mockResolvedValue(undefined) };
@@ -173,11 +186,13 @@ describe('TailManager.reconcile', () => {
       onDeadCallbacks.push(onDead);
       return { abort: vi.fn() };
     });
-    const manager = new TailManager(factory);
+    const clock = makeClock();
+    const manager = new TailManager(factory, undefined, { now: clock.now });
 
     manager.reconcile([wantA]);
     expect(factory).toHaveBeenCalledTimes(1);
 
+    clock.advance(TAIL_STABLE_MS);
     onDeadCallbacks[0]?.();
     expect(manager.size()).toBe(0);
 
@@ -193,9 +208,11 @@ describe('TailManager.reconcile', () => {
       onDeadCallbacks.push(onDead);
       return { abort: vi.fn() };
     });
-    const manager = new TailManager(factory);
+    const clock = makeClock();
+    const manager = new TailManager(factory, undefined, { now: clock.now });
 
     manager.reconcile([wantA]);
+    clock.advance(TAIL_STABLE_MS);
     onDeadCallbacks[0]?.();
     manager.reconcile([wantA]);
     onDeadCallbacks[0]?.();
@@ -203,5 +220,99 @@ describe('TailManager.reconcile', () => {
     expect(manager.size()).toBe(1);
     manager.reconcile([wantA]);
     expect(factory).toHaveBeenCalledTimes(2);
+  });
+
+  describe('redial backoff for tails that die at once (stopped or missing container)', () => {
+    function setup() {
+      const dead: Array<() => void> = [];
+      const factory = vi.fn((_wanted: TailWanted, onDead: () => void): TailHandle => {
+        dead.push(onDead);
+        return { abort: vi.fn() };
+      });
+      const clock = makeClock();
+      const manager = new TailManager(factory, undefined, { now: clock.now });
+      return { dead, factory, clock, manager };
+    }
+
+    it('does not redial a tail that died at once on every reconcile tick', () => {
+      const { dead, factory, clock, manager } = setup();
+      manager.reconcile([wantA]);
+      dead[0]?.();
+
+      // Reconcile ticks every 15 s; the redial must wait out the backoff.
+      clock.advance(15_000);
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(1);
+
+      clock.advance(TAIL_BACKOFF_BASE_MS - 15_000);
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(2);
+    });
+
+    it('doubles the wait after each quick death and caps it', () => {
+      const { dead, factory, clock, manager } = setup();
+      manager.reconcile([wantA]);
+      const waits: number[] = [];
+      for (let attempt = 0; attempt < 10; attempt++) {
+        dead[attempt]?.();
+        const before = factory.mock.calls.length;
+        let waited = 0;
+        while (factory.mock.calls.length === before) {
+          clock.advance(1_000);
+          waited += 1_000;
+          manager.reconcile([wantA]);
+        }
+        waits.push(waited);
+      }
+      expect(waits[0]).toBe(TAIL_BACKOFF_BASE_MS);
+      expect(waits[1]).toBe(TAIL_BACKOFF_BASE_MS * 2);
+      expect(waits[2]).toBe(TAIL_BACKOFF_BASE_MS * 4);
+      expect(Math.max(...waits)).toBe(TAIL_BACKOFF_MAX_MS);
+      expect(waits.at(-1)).toBe(TAIL_BACKOFF_MAX_MS);
+    });
+
+    it('resets the backoff after a tail that stayed up for the stable window', () => {
+      const { dead, factory, clock, manager } = setup();
+      manager.reconcile([wantA]);
+      dead[0]?.();
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(1);
+      clock.advance(TAIL_BACKOFF_BASE_MS);
+      manager.reconcile([wantA]);
+      dead[1]?.();
+      clock.advance(TAIL_BACKOFF_BASE_MS * 2);
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(3);
+
+      clock.advance(TAIL_STABLE_MS);
+      dead[2]?.();
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(4);
+    });
+
+    it('forgets the backoff of a server that was removed and wanted again', () => {
+      const { dead, factory, manager } = setup();
+      manager.reconcile([wantA]);
+      dead[0]?.();
+      manager.reconcile([]);
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(2);
+    });
+
+    it('backs off a tail that reports its death before the factory returns', () => {
+      const factory = vi.fn((_wanted: TailWanted, onDead: () => void): TailHandle => {
+        onDead();
+        return { abort: vi.fn() };
+      });
+      const clock = makeClock();
+      const manager = new TailManager(factory, undefined, { now: clock.now });
+      manager.reconcile([wantA]);
+      clock.advance(15_000);
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(1);
+      clock.advance(TAIL_BACKOFF_BASE_MS);
+      manager.reconcile([wantA]);
+      expect(factory).toHaveBeenCalledTimes(2);
+    });
   });
 });
