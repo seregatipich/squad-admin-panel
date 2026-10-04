@@ -79,7 +79,7 @@ async function main() {
   const diag: Diag = createDiag({ redis, log });
   const bridge = new BridgeClient({
     socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
-    onLog: (message, meta) => log.info({ ...meta }, message),
+    onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
   });
   let lastTickAt: string | null = null;
   const stopHeartbeat = startHeartbeat({

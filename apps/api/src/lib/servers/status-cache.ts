@@ -22,7 +22,22 @@ export async function readSeedingSummary(
   redis: Redis,
   serverId: string,
 ): Promise<SeedingSummary | null> {
-  const raw = await redis.get(`seeding:state:${serverId}`);
+  return parseSeedingSummary(await redis.get(seedingStateKey(serverId)));
+}
+
+/** Redis key of a server's seeding state; see {@link readSeedingSummary}. */
+export function seedingStateKey(serverId: string): string {
+  return `seeding:state:${serverId}`;
+}
+
+/**
+ * Parses a raw `seeding:state:<serverId>` value, for callers that fetched it
+ * themselves (e.g. in one `MGET` for a whole server list).
+ *
+ * @param raw - The cached value, or `null` when the key is absent.
+ * @returns The summary, or `null` when absent, malformed or neither seeding nor live.
+ */
+export function parseSeedingSummary(raw: string | null): SeedingSummary | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as {

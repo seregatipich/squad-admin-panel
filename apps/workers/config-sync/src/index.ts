@@ -95,7 +95,7 @@ async function main() {
 
   const bridge = new BridgeClient({
     socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
-    onLog: (msg, meta) => log.info({ ...meta }, msg),
+    onLog: (msg, meta, level) => log[level ?? 'info']({ ...meta }, msg),
   });
 
   let activeServerIds = new Set<string>();

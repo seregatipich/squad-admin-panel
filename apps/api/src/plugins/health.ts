@@ -1,9 +1,17 @@
-import { HEARTBEAT_PREFIX, type HeartbeatPayload } from '@squad/shared-config';
+import { servers } from '@squad/db/schema';
+import { type HeartbeatPayload, heartbeatKey, MONITORED_WORKERS } from '@squad/shared-config';
 import { sql } from 'drizzle-orm';
 import fp from 'fastify-plugin';
 
 /** Default upper bound for each `/ready` dependency probe. */
 export const READY_CHECK_TIMEOUT_MS = 3_000;
+
+/**
+ * Workers that publish a heartbeat but have no compose service, so they are
+ * not in `MONITORED_WORKERS` (nothing alerts when they stop) yet still show on
+ * `/api/v1/health/workers` while they run.
+ */
+export const UNMONITORED_WORKER_HEARTBEATS = ['backup', 'stats'] as const;
 
 export interface HealthPluginOptions {
   /** Per-check timeout for `/ready`; defaults to {@link READY_CHECK_TIMEOUT_MS}. */
@@ -90,32 +98,31 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
     '/api/v1/health/workers',
     { config: { permissions: ['host:view'], audit: false } },
     async () => {
-      // Scan redis for worker:heartbeat:* — panel UI polls this to show
-      // live/dead state per worker. Keys expire after HEARTBEAT_TTL_SECONDS
-      // without a refresh, so stale workers drop off automatically.
-      const pattern = `${HEARTBEAT_PREFIX}*`;
-      const keys: string[] = [];
-      let cursor = '0';
-      do {
-        const [next, batch] = await app.redis.scan(cursor, 'MATCH', pattern, 'COUNT', '50');
-        cursor = next;
-        keys.push(...batch);
-      } while (cursor !== '0');
+      // The dashboard polls this every 4 s to show live/dead state per worker.
+      // Keys expire after HEARTBEAT_TTL_SECONDS without a refresh, so a dead
+      // worker drops off. The heartbeat names are known up front, so one MGET
+      // replaces a SCAN of the whole keyspace plus a GET per key. Each
+      // server's RNSquadJS sidecar publishes `rnsquadjs:<server id>`
+      // (docker/rnsquadjs/plugins/panelBridge/src/heartbeat.ts).
+      const serverRows = await app.db.select({ id: servers.id }).from(servers);
+      const names = [
+        ...MONITORED_WORKERS,
+        ...UNMONITORED_WORKER_HEARTBEATS,
+        ...serverRows.map((row) => `rnsquadjs:${row.id}`),
+      ];
+      const values = await app.redis.mget(names.map(heartbeatKey));
 
       const now = Date.now();
-      const workers = await Promise.all(
-        keys.map(async (k) => {
-          const raw = await app.redis.get(k);
-          if (!raw) return null;
-          try {
-            const hb = JSON.parse(raw) as HeartbeatPayload;
-            const ageMs = now - new Date(hb.ts).getTime();
-            return { ...hb, age_ms: ageMs };
-          } catch {
-            return null;
-          }
-        }),
-      );
+      const workers = values.map((raw) => {
+        if (!raw) return null;
+        try {
+          const hb = JSON.parse(raw) as HeartbeatPayload;
+          const ageMs = now - new Date(hb.ts).getTime();
+          return { ...hb, age_ms: ageMs };
+        } catch {
+          return null;
+        }
+      });
       const items = workers
         .filter((w): w is HeartbeatPayload & { age_ms: number } => w !== null)
         .sort((a, b) => a.name.localeCompare(b.name));
