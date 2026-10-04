@@ -274,13 +274,54 @@ describe('usePolledResource: polling', () => {
 });
 
 describe('usePolledResource: hidden tab', () => {
-  it('polls through a hidden tab by default', async () => {
+  it('pauses a polled resource in a hidden tab by default', async () => {
     setTabHidden(true);
     const fetcher = vi.fn().mockResolvedValue('v');
     renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
     await flush();
     await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    setTabHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('polls through a hidden tab with pauseWhenHidden: false', async () => {
+    setTabHidden(true);
+    const fetcher = vi.fn().mockResolvedValue('v');
+    renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000, pauseWhenHidden: false }));
+    await flush();
+    await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not refetch a one-shot resource on a return to the tab by default', async () => {
+    setTabHidden(false);
+    const fetcher = vi.fn().mockResolvedValue('v');
+    renderHook(() => usePolledResource('k', fetcher));
+    await flush();
+    setTabHidden(true);
+    setTabHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches a one-shot resource on a return to the tab with pauseWhenHidden: true', async () => {
+    setTabHidden(false);
+    const fetcher = vi.fn().mockResolvedValue('v');
+    renderHook(() => usePolledResource('k', fetcher, { pauseWhenHidden: true }));
+    await flush();
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
