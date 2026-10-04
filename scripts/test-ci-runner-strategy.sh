@@ -132,6 +132,18 @@ expected_jobs='branch-guard lint test-api test-web test-packages scripts mutatio
 [ "$(printf '%s\n' "$ci_jobs" | tr '\n' ' ' | sed 's/ $//')" = "$expected_jobs" ] ||
   fail "ci jobs are '$(printf '%s\n' "$ci_jobs" | tr '\n' ' ')', expected '$expected_jobs'"
 
+# Node and pnpm are set up by one local composite action, which keeps the deliberate second
+# setup-node call (#269: `cache: pnpm` needs pnpm on PATH to resolve its cache key).
+setup_action="$repo_root/.github/actions/setup-node-pnpm/action.yml"
+[ -f "$setup_action" ] || fail 'the setup-node-pnpm composite action is missing'
+if grep -Eq 'uses: (actions/setup-node|pnpm/action-setup)@' "$ci_workflow"; then
+  fail 'ci.yml sets up Node/pnpm itself instead of through the setup-node-pnpm composite action'
+fi
+[ "$(grep -Fc 'actions/setup-node@' "$setup_action")" -eq 2 ] ||
+  fail 'the setup-node-pnpm action no longer calls setup-node twice (#269)'
+[ "$(grep -Fc '        cache: pnpm' "$setup_action")" -eq 1 ] || fail 'the setup-node-pnpm action lost its pnpm cache'
+grep -Fq 'pnpm install --frozen-lockfile' "$setup_action" || fail 'the setup-node-pnpm action does not install'
+
 branch_guard=$(job_block "$ci_workflow" branch-guard)
 if printf '%s\n' "$branch_guard" | grep -Eq '^    if:'; then
   fail 'branch-guard must run on every ci run'
