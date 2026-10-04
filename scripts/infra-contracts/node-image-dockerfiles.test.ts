@@ -81,9 +81,11 @@ describe.each(IMAGES)('$path', ({ path, filter }) => {
     expect(prodInstall).toContain('pnpm install --frozen-lockfile --prod --offline');
     // Offline from the store the build stage downloaded, so it cannot drift from it.
     expect(prodInstall).toContain('--mount=type=bind,from=deps,source=/pnpm/store');
+    // The web runtime copies its files already owned by `node`; every other image stays root-owned.
+    const chown = path === 'docker/web.Dockerfile' ? '--chown=node:node ' : '';
     expect(copies(stage(dockerfile, 'runtime'))).toEqual([
-      'COPY --from=prod-deps /app /app',
-      'COPY --from=builder /out /app',
+      `COPY --from=prod-deps ${chown}/app /app`,
+      `COPY --from=builder ${chown}/out /app`,
     ]);
   });
 
@@ -93,6 +95,31 @@ describe.each(IMAGES)('$path', ({ path, filter }) => {
     expect(builds).toHaveLength(1);
     expect(builds[0]).toContain(`pnpm turbo run build --filter=${filter}`);
     expect(builder.some((line) => /pnpm (--\S+ )*--filter \S+ build/.test(line))).toBe(false);
+  });
+});
+
+describe('docker/web.Dockerfile image size', () => {
+  const dockerfile = readFileSync(resolve(REPO_ROOT, 'docker/web.Dockerfile'), 'utf-8');
+
+  it('never re-owns /app in a RUN, which duplicated the whole tree into a second layer', () => {
+    expect(dockerfile).not.toMatch(/\bchown\s+-R\b/);
+  });
+
+  it('removes what the server never loads from the production install', () => {
+    const install = stage(dockerfile, 'prod-deps').find((line) => line.includes('pnpm install'));
+    for (const unused of [
+      '@next+swc-linux-x64-musl@*',
+      '@img+sharp-linuxmusl-x64@*',
+      '@img+sharp-libvips-linuxmusl-x64@*',
+      'monaco-editor@*',
+      '@playwright+test@*',
+      'playwright@*',
+      'playwright-core@*',
+    ]) {
+      expect(install, unused).toContain(`node_modules/.pnpm/${unused}`);
+    }
+    // The removal must not leave links that resolve to nothing.
+    expect(install).toContain('-xtype l -delete');
   });
 });
 
