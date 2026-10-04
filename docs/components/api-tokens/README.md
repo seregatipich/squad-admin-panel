@@ -41,7 +41,7 @@ sqp_<uuidv7>_<24 random bytes, base64url>
 
 - `players.steam_id64` — the FK owner.
 - `@squad/shared-config#PERMISSION_KEYS` — the closed set of scope values.
-- `loadUserPermissions()` from [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) — invoked on every Bearer request.
+- `loadAuthContext()` from [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) — invoked on every Bearer request after the token row lookup. The token row itself is read from Postgres on every request (never cached), so setting `revoked_at` takes effect on the next request; the owner's identity and role come from the 30 s auth cache.
 
 ## Components depending on it
 
