@@ -20,6 +20,7 @@ import (
 	"os/user"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -67,14 +68,21 @@ func main() {
 		MetricsCache: metrics.NewMetricsCache(nil, nil, 200*time.Millisecond),
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	// Shutdown runs in two phases. The signal starts the drain: the listener
+	// closes, connections stop reading new requests and log follows end, while
+	// requests already running get up to shutdownDrainTimeout to finish. Then
+	// hardStop cancels every handler context, and serve gives the handlers
+	// shutdownHardStopGrace to unwind before returning, so the process exits
+	// well inside systemd's TimeoutStopSec (90 s default) instead of waiting
+	// forever for a long handler such as depot_update.
+	drain := make(chan struct{})
+	hardCtx, hardStop := context.WithCancel(context.Background())
+	defer hardStop()
 
 	if interval, enabled := watchdogInterval(); enabled {
-		go watchdog(ctx, interval)
+		go watchdog(hardCtx, interval)
 	}
 
-	// Shutdown on SIGTERM/SIGINT.
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
@@ -83,16 +91,36 @@ func main() {
 			"signal":  sig.String(),
 			"version": Version,
 		})
-		log.Info("shutdown signal received", "signal", sig.String())
+		log.Info("shutdown signal received; draining in-flight requests",
+			"signal", sig.String(), "drain_timeout", shutdownDrainTimeout.String())
 		// Tell systemd right away that we are stopping, not only after every
 		// connection has drained, so the unit reports "deactivating" while it
 		// waits instead of looking healthy.
 		_, _ = daemon.SdNotify(false, daemon.SdNotifyStopping)
 		_ = listener.Close()
-		cancel()
+		close(drain)
+		time.AfterFunc(shutdownDrainTimeout, hardStop)
 	}()
 
-	var wg sync.WaitGroup
+	serve(listener, log, disp, drain, hardCtx, shutdownHardStopGrace)
+}
+
+// shutdownDrainTimeout bounds how long in-flight requests may keep running
+// after SIGTERM before their contexts are cancelled.
+const shutdownDrainTimeout = 20 * time.Second
+
+// shutdownHardStopGrace bounds how long serve waits, after the hard stop,
+// for handlers that do not return promptly on cancellation.
+const shutdownHardStopGrace = 5 * time.Second
+
+// serve accepts connections on listener until it is closed and serves each
+// one with serveConn(hardCtx, drain, ...). It then waits for the connections
+// to finish: without limit until hardCtx is cancelled, and for at most
+// hardStopGrace after that, so a handler that ignores cancellation cannot
+// keep the process alive. Goroutines still running when it returns die with
+// the process.
+func serve(listener net.Listener, log *slog.Logger, disp *handlers.Dispatcher, drain <-chan struct{}, hardCtx context.Context, hardStopGrace time.Duration) {
+	var conns sync.WaitGroup
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -108,14 +136,28 @@ func main() {
 			_ = conn.Close()
 			continue
 		}
-		wg.Add(1)
+		conns.Add(1)
 		go func() {
-			defer wg.Done()
-			serveConn(ctx, log, unix, disp)
+			defer conns.Done()
+			serveConn(hardCtx, drain, log, unix, disp)
 		}()
 	}
 
-	wg.Wait()
+	finished := make(chan struct{})
+	go func() {
+		conns.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+		return
+	case <-hardCtx.Done():
+	}
+	select {
+	case <-finished:
+	case <-time.After(hardStopGrace):
+		log.Warn("handlers still running after the hard stop; exiting without them", "grace", hardStopGrace.String())
+	}
 }
 
 func pickListener() (net.Listener, error) {
@@ -211,7 +253,14 @@ func watchdog(ctx context.Context, interval time.Duration) {
 // dispatches its requests until the client disconnects or ctx is cancelled.
 // A panic while serving one connection is recovered and logged so it cannot
 // take down the root daemon and every other in-flight operation with it.
-func serveConn(ctx context.Context, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher) {
+//
+// ctx is the hard stop: cancelling it cancels every handler and closes the
+// connection. Closing drain starts a graceful stop instead: no new request is
+// read, container_logs_follow handlers are cancelled at once (they never end
+// on their own), and the other in-flight requests run to completion (or
+// until ctx is cancelled) and still get their responses before the
+// connection closes. A nil drain never fires.
+func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher) {
 	defer conn.Close()
 	defer func() {
 		if r := recover(); r != nil {
@@ -304,19 +353,46 @@ func serveConn(ctx context.Context, log *slog.Logger, conn *net.UnixConn, disp *
 		writeFrame(payload)
 	}
 
+	// A drain stops the read loop through an expired read deadline, which
+	// leaves the connection open for the responses still to come.
+	requests := newRequestRegistry()
+	var draining atomic.Bool
+	go func() {
+		select {
+		case <-drain:
+		case <-closerDone:
+			return
+		}
+		draining.Store(true)
+		_ = conn.SetReadDeadline(time.Now())
+		requests.cancelMethod(followMethod)
+	}()
+
 	// Each request runs in its own goroutine so a long-running streaming
 	// method (container_logs_follow, depot_update) cannot block other
 	// requests that arrive on the same connection while it streams. writeMu
 	// keeps the wire output frame-aligned when multiple calls interleave.
-	// Deferred calls run LIFO: connCancel below fires before inflight.Wait,
-	// so in-flight handlers are cancelled before serveConn waits for them.
+	// When the client goes away, in-flight handlers are cancelled before
+	// serveConn waits for them; when a drain ended the loop they are left to
+	// finish, bounded by ctx.
 	reader := bufio.NewReader(conn)
 	var inflight sync.WaitGroup
-	defer inflight.Wait()
-	defer connCancel()
+	drained := false
+	defer func() {
+		if !drained {
+			connCancel()
+		}
+		inflight.Wait()
+		connCancel()
+	}()
 	for {
 		payload, err := rpc.ReadFrame(reader)
 		if err != nil {
+			if errors.Is(err, os.ErrDeadlineExceeded) && draining.Load() {
+				disconnectReason = "shutdown"
+				drained = true
+				return
+			}
 			if errors.Is(err, io.EOF) {
 				disconnectReason = "eof"
 				return
@@ -334,10 +410,32 @@ func serveConn(ctx context.Context, log *slog.Logger, conn *net.UnixConn, disp *
 			writeResp(rpc.NewErrorResponse("", rpc.CodeInvalidArgs, "invalid JSON: "+err.Error()))
 			continue
 		}
+		if req.Cancel != "" {
+			requests.cancel(req.Cancel)
+			continue
+		}
+		if draining.Load() {
+			// Already buffered when the drain began: refuse rather than start
+			// work the hard stop may cut short.
+			writeResp(rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, "bridge is shutting down"))
+			continue
+		}
+		reqCtx, finish, ok := requests.start(connCtx, &req)
+		if !ok {
+			writeResp(rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError,
+				fmt.Sprintf("bridge busy: %d requests already running on this connection", maxConcurrentRequests)))
+			continue
+		}
+		if req.Method == followMethod && draining.Load() {
+			// The drain's cancelMethod may have run before this follow was
+			// registered; it must not survive until the hard stop.
+			requests.cancel(req.ID)
+		}
 		inflight.Add(1)
 		go func(req rpc.Request) {
 			defer inflight.Done()
-			resp := disp.Handle(connCtx, &req, writeStream)
+			defer finish()
+			resp := disp.Handle(reqCtx, &req, writeStream)
 			writeResp(resp)
 		}(req)
 	}
