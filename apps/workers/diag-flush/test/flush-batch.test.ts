@@ -11,7 +11,7 @@ describe('worker-diag-flush', () => {
   it('parses XREAD entries and inserts in one batch, then ACKs', async () => {
     const { sql, unsafe } = makeSql();
     const xack = vi.fn().mockResolvedValue(1);
-    const redis = { xack } as never;
+    const redis = { xack, xdel: vi.fn().mockResolvedValue(1) } as never;
 
     const entries: [string, string[]][] = [
       [
@@ -51,7 +51,7 @@ describe('worker-diag-flush', () => {
   it('skips malformed entries but ACKs them so they do not block the stream', async () => {
     const { sql, unsafe } = makeSql();
     const xack = vi.fn().mockResolvedValue(1);
-    const redis = { xack } as never;
+    const redis = { xack, xdel: vi.fn().mockResolvedValue(1) } as never;
 
     const entries: [string, string[]][] = [['1700-0', ['not-a-valid-key', 'value']]];
 
@@ -64,7 +64,7 @@ describe('worker-diag-flush', () => {
   it('inserts valid rows and still ACKs malformed ones in the same batch', async () => {
     const { sql, unsafe } = makeSql();
     const xack = vi.fn().mockResolvedValue(2);
-    const redis = { xack } as never;
+    const redis = { xack, xdel: vi.fn().mockResolvedValue(1) } as never;
 
     const entries: [string, string[]][] = [
       ['1700-0', ['nope', 'broken']],
@@ -107,7 +107,7 @@ describe('worker-diag-flush', () => {
   it('returns immediately when entries is empty', async () => {
     const { sql, unsafe } = makeSql();
     const xack = vi.fn();
-    const redis = { xack } as never;
+    const redis = { xack, xdel: vi.fn().mockResolvedValue(1) } as never;
 
     await flushBatch({ sql, redis, group: 'g', stream: 'diag:queue', entries: [] });
 
