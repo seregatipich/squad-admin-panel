@@ -15,6 +15,17 @@ export interface BridgeRequest<Params = unknown> {
   params?: Params;
 }
 
+/**
+ * Asks the bridge to cancel the request `cancel` still running on the same
+ * connection; sent when the client's own timeout for it fires. The bridge
+ * sends no response (Go `rpc.Request.Cancel` in
+ * `apps/bridge/internal/rpc/types.go`); a bridge that predates it answers an
+ * inert `invalid_args` error for id "".
+ */
+export interface BridgeCancelFrame {
+  cancel: string;
+}
+
 export interface BridgeResponse<Result = unknown> {
   id: string;
   ok: boolean;

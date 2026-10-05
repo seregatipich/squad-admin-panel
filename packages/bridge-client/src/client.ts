@@ -10,6 +10,7 @@ import type {
   BackupRestoreResult,
   BackupRunResult,
   BackupSnapshotsResult,
+  BridgeCancelFrame,
   BridgeErrorCode,
   BridgeRequest,
   BridgeResponse,
@@ -53,6 +54,50 @@ export interface BridgeClientOptions {
    * attempt. Connection and framing lines carry none; the caller picks.
    */
   onLog?: (msg: string, meta?: Record<string, unknown>, level?: BridgeLogLevel) => void;
+  /**
+   * Circuit breaker against an unreachable bridge; `false` disables it. After
+   * `failureThreshold` (default 3) consecutive transport failures — a failed
+   * connect or a socket that closed under a call — the circuit opens for
+   * `cooldownMs` (default 3000) plus up to 50% random jitter, and every call
+   * fails fast with a `transport` {@link BridgeError} without dialing. Then a
+   * single call is let through as a probe: if it reaches the bridge (any
+   * response, an error response or a timeout included) the circuit closes,
+   * otherwise it opens again. Transitions and fast-fails are logged at debug.
+   */
+  breaker?: false | { failureThreshold?: number; cooldownMs?: number };
+}
+
+/**
+ * Methods whose side effects make a timeout ambiguous: the call may still
+ * have taken effect on the host. Their timeout errors say "outcome unknown"
+ * and carry `detail: { outcomeUnknown: true }`. The other methods only read,
+ * or are written to be safe to repeat (they are the ones retried on a
+ * transport failure).
+ */
+const OUTCOME_UNKNOWN_ON_TIMEOUT: ReadonlySet<BridgeRequest['method']> = new Set([
+  'container_run',
+  'container_run_rnsquadjs',
+  'container_start',
+  'container_stop',
+  'container_rm',
+  'depot_update',
+  'docker_prune',
+  'backup_run',
+  'backup_restore',
+  'squad_log_retention_sweep',
+  'host_agent_restart',
+]);
+
+const BREAKER_DEFAULT_THRESHOLD = 3;
+const BREAKER_DEFAULT_COOLDOWN_MS = 3_000;
+
+/**
+ * True for the failures that mean the bridge could not be reached: a
+ * `transport` BridgeError, or the raw socket error of a failed connect.
+ */
+function isTransportFailure(err: unknown): boolean {
+  if (err instanceof BridgeError) return err.code === 'transport';
+  return err instanceof Error && (err as NodeJS.ErrnoException).syscall === 'connect';
 }
 
 const BRIDGE_ERROR_CODES = [
@@ -167,12 +212,27 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   private closed = false;
   private connecting?: Promise<void>;
   private hasEmittedConnectedForCurrentSocket = false;
+  /** Consecutive transport failures; 0 again after any call reaches the bridge. */
+  private breakerFailures = 0;
+  /** Epoch ms until which the circuit is open; 0 while it is closed. */
+  private breakerOpenUntil = 0;
+  /** True while the one half-open probe call is in flight. */
+  private breakerProbing = false;
+  private readonly breakerThreshold: number;
+  private readonly breakerCooldownMs: number;
 
   constructor(opts: BridgeClientOptions = {}) {
     super();
     this.socketPath = opts.socketPath ?? BRIDGE_SOCKET_DEFAULT;
     this.defaultTimeoutMs = opts.defaultTimeoutMs ?? 15_000;
     this.onLog = opts.onLog ?? (() => undefined);
+    const breaker = opts.breaker ?? {};
+    this.breakerThreshold =
+      breaker === false
+        ? Number.POSITIVE_INFINITY
+        : (breaker.failureThreshold ?? BREAKER_DEFAULT_THRESHOLD);
+    this.breakerCooldownMs =
+      breaker === false ? 0 : (breaker.cooldownMs ?? BREAKER_DEFAULT_COOLDOWN_MS);
   }
 
   async connect(): Promise<void> {
@@ -323,8 +383,9 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
 
   /**
    * Follows a container's logs until the container stops. There is no timeout
-   * and no per-call cancel: the bridge stops the follow only when the
-   * connection carrying it closes. Run it on a dedicated client and `close()`
+   * and so no cancel frame (one is sent only on a timeout): the bridge stops
+   * the follow only when the connection carrying it closes or the bridge
+   * shuts down. Run it on a dedicated client and `close()`
    * that client to stop it; on a shared client an abandoned follow keeps its
    * pending entry and its host-side `docker logs -f` forever.
    */
@@ -392,8 +453,21 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
     const maxAttempts = opts.retryOnTransport && !opts.onStream ? 2 : 1;
     let lastErr: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const admission = this.admitThroughBreaker();
+      if (admission === 'reject') {
+        this.onLog(
+          `rpc ${method} circuit open; failing fast`,
+          { src: 'bridge', method, failures: this.breakerFailures },
+          'debug',
+        );
+        throw new BridgeError(
+          'transport',
+          `bridge circuit open after ${this.breakerFailures} consecutive transport failures; failing fast`,
+        );
+      }
       try {
         const result = await this.callImpl<Result, Params>(method, params, opts);
+        this.recordBreakerOutcome(admission, undefined);
         this.onLog(
           `rpc ${method} ${Date.now() - t0}ms ok`,
           { src: 'bridge', method, ms: Date.now() - t0, attempt },
@@ -402,9 +476,13 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
         return result;
       } catch (err) {
         lastErr = err;
+        this.recordBreakerOutcome(admission, err);
         const message = err instanceof Error ? err.message : String(err);
         const isTransport = err instanceof BridgeError && err.code === 'transport';
-        const willRetry = isTransport && attempt < maxAttempts && !this.closed;
+        // No retry into a circuit this failure just opened: the caller sees
+        // the failure itself rather than a fast-fail.
+        const willRetry =
+          isTransport && attempt < maxAttempts && !this.closed && this.breakerOpenUntil === 0;
         this.onLog(
           willRetry
             ? `rpc ${method} ${Date.now() - t0}ms transport err (will retry): ${message}`
@@ -427,6 +505,59 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
       }
     }
     throw lastErr;
+  }
+
+  /**
+   * Decides whether a call attempt may go out: always while the circuit is
+   * closed; never while it is open; once it has cooled down, exactly one
+   * attempt at a time as the half-open probe.
+   */
+  private admitThroughBreaker(): 'pass' | 'probe' | 'reject' {
+    if (this.breakerOpenUntil === 0) return 'pass';
+    if (Date.now() < this.breakerOpenUntil || this.breakerProbing) return 'reject';
+    this.breakerProbing = true;
+    return 'probe';
+  }
+
+  /**
+   * Feeds one attempt's outcome to the breaker. Anything but a transport
+   * failure proves the bridge reachable and closes the circuit. A transport
+   * failure counts toward the threshold (failures caused by closing the
+   * client do not) and reopens the circuit outright when it was the probe.
+   */
+  private recordBreakerOutcome(admission: 'pass' | 'probe', err: unknown): void {
+    if (admission === 'probe') this.breakerProbing = false;
+    if (!isTransportFailure(err)) {
+      if (this.breakerOpenUntil !== 0) {
+        this.onLog('bridge circuit closed', { src: 'bridge' }, 'debug');
+      }
+      this.breakerFailures = 0;
+      this.breakerOpenUntil = 0;
+      return;
+    }
+    if (this.closed) return;
+    this.breakerFailures++;
+    if (admission === 'probe' || this.breakerFailures >= this.breakerThreshold) {
+      const openMs = Math.round(this.breakerCooldownMs * (1 + Math.random() * 0.5));
+      this.breakerOpenUntil = Date.now() + openMs;
+      this.onLog(
+        'bridge circuit open',
+        { src: 'bridge', failures: this.breakerFailures, openMs },
+        'debug',
+      );
+    }
+  }
+
+  /**
+   * Best-effort `{"cancel":"<id>"}` frame asking the bridge to cancel the
+   * request `id` it is still running on `sock`. No response is expected; a
+   * bridge that predates cancel frames answers with an error for id "", which
+   * no pending call matches. A failed write is ignored: the socket's own error
+   * and close handlers deal with a broken connection.
+   */
+  private sendCancel(sock: Socket, id: string): void {
+    const frame: BridgeCancelFrame = { cancel: id };
+    sock.write(encodeFrame(frame), () => undefined);
   }
 
   private async callImpl<Result, Params = unknown>(
@@ -454,8 +585,16 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
       if (Number.isFinite(timeoutMs)) {
         pending.timer = setTimeout(() => {
           this.pending.delete(id);
+          this.sendCancel(sock, id);
+          const message = `bridge call ${method} timed out after ${timeoutMs}ms`;
           reject(
-            new BridgeError('timeout', `bridge call ${method} timed out after ${timeoutMs}ms`),
+            OUTCOME_UNKNOWN_ON_TIMEOUT.has(method)
+              ? new BridgeError(
+                  'timeout',
+                  `${message}; outcome unknown: the bridge was asked to cancel it but it may already have taken effect`,
+                  { outcomeUnknown: true },
+                )
+              : new BridgeError('timeout', message),
           );
         }, timeoutMs);
       }
