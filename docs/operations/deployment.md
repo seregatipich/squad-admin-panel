@@ -431,7 +431,7 @@ Expected results:
 
 - `verify-bridge.sh` exits `0`: the read-only probes succeed and the path and image allowlist probes are refused with `forbidden` (it is a smoke test, not per-method coverage — that lives in the `apps/bridge` Go tests).
 - `/health` returns `{"status":"ok", ...}`.
-- `/ready` (operator-only: Caddy answers it with 404, so query it on the compose network) returns HTTP 200 with `status:"ok"` and `checks.postgres`, `checks.redis`, `checks.bridge` equal to `ok`.
+- `/ready` (operator-only: Caddy answers it with 404, so query it on the compose network) returns HTTP 200 with `status:"ok"` (`degraded` means the bridge is down) and `checks.postgres`, `checks.redis`, `checks.bridge` equal to `ok`.
 - `/api/docs` returns an HTTP 200/30x response from the API docs UI.
 - A fresh panel can complete the Steam first-Owner login and organization-name setup.
 - The dashboard loads and the bridge/worker health widgets do not report a persistent outage.
@@ -509,7 +509,7 @@ docker compose exec api wget -qO- http://localhost:3000/ready   # {"status":"ok"
 curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 ```
 
-The `/ready` endpoint returns 503 if any dependency is unhealthy. It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
+The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
 ## Backup (optional)
 

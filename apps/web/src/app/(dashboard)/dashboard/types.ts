@@ -55,7 +55,7 @@ export interface AuditRow {
 }
 
 export interface ReadyCheck {
-  status: 'ok' | 'degraded';
+  status: 'ok' | 'degraded' | 'unavailable';
   checks: Record<string, string>;
 }
 
