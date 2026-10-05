@@ -45,6 +45,8 @@ Merge only when the dispatched `ci` is green for the branch tip. A major bump of
 | `ci` on `master` for the second wave (run 37316978136) | 3m09s | a change that touched almost every package: `typecheck` ran cold (93 s in `lint`), `test-packages (3)` took 144 s with the old weights table |
 | stand `deploy`, warm cache, before | 1m16s-1m31s | all 22 containers recreated on every push |
 | stand `deploy` for the second wave (run 37316957030) | 3m26s | cold build of every image (`web` 136 s, `workers` 97 s, `api` 81 s) because the Dockerfiles changed; the deploy job itself took 61 s against about 80 s |
+| `ci` on `master` after the shard weights were refreshed (run 37317919821) | 2m16s | `test-packages` shards 97/107/116 s instead of up to 144 s |
+| stand `deploy` of a commit that did not change any image (run 37317908643) | 1m04s | 0 of 24 stand containers recreated: unchanged images keep their digest |
 
 The wall clock of `ci` moves with how much of the monorepo a commit touches (turbo's `typecheck` cache) and with shard balance, so compare like with like: a warm run on a small change is the figure that matters.
 
