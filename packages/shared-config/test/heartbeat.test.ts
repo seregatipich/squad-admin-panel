@@ -153,3 +153,34 @@ describe('startHeartbeat', () => {
     stop();
   });
 });
+
+describe('startHeartbeat shouldPublish', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('skips a beat while shouldPublish returns false and resumes when it returns true', async () => {
+    const redis = fakeRedis();
+    let healthy = true;
+    const stop = startHeartbeat({
+      redis: redis as never,
+      name: 'gated',
+      intervalMs: 1_000,
+      shouldPublish: () => healthy,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(redis.calls).toHaveLength(1);
+
+    healthy = false;
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(redis.calls).toHaveLength(1);
+
+    healthy = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(redis.calls).toHaveLength(2);
+    stop();
+  });
+});

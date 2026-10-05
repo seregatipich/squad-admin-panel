@@ -60,6 +60,8 @@ docker compose logs worker-log-ingest --since 5m
 docker compose logs worker-metrics-sampler --since 5m
 ```
 
+A worker whose tick loop stops completing (a hung Postgres/Redis call) stops publishing too: the kit skips the beat once no pass completed within `intervalMs × 3 + timeoutMs`, so the key ages and then expires after the 30 s TTL (see [workers](../components/workers/README.md)). A timed-out pass also emits a `<worker>.tick_timeout` diag event.
+
 A worker with `age_ms` above 60,000 in the API response is likely stuck. Restart it:
 
 ```bash
