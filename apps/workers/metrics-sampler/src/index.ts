@@ -8,6 +8,7 @@ import {
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
 import { emitStarted, emitStopped } from './lifecycle.js';
+import { createRedisMemoryWatch } from './redis-memory.js';
 import { runSampler } from './sampler.js';
 
 function requiredEnv(name: string): string {
@@ -74,7 +75,12 @@ async function main(): Promise<void> {
   });
 
   await emitStarted(diag);
-  stopSampler = runSampler({ bridge, redis, log });
+  stopSampler = runSampler({
+    bridge,
+    redis,
+    log,
+    checkRedisMemory: createRedisMemoryWatch({ redis, diag, log }),
+  });
   await shutdown.markReady();
 }
 

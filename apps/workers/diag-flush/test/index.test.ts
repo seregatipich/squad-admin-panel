@@ -7,6 +7,7 @@ vi.mock('ioredis', () => ({
     xgroup: vi.fn().mockResolvedValue('OK'),
     xreadgroup: vi.fn().mockResolvedValue(null),
     xack: vi.fn().mockResolvedValue(1),
+    xdel: vi.fn().mockResolvedValue(1),
   })),
 }));
 vi.mock('@squad/shared-config', () => ({

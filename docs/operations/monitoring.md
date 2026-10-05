@@ -4,7 +4,7 @@ The panel's observability surface is intentionally minimal: two capped Redis Str
 
 ## Panel logs
 
-**Stream key**: `panel:logs` (capped at 100,000 entries, ~10 MB)
+**Stream key**: `panel:logs` (capped at 100,000 entries, about 66 MB on the stand)
 
 Every Fastify API log line, worker log line, and bridge log line is written to this stream by a pino multistream sink (`packages/shared-config/src/log-stream-sink.ts`). Entries are compact: source code (1 char), level code (1 char), message, optional server UUID, optional JSON context.
 
@@ -42,6 +42,12 @@ The stream is approximately bounded by size (`MAXLEN ~ 100000`); actual entry co
 docker compose exec redis redis-cli XLEN host:metrics
 docker compose exec redis redis-cli XRANGE host:metrics - + COUNT 5
 ```
+
+## Redis memory
+
+Redis runs with `maxmemory 768mb` and `noeviction`, so once it is full every `XADD` (logs, metrics, diag events) fails instead of dropping old data. `worker-metrics-sampler` reads `INFO memory` about once a minute (`apps/workers/metrics-sampler/src/redis-memory.ts`) and emits a `redis.memory.high` diag event (severity `warn`, component `worker-metrics-sampler`, payload `used_bytes`, `max_bytes`, `ratio`) when `used_memory` reaches 80% of `maxmemory`. It fires on crossing the threshold, repeats at most hourly while usage stays above it and re-arms once usage drops below. Find it in the diagnostics view or with `SELECT ts, message FROM diagnostic_events WHERE kind = 'redis.memory.high' ORDER BY ts DESC`.
+
+`diag:queue` is a transient queue: `worker-diag-flush` deletes entries (`XDEL`) right after the `XACK` that follows the committed Postgres insert, so at consumer lag 0 the stream is near-empty; the producers' `MAXLEN ~ 100000` cap only bounds it if the flush worker stalls. `panel:logs` keeps its 100,000-entry cap on purpose: `GET /api/v1/logs` pages through the whole stream with a cursor (500-2000 rows per page, 20,000 scanned entries per request) and `GET /api/v1/logs/export` and the diagnostic bundle read all of it.
 
 ## Worker liveness
 
