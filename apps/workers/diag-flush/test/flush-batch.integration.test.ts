@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { Redis } from 'ioredis';
 import postgres from 'postgres';
 import { afterAll, expect, it, vi } from 'vitest';
-import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import {
+  describeIfDb,
+  describeIfDbAndRedis,
+} from '../../../../packages/db/test/helpers/describe-if.js';
 import { flushBatch } from '../src/index.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -58,8 +61,8 @@ describeIfDb('flushBatch against Postgres (#872)', () => {
   });
 });
 
-describeIfDb('flushBatch against a real Redis stream', () => {
-  const redisUrl = process.env.TEST_REDIS_URL;
+describeIfDbAndRedis('flushBatch against a real Redis stream', () => {
+  const redisUrl = process.env.REDIS_URL;
 
   it('deletes flushed entries from the stream but keeps unread ones (at-least-once preserved)', async () => {
     if (!sql || !redisUrl) throw new Error('database or redis not configured');

@@ -1,6 +1,7 @@
 import type { DiagEvent } from '@squad/diag';
 import { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
+import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
   createRedisMemoryWatch,
   parseRedisMemory,
@@ -96,9 +97,9 @@ describe('createRedisMemoryWatch', () => {
   });
 });
 
-describe.skipIf(!process.env.TEST_REDIS_URL)('createRedisMemoryWatch against a real Redis', () => {
+describeIfRedis('createRedisMemoryWatch against a real Redis', () => {
   it('warns once the real maxmemory leaves less than 20% headroom', async () => {
-    const redis = new Redis(process.env.TEST_REDIS_URL as string);
+    const redis = new Redis(process.env.REDIS_URL as string);
     const previousMax = ((await redis.config('GET', 'maxmemory')) as string[])[1] as string;
     const events: DiagEvent[] = [];
     const check = createRedisMemoryWatch({
