@@ -16,7 +16,7 @@ const followMethod = "container_logs_follow"
 // once, follows excluded. Excess requests are rejected immediately rather
 // than queued: a queue would block the read loop, and with it the cancel
 // frames that could free a slot. A var so tests can lower it.
-var maxConcurrentRequests = 64
+var maxConcurrentRequests = 256
 
 // requestRegistry tracks the requests running on one connection so a cancel
 // frame or a shutdown drain can cancel them individually. It is safe for
