@@ -53,6 +53,9 @@ async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
   const redis = new Redis(requiredEnv('REDIS_URL'), {
     maxRetriesPerRequest: null,
+    // Fails a command during a Redis blip instead of hanging the loop. Above the
+    // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
+    commandTimeout: 15_000,
     enableReadyCheck: true,
     retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
