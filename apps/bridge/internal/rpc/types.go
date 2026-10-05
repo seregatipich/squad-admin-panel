@@ -5,10 +5,19 @@ import (
 )
 
 // Request is the common envelope the panel sends us.
+//
+// A frame that carries Cancel instead of ID/Method is a cancel frame
+// (`{"cancel":"<id>"}`): the client gave up on the in-flight request <id> on
+// the same connection (its own timeout fired) and asks the bridge to cancel
+// that request's context. A cancel frame gets no response. The field is
+// optional in both directions: clients that predate it never send it, and
+// bridges that predate it decode the frame as a request with an empty id and
+// method and answer `unknown method` for id "", which no client waits on.
 type Request struct {
 	ID     string          `json:"id"`
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
+	Cancel string          `json:"cancel,omitempty"`
 }
 
 // Response is the common envelope we send back.

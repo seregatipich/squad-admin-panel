@@ -65,7 +65,7 @@ describe('flushBatch poison-row isolation (#872)', () => {
 
     await flushBatch({
       sql: { unsafe } as never,
-      redis: { xack } as never,
+      redis: { xack, xdel: vi.fn().mockResolvedValue(1) } as never,
       group: 'g',
       stream: 'diag:queue',
       entries,
@@ -82,7 +82,7 @@ describe('flushBatch poison-row isolation (#872)', () => {
     await expect(
       flushBatch({
         sql: { unsafe } as never,
-        redis: { xack } as never,
+        redis: { xack, xdel: vi.fn().mockResolvedValue(1) } as never,
         group: 'g',
         stream: 'diag:queue',
         entries,
@@ -101,7 +101,7 @@ describe('flushBatch poison-row isolation (#872)', () => {
     await expect(
       flushBatch({
         sql: { unsafe } as never,
-        redis: { xack } as never,
+        redis: { xack, xdel: vi.fn().mockResolvedValue(1) } as never,
         group: 'g',
         stream: 'diag:queue',
         entries,
@@ -126,7 +126,7 @@ describe('reclaimPendingEntries (#872)', () => {
 
     const flushed = await reclaimPendingEntries({
       sql: { unsafe } as never,
-      redis: { xack, xautoclaim } as never,
+      redis: { xack, xdel: vi.fn().mockResolvedValue(1), xautoclaim } as never,
       group: 'g',
       stream: 'diag:queue',
       consumer: 'c',

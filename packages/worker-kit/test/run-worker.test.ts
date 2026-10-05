@@ -708,6 +708,165 @@ describe('startWorker shutdown', () => {
   });
 });
 
+describe('tick timeout, stale heartbeat and shutdown drain', () => {
+  /** A job whose startup pass returns and whose later passes hang until released. */
+  function hangingTick(overrides: Partial<TickJob> = {}) {
+    const releases: Array<() => void> = [];
+    const signals: AbortSignal[] = [];
+    let calls = 0;
+    const job = tickJob({
+      intervalMs: 10 * SECOND,
+      timeoutMs: 5 * SECOND,
+      run: async (signal?: AbortSignal) => {
+        calls += 1;
+        if (calls === 1) return;
+        if (signal) signals.push(signal);
+        await new Promise<void>((resolve) => releases.push(resolve));
+      },
+      ...overrides,
+    });
+    return { job, releases, signals, calls: () => calls };
+  }
+
+  it('times out a hanging pass: logs, emits a diag event, aborts the signal and keeps the process alive', async () => {
+    const h = makeHarness();
+    const tick = hangingTick();
+    await startWorker(makeSpec(h, { ticks: [tick.job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(tick.calls()).toBe(2);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+
+    expect(tick.signals[0]?.aborted).toBe(true);
+    expect(h.log.error).toHaveBeenCalledWith(
+      { err: expect.stringContaining('timed out after 5000 ms') },
+      'tick failed',
+    );
+    expect(h.diagKinds()).toContain('role_expirer.tick_timeout');
+    expect(h.exit).not.toHaveBeenCalled();
+  });
+
+  it('does not start a second pass while a timed-out pass that ignores the signal still runs', async () => {
+    const h = makeHarness();
+    const tick = hangingTick();
+    await startWorker(makeSpec(h, { ticks: [tick.job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(tick.calls()).toBe(2);
+
+    tick.releases[0]?.();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(tick.calls()).toBe(3);
+  });
+
+  it('logs a warning when a timed-out pass later fails instead of dropping the error', async () => {
+    const h = makeHarness();
+    const rejections: Array<(err: Error) => void> = [];
+    let calls = 0;
+    const job = tickJob({
+      intervalMs: 10 * SECOND,
+      timeoutMs: 5 * SECOND,
+      run: async () => {
+        calls += 1;
+        if (calls === 1) return;
+        await new Promise<void>((_, reject) => rejections.push(reject));
+      },
+    });
+    await startWorker(makeSpec(h, { ticks: [job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(15 * SECOND);
+    rejections[0]?.(new Error('late boom'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(h.log.warn).toHaveBeenCalledWith(
+      { err: 'late boom' },
+      expect.stringContaining('(after timeout)'),
+    );
+    expect(h.exit).not.toHaveBeenCalled();
+  });
+
+  it('stops publishing the heartbeat once no pass completed within the stale window, and resumes after one does', async () => {
+    const h = makeHarness();
+    const tick = hangingTick();
+    await startWorker(makeSpec(h, { ticks: [tick.job] }), h.runtime);
+    await settle();
+
+    // stale window = 3 intervals + the pass timeout = 35 s
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    const beatsWhileFresh = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(4 * SECOND);
+    expect(beatsWhileFresh).toBeGreaterThan(1);
+
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    const beatsAtStale = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBe(beatsAtStale);
+
+    tick.releases[0]?.();
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBeGreaterThan(beatsAtStale);
+  });
+
+  it('honours an explicit staleAfterMs', async () => {
+    const h = makeHarness();
+    const tick = hangingTick({ staleAfterMs: 12 * SECOND, timeoutMs: 600 * SECOND });
+    await startWorker(makeSpec(h, { ticks: [tick.job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    const beats = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBe(beats);
+  });
+
+  it('waits for an in-flight pass during shutdown before closing Postgres and Redis', async () => {
+    const events: string[] = [];
+    const h = makeHarness(events);
+    const tick = hangingTick({ timeoutMs: 600 * SECOND });
+    await startWorker(makeSpec(h, { ticks: [tick.job] }, { postgres: {} }), h.runtime);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(tick.calls()).toBe(2);
+
+    h.signals.emit('SIGTERM');
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(h.sql.end).not.toHaveBeenCalled();
+    expect(h.exit).not.toHaveBeenCalled();
+
+    tick.releases[0]?.();
+    await settle();
+    expect(events).toEqual(['sql.end', 'redis.quit']);
+    expect(h.exit).toHaveBeenCalledWith(0);
+  });
+
+  it('stops waiting for a stuck pass after shutdownTickWaitMs, aborts it and still closes the resources', async () => {
+    const h = makeHarness();
+    const tick = hangingTick({ timeoutMs: 600 * SECOND });
+    await startWorker(
+      makeSpec(h, { ticks: [tick.job] }, { postgres: {}, shutdownTickWaitMs: 8 * SECOND }),
+      h.runtime,
+    );
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+
+    h.signals.emit('SIGTERM');
+    await vi.advanceTimersByTimeAsync(7 * SECOND);
+    expect(h.sql.end).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+
+    expect(tick.signals[0]?.aborted).toBe(true);
+    expect(h.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ waitedMs: 8 * SECOND }),
+      expect.stringContaining('in-flight'),
+    );
+    expect(h.sql.end).toHaveBeenCalledTimes(1);
+    expect(h.exit).toHaveBeenCalledWith(0);
+  });
+});
+
 describe('runWorker', () => {
   it('does not start a worker whose module is only imported', async () => {
     const h = makeHarness();

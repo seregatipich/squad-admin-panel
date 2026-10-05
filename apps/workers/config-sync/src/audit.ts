@@ -38,11 +38,25 @@ async function appendWorkerAuditRow(tx: AuditTransaction, entry: AuditEntry): Pr
   });
 }
 
-export async function appendWorkerAuditInTransaction(
+/**
+ * Appends an audit_log row inside a SAVEPOINT of the caller's transaction.
+ *
+ * A failed insert (constraint violation, `lock_timeout` on the audit chain
+ * lock, ...) rolls back to the savepoint only, so the enclosing transaction
+ * stays usable and can still commit. Without the savepoint Postgres would
+ * abort the whole transaction and catching the error would not save it.
+ *
+ * @param tx - The open transaction the row belongs to.
+ * @param entry - The row to append.
+ * @throws The insert error, after the savepoint was rolled back.
+ */
+export async function appendWorkerAuditInSavepoint(
   tx: AuditTransaction,
   entry: AuditEntry,
 ): Promise<void> {
-  await appendWorkerAuditRow(tx, entry);
+  await tx.transaction(async (savepoint) => {
+    await appendWorkerAuditRow(savepoint, entry);
+  });
 }
 
 export async function appendWorkerAudit(db: DatabaseClient, entry: AuditEntry): Promise<void> {

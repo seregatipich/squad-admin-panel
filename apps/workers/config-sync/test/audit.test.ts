@@ -1,11 +1,11 @@
 import { createDatabaseClient } from '@squad/db';
 import { auditLog } from '@squad/db/schema';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
-import { appendWorkerAudit } from '../src/audit.js';
+import { appendWorkerAudit, appendWorkerAuditInSavepoint } from '../src/audit.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -55,5 +55,33 @@ describeIfDb('appendWorkerAudit', () => {
     });
     expect(first?.rowHash.length).toBe(32);
     expect(second?.prevHash).toEqual(first?.rowHash);
+  });
+
+  it('keeps the enclosing transaction usable when a savepoint append fails', async () => {
+    const targetId = `srv-${uuidv7()}`;
+    const entry = {
+      actorPlayerId: null,
+      actionType: 'admins_cfg.synced',
+      targetType: 'server',
+      targetId,
+      before: null,
+      after: null,
+      context: {},
+    };
+
+    const afterFailure = await db.transaction(async (tx) => {
+      // An actor that is not a player violates the actor foreign key.
+      await expect(
+        appendWorkerAuditInSavepoint(tx, { ...entry, actorPlayerId: uuidv7() }),
+      ).rejects.toThrow();
+      const [row] = await tx.execute<{ ok: number }>(sql`SELECT 1 AS ok`);
+      await appendWorkerAuditInSavepoint(tx, entry);
+      return row?.ok;
+    });
+
+    expect(afterFailure).toBe(1);
+    const rows = await db.select().from(auditLog).where(eq(auditLog.targetId, targetId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actorKind: 'system', actorPlayerId: null });
   });
 });

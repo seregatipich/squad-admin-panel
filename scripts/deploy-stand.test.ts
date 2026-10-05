@@ -299,6 +299,47 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     }
   });
 
+  it('refuses a configured backup repository without a restic password, before any Docker call', async () => {
+    const stand = 'APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n';
+    for (const backup of [
+      'RESTIC_REPOSITORY=/srv/backups\n',
+      "RESTIC_REPOSITORY='/srv/backups'\nRESTIC_PASSWORD=\n",
+    ]) {
+      const fixture = deployFixture();
+      writeFileSync(path.join(fixture.root, '.env.stand'), `${stand}${backup}`);
+      const result = await deploy(fixture);
+      assert.equal(result.status, 1, backup);
+      assert.match(
+        result.stderr,
+        /RESTIC_REPOSITORY is set in .*\.env\.stand but RESTIC_PASSWORD is empty/,
+      );
+      assert.deepEqual(logLines(fixture.log), [], backup);
+    }
+  });
+
+  it('deploys with a complete backup configuration and warns, without failing, when none is set', async () => {
+    const stand = 'APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n';
+    const env = { DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2' };
+
+    const configured = deployFixture();
+    writeFileSync(
+      path.join(configured.root, '.env.stand'),
+      `${stand}RESTIC_REPOSITORY=/srv/backups\nRESTIC_PASSWORD=${'a'.repeat(64)}\n`,
+    );
+    const withBackups = await deploy(configured, env);
+    assert.equal(withBackups.status, 0, withBackups.stderr);
+    assert.doesNotMatch(withBackups.stderr, /RESTIC_PASSWORD is empty/);
+
+    const unconfigured = deployFixture();
+    writeFileSync(path.join(unconfigured.root, '.env.stand'), stand);
+    const withoutBackups = await deploy(unconfigured, env);
+    assert.equal(withoutBackups.status, 0, withoutBackups.stderr);
+    assert.match(
+      withoutBackups.stderr,
+      /warning: RESTIC_PASSWORD is empty in .*this stand has no backups/,
+    );
+  });
+
   it('refuses a Compose too old to merge both env files, before changing anything', async () => {
     for (const version of ['2.16.0', 'v1.29.2', '']) {
       const fixture = deployFixture();
@@ -341,11 +382,12 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       `${COMPOSE}|up|-d|postgres`,
       `${COMPOSE}|ps|--format|{{.Service}} {{.State}} {{.Health}}`,
       `${COMPOSE}|exec|-T|postgres|pg_dump|-U|admin|-d|admin|-Fc`,
-      `${COMPOSE}|run|--rm|-T|migrator`,
+      `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=10000|migrator`,
       `${COMPOSE}|ps|-a|--format|{{.Service}} {{.ID}}`,
       `${COMPOSE}|up|-d|--remove-orphans`,
       `${COMPOSE}|ps|-a|--format|{{.Service}} {{.ID}}`,
       `${COMPOSE}|ps|--format|{{.Service}} {{.State}} {{.Health}}`,
+      `${COMPOSE}|exec|-T|api|wget|-qO-|http://localhost:3000/ready`,
       `${COMPOSE}|ps`,
       ...IMAGES.map(([key]) => `docker|image|inspect|--format|{{.Id}}|${images[key]}`),
       ...IMAGES.map(([, name]) => `docker|image|ls|--quiet|--no-trunc|${IMAGE_REPO}-${name}`),
@@ -455,7 +497,9 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.equal(result.status, 0, result.stderr);
     const commands = dockerCommands(fixture.log);
     const dump = commands.findIndex((line) => line.includes('|pg_dump|'));
-    const migrate = commands.indexOf(`${COMPOSE}|run|--rm|-T|migrator`);
+    const migrate = commands.indexOf(
+      `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=10000|migrator`,
+    );
     const up = commands.indexOf(`${COMPOSE}|up|-d|--remove-orphans`);
     assert.ok(dump >= 0 && migrate > dump && up > migrate, commands.join('\n'));
     assert.equal(
@@ -478,6 +522,37 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     );
   });
 
+  it('runs the migrator with a lock timeout, 10 s unless MIGRATE_LOCK_TIMEOUT_MS overrides it', async () => {
+    for (const [override, expected] of [
+      [undefined, '10000'],
+      ['45000', '45000'],
+      ['0', '0'],
+    ] as const) {
+      const fixture = deployFixture();
+      const result = await deploy(
+        fixture,
+        override === undefined ? {} : { MIGRATE_LOCK_TIMEOUT_MS: override },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(
+        dockerCommands(fixture.log).includes(
+          `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=${expected}|migrator`,
+        ),
+        dockerCommands(fixture.log).join('\n'),
+      );
+    }
+  });
+
+  it('refuses a MIGRATE_LOCK_TIMEOUT_MS that is not a non-negative integer, before any Docker call', async () => {
+    for (const value of ['soon', '-5', '1.5', '10s']) {
+      const fixture = deployFixture();
+      const result = await deploy(fixture, { MIGRATE_LOCK_TIMEOUT_MS: value });
+      assert.equal(result.status, 1, value);
+      assert.match(result.stderr, /MIGRATE_LOCK_TIMEOUT_MS must be a non-negative integer/);
+      assert.deepEqual(logLines(fixture.log), [], value);
+    }
+  });
+
   it('stops before any app container is replaced when a migration fails', async () => {
     const fixture = deployFixture();
     assert.equal((await deploy(fixture)).status, 0);
@@ -487,7 +562,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const result = await deploy(fixture, {
       RELEASE_SHA: NEXT_SHA,
       API_IMAGE: imageRef('api', '2'),
-      FAIL_DOCKER_MATCH: 'run --rm -T migrator',
+      FAIL_DOCKER_MATCH: 'run --rm -T -e MIGRATE_LOCK_TIMEOUT_MS=10000 migrator',
     });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /migrations failed; no app container was recreated \(backup: /);
@@ -539,6 +614,35 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       const hash = edited === '.env.stand' ? 'COMPOSE_CONFIG_SHA' : 'CADDYFILE_SHA';
       assert.notEqual(recorded[hash], first[hash], edited);
     }
+  });
+
+  it('fails closed when a recreated api is healthy but /ready keeps failing', async () => {
+    const fixture = deployFixture();
+    const result = await deploy(fixture, {
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w1,caddy c1,worker-rcon k1',
+      FAIL_DOCKER_MATCH: 'localhost:3000/ready',
+      HEALTH_TIMEOUT: '2',
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /api \/ready still failing/);
+    assert.equal(existsSync(path.join(fixture.root, '.release.env')), false);
+    assert.equal(
+      logLines(fixture.log).some((line) => line.startsWith('curl|')),
+      false,
+    );
+    assert.doesNotMatch(result.stdout, /is live/);
+  });
+
+  it('does not probe /ready when the api was not recreated', async () => {
+    const fixture = deployFixture();
+    const result = await deploy(fixture, {
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a1,web w2,caddy c1,worker-rcon k1',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      logLines(fixture.log).some((line) => line.includes('/ready')),
+      false,
+    );
   });
 
   it('fails closed when a recreated service never becomes ready, keeping the recorded release', async () => {

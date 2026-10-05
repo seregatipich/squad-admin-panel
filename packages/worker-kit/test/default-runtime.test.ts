@@ -6,6 +6,7 @@ const redisInstances: Array<{
   url: string;
   options: {
     maxRetriesPerRequest: null;
+    commandTimeout: number;
     enableReadyCheck: boolean;
     retryStrategy: (times: number) => number;
   };
@@ -101,6 +102,7 @@ describe('startWorker default runtime', () => {
     expect(redis?.url).toBe('redis://cache/0');
     expect(redis?.options.maxRetriesPerRequest).toBeNull();
     expect(redis?.options.enableReadyCheck).toBe(true);
+    expect(redis?.options.commandTimeout).toBe(5_000);
   });
 
   it('backs Redis reconnects off from 400 ms to a 2 s ceiling', async () => {
