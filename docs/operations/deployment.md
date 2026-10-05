@@ -74,7 +74,7 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
    |---|---|
    | nothing — same image digests, migrations, Caddyfile, compose file and `.env.stand` | records the commit and exits before any Docker call |
    | an image digest | pulls that image, unless the host already has it |
-   | `packages/db/drizzle` | `pg_dump -Fc` into `~/backups/panel-<UTC time>-<12-hex sha>.dump` (mode `0600`; the newest 5 are kept), then `compose run --rm migrator`; a failed dump or migration stops the deploy before any app container is replaced |
+   | `packages/db/drizzle` | `pg_dump -Fc` into `~/backups/panel-<UTC time>-<12-hex sha>.dump` (mode `0600`; the newest 5 are kept), then `compose run --rm -e MIGRATE_LOCK_TIMEOUT_MS=10000 migrator` (the migrator's `lock_timeout`, overridable through `MIGRATE_LOCK_TIMEOUT_MS` in the deploy environment); a failed dump or migration, including one that waited longer than the lock timeout behind a running transaction, stops the deploy before any app container is replaced |
    | `docker/Caddyfile.stand` | recreates `caddy` (compose sees the file's hash as `CADDYFILE_SHA`; the panel is unreachable for the few seconds it takes to restart) |
    | `docker/compose.stand.yml`, `.env.stand` | compose recreates the services whose configuration changed |
 

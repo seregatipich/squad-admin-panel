@@ -7,6 +7,7 @@ import {
   createDatabaseClient,
   type DatabaseClient,
   LONG_JOB_SESSION_TIMEOUTS,
+  migrationSessionTimeouts,
   NO_SESSION_TIMEOUTS,
   type SessionTimeouts,
   sessionTimeoutParameters,
@@ -51,6 +52,28 @@ it('renders the timeouts as string startup parameters, so a disabling 0 is still
     lock_timeout: '0',
     idle_in_transaction_session_timeout: '600000',
   });
+});
+
+it('gives the migrator a 30 s lock timeout by default and nothing else', () => {
+  expect(migrationSessionTimeouts({})).toEqual({
+    statementTimeoutMs: 0,
+    lockTimeoutMs: 30_000,
+    idleInTransactionSessionTimeoutMs: 0,
+  });
+  expect(migrationSessionTimeouts({ MIGRATE_LOCK_TIMEOUT_MS: '' }).lockTimeoutMs).toBe(30_000);
+});
+
+it('takes the migrator lock timeout from MIGRATE_LOCK_TIMEOUT_MS, where 0 disables it', () => {
+  expect(migrationSessionTimeouts({ MIGRATE_LOCK_TIMEOUT_MS: '10000' }).lockTimeoutMs).toBe(10_000);
+  expect(migrationSessionTimeouts({ MIGRATE_LOCK_TIMEOUT_MS: '0' }).lockTimeoutMs).toBe(0);
+});
+
+it('rejects a MIGRATE_LOCK_TIMEOUT_MS that is not a non-negative integer', () => {
+  for (const value of ['abc', '-1', '1.5', '10s', ' ']) {
+    expect(() => migrationSessionTimeouts({ MIGRATE_LOCK_TIMEOUT_MS: value }), value).toThrow(
+      /MIGRATE_LOCK_TIMEOUT_MS/,
+    );
+  }
 });
 
 describeIfDb('createDatabaseClient session timeouts', () => {
@@ -159,4 +182,72 @@ describeIfDb('migrator session timeouts', () => {
       }
     },
   );
+});
+
+describeIfDb('migrator lock timeout', () => {
+  async function migrateWhileTableIsLocked(env: NodeJS.ProcessEnv) {
+    if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
+    const isolated = await createIsolatedPackageTestDatabase(DATABASE_URL, 'db_migrator_lock');
+    const holder = postgres(isolated.url, { max: 1, onnotice: () => undefined });
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // The journal table is read first by every migrate() run, whatever is
+    // pending, so an open ACCESS EXCLUSIVE lock on it stands in for an
+    // api/worker transaction the migration queues behind.
+    const holding = holder.begin(async (tx) => {
+      await tx.unsafe('LOCK TABLE drizzle.__drizzle_migrations IN ACCESS EXCLUSIVE MODE');
+      locked();
+      await released;
+    });
+    try {
+      await isLocked;
+      const startedAt = Date.now();
+      const run = spawnSync('pnpm', ['exec', 'tsx', 'src/migrate.ts'], {
+        cwd: PACKAGE_ROOT,
+        env: { ...process.env, DATABASE_URL: isolated.url, ...env },
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      return { run, elapsedMs: Date.now() - startedAt };
+    } finally {
+      release();
+      await holding;
+      await holder.end({ timeout: 5 });
+      await isolated.drop();
+    }
+  }
+
+  it(
+    'fails fast instead of waiting forever behind a lock held by another transaction',
+    { timeout: 120_000 },
+    async () => {
+      const { run, elapsedMs } = await migrateWhileTableIsLocked({
+        MIGRATE_LOCK_TIMEOUT_MS: '1000',
+      });
+      expect(run.status, `${run.stdout}\n${run.stderr}`).not.toBe(0);
+      expect(run.stderr).toMatch(/lock timeout/);
+      expect(run.stdout).not.toContain('migrations applied');
+      expect(elapsedMs).toBeLessThan(30_000);
+    },
+  );
+
+  it('rejects an invalid MIGRATE_LOCK_TIMEOUT_MS before connecting', { timeout: 60_000 }, () => {
+    const run = spawnSync('pnpm', ['exec', 'tsx', 'src/migrate.ts'], {
+      cwd: PACKAGE_ROOT,
+      env: {
+        ...process.env,
+        DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+        MIGRATE_LOCK_TIMEOUT_MS: 'soon',
+      },
+      encoding: 'utf8',
+    });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/MIGRATE_LOCK_TIMEOUT_MS/);
+  });
 });

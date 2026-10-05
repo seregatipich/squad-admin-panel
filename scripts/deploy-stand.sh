@@ -33,6 +33,10 @@
 #   BACKUP_DIR        pre-migration dumps (default ~/backups); the newest
 #                     KEEP_BACKUPS (default 5) are kept
 #   HEALTH_TIMEOUT    seconds to wait for recreated services (default 180)
+#   MIGRATE_LOCK_TIMEOUT_MS
+#                     lock_timeout of the migrator in milliseconds (default 10000, 0
+#                     disables): a migration queued behind a long api/worker
+#                     transaction fails the deploy instead of blocking it
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/apps/squad-admin-panel}"
@@ -40,6 +44,7 @@ PANEL_IMAGE_REPO="${PANEL_IMAGE_REPO:-ghcr.io/seregatipich/squad-panel}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-5}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
+MIGRATE_LOCK_TIMEOUT_MS="${MIGRATE_LOCK_TIMEOUT_MS:-10000}"
 COMPOSE_FILE="docker/compose.stand.yml"
 ENV_FILE=".env.stand"
 RELEASE_FILE=".release.env"
@@ -53,6 +58,9 @@ fatal() {
   echo "fatal: $*" >&2
   exit 1
 }
+
+[[ "$MIGRATE_LOCK_TIMEOUT_MS" =~ ^[0-9]+$ ]] ||
+  fatal "MIGRATE_LOCK_TIMEOUT_MS must be a non-negative integer (milliseconds; got '${MIGRATE_LOCK_TIMEOUT_MS}')"
 
 cd "$APP_DIR"
 
@@ -264,7 +272,7 @@ if changed MIGRATIONS_SHA; then
     shift
   done
   echo "==> Running migrations"
-  if ! compose run --rm -T migrator; then
+  if ! compose run --rm -T -e MIGRATE_LOCK_TIMEOUT_MS="$MIGRATE_LOCK_TIMEOUT_MS" migrator; then
     fatal "migrations failed; no app container was recreated (backup: $backup)"
   fi
 fi
