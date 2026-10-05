@@ -143,7 +143,9 @@ describe('stand persistence and backups (#1030)', () => {
     for (const line of [
       "profiles: ['backup']",
       'dockerfile: docker/restic.Dockerfile',
-      'RESTIC_BACKUP_SOURCES: /data',
+      'RESTIC_BACKUP_SOURCES: /data /media',
+      '- media_data:/media:ro',
+      'POST_COMMANDS_SUCCESS: /usr/local/bin/backup-check',
       '- backup_dump:/data',
       '- backup_repo:/backup',
     ]) {

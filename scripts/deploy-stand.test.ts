@@ -299,6 +299,47 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     }
   });
 
+  it('refuses a configured backup repository without a restic password, before any Docker call', async () => {
+    const stand = 'APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n';
+    for (const backup of [
+      'RESTIC_REPOSITORY=/srv/backups\n',
+      "RESTIC_REPOSITORY='/srv/backups'\nRESTIC_PASSWORD=\n",
+    ]) {
+      const fixture = deployFixture();
+      writeFileSync(path.join(fixture.root, '.env.stand'), `${stand}${backup}`);
+      const result = await deploy(fixture);
+      assert.equal(result.status, 1, backup);
+      assert.match(
+        result.stderr,
+        /RESTIC_REPOSITORY is set in .*\.env\.stand but RESTIC_PASSWORD is empty/,
+      );
+      assert.deepEqual(logLines(fixture.log), [], backup);
+    }
+  });
+
+  it('deploys with a complete backup configuration and warns, without failing, when none is set', async () => {
+    const stand = 'APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n';
+    const env = { DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2' };
+
+    const configured = deployFixture();
+    writeFileSync(
+      path.join(configured.root, '.env.stand'),
+      `${stand}RESTIC_REPOSITORY=/srv/backups\nRESTIC_PASSWORD=${'a'.repeat(64)}\n`,
+    );
+    const withBackups = await deploy(configured, env);
+    assert.equal(withBackups.status, 0, withBackups.stderr);
+    assert.doesNotMatch(withBackups.stderr, /RESTIC_PASSWORD is empty/);
+
+    const unconfigured = deployFixture();
+    writeFileSync(path.join(unconfigured.root, '.env.stand'), stand);
+    const withoutBackups = await deploy(unconfigured, env);
+    assert.equal(withoutBackups.status, 0, withoutBackups.stderr);
+    assert.match(
+      withoutBackups.stderr,
+      /warning: RESTIC_PASSWORD is empty in .*this stand has no backups/,
+    );
+  });
+
   it('refuses a Compose too old to merge both env files, before changing anything', async () => {
     for (const version of ['2.16.0', 'v1.29.2', '']) {
       const fixture = deployFixture();

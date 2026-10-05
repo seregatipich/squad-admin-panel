@@ -12,7 +12,9 @@
 #   nothing differs (docs, tests)  -> exit before any Docker call
 #
 # A missing REDIS_PASSWORD or REDIS_SIDECAR_PASSWORD is generated into
-# .env.stand first (see ensure_env_secret).
+# .env.stand first (see ensure_env_secret). A RESTIC_REPOSITORY without a
+# RESTIC_PASSWORD aborts the deploy; an empty RESTIC_PASSWORD alone only warns
+# (backups are an opt-in profile).
 #   an image differs               -> pull that image, unless already present
 #   packages/db/drizzle differs    -> pg_dump into $BACKUP_DIR, then run the
 #                                     migrator; a failure stops the deploy
@@ -74,6 +76,20 @@ for required in ACME_EMAIL DUCKDNS_TOKEN; do
 done
 if [[ "$(sed -n 's/^ACME_EMAIL=//p' "$ENV_FILE" | tail -n 1)" == *@example.com ]]; then
   fatal "ACME_EMAIL in $APP_DIR/$ENV_FILE must be a real address: Let's Encrypt rejects example.com"
+fi
+# Backups are opt-in (compose profile `backup`), so a stand without them still
+# deploys. A repository configured without a password never gets a snapshot
+# (restic refuses an empty one) and the first sign would be the missing backup
+# on the day it is needed: stop here, and warn when nothing is set up at all.
+restic_repository="$(sed -n 's/^RESTIC_REPOSITORY=//p' "$ENV_FILE" | tail -n 1)"
+restic_repository="${restic_repository//[\"\']/}"
+restic_password="$(sed -n 's/^RESTIC_PASSWORD=//p' "$ENV_FILE" | tail -n 1)"
+restic_password="${restic_password//[\"\']/}"
+if [[ -n "$restic_repository" && -z "$restic_password" ]]; then
+  fatal "RESTIC_REPOSITORY is set in $APP_DIR/$ENV_FILE but RESTIC_PASSWORD is empty, so the backup service cannot take snapshots (generate one with: openssl rand -hex 32)"
+fi
+if [[ -z "$restic_password" ]]; then
+  echo "warning: RESTIC_PASSWORD is empty in $APP_DIR/$ENV_FILE: this stand has no backups (the backup profile cannot run)" >&2
 fi
 if [[ ! "${RELEASE_SHA:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
   fatal "RELEASE_SHA must name the release (got '${RELEASE_SHA:-}')"
