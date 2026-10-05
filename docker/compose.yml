@@ -172,6 +172,8 @@ services:
       migrator:
         condition: service_completed_successfully
     healthcheck:
+      # Liveness only: restarting the api cannot fix a down Postgres or Redis.
+      # Caddy and the deploy gate use /ready (docs/operations/monitoring.md).
       test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
       interval: 15s
       timeout: 3s

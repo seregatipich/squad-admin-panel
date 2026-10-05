@@ -82,7 +82,7 @@ describe('GET /ready', () => {
     const res = await app.inject({ method: 'GET', url: '/ready' });
     expect(res.statusCode).toBe(503);
     const body = res.json();
-    expect(body.status).toBe('degraded');
+    expect(body.status).toBe('unavailable');
     expect(body.checks.postgres).toBe('fail');
     // #47: an anonymous probe never sees internal error text.
     expect(res.body).not.toContain('connection refused');
@@ -93,29 +93,30 @@ describe('GET /ready', () => {
     const res = await app.inject({ method: 'GET', url: '/ready' });
     expect(res.statusCode).toBe(503);
     const body = res.json();
-    expect(body.status).toBe('degraded');
+    expect(body.status).toBe('unavailable');
     expect(body.checks.redis).toBe('fail');
     expect(res.body).not.toContain('ECONNREFUSED');
   });
 
-  it('returns 503 when bridge fails', async () => {
+  it('stays ready (200, degraded) when only the bridge fails: the panel works without it', async () => {
     fakes.bridge.ping.mockRejectedValueOnce(new Error('socket: ENOENT'));
     const res = await app.inject({ method: 'GET', url: '/ready' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.status).toBe('degraded');
     expect(body.checks.bridge).toBe('fail');
     expect(res.body).not.toContain('ENOENT');
   });
 
-  it('returns degraded when bridge pong is false', async () => {
+  it('reports a bridge that answers pong:false as degraded, still 200', async () => {
     fakes.bridge.ping.mockResolvedValueOnce({ pong: false });
     const res = await app.inject({ method: 'GET', url: '/ready' });
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().status).toBe('degraded');
     expect(res.json().checks.bridge).toBe('fail');
   });
 
-  it('returns degraded when redis ping is not PONG', async () => {
+  it('returns unavailable when redis ping is not PONG', async () => {
     fakes.redis.ping.mockResolvedValueOnce('LOADING');
     const res = await app.inject({ method: 'GET', url: '/ready' });
     expect(res.statusCode).toBe(503);
@@ -133,7 +134,7 @@ describe('GET /ready for anonymous callers (#70)', () => {
     const res = await app.inject({ method: 'GET', url: '/ready' });
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual({
-      status: 'degraded',
+      status: 'unavailable',
       checks: { postgres: 'fail', redis: 'ok', bridge: 'fail' },
     });
     expect(res.body).not.toMatch(/172\.18|bridge\.sock|ECONNREFUSED|ENOENT/);
@@ -152,10 +153,57 @@ describe('GET /ready for anonymous callers (#70)', () => {
       const startedAt = Date.now();
       const res = await slowApp.inject({ method: 'GET', url: '/ready' });
       expect(Date.now() - startedAt).toBeLessThan(2_000);
-      expect(res.statusCode).toBe(503);
+      expect(res.statusCode).toBe(200);
       expect(res.json().checks.bridge).toBe('fail');
     } finally {
       await slowApp.close();
+    }
+  });
+
+  it('gives up on a hung hard dependency after the default 1 s and answers 503', async () => {
+    const hungApp = Fastify();
+    hungApp.decorate('db', { execute: () => new Promise(() => undefined) } as never);
+    hungApp.decorate('redis', fakes.redis as never);
+    hungApp.decorate('bridge', fakes.bridge as never);
+    hungApp.decorate('statusReconciler', fakes.statusReconciler as never);
+    await hungApp.register(healthPlugin);
+    await hungApp.ready();
+    try {
+      const startedAt = Date.now();
+      const res = await hungApp.inject({ method: 'GET', url: '/ready' });
+      expect(Date.now() - startedAt).toBeLessThan(2_000);
+      expect(res.statusCode).toBe(503);
+      expect(res.json().checks.postgres).toBe('fail');
+    } finally {
+      await hungApp.close();
+    }
+  });
+});
+
+describe('GET /ready caching', () => {
+  it('probes each dependency once for requests inside the cache window', async () => {
+    await Promise.all([
+      app.inject({ method: 'GET', url: '/ready' }),
+      app.inject({ method: 'GET', url: '/ready' }),
+    ]);
+    await app.inject({ method: 'GET', url: '/ready' });
+    await app.inject({ method: 'GET', url: '/api/v1/health/dependencies' });
+    expect(fakes.db.execute).toHaveBeenCalledTimes(1);
+    expect(fakes.redis.ping).toHaveBeenCalledTimes(1);
+    expect(fakes.bridge.ping).toHaveBeenCalledTimes(1);
+  });
+
+  it('probes again once the cache window has passed, so recovery is noticed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      fakes.db.execute.mockRejectedValueOnce(new Error('down'));
+      expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(503);
+      expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(503);
+      vi.setSystemTime(Date.now() + 2_500);
+      expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(200);
+      expect(fakes.db.execute).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
@@ -166,7 +214,7 @@ describe('GET /api/v1/health/dependencies', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/health/dependencies' });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.status).toBe('degraded');
+    expect(body.status).toBe('unavailable');
     expect(body.checks).toEqual({ postgres: 'ok', redis: 'fail', bridge: 'ok' });
     expect(res.body).not.toContain('ECONNREFUSED');
   });

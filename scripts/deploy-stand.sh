@@ -20,7 +20,8 @@
 #
 # then `compose up -d --remove-orphans`, which recreates only the services
 # whose image or configuration changed, waits for exactly those to become
-# healthy, and probes /health through Caddy.
+# healthy (a recreated api must also answer /ready), and probes /health
+# through Caddy.
 #
 # Environment:
 #   RELEASE_SHA       required — the commit being deployed
@@ -215,6 +216,21 @@ wait_until_ready() {
   return 1
 }
 
+# Waits until the api answers /ready (Postgres and Redis reachable; a down
+# bridge still passes). The api's docker healthcheck is liveness only, so
+# "healthy" alone would let a release that cannot reach its database through.
+wait_until_api_ready() {
+  local attempt
+  for ((attempt = 1; attempt <= HEALTH_TIMEOUT; attempt++)); do
+    if compose exec -T api wget -qO- http://localhost:3000/ready >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "fatal: api /ready still failing after ${HEALTH_TIMEOUT}s" >&2
+  return 1
+}
+
 for i in "${!IMAGE_KEYS[@]}"; do
   key="${IMAGE_KEYS[$i]}"
   changed "$key" || continue
@@ -273,6 +289,9 @@ if [[ -n "$recreated" ]]; then
   # Word splitting is intended: service names contain no spaces.
   # shellcheck disable=SC2086
   wait_until_ready $recreated
+  if [[ " $recreated " == *" api "* ]]; then
+    wait_until_api_ready
+  fi
 else
   echo "==> Every container already matched the release"
 fi
