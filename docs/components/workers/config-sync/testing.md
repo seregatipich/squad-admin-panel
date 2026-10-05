@@ -54,6 +54,12 @@ Covers the old `requestAdminsCfgReload` and the new
 - a real PostgreSQL+Redis confirms the order durable DB → atomic
   `XACK`/exact `XDEL`, retention of a failed/unacked entry and a deterministic
   RCON round-trip;
+- while the delivery waits for the RCON reload, an unrelated audit writer with
+  `lock_timeout = 1s` completes, so the audit chain lock is not held during the
+  wait; a failing `admins_cfg.synced` insert (unknown actor) does not abort the
+  delivery transaction; a rejected reload and its retry leave exactly one
+  `admins_cfg.synced` row; a failed file read commits `admins_cfg.sync_failed`
+  together with the retryable outbox code;
 - `superseded`, `server_removed`, old and corrupted messages are cleaned up without
   an endless ACKed tail; failed/unacked is never deleted.
 
@@ -68,6 +74,7 @@ Beyond the read-modify-write branches, guards the reload wiring:
 | reload `xadd` rejects | sync still returns `state: 'wrote'` (reload is strictly best-effort), `reload === 'failed'` |
 | RCON not connected | `reload === 'skipped_rcon_disconnected'`, no enqueue |
 | audit context | the `admins_cfg.synced` row `context` carries `reload` |
+| `withAdminsCfgSyncLease` ordering | the queued audit row is appended only after the lease work returns, nothing is appended when the work throws, and a failed append is logged while the lease result is still returned |
 
 ### `index.test.ts` — module-import (all deps mocked)
 

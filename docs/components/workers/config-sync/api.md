@@ -106,7 +106,7 @@ Informational/monitoring only — the config editor UI polls the API's live `GET
 
 ### `audit_log` rows (Postgres)
 
-On every successful write, the worker appends a chained-hash audit row using `appendWorkerAudit` (`apps/workers/config-sync/src/audit.ts`):
+On every successful write, the worker appends a chained-hash audit row using `appendWorkerAuditInSavepoint` (`apps/workers/config-sync/src/audit.ts`), as the last statement of the per-server lease transaction (see [flows.md](./flows.md)):
 
 ```jsonc
 {
