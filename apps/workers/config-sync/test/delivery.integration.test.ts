@@ -5,6 +5,7 @@ import {
 } from '@squad/db';
 import {
   adminsCfgSyncOutbox,
+  auditLog,
   clanMembers,
   clans,
   players,
@@ -14,12 +15,13 @@ import {
 } from '@squad/db/schema';
 import { BEGIN_MARKER, END_MARKER } from '@squad/shared-config/admins-config';
 import { rconCommandResultKey } from '@squad/shared-types';
-import { eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
+import { appendWorkerAuditInSavepoint } from '../src/audit.js';
 import {
   ADMINS_CFG_SYNC_GROUP,
   type AdminsCfgSyncEvent,
@@ -59,10 +61,10 @@ function bridge() {
   } as never;
 }
 
-async function relayedEntry(correlationId?: string) {
+async function relayedEntry(correlationId?: string, actorPlayerId: string | null = null) {
   const payload: AdminsCfgSyncEvent = {
     reason: 'vip.lifecycle.assigned',
-    actor_player_id: null,
+    actor_player_id: actorPlayerId,
     request_id: `delivery-${uuidv7()}`,
   };
   const [row] = await db
@@ -102,23 +104,52 @@ async function relayedEntry(correlationId?: string) {
   };
 }
 
-async function respondToNextReload(outboxId: string, overrides: Record<string, unknown> = {}) {
+/** Waits until the delivery has enqueued its reload command and returns its request id. */
+async function nextReloadRequestId(outboxId: string): Promise<string> {
   const stream = `rcon:commands:${serverId}`;
-  let requestId: string | null = null;
-  for (let attempt = 0; attempt < 1_000 && !requestId; attempt++) {
+  for (let attempt = 0; attempt < 1_000; attempt++) {
     const entries = await redis.xrange(stream, '-', '+');
     for (const [, fields] of entries) {
       const requestIndex = fields.indexOf('request');
       if (requestIndex < 0) continue;
       const request = JSON.parse(fields[requestIndex + 1] ?? '{}') as { request_id?: string };
       if (request.request_id?.startsWith(`admins-cfg-sync:${outboxId}:`)) {
-        requestId = request.request_id;
-        break;
+        return request.request_id;
       }
     }
-    if (!requestId) await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  if (!requestId) throw new Error('reload request was not enqueued');
+  throw new Error('reload request was not enqueued');
+}
+
+async function respondToNextReload(outboxId: string, overrides: Record<string, unknown> = {}) {
+  const requestId = await nextReloadRequestId(outboxId);
+  await respondToReload(requestId, overrides);
+  return requestId;
+}
+
+/** Every audit row written for the fixture server, oldest first. */
+async function serverAuditRows() {
+  return db
+    .select({ id: auditLog.id, actionType: auditLog.actionType, context: auditLog.context })
+    .from(auditLog)
+    .where(and(eq(auditLog.targetType, 'server'), eq(auditLog.targetId, serverId)))
+    .orderBy(asc(auditLog.id));
+}
+
+/** A bridge whose file keeps what was last written, so a retry sees the file in sync. */
+function statefulBridge() {
+  let content = '';
+  return {
+    fileRead: vi.fn().mockImplementation(async () => ({ content })),
+    fileAtomicWrite: vi.fn().mockImplementation(async (args: { content: string }) => {
+      content = args.content;
+      return { written: true };
+    }),
+  };
+}
+
+async function respondToReload(requestId: string, overrides: Record<string, unknown> = {}) {
   await redis.set(
     ownRedisKey(rconCommandResultKey(requestId)),
     JSON.stringify({
@@ -132,7 +163,6 @@ async function respondToNextReload(outboxId: string, overrides: Record<string, u
       ...overrides,
     }),
   );
-  return requestId;
 }
 
 describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', () => {
@@ -473,5 +503,127 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
         .where(inArray(players.id, [hostileRoleMember, commentedMember, clanMember]));
       await db.delete(roles).where(inArray(roles.id, [hostileRoleId, safeRoleId]));
     }
+  });
+
+  it('does not hold the audit chain lock while it waits for the RCON reload', async () => {
+    const { outboxId, entry } = await relayedEntry('evt-audit-lock');
+    const delivery = handleAdminsCfgSyncEntry(
+      { db, redis, bridge: bridge(), log: logger() },
+      entry,
+    );
+    const requestId = await nextReloadRequestId(outboxId);
+
+    // The delivery has written the file and now polls for the reload result.
+    // The audit trigger's advisory lock is global and held until COMMIT, so an
+    // unrelated audit writer must not queue behind this wait.
+    const concurrentTarget = `concurrent-${uuidv7()}`;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL lock_timeout = '1s'`);
+      await appendWorkerAuditInSavepoint(tx, {
+        actorPlayerId: null,
+        actionType: 'admins_cfg.synced',
+        targetType: 'server',
+        targetId: concurrentTarget,
+        before: null,
+        after: null,
+        context: { reason: 'concurrent-writer' },
+      });
+    });
+
+    await respondToReload(requestId);
+    await expect(delivery).resolves.toBe('completed');
+
+    const [concurrent] = await db
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(eq(auditLog.targetId, concurrentTarget));
+    const rows = await serverAuditRows();
+    expect(rows.map((row) => row.actionType)).toEqual(['admins_cfg.synced']);
+    // The delivery's row is written after the reload wait, so it follows the
+    // concurrent writer in the chain.
+    expect(rows[0]?.id).toBeGreaterThan(concurrent?.id ?? 0n);
+  });
+
+  it('commits the delivery result when its audit insert fails', async () => {
+    // An actor that is not a player makes the audit insert violate the actor
+    // foreign key; the outbox result must still commit.
+    const { outboxId, entry } = await relayedEntry('evt-audit-fails', uuidv7());
+    const log = logger();
+    const responder = respondToNextReload(outboxId);
+
+    await expect(
+      handleAdminsCfgSyncEntry({ db, redis, bridge: bridge(), log }, entry),
+    ).resolves.toBe('completed');
+    await responder;
+
+    const [stored] = await db
+      .select({
+        appliedAt: adminsCfgSyncOutbox.appliedAt,
+        reloadOutcome: adminsCfgSyncOutbox.reloadOutcome,
+      })
+      .from(adminsCfgSyncOutbox)
+      .where(eq(adminsCfgSyncOutbox.id, outboxId));
+    expect(stored).toMatchObject({ appliedAt: expect.any(Date), reloadOutcome: 'confirmed' });
+    expect(await serverAuditRows()).toEqual([]);
+    expect((log as unknown as { error: ReturnType<typeof vi.fn> }).error).toHaveBeenCalledWith(
+      expect.objectContaining({ serverId }),
+      'audit append failed (non-fatal)',
+    );
+    expect(await redis.xlen(entry.streamName)).toBe(0);
+  });
+
+  it('writes one synced audit row across a rejected reload and its retry', async () => {
+    const { outboxId, entry } = await relayedEntry('evt-audit-retry');
+    const fileBridge = statefulBridge();
+    const ctx = { db, redis, bridge: fileBridge as never, log: logger() };
+
+    const rejected = respondToNextReload(outboxId, { ok: false, response: 'rejected' });
+    await expect(handleAdminsCfgSyncEntry(ctx, entry)).resolves.toBe('retry');
+    await rejected;
+    const outboxState = () =>
+      db
+        .select({
+          appliedAt: adminsCfgSyncOutbox.appliedAt,
+          lastError: adminsCfgSyncOutbox.lastError,
+        })
+        .from(adminsCfgSyncOutbox)
+        .where(eq(adminsCfgSyncOutbox.id, outboxId));
+    expect(await outboxState()).toEqual([{ appliedAt: null, lastError: 'rejected' }]);
+    expect((await serverAuditRows()).map((row) => row.actionType)).toEqual(['admins_cfg.synced']);
+
+    // The replay must answer its own, fresh reload request.
+    await redis.del(`rcon:commands:${serverId}`);
+    const confirmed = respondToNextReload(outboxId);
+    await expect(handleAdminsCfgSyncEntry(ctx, entry)).resolves.toBe('completed');
+    await confirmed;
+
+    // The retry finds the file already in sync: no second write, no second row.
+    expect(fileBridge.fileAtomicWrite).toHaveBeenCalledOnce();
+    expect(await outboxState()).toEqual([{ appliedAt: expect.any(Date), lastError: null }]);
+    expect((await serverAuditRows()).map((row) => row.actionType)).toEqual(['admins_cfg.synced']);
+  });
+
+  it('commits a failed file read audit row together with the retryable outbox code', async () => {
+    const { outboxId, entry } = await relayedEntry('evt-read-fails');
+    const failingBridge = {
+      fileRead: vi.fn().mockRejectedValue(new Error('bridge connection refused')),
+      fileAtomicWrite: vi.fn(),
+    } as never;
+
+    await expect(
+      handleAdminsCfgSyncEntry({ db, redis, bridge: failingBridge, log: logger() }, entry),
+    ).resolves.toBe('retry');
+
+    const [stored] = await db
+      .select({
+        appliedAt: adminsCfgSyncOutbox.appliedAt,
+        lastError: adminsCfgSyncOutbox.lastError,
+      })
+      .from(adminsCfgSyncOutbox)
+      .where(eq(adminsCfgSyncOutbox.id, outboxId));
+    expect(stored).toEqual({ appliedAt: null, lastError: 'unavailable' });
+    const rows = await serverAuditRows();
+    expect(rows.map((row) => row.actionType)).toEqual(['admins_cfg.sync_failed']);
+    expect(rows[0]?.context).toMatchObject({ phase: 'file_read' });
   });
 });
