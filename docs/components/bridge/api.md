@@ -31,7 +31,7 @@ A client can also send a cancel frame, `{ "cancel": "<id>" }`, to cancel its in-
 
 ## Concurrency and shutdown
 
-Each request on a connection runs in its own goroutine. At most **64** requests may run at once on one connection (`maxConcurrentRequests` in `cmd/panel-host-bridge/requests.go`); `container_logs_follow` does not count against the limit. A request over the limit is rejected at once with `runtime_error` `bridge busy: 64 requests already running on this connection` rather than queued, so the read loop — and the cancel frames it reads — never blocks.
+Each request on a connection runs in its own goroutine. At most **256** requests may run at once on one connection (`maxConcurrentRequests` in `cmd/panel-host-bridge/requests.go`); `container_logs_follow` does not count against the limit. A request over the limit is rejected at once with `runtime_error` `bridge busy: 256 requests already running on this connection` rather than queued, so the read loop — and the cancel frames it reads — never blocks.
 
 ### Shutdown
 
