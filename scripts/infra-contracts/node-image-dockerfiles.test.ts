@@ -17,6 +17,8 @@ import { describe, expect, it } from 'vitest';
  *   in-place prune left them installed as well.
  * - One turbo run builds the app with its workspace packages, instead of one
  *   sequential RUN per package.
+ * - The web runtime is Next's `output: 'standalone'` trace, not a production
+ *   install: it is the one image without a `prod-deps` stage.
  */
 
 const REPO_ROOT = resolve(__dirname, '../..');
@@ -49,12 +51,12 @@ const copies = (stageInstructions: string[]) =>
   stageInstructions.filter((line) => /^(COPY|ADD)\s/i.test(line));
 
 const IMAGES = [
-  { path: 'docker/api.Dockerfile', filter: '@squad/api...' },
-  { path: 'docker/web.Dockerfile', filter: '@squad/web...' },
-  { path: 'docker/worker.Dockerfile', filter: '"./apps/workers/*"' },
+  { path: 'docker/api.Dockerfile', filter: '@squad/api...', standalone: false },
+  { path: 'docker/web.Dockerfile', filter: '@squad/web...', standalone: true },
+  { path: 'docker/worker.Dockerfile', filter: '"./apps/workers/*"', standalone: false },
 ] as const;
 
-describe.each(IMAGES)('$path', ({ path, filter }) => {
+describe.each(IMAGES)('$path', ({ path, filter, standalone }) => {
   const dockerfile = readFileSync(resolve(REPO_ROOT, path), 'utf-8');
 
   it('collects the lockfile and every package.json without copying sources', () => {
@@ -66,28 +68,32 @@ describe.each(IMAGES)('$path', ({ path, filter }) => {
     expect(collect).toContain('-name package.json');
   });
 
-  it.each(['deps', 'prod-deps'])('keys the %s install on the manifests alone', (name) => {
-    const install = stage(dockerfile, name);
-    expect(copies(install)).toEqual(['COPY --from=manifests /app/ ./']);
-    expect(install.filter((line) => line.includes('pnpm install --frozen-lockfile'))).toHaveLength(
-      1,
-    );
-  });
+  it.each(standalone ? ['deps'] : ['deps', 'prod-deps'])(
+    'keys the %s install on the manifests alone',
+    (name) => {
+      const install = stage(dockerfile, name);
+      expect(copies(install)).toEqual(['COPY --from=manifests /app/ ./']);
+      expect(
+        install.filter((line) => line.includes('pnpm install --frozen-lockfile')),
+      ).toHaveLength(1);
+    },
+  );
 
-  it('ships a clean production install and the build output, never the build tree', () => {
-    const prodInstall = stage(dockerfile, 'prod-deps').find((line) =>
-      line.includes('pnpm install'),
-    );
-    expect(prodInstall).toContain('pnpm install --frozen-lockfile --prod --offline');
-    // Offline from the store the build stage downloaded, so it cannot drift from it.
-    expect(prodInstall).toContain('--mount=type=bind,from=deps,source=/pnpm/store');
-    // The web runtime copies its files already owned by `node`; every other image stays root-owned.
-    const chown = path === 'docker/web.Dockerfile' ? '--chown=node:node ' : '';
-    expect(copies(stage(dockerfile, 'runtime'))).toEqual([
-      `COPY --from=prod-deps ${chown}/app /app`,
-      `COPY --from=builder ${chown}/out /app`,
-    ]);
-  });
+  it.skipIf(standalone)(
+    'ships a clean production install and the build output, never the build tree',
+    () => {
+      const prodInstall = stage(dockerfile, 'prod-deps').find((line) =>
+        line.includes('pnpm install'),
+      );
+      expect(prodInstall).toContain('pnpm install --frozen-lockfile --prod --offline');
+      // Offline from the store the build stage downloaded, so it cannot drift from it.
+      expect(prodInstall).toContain('--mount=type=bind,from=deps,source=/pnpm/store');
+      expect(copies(stage(dockerfile, 'runtime'))).toEqual([
+        'COPY --from=prod-deps /app /app',
+        'COPY --from=builder /out /app',
+      ]);
+    },
+  );
 
   it('builds with a single turbo run', () => {
     const builder = stage(dockerfile, 'builder');
@@ -98,28 +104,35 @@ describe.each(IMAGES)('$path', ({ path, filter }) => {
   });
 });
 
-describe('docker/web.Dockerfile image size', () => {
+describe('docker/web.Dockerfile standalone runtime', () => {
   const dockerfile = readFileSync(resolve(REPO_ROOT, 'docker/web.Dockerfile'), 'utf-8');
+  const nextConfig = readFileSync(resolve(REPO_ROOT, 'apps/web/next.config.mjs'), 'utf-8');
 
   it('never re-owns /app in a RUN, which duplicated the whole tree into a second layer', () => {
     expect(dockerfile).not.toMatch(/\bchown\s+-R\b/);
   });
 
-  it('removes what the server never loads from the production install', () => {
-    const install = stage(dockerfile, 'prod-deps').find((line) => line.includes('pnpm install'));
-    for (const unused of [
-      '@next+swc-linux-x64-musl@*',
-      '@img+sharp-linuxmusl-x64@*',
-      '@img+sharp-libvips-linuxmusl-x64@*',
-      'monaco-editor@*',
-      '@playwright+test@*',
-      'playwright@*',
-      'playwright-core@*',
-    ]) {
-      expect(install, unused).toContain(`node_modules/.pnpm/${unused}`);
-    }
-    // The removal must not leave links that resolve to nothing.
-    expect(install).toContain('-xtype l -delete');
+  it('has no production install stage: the traced standalone output is the runtime', () => {
+    expect(dockerfile).not.toMatch(/AS prod-deps/i);
+    expect(copies(stage(dockerfile, 'runtime'))).toEqual([
+      'COPY --from=builder --chown=node:node /out /app',
+    ]);
+  });
+
+  it('traces from the workspace root so the pnpm store and package dists are included', () => {
+    expect(nextConfig).toContain("output: 'standalone'");
+    expect(nextConfig).toContain("outputFileTracingRoot: fileURLToPath(new URL('../..'");
+  });
+
+  it('adds what the standalone output leaves out: .next/static and public/', () => {
+    const collect = stage(dockerfile, 'builder').find((line) => line.includes('/out/')) ?? '';
+    expect(collect).toContain('cp -a apps/web/.next/standalone/. /out/');
+    expect(collect).toContain('apps/web/.next/static');
+    expect(collect).toContain('apps/web/public');
+  });
+
+  it('binds to every interface, because Docker sets HOSTNAME to the container id', () => {
+    expect(stage(dockerfile, 'runtime')).toContain('ENV HOSTNAME=0.0.0.0');
   });
 });
 
@@ -208,19 +221,21 @@ describe('runtime paths the compose files depend on', () => {
     expect(runtime).toContain('CMD ["node", "--enable-source-maps", "dist/index.js"]');
   });
 
-  it('web: the build without its webpack cache, public/ with Monaco, and the config', () => {
+  it('web: the standalone server, its static chunks, and public/ with Monaco', () => {
     const dockerfile = read('docker/web.Dockerfile');
     const collect = stage(dockerfile, 'builder').find((line) => line.includes('/out/'));
-    // The Next cache is a mount; the copy of it into /out is what gets dropped.
+    // The standalone output is built with the webpack cache mounted into
+    // .next/cache; the copy of it into /out is what gets dropped.
     expect(collect).toContain('rm -rf /out/apps/web/.next/cache');
-    expect(collect).toContain('apps/web/.next');
+    expect(collect).toContain('apps/web/.next/standalone');
+    expect(collect).toContain('apps/web/.next/static');
     // public/monaco is vendored at build time (apps/web/scripts/sync-monaco.mjs).
     expect(collect).toContain('apps/web/public');
-    expect(collect).toContain('apps/web/next.config.mjs');
     const runtime = stage(dockerfile, 'runtime');
+    // compose mounts the Next cache tmpfs at /app/apps/web/.next/cache.
     expect(runtime).toContain('WORKDIR /app/apps/web');
     // Started directly as the node user, not through corepack's pnpm (#47).
-    expect(runtime).toContain('CMD ["node_modules/.bin/next", "start", "--port", "3000"]');
+    expect(runtime).toContain('CMD ["node", "server.js"]');
   });
 
   it('workers: every worker dist, selected by WORKER, exiting 64 without it', () => {

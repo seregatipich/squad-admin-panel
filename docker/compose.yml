@@ -189,7 +189,7 @@ services:
     <<: *hardening
     mem_limit: 1g
     cpus: 2.0
-    # next start writes its image-optimisation cache here; owned by the image's
+    # the standalone Next server writes its cache here; owned by the image's
     # unprivileged node user (uid 1000).
     tmpfs:
       - /tmp
