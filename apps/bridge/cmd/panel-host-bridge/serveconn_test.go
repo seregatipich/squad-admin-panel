@@ -90,7 +90,7 @@ func TestServeConn_ClientDisconnectCancelsStreamingRPC(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveConn(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp)
+		serveConn(context.Background(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp)
 	}()
 
 	params, _ := json.Marshal(map[string]any{"name": "squad-019dbaa5-1234-7abc-8def-0123456789ab", "tail": 10})
@@ -134,7 +134,7 @@ func TestServeConn_PeerResolutionFailureDoesNotPanic(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveConn(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp)
+		serveConn(context.Background(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp)
 	}()
 	select {
 	case <-done:
