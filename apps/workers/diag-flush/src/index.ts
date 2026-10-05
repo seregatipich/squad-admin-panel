@@ -271,6 +271,9 @@ async function main(): Promise<void> {
   });
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
+    // Fails a command during a Redis blip instead of hanging the loop. Above the
+    // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
+    commandTimeout: 15_000,
     enableReadyCheck: false,
   });
 

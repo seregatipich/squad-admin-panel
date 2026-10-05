@@ -208,6 +208,7 @@ services:
       args:
         WORKER: log-ingest
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -246,6 +247,7 @@ services:
       args:
         WORKER: config-sync
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -278,6 +280,7 @@ services:
       args:
         WORKER: rcon
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     network_mode: host
     environment:
@@ -304,6 +307,7 @@ services:
   worker-audit-archiver:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: audit-archiver } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -318,6 +322,7 @@ services:
   worker-event-partition:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: event-partition } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       # Always the schema owner: it creates and drops partitions (DDL).
@@ -333,6 +338,7 @@ services:
   worker-presence-daily:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: presence-daily } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -347,6 +353,7 @@ services:
   worker-role-expirer:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: role-expirer } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -366,6 +373,7 @@ services:
   worker-seed-reward:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: seed-reward } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -386,6 +394,7 @@ services:
   worker-steam-refresh:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: steam-refresh } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -407,6 +416,7 @@ services:
   worker-media-publisher:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: media-publisher } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -437,6 +447,7 @@ services:
   worker-leaderboard-aggregator:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: leaderboard-aggregator } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -453,6 +464,7 @@ services:
   worker-diag-flush:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: diag-flush } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -483,6 +495,7 @@ services:
       args:
         WORKER: metrics-sampler
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
@@ -504,6 +517,7 @@ services:
   worker-clan-guard:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: clan-guard } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -523,6 +537,7 @@ services:
   worker-automation:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: automation } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -539,6 +554,7 @@ services:
   worker-scheduler:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: scheduler } }
     restart: unless-stopped
+    stop_grace_period: 130s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -562,6 +578,7 @@ services:
   worker-ban-sync:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: ban-sync } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -580,6 +597,7 @@ services:
   worker-clan-priority-expirer:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: clan-priority-expirer } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
@@ -597,6 +615,7 @@ services:
   worker-discord:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: discord } }
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
