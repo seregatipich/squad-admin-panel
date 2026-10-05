@@ -4,7 +4,13 @@ import { sql } from 'drizzle-orm';
 import fp from 'fastify-plugin';
 
 /** Default upper bound for each `/ready` dependency probe. */
-export const READY_CHECK_TIMEOUT_MS = 3_000;
+export const READY_CHECK_TIMEOUT_MS = 1_000;
+
+/**
+ * How long a `/ready` verdict is reused. The reverse proxy, the deploy gate
+ * and the dashboard all poll it, so the probes run at most once per window.
+ */
+export const READY_CACHE_TTL_MS = 2_000;
 
 /**
  * Workers that publish a heartbeat but have no compose service, so they are
@@ -16,12 +22,24 @@ export const UNMONITORED_WORKER_HEARTBEATS = ['backup', 'stats'] as const;
 export interface HealthPluginOptions {
   /** Per-check timeout for `/ready`; defaults to {@link READY_CHECK_TIMEOUT_MS}. */
   readyCheckTimeoutMs?: number;
+  /** How long a `/ready` verdict is reused; defaults to {@link READY_CACHE_TTL_MS}. */
+  readyCacheTtlMs?: number;
+}
+
+/** `ok`: all up. `degraded`: only the bridge is down. `unavailable`: Postgres or Redis is down. */
+type ReadyStatus = 'ok' | 'degraded' | 'unavailable';
+
+interface ReadyVerdict {
+  /** False only when a hard dependency (Postgres, Redis) failed. */
+  ready: boolean;
+  body: { status: ReadyStatus; checks: Record<'postgres' | 'redis' | 'bridge', CheckResult> };
 }
 
 type CheckResult = 'ok' | 'fail';
 
 export default fp<HealthPluginOptions>(async (app, opts) => {
   const readyCheckTimeoutMs = opts.readyCheckTimeoutMs ?? READY_CHECK_TIMEOUT_MS;
+  const readyCacheTtlMs = opts.readyCacheTtlMs ?? READY_CACHE_TTL_MS;
 
   /**
    * Runs one dependency probe bounded by the timeout. `/ready` is public, so
@@ -61,8 +79,13 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
   /**
    * Probes Postgres, Redis and the bridge. Reports only ok/fail per check; the
    * reason for a failure goes to the log, never to the caller (#47).
+   *
+   * The panel needs Postgres and Redis for every request, so their failure
+   * makes it unavailable. The bridge is only used by host-level operations
+   * (server install/start/stop, backups, config writes); logins, reads and the
+   * dashboard work without it, so a bridge failure is `degraded`, not unready.
    */
-  async function probeDependencies() {
+  async function probeDependencies(): Promise<ReadyVerdict> {
     const [postgres, redis, bridge] = await Promise.all([
       probe('postgres', async () => {
         await app.db.execute(sql`SELECT 1`);
@@ -71,18 +94,30 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
       probe('redis', async () => (await app.redis.ping()) === 'PONG'),
       probe('bridge', async () => (await app.bridge.ping()).pong === true),
     ]);
-    const checks = { postgres, redis, bridge };
-    const ok = Object.values(checks).every((v) => v === 'ok');
-    return { ok, body: { status: ok ? 'ok' : 'degraded', checks } };
+    const ready = postgres === 'ok' && redis === 'ok';
+    const status: ReadyStatus = !ready ? 'unavailable' : bridge === 'ok' ? 'ok' : 'degraded';
+    return { ready, body: { status, checks: { postgres, redis, bridge } } };
   }
 
-  // Operator-only dependency probe: the reverse proxy never exposes it (#47).
+  // Verdict reuse: concurrent callers share one in-flight probe round and the
+  // result is kept for readyCacheTtlMs, so polling cannot load the dependencies.
+  let cached: { verdict: Promise<ReadyVerdict>; expiresAt: number } | undefined;
+  function readDependencies(): Promise<ReadyVerdict> {
+    if (cached && Date.now() < cached.expiresAt) return cached.verdict;
+    const verdict = probeDependencies();
+    cached = { verdict, expiresAt: Date.now() + readyCacheTtlMs };
+    return verdict;
+  }
+
+  // Dependency probe for the reverse proxy's upstream health check and the
+  // deploy gate. The proxy never exposes it to clients (#47). 200 while
+  // Postgres and Redis answer (even with the bridge down), 503 otherwise.
   app.get(
     '/ready',
     { config: { public: true, audit: false }, schema: { hide: true } },
     async (_req, reply) => {
-      const { ok, body } = await probeDependencies();
-      return reply.code(ok ? 200 : 503).send(body);
+      const { ready, body } = await readDependencies();
+      return reply.code(ready ? 200 : 503).send(body);
     },
   );
 
@@ -91,7 +126,7 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
   app.get(
     '/api/v1/health/dependencies',
     { config: { permissions: ['host:view'], audit: false } },
-    async () => (await probeDependencies()).body,
+    async () => (await readDependencies()).body,
   );
 
   app.get(

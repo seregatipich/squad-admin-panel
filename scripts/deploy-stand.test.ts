@@ -346,6 +346,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       `${COMPOSE}|up|-d|--remove-orphans`,
       `${COMPOSE}|ps|-a|--format|{{.Service}} {{.ID}}`,
       `${COMPOSE}|ps|--format|{{.Service}} {{.State}} {{.Health}}`,
+      `${COMPOSE}|exec|-T|api|wget|-qO-|http://localhost:3000/ready`,
       `${COMPOSE}|ps`,
       ...IMAGES.map(([key]) => `docker|image|inspect|--format|{{.Id}}|${images[key]}`),
       ...IMAGES.map(([, name]) => `docker|image|ls|--quiet|--no-trunc|${IMAGE_REPO}-${name}`),
@@ -539,6 +540,35 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       const hash = edited === '.env.stand' ? 'COMPOSE_CONFIG_SHA' : 'CADDYFILE_SHA';
       assert.notEqual(recorded[hash], first[hash], edited);
     }
+  });
+
+  it('fails closed when a recreated api is healthy but /ready keeps failing', async () => {
+    const fixture = deployFixture();
+    const result = await deploy(fixture, {
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w1,caddy c1,worker-rcon k1',
+      FAIL_DOCKER_MATCH: 'localhost:3000/ready',
+      HEALTH_TIMEOUT: '2',
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /api \/ready still failing/);
+    assert.equal(existsSync(path.join(fixture.root, '.release.env')), false);
+    assert.equal(
+      logLines(fixture.log).some((line) => line.startsWith('curl|')),
+      false,
+    );
+    assert.doesNotMatch(result.stdout, /is live/);
+  });
+
+  it('does not probe /ready when the api was not recreated', async () => {
+    const fixture = deployFixture();
+    const result = await deploy(fixture, {
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a1,web w2,caddy c1,worker-rcon k1',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      logLines(fixture.log).some((line) => line.includes('/ready')),
+      false,
+    );
   });
 
   it('fails closed when a recreated service never becomes ready, keeping the recorded release', async () => {
