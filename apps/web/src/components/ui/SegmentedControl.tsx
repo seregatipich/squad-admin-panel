@@ -129,7 +129,7 @@ export function SegmentedControl({
             onClick={() => onChange(item.value)}
             className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl font-medium transition-colors disabled:cursor-not-allowed disabled:text-ink-4 ${
               SEGMENT_SIZE_CLASS[size]
-            } ${active ? 'bg-surface text-ink' : 'text-ink-3 hover:text-ink'}`}
+            } ${active ? 'bg-surface text-ink shadow-[inset_2px_0_0_var(--color-accent)]' : 'text-ink-3 hover:text-ink'}`}
           >
             {item.label}
             {item.badge !== undefined && item.badge !== null && <span>{item.badge}</span>}

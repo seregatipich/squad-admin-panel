@@ -1,22 +1,60 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BulkModerationModal, type BulkModerationTarget } from '@/components/BulkModerationModal';
+import { DirectMessageModal, type DirectMessageTarget } from '@/components/DirectMessageModal';
 import { SquadMessageModal, type SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
+  BanIcon,
   Button,
   Card,
   CardBody,
   CardHeader,
+  ChatIcon,
+  CrownIcon,
   EmptyState,
+  FlagIcon,
   InlineBanner,
+  LockIcon,
+  LogoutIcon,
+  ShieldCheckIcon,
   SkeletonTable,
+  StarIcon,
+  WarningIcon,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
+import { PlayerActionCard, prefetchPlayerCard } from './PlayerActionCard';
 import { QuickModerationDialog, type QuickRequest, quickAbilities } from './QuickModerationDialog';
 import { TeamRoster } from './RosterTeams';
-import { groupRosterByTeam, type RosterResponse, sortRoster } from './roster-format';
+import {
+  groupRosterByTeam,
+  NEW_PLAYER_HOURS,
+  type RosterPlayer,
+  type RosterResponse,
+  sortRoster,
+} from './roster-format';
+
+/** Метка игрока в сводке `GET /api/v1/marks/active-summary`. */
+export interface RosterMark {
+  slug: string;
+  label_ru: string;
+  severity: number;
+}
+
+interface PlayedListItem {
+  id: string;
+  total_time_played_seconds: number;
+}
+
+const PLAYED_PAGE_SIZE = 500;
+const PLAYED_MAX_PAGES = 10;
+
+interface MarksSummaryItem {
+  player_id: string;
+  marks?: RosterMark[];
+}
 
 const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as const;
 
@@ -24,6 +62,7 @@ export function LivePlayers({
   serverId,
   canChat = false,
   modPermissions = [],
+  panelPermissions = [],
 }: {
   serverId: string;
   /** Shows the per-squad "message" button. Hidden without the 'chat' squad permission. */
@@ -34,6 +73,11 @@ export function LivePlayers({
    * them is present; the API enforces the same keys independently.
    */
   modPermissions?: readonly string[];
+  /**
+   * Full `permissions` list from `GET /api/v1/me` (unfiltered): the player
+   * card reads `player:set_flags` (marks editor) and `events:view` (chat tab).
+   */
+  panelPermissions?: readonly string[];
 }) {
   // Никакого опроса по таймеру: список ведёт шина. worker-rcon публикует
   // `rcon.roster` сразу после каждого обновления состава, и строка появляется
@@ -65,6 +109,71 @@ export function LivePlayers({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [quick, setQuick] = useState<QuickRequest | null>(null);
+  // Карточка игрока по клику на имя; личное сообщение из карточки ведёт в
+  // общий DirectMessageModal (карточку при этом закрываем — два окна друг над
+  // другом только мешают).
+  const [cardPlayer, setCardPlayer] = useState<RosterPlayer | null>(null);
+  const [dmTarget, setDmTarget] = useState<DirectMessageTarget | null>(null);
+  // Активные метки игроков — один сводный запрос на весь ростер вместо
+  // запроса на строку; без `player:view` флажок меток просто не рисуется.
+  const [marksByPlayer, setMarksByPlayer] = useState<ReadonlyMap<string, RosterMark[]>>(new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const body = await apiFetch<{ items?: MarksSummaryItem[] }>('/api/v1/marks/active-summary');
+        if (cancelled || !Array.isArray(body.items)) return;
+        setMarksByPlayer(new Map(body.items.map((entry) => [entry.player_id, entry.marks ?? []])));
+      } catch {
+        // Нет права или старый бэкенд — метки не показываем.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Часы игры: список игроков, отсортированный по времени, читаем страницами до
+  // первого игрока с временем меньше порога «новичка». Все, кого в этом наборе нет, играли
+  // меньше порога — нужный набор собран одними запросами без изменения API ростера.
+  // Без `player:view` часы неизвестны — такие игроки помечаются New.
+  const [playedByPlayer, setPlayedByPlayer] = useState<ReadonlyMap<string, number>>(new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const threshold = NEW_PLAYER_HOURS * 3600;
+      const veterans = new Map<string, number>();
+      try {
+        for (let page = 0; page < PLAYED_MAX_PAGES; page += 1) {
+          const body = await apiFetch<{ items?: PlayedListItem[] }>(
+            `/api/v1/players?sort=total_time&dir=desc&limit=${PLAYED_PAGE_SIZE}&offset=${page * PLAYED_PAGE_SIZE}`,
+          );
+          if (cancelled || !Array.isArray(body.items)) return;
+          for (const item of body.items) {
+            if (item.total_time_played_seconds >= threshold) {
+              veterans.set(item.id, item.total_time_played_seconds);
+            }
+          }
+          const last = body.items[body.items.length - 1];
+          if (
+            body.items.length < PLAYED_PAGE_SIZE ||
+            !last ||
+            last.total_time_played_seconds < threshold
+          ) {
+            break;
+          }
+        }
+        if (!cancelled) setPlayedByPlayer(veterans);
+      } catch {
+        // Нет права или сбой сети — часы неизвестны, бейдж New у всех.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const canBulk = BULK_KEYS.some((key) => modPermissions.includes(key));
 
@@ -92,7 +201,19 @@ export function LivePlayers({
   );
   useLiveSubscription('rcon.roster', onRoster);
 
-  const players = useMemo(() => (roster ? sortRoster(roster.players) : []), [roster]);
+  const players = useMemo(
+    () =>
+      roster
+        ? sortRoster(
+            roster.players.map((player) =>
+              player.played_seconds != null || !player.player_id
+                ? player
+                : { ...player, played_seconds: playedByPlayer.get(player.player_id) ?? null },
+            ),
+          )
+        : [],
+    [roster, playedByPlayer],
+  );
   const { teams, unaffiliated } = useMemo(
     () =>
       groupRosterByTeam(players, {
@@ -134,6 +255,9 @@ export function LivePlayers({
     onSelectGroup: setSelected,
     onMessageSquad: setSquadTarget,
     onQuickAction: setQuick,
+    onOpenPlayer: setCardPlayer,
+    onPrefetchPlayer: prefetchPlayerCard,
+    marksByPlayer,
   };
 
   return (
@@ -182,45 +306,123 @@ export function LivePlayers({
       ) : null}
 
       {players.length > 0 ? (
-        // Две колонки — по одной на команду, как на экране отрядов в игре.
-        // Ниже `xl` строка с действиями не помещается в половину ширины, и
-        // команды встают друг под другом. `items-start` снимает растягивание
-        // по высоте: колонка меньшей команды заканчивается на своём последнем
-        // игроке, а не тянется пустотой до высоты соседней.
-        <CardBody className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          {teams.map((team) => (
-            <TeamRoster key={team.team_id} team={team} {...rowProps} />
-          ))}
-          {unaffiliated.length > 0 ? (
-            <div className="xl:col-span-2">
-              <TeamRoster
-                team={{
-                  team_id: null,
-                  name: null,
-                  faction: null,
-                  squads: [
-                    {
-                      team_id: null,
-                      squad_id: null,
-                      players: unaffiliated,
-                      leader: null,
-                      name: null,
-                      locked: false,
-                      is_command_squad: false,
-                    },
-                  ],
-                  player_count: unaffiliated.length,
-                }}
-                {...rowProps}
-              />
-            </div>
-          ) : null}
+        // Команды слева в две колонки (как экран отрядов в игре), легенда —
+        // колонкой справа: подписи значков не уезжают под сотню строк ростера.
+        // Ниже `xl` колонка с действиями не помещается в половину ширины, и
+        // команды встают друг под другом вместе с легендой. `items-start`
+        // снимает растягивание по высоте: колонка меньшей команды заканчивается
+        // на своём последнем игроке, а не тянется пустотой до соседней.
+        <CardBody className="flex flex-col items-start gap-4 xl:flex-row">
+          <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-2">
+            {teams.map((team) => (
+              <TeamRoster key={team.team_id} team={team} {...rowProps} />
+            ))}
+            {unaffiliated.length > 0 ? (
+              <div className="xl:col-span-2">
+                <TeamRoster
+                  team={{
+                    team_id: null,
+                    name: null,
+                    faction: null,
+                    squads: [
+                      {
+                        team_id: null,
+                        squad_id: null,
+                        players: unaffiliated,
+                        leader: null,
+                        name: null,
+                        locked: false,
+                        is_command_squad: false,
+                      },
+                    ],
+                    player_count: unaffiliated.length,
+                  }}
+                  {...rowProps}
+                />
+              </div>
+            ) : null}
+          </div>
+
+          {/* Легенда: значки строки короткие, и без подписей новичку приходится
+            гадать, что означают звезда, корона и цветной щит перед именем. */}
+          <aside className="shrink-0 rounded-card border border-line bg-raised p-3 xl:w-56">
+            <p className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-ink-3">
+              Обозначения
+            </p>
+            <ul
+              aria-label="Обозначения значков"
+              className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-3 xl:flex-col"
+            >
+              <li className="inline-flex items-center gap-1.5">
+                <CrownIcon className="size-3.5 text-ink-2" /> командир отряда
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <CrownIcon className="size-3.5 text-crit" /> создатель отряда делегировал или ливнул
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <ShieldCheckIcon className="size-3.5 text-accent" /> роль в панели
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <StarIcon className="size-3.5 text-pink-500" /> VIP — имя розовым
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <FlagIcon className="size-3.5 text-warn" /> есть метка в карточке
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <LockIcon className="size-3.5 text-crit" /> отряд закрыт для входа
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <WarningIcon className="size-3.5" /> предупредить
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <LogoutIcon className="size-3.5" /> кикнуть
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <BanIcon className="size-3.5 text-crit" /> забанить
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <ChatIcon className="size-3.5" /> сообщение игроку или отряду
+              </li>
+              <li>клик по имени — карточка игрока</li>
+              <li className="mt-1 text-ink-4">Подсветка строки:</li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="size-3.5 rounded-sm bg-crit/60" /> есть открытые репорты
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="size-3.5 rounded-sm bg-warn/60" /> больше трёх нарушений
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="size-3.5 rounded-sm bg-sky-500/60" /> есть метка в карточке
+              </li>
+            </ul>
+          </aside>
         </CardBody>
       ) : null}
 
       <SquadMessageModal
         target={squadTarget}
         onOpenChange={(open) => !open && setSquadTarget(null)}
+      />
+
+      <DirectMessageModal target={dmTarget} onOpenChange={(open) => !open && setDmTarget(null)} />
+
+      <PlayerActionCard
+        player={cardPlayer}
+        serverId={serverId}
+        canChat={canChat}
+        abilities={abilities}
+        panelPermissions={panelPermissions}
+        onClose={() => setCardPlayer(null)}
+        onQuickAction={(request) => {
+          setCardPlayer(null);
+          setQuick(request);
+        }}
+        onMessage={(player) => {
+          setCardPlayer(null);
+          if (player.player_id) {
+            setDmTarget({ serverId, playerId: player.player_id, playerName: player.name });
+          }
+        }}
       />
 
       <BulkModerationModal
@@ -232,6 +434,9 @@ export function LivePlayers({
         }}
         onApplied={() => {
           setSelected(new Set());
+          // Действия меняют журналы и статусы — иначе закэшированные чтения
+          // карточек показали бы состояние до наказания.
+          invalidateReadCache();
           void load();
         }}
       />
@@ -243,6 +448,7 @@ export function LivePlayers({
         onClose={() => setQuick(null)}
         onApplied={() => {
           setQuick(null);
+          invalidateReadCache();
           void load();
         }}
       />

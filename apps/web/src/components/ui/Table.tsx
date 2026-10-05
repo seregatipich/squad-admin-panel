@@ -36,7 +36,7 @@ const ROW_TONE: Record<TableRowTone, string> = {
 };
 
 /** Типографика заголовка колонки из дизайн-системы, без отступов. */
-const TH_TYPE = 'text-2xs font-semibold uppercase tracking-[0.06em] text-ink-3 whitespace-nowrap';
+const TH_TYPE = 'text-2xs font-medium uppercase tracking-[0.1em] text-ink-3 whitespace-nowrap';
 
 function classes(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -134,7 +134,7 @@ export function Table({
  * выборе даёт либо шапку под навигацией, либо шапку, зависшую на 46px ниже
  * края собственного контейнера.
  *
- * Материал (`bg-surface/90 backdrop-blur-xl`) — не украшение: без достаточно
+ * Сплошной фон (`bg-surface`) — не украшение: без достаточно
  * плотного фона строки тела прокручиваются *сквозь* закреплённую шапку.
  */
 export function TableHead({
@@ -149,7 +149,7 @@ export function TableHead({
   return (
     <thead
       className={classes(
-        sticky && 'sticky top-[var(--table-head-top,0px)] z-20 bg-surface/90 backdrop-blur-xl',
+        sticky && 'sticky top-[var(--table-head-top,0px)] z-20 bg-surface',
         className,
       )}
     >
@@ -164,7 +164,7 @@ export function TableBody({ className, children }: { className?: string; childre
 }
 
 /**
- * Строка таблицы высотой 36px.
+ * Строка таблицы высотой 32px.
  *
  * `selected` и `tone` подкрашивают строку, и по правилу дизайн-системы «никогда
  * только цветом» вызывающий код обязан сказать то же самое словами: выделенная
@@ -188,10 +188,11 @@ export function TableRow({
   return (
     <tr
       className={classes(
-        'h-9 transition-colors',
+        'h-8 transition-colors duration-150',
         ROW_TONE[tone],
-        interactive && 'hover:bg-raised/40',
-        selected && 'bg-accent-dim',
+        interactive && 'hover:bg-raised',
+        selected &&
+          'bg-accent/[0.07] [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-accent)]',
         className,
       )}
     >
@@ -227,7 +228,7 @@ export function Th({
       scope={scope}
       style={width ? { width } : undefined}
       title={title}
-      className={classes('px-3 py-2', TH_TYPE, ALIGN[align], className)}
+      className={classes('border-b border-line px-3 py-2', TH_TYPE, ALIGN[align], className)}
     >
       {children}
     </th>
@@ -292,7 +293,7 @@ export function SortableTh({
       aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}
       style={width ? { width } : undefined}
       title={title}
-      className={classes('p-0!', TH_TYPE, ALIGN[align], className)}
+      className={classes('border-b border-line p-0!', TH_TYPE, ALIGN[align], className)}
     >
       <button
         type="button"
@@ -343,8 +344,8 @@ export function Td({
   return (
     <td
       className={classes(
-        'px-3 py-2 align-middle',
-        numeric ? 'text-right tabular-nums' : ALIGN[align],
+        'px-3 py-1.5 align-middle',
+        numeric ? 'text-right font-mono tabular-nums' : ALIGN[align],
         truncate && 'truncate',
         className,
       )}

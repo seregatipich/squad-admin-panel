@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
-import { SearchIcon } from '@/components/ui/icons';
+import { ThemeCustomizer } from '@/components/ThemeCustomizer';
+import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
+import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
 import { useTranslator } from '@/i18n/LocaleProvider';
 import type { Translator } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
@@ -92,7 +94,7 @@ function PendingBadge({ count, label }: { count: number; label: string }) {
   return (
     <span
       title={label}
-      className="rounded-full bg-warn px-1.5 py-px font-mono text-2xs font-semibold leading-none text-bg"
+      className="rounded-sm bg-warn px-1.5 py-px font-mono text-2xs font-semibold leading-none text-bg"
     >
       {count > 99 ? '99+' : count}
     </span>
@@ -113,6 +115,7 @@ function toMenuLink(item: NavItem, ctx: ItemContext): MenuItem {
     href: item.href ?? '#',
     label,
     hint: item.hintKey ? ctx.t(item.hintKey) : undefined,
+    icon: navPageIcon(item.href),
     active: isNavHrefActive(ctx.pathname, item.href),
     badge:
       item.showsPendingReports && ctx.pendingReports > 0 ? (
@@ -204,11 +207,11 @@ function useNavOverflow(count: number, measureKey: string) {
 /** Ключ состояния открытого меню для кнопки «Ещё». */
 const OVERFLOW_KEY = '\u0000overflow';
 
-/** Зазор между пунктами (`gap-0.5`), который измерение обязано учесть. */
-const GAP_PX = 2;
+/** Зазор между пунктами (`gap-1`), который измерение обязано учесть. */
+const GAP_PX = 4;
 
 /** Ширина кнопки «Ещё» до того, как она впервые отрисована. */
-const MORE_FALLBACK_PX = 64;
+const MORE_FALLBACK_PX = 84;
 
 /** Один пункт полосы: прямая ссылка или меню раздела. */
 type BarEntry =
@@ -327,25 +330,26 @@ export function TopNav({
   return (
     <nav
       aria-label={t('nav.mainNav')}
-      className="sticky top-0 z-40 border-b border-line bg-surface/80 backdrop-blur-xl"
+      className="sticky top-0 z-40 border-b border-line bg-surface"
     >
-      <div className="flex h-[46px] items-center gap-1 px-3">
+      <div className="flex h-14 items-center gap-2 px-2 sm:h-[60px] sm:gap-4 sm:px-5">
         {/* Прокрутки здесь нет намеренно: пункт, уехавший за край, недостижим,
             и единственным намёком на него служила полоска прокрутки. Всё, что
             не поместилось, уходит в меню «Ещё» ниже. */}
-        <ul ref={rowRef} className="flex min-w-0 flex-1 items-center gap-0.5">
+        <ul ref={rowRef} className="flex min-w-0 flex-1 items-center justify-center gap-1">
           {inBar.map((entry) =>
             entry.kind === 'link' ? (
               <li key={entry.key}>
                 <Link
                   href={entry.item.href ?? '#'}
                   aria-current={isNavHrefActive(pathname, entry.item.href) ? 'page' : undefined}
-                  className={`flex h-8 items-center whitespace-nowrap rounded-ctl px-2.5 text-xs no-underline transition-colors duration-150 ${
+                  className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-ctl px-4 text-sm font-medium no-underline transition-colors duration-150 ${
                     isNavHrefActive(pathname, entry.item.href)
-                      ? 'bg-raised text-ink'
+                      ? 'bg-raised text-ink shadow-[inset_2px_0_0_var(--color-accent)]'
                       : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
                   }`}
                 >
+                  {navPageIcon(entry.item.href, 'size-[18px]')}
                   {entry.item.labelKey ? t(entry.item.labelKey) : entry.item.label}
                 </Link>
               </li>
@@ -354,6 +358,7 @@ export function TopNav({
                 <Menu
                   trigger={{
                     label: entry.label,
+                    icon: navGroupIcon(entry.groupLabel),
                     active: activeGroup === entry.groupLabel,
                     badge:
                       open !== entry.groupLabel &&
@@ -401,24 +406,43 @@ export function TopNav({
           </li>
         </ul>
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <button
             type="button"
             onClick={openCommandPalette}
-            className="flex h-8 w-[220px] items-center gap-2 rounded-ctl border border-line-2 bg-bg px-2 text-xs text-ink-3 transition-colors duration-150 hover:border-ink-3 max-lg:w-9 max-lg:justify-center"
+            className="flex h-10 w-[300px] items-center gap-2.5 rounded-ctl border border-line-2 bg-bg px-3 text-sm text-ink-3 transition-colors duration-150 hover:border-accent/60 max-xl:w-[220px] max-lg:w-10 max-lg:justify-center max-lg:px-0"
           >
-            <SearchIcon className="size-3.5" />
+            <SearchIcon className="size-4" />
             <span className="max-lg:hidden">{t('nav.search')}</span>
             <kbd className="ml-auto rounded border border-line-2 px-1 font-mono text-2xs max-lg:hidden">
               ⌘K
             </kbd>
           </button>
 
+          <ThemeCustomizer />
           <UserMenu displayName={displayName} t={t} />
         </div>
       </div>
     </nav>
   );
+}
+
+/* Цвет аватара выбирается по имени: у одного человека он всегда одинаковый, у разных — разный.
+   Классы перечислены текстом: Tailwind не видит собираемые в рантайме. */
+const AVATAR_COLORS = [
+  'bg-indigo-500',
+  'bg-teal-500',
+  'bg-purple-500',
+  'bg-pink-500',
+  'bg-amber-400',
+  'bg-emerald-400',
+  'bg-sky-400',
+] as const;
+
+function avatarColor(name: string): string {
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
 }
 
 function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
@@ -435,19 +459,34 @@ function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
           <span className="flex items-center gap-2">
             <span
               aria-hidden
-              className="grid size-[18px] place-items-center rounded-full bg-raised text-2xs"
+              className={`grid size-7 place-items-center rounded-ctl font-mono text-sm font-semibold text-bg ${avatarColor(displayName)}`}
             >
               {displayName.slice(0, 1).toUpperCase()}
             </span>
-            <span className="max-sm:hidden">{displayName}</span>
+            <span className="font-medium max-sm:hidden">{displayName}</span>
           </span>
         ),
       }}
       items={[
-        { kind: 'link', href: '/settings/account', label: t('nav.account') },
-        { kind: 'link', href: '/settings/tokens', label: t('nav.tokens') },
+        {
+          kind: 'link',
+          href: '/settings/account',
+          label: t('nav.profile'),
+          icon: <UserIcon className="size-4 text-emerald-300" />,
+        },
+        {
+          kind: 'link',
+          href: '/settings/tokens',
+          label: t('nav.tokens'),
+          icon: <KeyIcon className="size-4 text-amber-300" />,
+        },
         { kind: 'separator' },
-        { kind: 'action', label: t('nav.logout'), onSelect: () => void logout() },
+        {
+          kind: 'action',
+          label: t('nav.logout'),
+          icon: <LogoutIcon className="size-4 text-crit-ink" />,
+          onSelect: () => void logout(),
+        },
       ]}
     />
   );

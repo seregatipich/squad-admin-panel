@@ -39,10 +39,19 @@ export interface StoredSquads {
   squads: StoredSquadEntry[];
 }
 
+/** The panel role a roster player holds, for the role icon next to the name. */
+export interface RosterPanelRole {
+  name: string;
+  color: string;
+}
+
 export interface PlayerIdentity {
   id: string;
   eosId: string | null;
   steamId64: bigint | null;
+  role?: RosterPanelRole | null;
+  /** `players.total_time_played_seconds`; `null`/отсутствует — время игры неизвестно. */
+  playedSeconds?: number | null;
 }
 
 export interface RosterApiEntry {
@@ -56,11 +65,19 @@ export interface RosterApiEntry {
   is_leader: boolean;
   role: string | null;
   first_seen_at: string | null;
+  /** Present only for a player who holds a panel role (VIP, moderator, admin…). */
+  panel_role?: RosterPanelRole;
   /**
    * The player's squad-creator crown for the current match, from worker-rcon's
    * `rcon:squad-crowns:{id}` hash; `null` for a player without one.
    */
   squad_crown: SquadCrown | null;
+  /** Открытые репорты на игрока (pending/in_review) — подсветка строки красным. */
+  report_count?: number;
+  /** Нарушения по журналу модерации (не отменённые warn/kick/ban) — >3 красит строку в жёлтый. */
+  violation_count?: number;
+  /** Суммарное время игры в секундах; `null` — игрок не сопоставлен с профилем. */
+  played_seconds: number | null;
 }
 
 /** A side of the match as `ListSquads` names it: `Team ID: 1 (United States Army)`. */
@@ -228,6 +245,7 @@ export function buildRosterResponse(
   storedSquads: StoredSquads | null = null,
   crowns: ReadonlyMap<string, SquadCrown> = new Map(),
   teamFactions: RosterApiTeamFaction[] = [],
+  activity: ReadonlyMap<string, { reports: number; violations: number }> = new Map(),
 ): RosterApiResponse {
   const meta = { ...buildSquadMeta(storedSquads), team_factions: teamFactions };
   if (!stored) return { polled_at: null, players: [], ...meta };
@@ -236,28 +254,44 @@ export function buildRosterResponse(
 
   const idByEos = new Map<string, string>();
   const idBySteam = new Map<string, string>();
+  const roleById = new Map<string, RosterPanelRole>();
+  const playedById = new Map<string, number>();
   for (const identity of identities) {
+    if (identity.playedSeconds != null) playedById.set(identity.id, identity.playedSeconds);
     if (identity.eosId) idByEos.set(identity.eosId, identity.id);
     if (identity.steamId64 != null) idBySteam.set(identity.steamId64.toString(), identity.id);
+    if (identity.role) roleById.set(identity.id, identity.role);
   }
 
   return {
     polled_at: stored.polled_at ?? null,
-    players: entries.map((entry) => ({
-      player_id:
+    players: entries.map((entry) => {
+      const playerId =
         idByEos.get(entry.eos_id) ??
-        (entry.steam_id64 ? (idBySteam.get(entry.steam_id64) ?? null) : null),
-      rcon_id: entry.rcon_id,
-      eos_id: entry.eos_id,
-      steam_id64: entry.steam_id64 ?? null,
-      name: entry.name,
-      team_id: entry.team_id ?? null,
-      squad_id: entry.squad_id ?? null,
-      is_leader: entry.is_leader ?? false,
-      role: entry.role ?? null,
-      first_seen_at: entry.first_seen_at ?? null,
-      squad_crown: crowns.get(entry.eos_id) ?? null,
-    })),
+        (entry.steam_id64 ? (idBySteam.get(entry.steam_id64) ?? null) : null);
+      const panelRole = playerId ? roleById.get(playerId) : undefined;
+      return {
+        player_id: playerId,
+        rcon_id: entry.rcon_id,
+        eos_id: entry.eos_id,
+        steam_id64: entry.steam_id64 ?? null,
+        name: entry.name,
+        team_id: entry.team_id ?? null,
+        squad_id: entry.squad_id ?? null,
+        is_leader: entry.is_leader ?? false,
+        role: entry.role ?? null,
+        first_seen_at: entry.first_seen_at ?? null,
+        squad_crown: crowns.get(entry.eos_id) ?? null,
+        played_seconds: playerId ? (playedById.get(playerId) ?? null) : null,
+        ...(panelRole ? { panel_role: panelRole } : {}),
+        ...(playerId && activity.has(playerId)
+          ? {
+              report_count: activity.get(playerId)?.reports ?? 0,
+              violation_count: activity.get(playerId)?.violations ?? 0,
+            }
+          : {}),
+      };
+    }),
     ...meta,
   };
 }

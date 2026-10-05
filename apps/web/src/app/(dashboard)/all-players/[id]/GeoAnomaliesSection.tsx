@@ -5,7 +5,7 @@ import { Badge, Button, DateTime, InlineBanner, Skeleton, StatusBadge } from '@/
 import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiFetch, describeHttpError } from '@/lib/api';
 import { CHART_FRAME, CHART_GRID, CHART_SURFACE } from '@/lib/chart-tokens';
-import { flagEmoji } from './geo';
+import { countryCodeLabel } from './geo';
 
 interface CountrySwitch {
   from_country_code: string;
@@ -36,8 +36,8 @@ interface GeoAnomalies {
 }
 
 /** Точки на карте: свежая — янтарная, остальные — синие; легенда рядом с картой. */
-const POINT_LATEST = '#ff9f0a';
-const POINT_TRAIL = '#409cff';
+const POINT_LATEST = '#d4a94c';
+const POINT_TRAIL = '#8fae78';
 
 function formatGap(gapHours: number): string {
   if (gapHours < 1) return `${Math.round(gapHours * 60)} мин`;
@@ -114,7 +114,7 @@ function WorldMap({ points }: { points: GeoPoint[] }) {
               stroke={CHART_SURFACE}
               strokeWidth={0.6}
             >
-              <title>{`${flagEmoji(point.country_code)} ${point.country_name ?? point.country_code ?? '—'} · ${point.ip}`}</title>
+              <title>{`${countryCodeLabel(point.country_code) ?? '??'} ${point.country_name ?? point.country_code ?? '—'} · ${point.ip}`}</title>
             </circle>
           </g>
         );
@@ -219,7 +219,9 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
                   }`}
                 >
                   <span className="inline-flex items-center gap-1">
-                    <span aria-hidden="true">{flagEmoji(entry.from_country_code)}</span>
+                    <span aria-hidden="true" className="font-mono text-2xs text-ink-3">
+                      {countryCodeLabel(entry.from_country_code)}
+                    </span>
                     <span className="text-ink-2">
                       {entry.from_country_name ?? entry.from_country_code}
                     </span>
@@ -228,7 +230,9 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
                     →
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span aria-hidden="true">{flagEmoji(entry.to_country_code)}</span>
+                    <span aria-hidden="true" className="font-mono text-2xs text-ink-3">
+                      {countryCodeLabel(entry.to_country_code)}
+                    </span>
                     <span className="font-medium">
                       {entry.to_country_name ?? entry.to_country_code}
                     </span>

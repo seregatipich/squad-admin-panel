@@ -34,6 +34,11 @@
       "development": "./src/banned-names.ts",
       "default": "./dist/banned-names.js"
     },
+    "./banned-ips": {
+      "types": "./dist/banned-ips.d.ts",
+      "development": "./src/banned-ips.ts",
+      "default": "./dist/banned-ips.js"
+    },
     "./metrics-pack": {
       "types": "./dist/metrics-pack.d.ts",
       "development": "./src/metrics-pack.ts",

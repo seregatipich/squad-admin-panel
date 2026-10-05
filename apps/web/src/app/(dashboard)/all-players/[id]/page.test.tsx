@@ -181,6 +181,17 @@ async function renderPage() {
   });
 }
 
+/**
+ * Секции страницы сгруппированы по вкладкам: содержимое неактивной вкладки
+ * скрыто, пока не кликнуть её заголовок.
+ */
+async function openTab(name: string) {
+  const tab = await screen.findByRole('tab', { name });
+  await act(async () => {
+    fireEvent.click(tab);
+  });
+}
+
 describe('PlayerDetailPage', () => {
   // Regression (#472): a decoded route id reached API paths unchecked.
   it('refuses a route id that is not a UUID without calling the API', async () => {
@@ -219,6 +230,7 @@ describe('PlayerDetailPage', () => {
   it('a history-row «Забанить ник» button opens the modal prefilled with that historical nick', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: true }));
     await renderPage();
+    await openTab('Чат и ники');
     const row = (await screen.findByText('OldNick')).closest('tr');
     if (!row) throw new Error('history row not found');
     const button = within(row).getByRole('button', { name: /забанить ник/i });
@@ -233,6 +245,7 @@ describe('PlayerDetailPage', () => {
     stubClipboard(writeText);
     vi.stubGlobal('fetch', mockFetch({ canBan: false, player: { eos_id: EOS_ID } }));
     await renderPage();
+    await openTab('Обзор');
 
     const button = await screen.findByRole('button', { name: /скопировать/i });
     await act(async () => {
@@ -264,6 +277,7 @@ describe('PlayerDetailPage', () => {
       mockFetch({ canBan: false, player: { steam_id64: null, eos_id: EOS_ID } }),
     );
     await renderPage();
+    await openTab('Обзор');
 
     const button = await screen.findByRole('button', { name: /скопировать/i });
     expect(document.querySelector('a[href*="steamcommunity.com"]')).toBeNull();
@@ -276,6 +290,7 @@ describe('PlayerDetailPage', () => {
   it('uses the same explained date-only picker in the player role editor', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: false, canManageRoles: true }));
     await renderPage();
+    await openTab('Роли');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Выдать роль' }));
 
@@ -460,6 +475,7 @@ describe('PlayerDetailPage', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
       await renderPage();
+      await openTab('Роли');
 
       const roleCardBefore = (await screen.findByText('Роль')).closest('section');
       if (!roleCardBefore) throw new Error('role card not found');
@@ -524,6 +540,7 @@ describe('PlayerDetailPage', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
       await renderPage();
+      await openTab('Роли');
 
       fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
       const dialog = await screen.findByRole('dialog');
@@ -550,6 +567,7 @@ describe('PlayerDetailPage', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
       await renderPage();
+      await openTab('Роли');
 
       fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
       const dialog = await screen.findByRole('dialog');

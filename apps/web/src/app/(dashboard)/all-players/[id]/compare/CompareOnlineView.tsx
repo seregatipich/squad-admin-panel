@@ -34,9 +34,9 @@ const GRID_COLUMNS = '56px repeat(24, minmax(14px, 1fr))';
 
 /** Цвета легенды повторяют заливку ячеек из {@link cellStyle}. */
 const LEGEND = [
-  { color: '#409cff', label: 'Игрок A' },
-  { color: '#ff9f0a', label: 'Игрок B' },
-  { color: '#30d158', label: 'Совместно' },
+  { color: '#6c8fa3', label: 'Игрок A' },
+  { color: '#c99a3e', label: 'Игрок B' },
+  { color: '#5fa377', label: 'Совместно' },
 ];
 
 function dayRowLabel(dayKey: string): string {

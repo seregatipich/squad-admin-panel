@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -22,8 +22,8 @@ import { LivePlayers } from './live-players';
 const TEST_TIMEOUT_MS = 15_000;
 
 /**
- * Команда 1: отряд 2 (Leader ★, Mate) и командирский отряд 1 (Cmd ★).
- * Команда 2: отряд 1 (Zulu, Yankee ★) — командир нарочно идёт в данных вторым
+ * Команда 1: отряд 2 (Leader — командир, Mate) и командирский отряд 1 (Cmd).
+ * Команда 2: отряд 1 (Zulu, Yankee — командир) — командир нарочно идёт в данных вторым
  * и позже по алфавиту, чтобы порядок в DOM доказывал сортировку, а не порядок
  * ответа. Только у Leader, Cmd и Yankee есть `player_id`.
  */
@@ -330,7 +330,11 @@ describe('LivePlayers — колонки команд и порядок в от�
   /** Имена игроков в порядке появления в DOM внутри данного региона. */
   function namesIn(region: HTMLElement): string[] {
     return Array.from(region.querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td a, td > span > span.truncate')?.textContent?.trim() ?? '')
+      .map(
+        (row) =>
+          row.querySelector('td button.truncate, td > span > span.truncate')?.textContent?.trim() ??
+          '',
+      )
       .filter((name) => name.length > 0);
   }
 
@@ -347,7 +351,7 @@ describe('LivePlayers — колонки команд и порядок в от�
       expect(namesIn(rgf)).toEqual(['Yankee', 'Zulu']);
       // Идентификаторы ушли из колонок, но остались в подсказке имени.
       expect(screen.queryByText('76561198000000001')).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Leader' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Leader' })).toHaveAttribute(
         'title',
         expect.stringContaining('SteamID64: 76561198000000001'),
       );
@@ -376,8 +380,10 @@ describe('LivePlayers — колонки команд и порядок в от�
       await screen.findByText('Leader');
       const rgf = screen.getByRole('region', { name: 'Russian Ground Forces' });
       expect(namesIn(rgf)).toEqual(['Yankee', 'Zulu']);
-      const yankeeRow = screen.getByRole('link', { name: 'Yankee' }).closest('tr');
-      expect(yankeeRow).toHaveTextContent('★');
+      const yankeeRow = screen.getByRole('button', { name: 'Yankee' }).closest('tr');
+      expect(
+        within(yankeeRow as HTMLElement).getByRole('img', { name: 'Командир отряда' }),
+      ).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -397,7 +403,8 @@ describe('LivePlayers — колонки команд и порядок в от�
       const lock = screen.getByTitle('Отряд закрыт для входа');
       expect(lock).toHaveTextContent('Отряд закрыт для входа');
       expect(lock.querySelector('svg')).not.toBeNull();
-      expect(screen.getByText('Rifleman')).toBeInTheDocument();
+      // Кит рисуется иконкой из public/, имя кита живёт в alt картинки.
+      expect(screen.getByRole('img', { name: 'Rifleman' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -449,12 +456,15 @@ describe('LivePlayers — колонки команд и порядок в от�
       try {
         const fetchMock = stubRosterFetch();
         render(<LivePlayers serverId="srv-1" />);
-        // Первая загрузка — не таймер, а монтирование.
-        await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBe(1));
+        // Первая загрузка — не таймер, а монтирование. Помимо ростера монтируется
+        // ещё запрос сводки меток, поэтому считаем только вызовы самого ростера.
+        const rosterCalls = () =>
+          fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/roster'));
+        await vi.waitFor(() => expect(rosterCalls()).toHaveLength(1));
         await act(async () => {
           await vi.advanceTimersByTimeAsync(120_000);
         });
-        expect(fetchMock.mock.calls.length).toBe(1);
+        expect(rosterCalls()).toHaveLength(1);
       } finally {
         vi.useRealTimers();
       }
@@ -579,16 +589,18 @@ describe('LivePlayers — быстрые действия над игроком'
   );
 
   it(
-    'opens the dossier from the player name itself, with no separate button',
+    'opens the player card from the name, and the dossier from the card',
     async () => {
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
-      expect(screen.getByRole('link', { name: 'Leader' })).toHaveAttribute(
+      // Имени больше не ссылка: клик открывает карточку действий по центру.
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
         'href',
         '/all-players/019e2000-0000-7000-8000-0000000000aa',
       );
       expect(screen.queryByRole('link', { name: /досье/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /досье/i })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -652,7 +664,8 @@ describe('LivePlayers — быстрые действия над игроком'
 
       await waitFor(() => expect(bulkPosts(fetchMock)).toHaveLength(1));
       const body = JSON.parse(String(bulkPosts(fetchMock)[0]?.[1]?.body));
-      expect(body).toMatchObject({ action_type: 'ban', ban_length: '1d' });
+      // Дефолтный срок — первый пресет BAN_LENGTHS ('1h' с часовыми пресетами).
+      expect(body).toMatchObject({ action_type: 'ban', ban_length: '1h' });
     },
     TEST_TIMEOUT_MS,
   );
@@ -729,15 +742,19 @@ describe('LivePlayers — устойчивость к ответам API', () =>
   it(
     'applies the newest roster when an older request resolves last',
     async () => {
+      // Только ответы ростера откладываем — параллельная сводка меток
+      // отвечает сразу и в гонке не участвует.
       const replies: Array<(response: Response) => void> = [];
       vi.stubGlobal(
         'fetch',
-        vi.fn(
-          () =>
-            new Promise<Response>((resolve) => {
-              replies.push(resolve);
-            }),
-        ),
+        vi.fn((url: string) => {
+          if (!String(url).endsWith('/roster')) {
+            return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+          }
+          return new Promise<Response>((resolve) => {
+            replies.push(resolve);
+          });
+        }),
       );
       render(<LivePlayers serverId="srv-1" />);
       await waitFor(() => expect(replies).toHaveLength(1));
@@ -759,37 +776,40 @@ describe('LivePlayers — устойчивость к ответам API', () =>
 
 describe('LivePlayers — корона создателя отряда', () => {
   it(
-    'shows the crown after the leader star only for a player who has one',
+    'shows the creator crown next to the name only for a player who has one',
     async () => {
-      const [leader, ...rest] = ROSTER.players;
+      // Красная корона — у не-командира: у командира `is_leader` уже рисует
+      // серую, поэтому фикстура вешает создательскую корону на Mate.
       stubRosterFetch(undefined, {
         ...ROSTER,
-        players: [
-          {
-            ...leader,
-            squad_crown: {
-              color: 'grey',
-              squads: [
-                {
-                  squad_name: 'INF',
-                  team_id: 1,
-                  squad_id: 2,
-                  created_at: '2026-07-09T09:55:00.000Z',
-                  handoffs: [{ to_name: 'Mate', reason: 'passed', at: '2026-07-09T09:58:00.000Z' }],
-                  disbanded_at: null,
-                  abandoned_at: null,
-                },
-              ],
-            },
-          },
-          ...rest.map((player) => ({ ...player, squad_crown: null })),
-        ],
+        players: ROSTER.players.map((player) => ({
+          ...player,
+          squad_crown:
+            player.name === 'Mate'
+              ? {
+                  color: 'red',
+                  squads: [
+                    {
+                      squad_name: 'INF',
+                      team_id: 1,
+                      squad_id: 2,
+                      created_at: '2026-07-09T09:55:00.000Z',
+                      handoffs: [
+                        { to_name: 'Leader', reason: 'passed', at: '2026-07-09T09:58:00.000Z' },
+                      ],
+                      disbanded_at: null,
+                      abandoned_at: null,
+                    },
+                  ],
+                }
+              : null,
+        })),
       });
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       const crowns = screen.getAllByRole('img', { name: /Создал отряд/ });
       expect(crowns).toHaveLength(1);
-      expect(crowns[0]).toHaveAccessibleName(/передал командование: Mate/);
+      expect(crowns[0]).toHaveAccessibleName(/передал командование: Leader/);
     },
     TEST_TIMEOUT_MS,
   );

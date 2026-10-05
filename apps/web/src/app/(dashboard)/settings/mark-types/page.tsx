@@ -7,6 +7,7 @@ import {
   type MarkTypeIcon,
 } from '@squad/shared-config/mark-types';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { MarkTypeIcon as MarkIconGlyph } from '@/components/MarkTypeIcon';
 import {
   Badge,
   Button,
@@ -501,7 +502,12 @@ export default function MarkTypesPage() {
                       <>
                         <Td className="text-ink-2">{type.label_en}</Td>
                         <Td>{type.label_ru}</Td>
-                        <Td className="font-mono text-xs text-ink-2">{type.icon}</Td>
+                        <Td className="font-mono text-xs text-ink-2">
+                          <span className="inline-flex items-center gap-1.5">
+                            <MarkIconGlyph icon={type.icon} className="size-3.5" />
+                            {type.icon}
+                          </span>
+                        </Td>
                         <Td className="text-ink-2">
                           {type.severity} — {severityLabel(type.severity)}
                         </Td>

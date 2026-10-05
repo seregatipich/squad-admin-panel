@@ -21,9 +21,14 @@ export interface ChartServer {
   display_name: string;
 }
 
-const AXIS = '#78787d';
-const GRID = '#38383a';
-const TOOLTIP_STYLE = { background: '#2c2c2e', border: '1px solid #333', fontSize: 12 };
+const AXIS = '#8c9792';
+const GRID = '#242a27';
+const TOOLTIP_STYLE = {
+  background: '#121514',
+  border: '1px solid #242a27',
+  borderRadius: 6,
+  fontSize: 12,
+};
 
 /**
  * Stacked bar chart of one series, one colour-stable band per server.

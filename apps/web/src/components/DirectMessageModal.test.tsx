@@ -180,7 +180,7 @@ describe('DirectMessageModal — шаблоны', () => {
     render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
     const list = await screen.findByRole('list', { name: 'Шаблоны сообщений' });
     expect(list.className).toContain('overflow-y-auto');
-    expect(list.className).toContain('max-h-56');
+    expect(list.className).toContain('max-h-96');
   });
 });
 

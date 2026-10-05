@@ -57,6 +57,19 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/auth/steam/login',
     { config: { audit: false, public: true, rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (req, reply) => {
+      // The nonce lives in a host-scoped __Host- cookie. When the login is
+      // reached on any other host (the local :3000 bridge, an IP), the cookie
+      // is set for that host and the OpenID callback on PANEL_PUBLIC_URL then
+      // sees no cookie → nonce_mismatch. Bounce through the canonical URL so
+      // cookie and callback share a host. The return_to allow-list query is
+      // preserved verbatim.
+      const panelHost = new URL(app.config.PANEL_PUBLIC_URL).host;
+      if (req.headers.host !== panelHost) {
+        const base = `${app.config.PANEL_PUBLIC_URL.replace(/\/+$/, '')}/api/v1/auth/steam/login`;
+        const query = req.url.split('?')[1];
+        return reply.redirect(query ? `${base}?${query}` : base, 302);
+      }
+
       const nonce = randomBytes(16).toString('base64url');
       const returnTo = allowedReturnPath((req.query as { return_to?: unknown }).return_to);
       await app.redis.set(
