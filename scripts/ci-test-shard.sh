@@ -48,40 +48,40 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
-# Seconds each `packages` suite took on CI run 37135019427 (ubuntu-24.04, four
+# Seconds each `packages` suite took on CI run 37316978136 (ubuntu-24.04, four
 # suites in parallel per slice). Only the relative sizes matter; a stale entry
 # merely unbalances the slices, never drops a package.
 WEIGHTS=(
-  @squad/db=82
-  @squad/worker-log-ingest=70
-  @squad/worker-rcon=59
-  @squad/worker-event-partition=39
-  @squad/worker-ban-sync=36
-  @squad/worker-automation=35
-  @squad/worker-role-expirer=33
-  @squad/worker-media-publisher=30
-  @squad/worker-config-sync=27
-  @squad/worker-discord=27
-  @squad/worker-scheduler=26
-  @squad/worker-seed-reward=22
-  @squad/worker-clan-guard=21
-  @squad/worker-clan-priority-expirer=21
-  @squad/shared-config=20
-  @squad/shared-types=15
-  @squad/worker-diag-flush=13
-  @squad/worker-kit=13
+  @squad/db=88
+  @squad/worker-rcon=58
+  @squad/worker-log-ingest=46
+  @squad/worker-role-expirer=35
+  @squad/worker-event-partition=35
+  @squad/worker-automation=32
+  @squad/worker-config-sync=30
+  @squad/worker-discord=28
+  @squad/worker-seed-reward=26
+  @squad/worker-clan-guard=24
+  @squad/worker-ban-sync=22
+  @squad/shared-config=19
+  @squad/worker-media-publisher=17
+  @squad/worker-scheduler=16
+  @squad/shared-types=16
+  @squad/worker-kit=15
   @squad/worker-stats=12
-  @squad/worker-leaderboard-aggregator=11
-  @squad/bridge-client=10
-  @squad/worker-metrics-sampler=10
-  @squad/worker-presence-daily=10
-  @squad/worker-audit-archiver=9
-  @squad/chat-ingest=8
-  @squad/worker-backup=8
-  @squad/worker-steam-refresh=8
-  @squad/steam-api=5
-  panel-bridge=5
-  @squad/diag=3
+  @squad/bridge-client=12
+  @squad/worker-clan-priority-expirer=10
+  @squad/worker-audit-archiver=10
+  @squad/worker-steam-refresh=9
+  @squad/worker-metrics-sampler=9
+  @squad/worker-diag-flush=8
+  @squad/chat-ingest=7
+  @squad/diag=6
+  @squad/worker-presence-daily=5
+  @squad/worker-backup=5
+  @squad/steam-api=4
+  panel-bridge=4
+  @squad/worker-leaderboard-aggregator=4
 )
 
 usage() {
