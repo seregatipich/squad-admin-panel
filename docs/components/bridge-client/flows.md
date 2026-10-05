@@ -27,7 +27,11 @@ Authentication is implicit: the Go bridge validates the caller's Unix credential
 
 ## Unary call timeout
 
-Every unary call sets a `setTimeout` for `defaultTimeoutMs` (default 15 s). If the timer fires before the response arrives, the pending entry is removed and the promise rejects with `BridgeError('timeout', ...)`. Streaming calls (`containerLogsFollow`, `depotUpdate`) pass `Infinity` to skip the timer entirely.
+Every unary call sets a `setTimeout` for `defaultTimeoutMs` (default 15 s). If the timer fires before the response arrives, the pending entry is removed, a cancel frame `{ "cancel": "<id>" }` is written on the request's connection so the bridge cancels the handler, and the promise rejects with `BridgeError('timeout', ...)` — marked "outcome unknown" (`detail.outcomeUnknown`) for side-effecting methods. Long calls set their own, larger timeouts; only `containerLogsFollow` passes `Infinity` and skips the timer entirely. See [api.md](api.md#timeouts-and-cancellation).
+
+## Circuit breaker
+
+Consecutive transport failures (failed connect, socket closed under a call) open the client's circuit after 3 by default; for the next ~3–4.5 s every call fails fast with `transport` without dialing, then one probe call decides whether it closes or reopens. See [api.md](api.md#circuit-breaker).
 
 ## Streaming calls
 
