@@ -78,6 +78,21 @@ describe('runSampler', () => {
     expect(JSON.parse(vEntry?.[1])).toEqual([5000, 100, 100, 10, 20, 50, 60, 70]);
   });
 
+  it('runs the Redis memory check on the first tick and then every 4th tick', async () => {
+    const checkRedisMemory = vi.fn(async () => {});
+    const stop = runSampler({
+      bridge: { hostMetrics: vi.fn(async () => ({})) } as never,
+      redis: makeRedis() as never,
+      log: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never,
+      intervalMs: 100,
+      checkRedisMemory,
+    });
+    await vi.advanceTimersByTimeAsync(905);
+    stop();
+    // ticks 1..10 -> checks on ticks 1, 5, 9
+    expect(checkRedisMemory).toHaveBeenCalledTimes(3);
+  });
+
   it('continues sampling after a bridge error', async () => {
     const redis = makeRedis();
     let calls = 0;

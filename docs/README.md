@@ -38,6 +38,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Environment variables](operations/environment-variables.md) — `.env` reference
 - [Migrations](operations/migrations.md) — Drizzle migration workflow, forward-only policy, DB reset
 - [Monitoring](operations/monitoring.md) — logs stream, metrics stream, worker liveness, audit chain
+- [Postgres tuning](operations/postgres-tuning.md) — memory/planner flags, the connection budget arithmetic, measurements
 - [Troubleshooting](operations/troubleshooting.md) — common operator-level issues
 
 ### Development

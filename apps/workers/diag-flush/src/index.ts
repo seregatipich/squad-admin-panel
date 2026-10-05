@@ -163,14 +163,14 @@ async function insertRows(sql: postgres.Sql, rows: ParsedEntry[]): Promise<void>
 
 export interface FlushBatchOpts {
   sql: postgres.Sql;
-  redis: Pick<Redis, 'xack'>;
+  redis: Pick<Redis, 'xack' | 'xdel'>;
   group: string;
   stream: string;
   entries: [string, string[]][];
 }
 
 /**
- * Inserts a batch of `diag:queue` entries, then acks all of them.
+ * Inserts a batch of `diag:queue` entries, then acks and deletes all of them.
  *
  * Malformed entries are acked without an insert. When the multi-row INSERT
  * is rejected because of a row's data, the rows are retried one by one so a
@@ -179,6 +179,12 @@ export interface FlushBatchOpts {
  * unreachable) rejects before the XACK, leaving the batch pending for
  * {@link reclaimPendingEntries}; a retry is harmless thanks to
  * `ON CONFLICT (id, ts) DO NOTHING`.
+ *
+ * Once acked, an entry is XDELed: the stream is a transient queue (Postgres
+ * holds the history and nothing else reads it), so keeping consumed entries
+ * only costs Redis memory up to the producers' `MAXLEN` backstop. XDEL runs
+ * strictly after the XACK, which itself runs after the INSERT commits, so an
+ * unflushed entry is never removed.
  */
 export async function flushBatch(opts: FlushBatchOpts): Promise<void> {
   const { sql, redis, group, stream, entries } = opts;
@@ -216,10 +222,11 @@ export async function flushBatch(opts: FlushBatchOpts): Promise<void> {
   }
 
   await redis.xack(stream, group, ...ackIds);
+  await redis.xdel(stream, ...ackIds);
 }
 
 export interface ReclaimPendingOpts extends Omit<FlushBatchOpts, 'entries' | 'redis'> {
-  redis: Pick<Redis, 'xack' | 'xautoclaim'>;
+  redis: Pick<Redis, 'xack' | 'xdel' | 'xautoclaim'>;
   consumer: string;
   minIdleMs: number;
   batchSize: number;
