@@ -141,11 +141,11 @@ describe('circuit breaker', () => {
     const bridge = dropEveryConnection();
     const client = new BridgeClient({
       socketPath,
-      breaker: { failureThreshold: 1, cooldownMs: 30 },
+      breaker: { failureThreshold: 1, cooldownMs: 200 },
     });
     await containerStart(client);
     expect(bridge.count()).toBe(1);
-    await sleep(60);
+    await sleep(320); // past the longest jittered window (1.5 x 200 ms)
 
     const [probe, concurrent] = await Promise.all([containerStart(client), containerStart(client)]);
     expect(probe).toMatchObject({ code: 'transport', message: 'socket closed' });
@@ -233,18 +233,23 @@ describe('circuit breaker', () => {
   it('jitters the open window between the cooldown and 1.5x of it', async () => {
     dropEveryConnection();
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    // The breaker reads Date.now(); a controlled clock keeps the window checks
+    // independent of how long a loaded runner stalls between real timers.
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
     try {
       const client = new BridgeClient({
         socketPath,
         breaker: { failureThreshold: 1, cooldownMs: 40 },
       });
       await containerStart(client);
-      await sleep(50);
+      now += 50; // past the 40 ms cooldown, inside the jittered ~60 ms window
       expect((await containerStart(client)).message).toMatch(/circuit open/);
-      await sleep(30);
+      now += 30; // 80 ms after opening, past the 1.5x bound
       expect((await containerStart(client)).message).toBe('socket closed');
       await client.close();
     } finally {
+      clock.mockRestore();
       random.mockRestore();
     }
   });
