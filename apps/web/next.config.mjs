@@ -1,8 +1,17 @@
+import { fileURLToPath } from 'node:url';
+
 const apiUrl = process.env.API_URL ?? 'http://api:3000';
 
 /** @type {import('next').NextConfig} */
 export default {
   reactStrictMode: true,
+  // The image ships `.next/standalone`: a server.js plus only the files the
+  // build traced as used, instead of the whole production node_modules. The
+  // trace root is the workspace root, so the pnpm store and the workspace
+  // packages' dist outside apps/web are traced too and server.js lands in
+  // apps/web/. Config (rewrites, headers, redirects) is embedded in the output.
+  output: 'standalone',
+  outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
   // The web image build sits on the path of every `dev` deploy, and its type
   // check and lint only repeat dedicated gates: `turbo run typecheck` and
   // `biome check` run in the local pre-push checklist and in ci on master.

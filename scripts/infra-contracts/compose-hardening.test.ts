@@ -283,10 +283,8 @@ describe('container hardening (#1268)', () => {
     });
   }
 
-  it("web starts next directly, not through corepack (whose pnpm lives in root's home)", () => {
-    expect(read('docker/web.Dockerfile')).toContain(
-      'CMD ["node_modules/.bin/next", "start", "--port", "3000"]',
-    );
+  it("web starts the standalone server directly, not through corepack (whose pnpm lives in root's home)", () => {
+    expect(read('docker/web.Dockerfile')).toContain('CMD ["node", "server.js"]');
   });
 });
 
