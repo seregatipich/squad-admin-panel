@@ -110,6 +110,15 @@ func TestDirectoryDelete_FilePathUnderConfigsForbidden(t *testing.T) {
 }
 
 func TestDirectoryDelete_NonExistentValidPathIsIdempotent(t *testing.T) {
+	// The allowlisted roots are fixed paths, so on a host that already has
+	// /var/lib/squad-panel this user may not be able to open (the bridge itself
+	// runs as root), the handler gets EACCES instead of "not exist" and rightly
+	// refuses. CI has no such directory and runs the test.
+	if root, err := os.Open(validate.PanelConfigsRoot); err == nil {
+		_ = root.Close()
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		t.Skipf("panel data root exists but is not accessible to this user: %v", err)
+	}
 	d := &Dispatcher{}
 	params, _ := json.Marshal(map[string]string{
 		"path": "/var/lib/squad-panel/configs/00000000-0000-7000-8000-000000000999",
