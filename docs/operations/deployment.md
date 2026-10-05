@@ -521,7 +521,23 @@ docker compose --profile backup up -d backup
 
 Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are taken daily at 03:00 UTC. Retention: 7 daily, 4 weekly, 6 monthly.
 
-`docker/compose.yml` has no fallback for `RESTIC_PASSWORD` any more: while it is empty, every `docker compose` command against the file fails (#47) — the repository holds full database dumps. Generate one with `openssl rand -hex 32` (`scripts/bootstrap.sh` does). A repository initialised while the old `changeme` fallback was in effect still opens only with `changeme`; rotate it: set `RESTIC_PASSWORD=changeme` in `.env`, run `docker compose --profile backup run --rm --entrypoint restic backup key passwd` (it prompts for the new password), then put the new password in `.env`. The stand's `backup` service in `docker/compose.stand.yml` is the same service with the same staging tree under `${DATA_DIR}`; there an empty `RESTIC_PASSWORD` does not block deploys, and restic refuses to run with it.
+`docker/compose.yml` has no fallback for `RESTIC_PASSWORD` any more: while it is empty, every `docker compose` command against the file fails (#47) — the repository holds full database dumps. Generate one with `openssl rand -hex 32` (`scripts/bootstrap.sh` does). A repository initialised while the old `changeme` fallback was in effect still opens only with `changeme`; rotate it: set `RESTIC_PASSWORD=changeme` in `.env`, run `docker compose --profile backup run --rm --entrypoint restic backup key passwd` (it prompts for the new password), then put the new password in `.env`. The stand's `backup` service in `docker/compose.stand.yml` is the same service with the same staging tree under `${DATA_DIR}`; there an empty `RESTIC_PASSWORD` does not block `docker compose` (the backup profile is opt-in) and restic refuses to run with it. `scripts/deploy-stand.sh` therefore checks `.env.stand` itself: a `RESTIC_REPOSITORY` without a `RESTIC_PASSWORD` aborts the deploy before anything is touched, and an empty `RESTIC_PASSWORD` alone prints a `warning: ... this stand has no backups` line. The backup container's healthcheck is unhealthy while the password is empty.
+
+### What is backed up
+
+`RESTIC_BACKUP_SOURCES` is `/data /media`: the logical dump staging tree (`backup_dump`: `pg_dump -Fc`, the Redis RDB, archived server logs) and the uploaded-media volume `media_data`, mounted read-only at `/media`. `scripts/restore.sh` restores only `/data` (databases); put media back by hand with `restic restore <snapshot> --target <dir> --include /media` and copy it into the volume. Left out on purpose:
+
+| Volume / path | Why it is not backed up |
+|---|---|
+| `postgres_data`/`pgdata`, `redis_data`/`redisdata` | Covered by the logical dumps; a copy of live WAL/AOF files is not restorable reliably. |
+| `caddy_data` | TLS certificates and the ACME account; re-issued through DNS-01 on the next start (mind the Let's Encrypt rate limits after a total loss). |
+| `caddy_config` | Caddy auto-config cache. |
+| `geoip_data`, `GEOIP_DB_DIR` | Downloaded GeoIP databases, re-fetched by the worker. |
+| Squad server files under the bridge-managed directories (`squad-depot`, server installs) | Game files are re-downloaded; every config write is recorded in `config_versions`, which is in the database dump. |
+
+### Integrity check
+
+A snapshot that was written is not proof it can be read back. After every successful backup the service runs `docker/backup-check.sh` (`POST_COMMANDS_SUCCESS`), which on one weekday a week runs `restic check --read-data-subset=5%` (the repository structure plus 5% of the pack data, so the whole repository is read about every 20 weeks). Settings, all optional: `BACKUP_CHECK_WEEKDAY` (ISO weekday 1-7, default `7`; `every` checks after every backup, `off` disables it) and `BACKUP_CHECK_READ_DATA_SUBSET` (default `5%`; `1/10` or `100%` are valid restic values). A failing check logs `BACKUP_CHECK_FAILED: ...` on stderr (`docker compose --profile backup logs backup | grep BACKUP_CHECK_FAILED`), makes that backup run exit non-zero (a manual run from the panel reports it as failed), and leaves the container `unhealthy` in `docker compose ps` until a later check passes. An invalid `BACKUP_CHECK_WEEKDAY` fails the same way, so a typo never silently disables the check. Nothing forwards a scheduled run's failure to the panel's monitoring pages yet: the container log and health state are the signals. To repair a failed repository follow the commands restic prints (`restic repair packs`, `restic repair snapshots --forget`) and take a fresh backup.
 | `redis` | `redis:7-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 
 ### Disaster-recovery restore (manual)

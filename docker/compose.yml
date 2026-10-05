@@ -757,7 +757,16 @@ services:
       REDISCLI_AUTH: ${REDIS_PASSWORD}
       BACKUP_CRON: '0 3 * * *'
       RESTIC_FORGET_ARGS: '--keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune'
-      RESTIC_BACKUP_SOURCES: /data
+      # /data is the logical dump staging tree; /media is the uploaded-media
+      # volume (irreplaceable, unlike caches and re-issuable certificates, and
+      # not part of any database dump). See "Backup" in
+      # docs/operations/deployment.md for the volumes left out on purpose.
+      RESTIC_BACKUP_SOURCES: /data /media
+      # docker/backup-check.sh: weekly `restic check --read-data-subset` after a
+      # successful snapshot; a failed check fails the run and the healthcheck.
+      BACKUP_CHECK_WEEKDAY: ${BACKUP_CHECK_WEEKDAY:-7}
+      BACKUP_CHECK_READ_DATA_SUBSET: ${BACKUP_CHECK_READ_DATA_SUBSET:-5%}
+      POST_COMMANDS_SUCCESS: /usr/local/bin/backup-check
       PRE_COMMANDS: |
         mkdir -p /data/postgres /data/redis
         PGPASSWORD=$${POSTGRES_PASSWORD} pg_dump -h postgres -U admin -d admin -Fc -f /data/postgres/admin.dump
@@ -765,6 +774,14 @@ services:
     volumes:
       - backup_repo:/backup
       - backup_dump:/data
+      - media_data:/media:ro
+    # Unhealthy while the password is empty (restic cannot run) or the last
+    # integrity check failed, so `docker compose ps` shows it.
+    healthcheck:
+      test: ['CMD-SHELL', 'test -n "$$RESTIC_PASSWORD" && test ! -e /tmp/backup-check-failed']
+      interval: 1m
+      timeout: 5s
+      retries: 1
     logging: *default-logging
 
 volumes:
