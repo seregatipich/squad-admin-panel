@@ -73,6 +73,35 @@ export const NO_SESSION_TIMEOUTS: SessionTimeouts = {
   idleInTransactionSessionTimeoutMs: 0,
 };
 
+/** `lock_timeout` the migrator uses when `MIGRATE_LOCK_TIMEOUT_MS` is unset or empty. */
+export const DEFAULT_MIGRATE_LOCK_TIMEOUT_MS = 30_000;
+
+/**
+ * The migrator's budget: no statement or idle-in-transaction timeout (a
+ * migration may legitimately run for minutes), but a finite `lock_timeout`.
+ * Every pending migration runs in one transaction, so a DDL statement that
+ * queues behind a long-running api or worker transaction would otherwise block
+ * the deploy, and every query queued behind that DDL, indefinitely; with a
+ * lock timeout it fails with SQLSTATE 55P03 and the deploy aborts before any
+ * app container is replaced.
+ *
+ * @param env - The process environment (or a test stand-in).
+ *   `MIGRATE_LOCK_TIMEOUT_MS` is the lock timeout in milliseconds, `0`
+ *   disables it, unset or empty keeps {@link DEFAULT_MIGRATE_LOCK_TIMEOUT_MS}.
+ * @returns The session timeouts for the migrator connection.
+ * @throws Error when `MIGRATE_LOCK_TIMEOUT_MS` is not a non-negative integer.
+ */
+export function migrationSessionTimeouts(env: NodeJS.ProcessEnv): SessionTimeouts {
+  const raw = env.MIGRATE_LOCK_TIMEOUT_MS ?? '';
+  if (raw !== '' && !/^\d+$/.test(raw)) {
+    throw new Error(`MIGRATE_LOCK_TIMEOUT_MS must be a non-negative integer (got '${raw}')`);
+  }
+  return {
+    ...NO_SESSION_TIMEOUTS,
+    lockTimeoutMs: raw === '' ? DEFAULT_MIGRATE_LOCK_TIMEOUT_MS : Number(raw),
+  };
+}
+
 /**
  * Renders {@link SessionTimeouts} as postgres.js `connection` parameters. They
  * travel in the startup packet, so they apply to every pooled connection
