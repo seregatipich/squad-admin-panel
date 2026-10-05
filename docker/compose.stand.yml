@@ -241,6 +241,7 @@ services:
   worker-log-ingest:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: log-ingest
@@ -269,6 +270,7 @@ services:
   worker-config-sync:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: config-sync
@@ -290,6 +292,7 @@ services:
   worker-rcon:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     network_mode: host
     environment:
@@ -313,6 +316,7 @@ services:
   worker-audit-archiver:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: audit-archiver
@@ -326,6 +330,7 @@ services:
   worker-event-partition:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: event-partition
@@ -340,6 +345,7 @@ services:
   worker-presence-daily:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: presence-daily
@@ -353,6 +359,7 @@ services:
   worker-role-expirer:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: role-expirer
@@ -371,6 +378,7 @@ services:
   worker-seed-reward:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: seed-reward
@@ -390,6 +398,7 @@ services:
   worker-steam-refresh:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: steam-refresh
@@ -410,6 +419,7 @@ services:
   worker-media-publisher:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: media-publisher
@@ -439,6 +449,7 @@ services:
   worker-clan-guard:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: clan-guard
@@ -457,6 +468,7 @@ services:
   worker-automation:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: automation
@@ -472,6 +484,7 @@ services:
   worker-scheduler:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 130s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: scheduler
@@ -494,6 +507,7 @@ services:
   worker-ban-sync:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: ban-sync
@@ -511,6 +525,7 @@ services:
   worker-clan-priority-expirer:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: clan-priority-expirer
@@ -527,6 +542,7 @@ services:
   worker-leaderboard-aggregator:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: leaderboard-aggregator
@@ -542,6 +558,7 @@ services:
   worker-diag-flush:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: diag-flush
@@ -567,6 +584,7 @@ services:
   worker-metrics-sampler:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: metrics-sampler
@@ -584,6 +602,7 @@ services:
   worker-discord:
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: [*hardening, *worker-limits]
     environment:
       WORKER: discord

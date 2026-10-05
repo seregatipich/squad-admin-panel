@@ -77,6 +77,13 @@ export interface StartHeartbeatOptions {
   onError?: (err: Error) => void;
   /** Returns a short ad-hoc status string published alongside each heartbeat. */
   statusFn?: () => string | undefined;
+  /**
+   * Gate evaluated before every beat; a beat is skipped while it returns
+   * `false`. A worker whose work loop is stuck uses it to let the key age out
+   * (`ts` older than `2 × interval`, then missing after the TTL) instead of
+   * reporting healthy. Defaults to always publishing.
+   */
+  shouldPublish?: () => boolean;
 }
 
 /**
@@ -89,6 +96,7 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
   const started = new Date().toISOString();
 
   const publish = async () => {
+    if (opts.shouldPublish && !opts.shouldPublish()) return;
     try {
       const payload: HeartbeatPayload = {
         name: opts.name,

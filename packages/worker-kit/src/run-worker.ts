@@ -16,7 +16,6 @@ import Redis from 'ioredis';
 import type { Logger } from 'pino';
 import postgres from 'postgres';
 import { isMainEntrypoint } from './entrypoint.js';
-import { guardAgainstOverlap } from './overlap.js';
 
 /** Re-exported so a worker can pick its session-timeout profile without depending on `@squad/db`. */
 export {
@@ -33,6 +32,30 @@ const DEFAULT_POSTGRES_OPTIONS: PostgresOptions = { max: 4, prepare: false };
 
 /** How long `sql.end()` waits for in-flight queries during shutdown, in seconds. */
 const POSTGRES_END_TIMEOUT_SECONDS = 5;
+
+/** Default {@link TickJob.timeoutMs}: matches the 10 min statement timeout of long jobs, with headroom for a slow remote call. */
+const DEFAULT_TICK_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** Default {@link WorkerSpec.staleAfterIntervals}. */
+const DEFAULT_STALE_AFTER_INTERVALS = 3;
+
+/**
+ * Default {@link WorkerSpec.shutdownTickWaitMs}. Stays below the 30 s
+ * `stop_grace_period` of the compose files so Docker does not SIGKILL the
+ * container while the drain is still within its cap.
+ */
+const DEFAULT_SHUTDOWN_TICK_WAIT_MS = 20_000;
+
+/** `commandTimeout` of the default Redis client: a Redis blip fails a tick instead of hanging it. */
+const REDIS_COMMAND_TIMEOUT_MS = 5_000;
+
+/** Rejection of a pass that exceeded {@link TickJob.timeoutMs}. */
+export class TickTimeoutError extends Error {
+  constructor(readonly timeoutMs: number) {
+    super(`tick timed out after ${timeoutMs} ms`);
+    this.name = 'TickTimeoutError';
+  }
+}
 
 export type PostgresOptions = postgres.Options<Record<string, postgres.PostgresType>>;
 
@@ -97,8 +120,28 @@ export interface WorkerContext<
 /** One recurring pass of a worker. */
 export interface TickJob {
   intervalMs: number;
-  /** Runs one pass. A rejection is logged by the runner (see `failureMessage`). */
-  run: () => Promise<void>;
+  /**
+   * Runs one pass. A rejection is logged by the runner (see `failureMessage`).
+   * The signal aborts when the pass exceeds `timeoutMs` or when a shutdown
+   * gave up waiting for it; a pass that honours it stops early, one that
+   * ignores it keeps running (the runner never kills the process).
+   */
+  run: (signal: AbortSignal) => Promise<void>;
+  /**
+   * How long a pass may run before the runner abandons waiting for it: the
+   * `<name>.tick_timeout` diag event is emitted, the overrun is logged with
+   * `failureMessage` and the signal is aborted. Defaults to 10 minutes.
+   * A pass that ignores the signal still holds the overlap guard until it
+   * settles, so a hung pass is never run twice concurrently.
+   */
+  timeoutMs?: number;
+  /**
+   * The heartbeat stops publishing when no pass of this job has completed for
+   * this long (the key then ages out and the API reports the worker as
+   * behind, then lost). Defaults to `intervalMs × staleAfterIntervals +
+   * timeoutMs`, so a pass that is merely slow is not reported stale.
+   */
+  staleAfterMs?: number;
   /** Logged at `error` level, with `{ err }`, when a pass rejects. */
   failureMessage: string;
   /**
@@ -140,6 +183,14 @@ export interface WorkerSpec<
   entrypoint: string;
   postgres?: P;
   redis?: R;
+  /** Multiplier of `intervalMs` in the default {@link TickJob.staleAfterMs}; defaults to 3. */
+  staleAfterIntervals?: number;
+  /**
+   * Upper bound, in milliseconds, on how long shutdown waits for in-flight
+   * passes before aborting their signals and closing Postgres and Redis anyway.
+   * Defaults to 20 s; keep it below the container's `stop_grace_period`.
+   */
+  shutdownTickWaitMs?: number;
   /** Heartbeat status text, or a function evaluated on every beat; defaults to `'running'`. */
   heartbeatStatus?: string | (() => string);
   /** Emit `<name>.started` and `<name>.stopped` diag events; defaults to `true`. */
@@ -172,6 +223,9 @@ const defaultRuntime: WorkerRuntime = {
   createRedis: (url, log) => {
     const redis = new Redis(url, {
       maxRetriesPerRequest: null,
+      // Workers on this client never issue blocking reads (XREADGROUP BLOCK);
+      // those workers run their own `main()` and a duplicated connection.
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
       enableReadyCheck: true,
       retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
     });
@@ -262,10 +316,13 @@ export async function startWorker<
   if (redisUrl) redis = rt.createRedis(redisUrl, log);
   else if (!spec.redis?.optional) failMissing('REDIS_URL');
 
+  // Set by the pass runner below once the intervals are armed.
+  let isTickLoopStale: () => boolean = () => false;
   const stopHeartbeat = redis
     ? startHeartbeat({
         redis,
         name,
+        shouldPublish: () => !isTickLoopStale(),
         statusFn: () =>
           typeof spec.heartbeatStatus === 'function'
             ? spec.heartbeatStatus()
@@ -280,10 +337,13 @@ export async function startWorker<
   const plan = spec.setup({ name, log, diag, sql, db, redis } as unknown as WorkerContext<P, R>);
 
   const timers: NodeJS.Timeout[] = [];
+  const inFlight = new Set<{ pass: Promise<void>; abort: () => void }>();
+  const shutdownTickWaitMs = spec.shutdownTickWaitMs ?? DEFAULT_SHUTDOWN_TICK_WAIT_MS;
   const shutdown = createGracefulShutdownController({
     cleanup: async (sig) => {
       log.info({ sig }, 'shutdown');
       for (const timer of timers) clearInterval(timer);
+      await drainInFlightPasses();
       if (lifecycleDiag) {
         await diag.emit({
           component,
@@ -314,32 +374,136 @@ export async function startWorker<
   await plan.beforeFirstTick?.();
 
   const passes = plan.ticks.map((job) => {
-    const overlap = job.overlap ?? 'skip';
-    const run =
-      overlap === 'allow'
-        ? job.run
-        : guardAgainstOverlap(
-            job.run,
-            typeof overlap === 'object' ? () => log.warn(overlap.warn) : undefined,
-          );
-    return { job, run };
+    const timeoutMs = job.timeoutMs ?? DEFAULT_TICK_TIMEOUT_MS;
+    const staleAfterMs =
+      job.staleAfterMs ??
+      job.intervalMs * (spec.staleAfterIntervals ?? DEFAULT_STALE_AFTER_INTERVALS) + timeoutMs;
+    const pass = { job, staleAfterMs, lastCompletedAt: 0, run: noopRun };
+    pass.run = createPassRunner(pass, timeoutMs);
+    return pass;
   });
 
-  for (const { job, run } of passes) {
-    if (job.firstRunFailure === 'log') {
-      await run().catch((err) => log.error({ err: (err as Error).message }, job.failureMessage));
+  for (const pass of passes) {
+    if (pass.job.firstRunFailure === 'log') {
+      await pass
+        .run()
+        .catch((err) => log.error({ err: (err as Error).message }, pass.job.failureMessage));
     } else {
-      await run();
+      await pass.run();
     }
   }
   await shutdown.markReady();
   if (shutdown.isShutdownRequested()) return;
 
-  for (const { job, run } of passes) {
+  for (const pass of passes) pass.lastCompletedAt = Date.now();
+  isTickLoopStale = () => {
+    const now = Date.now();
+    return passes.some((pass) => now - pass.lastCompletedAt > pass.staleAfterMs);
+  };
+  for (const pass of passes) {
     timers.push(
       setInterval(() => {
-        run().catch((err) => log.error({ err: (err as Error).message }, job.failureMessage));
-      }, job.intervalMs),
+        pass
+          .run()
+          .catch((err) => log.error({ err: (err as Error).message }, pass.job.failureMessage));
+      }, pass.job.intervalMs),
     );
   }
+
+  /**
+   * Builds the callable that runs one pass of `job` under its overlap policy
+   * and timeout. Records the pass in `inFlight` until the real promise settles,
+   * so shutdown can wait for it even after the timeout stopped the runner
+   * waiting, and the overlap guard stays held for a pass that ignores its
+   * signal. Marks the pass complete (feeding the stale-heartbeat check) when
+   * it resolves.
+   */
+  function createPassRunner(
+    record: { job: TickJob; lastCompletedAt: number },
+    timeoutMs: number,
+  ): () => Promise<void> {
+    const { job } = record;
+    const overlap = job.overlap ?? 'skip';
+    let running = false;
+    let overruns = 0;
+
+    return async () => {
+      if (running && overlap !== 'allow') {
+        if (typeof overlap === 'object') log.warn(overlap.warn);
+        return;
+      }
+      const controller = new AbortController();
+      running = true;
+      const real = job.run(controller.signal);
+      const entry = { pass: real.then(noop, noop), abort: () => controller.abort() };
+      inFlight.add(entry);
+      // Counts a late completion too: a pass that outlived its timeout and then
+      // finished proves the loop is alive again.
+      real.then(() => {
+        record.lastCompletedAt = Date.now();
+      }, noop);
+      void entry.pass.then(() => {
+        inFlight.delete(entry);
+        running = false;
+      });
+
+      let timer: NodeJS.Timeout | undefined;
+      const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new TickTimeoutError(timeoutMs)), timeoutMs);
+      });
+      try {
+        await Promise.race([real, timedOut]);
+      } catch (err) {
+        if (err instanceof TickTimeoutError) {
+          overruns += 1;
+          controller.abort();
+          real.catch((lateErr) =>
+            log.warn({ err: (lateErr as Error).message }, `${job.failureMessage} (after timeout)`),
+          );
+          await emitTickTimeout(job, timeoutMs, overruns);
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+  }
+
+  /** Emits `<name>.tick_timeout`; a failing emit must not mask the timeout. */
+  async function emitTickTimeout(job: TickJob, timeoutMs: number, overruns: number): Promise<void> {
+    await diag
+      .emit({
+        component,
+        kind: `${kindPrefix}.tick_timeout`,
+        severity: 'warn',
+        message: `${name} pass exceeded ${timeoutMs} ms: ${job.failureMessage}`,
+        payload: { timeoutMs, overruns, intervalMs: job.intervalMs },
+      })
+      .catch((err) => log.warn({ err: (err as Error).message }, 'tick_timeout diag failed'));
+  }
+
+  /**
+   * Waits for in-flight passes, at most `shutdownTickWaitMs`. After the cap the
+   * remaining passes are aborted (those that ignore the signal are abandoned)
+   * and shutdown carries on so the process exits before Docker's SIGKILL.
+   */
+  async function drainInFlightPasses(): Promise<void> {
+    if (inFlight.size === 0) return;
+    let capTimer: NodeJS.Timeout | undefined;
+    const capped = new Promise<'capped'>((resolve) => {
+      capTimer = setTimeout(() => resolve('capped'), shutdownTickWaitMs);
+    });
+    const drained = Promise.all([...inFlight].map((entry) => entry.pass)).then(() => 'drained');
+    const outcome = await Promise.race([drained, capped]);
+    clearTimeout(capTimer);
+    if (outcome === 'drained') return;
+    log.warn(
+      { waitedMs: shutdownTickWaitMs, passes: inFlight.size },
+      'shutdown gave up waiting for in-flight passes',
+    );
+    for (const entry of inFlight) entry.abort();
+  }
 }
+
+const noop = (): void => undefined;
+const noopRun = async (): Promise<void> => undefined;

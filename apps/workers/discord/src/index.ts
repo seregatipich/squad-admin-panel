@@ -50,7 +50,13 @@ const log = pino(
 async function main() {
   const redisUrl = process.env.REDIS_URL;
   const redis = redisUrl
-    ? new Redis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true })
+    ? new Redis(redisUrl, {
+        maxRetriesPerRequest: null,
+        // Fails a command during a Redis blip instead of hanging a loop. Above the
+        // longest XREADGROUP BLOCK (1 s), which the loop connections inherit.
+        commandTimeout: 15_000,
+        enableReadyCheck: true,
+      })
     : null;
   redis?.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
   redis?.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));

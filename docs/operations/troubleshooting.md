@@ -75,6 +75,8 @@ docker compose exec redis redis-cli GET worker:heartbeat:rcon   # should be a re
 docker compose restart worker-rcon
 ```
 
+A worker that is running but silent is usually stuck in a tick: look for `tick timed out after` log lines and `<worker>.tick_timeout` diag events. The runner stops reporting a healthy heartbeat when no pass completed within its stale window, even though the process is alive. On `docker compose stop`, workers drain their in-flight pass for up to 20 s (`stop_grace_period` is 30 s, 130 s for the scheduler).
+
 If restarts don't help, capture `docker compose logs worker-rcon` and open an issue.
 
 ## Steam login
