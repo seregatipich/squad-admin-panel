@@ -382,7 +382,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       `${COMPOSE}|up|-d|postgres`,
       `${COMPOSE}|ps|--format|{{.Service}} {{.State}} {{.Health}}`,
       `${COMPOSE}|exec|-T|postgres|pg_dump|-U|admin|-d|admin|-Fc`,
-      `${COMPOSE}|run|--rm|-T|migrator`,
+      `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=10000|migrator`,
       `${COMPOSE}|ps|-a|--format|{{.Service}} {{.ID}}`,
       `${COMPOSE}|up|-d|--remove-orphans`,
       `${COMPOSE}|ps|-a|--format|{{.Service}} {{.ID}}`,
@@ -496,7 +496,9 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.equal(result.status, 0, result.stderr);
     const commands = dockerCommands(fixture.log);
     const dump = commands.findIndex((line) => line.includes('|pg_dump|'));
-    const migrate = commands.indexOf(`${COMPOSE}|run|--rm|-T|migrator`);
+    const migrate = commands.indexOf(
+      `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=10000|migrator`,
+    );
     const up = commands.indexOf(`${COMPOSE}|up|-d|--remove-orphans`);
     assert.ok(dump >= 0 && migrate > dump && up > migrate, commands.join('\n'));
     assert.equal(
@@ -519,6 +521,37 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     );
   });
 
+  it('runs the migrator with a lock timeout, 10 s unless MIGRATE_LOCK_TIMEOUT_MS overrides it', async () => {
+    for (const [override, expected] of [
+      [undefined, '10000'],
+      ['45000', '45000'],
+      ['0', '0'],
+    ] as const) {
+      const fixture = deployFixture();
+      const result = await deploy(
+        fixture,
+        override === undefined ? {} : { MIGRATE_LOCK_TIMEOUT_MS: override },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(
+        dockerCommands(fixture.log).includes(
+          `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=${expected}|migrator`,
+        ),
+        dockerCommands(fixture.log).join('\n'),
+      );
+    }
+  });
+
+  it('refuses a MIGRATE_LOCK_TIMEOUT_MS that is not a non-negative integer, before any Docker call', async () => {
+    for (const value of ['soon', '-5', '1.5', '10s']) {
+      const fixture = deployFixture();
+      const result = await deploy(fixture, { MIGRATE_LOCK_TIMEOUT_MS: value });
+      assert.equal(result.status, 1, value);
+      assert.match(result.stderr, /MIGRATE_LOCK_TIMEOUT_MS must be a non-negative integer/);
+      assert.deepEqual(logLines(fixture.log), [], value);
+    }
+  });
+
   it('stops before any app container is replaced when a migration fails', async () => {
     const fixture = deployFixture();
     assert.equal((await deploy(fixture)).status, 0);
@@ -528,7 +561,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const result = await deploy(fixture, {
       RELEASE_SHA: NEXT_SHA,
       API_IMAGE: imageRef('api', '2'),
-      FAIL_DOCKER_MATCH: 'run --rm -T migrator',
+      FAIL_DOCKER_MATCH: 'run --rm -T -e MIGRATE_LOCK_TIMEOUT_MS=10000 migrator',
     });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /migrations failed; no app container was recreated \(backup: /);

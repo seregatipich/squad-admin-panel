@@ -147,6 +147,9 @@ services:
       # (packages/db/src/app-role.ts) and the api and workers connect as it.
       PANEL_DB_USER: ${PANEL_DB_USER:-}
       PANEL_DB_PASSWORD: ${PANEL_DB_PASSWORD:-}
+      # lock_timeout in ms (migrationSessionTimeouts in packages/db/src/client.ts):
+      # empty keeps the 30000 default, 0 disables it. deploy-stand.sh passes 10000.
+      MIGRATE_LOCK_TIMEOUT_MS: ${MIGRATE_LOCK_TIMEOUT_MS:-}
     working_dir: /app/packages/db
     command: ['node', '--enable-source-maps', 'dist/migrate.js']
     depends_on:
