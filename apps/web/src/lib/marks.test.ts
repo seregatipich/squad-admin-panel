@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   highestSeverityTone,
   type MarkTypeOption,
-  markIconEmoji,
   markTypeMenuItems,
   type PlayerMark,
   partitionMarks,
@@ -102,16 +101,5 @@ describe('highestSeverityTone', () => {
     expect(highestSeverityTone([{ severity: 1 }, { severity: 5 }, { severity: 3 }])).toBe('red');
     expect(highestSeverityTone([{ severity: 2 }, { severity: 3 }])).toBe('amber');
     expect(highestSeverityTone([{ severity: 1 }, { severity: 2 }])).toBe('neutral');
-  });
-});
-
-describe('markIconEmoji', () => {
-  it('maps known icon slugs to emoji', () => {
-    expect(markIconEmoji('crosshair')).toBe('🎯');
-    expect(markIconEmoji('skull')).toBe('💀');
-  });
-
-  it('falls back to a flag for unknown slugs', () => {
-    expect(markIconEmoji('does-not-exist')).toBe('🚩');
   });
 });

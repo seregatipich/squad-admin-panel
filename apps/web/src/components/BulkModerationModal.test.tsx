@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BulkModerationModal, type BulkModerationTarget } from './BulkModerationModal';
@@ -63,8 +63,10 @@ describe('BulkModerationModal', () => {
         onOpenChange={() => undefined}
       />,
     );
-    const lengths = screen.getByLabelText('Срок бана') as HTMLSelectElement;
-    expect(Array.from(lengths.options).map((o) => o.value)).not.toContain('0');
+    // Срок — плитки-кнопки, а не <select>: без mod:ban_perm плитки
+    // «Навсегда» (ban_length '0') в группе просто нет.
+    const lengths = screen.getByLabelText('Срок бана');
+    expect(within(lengths).queryByRole('button', { name: 'Навсегда' })).not.toBeInTheDocument();
   });
 
   it('keeps «Далее» disabled until a reason is typed', () => {
@@ -157,7 +159,9 @@ describe('BulkModerationModal', () => {
     );
     fireEvent.change(screen.getByLabelText('Действие'), { target: { value: 'ban' } });
     fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'Читы' } });
-    fireEvent.change(screen.getByLabelText('Срок бана'), { target: { value: '7d' } });
+    fireEvent.click(
+      within(screen.getByLabelText('Срок бана')).getByRole('button', { name: '7 дней' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
     fireEvent.change(screen.getByLabelText('Введите количество целей'), {
       target: { value: '3' },
@@ -424,7 +428,8 @@ describe('BulkModerationModal', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string) as Record<string, unknown>;
     expect(body.action_type).toBe('ban');
-    expect(body.ban_length).toBe('1d');
+    // Первый пресет срока — '1h' (часовые пресеты добавлены в начало BAN_LENGTHS).
+    expect(body.ban_length).toBe('1h');
   });
 
   it('submits the first allowed action when permissions arrive while the modal is open', async () => {

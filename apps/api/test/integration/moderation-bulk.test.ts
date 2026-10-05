@@ -1,5 +1,7 @@
 import {
   banlistPublicationSettings,
+  bannedIpRules,
+  bannedNameRules,
   events,
   moderationActions,
   players,
@@ -7,7 +9,7 @@ import {
   roles,
   servers,
 } from '@squad/db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, like } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../../src/lib/rbac.js';
@@ -811,5 +813,278 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — RBAC', () => {
     });
     expect(temp.statusCode).toBe(403);
     expect(temp.json()).toMatchObject({ error: 'forbidden', required: 'mod:ban_temp' });
+  });
+
+  it('gates a rule ban (nick/ip) on mod:ban_temp, not mod:ban_perm', async () => {
+    const actorId = await seedActorWithSquadPermissions({
+      steamId64: testSteamId(986003),
+      panelAccess: true,
+      squadPermissionKeys: ['kick', 'ban'],
+    });
+    const cookie = await loginAsPlayerId(actorId);
+    // ban → mod:ban_perm; role holds `ban` which maps to mod:ban_temp only…
+    // the assertion the route must satisfy: a nick ban needs nothing stricter
+    // than the temp-ban key the actor already has.
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: {
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: [targetIds[0]],
+        reason: 'Rule ban gate',
+        ban_subject: 'nick',
+        confirm_bulk: true,
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as BulkResponse).applied).toBe(1);
+  });
+});
+
+// BANIP-1: the `ban_subject` selector picks what a ban binds to — EOS/Steam
+// through AdminBan, nick/IP through a `banned_*_rules` row + AdminKick.
+describeIfDb('POST /api/v1/moderation-actions/bulk — ban_subject', () => {
+  beforeEach(async () => {
+    vi.mocked(sendRconCommandViaWorker).mockReset();
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());
+    await seedScenario(3);
+    await h.db.delete(bannedNameRules).where(like(bannedNameRules.pattern, 'BulkTarget%'));
+    await h.db.delete(bannedIpRules).where(like(bannedIpRules.pattern, '203.0.113.%'));
+  });
+
+  afterEach(() => {
+    invalidateAllPermissionCaches();
+  });
+
+  const banPayload = (overrides: Record<string, unknown>) => ({
+    server_id: serverId,
+    action_type: 'ban',
+    player_ids: [targetIds[0]],
+    reason: 'Subject run',
+    confirm_bulk: true,
+    ...overrides,
+  });
+
+  it('eos forces the AdminBan target to the EOS id', async () => {
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'eos', ban_length: '1d' }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as BulkResponse).applied).toBe(1);
+    const [, opts] = vi.mocked(sendRconCommandViaWorker).mock.calls[0] ?? [];
+    expect(opts.command).toBe('AdminBan');
+    expect(opts.args?.[0]).toBe(targetEosIds[0]);
+  });
+
+  it('steam forces the AdminBan target to the SteamID64', async () => {
+    const cookie = await loginAsOwner(h);
+    const [row] = await h.db
+      .select({ steamId64: players.steamId64 })
+      .from(players)
+      .where(eq(players.id, targetIds[0] as string));
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'steam', ban_length: '1d' }),
+    });
+    expect(res.statusCode).toBe(200);
+    const [, opts] = vi.mocked(sendRconCommandViaWorker).mock.calls[0] ?? [];
+    expect(opts.command).toBe('AdminBan');
+    expect(opts.args?.[0]).toBe(row?.steamId64?.toString());
+  });
+
+  it('eos on a target without an EOS id fails cleanly as eos_missing', async () => {
+    const cookie = await loginAsOwner(h);
+    await h.db
+      .update(players)
+      .set({ eosId: null })
+      .where(eq(players.id, targetIds[0] as string));
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'eos' }),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as BulkResponse;
+    expect(body.results[0]).toMatchObject({ status: 'failed', error: 'eos_missing' });
+    expect(vi.mocked(sendRconCommandViaWorker).mock.calls).toHaveLength(0);
+    expect(await ledgerRows([targetIds[0] as string])).toHaveLength(0);
+  });
+
+  it('nick creates a banned_name_rules row, kicks once and ledgers name_ban', async () => {
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'nick', reason: 'Ник читера' }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as BulkResponse).applied).toBe(1);
+
+    // AdminKick, not AdminBan — a nick ban cannot live in Bans.cfg.
+    const [, opts] = vi.mocked(sendRconCommandViaWorker).mock.calls[0] ?? [];
+    expect(opts.command).toBe('AdminKick');
+    expect(opts.args?.[0]).toBe(targetEosIds[0]);
+    expect(String(opts.args?.[1])).toContain('Ник читера');
+
+    const [rule] = await h.db
+      .select()
+      .from(bannedNameRules)
+      .where(eq(bannedNameRules.pattern, 'BulkTarget0'));
+    expect(rule).toMatchObject({ matchType: 'exact', action: 'kick', isActive: true });
+
+    const rows = await ledgerRows([targetIds[0] as string]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.actionType).toBe('name_ban');
+    expect(rows[0]?.context).toMatchObject({
+      ban_subject: 'nick',
+      rule_id: rule?.id,
+      pattern: 'BulkTarget0',
+      kick_enqueued: true,
+    });
+  });
+
+  it('reusing an existing nick rule still applies and ledgers the same rule_id', async () => {
+    const cookie = await loginAsOwner(h);
+    for (let i = 0; i < 2; i++) {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: URL,
+        headers: { cookie },
+        payload: banPayload({ ban_subject: 'nick' }),
+      });
+      expect((res.json() as BulkResponse).applied).toBe(1);
+    }
+    const rules = await h.db
+      .select()
+      .from(bannedNameRules)
+      .where(eq(bannedNameRules.pattern, 'BulkTarget0'));
+    expect(rules).toHaveLength(1);
+    const rows = await ledgerRows([targetIds[0] as string]);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.actionType === 'name_ban')).toBe(true);
+  });
+
+  it('ip creates a banned_ip_rules row from last_known_ip and kicks', async () => {
+    const cookie = await loginAsOwner(h);
+    await h.db
+      .update(players)
+      .set({ lastKnownIp: '203.0.113.55' })
+      .where(eq(players.id, targetIds[0] as string));
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'ip' }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as BulkResponse).applied).toBe(1);
+
+    const [, opts] = vi.mocked(sendRconCommandViaWorker).mock.calls[0] ?? [];
+    expect(opts.command).toBe('AdminKick');
+
+    const [rule] = await h.db
+      .select()
+      .from(bannedIpRules)
+      .where(eq(bannedIpRules.pattern, '203.0.113.55'));
+    expect(rule).toMatchObject({ isActive: true });
+
+    const rows = await ledgerRows([targetIds[0] as string]);
+    expect(rows[0]?.actionType).toBe('ip_ban');
+    expect(rows[0]?.context).toMatchObject({ ban_subject: 'ip', pattern: '203.0.113.55' });
+  });
+
+  it('ip on a target without a recorded address fails as ip_missing', async () => {
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'ip' }),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as BulkResponse;
+    expect(body.results[0]).toMatchObject({ status: 'failed', error: 'ip_missing' });
+    expect(vi.mocked(sendRconCommandViaWorker).mock.calls).toHaveLength(0);
+  });
+
+  it('reverting a name_ban deactivates the backing rule and marks the row', async () => {
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'nick' }),
+    });
+    const banRow = (res.json() as BulkResponse).results[0];
+    expect(banRow?.status).toBe('applied');
+
+    const revert = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${banRow?.moderation_action_id}/revert`,
+      headers: { cookie },
+      payload: { reason: 'разбан тест' },
+    });
+    expect(revert.statusCode).toBe(200);
+    expect((revert.json() as { action: { action_type: string } }).action.action_type).toBe('unban');
+
+    const [rule] = await h.db
+      .select({ isActive: bannedNameRules.isActive })
+      .from(bannedNameRules)
+      .where(eq(bannedNameRules.pattern, 'BulkTarget0'));
+    expect(rule?.isActive).toBe(false);
+
+    const [banLedger] = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(eq(moderationActions.id, banRow?.moderation_action_id as string));
+    expect(banLedger?.revertedAt).not.toBeNull();
+
+    // A second revert is a conflict, same as a Bans.cfg ban.
+    const second = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${banRow?.moderation_action_id}/revert`,
+      headers: { cookie },
+      payload: { reason: 'повторно' },
+    });
+    expect(second.statusCode).toBe(409);
+  });
+
+  it('reverts an ip_ban the same way — rule off, no Bans.cfg involved', async () => {
+    const cookie = await loginAsOwner(h);
+    await h.db
+      .update(players)
+      .set({ lastKnownIp: '203.0.113.66' })
+      .where(eq(players.id, targetIds[0] as string));
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: banPayload({ ban_subject: 'ip' }),
+    });
+    const banRow = (res.json() as BulkResponse).results[0];
+
+    const revert = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${banRow?.moderation_action_id}/revert`,
+      headers: { cookie },
+      payload: { reason: 'разбан ip' },
+    });
+    expect(revert.statusCode).toBe(200);
+
+    const [rule] = await h.db
+      .select({ isActive: bannedIpRules.isActive })
+      .from(bannedIpRules)
+      .where(eq(bannedIpRules.pattern, '203.0.113.66'));
+    expect(rule?.isActive).toBe(false);
   });
 });

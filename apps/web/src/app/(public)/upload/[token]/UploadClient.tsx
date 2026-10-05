@@ -171,10 +171,10 @@ export function UploadClient({ token }: { token: string }) {
             aria-valuemax={100}
             aria-valuenow={progress.percent}
             aria-label="Прогресс загрузки"
-            className="h-1 w-full overflow-hidden rounded-full bg-raised"
+            className="h-1 w-full overflow-hidden rounded-xs bg-raised"
           >
             <div
-              className="h-full rounded-full bg-accent transition-[width] duration-150"
+              className="h-full rounded-xs bg-accent transition-[width] duration-150"
               style={{ width: `${progress.percent}%` }}
             />
           </div>

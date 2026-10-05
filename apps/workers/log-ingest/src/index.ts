@@ -21,6 +21,8 @@ import { sinkDepsFromEnv } from './alerts/sink.js';
 import { AlertRuleCache, handleAlertEvent } from './alerts/store.js';
 import { handleAltBanConnect } from './alt-ban/store.js';
 import { handleAutomationChat } from './automation/chat.js';
+import { BannedIpRuleCache } from './banip/rules-cache.js';
+import { handleBannedIpConnect } from './banip/store.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
 import { handleBannedNameEvent } from './banname/store.js';
 import { BoundedChain } from './bounded-chain.js';
@@ -144,6 +146,9 @@ async function main() {
     onRegexTimeout: (ruleId) =>
       log.warn({ ruleId }, 'banned-name regex rule exceeded its time budget; treated as no match'),
   });
+  const bannedIpCache = new BannedIpRuleCache(db, undefined, (ruleId) =>
+    log.warn({ ruleId }, 'banned-ip rule skipped: pattern does not parse'),
+  );
   const externalBanCache = new ExternalBanCache(db, redis);
   const alertRuleCache = new AlertRuleCache(db, {
     onInvalidRule: (ruleId, reason) =>
@@ -309,6 +314,9 @@ async function main() {
               );
               handleBannedNameEvent(db, redis, { serverId, event: e }, bannedNameCache).catch(
                 (err) => log.error({ err: (err as Error).message }, 'banname handling failed'),
+              );
+              handleBannedIpConnect(db, redis, { serverId, event: e }, bannedIpCache).catch((err) =>
+                log.error({ err: (err as Error).message }, 'banip handling failed'),
               );
               handleExternalBanConnect(db, redis, externalBanCache, { serverId, event: e }).catch(
                 (err) => log.error({ err: (err as Error).message }, 'external-ban handling failed'),

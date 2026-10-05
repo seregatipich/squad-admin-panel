@@ -5,12 +5,11 @@ import { DiskBreakdownModal } from '@/components/DiskBreakdownModal';
 import { UpdateProgressModal } from '@/components/UpdateProgressModal';
 import {
   Button,
-  CardGrid,
   PageContainer,
   PageHeader,
   RefreshIcon,
   StatTile,
-  type StatTileTone,
+  type StatTileTint,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { computeHostHealth, type HealthLevel } from '@/lib/host-health';
@@ -19,7 +18,7 @@ import { AnalyticsPanel } from './analytics-panel';
 import { buildConnectionRows, ConnectionsHealth } from './ConnectionsHealth';
 import { HostBlock } from './HostBlock';
 import { RecentActivity } from './RecentActivity';
-import { ServersTable } from './ServersTable';
+import { ServerCards } from './ServerCards';
 import { type ActivityFilter, HEALTH_LABEL, pluralize } from './shared';
 import type {
   AuditRow,
@@ -35,11 +34,11 @@ import { VoteAnalyticsPanel } from './vote-analytics-panel';
 
 const POLL_MS = 4000;
 
-const HEALTH_TILE_TONE: Record<HealthLevel, StatTileTone> = {
-  healthy: 'good',
-  warning: 'warn',
-  critical: 'crit',
-  unknown: 'neutral',
+const HEALTH_TILE_TINT: Record<HealthLevel, StatTileTint> = {
+  healthy: 'teal',
+  warning: 'amber',
+  critical: 'pink',
+  unknown: 'purple',
 };
 
 // Memoized so the 4 s poll does not re-render the heavy charts while their
@@ -243,13 +242,7 @@ export default function DashboardPage() {
         }
       />
 
-      <CardGrid cols={4}>
-        <StatTile
-          label="Серверы"
-          value={servers.length.toString()}
-          hint={`${runningCount} работает`}
-          tone="accent"
-        />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           label="Игроков онлайн"
           value={playersOnline.toString()}
@@ -258,7 +251,15 @@ export default function DashboardPage() {
               ? 'сервера не запущены'
               : `на ${runningCount} ${pluralize(runningCount, 'сервере', 'серверах', 'серверах')}`
           }
-          tone="good"
+          tint="emerald"
+          size="lg"
+          className="flex flex-col justify-center sm:col-span-2 lg:row-span-2 lg:p-8"
+        />
+        <StatTile
+          label="Серверы"
+          value={servers.length.toString()}
+          hint={`${runningCount} работает`}
+          tint="indigo"
         />
         <StatTile
           label="Состояние хоста"
@@ -271,19 +272,20 @@ export default function DashboardPage() {
                 ? 'все метрики в норме'
                 : 'Bridge оффлайн')
           }
-          tone={HEALTH_TILE_TONE[health.level]}
+          tint={HEALTH_TILE_TINT[health.level]}
         />
         <StatTile
           label="Тревоги"
           value={alerts.length.toString()}
           hint={alerts[0] ?? 'тревог нет'}
-          tone={alerts.length ? 'warn' : 'neutral'}
+          tint={alerts.length ? 'amber' : 'sky'}
+          className="sm:col-span-2"
         />
-      </CardGrid>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <ServersTable
+          <ServerCards
             servers={servers}
             loading={!loaded}
             error={serversError}

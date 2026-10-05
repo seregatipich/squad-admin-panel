@@ -1,4 +1,12 @@
-import { mediaFiles, mediaLinks, moderationActions, players, servers } from '@squad/db/schema';
+import {
+  bannedIpRules,
+  bannedNameRules,
+  mediaFiles,
+  mediaLinks,
+  moderationActions,
+  players,
+  servers,
+} from '@squad/db/schema';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -588,6 +596,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
           serverId: moderationActions.serverId,
           actionType: moderationActions.actionType,
           revertedAt: moderationActions.revertedAt,
+          context: moderationActions.context,
         })
         .from(moderationActions)
         .where(eq(moderationActions.id, req.params.id))
@@ -602,7 +611,11 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         targetId: target.playerId,
         before: { moderation_action_id: target.id },
       };
-      if (target.actionType !== 'ban') {
+      // Rule bans (`name_ban`/`ip_ban`, BANIP-1) never wrote a Bans.cfg line,
+      // so `unbanPlayerOnServer` does not apply: reverting means deactivating
+      // the rule named by `context.rule_id` plus the usual ledger marks.
+      const isRuleBan = target.actionType === 'name_ban' || target.actionType === 'ip_ban';
+      if (target.actionType !== 'ban' && !isRuleBan) {
         reply.code(400);
         return { error: 'not_a_ban_action' };
       }
@@ -631,6 +644,64 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       const actor = req.user!;
 
       const identity: PlayerIdentity = { eosId: player.eosId, steamId64, name: player.name };
+
+      if (isRuleBan) {
+        const ruleIdRaw = (target.context as Record<string, unknown> | null)?.rule_id;
+        const ruleId = typeof ruleIdRaw === 'string' ? ruleIdRaw : null;
+        const ruleTable = target.actionType === 'name_ban' ? bannedNameRules : bannedIpRules;
+        const unbanActionId = await app.db.transaction(async (tx) => {
+          const marked = await tx
+            .update(moderationActions)
+            .set({ revertedAt: new Date(), revertedBy: actor.playerId })
+            .where(and(eq(moderationActions.id, target.id), isNull(moderationActions.revertedAt)))
+            .returning({ id: moderationActions.id });
+          if (marked.length === 0) return null;
+          if (ruleId) {
+            await tx.update(ruleTable).set({ isActive: false }).where(eq(ruleTable.id, ruleId));
+          }
+          const [unban] = await tx
+            .insert(moderationActions)
+            .values({
+              playerId: target.playerId,
+              serverId,
+              actionType: 'unban',
+              authorPlayerId: actor.playerId,
+              reason: req.body.reason,
+              context: {
+                reverted_action_ids: [target.id],
+                ban_subject: target.actionType === 'name_ban' ? 'nick' : 'ip',
+                rule_id: ruleId,
+              },
+            })
+            .returning({ id: moderationActions.id });
+          return unban?.id ?? null;
+        });
+        if (!unbanActionId) {
+          reply.code(409);
+          return { error: 'already_reverted' };
+        }
+
+        req.auditSnapshots = {
+          targetId: target.playerId,
+          before: { moderation_action_id: target.id },
+          after: {
+            unban_action_id: unbanActionId,
+            reverted_action_ids: [target.id],
+            rule_id: ruleId,
+            reason: req.body.reason,
+          },
+        };
+
+        const rows = await fetchActionRows(app, eq(moderationActions.id, unbanActionId), 1);
+        const row = rows[0];
+        if (!row) throw new Error('unban moderation action row missing immediately after insert');
+        return {
+          action: serializeActionRow(row),
+          removed_lines: 0,
+          reload: { applied: false, reason: 'not_hot_reload' },
+        };
+      }
+
       const result = await unbanPlayerOnServer(app, {
         playerId: target.playerId,
         serverId,

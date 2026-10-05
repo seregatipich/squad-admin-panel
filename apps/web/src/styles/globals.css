@@ -1,7 +1,11 @@
 @import "tailwindcss";
 
 /*
- * Design tokens — Apple Human Interface Guidelines, dark appearance.
+ * Design tokens — quiet night ops-centre: a dark room where only the data
+ * glows. ~85% neutral darks with a cold green-grey undertone, ~10% muted
+ * olive accent (#7f9a6b), ~5% signal colours (red, amber, green), all
+ * desaturated — no neon, no pure saturated hues. Flat panels separated by
+ * tone and a 1px hairline, not by shadow; 4–6px radii; red is a signal only.
  *
  * Two layers live here and both are load-bearing:
  *
@@ -9,58 +13,44 @@
  *    `warn` / `crit`). New chrome is written against these.
  * 2. Overrides of Tailwind's stock palette. The panel has ~6200 colour classes
  *    across 79 pages written against `neutral` / `sky` / `emerald` / `amber` /
- *    `red`; re-pointing those ramps at the HIG values restyles every page at
+ *    `red`; re-pointing those ramps at the ops-centre values restyles every page at
  *    once and keeps each page's class strings — and the tests asserting on
  *    them — intact. The two layers resolve to the same colours, so a page that
  *    still says `bg-neutral-900` and a component that says `bg-surface` paint
  *    identically.
  *
- * Surfaces use Apple's *elevated* dark set (systemGray6/5/4) rather than pure
- * black. On a monitor at arm's length for a whole shift, #000 under #FFF text
- * is 21:1 — technically excellent, physically tiring. #1C1C1E lands at 17:1
- * and stays comfortable for hours, which is the point of an admin panel that
- * is watched rather than visited.
+ * Surfaces are near-black rather than pure #000: text is #E4E8E5, never pure
+ * white, so a monitor watched for a whole shift stays comfortable.
  *
- * Every content level clears WCAG AA on every surface it is used on. Measured
- * against a card (`surface`), the tightest of the three:
- *
- *   ink   #FFFFFF          13.9:1 on surface, 11.4:1 on raised
- *   ink-2 white-ish 85%     8.9:1 on surface,  7.4:1 on raised
- *   ink-3 secondaryLabel    5.3:1 on surface,  4.6:1 on raised
- *
- * The accent is systemBlue in its increased-contrast dark variant (#409CFF,
- * 4.9:1 on a card); plain #0A84FF measures 3.8:1 there and fails for small
- * text. The same reason picks #FF6961 over #FF453A for the critical state.
- *
- * Saturation means system state, never decoration: blue is "you can act on
- * this", green / orange / red are "the system is in this state", and the
- * remaining hues exist only to keep categorical series (chart lines, role
- * colours) apart.
+ * Saturation means system state, never decoration: olive is "you can act on
+ * this / this is selected", green / amber / red are "the system is in this
+ * state", and the remaining muted slate hues exist only to keep categorical
+ * series (chart lines, role colours) apart.
  */
 @theme {
-  /* ---- Semantic surfaces — systemGray6 / 5 / 4, dark elevated ---- */
-  --color-bg: #1c1c1e;
-  --color-surface: #2c2c2e;
-  --color-raised: #3a3a3c;
+  /* ---- Semantic surfaces: page, panel, raised ---- */
+  --color-bg: #0b0d0c;
+  --color-surface: #121514;
+  --color-raised: #171b19;
 
-  /* Separators — opaqueSeparator and systemGray3 */
-  --color-line: #38383a;
-  --color-line-2: #48484a;
+  /* Borders — hairline; line-2 for hover / active */
+  --color-line: #242a27;
+  --color-line-2: #33403a;
 
-  /* Labels */
-  --color-ink: #ffffff;
-  --color-ink-2: rgb(235 235 245 / 0.85);
-  --color-ink-3: rgb(235 235 245 / 0.6);
-  --color-ink-4: rgb(235 235 245 / 0.3);
+  /* Text: primary, secondary, tertiary, disabled */
+  --color-ink: #ecefec;
+  --color-ink-2: #b8c4bd;
+  --color-ink-3: #a2ada7;
+  --color-ink-4: #6a746e;
 
-  /* systemBlue (increased contrast) and its tint wash */
-  --color-accent: #409cff;
-  --color-accent-dim: rgb(10 132 255 / 0.18);
+  /* Muted tactical olive and its selected-state wash */
+  --color-accent: #8fae78;
+  --color-accent-dim: rgb(143 174 120 / 0.14);
 
-  /* systemGreen · systemOrange · systemRed (increased contrast) */
-  --color-good: #30d158;
-  --color-warn: #ff9f0a;
-  --color-crit: #ff6961;
+  /* Signal colours — muted green · amber · red */
+  --color-good: #6fb182;
+  --color-warn: #d4a94c;
+  --color-crit: #cd5149;
 
   /*
    * Текст поверх собственной подложки тона (`bg-accent-dim`, `bg-warn/10`, …).
@@ -70,140 +60,168 @@
    * 11px в панели не существует. Ступень светлее даёт 4.96–6.55 на всех
    * четырёх тонах, поэтому надпись на плашке берёт её, а не сам токен.
    */
-  --color-accent-ink: #6fb2ff;
-  --color-good-ink: #63e18a;
-  --color-warn-ink: #ffc266;
-  --color-crit-ink: #ff8b84;
+  --color-accent-ink: #a0b88c;
+  --color-good-ink: #86be98;
+  --color-warn-ink: #ddb766;
+  --color-crit-ink: #e0766e;
 
   /* ---- Stock ramps, re-pointed ----------------------------------- */
 
   /* neutral — the surface and label ramp. 950/900/800 are the three
      elevations, 700/600 the separators, 500 and up the text levels. */
-  --color-neutral-50: #ffffff;
-  --color-neutral-100: #f5f5f7;
-  --color-neutral-200: #e5e5ea;
-  --color-neutral-300: #c9c9ce;
-  --color-neutral-400: #b0b0b7;
-  --color-neutral-500: #a1a1a8;
-  --color-neutral-600: #78787d;
-  --color-neutral-700: #48484a;
-  --color-neutral-800: #3a3a3c;
-  --color-neutral-900: #2c2c2e;
-  --color-neutral-950: #1c1c1e;
+  --color-neutral-50: #f1f4f2;
+  --color-neutral-100: #e4e8e5;
+  --color-neutral-200: #d0d6d2;
+  --color-neutral-300: #bac3be;
+  --color-neutral-400: #a3aea8;
+  --color-neutral-500: #8c9792;
+  --color-neutral-600: #5a645f;
+  --color-neutral-700: #33403a;
+  --color-neutral-800: #242a27;
+  --color-neutral-900: #121514;
+  --color-neutral-950: #0b0d0c;
 
-  --color-zinc-800: #3a3a3c;
-  --color-zinc-900: #2c2c2e;
+  --color-zinc-800: #242a27;
+  --color-zinc-900: #121514;
 
-  /* sky / blue — systemBlue */
-  --color-sky-50: #eaf3ff;
-  --color-sky-100: #d3e6ff;
-  --color-sky-200: #a8ceff;
-  --color-sky-300: #6fb2ff;
-  --color-sky-400: #409cff;
-  --color-sky-500: #0a84ff;
-  --color-sky-600: #0071e3;
-  --color-sky-700: #0059b3;
-  --color-sky-800: #004183;
-  --color-sky-900: #17324e;
-  --color-sky-950: #10223a;
+  /* sky / blue — re-pointed at the olive accent: pages that say `sky`
+     (links, selected, info) get the single accent hue, not a second one. */
+  --color-sky-50: #f0f4ec;
+  --color-sky-100: #dde6d5;
+  --color-sky-200: #c3d2b6;
+  --color-sky-300: #a0b88c;
+  --color-sky-400: #7f9a6b;
+  --color-sky-500: #6b855a;
+  --color-sky-600: #587049;
+  --color-sky-700: #465a3a;
+  --color-sky-800: #34432c;
+  --color-sky-900: #1f281b;
+  --color-sky-950: #151b13;
 
-  --color-blue-200: #a8ceff;
-  --color-blue-500: #0a84ff;
-  --color-blue-700: #0059b3;
-  --color-blue-900: #17324e;
+  --color-blue-200: #c3d2b6;
+  --color-blue-500: #6b855a;
+  --color-blue-700: #465a3a;
+  --color-blue-900: #1f281b;
 
-  /* emerald / green — systemGreen */
-  --color-emerald-50: #e8fced;
-  --color-emerald-100: #ccf7d8;
-  --color-emerald-200: #9ceeb5;
-  --color-emerald-300: #63e18a;
-  --color-emerald-400: #30d158;
-  --color-emerald-500: #28bd4d;
-  --color-emerald-600: #1f9c3f;
-  --color-emerald-700: #197b32;
-  --color-emerald-800: #146127;
-  --color-emerald-900: #143d21;
-  --color-emerald-950: #0e2916;
+  /* emerald / green — muted signal green */
+  --color-emerald-50: #eaf3ed;
+  --color-emerald-100: #d1e6d8;
+  --color-emerald-200: #a9cfb6;
+  --color-emerald-300: #86be98;
+  --color-emerald-400: #5fa377;
+  --color-emerald-500: #4f9068;
+  --color-emerald-600: #3f7653;
+  --color-emerald-700: #335e43;
+  --color-emerald-800: #284a35;
+  --color-emerald-900: #1b3324;
+  --color-emerald-950: #12231a;
 
-  --color-green-100: #ccf7d8;
-  --color-green-400: #30d158;
-  --color-green-500: #28bd4d;
-  --color-green-600: #1f9c3f;
-  --color-green-700: #197b32;
-  --color-green-800: #146127;
-  --color-green-900: #143d21;
-  --color-green-950: #0e2916;
+  --color-green-100: #d1e6d8;
+  --color-green-400: #5fa377;
+  --color-green-500: #4f9068;
+  --color-green-600: #3f7653;
+  --color-green-700: #335e43;
+  --color-green-800: #284a35;
+  --color-green-900: #1b3324;
+  --color-green-950: #12231a;
 
-  /* amber / orange — systemOrange */
-  --color-amber-50: #fff5e6;
-  --color-amber-100: #ffeacc;
-  --color-amber-200: #ffd699;
-  --color-amber-300: #ffc266;
-  --color-amber-400: #ff9f0a;
-  --color-amber-500: #f59300;
-  --color-amber-600: #cc7a00;
-  --color-amber-700: #a25f00;
-  --color-amber-800: #7a4802;
-  --color-amber-900: #4d3009;
-  --color-amber-950: #331f06;
+  /* amber / orange — muted signal amber */
+  --color-amber-50: #faf3e3;
+  --color-amber-100: #f3e4be;
+  --color-amber-200: #e9d193;
+  --color-amber-300: #ddb766;
+  --color-amber-400: #c99a3e;
+  --color-amber-500: #b5872f;
+  --color-amber-600: #946c25;
+  --color-amber-700: #73541d;
+  --color-amber-800: #543e17;
+  --color-amber-900: #382a12;
+  --color-amber-950: #251c0d;
 
-  --color-orange-200: #ffd699;
-  --color-orange-300: #ffc266;
-  --color-orange-900: #4d3009;
-  --color-orange-950: #331f06;
+  --color-orange-200: #e9d193;
+  --color-orange-300: #ddb766;
+  --color-orange-900: #382a12;
+  --color-orange-950: #251c0d;
 
-  /* red / rose — systemRed */
-  --color-red-50: #ffeceb;
-  --color-red-100: #ffd9d6;
-  --color-red-200: #ffb4ae;
-  --color-red-300: #ff8b84;
-  --color-red-400: #ff6961;
-  --color-red-500: #ff453a;
-  --color-red-600: #e02e23;
-  --color-red-700: #b0231b;
-  --color-red-800: #851a14;
-  --color-red-900: #521b18;
-  --color-red-950: #37110f;
+  /* red / rose — dimmed signal red, never #ff0000 */
+  --color-red-50: #fbedec;
+  --color-red-100: #f4d2cf;
+  --color-red-200: #ebaaa5;
+  --color-red-300: #e0766e;
+  --color-red-400: #d05a52;
+  --color-red-500: #c2453d;
+  --color-red-600: #a33a33;
+  --color-red-700: #82302a;
+  --color-red-800: #5f2420;
+  --color-red-900: #3f1b19;
+  --color-red-950: #2a1211;
 
-  --color-rose-300: #ff8b84;
-  --color-rose-500: #ff453a;
-  --color-rose-700: #b0231b;
-  --color-rose-950: #37110f;
+  --color-rose-300: #e0766e;
+  --color-rose-500: #c2453d;
+  --color-rose-700: #82302a;
+  --color-rose-950: #2a1211;
 
   /* Categorical hues — chart series, role colours, per-source badges. These
      carry no state meaning; they exist so adjacent items stay telling apart. */
-  --color-indigo-300: #a5a3f5;
-  --color-indigo-500: #5e5ce6;
-  --color-indigo-600: #4a48cc;
-  --color-indigo-950: #1e1d3d;
+  --color-indigo-300: #9aa6c4;
+  --color-indigo-500: #6f7da6;
+  --color-indigo-600: #5c698c;
+  --color-indigo-950: #171b26;
 
-  --color-purple-200: #e9c9fb;
-  --color-purple-300: #dcaef8;
-  --color-purple-400: #cf8cf5;
-  --color-purple-500: #bf5af2;
-  --color-purple-700: #8b2fb8;
-  --color-purple-900: #4a1c61;
+  --color-purple-200: #d3d0e0;
+  --color-purple-300: #b5b0cc;
+  --color-purple-400: #9c96ba;
+  --color-purple-500: #8a86a6;
+  --color-purple-700: #625f7d;
+  --color-purple-900: #2b2a3a;
 
-  --color-violet-400: #cf8cf5;
-  --color-violet-500: #bf5af2;
+  --color-violet-400: #9c96ba;
+  --color-violet-500: #8a86a6;
 
-  --color-fuchsia-200: #e9c9fb;
-  --color-fuchsia-500: #bf5af2;
-  --color-fuchsia-900: #4a1c61;
+  --color-fuchsia-200: #d3d0e0;
+  --color-fuchsia-500: #8a86a6;
+  --color-fuchsia-900: #2b2a3a;
 
-  --color-pink-500: #ff375f;
-  --color-teal-500: #40c8e0;
-  --color-cyan-500: #64d2ff;
-  --color-lime-500: #66d4cf;
+  --color-pink-500: #b07686;
+  --color-teal-500: #6c8fa3;
+  --color-cyan-500: #86a8ba;
+  --color-lime-500: #8fa878;
 
   /* ---- Type ------------------------------------------------------- */
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono Variable", monospace;
+  --font-sans: "Inter Variable", Inter, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
 
-  /* Continuous-corner sizes: grouped cards and controls */
-  --radius-card: 10px;
-  --radius-ctl: 6px;
+  /* Small, strict radii: panels 6px, controls 4px, badges and tags 3px.
+     The stock steps are pulled in too, so pages written against
+     `rounded-lg` / `rounded-xl` do not read as soft consumer UI.
+     `rounded-full` is left alone: it draws status dots. */
+  --radius-card: 6px;
+  --radius-ctl: 4px;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 6px;
+  --radius-3xl: 6px;
+
+  /* Depth is tone, not shadow. Only floating layers (menus, modals) get a
+     very soft, deep, low-opacity shadow. */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.45);
+  --shadow-xl: 0 16px 40px -8px rgb(0 0 0 / 0.5);
+  --shadow-2xl: 0 20px 48px -8px rgb(0 0 0 / 0.5);
+
+  /* Medium is the heaviest weight: pages written against `font-semibold` /
+     `font-bold` render at 500, so nothing in the panel reads as heavy. */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+
+  /* Pulse is reserved for the "live" state and runs very slowly. */
+  --animate-pulse: pulse 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1.35;
@@ -212,7 +230,7 @@
 @layer base {
   :root {
     /* Height of the sticky top navigation. The server strip pins to this. */
-    --nav-h: 46px;
+    --nav-h: 60px;
 
     /* Height of *all* sticky chrome — the bar, plus the server strip when a
        page shows one. Table headers offset by this rather than by a literal
@@ -225,10 +243,30 @@
 
   html {
     color-scheme: dark;
+    /* Kit icons in public/kits are black glyphs: white on dark bases, left
+       black on light ones (ThemeCustomizer overrides this to `none`). */
+    --kit-icon-filter: invert(1);
   }
 
   body {
-    @apply bg-bg text-ink font-sans text-[13px] leading-[1.45] antialiased;
+    @apply bg-bg text-ink font-sans text-sm leading-[1.45] antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Identifiers, addresses, timestamps and log lines read as data. */
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Headings stay calm: weight 500, never bold. */
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
   }
 
   a {
@@ -241,15 +279,29 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* HIG focus ring: the accent at full strength, offset off the control. */
+  /* Focus: a crisp thin accent ring, no glow. */
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-1 outline-offset-1 outline-accent;
   }
 
-  /* A placeholder is often the only label a field has, so it has to be
-     readable: tertiaryLabel measures 5.3:1 on a card, quaternary only 2.5:1. */
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    transition-duration: 140ms;
+  }
+
+  button:active:not(:disabled) {
+    filter: brightness(0.92);
+    transition-duration: 0ms;
+  }
+
+  /* A placeholder is often the only label a field has, so it stays readable
+     but dim: the tertiary text level. */
   ::placeholder {
-    color: var(--color-ink-3);
+    color: var(--color-ink-4);
+    opacity: 1;
   }
 
   ::-webkit-scrollbar {
@@ -263,7 +315,7 @@
 
   ::-webkit-scrollbar-thumb {
     background: var(--color-line-2);
-    border-radius: 6px;
+    border-radius: 4px;
     border: 3px solid transparent;
     background-clip: content-box;
   }
@@ -274,11 +326,43 @@
   }
 }
 
+/* Phones: the bar is 56px there (see TopNav), so the pinned chrome offsets
+   follow it; the page never scrolls sideways — a table wider than the screen
+   scrolls inside itself instead. `clip` (not `hidden`) keeps sticky headers
+   working because it does not create a scroll container. */
+@media (max-width: 639px) {
+  :root {
+    --nav-h: 56px;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  main table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+/* Touch screens: 16px form controls stop iOS Safari from zooming the page in
+   when a field is focused. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced-motion must beat every authored animation */
     animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced-motion must beat every authored transition */
     transition-duration: 0.01ms !important;
   }
 }
@@ -287,8 +371,93 @@
    read-only inside the Monaco editor — highlight it so operators see why their
    edits are rejected. Applied via editor.createDecorationsCollection. */
 .squad-managed-segment {
-  background: rgb(255 159 10 / 0.14);
+  background: rgb(201 154 62 / 0.14);
 }
 .squad-managed-segment-gutter {
-  background: rgb(255 159 10 / 0.55);
+  background: rgb(201 154 62 / 0.55);
+}
+
+/* Tactical details — used sparingly, one or two strokes per screen. */
+
+/* Faint coordinate grid at 3–4% opacity for a single zone (page header). */
+.coord-grid {
+  background-image:
+    linear-gradient(to right, rgb(228 232 229 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(228 232 229 / 0.035) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Corner ticks on a main panel: two 8px L-marks (top-left, bottom-right). */
+.corner-ticks {
+  position: relative;
+}
+.corner-ticks::before,
+.corner-ticks::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  border: 0 solid var(--color-line-2);
+}
+.corner-ticks::before {
+  top: -1px;
+  left: -1px;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+.corner-ticks::after {
+  right: -1px;
+  bottom: -1px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+
+/* Very slow pulse, reserved for the "live" state. */
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+.live-pulse {
+  animation: live-pulse 3.2s ease-in-out infinite;
+}
+
+/* Появление модальных окон (components/ui/Modal): короткое, 200мс и тише —
+   всё длиннее начинает ощущаться задержкой интерфейса. `prefers-reduced-motion`
+   гасит движение глобальным правилом выше. */
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+@keyframes drawer-slide {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+dialog[data-position="center"][open] {
+  animation: modal-pop 180ms ease-out;
+}
+
+dialog[data-position="end"][open] {
+  animation: drawer-slide 200ms ease-out;
+}
+
+dialog[open]::backdrop {
+  animation: backdrop-fade 160ms ease-out;
 }

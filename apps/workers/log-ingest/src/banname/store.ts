@@ -1,5 +1,9 @@
 import { bannedNameRules, type DatabaseClient, moderationActions, players } from '@squad/db';
-import type { BannedNameAction, BannedNameMatchType } from '@squad/shared-config/banned-names';
+import {
+  type BannedNameAction,
+  type BannedNameMatchType,
+  buildBannedNameKickMessage,
+} from '@squad/shared-config/banned-names';
 import {
   type EventEnvelope,
   rconCommandRequestSchema,
@@ -22,8 +26,7 @@ const ESCALATION_WINDOW_SECONDS = 600;
 /** The 4th kick (i.e. count > this) within the window is downgraded to alert-only. */
 const ESCALATION_KICK_THRESHOLD = 3;
 
-const KICK_MESSAGE_MAX_CHARS = 280;
-const KICK_REASON_MAX_CHARS = 120;
+export { buildBannedNameKickMessage };
 
 /** Context needed to enforce banned-name rules for one player event. */
 export interface HandleBannedNameEventParams {
@@ -53,27 +56,6 @@ interface BannedNameEventPayload {
   steam_id64: string;
   eos_id: string | null;
   name: string;
-}
-
-function sanitizeReasonText(reason: string | null): string {
-  if (!reason) return '';
-  return reason
-    .replace(/[\r\n\0]+/g, ' ')
-    .trim()
-    .slice(0, KICK_REASON_MAX_CHARS);
-}
-
-/**
- * RU+EN kick message shown to the player, interpolating the rule's reason.
- * This lives as a module constant rather than a configurable template: the
- * panel has no settings KV store to hang admin-editable copy on (a scope
- * narrowing from the BANNAME-2 issue text, called out in the PR report).
- */
-export function buildBannedNameKickMessage(reason: string | null): string {
-  const clean = sanitizeReasonText(reason);
-  const ru = clean ? `Вы кикнуты: запрещённый ник (${clean})` : 'Вы кикнуты: запрещённый ник';
-  const en = clean ? `Kicked: banned nickname (${clean})` : 'Kicked: banned nickname';
-  return `${ru} / ${en}`.slice(0, KICK_MESSAGE_MAX_CHARS);
 }
 
 async function resolveByIdentity(

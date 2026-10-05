@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Badge,
+  type BadgeTone,
   Button,
   Card,
   ChevronLeftIcon,
@@ -46,13 +48,13 @@ import {
   type LeaderboardFilters,
   type LeaderboardRow,
   type Metric,
-  medalFor,
   nextSort,
   PERIODS,
   type Period,
   pageInfoLabel,
   parseFilters,
   periodRangeLabel,
+  rankBadgeTone,
   type Season,
   type ServerOption,
   seasonOptionLabel,
@@ -463,7 +465,7 @@ function LeaderboardTable({
       </TableHead>
       <TableBody>
         {rows.map((row) => {
-          const medal = medalFor(row.rank);
+          const rankTone = rankBadgeTone(row.rank);
           return (
             <TableRow key={row.player_id} interactive>
               {columns.map((column) => (
@@ -472,7 +474,7 @@ function LeaderboardTable({
                   align={column.align === 'left' ? 'left' : undefined}
                   numeric={column.align !== 'left'}
                 >
-                  <CellContent column={column.key} row={row} medal={medal} />
+                  <CellContent column={column.key} row={row} rankTone={rankTone} />
                 </Td>
               ))}
             </TableRow>
@@ -486,24 +488,21 @@ function LeaderboardTable({
 function CellContent({
   column,
   row,
-  medal,
+  rankTone,
 }: {
   column: ColumnKey;
   row: LeaderboardRow;
-  medal: string | null;
+  rankTone: BadgeTone | null;
 }) {
   if (column === 'rank') {
-    return (
-      <span className="text-xs text-ink-3">
-        {medal ? (
-          <span className="text-base" title={`Место ${row.rank}`}>
-            {medal}
-          </span>
-        ) : (
-          row.rank
-        )}
-      </span>
-    );
+    if (rankTone) {
+      return (
+        <Badge size="sm" tone={rankTone} title={`Место ${row.rank}`}>
+          #{row.rank}
+        </Badge>
+      );
+    }
+    return <span className="text-xs text-ink-3">{row.rank}</span>;
   }
   if (column === 'player') {
     return (

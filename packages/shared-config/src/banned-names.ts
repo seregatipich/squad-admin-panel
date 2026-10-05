@@ -24,6 +24,31 @@ export function isBannedNameAction(x: string): x is BannedNameAction {
   return ACTION_SET.has(x);
 }
 
+const KICK_MESSAGE_MAX_CHARS = 280;
+const KICK_REASON_MAX_CHARS = 120;
+
+function sanitizeKickReasonText(reason: string | null): string {
+  if (!reason) return '';
+  return reason
+    .replace(/[\r\n\0]+/g, ' ')
+    .trim()
+    .slice(0, KICK_REASON_MAX_CHARS);
+}
+
+/**
+ * RU+EN kick message shown to a player kicked by a banned-name rule,
+ * interpolating the rule's reason. Shared by worker-log-ingest (rule
+ * enforcement) and the API's "бан по нику" bulk subject (immediate kick), so
+ * the player-facing text cannot drift between the two paths. Not an
+ * admin-editable template: the panel has no settings KV for copy.
+ */
+export function buildBannedNameKickMessage(reason: string | null): string {
+  const clean = sanitizeKickReasonText(reason);
+  const ru = clean ? `Вы кикнуты: запрещённый ник (${clean})` : 'Вы кикнуты: запрещённый ник';
+  const en = clean ? `Kicked: banned nickname (${clean})` : 'Kicked: banned nickname';
+  return `${ru} / ${en}`.slice(0, KICK_MESSAGE_MAX_CHARS);
+}
+
 export type BannedNameValidation = { ok: true } | { ok: false; error: string };
 
 export function validateBannedNamePattern(

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Button, InlineBanner, StatusDot } from '@/components/ui';
+import { Button, InlineBanner, StatusDot, WarningIcon } from '@/components/ui';
 
 export interface LogEntry {
   ts?: string;
@@ -171,7 +171,7 @@ export function LogConsole({
                     красная строка среди серых неразличима без цветового зрения. */}
                 {isError ? (
                   <>
-                    <span aria-hidden="true">⚠ </span>
+                    <WarningIcon className="mr-1 inline size-3 align-[-1px]" />
                     <span className="sr-only">поток ошибок: </span>
                   </>
                 ) : null}

@@ -67,7 +67,9 @@ export function SegmentedNav({
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-ctl px-3 text-xs font-medium no-underline transition-colors ${
-                  active ? 'bg-surface text-ink' : 'text-ink-3 hover:text-ink'
+                  active
+                    ? 'bg-surface text-ink shadow-[inset_2px_0_0_var(--color-accent)]'
+                    : 'text-ink-3 hover:text-ink'
                 }`}
               >
                 {item.label}

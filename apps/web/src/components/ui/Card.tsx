@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { ChevronDownIcon } from './icons';
 
 /** Inner spacing steps allowed on a card surface: `md` = 16px, `sm` = 12px. */
 export type CardPadding = 'none' | 'sm' | 'md';
@@ -25,9 +28,45 @@ function classes(...parts: Array<string | false | null | undefined>): string {
 }
 
 /**
- * A grouped surface: the panel's second elevation level (`bg-surface` on the
- * page's `bg-bg`), 10px continuous corners, hairline border, no shadow —
- * depth is carried by the surface, as in Apple's dark appearance.
+ * Состояние сворачивания, которое {@link Collapsible} раздаёт карточкам
+ * внутри себя. `null` вне обёртки — без неё карточки ведут себя как раньше.
+ */
+interface CardCollapseState {
+  open: boolean;
+  toggle: () => void;
+}
+
+const CardCollapseContext = createContext<CardCollapseState | null>(null);
+
+/** Соседние примитивы (например, `GroupedList`) читают то же состояние. */
+export function useCardCollapse(): CardCollapseState | null {
+  return useContext(CardCollapseContext);
+}
+
+/**
+ * Сворачивает все секции-карточки внутри себя одним состоянием: заголовок
+ * каждой карточки становится переключателем, а тела скрываются, пока блок
+ * закрыт. Используется на страницах вроде профиля игрока, где десяток
+ * секций подряд иначе требует длинной прокрутки.
+ *
+ * @param defaultOpen Секции раскрыты сразу; по умолчанию блок свёрнут.
+ */
+export function Collapsible({
+  defaultOpen = false,
+  children,
+}: {
+  defaultOpen?: boolean;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const state: CardCollapseState = { open, toggle: () => setOpen((v) => !v) };
+  return <CardCollapseContext.Provider value={state}>{children}</CardCollapseContext.Provider>;
+}
+
+/**
+ * A flat panel: the second elevation level (`bg-surface` on the page's
+ * `bg-bg`), 6px corners, 1px hairline border, no shadow — depth is carried by
+ * tone alone.
  *
  * The card deliberately has **no** outer margin. Spacing between siblings
  * belongs to the parent (`space-y-6` between page blocks, `gap-4` inside a
@@ -96,23 +135,49 @@ export function CardHeader({
   className?: string;
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
+  const collapse = useContext(CardCollapseContext);
+
+  const titleRow = (
+    <>
+      <Heading className="truncate text-[13px] font-medium text-ink">{title}</Heading>
+      {count !== undefined && count !== null && count !== false && (
+        <span className="shrink-0 font-mono text-xs tabular-nums text-ink-3">{count}</span>
+      )}
+      {collapse ? (
+        <ChevronDownIcon
+          className={`size-3.5 shrink-0 text-ink-3 transition-transform duration-150 ${
+            collapse.open ? '' : '-rotate-90'
+          }`}
+        />
+      ) : null}
+    </>
+  );
 
   return (
     <div
       className={classes(
-        divided && 'border-b border-line px-4 py-3',
+        divided && 'px-4 py-3',
+        // Свёрнутая секция — одна строка-переключатель: нижняя линия делителя
+        // без тела под ней выглядит оборванной, поэтому её нет.
+        divided && (!collapse || collapse.open) && 'border-b border-line',
         // Material only where a layer actually floats over content.
-        sticky && 'sticky top-0 z-10 bg-surface/80 backdrop-blur-xl',
+        sticky && 'sticky top-0 z-10 bg-surface',
         className,
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Heading className="truncate text-[13px] font-semibold text-ink">{title}</Heading>
-          {count !== undefined && count !== null && count !== false && (
-            <span className="shrink-0 text-xs tabular-nums text-ink-3">{count}</span>
-          )}
-        </div>
+        {collapse ? (
+          <button
+            type="button"
+            aria-expanded={collapse.open}
+            onClick={collapse.toggle}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            {titleRow}
+          </button>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2">{titleRow}</div>
+        )}
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
       {description && <p className="mt-1 text-xs text-ink-3">{description}</p>}
@@ -130,6 +195,8 @@ export function CardBody({
   className?: string;
   children?: ReactNode;
 }) {
+  const collapse = useContext(CardCollapseContext);
+  if (collapse && !collapse.open) return null;
   return <div className={classes(PADDING[padding], className)}>{children}</div>;
 }
 
@@ -138,6 +205,8 @@ export function CardBody({
  * button sits rightmost, where the eye finishes reading the card.
  */
 export function CardFooter({ className, children }: { className?: string; children?: ReactNode }) {
+  const collapse = useContext(CardCollapseContext);
+  if (collapse && !collapse.open) return null;
   return (
     <div
       className={classes(

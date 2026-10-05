@@ -20,7 +20,7 @@ import { type DossierTrendPoint, trendKd, trendMonthLabel } from './dossier';
 // Recharts красит фигуры атрибутами SVG, а не классами, поэтому цвета берутся
 // прямо из токенов темы — иначе график разъехался бы с остальной панелью.
 const KILLS_COLOR = 'var(--color-accent)';
-const DEATHS_COLOR = 'var(--color-crit)';
+const DEATHS_COLOR = 'var(--color-ink-4)';
 const GRID_COLOR = 'var(--color-line)';
 const AXIS_COLOR = 'var(--color-ink-3)';
 const KILLS_LABEL = 'Убийства';

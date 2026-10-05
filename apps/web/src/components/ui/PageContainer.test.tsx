@@ -71,7 +71,7 @@ describe('PageContainer', () => {
     );
     const classes = Array.from(container.firstElementChild?.classList ?? []);
     expect(classes).toContain('w-full');
-    expect(classes).toContain('space-y-6');
+    expect(classes).toContain('space-y-4');
     expect(classes.filter((name) => /^p[ytb]-/.test(name))).toEqual([]);
   });
 

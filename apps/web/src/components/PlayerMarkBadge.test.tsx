@@ -39,20 +39,20 @@ describe('PlayerMarkBadge', () => {
     ];
     const originalOrder = marks.map((item) => item.slug);
 
-    render(<PlayerMarkBadge marks={marks} />);
+    const { container } = render(<PlayerMarkBadge marks={marks} />);
 
     // Значок самой тяжёлой метки и перечень подписей в подсказке — это и есть
     // наблюдаемое поведение; тон пилюли задаёт примитив `Badge`.
-    expect(screen.getByText('💀')).toBeInTheDocument();
+    expect(container.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('метка ×2')).toBeInTheDocument();
     expect(screen.getByTitle('Наблюдение, Опасность')).toBeInTheDocument();
     expect(marks.map((item) => item.slug)).toEqual(originalOrder);
   });
 
   it('renders the singular label and fallback icon for an unknown icon', () => {
-    render(<PlayerMarkBadge marks={[mark({ icon: 'future-icon' })]} />);
+    const { container } = render(<PlayerMarkBadge marks={[mark({ icon: 'future-icon' })]} />);
 
-    expect(screen.getByText('🚩')).toBeInTheDocument();
+    expect(container.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('метка')).toBeInTheDocument();
     expect(screen.queryByText('метка ×1')).not.toBeInTheDocument();
     expect(screen.getByTitle('Наблюдение')).toBeInTheDocument();

@@ -9,6 +9,7 @@ import {
 } from '@squad/shared-config/squad-permissions';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
+import { RoleName } from '@/components/RoleIcon';
 import {
   AlertDialog,
   Badge,
@@ -30,6 +31,7 @@ import {
   Switch,
   TextInput,
   TrashIcon,
+  WarningIcon,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 
@@ -507,7 +509,7 @@ function RoleCard({
         title={
           <span className="inline-flex items-center gap-2">
             <RoleColorDot color={role.color as RoleColor | string} />
-            {role.name}
+            <RoleName name={role.name} color={role.color as RoleColor | string} />
           </span>
         }
         actions={
@@ -637,8 +639,8 @@ function RoleCard({
                             >
                               <span className="font-mono">{perm.label}</span>
                               {perm.dangerous ? (
-                                <span className="text-warn" title="Опасное право">
-                                  <span aria-hidden="true">⚠</span>
+                                <span className="inline-flex text-warn" title="Опасное право">
+                                  <WarningIcon className="size-3.5" />
                                   <span className="sr-only">опасное право</span>
                                 </span>
                               ) : null}

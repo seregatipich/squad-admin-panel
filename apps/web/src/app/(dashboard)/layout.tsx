@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { CommandPalette } from '@/components/CommandPalette';
 import { ConnectionBanner } from '@/components/connection-banner';
 import { ForcedLogout } from '@/components/ForcedLogout';
+import { PanelDock } from '@/components/PanelDock';
 import { RoleExpiryToast } from '@/components/RoleExpiryToast';
 import { SeedNotificationToast } from '@/components/SeedNotificationToast';
 import { ServerBar } from '@/components/ServerBar';
@@ -65,7 +66,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
       />
       <ServerBar />
       <CommandPalette permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
-      <main className="mx-auto w-full max-w-[1600px] space-y-6 px-6 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-28 pt-4 sm:space-y-6 sm:px-6 sm:pb-28 sm:pt-6">
+        {children}
+      </main>
+      <PanelDock permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
     </div>
   );
 }

@@ -101,9 +101,12 @@ export default function ServerSectionLayout({
 
   // Ширину держит раздел, а не страница: заголовок и вкладки живут здесь, и
   // если бы ширину выбирала подстраница, шапка раздела и его содержимое
-  // расходились бы по левому краю (§3).
+  // расходились бы по левому краю (§3). Обзор получает `full` — живой состав
+  // на два отряда по сто игроков должен расползаться в стороны, а настройки и
+  // журналы остаются в читаемой `wide`.
+  const isOverview = pathname === `/servers/${id}`;
   return (
-    <PageContainer width="wide">
+    <PageContainer width={isOverview ? 'full' : 'wide'}>
       <div className="space-y-2">
         <PageHeader
           title={name ?? FALLBACK_TITLE}

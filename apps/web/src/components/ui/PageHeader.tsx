@@ -86,9 +86,9 @@ export function PageHeader({
         </nav>
       )}
 
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {backHref && (
               <Link
                 href={backHref}
@@ -98,7 +98,9 @@ export function PageHeader({
                 <span aria-hidden>←</span>
               </Link>
             )}
-            <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-ink">{title}</h1>
+            <h1 className="min-w-0 break-words text-[18px] font-medium tracking-[-0.01em] text-ink">
+              {title}
+            </h1>
             {status}
           </div>
           {subtitle && <p className="text-xs text-ink-3">{subtitle}</p>}
@@ -106,7 +108,11 @@ export function PageHeader({
             <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-3">{meta}</div>
           )}
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions && (
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+            {actions}
+          </div>
+        )}
       </div>
     </header>
   );
