@@ -761,6 +761,33 @@ describe('tick timeout, stale heartbeat and shutdown drain', () => {
     expect(tick.calls()).toBe(3);
   });
 
+  it('logs a warning when a timed-out pass later fails instead of dropping the error', async () => {
+    const h = makeHarness();
+    const rejections: Array<(err: Error) => void> = [];
+    let calls = 0;
+    const job = tickJob({
+      intervalMs: 10 * SECOND,
+      timeoutMs: 5 * SECOND,
+      run: async () => {
+        calls += 1;
+        if (calls === 1) return;
+        await new Promise<void>((_, reject) => rejections.push(reject));
+      },
+    });
+    await startWorker(makeSpec(h, { ticks: [job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(15 * SECOND);
+    rejections[0]?.(new Error('late boom'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(h.log.warn).toHaveBeenCalledWith(
+      { err: 'late boom' },
+      expect.stringContaining('(after timeout)'),
+    );
+    expect(h.exit).not.toHaveBeenCalled();
+  });
+
   it('stops publishing the heartbeat once no pass completed within the stale window, and resumes after one does', async () => {
     const h = makeHarness();
     const tick = hangingTick();
