@@ -13,7 +13,21 @@
 #    an ACCESS EXCLUSIVE lock held until the migration transaction commits;
 #    `NOT VALID` plus a separate `VALIDATE CONSTRAINT` (SHARE UPDATE EXCLUSIVE)
 #    does not block writes. Migrations up to 0118 are grandfathered.
-# 3. The journal (meta/_journal.json) and the .sql files agree. Two branches
+# 3. New migrations (0139 and later; everything before is the grandfathered
+#    baseline) do not build an index on, or rewrite rows of, a large table
+#    inside the migration transaction (issue: migration lock safety). Every
+#    pending migration of a deploy runs in ONE transaction, so a plain
+#    `CREATE INDEX` holds a SHARE lock on `events`, `diagnostic_events`,
+#    `combat_events`, `chat_messages`, `audit_log` or `players` (blocking every
+#    write) for the whole build, an unbounded `UPDATE`/`DELETE` holds its row
+#    locks and WAL until commit, and `CONCURRENTLY` cannot run there at all.
+#    Such work belongs in a batched out-of-band job or a maintenance window
+#    (docs/operations/migrations.md, "Large tables"). A migration that really
+#    needs it says so with a `-- migration-lint: allow <reason>` line. Not
+#    flagged: `CREATE INDEX ... ON ONLY` (metadata only; the per-partition
+#    indexes are separate tables), a table created in the same file, and an
+#    UPDATE/DELETE whose statement has a `LIMIT` (one batch).
+# 4. The journal (meta/_journal.json) and the .sql files agree. Two branches
 #    that each add a migration collide on the journal tail; resolving that by
 #    keeping both sides can leave two files sharing one number, a file with no
 #    journal entry (never applied) or an entry with no file, a duplicated tag or
@@ -40,6 +54,9 @@ TRANSACTION_GRANDFATHERED=(
 )
 LAST_UNCHECKED_CONSTRAINT_MIGRATION=118
 LARGE_PARTITIONED_TABLES='events|chat_messages|combat_events|diagnostic_events|bonus_transactions|player_sessions'
+# Migrations up to this number predate the large-table rule and are never edited.
+LAST_UNCHECKED_LARGE_TABLE_MIGRATION=138
+LARGE_TABLES='events|diagnostic_events|combat_events|chat_messages|audit_log|players'
 
 # Prints one line per violation in the migrations under "$1".
 lint_migrations() {
@@ -62,6 +79,40 @@ lint_migrations() {
         grep -viE 'NOT[[:space:]]+VALID' |
         sed -E "s/[[:space:]]+/ /g; s|^|$name:CHECK without NOT VALID: |"
     fi
+  done
+}
+
+# Prints one line per large-table index build or unbatched row rewrite in the
+# migrations numbered above LAST_UNCHECKED_LARGE_TABLE_MIGRATION under "$1",
+# unless the file carries `-- migration-lint: allow <reason>`.
+lint_large_tables() {
+  local dir=$1 file name number statement table created
+  for file in "$dir"/*.sql; do
+    [[ -e "$file" ]] || continue
+    name=$(basename "$file")
+    number=$((10#${name%%_*}))
+    ((number > LAST_UNCHECKED_LARGE_TABLE_MIGRATION)) || continue
+    grep -qE -- '--[[:space:]]*migration-lint:[[:space:]]*allow[[:space:]]+[^[:space:]]' "$file" && continue
+
+    created=" $(sed 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n' |
+      grep -ioE "CREATE[[:space:]]+TABLE[[:space:]]+(IF[[:space:]]+NOT[[:space:]]+EXISTS[[:space:]]+)?(public\.)?[a-z_0-9]+" |
+      sed -E 's/.*[[:space:].]//' | tr '[:upper:]\n' '[:lower:] ') "
+    # One statement per record: drop comments, join lines, split on ';'.
+    while IFS= read -r statement; do
+      statement=$(sed -E 's/[[:space:]]+/ /g' <<<"$statement")
+      table=$(grep -ioE "^ *CREATE (UNIQUE )?INDEX (CONCURRENTLY )?(IF NOT EXISTS )?([^ ]+ )?ON (public\.)?($LARGE_TABLES)[ (]" <<<"$statement" |
+        sed -E 's/[ (]$//; s/.*[ .]//' | tr '[:upper:]' '[:lower:]')
+      if [[ -n "$table" && "$created" != *" $table "* ]]; then
+        echo "$name:CREATE INDEX on large table $table (build it out of band, or add a migration-lint allow marker): $statement"
+        continue
+      fi
+      [[ "$statement" =~ [Ll][Ii][Mm][Ii][Tt] ]] && continue
+      table=$(sed -E 's/FOR UPDATE( OF [a-z_]+)?//Ig' <<<"$statement" |
+        grep -ioE "(^|[^a-z_])(UPDATE (ONLY )?|DELETE FROM (ONLY )?)(public\.)?($LARGE_TABLES)( |$)" | head -n 1 | sed -E 's/ $//; s/.*[ .]//' | tr '[:upper:]' '[:lower:]')
+      if [[ -n "$table" && "$created" != *" $table "* ]]; then
+        echo "$name:unbatched UPDATE/DELETE on large table $table (backfill in batches out of band, or add a migration-lint allow marker): $statement"
+      fi
+    done < <(sed 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n')
   done
 }
 
@@ -136,6 +187,70 @@ if [[ "$self_test" == *0502_good.sql* ]]; then
   exit 1
 fi
 
+large="$fixture/large-tables"
+mkdir -p "$large"
+cat >"$large/0139_bad_index.sql" <<'SQL'
+CREATE INDEX IF NOT EXISTS lint_probe_idx
+  ON events (occurred_at);
+SQL
+cat >"$large/0140_bad_unique_index.sql" <<'SQL'
+-- migration-lint: allow
+CREATE UNIQUE INDEX lint_probe_idx ON public.players (steam_id64);
+SQL
+cat >"$large/0141_bad_update.sql" <<'SQL'
+WITH resolved AS (SELECT id FROM chat_messages WHERE flagged IS NULL)
+UPDATE chat_messages AS target SET flagged = false FROM resolved WHERE target.id = resolved.id;
+SQL
+cat >"$large/0142_bad_delete.sql" <<'SQL'
+DELETE FROM audit_log WHERE created_at < now() - interval '1 year';
+SQL
+cat >"$large/0143_ok_allowed.sql" <<'SQL'
+-- migration-lint: allow table is empty on every deployed stand until the feature ships
+CREATE INDEX lint_probe_idx ON combat_events (occurred_at);
+UPDATE diagnostic_events SET severity = 'info' WHERE severity IS NULL;
+SQL
+cat >"$large/0144_ok_new_table.sql" <<'SQL'
+CREATE TABLE IF NOT EXISTS players (id uuid PRIMARY KEY, name text);
+CREATE INDEX players_name_idx ON players (name);
+UPDATE players SET name = '' WHERE name IS NULL;
+SQL
+cat >"$large/0145_ok_partition_indexes.sql" <<'SQL'
+CREATE INDEX events_probe_idx ON ONLY events (kind);
+CREATE INDEX events_p2026_10_probe_idx ON events_p2026_10 (kind);
+ALTER INDEX events_probe_idx ATTACH PARTITION events_p2026_10_probe_idx;
+SQL
+cat >"$large/0146_ok_batched_and_small.sql" <<'SQL'
+UPDATE chat_messages SET flagged = false
+ WHERE id IN (SELECT id FROM chat_messages WHERE flagged IS NULL LIMIT 5000);
+CREATE INDEX IF NOT EXISTS servers_name_idx ON servers (name);
+UPDATE servers SET name = lower(name);
+SELECT 1 FROM events FOR UPDATE;
+-- CREATE INDEX commented_idx ON events (kind);
+SQL
+cat >"$large/0127_ok_grandfathered.sql" <<'SQL'
+CREATE INDEX IF NOT EXISTS events_old_idx ON events (kind);
+SQL
+
+large_self_test=$(lint_large_tables "$large")
+large_expected_hits=(
+  '0139_bad_index.sql:CREATE INDEX on large table events'
+  '0140_bad_unique_index.sql:CREATE INDEX on large table players'
+  '0141_bad_update.sql:unbatched UPDATE/DELETE on large table chat_messages'
+  '0142_bad_delete.sql:unbatched UPDATE/DELETE on large table audit_log'
+)
+for hit in "${large_expected_hits[@]}"; do
+  if [[ "$large_self_test" != *"$hit"* ]]; then
+    echo "FAIL: large-table lint self-test did not report: $hit" >&2
+    echo "$large_self_test" >&2
+    exit 1
+  fi
+done
+if [[ "$large_self_test" == *_ok_* ]]; then
+  echo "FAIL: large-table lint self-test flagged a valid migration:" >&2
+  echo "$large_self_test" >&2
+  exit 1
+fi
+
 mkdir -p "$fixture/journal-bad/meta" "$fixture/journal-good/meta"
 touch "$fixture/journal-bad/0001_first.sql" "$fixture/journal-bad/0001_second.sql" \
   "$fixture/journal-bad/0002_orphan.sql"
@@ -177,6 +292,7 @@ fi
 
 violations=$(
   lint_migrations "$repo_root/packages/db/drizzle"
+  lint_large_tables "$repo_root/packages/db/drizzle"
   lint_journal "$repo_root/packages/db/drizzle"
 )
 if [[ -n "$violations" ]]; then
@@ -184,4 +300,4 @@ if [[ -n "$violations" ]]; then
   echo "$violations" >&2
   exit 1
 fi
-echo "ok: migrations use no explicit transaction control, add large-table CHECKs NOT VALID and match the journal"
+echo "ok: migrations use no explicit transaction control, add large-table CHECKs NOT VALID, leave large-table indexes and backfills out of the migration transaction and match the journal"
