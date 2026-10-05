@@ -378,9 +378,10 @@ export async function startWorker<
     const staleAfterMs =
       job.staleAfterMs ??
       job.intervalMs * (spec.staleAfterIntervals ?? DEFAULT_STALE_AFTER_INTERVALS) + timeoutMs;
-    const pass = { job, staleAfterMs, lastCompletedAt: 0, run: noopRun };
-    pass.run = createPassRunner(pass, timeoutMs);
-    return pass;
+    const record = { job, staleAfterMs, lastCompletedAt: 0 };
+    // The runner stamps `lastCompletedAt` on this same object, so `run` is
+    // attached to it rather than building a copy.
+    return Object.assign(record, { run: createPassRunner(record, timeoutMs) });
   });
 
   for (const pass of passes) {
@@ -506,4 +507,3 @@ export async function startWorker<
 }
 
 const noop = (): void => undefined;
-const noopRun = async (): Promise<void> => undefined;
