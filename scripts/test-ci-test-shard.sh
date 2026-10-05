@@ -54,8 +54,8 @@ $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$combined"))"
 
 # The longest suites start first, so the short ones fill the pool around them
 # instead of stretching the tail.
-[ "$(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')" = '@squad/db @squad/worker-log-ingest @squad/worker-rcon ' ] ||
-  fail "packages slice does not start with db, log-ingest and rcon: $(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')"
+[ "$(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')" = '@squad/db @squad/worker-rcon @squad/worker-log-ingest ' ] ||
+  fail "packages slice does not start with db, rcon and log-ingest: $(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')"
 
 # --- A sharded packages slice: the shards partition the packages slice. ---
 shard_count=3
@@ -70,7 +70,7 @@ done
 $(diff <(printf '%s\n' "$packages" | sort) <(printf '%s' "$sharded" | sort))"
 [ "$(printf '%s' "$sharded" | sort | uniq -d)" = '' ] || fail 'a package appears in two packages shards'
 for i in 1 2 3; do
-  [ "$(dry packages "$i" $shard_count | head -n 1)" = "$(printf '%s\n' @squad/db @squad/worker-log-ingest @squad/worker-rcon | sed -n "${i}p")" ] ||
+  [ "$(dry packages "$i" $shard_count | head -n 1)" = "$(printf '%s\n' @squad/db @squad/worker-rcon @squad/worker-log-ingest | sed -n "${i}p")" ] ||
     fail "packages shard $i/$shard_count does not start with its own long suite"
 done
 [ "$(dry packages 1 1)" = "$packages" ] || fail 'packages 1 1 differs from the unsharded slice'
