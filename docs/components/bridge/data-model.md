@@ -35,6 +35,9 @@ Source: `apps/bridge/internal/rpc/types.go`.
 | `id` | string | Caller-assigned request identifier; echoed back in the response. |
 | `method` | string | One of the 27 whitelisted RPC methods. |
 | `params` | object (optional) | Method-specific parameters. Omitted for methods that take no params (e.g., `host_info`). |
+| `cancel` | string (optional) | Makes the frame a **cancel frame** (`{ "cancel": "<id>" }`, no `id`/`method`): cancel the in-flight request `<id>` on the same connection. Sent by the client when its own timeout for that request fires. The bridge cancels that request's context and sends no response; an unknown id is ignored. |
+
+The `cancel` field is optional in both directions, so clients and bridges of different releases interoperate: an older client never sends it, and an older bridge decodes a cancel frame as a request with an empty id and method and answers `invalid_args` "unknown method" for id `""`, which no client is waiting on.
 
 ---
 
@@ -396,7 +399,7 @@ Runs `docker rm -f`. If the container does not exist the call succeeds silently.
 
 `exit_code` reflects the Docker CLI exit code; it is 0 when the container exits cleanly or the context is cancelled.
 
-**Cancellation:** every request runs with a per-connection context that is cancelled when the client closes or half-closes (`socket.end()`) its connection, or when a frame can no longer be written. The API stops a follow by ending its dedicated connection, which kills the `docker logs --follow` process; `file_read_stream` stops the same way.
+**Cancellation:** every request runs with its own context, a child of a per-connection context that is cancelled when the client closes or half-closes (`socket.end()`) its connection, or when a frame can no longer be written. The API stops a follow by ending its dedicated connection, which kills the `docker logs --follow` process; `file_read_stream` stops the same way. A single request is cancelled by a cancel frame for its id (see [Request envelope](#request-envelope)), which the client sends when its timeout fires. A shutdown drain cancels follows at once (see [api.md](api.md#shutdown)).
 
 ---
 

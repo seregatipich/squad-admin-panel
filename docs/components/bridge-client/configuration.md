@@ -9,6 +9,7 @@
 | `socketPath` | `BRIDGE_SOCKET_DEFAULT` = `/run/panel-host-bridge/bridge.sock` | Unix socket path to the host bridge daemon |
 | `defaultTimeoutMs` | `15_000` | Timeout in milliseconds for unary calls. Streaming calls override this per method. |
 | `onLog` | no-op | Structured log callback; the API wires in the Fastify logger here |
+| `breaker` | `{ failureThreshold: 3, cooldownMs: 3000 }` | Circuit breaker against an unreachable bridge; `false` disables it. See [api.md](api.md#circuit-breaker) |
 
 ## Socket path constant
 
