@@ -19,6 +19,7 @@ const client = new BridgeClient({ socketPath: '/run/panel-host-bridge/bridge.soc
 | `socketPath` | `string` | `BRIDGE_SOCKET_DEFAULT` (`/run/panel-host-bridge/bridge.sock`) | Unix socket path |
 | `defaultTimeoutMs` | `number` | `15_000` | Timeout for unary calls. Streaming calls set their own. |
 | `onLog` | `(msg, meta?, level?) => void` | no-op | Receives structured log lines; wire into pino or console. The per-RPC lines carry `level`: `'debug'` for `rpc <method> start` / `… ok`, `'warn'` for a failed attempt; connection and framing lines carry none (the caller picks, the API and workers use `info`) |
+| `breaker` | `false \| { failureThreshold?: number; cooldownMs?: number }` | `{ failureThreshold: 3, cooldownMs: 3000 }` | Circuit breaker against an unreachable bridge (see below); `false` disables it |
 
 ---
 
@@ -48,6 +49,22 @@ Idempotent unary methods perform exactly **one** transparent retry when the firs
 | `containerInspect`, `containerStats` | streaming methods (`containerLogsFollow`, `depotUpdate`, `dockerPrune`) |
 
 Streaming methods are never retried — partial output would already have been delivered to the caller. State-changing container/host RPC's are not retried because we cannot safely tell whether the bridge processed the request before the socket dropped (e.g. `container_run` would risk creating a duplicate). Callers that need retry semantics for those should layer it themselves with appropriate idempotency guards.
+
+The retry is skipped when the first attempt's failure opened the circuit breaker; the caller then gets that failure, not a fast-fail.
+
+### Circuit breaker
+
+Each client counts consecutive transport failures: a failed connect (the raw socket error, `syscall: 'connect'`) or a `BridgeError('transport', …)` such as `socket closed`. Failures caused by `close()` do not count. After `failureThreshold` of them (default 3) the circuit **opens** for `cooldownMs` (default 3000) plus up to 50 % random jitter. While it is open every call rejects at once with `BridgeError('transport', 'bridge circuit open after N consecutive transport failures; failing fast')`, without dialing the socket, so a stopped bridge costs no connect attempts and no retries.
+
+Once the window has passed, the circuit is **half-open**: the next call goes out as the single probe and concurrent calls keep failing fast. If the probe reaches the bridge — any response, an error response or a timeout included — the circuit **closes** and the count resets; if it fails with a transport error the circuit opens again. Any call that reaches the bridge also resets the count while the circuit is closed. Transitions (`bridge circuit open` with `{ failures, openMs }`, `bridge circuit closed`) and fast-fails (`rpc <method> circuit open; failing fast`) are logged at `debug`.
+
+With the API's 5 s heartbeat `ping` the probe is usually the heartbeat itself, so a down bridge is dialed about once per heartbeat instead of by every caller, and recovery is noticed on the first heartbeat after the window. The breaker is per client instance: a dedicated client from `makeBridgeClient()` starts closed.
+
+### Timeouts and cancellation
+
+When a call's timeout fires, the client rejects it with `BridgeError('timeout', 'bridge call <method> timed out after <N>ms…')` and sends a cancel frame `{ "cancel": "<request id>" }` on the connection the request went out on. The bridge cancels that request's context (killing e.g. the `docker` CLI it runs) and sends no response; a late response that still arrives is ignored. A bridge that predates cancel frames answers one with an `invalid_args` error for id `""`, which matches no call and is dropped. `containerLogsFollow` has no timeout and so is never cancelled this way.
+
+Cancellation is best effort: the operation may already have taken effect. For the side-effecting methods (`container_run`, `container_run_rnsquadjs`, `container_start`, `container_stop`, `container_rm`, `depot_update`, `docker_prune`, `backup_run`, `backup_restore`, `squad_log_retention_sweep`, `host_agent_restart`) the message continues with `; outcome unknown: the bridge was asked to cancel it but it may already have taken effect` and the error carries `detail: { outcomeUnknown: true }`. Callers should re-read the state (e.g. `containerInspect`) before acting on such a timeout. The other methods only read or are safe to repeat.
 
 ### Unary methods
 
@@ -281,7 +298,7 @@ Streaming calls accept an `onStream` callback that receives `BridgeStreamFrame` 
 
 #### `containerLogsFollow(p: ContainerLogsParams, onStream): Promise<{ exit_code: number }>`
 
-Tails Docker logs for a running container in real-time. Timeout: `Infinity` — call `client.close()` to abort. The protocol has no per-call cancel: the bridge stops the follow (and its `docker logs -f`) only when the connection carrying it closes, so always run it on a dedicated client and close that client to stop it.
+Tails Docker logs for a running container in real-time. Timeout: `Infinity` — call `client.close()` to abort. The client never sends a cancel frame for a follow (that happens only on a timeout), so the bridge stops the follow (and its `docker logs -f`) only when the connection carrying it closes, or when the bridge shuts down; always run it on a dedicated client and close that client to stop it.
 
 ```ts
 const done = client.containerLogsFollow(
@@ -356,9 +373,9 @@ try {
 | `invalid_args` | Missing or malformed params |
 | `not_found` | File read on a path that does not exist |
 | `runtime_error` | Docker CLI or OS command failed |
-| `timeout` | Client-side deadline exceeded |
+| `timeout` | Client-side deadline exceeded; the bridge was sent a cancel frame. `detail.outcomeUnknown` is `true` for side-effecting methods |
 | `internal` | Unexpected Go-side error, an error code this client does not know, or a malformed response envelope |
-| `transport` | Socket-level error (connect failed, closed) |
+| `transport` | Socket-level error (socket closed, write failed) or a fast-fail while the circuit breaker is open. A failed connect surfaces as the raw socket error |
 
 ---
 

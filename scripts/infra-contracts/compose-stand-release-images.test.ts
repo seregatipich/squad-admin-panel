@@ -121,7 +121,9 @@ describe('docker/compose.stand.yml deploy contract', () => {
         `${service} still depends on the migrator`,
       ).toBe(false);
     }
-    expect(read('scripts/deploy-stand.sh')).toMatch(/compose run --rm -T migrator/);
+    expect(read('scripts/deploy-stand.sh')).toMatch(
+      /compose run --rm -T -e MIGRATE_LOCK_TIMEOUT_MS=\S+ migrator/,
+    );
   });
 
   it('reports the recorded release version from the api', () => {

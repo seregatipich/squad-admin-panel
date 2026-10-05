@@ -25,8 +25,15 @@
 	handle @api {
 		reverse_proxy api:3000 {
 			header_up X-Request-Id {http.request.header.X-Request-Id}
-			health_uri /health
-			health_interval 15s
+			# Readiness, not liveness: a node whose Postgres or Redis is down
+			# answers /ready with 503 and is taken out of rotation. Three misses
+			# in a row (about 20 s), so one slow probe does not drop traffic.
+			# Active checks hit the upstream directly, not the @internal 404.
+			health_uri /ready
+			health_interval 5s
+			health_timeout 3s
+			health_fails 3
+			health_passes 1
 		}
 	}
 

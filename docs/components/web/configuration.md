@@ -8,7 +8,7 @@ The web container exposes a tiny surface — most config is reached via the API.
 |---|---:|---|---|---|---|
 | `NEXT_PUBLIC_API_BASE` | no | `/api/v1` | client + server | API root, normally same-origin via Caddy. | no |
 | `NEXT_PUBLIC_APP_NAME` | no | `Squad Admin Panel` | client | Header / title. | no |
-| `NODE_ENV` | no | `production` (in image) | server | `next start` mode. | no |
+| `NODE_ENV` | no | `production` (in image) | server | Production mode of the standalone server. | no |
 
 ## Tailwind
 
@@ -20,7 +20,7 @@ UI strings are Russian. Don't machine-translate when editing copy unless asked.
 
 ## Listening port
 
-`next start --port 3000` inside the container. Caddy proxies `/` (excluding `/api/*` and the WebSocket upgrade routes) to that port over the internal compose network.
+`node server.js` (Next `output: 'standalone'`, bound to `HOSTNAME=0.0.0.0`, port 3000) inside the container. Caddy proxies `/` (excluding `/api/*` and the WebSocket upgrade routes) to that port over the internal compose network.
 
 ## Live-bus WebSocket
 

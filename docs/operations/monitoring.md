@@ -4,7 +4,7 @@ The panel's observability surface is intentionally minimal: two capped Redis Str
 
 ## Panel logs
 
-**Stream key**: `panel:logs` (capped at 100,000 entries, ~10 MB)
+**Stream key**: `panel:logs` (capped at 100,000 entries, about 66 MB on the stand)
 
 Every Fastify API log line, worker log line, and bridge log line is written to this stream by a pino multistream sink (`packages/shared-config/src/log-stream-sink.ts`). Entries are compact: source code (1 char), level code (1 char), message, optional server UUID, optional JSON context.
 
@@ -43,6 +43,12 @@ docker compose exec redis redis-cli XLEN host:metrics
 docker compose exec redis redis-cli XRANGE host:metrics - + COUNT 5
 ```
 
+## Redis memory
+
+Redis runs with `maxmemory 768mb` and `noeviction`, so once it is full every `XADD` (logs, metrics, diag events) fails instead of dropping old data. `worker-metrics-sampler` reads `INFO memory` about once a minute (`apps/workers/metrics-sampler/src/redis-memory.ts`) and emits a `redis.memory.high` diag event (severity `warn`, component `worker-metrics-sampler`, payload `used_bytes`, `max_bytes`, `ratio`) when `used_memory` reaches 80% of `maxmemory`. It fires on crossing the threshold, repeats at most hourly while usage stays above it and re-arms once usage drops below. Find it in the diagnostics view or with `SELECT ts, message FROM diagnostic_events WHERE kind = 'redis.memory.high' ORDER BY ts DESC`.
+
+`diag:queue` is a transient queue: `worker-diag-flush` deletes entries (`XDEL`) right after the `XACK` that follows the committed Postgres insert, so at consumer lag 0 the stream is near-empty; the producers' `MAXLEN ~ 100000` cap only bounds it if the flush worker stalls. `panel:logs` keeps its 100,000-entry cap on purpose: `GET /api/v1/logs` pages through the whole stream with a cursor (500-2000 rows per page, 20,000 scanned entries per request) and `GET /api/v1/logs/export` and the diagnostic bundle read all of it.
+
 ## Worker liveness
 
 Workers publish a heartbeat to Redis at `worker:heartbeat:{name}` with a 30-second TTL on every iteration. If a worker hangs or crashes, its key expires and the UI shows it as dead.
@@ -59,6 +65,8 @@ docker compose logs worker-rcon --since 5m
 docker compose logs worker-log-ingest --since 5m
 docker compose logs worker-metrics-sampler --since 5m
 ```
+
+A worker whose tick loop stops completing (a hung Postgres/Redis call) stops publishing too: the kit skips the beat once no pass completed within `intervalMs × 3 + timeoutMs`, so the key ages and then expires after the 30 s TTL (see [workers](../components/workers/README.md)). A timed-out pass also emits a `<worker>.tick_timeout` diag event.
 
 A worker with `age_ms` above 60,000 in the API response is likely stuck. Restart it:
 
@@ -89,7 +97,25 @@ The `/ready` endpoint also probes the bridge:
 docker compose exec api wget -qO- http://localhost:3000/ready | jq .checks.bridge
 ```
 
-`/ready` is public, so each check reports only `ok` or `fail` and every probe gives up after 3 s. The reason for a `fail` (connection error, bridge socket path, timeout) is logged by the API as `readiness check failed` with the check name.
+`/ready` is public, so each check reports only `ok` or `fail`. The reason for a `fail` (connection error, bridge socket path, timeout) is logged by the API as `readiness check failed` with the check name.
+
+`/ready` answers:
+
+| `status` | HTTP | Meaning |
+|---|---|---|
+| `ok` | 200 | Postgres, Redis and the bridge answer |
+| `degraded` | 200 | Only the bridge fails. The panel keeps serving logins, reads and the dashboard; only host operations (server install/start/stop, backups, config writes) fail, so the instance stays in rotation |
+| `unavailable` | 503 | Postgres or Redis fails: nearly every request would error |
+
+Every probe gives up after 1 s, and the verdict is cached for 2 s with concurrent callers sharing one probe round, so polling `/ready` (Caddy, the deploy gate, the dashboard) cannot load the dependencies.
+
+### Which check uses which endpoint
+
+| Consumer | Endpoint | Why |
+|---|---|---|
+| Docker healthcheck of `api` (`docker/compose*.yml`) | `/health` (liveness) | A failing docker healthcheck is not a restart trigger by itself, but it gates `depends_on: service_healthy` and tooling that restarts unhealthy containers. Restarting the api cannot repair a down Postgres or Redis, and would turn a brief outage into a restart storm |
+| Caddy active upstream check (`docker/Caddyfile*`) | `/ready` every 5 s, 3 s timeout, 3 consecutive failures to drop the upstream, 1 success to restore | Traffic stops reaching an api that cannot reach its database, but a single slow or failed probe does not drop it. The check goes to the upstream directly, so the client-facing 404 for `/ready` does not apply |
+| `scripts/deploy-stand.sh` | `/ready` through `compose exec api wget`, after a recreated api is healthy | The deploy fails (and keeps the recorded release) when the new api cannot reach Postgres or Redis; a bridge outage does not fail it |
 
 The dashboard reads the same checks (without the reason for a failure) from the authenticated `GET /api/v1/health/dependencies` (`host:view`), because the proxy hides `/ready`.
 

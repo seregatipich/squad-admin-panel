@@ -14,7 +14,11 @@ export interface RunSamplerOpts {
   redis: Pick<Redis, 'xadd' | 'expire' | 'scan' | 'mget'>;
   log: Logger;
   intervalMs?: number;
+  /** Runs every {@link REDIS_MEMORY_CHECK_EVERY_TICKS} ticks (about a minute at the default interval). */
+  checkRedisMemory?: () => Promise<void>;
 }
+
+const REDIS_MEMORY_CHECK_EVERY_TICKS = 4;
 
 const RCON_STATUS_PREFIX = 'rcon:status:';
 
@@ -145,6 +149,10 @@ export function runSampler(opts: RunSamplerOpts): () => void {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log.warn({ err: message }, `metrics sample failed: ${message}`);
+    }
+
+    if (opts.checkRedisMemory && tickCount % REDIS_MEMORY_CHECK_EVERY_TICKS === 1) {
+      await opts.checkRedisMemory();
     }
 
     // Container metrics every ~30s (every 2nd tick at default 15s interval)

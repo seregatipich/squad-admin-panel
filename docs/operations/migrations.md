@@ -85,13 +85,33 @@ Never renumber or edit an applied migration file — not even a comment.
 
 ### Writing a migration
 
-`bash scripts/test-migration-lint.sh` (run in CI) enforces the first two rules and the journal check below:
+`bash scripts/test-migration-lint.sh` (run in CI) enforces the first three rules and the journal check below:
 
 - **No `BEGIN;` / `COMMIT;`.** `drizzle-orm`'s `migrate()` runs every pending migration in one transaction. An explicit `COMMIT` ends it early, and every later migration then runs in autocommit, so a failure half-way leaves a partially applied schema and no journal row. Migrations 0008–0020 predate this rule and are grandfathered.
 - **CHECK constraints on large partitioned tables are added `NOT VALID`** (`events`, `chat_messages`, `combat_events`, `diagnostic_events`, `bonus_transactions`, `player_sessions`), followed by `VALIDATE CONSTRAINT` in its own statement. A plain `ADD CONSTRAINT … CHECK` scans every partition under an ACCESS EXCLUSIVE lock that is held until the migration transaction commits; `VALIDATE` only takes SHARE UPDATE EXCLUSIVE. The same applies to foreign keys on large tables.
+- **No index builds or row rewrites on large tables in a migration** (`events`, `diagnostic_events`, `combat_events`, `chat_messages`, `audit_log`, `players`), enforced for migrations numbered 0139 and later (earlier files are the grandfathered baseline). See "Large tables" below.
 - **Indexes on large partitioned tables** are built per partition: `CREATE INDEX … ON ONLY parent`, one index per partition, then `ALTER INDEX … ATTACH PARTITION`.
 - **The journal and the files agree** (checked for every migration, no grandfathering). Merging two branches that each added a migration collides on the tail of `meta/_journal.json`; keep both sides, give the later migration the next free number, and make its `when` later than the previous entry's. The lint fails on a file with no journal entry, an entry with no file, two files sharing a number, a repeated `tag` or `idx`, and a `when` that is not later than the previous entry's — the last is silent in production, because `drizzle-orm` skips an entry older than the latest one already applied.
 - **Stay compatible with the previous release**, which keeps running against the new schema after a rollback: add first, drop what it still reads only in a later release.
+
+### Large tables
+
+`drizzle-orm`'s `migrate()` applies every pending migration in **one transaction**. On `events`, `diagnostic_events`, `combat_events`, `chat_messages`, `audit_log` and `players` that has two consequences:
+
+- A plain `CREATE INDEX` (with or without `IF NOT EXISTS`) takes a SHARE lock for the whole build, which blocks every insert and update on the table while the stand's api and workers keep running; `CREATE INDEX CONCURRENTLY` is rejected inside a transaction, so it is not an option here.
+- An unbounded `UPDATE`/`DELETE` backfill (0138 is the one-statement example) holds its row locks and writes all its WAL until the transaction commits, and everything queued behind a lock it needs waits too.
+
+So `scripts/test-migration-lint.sh` fails a new migration that contains `CREATE [UNIQUE] INDEX … ON <large table>` or an `UPDATE`/`DELETE` of one without a `LIMIT`. What to do instead:
+
+- **Index:** ship it as a batched out-of-band job (build each partition's index separately, `CREATE INDEX CONCURRENTLY` on the partition, then attach), or run it in a maintenance window with `SET lock_timeout`, and keep the migration for the schema change only. `ON ONLY` parent indexes, indexes on a table created in the same file and indexes on other tables are not flagged.
+- **Backfill:** do it in batches (`WHERE id IN (SELECT id … LIMIT n)` in a loop outside the migration, e.g. from a worker tick or a one-off script), idempotent and resumable. A single statement with a `LIMIT` is treated as one batch and is not flagged.
+- **A migration that really needs it** (the table is provably empty or small on every deployment, or it runs in a planned window) opts out with a line anywhere in the file: `-- migration-lint: allow <reason>`. The reason is mandatory and is reviewed like any other part of the diff.
+
+A migration that queues behind a long-running transaction no longer blocks the deploy indefinitely: the migrator sets a finite `lock_timeout` (see "Lock timeout").
+
+### Lock timeout
+
+`packages/db/src/migrate.ts` keeps `statement_timeout` and `idle_in_transaction_session_timeout` off (a migration may legitimately run for minutes) but gives `lock_timeout` a finite value: `MIGRATE_LOCK_TIMEOUT_MS`, default `30000` (30 s), `0` disables it. A DDL statement that cannot get its lock in that time (typically because an api or worker transaction is holding or queued on the table) fails with `55P03`, the migrator exits non-zero and the deploy aborts before any app container is replaced; re-run the deploy when the blocking transaction is gone. `scripts/deploy-stand.sh` passes `MIGRATE_LOCK_TIMEOUT_MS` (default `10000`) to the migrator it runs. An invalid value (not a non-negative integer) stops the migrator before it connects.
 
 ### Hand-written constraint DDL
 

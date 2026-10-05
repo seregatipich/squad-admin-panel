@@ -124,6 +124,42 @@ describe('stand persistence and backups (#1030)', () => {
     expect(stand).toContain('--user rnsquadjs on');
   });
 
+  describe.each(COMPOSE_FILES)('%s postgres tuning', (file) => {
+    const flags = new Map(
+      [...block(file, 'postgres').matchAll(/^ {6}- ([a-z_]+)=(\S+)$/gm)].map((m) => [
+        m[1] as string,
+        m[2] as string,
+      ]),
+    );
+    const megabytes = (value: string | undefined): number => {
+      const match = /^(\d+)(MB|GB)$/.exec(value ?? '');
+      if (!match) throw new Error(`unparseable memory setting: ${value}`);
+      return Number(match[1]) * (match[2] === 'GB' ? 1024 : 1);
+    };
+
+    it('sets the memory, planner and checkpoint flags', () => {
+      expect(Object.fromEntries(flags)).toMatchObject({
+        max_connections: '200',
+        shared_buffers: '1GB',
+        effective_cache_size: '3GB',
+        work_mem: '8MB',
+        maintenance_work_mem: '128MB',
+        random_page_cost: '1.1',
+        checkpoint_completion_target: '0.9',
+      });
+    });
+
+    it('keeps the worst case below mem_limit: shared_buffers + one work_mem node per pooled connection + 3 autovacuum workers', () => {
+      const pooledConnections = 134;
+      const worstCaseMb =
+        megabytes(flags.get('shared_buffers')) +
+        pooledConnections * megabytes(flags.get('work_mem')) +
+        3 * megabytes(flags.get('maintenance_work_mem'));
+      expect(worstCaseMb).toBeLessThan(0.75 * 4 * 1024);
+      expect(megabytes(flags.get('effective_cache_size'))).toBeLessThanOrEqual(4 * 1024);
+    });
+  });
+
   it('keeps periodic RDB snapshots off on both deployments: the AOF holds every write and backups take their own RDB', () => {
     expect(block('docker/compose.yml', 'redis')).toMatch(/^ {6}- --save\n {6}- ''$/m);
     expect(block('docker/compose.stand.yml', 'redis')).toContain("--appendonly yes --save '' \\");
@@ -143,7 +179,9 @@ describe('stand persistence and backups (#1030)', () => {
     for (const line of [
       "profiles: ['backup']",
       'dockerfile: docker/restic.Dockerfile',
-      'RESTIC_BACKUP_SOURCES: /data',
+      'RESTIC_BACKUP_SOURCES: /data /media',
+      '- media_data:/media:ro',
+      'POST_COMMANDS_SUCCESS: /usr/local/bin/backup-check',
       '- backup_dump:/data',
       '- backup_repo:/backup',
     ]) {
@@ -283,10 +321,8 @@ describe('container hardening (#1268)', () => {
     });
   }
 
-  it("web starts next directly, not through corepack (whose pnpm lives in root's home)", () => {
-    expect(read('docker/web.Dockerfile')).toContain(
-      'CMD ["node_modules/.bin/next", "start", "--port", "3000"]',
-    );
+  it("web starts the standalone server directly, not through corepack (whose pnpm lives in root's home)", () => {
+    expect(read('docker/web.Dockerfile')).toContain('CMD ["node", "server.js"]');
   });
 });
 

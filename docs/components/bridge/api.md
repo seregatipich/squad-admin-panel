@@ -27,6 +27,22 @@ Every frame (request, response, stream chunk) is:
 
 Streaming methods (`BRIDGE_STREAMING_METHODS`): `container_logs_follow`, `depot_update`, `docker_prune`, `backup_run`, `backup_restore`, `file_read_stream`. `docker_prune` runs `docker system prune -a -f --filter label!=panel.preserve=true`; every panel-built image (`docker/*.Dockerfile`) carries `LABEL panel.preserve=true`, so unused panel images — the stopped rnsquadjs/restic sidecars' images and the previous release's images that `scripts/rollback-stand.sh` restarts — survive it. They interleave `stream:'stdout'` / `stream:'stderr'` chunks with the final response on the same connection.
 
+A client can also send a cancel frame, `{ "cancel": "<id>" }`, to cancel its in-flight request `<id>` on the same connection; it gets no response. The `bridge-client` sends one when its timeout for that request fires. Older bridges answer it with an inert `invalid_args` error for id `""` — see [data-model.md](data-model.md#request-envelope).
+
+## Concurrency and shutdown
+
+Each request on a connection runs in its own goroutine. At most **256** requests may run at once on one connection (`maxConcurrentRequests` in `cmd/panel-host-bridge/requests.go`); `container_logs_follow` does not count against the limit. A request over the limit is rejected at once with `runtime_error` `bridge busy: 256 requests already running on this connection` rather than queued, so the read loop — and the cancel frames it reads — never blocks.
+
+### Shutdown
+
+On SIGTERM/SIGINT the bridge notifies systemd `STOPPING=1`, closes its listener and starts a **drain**:
+
+1. Every connection stops reading new requests (requests that were already buffered get `runtime_error` `bridge is shutting down`), and `container_logs_follow` handlers are cancelled at once — they never end on their own.
+2. Requests already running keep their contexts for up to **20 s** (`shutdownDrainTimeout`) and their responses are still written; a connection closes as soon as its last request finishes.
+3. After the 20 s the remaining handler contexts are cancelled (killing their child processes), and the process exits at most **5 s** later (`shutdownHardStopGrace`) even if a handler ignores cancellation.
+
+The whole stop therefore takes at most ~25 s, well inside the unit's `TimeoutStopSec` (systemd default 90 s). Clients see the connection close and reconnect; systemd keeps the socket, so new connections queue until the restarted bridge accepts them.
+
 ## Authentication
 
 For every new connection the bridge reads `SO_PEERCRED` and looks up the caller's primary group. Non-`panel` callers get an error frame and the connection is closed.
@@ -39,9 +55,9 @@ For every new connection the bridge reads `SO_PEERCRED` and looks up the caller'
 | `invalid_args` | Parameter validation failed (missing required field, wrong shape). |
 | `not_found` | The file or directory a read targeted does not exist (`file_read`, `file_read_stream`, `file_read_tail`). |
 | `runtime_error` | External command exited non-zero, timed out, or OS error. |
-| `timeout` | Client-side timeout before reply arrived. |
+| `timeout` | Client-only: timeout before the reply arrived; the client sends a cancel frame for the request. |
 | `internal` | Unexpected bridge bug — logged with full context. |
-| `transport` | Client-only: socket closed mid-call. |
+| `transport` | Client-only: socket closed mid-call, or the client's circuit breaker is open. |
 
 ## Methods
 
@@ -284,7 +300,7 @@ Helper: [`handlers.DiagLog(component, kind, severity, message, payload)`](../../
 | `bridge.client.connected` | `info` | After `auth.ResolvePeer` succeeds in `cmd/panel-host-bridge/main.go::serveConn`. | `{ uid, pid, user }` |
 | `bridge.client.disconnected` | `info` (peer EOF) / `warn` (untrusted-peer reject) | `defer` inside `serveConn`. | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'untrusted_peer', uid, pid, user, err? }` |
 | `bridge.panic` | `fatal` | Inside the `defer recover()` block of `Dispatcher.Handle`. The handler still returns `rpc.NewErrorResponse(req.ID, internal, ...)` so the client sees a normal error frame. | `{ method, request_id, recovered }` |
-| `bridge.signal.sigterm` | `info` | First line of the SIGTERM/SIGINT handler in `main.go`, before the listener is closed. | `{ signal, version }` |
+| `bridge.signal.sigterm` | `info` | First line of the SIGTERM/SIGINT handler in `main.go`, before the listener is closed and the [shutdown drain](#shutdown) starts. | `{ signal, version }` |
 | `bridge.host_agent_restart` | `info` | First line of the `host_agent_restart` handler, before the delayed `systemctl restart` goroutine is scheduled. | `{ request_id }` |
 
 These are complementary to the API-side `bridge.client.connected` / `bridge.client.disconnected` / `bridge.rpc.error` emits produced by `apps/api/src/plugins/bridge.ts` from the TS bridge-client perspective. The Go-side emits cover the case where the API is offline or the bridge restarts independently.

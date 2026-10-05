@@ -40,8 +40,26 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
   `failureMessage`, an `overlap` policy (`'skip'`, `{ warn }`, or `'allow'`) and a `firstRunFailure`
   policy (`'fatal'`, the default, or `'log'`). It may also return `startedPayload` and a
   `beforeFirstTick` hook for one-shot startup work.
-- On `SIGINT`/`SIGTERM` the kit clears the intervals, emits `stopped`, stops the heartbeat,
-  closes Postgres and quits Redis. Importing a worker's entry file from a test does not start it.
+- Each pass has a timeout (`timeoutMs`, default 10 min). On expiry the runner logs the pass
+  `failureMessage` (`tick timed out after N ms`), emits `<name_with_underscores>.tick_timeout`
+  (payload `timeoutMs`, cumulative `overruns`, `intervalMs`) and aborts the `AbortSignal` passed to
+  `run(signal)`. The process is never killed. A pass that ignores the signal keeps running and keeps
+  the overlap guard held, so a hung pass is never started twice; its late rejection is logged at
+  `warn`. A pass that honours the signal should pass it to its fetch/query calls.
+- The heartbeat reflects tick progress. After the intervals are armed, the beat is skipped while any
+  tick job has not completed (a late completion counts) within `staleAfterMs` (default
+  `intervalMs × staleAfterIntervals + timeoutMs`; `staleAfterIntervals` defaults to 3 and is a
+  `WorkerSpec` option). The key format `worker:heartbeat:<name>` and the 30 s TTL are unchanged:
+  the API sees `ts` age past `2 × interval` (behind), then a missing key (lost, `worker.heartbeat_lost`).
+  Startup passes and `beforeFirstTick` are not subject to the stale check.
+- On `SIGINT`/`SIGTERM` the kit clears the intervals, waits for in-flight passes (at most
+  `shutdownTickWaitMs`, default 20 s; after that it logs `shutdown gave up waiting for in-flight
+  passes`, aborts their signals and carries on), emits `stopped`, stops the heartbeat, closes
+  Postgres and quits Redis. Keep `shutdownTickWaitMs` below the container's `stop_grace_period`
+  (30 s for every worker in `docker/compose.yml` and `docker/compose.stand.yml`, 130 s for the
+  scheduler, whose own loop waits up to 120 s for a running tick; Docker's default of 10 s
+  would SIGKILL mid side effect). `scripts/infra-contracts/compose-stop-grace.test.ts` enforces it.
+  Importing a worker's entry file from a test does not start it.
 
 `positiveIntEnv(name, fallback)` and `guardAgainstOverlap(tick, onSkip?)` are exported for workers
 that run their own loops. Worker `tsconfig.json` files extend
@@ -51,6 +69,18 @@ worker `vitest.config.ts` files spread
 
 Workers with a different lifecycle (a supervisor, a stream consumer, several loops with an ordered
 teardown) keep their own `main()`.
+
+### Redis command timeouts
+
+A Redis blip must fail a command, not hang a tick, so worker Redis clients set ioredis
+`commandTimeout` (with `maxRetriesPerRequest: null`, commands still wait out a reconnect up to that
+timeout):
+
+| Client | `commandTimeout` | Reason |
+| --- | --- | --- |
+| `runWorker` default client, `metrics-sampler`, `config-sync` main | 5 s | No blocking reads; same as the API. |
+| `automation`, `diag-flush`, `rcon`, `log-ingest`, `ban-sync`, `discord` main client and the connections they `duplicate()` | 15 s | These issue `XREADGROUP ... BLOCK` (at most 5 s). The timeout must stay above the longest block window, and `duplicate()` inherits it; raise it first if a block window grows. |
+| `config-sync` outbox relay client | 5 s (`ADMINS_CFG_RELAY_XADD_TIMEOUT_MS`) | Already set before this change. |
 
 Every worker contract test uses
 [`apps/workers/_test-shared/contract.ts`](../../../apps/workers/_test-shared/contract.ts).

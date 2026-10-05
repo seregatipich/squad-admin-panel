@@ -70,6 +70,9 @@ async function main() {
   const redisUrl = requiredEnv('REDIS_URL');
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
+    // Fails a command during a Redis blip instead of hanging the tick. No
+    // blocking reads on this client.
+    commandTimeout: 5_000,
     enableReadyCheck: true,
     retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });

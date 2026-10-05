@@ -23,7 +23,20 @@ const TRANSACTION_CALLBACK = /\.(?:transaction|begin)\(\s*async\s*\(?\s*(\w+)[^)
  */
 const IN_TRANSACTION_FUNCTIONS = [
   { file: 'apps/workers/rcon/src/persist.ts', name: 'upsertPlayer', executor: 'db' },
+  // The per-server Admins.cfg lease transaction (apps/workers/config-sync).
+  {
+    file: 'apps/workers/config-sync/src/syncer.ts',
+    name: 'withAdminsCfgSyncLease',
+    executor: 'tx',
+  },
 ];
+
+/** The config-sync lease and the step `delivery.ts` runs inside it before the RCON wait. */
+const CONFIG_SYNC_LEASE = {
+  file: 'apps/workers/config-sync/src/syncer.ts',
+  lease: 'withAdminsCfgSyncLease',
+  syncStep: 'syncServerAdminsCfgLocked',
+};
 
 interface Region {
   file: string;
@@ -83,17 +96,20 @@ function regionsOf(file: string, source: string): Region[] {
   }
   for (const fn of IN_TRANSACTION_FUNCTIONS) {
     if (fn.file !== file) continue;
-    const at = source.indexOf(`function ${fn.name}(`);
-    if (at < 0) throw new Error(`${fn.file}: function ${fn.name} not found`);
-    const open = source.indexOf('{', source.indexOf(')', at));
-    regions.push({
-      file,
-      start: open,
-      body: source.slice(open, closingBrace(source, open) + 1),
-      executor: fn.executor,
-    });
+    regions.push({ file, ...functionBody(file, source, fn.name), executor: fn.executor });
   }
   return regions;
+}
+
+/**
+ * The body of the named function declaration. Its parameter list must not
+ * contain a `{` (destructuring, object types) before the body's brace.
+ */
+function functionBody(file: string, source: string, name: string) {
+  const declaration = new RegExp(`function ${name}(?:<[^>(]*>)?\\(`).exec(source);
+  if (!declaration) throw new Error(`${file}: function ${name} not found`);
+  const open = source.indexOf('{', source.indexOf(')', declaration.index));
+  return { start: open, body: source.slice(open, closingBrace(source, open) + 1) };
 }
 
 /** Every `{ ... }` pair of `body`, as [open, close] offsets. */
@@ -277,6 +293,7 @@ describe('audit insert is the last statement of its transaction', () => {
         'apps/workers/clan-priority-expirer/src/tick.ts',
         'apps/workers/rcon/src/persist.ts',
         'apps/api/src/routes/report-actions.ts',
+        CONFIG_SYNC_LEASE.file,
       ]),
     );
 
@@ -289,5 +306,20 @@ describe('audit insert is the last statement of its transaction', () => {
           'statements before the audit insert (see docs/components/db/data-model.md#audit_log).',
       );
     }
+  });
+
+  // regression: config-sync appended `admins_cfg.synced` inside the sync step,
+  // after which delivery.ts waited seconds for the RCON reload confirmation
+  // and updated the outbox row in the same lease transaction. The scan above
+  // cannot follow that call across functions, so pin the structure instead.
+  it('config-sync appends its audit rows after the lease work, never inside the sync step', () => {
+    const { file, lease, syncStep } = CONFIG_SYNC_LEASE;
+    const source = stripComments(readFileSync(path.join(REPO_ROOT, file), 'utf8'));
+
+    expect(AUDIT_WRITE.test(functionBody(file, source, syncStep).body)).toBe(false);
+    const leaseBody = functionBody(file, source, lease).body;
+    const workAt = leaseBody.search(/\bawait\s+work\(/);
+    expect(workAt).toBeGreaterThanOrEqual(0);
+    expect(leaseBody.search(AUDIT_WRITE)).toBeGreaterThan(workAt);
   });
 });
