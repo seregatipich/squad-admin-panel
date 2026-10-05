@@ -91,7 +91,25 @@ The `/ready` endpoint also probes the bridge:
 docker compose exec api wget -qO- http://localhost:3000/ready | jq .checks.bridge
 ```
 
-`/ready` is public, so each check reports only `ok` or `fail` and every probe gives up after 3 s. The reason for a `fail` (connection error, bridge socket path, timeout) is logged by the API as `readiness check failed` with the check name.
+`/ready` is public, so each check reports only `ok` or `fail`. The reason for a `fail` (connection error, bridge socket path, timeout) is logged by the API as `readiness check failed` with the check name.
+
+`/ready` answers:
+
+| `status` | HTTP | Meaning |
+|---|---|---|
+| `ok` | 200 | Postgres, Redis and the bridge answer |
+| `degraded` | 200 | Only the bridge fails. The panel keeps serving logins, reads and the dashboard; only host operations (server install/start/stop, backups, config writes) fail, so the instance stays in rotation |
+| `unavailable` | 503 | Postgres or Redis fails: nearly every request would error |
+
+Every probe gives up after 1 s, and the verdict is cached for 2 s with concurrent callers sharing one probe round, so polling `/ready` (Caddy, the deploy gate, the dashboard) cannot load the dependencies.
+
+### Which check uses which endpoint
+
+| Consumer | Endpoint | Why |
+|---|---|---|
+| Docker healthcheck of `api` (`docker/compose*.yml`) | `/health` (liveness) | A failing docker healthcheck is not a restart trigger by itself, but it gates `depends_on: service_healthy` and tooling that restarts unhealthy containers. Restarting the api cannot repair a down Postgres or Redis, and would turn a brief outage into a restart storm |
+| Caddy active upstream check (`docker/Caddyfile*`) | `/ready` every 5 s, 3 s timeout, 3 consecutive failures to drop the upstream, 1 success to restore | Traffic stops reaching an api that cannot reach its database, but a single slow or failed probe does not drop it. The check goes to the upstream directly, so the client-facing 404 for `/ready` does not apply |
+| `scripts/deploy-stand.sh` | `/ready` through `compose exec api wget`, after a recreated api is healthy | The deploy fails (and keeps the recorded release) when the new api cannot reach Postgres or Redis; a bridge outage does not fail it |
 
 The dashboard reads the same checks (without the reason for a failure) from the authenticated `GET /api/v1/health/dependencies` (`host:view`), because the proxy hides `/ready`.
 

@@ -230,6 +230,8 @@ services:
     # `interval`. start_interval needs Docker Engine 25+, which
     # scripts/deploy-stand.sh checks before it touches anything.
     healthcheck:
+      # Liveness only: restarting the api cannot fix a down Postgres or Redis.
+      # Caddy and the deploy gate use /ready (docs/operations/monitoring.md).
       test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
       interval: 15s
       timeout: 3s
