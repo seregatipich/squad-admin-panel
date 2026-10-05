@@ -1,21 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appendWorkerAuditInTransaction } from '../src/audit.js';
+import { appendWorkerAuditInSavepoint } from '../src/audit.js';
 import { buildManagedSegment, spliceManagedSegment } from '../src/segment.js';
 import {
   ADMINS_CFG_STATUS_KEY_PREFIX,
   adminsCfgPath,
   type SyncContext,
   syncServerAdminsCfg,
+  withAdminsCfgSyncLease,
 } from '../src/syncer.js';
 
-// The `admins_cfg.synced` audit row is appended via `appendWorkerAudit`; mock
-// it so its `context` object can be inspected without a live DB. The mutating
-// paths still run — only the row persistence is replaced by a spy.
+// The `admins_cfg.synced` audit row is appended via `appendWorkerAuditInSavepoint`;
+// mock it so its `context` object can be inspected without a live DB. The
+// mutating paths still run — only the row persistence is replaced by a spy.
 vi.mock('../src/audit.js', () => ({
   appendWorkerAudit: vi.fn().mockResolvedValue(undefined),
-  appendWorkerAuditInTransaction: vi.fn().mockResolvedValue(undefined),
+  appendWorkerAuditInSavepoint: vi.fn().mockResolvedValue(undefined),
 }));
-const appendWorkerAuditMock = vi.mocked(appendWorkerAuditInTransaction);
+const appendWorkerAuditMock = vi.mocked(appendWorkerAuditInSavepoint);
 
 const SERVER_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
@@ -397,5 +398,65 @@ describe('syncServerAdminsCfg', () => {
       expect(entry?.actionType).toBe('admins_cfg.synced');
       expect(entry?.context).toMatchObject({ reload: 'enqueued' });
     });
+  });
+});
+
+describe('withAdminsCfgSyncLease', () => {
+  function notFound() {
+    const err = new Error('not_found') as Error & { code: string };
+    err.code = 'not_found';
+    return err;
+  }
+
+  it('appends the sync audit row only after the lease work has finished', async () => {
+    appendWorkerAuditMock.mockClear();
+    const steps: string[] = [];
+    appendWorkerAuditMock.mockImplementationOnce(async () => {
+      steps.push('audit');
+    });
+
+    await withAdminsCfgSyncLease(makeCtx(notFound()), SERVER_ID, async (lease) => {
+      const result = await lease.sync({
+        reason: 'vip.lifecycle.assigned',
+        actorPlayerId: null,
+        requestReload: false,
+      });
+      steps.push(`sync:${result.state}`);
+      // Stands for the RCON confirmation wait and the outbox update.
+      steps.push('delivery');
+    });
+
+    expect(steps).toEqual(['sync:wrote', 'delivery', 'audit']);
+    expect(appendWorkerAuditMock.mock.calls[0]?.[1].actionType).toBe('admins_cfg.synced');
+  });
+
+  it('appends nothing when the lease work throws, so the transaction rolls back', async () => {
+    appendWorkerAuditMock.mockClear();
+
+    await expect(
+      withAdminsCfgSyncLease(makeCtx(notFound()), SERVER_ID, async (lease) => {
+        await lease.sync({ reason: 'manual', actorPlayerId: null, requestReload: false });
+        throw new Error('outbox update failed');
+      }),
+    ).rejects.toThrow('outbox update failed');
+    expect(appendWorkerAuditMock).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed audit append and still returns the lease result', async () => {
+    appendWorkerAuditMock.mockClear();
+    appendWorkerAuditMock.mockRejectedValueOnce(new Error('audit insert rejected'));
+    const ctx = makeCtx(new Error('bridge connection refused'));
+
+    const result = await withAdminsCfgSyncLease(ctx, SERVER_ID, async (lease) => {
+      const sync = await lease.sync({ reason: 'manual', actorPlayerId: null });
+      return sync.state;
+    });
+
+    expect(result).toBe('unreachable');
+    expect(appendWorkerAuditMock.mock.calls[0]?.[1].actionType).toBe('admins_cfg.sync_failed');
+    expect((ctx.log as unknown as { error: ReturnType<typeof vi.fn> }).error).toHaveBeenCalledWith(
+      { serverId: SERVER_ID, err: 'audit insert rejected' },
+      'audit append failed (non-fatal)',
+    );
   });
 });

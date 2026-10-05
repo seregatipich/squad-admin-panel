@@ -6,7 +6,7 @@ import {
 } from '@squad/db';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
-import { type AuditEntry, appendWorkerAuditInTransaction } from './audit.js';
+import { type AuditEntry, appendWorkerAuditInSavepoint } from './audit.js';
 import { snapshotRolesAndAdmins } from './db-snapshot.js';
 import { type AdminsCfgReloadOutcome, requestAdminsCfgReload } from './rcon-reload.js';
 import {
@@ -93,10 +93,15 @@ export interface SyncContext {
   log: Logger;
 }
 
-type LockedSyncContext = Omit<SyncContext, 'db'> & { db: AdminsCfgSyncTransaction };
+type LockedSyncContext = Omit<SyncContext, 'db'> & {
+  db: AdminsCfgSyncTransaction;
+  /** Audit rows of this lease, appended by {@link withAdminsCfgSyncLease} just before COMMIT. */
+  pendingAudit: AuditEntry[];
+};
 
 export interface AdminsCfgServerLease {
   db: AdminsCfgSyncTransaction;
+  /** Reconciles the file; its audit rows are written only when the lease work returns. */
   sync(opts: SyncOptions): Promise<SyncResult>;
 }
 
@@ -114,15 +119,17 @@ export interface SyncOptions {
  * Reconcile a single server's Admins.cfg against the DB-derived managed
  * segment. Idempotent. Reads via bridge.fileRead, splices the segment,
  * writes atomically via bridge.fileAtomicWrite only if the hash differs
- * (or forceWrite=true). Publishes status to Redis. On success, appends
- * audit_log row `admins_cfg.synced` (or `admins_cfg.force_synced`).
+ * (or forceWrite=true). Publishes status to Redis. On success, queues the
+ * audit_log row `admins_cfg.synced` (or `admins_cfg.force_synced`), and on a
+ * failed read or write `admins_cfg.sync_failed`, in `ctx.pendingAudit`; the
+ * lease appends them as the last statements of its transaction.
  */
 async function syncServerAdminsCfgLocked(
   ctx: LockedSyncContext,
   serverId: string,
   opts: SyncOptions,
 ): Promise<SyncResult> {
-  const { db, redis, bridge, log } = ctx;
+  const { db, redis, bridge, log, pendingAudit } = ctx;
   const path = adminsCfgPath(serverId);
   await publishStatus(redis, serverId, {
     state: 'syncing',
@@ -158,7 +165,7 @@ async function syncServerAdminsCfgLocked(
         error: msg,
       });
       // Spec §2.7.7 — "audit пишет failed sync attempts".
-      await safeAppendAudit(db, log, serverId, {
+      pendingAudit.push({
         actorPlayerId: opts.actorPlayerId,
         actionType: 'admins_cfg.sync_failed',
         targetType: 'server',
@@ -255,7 +262,7 @@ async function syncServerAdminsCfgLocked(
       last_db_hash: generated.hash,
       error: msg,
     });
-    await safeAppendAudit(db, log, serverId, {
+    pendingAudit.push({
       actorPlayerId: opts.actorPlayerId,
       actionType: 'admins_cfg.sync_failed',
       targetType: 'server',
@@ -296,24 +303,20 @@ async function syncServerAdminsCfgLocked(
   const reload =
     opts.requestReload === false ? undefined : await requestAdminsCfgReload(redis, serverId, log);
 
-  try {
-    await appendWorkerAuditInTransaction(db, {
-      actorPlayerId: opts.actorPlayerId,
-      actionType: opts.forceWrite ? 'admins_cfg.force_synced' : 'admins_cfg.synced',
-      targetType: 'server',
-      targetId: serverId,
-      before: { segment_hash: currentHash },
-      after: { segment_hash: generated.hash },
-      context: {
-        reason: opts.reason,
-        groups_count: generated.groupsCount,
-        admins_count: generated.adminsCount,
-        ...(reload ? { reload } : {}),
-      },
-    });
-  } catch (err) {
-    log.error({ serverId, err: (err as Error).message }, 'audit append failed (non-fatal)');
-  }
+  pendingAudit.push({
+    actorPlayerId: opts.actorPlayerId,
+    actionType: opts.forceWrite ? 'admins_cfg.force_synced' : 'admins_cfg.synced',
+    targetType: 'server',
+    targetId: serverId,
+    before: { segment_hash: currentHash },
+    after: { segment_hash: generated.hash },
+    context: {
+      reason: opts.reason,
+      groups_count: generated.groupsCount,
+      admins_count: generated.adminsCount,
+      ...(reload ? { reload } : {}),
+    },
+  });
 
   return {
     serverId,
@@ -326,24 +329,23 @@ async function syncServerAdminsCfgLocked(
   };
 }
 
-async function safeAppendAudit(
-  db: AdminsCfgSyncTransaction,
-  log: Logger,
-  serverId: string,
-  entry: AuditEntry,
-): Promise<void> {
-  try {
-    await appendWorkerAuditInTransaction(db, entry);
-  } catch (err) {
-    log.error({ serverId, err: (err as Error).message }, 'audit append failed (non-fatal)');
-  }
-}
-
 /**
  * Hold the cross-process, per-server fence for every Admins.cfg observation and
  * side effect. The transaction deliberately remains open across bridge/RCON
  * I/O: releasing it before the atomic write or durable terminal state would
  * let a reclaimed or newer delivery publish an older snapshot last.
+ *
+ * Audit rows queued by `lease.sync` are appended only after `work` has
+ * returned, as the last statements before COMMIT: the audit trigger takes the
+ * panel-wide audit chain lock until COMMIT, so appending earlier would make
+ * every other audit writer wait out the RCON reload confirmation in
+ * `delivery.ts`. They still commit atomically with the outbox state `work`
+ * wrote; if `work` throws, nothing is appended and the transaction rolls back.
+ *
+ * Each row goes through its own SAVEPOINT and a failure is logged, not thrown:
+ * the file is already written, and losing the delivery result over an audit
+ * row would only make the next attempt find the file in sync and skip the row
+ * anyway.
  */
 export async function withAdminsCfgSyncLease<T>(
   ctx: SyncContext,
@@ -351,11 +353,19 @@ export async function withAdminsCfgSyncLease<T>(
   work: (lease: AdminsCfgServerLease) => Promise<T>,
 ): Promise<T> {
   return withAdminsCfgServerLock(ctx.db, serverId, async (tx) => {
-    const lockedCtx: LockedSyncContext = { ...ctx, db: tx };
-    return work({
+    const lockedCtx: LockedSyncContext = { ...ctx, db: tx, pendingAudit: [] };
+    const result = await work({
       db: tx,
       sync: (opts) => syncServerAdminsCfgLocked(lockedCtx, serverId, opts),
     });
+    for (const entry of lockedCtx.pendingAudit) {
+      try {
+        await appendWorkerAuditInSavepoint(tx, entry);
+      } catch (err) {
+        ctx.log.error({ serverId, err: (err as Error).message }, 'audit append failed (non-fatal)');
+      }
+    }
+    return result;
   });
 }
 
