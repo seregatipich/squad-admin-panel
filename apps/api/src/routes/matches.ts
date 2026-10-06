@@ -31,13 +31,13 @@ const toArray = (value: unknown): unknown =>
   value === undefined ? undefined : Array.isArray(value) ? value : [value];
 
 const filterShape = {
-  serverIds: z.preprocess(toArray, z.array(z.string().uuid()).min(1).max(100).optional()),
+  serverIds: z.preprocess(toArray, z.array(z.guid()).min(1).max(100).optional()),
   layer: z.string().trim().min(1).max(LAYER_MAX).optional(),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
   hideSeeding: z.enum(['true', 'false']).default('true'),
   winner: winnerSchema.optional(),
-  playerId: z.string().uuid().optional(),
+  playerId: z.guid().optional(),
 };
 
 const listQuery = z.object({
@@ -50,7 +50,7 @@ const listQuery = z.object({
 
 const countQuery = z.object(filterShape);
 const exportQuery = z.object({ ...filterShape, format: z.literal('csv').default('csv') });
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 type FilterInput = z.infer<typeof countQuery>;
 

@@ -12,9 +12,9 @@ const DEFAULT_WINDOW_DAYS = 7;
 const MAX_WINDOW_DAYS = 31;
 const SESSION_WINDOW_CAP = 2000;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const compareQuery = z.object({
-  other: z.string().uuid(),
+  other: z.guid(),
   from: calendarDaySchema.optional(),
   to: calendarDaySchema.optional(),
 });

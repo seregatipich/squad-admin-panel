@@ -24,18 +24,18 @@ const MAX_BANS_CFG_ATTEMPTS = 3;
 /** Evidence files attachable to a single action, mirroring `reports.ts`'s per-report cap. */
 const EVIDENCE_MAX = 10;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const actionIdParams = z.object({ id: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const actionIdParams = z.object({ id: z.guid() });
 
 const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
   action_type: z.string().trim().min(1).max(64).optional(),
-  server_id: z.string().uuid().optional(),
-  cursor: z.string().uuid().optional(),
+  server_id: z.guid().optional(),
+  cursor: z.guid().optional(),
 });
 
 const actionBody = z.object({
-  server_id: z.string().uuid(),
+  server_id: z.guid(),
   action_type: z.enum(['warn', 'kick', 'ban']),
   reason: z.string().trim().min(1).max(300),
   ban_length: z
@@ -50,7 +50,7 @@ const actionBody = z.object({
    * canonical polymorphic evidence store (VIDEO-2, #158) — never as a column
    * on `moderation_actions`.
    */
-  evidence_media_ids: z.array(z.string().uuid()).max(EVIDENCE_MAX).default([]),
+  evidence_media_ids: z.array(z.guid()).max(EVIDENCE_MAX).default([]),
 });
 
 const revertBody = z.object({

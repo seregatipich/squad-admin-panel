@@ -23,7 +23,7 @@ import {
   recordMapVoteVersion,
 } from '../lib/map-vote-versions.js';
 
-const serverIdParams = z.object({ serverId: z.string().uuid() });
+const serverIdParams = z.object({ serverId: z.guid() });
 
 const settingsBody = z.object({
   enabled: z.boolean(),
@@ -51,8 +51,8 @@ const picksQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).def
 const versionsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });
 
 const versionParams = z.object({
-  serverId: z.string().uuid(),
-  versionId: z.string().uuid(),
+  serverId: z.guid(),
+  versionId: z.guid(),
 });
 
 const restoreBody = z.object({ drop_unknown_layers: z.boolean().optional() }).nullable().optional();

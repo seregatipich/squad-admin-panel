@@ -24,7 +24,7 @@ import {
 } from '../lib/media-storage.js';
 import { panelGuard } from '../lib/panel-guard.js';
 
-const idParams = z.object({ id: z.string().uuid() });
+const idParams = z.object({ id: z.guid() });
 
 function isUploadMimeType(value: string): value is MediaUploadMimeType {
   return (MEDIA_UPLOAD_MIME_TYPES as readonly string[]).includes(value);

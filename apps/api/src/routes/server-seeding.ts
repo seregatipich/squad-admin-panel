@@ -5,7 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { panelGuard } from '../lib/panel-guard.js';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
 
 const seedingSettingsBody = z
   .object({

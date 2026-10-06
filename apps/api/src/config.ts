@@ -38,8 +38,8 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     API_HOST: z.string().default('0.0.0.0'),
     API_PORT: z.coerce.number().int().positive().default(3000),
-    DATABASE_URL: z.string().url(),
-    REDIS_URL: z.string().url(),
+    DATABASE_URL: z.url(),
+    REDIS_URL: z.url(),
     APP_ENCRYPTION_KEY: z
       .string()
       .min(32, 'APP_ENCRYPTION_KEY must be at least 32 bytes (base64 of 32 random bytes)'),
@@ -48,7 +48,7 @@ const envSchema = z
     SESSION_TOUCH_THROTTLE_SECONDS: z.coerce.number().int().positive().default(60),
     BRIDGE_SOCKET: z.string().default('/run/panel-host-bridge/bridge.sock'),
     APP_DOMAIN: z.string().default('admin.localhost'),
-    PANEL_PUBLIC_URL: z.string().url(),
+    PANEL_PUBLIC_URL: z.url(),
     STEAM_API_KEY: z.string().optional(),
     DISCORD_CLIENT_ID: z.string().optional(),
     DISCORD_CLIENT_SECRET: z.string().optional(),
@@ -103,7 +103,7 @@ const envSchema = z
       }
     } catch {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['PANEL_PUBLIC_URL'],
         message: 'PANEL_PUBLIC_URL must be an HTTPS origin in production',
       });

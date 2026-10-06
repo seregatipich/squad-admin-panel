@@ -65,7 +65,7 @@ const putBody = z
       .min(0)
       .max(SEED_REWARD_THRESHOLD_HOURS_MAX)
       .optional(),
-    seed_reward_role_id: z.string().uuid().nullable().optional(),
+    seed_reward_role_id: z.guid().nullable().optional(),
     vip_expiry_windows_days: z
       .array(z.number().int().min(VIP_EXPIRY_WINDOW_DAYS_MIN).max(VIP_EXPIRY_WINDOW_DAYS_MAX))
       .min(1)

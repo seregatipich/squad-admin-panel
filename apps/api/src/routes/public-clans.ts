@@ -16,7 +16,7 @@ const PUBLIC_RATE_LIMIT = 60;
 const PUBLIC_STATS_DAYS = 30;
 const PUBLIC_MATCHES_LIMIT = 20;
 
-const clanIdParams = z.object({ id: z.string().uuid() });
+const clanIdParams = z.object({ id: z.guid() });
 
 interface PublicActivityPoint {
   day: string;

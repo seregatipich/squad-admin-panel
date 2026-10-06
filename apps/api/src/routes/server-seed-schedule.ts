@@ -7,12 +7,12 @@ import { z } from 'zod';
 import { panelGuard } from '../lib/panel-guard.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
-const entryParams = z.object({ id: z.string().uuid(), entryId: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
+const entryParams = z.object({ id: z.guid(), entryId: z.guid() });
 
 const historyQuery = z.object({
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
 });
 
 const SEEDING_EVENT_KINDS = ['server.seeding_started', 'server.seeding_ended'] as const;
@@ -20,7 +20,7 @@ const SEED_HISTORY_DEFAULT_WINDOW_MS = 30 * 86_400_000;
 const SEED_HISTORY_MAX_EVENTS = 2000;
 
 const createBody = z.object({
-  starts_at: z.string().datetime(),
+  starts_at: z.iso.datetime(),
   seed_layer: z.string().min(1).max(128),
   broadcast_text: z.string().max(512).nullable().optional(),
   notify_minutes_before: z.number().int().min(0).max(1440).optional(),
@@ -30,7 +30,7 @@ const createBody = z.object({
 
 const updateBody = z
   .object({
-    starts_at: z.string().datetime().optional(),
+    starts_at: z.iso.datetime().optional(),
     seed_layer: z.string().min(1).max(128).optional(),
     broadcast_text: z.string().max(512).nullable().optional(),
     notify_minutes_before: z.number().int().min(0).max(1440).optional(),

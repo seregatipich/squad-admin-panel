@@ -43,7 +43,7 @@ const createBody = z.object({
   description: descriptionSchema.nullish(),
   tags: tagsSchema.optional(),
   max_priority_slots: slotsSchema.optional(),
-  primary_server_id: z.string().uuid().nullish(),
+  primary_server_id: z.guid().nullish(),
   is_public: z.boolean().optional(),
   is_tag_protected: z.boolean().optional(),
 });
@@ -54,7 +54,7 @@ const updateBody = z
     description: descriptionSchema.nullable().optional(),
     tags: tagsSchema.optional(),
     max_priority_slots: slotsSchema.optional(),
-    primary_server_id: z.string().uuid().nullable().optional(),
+    primary_server_id: z.guid().nullable().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: 'no_fields' });
 
@@ -68,7 +68,7 @@ const settingsBody = z
   });
 
 const expireBody = z.object({
-  priority_expires_at: z.string().datetime({ offset: true }).nullable(),
+  priority_expires_at: z.iso.datetime({ offset: true }).nullable(),
 });
 
 /** Clan creation, editing, priority expiry and disbanding. */

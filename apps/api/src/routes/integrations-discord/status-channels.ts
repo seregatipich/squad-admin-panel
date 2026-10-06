@@ -41,7 +41,7 @@ const discordStatusChannelRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/integrations/discord/servers/:serverId/status-channel',
     {
       schema: {
-        params: z.object({ serverId: z.string().uuid() }),
+        params: z.object({ serverId: z.guid() }),
         // A Discord snowflake is a 64-bit unsigned id, so it travels as digits-only text.
         body: z.object({
           channel_id: z

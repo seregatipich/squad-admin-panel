@@ -19,7 +19,7 @@ const listQuery = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 const memberBody = z.object({
-  player_id: z.string().uuid(),
+  player_id: z.guid(),
   // Written into Admins.cfg after `//`, so it must stay on one line (#11).
   comment: z
     .string()
@@ -30,8 +30,8 @@ const memberBody = z.object({
     .optional(),
 });
 const memberParam = z.object({
-  id: z.string().uuid(),
-  playerId: z.string().uuid(),
+  id: z.guid(),
+  playerId: z.guid(),
 });
 
 /** Role member list, add and remove. */

@@ -20,9 +20,9 @@ const IMPORT_MAX_ROWS = 5000;
 /** Same cap as role-members import comments. */
 const IMPORT_COMMENT_MAX_LEN = 512;
 
-const putSettingsBody = z.object({ whitelist_role_id: z.string().uuid().nullable() });
-const memberBody = z.object({ player_id: z.string().uuid() });
-const memberParam = z.object({ playerId: z.string().uuid() });
+const putSettingsBody = z.object({ whitelist_role_id: z.guid().nullable() });
+const memberBody = z.object({ player_id: z.guid() });
+const memberParam = z.object({ playerId: z.guid() });
 const importBody = z.object({ csv: z.string().trim().min(1).max(2_000_000) });
 
 interface WhitelistSettingsView {

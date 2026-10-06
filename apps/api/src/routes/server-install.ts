@@ -20,7 +20,7 @@ import { decryptString, deserialize } from '../lib/crypto.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 
-const paramsSchema = z.object({ id: z.string().uuid() });
+const paramsSchema = z.object({ id: z.guid() });
 
 /**
  * Statuses an install may start from (#290): a new or restored server

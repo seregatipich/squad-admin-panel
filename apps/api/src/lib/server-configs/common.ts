@@ -12,9 +12,9 @@ import { z } from 'zod';
 import { DELETION_BACKUP_MARKER } from '../server-delete.js';
 
 /** Route params keyed by server id. */
-export const idParams = z.object({ id: z.string().uuid() });
+export const idParams = z.object({ id: z.guid() });
 /** Route params keyed by server id and config file name. */
-export const nameParams = z.object({ id: z.string().uuid(), name: z.string().min(1).max(64) });
+export const nameParams = z.object({ id: z.guid(), name: z.string().min(1).max(64) });
 
 // #281: a user message must not pass for a deletion backup, which archive
 // restore selects by its message prefix.

@@ -85,7 +85,7 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
         querystring: z.object({
           src: z.string().max(SRC_FILTER_MAX).optional(),
           lvl: z.enum(LOG_LEVELS).optional(),
-          srv: z.string().uuid().optional(),
+          srv: z.guid().optional(),
           q: z.string().max(120).optional(),
           before: z
             .string()

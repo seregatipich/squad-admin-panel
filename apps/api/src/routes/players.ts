@@ -20,10 +20,10 @@ import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
 import { escapeLike } from '../lib/sql-like.js';
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const roleAssignBody = z.object({
-  role_id: z.string().uuid().nullable(),
-  expires_at: z.string().datetime({ offset: true }).nullable().optional(),
+  role_id: z.guid().nullable(),
+  expires_at: z.iso.datetime({ offset: true }).nullable().optional(),
   // Written into Admins.cfg after `//`, so it must stay on one line (#11).
   comment: z
     .string()

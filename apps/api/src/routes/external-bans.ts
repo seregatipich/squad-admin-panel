@@ -7,13 +7,13 @@ import { enforceModerationAction } from '../lib/moderation-enforce.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { containsPattern } from '../lib/sql-like.js';
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const localBanParams = z.object({
-  playerId: z.string().uuid(),
-  externalBanId: z.string().uuid(),
+  playerId: z.guid(),
+  externalBanId: z.guid(),
 });
 const localBanBody = z.object({
-  server_id: z.string().uuid(),
+  server_id: z.guid(),
   reason: z.string().trim().min(1).max(300),
   ban_length: z
     .string()
@@ -25,7 +25,7 @@ const localBanBody = z.object({
 const registryQuery = z.object({
   q: z.string().trim().min(1).max(256).optional(),
   permanent_only: z.enum(['true', 'false']).optional(),
-  source_id: z.string().uuid().optional(),
+  source_id: z.guid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).default(0),
 });

@@ -18,7 +18,7 @@ const WEIGHT_MAX = 1000;
 const THRESHOLD_MAX = 1000;
 const STEAMID_DELTA_MAX = 1_000_000_000;
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 /** Cap for `coplay_overlap_threshold_seconds`: 90 days (the co-play rolling window) in seconds. */
 const COPLAY_OVERLAP_THRESHOLD_MAX = 90 * 24 * 60 * 60;

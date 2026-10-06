@@ -15,7 +15,7 @@ import {
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { writeVersion } from './server-configs.js';
 
-const idParams = z.object({ id: z.string().uuid() });
+const idParams = z.object({ id: z.guid() });
 const putBody = z.object({
   layers: z.array(z.string().min(1).max(128)).max(200),
 });

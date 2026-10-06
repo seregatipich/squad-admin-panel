@@ -12,13 +12,13 @@ import { requestUser } from '../../lib/request-user.js';
 const assignableMemberRole = z.enum(['deputy', 'member']);
 
 const addMemberBody = z.object({
-  player_id: z.string().uuid(),
+  player_id: z.guid(),
   member_role: assignableMemberRole.default('member'),
 });
 
 const setMemberRoleBody = z.object({ member_role: assignableMemberRole });
 
-const transferBody = z.object({ player_id: z.string().uuid() });
+const transferBody = z.object({ player_id: z.guid() });
 
 /** Adding, re-roling and removing clan members, and leadership transfer. */
 const clanMembersRoutes: FastifyPluginAsync = async (app) => {

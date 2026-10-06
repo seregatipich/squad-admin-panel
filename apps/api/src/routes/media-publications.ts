@@ -17,9 +17,9 @@ import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { loadActiveMediaFile } from './media.js';
 
-const mediaIdParams = z.object({ id: z.string().uuid() });
+const mediaIdParams = z.object({ id: z.guid() });
 const publicationParams = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   destination: mediaPublicationDestination,
 });
 

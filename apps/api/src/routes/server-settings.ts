@@ -9,7 +9,7 @@ import { syncLicenseCfg } from '../lib/license-cfg.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 /** Statuses that allow port changes (server is not running). */
 const PORT_CHANGEABLE_STATUSES = new Set(['stopped', 'ready', 'pending', 'failed']);

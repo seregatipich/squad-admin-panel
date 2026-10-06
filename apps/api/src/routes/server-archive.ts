@@ -19,9 +19,9 @@ import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { deletionBackupRows, restoreConfigsFromArchive } from '../lib/server-restore.js';
 import { isExternalRuntime, rejectExternalServer } from '../lib/server-runtime.js';
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 const idAndFilename = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   filename: z.string().regex(/^[A-Za-z0-9_-]+\.cfg$/),
 });
 
@@ -40,7 +40,7 @@ const restoreBody = z.object({
 });
 
 const restoreConfigsBody = z.object({
-  from_archive_id: z.string().uuid(),
+  from_archive_id: z.guid(),
 });
 
 const archiveRoutes: FastifyPluginAsync = async (app) => {

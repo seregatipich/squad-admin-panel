@@ -30,9 +30,9 @@ const statusEnum = z.enum(['pending', 'in_review', 'resolved', 'rejected']);
 
 const listQuery = z.object({
   status: statusEnum.optional(),
-  server_id: z.string().uuid().optional(),
-  target_player_id: z.string().uuid().optional(),
-  reporter_player_id: z.string().uuid().optional(),
+  server_id: z.guid().optional(),
+  target_player_id: z.guid().optional(),
+  reporter_player_id: z.guid().optional(),
   q: z.string().trim().min(1).max(BODY_MAX).optional(),
   created_from: z.coerce.date().optional(),
   created_to: z.coerce.date().optional(),
@@ -40,13 +40,13 @@ const listQuery = z.object({
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const createBody = z.object({
-  server_id: z.string().uuid(),
-  target_player_id: z.string().uuid(),
+  server_id: z.guid(),
+  target_player_id: z.guid(),
   body: z.string().trim().min(1).max(REPORT_BODY_MAX),
-  evidence_media_ids: z.array(z.string().uuid()).max(EVIDENCE_MAX).default([]),
+  evidence_media_ids: z.array(z.guid()).max(EVIDENCE_MAX).default([]),
 });
 
 const patchBody = z
