@@ -11,21 +11,25 @@
 #   deploy <40-hex commit> api=sha256:<64 hex> web=sha256:<64 hex> workers=sha256:<64 hex> caddy=sha256:<64 hex>
 #
 # and anything else is refused before git, rsync or Docker run: the key can
-# deploy a commit of the public repository with images from our registry
-# namespace, and nothing more. The accepted request fetches that commit into
+# deploy a commit of this repository with images from our registry namespace,
+# and nothing more. The accepted request fetches that commit into
 # PANEL_SRC_DIR, syncs it into the app directory and hands over to
 # scripts/deploy-stand.sh from that same commit.
 #
 # Environment (for a manual run; sshd passes none of these to a forced command):
 #   PANEL_SRC_DIR     release checkout (default ~/apps/squad-admin-panel-src)
 #   PANEL_APP_DIR     compose project directory (default ~/apps/squad-admin-panel)
-#   PANEL_REPO_URL    default https://github.com/seregatipich/squad-admin-panel.git
+#   PANEL_REPO_URL    default git@github.com:seregatipich/squad-admin-panel.git
+#   PANEL_REPO_KEY    default ~/.ssh/panel_repo_deploy: the read-only deploy key the
+#                     fetch authenticates with (the repository is private, so an
+#                     anonymous https fetch fails); used for ssh URLs only
 #   PANEL_IMAGE_REPO  default ghcr.io/seregatipich/squad-panel
 set -euo pipefail
 
 src_dir="${PANEL_SRC_DIR:-$HOME/apps/squad-admin-panel-src}"
 app_dir="${PANEL_APP_DIR:-$HOME/apps/squad-admin-panel}"
-repo_url="${PANEL_REPO_URL:-https://github.com/seregatipich/squad-admin-panel.git}"
+repo_url="${PANEL_REPO_URL:-git@github.com:seregatipich/squad-admin-panel.git}"
+repo_key="${PANEL_REPO_KEY:-$HOME/.ssh/panel_repo_deploy}"
 image_repo="${PANEL_IMAGE_REPO:-ghcr.io/seregatipich/squad-panel}"
 
 if [[ -n "${SSH_ORIGINAL_COMMAND+set}" ]]; then
@@ -55,7 +59,10 @@ if [[ ! -d "$src_dir/.git" ]]; then
   mkdir -p "$src_dir"
   git init --quiet "$src_dir"
 fi
-git -C "$src_dir" fetch --quiet --depth=1 --no-tags "$repo_url" "$sha"
+# IdentitiesOnly keeps ssh-agent and ~/.ssh/id_* identities out of it: only the
+# repository's own read-only deploy key may authenticate this fetch.
+GIT_SSH_COMMAND="ssh -i ${repo_key} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes" \
+  git -C "$src_dir" fetch --quiet --depth=1 --no-tags "$repo_url" "$sha"
 git -C "$src_dir" -c advice.detachedHead=false checkout --quiet --force --detach "$sha"
 git -C "$src_dir" clean --quiet -ffdx
 head="$(git -C "$src_dir" rev-parse HEAD)"
