@@ -65,10 +65,10 @@ export type EventType = (typeof EVENT_TYPES)[number];
 const actorKind = z.enum(['user', 'system', 'external', 'player']);
 
 export const eventEnvelope = z.strictObject({
-  event_id: z.uuid(),
+  event_id: z.guid(),
   version: z.number().int().positive(),
   type: z.enum(EVENT_TYPES),
-  server_id: z.uuid().nullable(),
+  server_id: z.guid().nullable(),
   ts: z.iso.datetime(),
   actor: z
     .object({
@@ -76,8 +76,8 @@ export const eventEnvelope = z.strictObject({
       id: z.string().nullable(),
     })
     .nullable(),
-  correlation_id: z.uuid().nullable(),
-  payload: z.unknown(),
+  correlation_id: z.guid().nullable(),
+  payload: z.unknown().optional(),
 });
 
 export type EventEnvelope = z.infer<typeof eventEnvelope>;
@@ -105,10 +105,10 @@ export type PlayerDisconnectedPayload = z.infer<typeof playerDisconnectedPayload
 
 /** Payload emitted when an in-game or panel report is recorded. */
 export const playerReportPayload = z.strictObject({
-  report_id: z.uuid(),
-  reporter_player_id: z.uuid().nullable(),
+  report_id: z.guid(),
+  reporter_player_id: z.guid().nullable(),
   reporter_name: z.string().min(1),
-  target_player_id: z.uuid().nullable(),
+  target_player_id: z.guid().nullable(),
   target_raw: z.string().min(1),
   body: z.string().min(1),
   channel: z.string().min(1),
@@ -118,9 +118,9 @@ export type PlayerReportPayload = z.infer<typeof playerReportPayload>;
 
 /** Payload shared by moderation ban/kick/warn/unban event envelopes. */
 export const moderationActionPayload = z.strictObject({
-  moderation_action_id: z.uuid(),
+  moderation_action_id: z.guid(),
   action_type: z.enum(['ban', 'kick', 'warn', 'unban']),
-  player_id: z.uuid(),
+  player_id: z.guid(),
   steam_id64: z
     .string()
     .regex(/^\d{17}$/)
@@ -130,13 +130,13 @@ export const moderationActionPayload = z.strictObject({
   reason: z.string().nullable(),
   duration: z.string().nullable(),
   actor_name: z.string().min(1),
-  report_id: z.uuid().nullable(),
+  report_id: z.guid().nullable(),
 });
 export type ModerationActionPayload = z.infer<typeof moderationActionPayload>;
 
 export const bannameMatchedPayload = z.strictObject({
-  player_id: z.uuid().nullable(),
-  rule_id: z.uuid(),
+  player_id: z.guid().nullable(),
+  rule_id: z.guid(),
   nickname: z.string().min(1).max(128),
   action: z.enum(['kick', 'alert']),
   escalated: z.boolean(),
@@ -144,9 +144,9 @@ export const bannameMatchedPayload = z.strictObject({
 export type BannameMatchedPayload = z.infer<typeof bannameMatchedPayload>;
 
 export const externalBanMatchedPayload = z.strictObject({
-  player_id: z.uuid().nullable(),
-  source_id: z.uuid(),
-  external_ban_id: z.uuid(),
+  player_id: z.guid().nullable(),
+  source_id: z.guid(),
+  external_ban_id: z.guid(),
   steam_id64: z.string().regex(/^\d{17}$/),
   eos_id: z
     .string()
@@ -161,12 +161,12 @@ export type ExternalBanMatchedPayload = z.infer<typeof externalBanMatchedPayload
 
 /** Payload emitted when a confirmed alt of an actively banned player connects. */
 export const altBanEvasionSuspectedPayload = z.strictObject({
-  target_player_id: z.uuid(),
-  confirmed_alt_ids: z.array(z.uuid()).min(1),
-  candidate_ids: z.array(z.uuid()),
+  target_player_id: z.guid(),
+  confirmed_alt_ids: z.array(z.guid()).min(1),
+  candidate_ids: z.array(z.guid()),
   trigger: z.literal('player_connected'),
-  server_id: z.uuid().nullable(),
-  connection_event_id: z.uuid(),
+  server_id: z.guid().nullable(),
+  connection_event_id: z.guid(),
 });
 export type AltBanEvasionSuspectedPayload = z.infer<typeof altBanEvasionSuspectedPayload>;
 
@@ -378,7 +378,7 @@ export const DISCORD_ROLE_SYNC_STATUS_KEY = 'discord:role-sync:status';
  * player" — used by the hourly tick and by the settings page's manual button.
  */
 export const discordRoleSyncRequest = z.object({
-  player_id: z.uuid().nullable(),
+  player_id: z.guid().nullable(),
   reason: z.string().min(1).max(64),
 });
 

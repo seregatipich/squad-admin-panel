@@ -119,7 +119,7 @@ const BRIDGE_ERROR_CODES = [
 const streamFrameSchema = z.object({
   id: z.string(),
   stream: z.enum(['stdout', 'stderr', 'event']),
-  data: z.unknown(),
+  data: z.unknown().optional(),
 });
 
 const responseSchema = z.object({

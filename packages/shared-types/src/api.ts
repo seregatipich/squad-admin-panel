@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRestrictedNetworkHost } from './network-host.js';
 
-export const uuidString = z.uuid();
+export const uuidString = z.guid();
 
 export const serverCreateInput = z
   .strictObject({
