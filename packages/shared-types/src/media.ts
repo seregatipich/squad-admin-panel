@@ -54,9 +54,9 @@ export type MediaLinkInput = z.infer<typeof mediaLinkInput>;
  * UI. It is nullable so every pre-#159 caller keeps parsing unchanged.
  */
 export const mediaFileResponse = z.strictObject({
-  id: z.uuid(),
-  uploader_player_id: z.uuid().nullable(),
-  upload_token_id: z.uuid().nullable(),
+  id: z.guid(),
+  uploader_player_id: z.guid().nullable(),
+  upload_token_id: z.guid().nullable(),
   kind: mediaKind,
   original_filename: z.string(),
   mime_type: z.string(),
@@ -77,7 +77,7 @@ export type MediaLinkEntityType = z.infer<typeof mediaLinkEntityType>;
 /** Request body for `POST /api/v1/media/:id/links` and query for its `DELETE` counterpart. */
 export const mediaLinkAttachInput = z.strictObject({
   entity_type: mediaLinkEntityType,
-  entity_id: z.uuid(),
+  entity_id: z.guid(),
 });
 export type MediaLinkAttachInput = z.infer<typeof mediaLinkAttachInput>;
 export const mediaLinkDetachQuery = mediaLinkAttachInput;
@@ -85,11 +85,11 @@ export type MediaLinkDetachQuery = z.infer<typeof mediaLinkDetachQuery>;
 
 /** Response shape for a single `media_links` row. */
 export const mediaLinkResponse = z.strictObject({
-  id: z.uuid(),
-  media_id: z.uuid(),
+  id: z.guid(),
+  media_id: z.guid(),
   entity_type: mediaLinkEntityType,
-  entity_id: z.uuid(),
-  linked_by_player_id: z.uuid().nullable(),
+  entity_id: z.guid(),
+  linked_by_player_id: z.guid().nullable(),
   created_at: z.iso.datetime(),
 });
 export type MediaLinkResponse = z.infer<typeof mediaLinkResponse>;
@@ -118,7 +118,7 @@ export const MEDIA_UPLOAD_TOKEN_MAX_TTL_SECONDS = 604_800;
  */
 export const mintUploadTokenInput = z.strictObject({
   target_entity_type: mediaLinkEntityType.optional(),
-  target_entity_id: z.uuid().optional(),
+  target_entity_id: z.guid().optional(),
   expires_in_seconds: z
     .number()
     .int()
@@ -134,13 +134,13 @@ export type MintUploadTokenInput = z.infer<typeof mintUploadTokenInput>;
  * returned exactly once — neither is stored, logged, or auditable afterwards.
  */
 export const uploadTokenResponse = z.strictObject({
-  id: z.uuid(),
+  id: z.guid(),
   token: z.string(),
   upload_url: z.url(),
   expires_at: z.iso.datetime(),
   max_size_bytes: z.number().int().positive(),
   target_entity_type: mediaLinkEntityType.nullable(),
-  target_entity_id: z.uuid().nullable(),
+  target_entity_id: z.guid().nullable(),
 });
 export type UploadTokenResponse = z.infer<typeof uploadTokenResponse>;
 
@@ -182,8 +182,8 @@ export type MediaPublishInput = z.infer<typeof mediaPublishInput>;
  * could echo a credential back at us.
  */
 export const mediaPublicationResponse = z.strictObject({
-  id: z.uuid(),
-  media_id: z.uuid(),
+  id: z.guid(),
+  media_id: z.guid(),
   destination: mediaPublicationDestination,
   status: mediaPublicationStatus,
   external_id: z.string().nullable(),
@@ -191,7 +191,7 @@ export const mediaPublicationResponse = z.strictObject({
   error: z.string().nullable(),
   attempts: z.number().int().nonnegative(),
   next_attempt_at: z.iso.datetime().nullable(),
-  requested_by_player_id: z.uuid().nullable(),
+  requested_by_player_id: z.guid().nullable(),
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
 });
