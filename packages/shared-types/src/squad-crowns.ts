@@ -21,36 +21,30 @@ export function squadCrownsKey(serverId: string): string {
 }
 
 /** One change of command away from the creator. */
-export const squadCrownHandoffSchema = z
-  .object({
-    to_name: z.string(),
-    reason: squadLeaderChangeReason,
-    at: z.string().datetime(),
-  })
-  .strict();
+export const squadCrownHandoffSchema = z.strictObject({
+  to_name: z.string(),
+  reason: squadLeaderChangeReason,
+  at: z.iso.datetime(),
+});
 
 /** One squad the creator made in the current match. */
-export const squadCrownSquadSchema = z
-  .object({
-    squad_name: z.string(),
-    team_id: z.number().int(),
-    squad_id: z.number().int(),
-    /** `null` when the squad already existed when the worker started tracking it. */
-    created_at: z.string().datetime().nullable(),
-    handoffs: z.array(squadCrownHandoffSchema),
-    disbanded_at: z.string().datetime().nullable(),
-    /** When the creator left the squad, disconnected, or let it disband while leading it. */
-    abandoned_at: z.string().datetime().nullable(),
-  })
-  .strict();
+export const squadCrownSquadSchema = z.strictObject({
+  squad_name: z.string(),
+  team_id: z.number().int(),
+  squad_id: z.number().int(),
+  /** `null` when the squad already existed when the worker started tracking it. */
+  created_at: z.iso.datetime().nullable(),
+  handoffs: z.array(squadCrownHandoffSchema),
+  disbanded_at: z.iso.datetime().nullable(),
+  /** When the creator left the squad, disconnected, or let it disband while leading it. */
+  abandoned_at: z.iso.datetime().nullable(),
+});
 
 /** A creator's crown: `grey` handed command to a squadmate, `red` abandoned a squad while leading it. */
-export const squadCrownSchema = z
-  .object({
-    color: z.enum(['grey', 'red']),
-    squads: z.array(squadCrownSquadSchema),
-  })
-  .strict();
+export const squadCrownSchema = z.strictObject({
+  color: z.enum(['grey', 'red']),
+  squads: z.array(squadCrownSquadSchema),
+});
 
 export type SquadCrownHandoff = z.infer<typeof squadCrownHandoffSchema>;
 export type SquadCrownSquad = z.infer<typeof squadCrownSquadSchema>;

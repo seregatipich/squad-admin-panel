@@ -53,21 +53,17 @@ const RCON_TEXT_MAX = 300;
 // Condition config schemas
 // ---------------------------------------------------------------------------
 
-export const chatKeywordConditionSchema = z
-  .object({
-    keyword: z.string().trim().min(1).max(128),
-    match: z.enum(['contains', 'exact', 'word']).default('contains'),
-    caseSensitive: z.boolean().default(false),
-  })
-  .strict();
+export const chatKeywordConditionSchema = z.strictObject({
+  keyword: z.string().trim().min(1).max(128),
+  match: z.enum(['contains', 'exact', 'word']).default('contains'),
+  caseSensitive: z.boolean().default(false),
+});
 export type ChatKeywordCondition = z.infer<typeof chatKeywordConditionSchema>;
 
-export const playerCountConditionSchema = z
-  .object({
-    operator: z.enum(['gte', 'lte', 'gt', 'lt', 'eq']).default('gte'),
-    threshold: z.number().int().min(0).max(200),
-  })
-  .strict();
+export const playerCountConditionSchema = z.strictObject({
+  operator: z.enum(['gte', 'lte', 'gt', 'lt', 'eq']).default('gte'),
+  threshold: z.number().int().min(0).max(200),
+});
 export type PlayerCountCondition = z.infer<typeof playerCountConditionSchema>;
 
 /** True when `timeZone` is a zone the runtime's Intl database resolves. */
@@ -86,30 +82,26 @@ function isKnownTimeZone(timeZone: string): boolean {
  * 23:00–02:00). `weekdays` (0=Sunday … 6=Saturday) optionally restricts the
  * window to specific days; omitted means every day.
  */
-export const timeOfDayConditionSchema = z
-  .object({
-    startMinute: z.number().int().min(0).max(1439),
-    endMinute: z.number().int().min(0).max(1439),
-    // An unknown zone makes Intl.DateTimeFormat throw at evaluation time, which
-    // the engine treats as "no match" — so reject it here, at save time.
-    timezone: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64)
-      .refine(isKnownTimeZone, 'unknown IANA timezone')
-      .default('UTC'),
-    weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
-  })
-  .strict();
+export const timeOfDayConditionSchema = z.strictObject({
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(0).max(1439),
+  // An unknown zone makes Intl.DateTimeFormat throw at evaluation time, which
+  // the engine treats as "no match" — so reject it here, at save time.
+  timezone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .refine(isKnownTimeZone, 'unknown IANA timezone')
+    .default('UTC'),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+});
 export type TimeOfDayCondition = z.infer<typeof timeOfDayConditionSchema>;
 
-export const playerFlagConditionSchema = z
-  .object({
-    flag: z.string().trim().min(1).max(64),
-    present: z.boolean().default(true),
-  })
-  .strict();
+export const playerFlagConditionSchema = z.strictObject({
+  flag: z.string().trim().min(1).max(64),
+  present: z.boolean().default(true),
+});
 export type PlayerFlagCondition = z.infer<typeof playerFlagConditionSchema>;
 
 // ---------------------------------------------------------------------------
@@ -123,16 +115,15 @@ export type PlayerFlagCondition = z.infer<typeof playerFlagConditionSchema>;
  * recorded as executed.
  */
 export const rconCommandActionSchema = z
-  .object({
+  .strictObject({
     command: rconOperatorCommandNameSchema,
     args: z.array(z.string().trim().min(1).max(300)).max(8).default([]),
   })
-  .strict()
   .superRefine((value, ctx) => {
     const expected = RCON_OPERATOR_COMMAND_ARG_COUNTS[value.command];
     if (value.args.length !== expected) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['args'],
         message: `${value.command} expects exactly ${expected} argument(s)`,
       });
@@ -141,28 +132,22 @@ export const rconCommandActionSchema = z
 export type RconCommandAction = z.infer<typeof rconCommandActionSchema>;
 
 /** Kicks the player that triggered the rule (target resolved from the event). */
-export const kickActionSchema = z
-  .object({
-    // Required: worker-rcon refuses `AdminKick` with a blank reason.
-    reason: z.string().trim().min(1).max(RCON_TEXT_MAX),
-  })
-  .strict();
+export const kickActionSchema = z.strictObject({
+  // Required: worker-rcon refuses `AdminKick` with a blank reason.
+  reason: z.string().trim().min(1).max(RCON_TEXT_MAX),
+});
 export type KickAction = z.infer<typeof kickActionSchema>;
 
 /** Warns the player that triggered the rule (target resolved from the event). */
-export const warnActionSchema = z
-  .object({
-    message: z.string().trim().min(1).max(RCON_TEXT_MAX),
-  })
-  .strict();
+export const warnActionSchema = z.strictObject({
+  message: z.string().trim().min(1).max(RCON_TEXT_MAX),
+});
 export type WarnAction = z.infer<typeof warnActionSchema>;
 
-export const notifyAdminActionSchema = z
-  .object({
-    message: z.string().trim().min(1).max(512),
-    channels: z.array(z.enum(AUTOMATION_NOTIFY_CHANNELS)).max(2).default([]),
-  })
-  .strict();
+export const notifyAdminActionSchema = z.strictObject({
+  message: z.string().trim().min(1).max(512),
+  channels: z.array(z.enum(AUTOMATION_NOTIFY_CHANNELS)).max(2).default([]),
+});
 export type NotifyAdminAction = z.infer<typeof notifyAdminActionSchema>;
 
 // ---------------------------------------------------------------------------
@@ -187,7 +172,7 @@ export interface AutomationActionConfigs {
 
 // Typing each table entry with its config shape makes swapping two keys a compile error.
 const CONDITION_SCHEMAS: {
-  [T in AutomationConditionType]: z.ZodType<AutomationConditionConfigs[T], z.ZodTypeDef, unknown>;
+  [T in AutomationConditionType]: z.ZodType<AutomationConditionConfigs[T], unknown>;
 } = {
   chat_keyword: chatKeywordConditionSchema,
   player_count: playerCountConditionSchema,
@@ -196,7 +181,7 @@ const CONDITION_SCHEMAS: {
 };
 
 const ACTION_SCHEMAS: {
-  [T in AutomationActionType]: z.ZodType<AutomationActionConfigs[T], z.ZodTypeDef, unknown>;
+  [T in AutomationActionType]: z.ZodType<AutomationActionConfigs[T], unknown>;
 } = {
   rcon_command: rconCommandActionSchema,
   kick: kickActionSchema,
@@ -211,7 +196,7 @@ const ACTION_SCHEMAS: {
 export function parseAutomationCondition<T extends AutomationConditionType>(
   type: T,
   raw: unknown,
-): z.SafeParseReturnType<unknown, AutomationConditionConfigs[T]> {
+): z.ZodSafeParseResult<AutomationConditionConfigs[T]> {
   return CONDITION_SCHEMAS[type].safeParse(raw);
 }
 
@@ -222,6 +207,6 @@ export function parseAutomationCondition<T extends AutomationConditionType>(
 export function parseAutomationAction<T extends AutomationActionType>(
   type: T,
   raw: unknown,
-): z.SafeParseReturnType<unknown, AutomationActionConfigs[T]> {
+): z.ZodSafeParseResult<AutomationActionConfigs[T]> {
   return ACTION_SCHEMAS[type].safeParse(raw);
 }

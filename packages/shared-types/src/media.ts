@@ -13,21 +13,18 @@ export const mediaKind = z.enum(['video', 'image', 'external_link']);
 export type MediaKind = z.infer<typeof mediaKind>;
 
 /** Optional metadata fields accompanying a `POST /api/v1/media` multipart upload. */
-export const mediaUploadMetadata = z
-  .object({
-    title: z.string().trim().min(1).max(200).optional(),
-    description: z.string().trim().max(2000).optional(),
-  })
-  .strict();
+export const mediaUploadMetadata = z.strictObject({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(2000).optional(),
+});
 export type MediaUploadMetadata = z.infer<typeof mediaUploadMetadata>;
 
 /**
- * An external evidence URL. Only `http:`/`https:` are accepted: `z.string().url()`
+ * An external evidence URL. Only `http:`/`https:` are accepted: `z.url()`
  * alone lets `javascript:`, `data:` and `file:` through, and the stored value is
  * rendered as a link by the web UI and served to every API consumer.
  */
 export const externalMediaUrl = z
-  .string()
   .url()
   .max(2000)
   .refine((value) => {
@@ -41,13 +38,11 @@ export const externalMediaUrl = z
   }, 'external_url must be an http(s) URL');
 
 /** Request body for `POST /api/v1/media/link` — registers an external URL. */
-export const mediaLinkInput = z
-  .object({
-    external_url: externalMediaUrl,
-    title: z.string().trim().min(1).max(200).optional(),
-    description: z.string().trim().max(2000).optional(),
-  })
-  .strict();
+export const mediaLinkInput = z.strictObject({
+  external_url: externalMediaUrl,
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(2000).optional(),
+});
 export type MediaLinkInput = z.infer<typeof mediaLinkInput>;
 
 /**
@@ -58,23 +53,21 @@ export type MediaLinkInput = z.infer<typeof mediaLinkInput>;
  * `uploader_player_id` it is what marks evidence as anonymous/untrusted in the
  * UI. It is nullable so every pre-#159 caller keeps parsing unchanged.
  */
-export const mediaFileResponse = z
-  .object({
-    id: z.string().uuid(),
-    uploader_player_id: z.string().uuid().nullable(),
-    upload_token_id: z.string().uuid().nullable(),
-    kind: mediaKind,
-    original_filename: z.string(),
-    mime_type: z.string(),
-    size_bytes: z.number().int().nonnegative(),
-    sha256: z.string(),
-    external_url: z.string().nullable(),
-    title: z.string().nullable(),
-    description: z.string().nullable(),
-    created_at: z.string().datetime(),
-    deleted_at: z.string().datetime().nullable(),
-  })
-  .strict();
+export const mediaFileResponse = z.strictObject({
+  id: z.uuid(),
+  uploader_player_id: z.uuid().nullable(),
+  upload_token_id: z.uuid().nullable(),
+  kind: mediaKind,
+  original_filename: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number().int().nonnegative(),
+  sha256: z.string(),
+  external_url: z.string().nullable(),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  created_at: z.iso.datetime(),
+  deleted_at: z.iso.datetime().nullable(),
+});
 export type MediaFileResponse = z.infer<typeof mediaFileResponse>;
 
 /** Polymorphic entity kinds a `media_links` row can attach evidence to (VIDEO-2, #158). */
@@ -82,30 +75,30 @@ export const mediaLinkEntityType = z.enum(['player', 'moderation_action', 'match
 export type MediaLinkEntityType = z.infer<typeof mediaLinkEntityType>;
 
 /** Request body for `POST /api/v1/media/:id/links` and query for its `DELETE` counterpart. */
-export const mediaLinkAttachInput = z
-  .object({ entity_type: mediaLinkEntityType, entity_id: z.string().uuid() })
-  .strict();
+export const mediaLinkAttachInput = z.strictObject({
+  entity_type: mediaLinkEntityType,
+  entity_id: z.uuid(),
+});
 export type MediaLinkAttachInput = z.infer<typeof mediaLinkAttachInput>;
 export const mediaLinkDetachQuery = mediaLinkAttachInput;
 export type MediaLinkDetachQuery = z.infer<typeof mediaLinkDetachQuery>;
 
 /** Response shape for a single `media_links` row. */
-export const mediaLinkResponse = z
-  .object({
-    id: z.string().uuid(),
-    media_id: z.string().uuid(),
-    entity_type: mediaLinkEntityType,
-    entity_id: z.string().uuid(),
-    linked_by_player_id: z.string().uuid().nullable(),
-    created_at: z.string().datetime(),
-  })
-  .strict();
+export const mediaLinkResponse = z.strictObject({
+  id: z.uuid(),
+  media_id: z.uuid(),
+  entity_type: mediaLinkEntityType,
+  entity_id: z.uuid(),
+  linked_by_player_id: z.uuid().nullable(),
+  created_at: z.iso.datetime(),
+});
 export type MediaLinkResponse = z.infer<typeof mediaLinkResponse>;
 
 /** A `media_links` row joined with the `media_files` row it points at. */
-export const mediaLinkedFileResponse = z
-  .object({ link: mediaLinkResponse, media: mediaFileResponse })
-  .strict();
+export const mediaLinkedFileResponse = z.strictObject({
+  link: mediaLinkResponse,
+  media: mediaFileResponse,
+});
 export type MediaLinkedFileResponse = z.infer<typeof mediaLinkedFileResponse>;
 
 /** Default lifetime of a delegated upload token — two hours (VIDEO-3, #159). */
@@ -123,40 +116,36 @@ export const MEDIA_UPLOAD_TOKEN_MAX_TTL_SECONDS = 604_800;
  * `max_size_bytes` is a request, not a grant — the route clamps it to the
  * server-wide upload cap.
  */
-export const mintUploadTokenInput = z
-  .object({
-    target_entity_type: mediaLinkEntityType.optional(),
-    target_entity_id: z.string().uuid().optional(),
-    expires_in_seconds: z
-      .number()
-      .int()
-      .min(60)
-      .max(MEDIA_UPLOAD_TOKEN_MAX_TTL_SECONDS)
-      .default(MEDIA_UPLOAD_TOKEN_DEFAULT_TTL_SECONDS),
-    max_size_bytes: z.number().int().positive().optional(),
-  })
-  .strict();
+export const mintUploadTokenInput = z.strictObject({
+  target_entity_type: mediaLinkEntityType.optional(),
+  target_entity_id: z.uuid().optional(),
+  expires_in_seconds: z
+    .number()
+    .int()
+    .min(60)
+    .max(MEDIA_UPLOAD_TOKEN_MAX_TTL_SECONDS)
+    .default(MEDIA_UPLOAD_TOKEN_DEFAULT_TTL_SECONDS),
+  max_size_bytes: z.number().int().positive().optional(),
+});
 export type MintUploadTokenInput = z.infer<typeof mintUploadTokenInput>;
 
 /**
  * Response of a successful mint. `token` and the `upload_url` embedding it are
  * returned exactly once — neither is stored, logged, or auditable afterwards.
  */
-export const uploadTokenResponse = z
-  .object({
-    id: z.string().uuid(),
-    token: z.string(),
-    upload_url: z.string().url(),
-    expires_at: z.string().datetime(),
-    max_size_bytes: z.number().int().positive(),
-    target_entity_type: mediaLinkEntityType.nullable(),
-    target_entity_id: z.string().uuid().nullable(),
-  })
-  .strict();
+export const uploadTokenResponse = z.strictObject({
+  id: z.uuid(),
+  token: z.string(),
+  upload_url: z.url(),
+  expires_at: z.iso.datetime(),
+  max_size_bytes: z.number().int().positive(),
+  target_entity_type: mediaLinkEntityType.nullable(),
+  target_entity_id: z.uuid().nullable(),
+});
 export type UploadTokenResponse = z.infer<typeof uploadTokenResponse>;
 
 /** Query string of the public, session-less `POST /api/v1/public/media`. */
-export const publicMediaUploadQuery = z.object({ token: z.string().min(1).max(512) }).strict();
+export const publicMediaUploadQuery = z.strictObject({ token: z.string().min(1).max(512) });
 export type PublicMediaUploadQuery = z.infer<typeof publicMediaUploadQuery>;
 
 /** Community channels a stored media file can be fanned out to (VIDEO-4, #160). */
@@ -175,14 +164,12 @@ export const mediaPublicationStatus = z.enum(MEDIA_PUBLICATION_STATUSES);
 export type MediaPublicationStatus = z.infer<typeof mediaPublicationStatus>;
 
 /** Request body for `POST /api/v1/media/:id/publications`. */
-export const mediaPublishInput = z
-  .object({
-    destinations: z
-      .array(mediaPublicationDestination)
-      .min(1)
-      .max(MEDIA_PUBLICATION_DESTINATIONS.length),
-  })
-  .strict();
+export const mediaPublishInput = z.strictObject({
+  destinations: z
+    .array(mediaPublicationDestination)
+    .min(1)
+    .max(MEDIA_PUBLICATION_DESTINATIONS.length),
+});
 export type MediaPublishInput = z.infer<typeof mediaPublishInput>;
 
 /**
@@ -194,37 +181,33 @@ export type MediaPublishInput = z.infer<typeof mediaPublishInput>;
  * `error` carries a stable machine code — never a provider message, which
  * could echo a credential back at us.
  */
-export const mediaPublicationResponse = z
-  .object({
-    id: z.string().uuid(),
-    media_id: z.string().uuid(),
-    destination: mediaPublicationDestination,
-    status: mediaPublicationStatus,
-    external_id: z.string().nullable(),
-    external_url: z.string().nullable(),
-    error: z.string().nullable(),
-    attempts: z.number().int().nonnegative(),
-    next_attempt_at: z.string().datetime().nullable(),
-    requested_by_player_id: z.string().uuid().nullable(),
-    created_at: z.string().datetime(),
-    updated_at: z.string().datetime(),
-  })
-  .strict();
+export const mediaPublicationResponse = z.strictObject({
+  id: z.uuid(),
+  media_id: z.uuid(),
+  destination: mediaPublicationDestination,
+  status: mediaPublicationStatus,
+  external_id: z.string().nullable(),
+  external_url: z.string().nullable(),
+  error: z.string().nullable(),
+  attempts: z.number().int().nonnegative(),
+  next_attempt_at: z.iso.datetime().nullable(),
+  requested_by_player_id: z.uuid().nullable(),
+  created_at: z.iso.datetime(),
+  updated_at: z.iso.datetime(),
+});
 export type MediaPublicationResponse = z.infer<typeof mediaPublicationResponse>;
 
 /**
  * Connection status of the publishing integrations. Reports only *whether*
  * each destination's credentials are present — never a value, not even masked.
  */
-export const mediaPublishingIntegrationResponse = z
-  .object({
-    youtube_configured: z.boolean(),
-    telegram_configured: z.boolean(),
-    release_local_file: z.boolean(),
-  })
-  .strict();
+export const mediaPublishingIntegrationResponse = z.strictObject({
+  youtube_configured: z.boolean(),
+  telegram_configured: z.boolean(),
+  release_local_file: z.boolean(),
+});
 export type MediaPublishingIntegrationResponse = z.infer<typeof mediaPublishingIntegrationResponse>;
 
 /** Request body for `PATCH /api/v1/integrations/media-publishing`. */
-export const mediaPublishingSettingsInput = z.object({ release_local_file: z.boolean() }).strict();
+export const mediaPublishingSettingsInput = z.strictObject({ release_local_file: z.boolean() });
 export type MediaPublishingSettingsInput = z.infer<typeof mediaPublishingSettingsInput>;
