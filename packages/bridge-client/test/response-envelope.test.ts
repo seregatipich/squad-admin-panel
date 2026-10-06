@@ -43,7 +43,7 @@ function readReq(chunk: Buffer): { id: string; method: string } {
 /** Answers every request with the frames produced by `reply`, in order. */
 function respondWith(reply: (id: string) => unknown[]) {
   server.on('connection', (conn) => {
-    conn.on('data', (chunk) => {
+    conn.on('data', (chunk: Buffer) => {
       const req = readReq(chunk);
       for (const frame of reply(req.id)) conn.write(encodeFrame(frame));
     });
@@ -123,7 +123,7 @@ describe('large frame reassembly', () => {
     const blob = 'x'.repeat(4 * 1024 * 1024);
     const encoded = encodeFrame({ id: 'placeholder', ok: true, result: { blob } });
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         const frame = encodeFrame({ id: req.id, ok: true, result: { blob } });
         const chunkSize = 64 * 1024;

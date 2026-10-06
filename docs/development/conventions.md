@@ -31,8 +31,8 @@ docs/               architecture/, components/, operations/, development/
 
 | Area | Language / Runtime | Version |
 |---|---|---|
-| API, workers, packages | TypeScript | Node 22, TSC strict mode |
-| Web | TypeScript + React | Node 22, Next.js 15 |
+| API, workers, packages | TypeScript | Node 26, TSC strict mode |
+| Web | TypeScript + React | Node 26, Next.js 15 |
 | Host daemon | Go | 1.25, `CGO_ENABLED=0` static binary |
 
 The Go bridge is the only non-TS code. Everything else — including scripts — is TypeScript.

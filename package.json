@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "engines": {
-    "node": ">=22.0.0",
+    "node": ">=26.0.0",
     "pnpm": ">=9.0.0"
   },
   "scripts": {
@@ -39,7 +39,7 @@
     "@anthropic-ai/sdk": "^0.131.0",
     "@biomejs/biome": "2.2.0",
     "@fast-check/vitest": "^0.3.0",
-    "@types/node": "^22.10.1",
+    "@types/node": "^26.0.0",
     "@vitest/coverage-v8": "^3.2.7",
     "lefthook": "^1.8.2",
     "tsx": "^4.23.15",

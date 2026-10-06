@@ -63,7 +63,7 @@ describe('connection failure', () => {
     let connectionCount = 0;
     server.on('connection', (conn) => {
       connectionCount++;
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -82,7 +82,7 @@ describe('connection failure', () => {
 
   it('connect() is a no-op when already connected', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -152,7 +152,7 @@ describe('callImpl after close()', () => {
 describe('handleFrame edge cases', () => {
   it('ignores stream frames addressed to an unknown id', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, { id: 'unknown-id', stream: 'stdout', data: 'orphan' });
         sendFrame(conn, {
@@ -169,7 +169,7 @@ describe('handleFrame edge cases', () => {
 
   it('drops response frames addressed to an unknown id without throwing', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: 'no-such-pending',
@@ -190,7 +190,7 @@ describe('handleFrame edge cases', () => {
 
   it('drops a non-JSON frame payload silently', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         const garbage = Buffer.from('{not-json}', 'utf-8');
         const header = Buffer.alloc(4);
@@ -210,7 +210,7 @@ describe('handleFrame edge cases', () => {
 
   it('does not emit "connected" if the first ping result lacks pong=true or version', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -230,7 +230,7 @@ describe('handleFrame edge cases', () => {
 
   it('handles a non-object ping result without throwing', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, { id: req.id, ok: true, result: 'plain-string' });
       });
@@ -242,7 +242,7 @@ describe('handleFrame edge cases', () => {
 
   it('falls back hostname=empty string when ping result has non-string hostname', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -261,7 +261,7 @@ describe('handleFrame edge cases', () => {
 
   it('rejects with default "internal" code when an error response omits the error object', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         // ok:false without an error key
         sendFrame(conn, { id: req.id, ok: false });
@@ -278,7 +278,7 @@ describe('handleFrame edge cases', () => {
 describe('safeEmit traps listener exceptions', () => {
   it('does not propagate listener throw to the network stack', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -353,7 +353,7 @@ describe('socket.write callback error path', () => {
     server.on('connection', (conn) => {
       connectionCount++;
       if (connectionCount === 2) {
-        conn.on('data', (chunk) => {
+        conn.on('data', (chunk: Buffer) => {
           const req = readReq(chunk);
           sendFrame(conn, {
             id: req.id,
@@ -392,7 +392,7 @@ describe('socket.write callback error path', () => {
 describe('container streaming methods', () => {
   it('depotUpdate streams progress frames and resolves on done', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, { id: req.id, stream: 'stdout', data: 'Update state (0x5)' });
         sendFrame(conn, { id: req.id, ok: true, result: { exit_code: 0 } });
@@ -408,7 +408,7 @@ describe('container streaming methods', () => {
 
   it('dockerPrune resolves with reclaim totals (no onStream callback)', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -474,7 +474,7 @@ describe('all wrapper methods dispatch the correct method id', () => {
     it(`dispatches ${methodName}`, async () => {
       let received: string | undefined;
       server.on('connection', (conn) => {
-        conn.once('data', (chunk) => {
+        conn.once('data', (chunk: Buffer) => {
           const req = readReq(chunk);
           received = req.method;
           sendFrame(conn, { id: req.id, ok: true, result: {} });
@@ -507,7 +507,7 @@ describe('socket "error" after a successful connect emits disconnected("socket-e
     let connSeen: Socket | undefined;
     server.on('connection', (conn) => {
       connSeen = conn;
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -540,7 +540,7 @@ describe('socket "close" after a successful connect emits disconnected("socket-c
     let connSeen: Socket | undefined;
     server.on('connection', (conn) => {
       connSeen = conn;
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
           id: req.id,
@@ -566,7 +566,7 @@ describe('pause / resume (stream backpressure)', () => {
     let requestId = '';
     server.on('connection', (c) => {
       conn = c;
-      c.once('data', (chunk) => {
+      c.once('data', (chunk: Buffer) => {
         requestId = readReq(chunk).id;
       });
     });

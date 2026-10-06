@@ -43,7 +43,7 @@ function sendRawBytes(sock: Socket, buf: Buffer) {
 describe('connect → request → response', () => {
   it('sends ping and receives pong', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -71,7 +71,7 @@ describe('connect → request → response', () => {
 describe('length-prefix framing', () => {
   it('reassembles a frame split across two data events', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         const frame = encodeFrame({
@@ -99,7 +99,7 @@ describe('decode error recovery', () => {
     let callCount = 0;
 
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         callCount++;
         if (callCount === 1) {
           sendRawBytes(conn, Buffer.from([0x00, 0x00, 0x00, 0x05, 0xff, 0xfe, 0xfd, 0xfc, 0xfb]));
@@ -150,7 +150,7 @@ describe('oversized frame rejection', () => {
 describe('streaming method', () => {
   it('delivers log frames via onStream callback and resolves on done', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
 
@@ -177,7 +177,7 @@ describe('streaming method', () => {
 describe('squad log file RPCs (LOG-2)', () => {
   it('squadLogList sends squad_log_list and returns the file listing', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -210,7 +210,7 @@ describe('squad log file RPCs (LOG-2)', () => {
 
   it('fileReadStream delivers chunk frames via onStream and resolves with bytes_sent', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -258,7 +258,7 @@ describe('transport retry on socket close', () => {
         });
         return;
       }
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -290,7 +290,7 @@ describe('transport retry on socket close', () => {
         });
         return;
       }
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -352,7 +352,7 @@ describe('panel_disk_usage', () => {
     let receivedMethod: string | undefined;
     let receivedParams: unknown;
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -400,7 +400,7 @@ describe('panel_disk_usage', () => {
   it('passes { force: true } when called with force=true', async () => {
     let receivedParams: unknown;
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -444,7 +444,7 @@ describe('squad_log_retention_sweep', () => {
     let receivedMethod: string | undefined;
     let receivedParams: unknown = 'not-captured';
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -494,7 +494,7 @@ describe('squad_log_retention_sweep', () => {
   it('squadLogRetentionSweep defaults to an empty archive set when called with no args', async () => {
     let receivedParams: unknown = 'not-captured';
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -535,7 +535,7 @@ describe('squad_log_retention_sweep', () => {
 describe('event emission', () => {
   it('emits connected with rttMs+version+hostname on the first ping response', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -564,7 +564,7 @@ describe('event emission', () => {
 
   it('does not emit connected twice for back-to-back pings on the same socket', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -591,7 +591,7 @@ describe('event emission', () => {
 
   it('emits rtt for every successful RPC', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -622,7 +622,7 @@ describe('event emission', () => {
 
   it('emits rpc-error with method/code/message on a non-ok response', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -653,7 +653,7 @@ describe('event emission', () => {
 
   it('emits disconnected with client-closed when close() is called on a connected client', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -676,7 +676,7 @@ describe('event emission', () => {
   it('emits disconnected with frame-decode-error when the socket sends an oversized frame header', async () => {
     let callCount = 0;
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         callCount++;
         if (callCount === 1) {
           const size = chunk.readUInt32BE(0);
@@ -711,7 +711,7 @@ describe('event emission', () => {
 describe('independent client teardown', () => {
   it('closing one client does not affect a second independent client', async () => {
     const respondPing = (conn: Socket) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
         sendFrame(conn, {
@@ -742,7 +742,7 @@ describe('independent client teardown', () => {
 describe('backup RPCs (INFRA-8-P1)', () => {
   it('backupSnapshots sends backup_snapshots and returns the snapshot listing', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -780,7 +780,7 @@ describe('backup RPCs (INFRA-8-P1)', () => {
 
   it('backupRun streams progress frames and resolves with exit_code', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;
@@ -806,7 +806,7 @@ describe('backup RPCs (INFRA-8-P1)', () => {
 
   it('backupRestore sends the snapshot id, streams, and resolves with exit_code', async () => {
     server.on('connection', (conn) => {
-      conn.once('data', (chunk) => {
+      conn.once('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as {
           id: string;

@@ -140,7 +140,7 @@ async function startFakeRcon(): Promise<{
   const server = createNetServer((sock: Socket) => {
     let buf = Buffer.alloc(0);
     let authed = false;
-    sock.on('data', (chunk) => {
+    sock.on('data', (chunk: Buffer) => {
       buf = Buffer.concat([buf, chunk]);
       while (buf.byteLength >= 4) {
         const size = buf.readInt32LE(0);
