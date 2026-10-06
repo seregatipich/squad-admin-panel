@@ -61,7 +61,7 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
 3. **Entry.** sshd runs the key's forced command, `~/bin/panel-deploy` — the
    installed copy of [`scripts/deploy-entry.sh`](../../scripts/deploy-entry.sh).
    It refuses anything but exactly that request (exit 2, before git, rsync or
-   Docker run), fetches the commit from the public repository into
+   Docker run), fetches the commit from the private repository over ssh with a read-only deploy key (`~/.ssh/panel_repo_deploy`) into
    `~/apps/squad-admin-panel-src` (`--depth=1`, detached), rsyncs it into
    `~/apps/squad-admin-panel` — leaving `.env*`, `.release*`, `data`, `.git`,
    `node_modules`, `.next` and `dist` alone on the host — and runs that commit's
@@ -95,7 +95,7 @@ check therefore only requires `status: "ok"`. The deploy log's last line names
 both the deployed commit and the reported version.
 
 The forced command is the only thing the deploy key can run, and it only accepts
-a commit GitHub serves for the public repository and image digests from the
+a commit of this repository and image digests from the
 `ghcr.io/seregatipich/squad-panel-*` repositories. The deploy script it starts
 comes from that commit, so the key is still a secret of the `stand`
 environment, whose deployment branch policy admits `dev` alone.
@@ -156,13 +156,30 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
 stand itself: `APP_DOMAIN=<host name>` and `PANEL_PUBLIC_URL=https://<host name>`,
 which compose, Caddy and the deploy's health probe all read):
 
-1. Install the forced command from the tip of `dev`. The same checkout is the
+1. The repository is private, so the host needs its own read-only credential to
+   fetch it. Create a key on the host and register its public half as a **read-only
+   deploy key** of the repository (never one with write access; it only ever
+   fetches):
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C tk104-panel-deploy-readonly -f ~/.ssh/panel_repo_deploy
+   gh repo deploy-key add ~/.ssh/panel_repo_deploy.pub --repo seregatipich/squad-admin-panel \
+     --title tk104-panel-deploy-readonly
+   ```
+
+   `panel-deploy` uses `~/.ssh/panel_repo_deploy` (override with `PANEL_REPO_KEY`)
+   with `IdentitiesOnly`, so no other identity on the host is ever offered to GitHub.
+   `github.com` must already be in `~/.ssh/known_hosts` (the fetch runs with
+   `StrictHostKeyChecking=yes`).
+
+2. Install the forced command from the tip of `dev`. The same checkout is the
    one every deploy fetches into:
 
    ```bash
    git init -q ~/apps/squad-admin-panel-src
-   git -C ~/apps/squad-admin-panel-src fetch -q --depth=1 \
-     https://github.com/seregatipich/squad-admin-panel.git dev
+   GIT_SSH_COMMAND='ssh -i ~/.ssh/panel_repo_deploy -o IdentitiesOnly=yes' \
+     git -C ~/apps/squad-admin-panel-src fetch -q --depth=1 \
+     git@github.com:seregatipich/squad-admin-panel.git dev
    git -C ~/apps/squad-admin-panel-src checkout -q --detach FETCH_HEAD
    install -D -m 0755 ~/apps/squad-admin-panel-src/scripts/deploy-entry.sh ~/bin/panel-deploy
    ```
@@ -172,7 +189,7 @@ which compose, Caddy and the deploy's health probe all read):
    `scripts/deploy-entry.sh`, review the change and reinstall it with the
    `install` line above (the checkout then holds the deployed commit).
 
-2. Generate the deploy key on a workstation, not on the stand host:
+3. Generate the deploy key on a workstation, not on the stand host:
 
    ```bash
    ssh-keygen -t ed25519 -N '' -C deploy -f ./stand_deploy
