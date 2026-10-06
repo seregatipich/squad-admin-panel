@@ -48,6 +48,7 @@ describe('the stand host forced-command deploy entry', { concurrency: true }, ()
       [
         `if [[ -n "\${FAIL_GIT_MATCH:-}" && "$*" == *"$FAIL_GIT_MATCH"* ]]; then exit 128; fi`,
         `if [[ "$*" == *'rev-parse HEAD' ]]; then printf '%s\\n' "\${GIT_HEAD:-}"; fi`,
+        `if [[ "$*" == *' fetch '* ]]; then printf 'ssh-command|%s\\n' "\${GIT_SSH_COMMAND:-}" >> "\${OPS_LOG:?}"; fi`,
         'exit 0',
       ].join('\n'),
     );
@@ -62,6 +63,7 @@ describe('the stand host forced-command deploy entry', { concurrency: true }, ()
         OPS_LOG: log,
         PANEL_SRC_DIR: src,
         PANEL_APP_DIR: app,
+        HOME: path.join(root, 'home'),
         PATH: `${shims}:/usr/bin:/bin`,
         GIT_HEAD: RELEASE_SHA,
         // The runner's own session must not leak a request into the test.
@@ -136,7 +138,10 @@ describe('the stand host forced-command deploy entry', { concurrency: true }, ()
       .join('|');
     assert.deepEqual(logLines(fixture.log), [
       `git|init|--quiet|${fixture.src}`,
-      `git|-C|${fixture.src}|fetch|--quiet|--depth=1|--no-tags|https://github.com/seregatipich/squad-admin-panel.git|${RELEASE_SHA}`,
+      // The repository is private: the fetch goes over ssh with the host's
+      // read-only deploy key and with nothing else offered (IdentitiesOnly).
+      `git|-C|${fixture.src}|fetch|--quiet|--depth=1|--no-tags|git@github.com:seregatipich/squad-admin-panel.git|${RELEASE_SHA}`,
+      `ssh-command|ssh -i ${fixture.root}/home/.ssh/panel_repo_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes`,
       `git|-C|${fixture.src}|-c|advice.detachedHead=false|checkout|--quiet|--force|--detach|${RELEASE_SHA}`,
       `git|-C|${fixture.src}|clean|--quiet|-ffdx`,
       `git|-C|${fixture.src}|rev-parse|HEAD`,
