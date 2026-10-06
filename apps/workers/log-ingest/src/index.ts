@@ -46,6 +46,7 @@ import { handleReport } from './report/store.js';
 import { scheduleLogRetentionSweep } from './retention.js';
 import { tailSshLog } from './ssh-tail.js';
 import { tailContainerLogs } from './tail.js';
+import { listContainerTailTargets } from './tail-targets.js';
 import { handleVipExpiryWarnConnect } from './vip-expiry/warn.js';
 import { handleVote } from './vote/store.js';
 
@@ -479,18 +480,7 @@ async function main() {
     // Panel-hosted containers are tailed through the bridge; external
     // servers (runtime='external') only when an enabled SSH log source is
     // configured for them — their SquadGame.log lives on another host.
-    const rows = await db
-      .select({
-        id: servers.id,
-        status: servers.status,
-        beaconPort: serverSettings.beaconPort,
-      })
-      .from(servers)
-      .innerJoin(serverSettings, eq(servers.id, serverSettings.serverId))
-      .where(eq(servers.runtime, 'container'));
-    const wanted: TailWanted[] = rows
-      .filter((r) => r.status === 'running' || r.status === 'starting')
-      .map((r) => ({ serverId: r.id, beaconPort: r.beaconPort, source: { kind: 'container' } }));
+    const wanted: TailWanted[] = await listContainerTailTargets(db);
     if (encryptionKey) {
       const sshRows = await db
         .select({
