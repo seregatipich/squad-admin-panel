@@ -66,7 +66,7 @@ On parse failure:
   └─ Zod throws ZodError → Fastify error handler → 400 with issues array
 ```
 
-Schemas are `.strict()` — unknown keys cause a validation error, preventing accidental field exposure.
+Schemas are `z.strictObject` — unknown keys cause a validation error, preventing accidental field exposure.
 
 ---
 

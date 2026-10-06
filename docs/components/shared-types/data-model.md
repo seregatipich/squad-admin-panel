@@ -17,7 +17,7 @@ interface EventEnvelope {
 }
 ```
 
-Validated with `eventEnvelope` (Zod, `.strict()`).
+Validated with `eventEnvelope` (Zod, `z.strictObject`).
 
 ## `EventType` (current)
 

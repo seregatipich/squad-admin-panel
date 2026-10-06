@@ -26,7 +26,7 @@ Fastify 5 + Zod type-provider. REST under `/api/v1/*`, WebSocket for install str
 
 ## Dependencies
 
-- Fastify 5.12 + `fastify-type-provider-zod` 4 + Zod 3.25 (the provider stays on 4.x: 5+ require Zod 4, a workspace-wide schema migration tracked separately)
+- Fastify 5.12 + `fastify-type-provider-zod` 7 + Zod 4.6 (the provider serializes responses with Zod 4.2+ `encode`, so a response schema must be encodable)
 - `@fastify/cookie/helmet/multipart/rate-limit/websocket/swagger(-ui)`
 - Auth: Steam OpenID 2.0 implemented in `src/lib/steam-openid.ts` with `node:crypto` (no auth library)
 - Logs/metrics: `pino` 10, `@prometheus-io/client` 0.16

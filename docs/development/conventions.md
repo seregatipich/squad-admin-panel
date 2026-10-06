@@ -104,7 +104,8 @@ The script refuses to raise a count: a new raw `fetch(` is fixed in the code, ne
 
 ## API conventions
 
-- Framework: Fastify 5 with `@fastify/type-provider-zod`. All route schemas are Zod objects.
+- Framework: Fastify 5 with `fastify-type-provider-zod` 7 and Zod 4. All route schemas are Zod objects.
+- Zod 4 forms the code base relies on: `z.guid()` for ids (any 8-4-4-4-12 hex string, as zod 3 `.uuid()` accepted; `z.uuid()` additionally enforces the RFC version and variant bits), `z.url()`, `z.iso.datetime()`, `z.union([z.ipv4(), z.ipv6()])` for an IP literal, `z.strictObject`/`z.looseObject` instead of `.strict()`/`.passthrough()`, `z.record(z.string(), …)` with an explicit key schema, and the string `'custom'` as the issue code in `ctx.addIssue`. A default for an object schema whose fields have their own defaults or transforms is `.prefault({})`: `.default(x)` returns `x` unparsed. A required `z.unknown()` key must be present in the input, so write `z.unknown().optional()` where an absent key was legal.
 - Every POST/PUT/PATCH/DELETE route that mutates state **must** include `config: { audit: { action, resource } }`. The `audit-coverage.test.ts` integration test fails the suite for any mutating route that omits this.
 - An audit row written inside a transaction (`auditRequestInTransaction`, `writeAuditEntry(tx, …)`, a worker's `tx.insert(auditLog)`) is the transaction's **last** statement: the `audit_log` trigger holds a global advisory lock until commit. `audit-insert-last.regression.test.ts` enforces it; see [`audit_log`](../components/db/data-model.md#audit_log).
 - Route files live in `apps/api/src/routes/`. One file per resource group.
