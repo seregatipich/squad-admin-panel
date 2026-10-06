@@ -107,7 +107,7 @@ export async function rconSendOnce(opts: {
       sock.write(encodePacket(authId, SERVERDATA_AUTH, opts.password));
     });
 
-    sock.on('data', (chunk) => {
+    sock.on('data', (chunk: Buffer) => {
       buf = Buffer.concat([buf, chunk]);
       const gen = decodePackets(buf);
       let next: IteratorResult<RconPacket, Buffer>;

@@ -612,7 +612,7 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   private attachHandlers(sock: Socket) {
     // A fresh connection never inherits the partial frame of a previous one.
     this.frames.reset();
-    sock.on('data', (chunk) => {
+    sock.on('data', (chunk: Buffer) => {
       if (this.socket !== sock) return;
       let frames: Buffer[];
       try {
