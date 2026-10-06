@@ -90,7 +90,9 @@ describe('FrameAccumulator', () => {
   });
 
   it('copies the partial tail instead of retaining the consumed buffer', () => {
-    const a = encodeFrame({ a: 'x'.repeat(10_000) });
+    // Larger than the shared allocation pool, so `joined` owns its ArrayBuffer
+    // on every Node version (the pool grew from 8 KiB to 64 KiB in Node 26).
+    const a = encodeFrame({ a: 'x'.repeat(Buffer.poolSize * 2) });
     const b = encodeFrame({ b: 2 });
     const joined = Buffer.concat([a, b.subarray(0, 6)]);
     const acc = new FrameAccumulator();
@@ -98,6 +100,7 @@ describe('FrameAccumulator', () => {
     const tail = (acc as unknown as { chunks: Buffer[] }).chunks[0] as Buffer;
     expect(tail.byteLength).toBe(6);
     expect(tail.buffer).not.toBe(joined.buffer);
+    expect(tail.buffer.byteLength).toBeLessThan(joined.byteLength);
   });
 
   it('throws FrameTooLargeError as soon as an oversized header is seen', () => {

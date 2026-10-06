@@ -27,7 +27,7 @@ export interface MediaPublisherDepsOptions {
   mediaBaseDir: string;
   env?: MediaPublisherEnv;
   fetch?: typeof fetch;
-  readMedia?: (absolutePath: string) => Promise<Uint8Array>;
+  readMedia?: (absolutePath: string) => Promise<Uint8Array<ArrayBuffer>>;
   removeFile?: (absolutePath: string) => Promise<void>;
 }
 

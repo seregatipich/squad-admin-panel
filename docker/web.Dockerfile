@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim@sha256:43ac6c60b8f89723f746e8a92ce91abd5017e627ce1ddfe4238355d3a30b772c AS base
+FROM node:26-bookworm-slim@sha256:3ffc19ea878019d9e9ae8971732ad4a03cda44f167107173174b60ed7c65bed3 AS base
 ARG PNPM_VERSION=9.15.0
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -70,7 +70,7 @@ ENV PORT=3000
 # The standalone server binds to $HOSTNAME, which Docker would otherwise set to
 # the container id, unreachable from Caddy and the healthcheck.
 ENV HOSTNAME=0.0.0.0
-# node:22-bookworm-slim ships a non-root `node` user (uid/gid 1000); the
+# node:26-bookworm-slim ships a non-root `node` user (uid/gid 1000); the
 # publicly reachable Next.js server needs neither root nor the panel
 # bridge/PANEL_GID (only api does), so everything is copied owned by it. A
 # recursive chown after the copies would instead rewrite every file into a second,

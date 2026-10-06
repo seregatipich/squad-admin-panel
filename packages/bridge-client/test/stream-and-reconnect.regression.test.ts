@@ -44,7 +44,7 @@ const pong = (id: string) =>
 describe('#1047 throwing onStream callback', () => {
   it('is contained: the call fails, later frames still work', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const { id, method } = readReq(chunk);
         if (method === 'ping') return void conn.write(pong(id));
         conn.write(encodeFrame({ id, stream: 'stdout', data: 'aGk=' }));
@@ -73,7 +73,7 @@ describe('#1047 throwing onStream callback', () => {
 describe('#1047 onStream callback throwing a non-Error', () => {
   it('fails the call with the stringified value', async () => {
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const { id } = readReq(chunk);
         conn.write(encodeFrame({ id, stream: 'stdout', data: 'aGk=' }));
       });
@@ -104,7 +104,7 @@ describe('#1048 reconnect', () => {
     server.on('connection', (conn) => {
       const isFirst = first;
       first = false;
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const { id } = readReq(chunk);
         if (isFirst) {
           // Header promising 10000 bytes, then hang up mid-frame.
@@ -127,7 +127,7 @@ describe('#1048 reconnect', () => {
   it('a late close of a replaced socket leaves the new socket calls pending', async () => {
     const client = new BridgeClient({ socketPath, defaultTimeoutMs: 2_000 });
     server.on('connection', (conn) => {
-      conn.on('data', (chunk) => {
+      conn.on('data', (chunk: Buffer) => {
         const { id } = readReq(chunk);
         if (conns.length === 2) setTimeout(() => conn.write(pong(id)), 300);
       });
