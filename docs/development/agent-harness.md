@@ -71,9 +71,12 @@ Emergency escape hatch: edit or disable the ruleset in GitHub → Settings → R
 
 ## CI and deployment runners
 
-The repository is `seregatipich/squad-admin-panel`, a **public repository on a personal
-account**: GitHub-hosted minutes are free, and there are no runner groups (they are an
-organization feature). Every job of both workflows runs on a disposable `ubuntu-24.04`
+The repository is `seregatipich/squad-admin-panel`, on a personal account. It was public
+until 2026-10-06 and is now **private**: GitHub-hosted minutes then count against the
+plan's monthly quota instead of being free, and the stand host fetches code with a
+read-only deploy key rather than anonymously (see
+[deployment.md](../operations/deployment.md#one-time-setup)). There are no runner groups
+(they are an organization feature). Every job of both workflows runs on a disposable `ubuntu-24.04`
 VM; there is no self-hosted runner.
 
 | Workflow | Trigger | What it does |
