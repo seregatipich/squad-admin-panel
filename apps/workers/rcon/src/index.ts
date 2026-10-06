@@ -1,6 +1,6 @@
 import { createDecipheriv } from 'node:crypto';
 import { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
-import { createDatabaseClient, serverCredentials, serverSettings, servers } from '@squad/db';
+import { createDatabaseClient } from '@squad/db';
 import { createDiag } from '@squad/diag';
 import {
   parseRconRefreshHint,
@@ -10,11 +10,11 @@ import {
   startHeartbeat,
 } from '@squad/shared-config';
 import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
-import { eq } from 'drizzle-orm';
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
 import { z } from 'zod';
 import { positiveIntEnv } from './env.js';
+import { listLiveRconServers } from './live-servers.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
 const requiredEnv = (name: string): string => {
@@ -109,25 +109,9 @@ async function main() {
   });
 
   async function reconcile() {
-    const rows = await db
-      .select({
-        serverId: servers.id,
-        status: servers.status,
-        runtime: servers.runtime,
-        host: serverCredentials.rconHost,
-        port: serverCredentials.rconPort,
-        queryPort: serverSettings.queryPort,
-        tickrate: serverSettings.tickrate,
-        seedLiveAt: serverSettings.seedLiveAt,
-        seedHysteresis: serverSettings.seedHysteresis,
-        blob: serverCredentials.rconPasswordEncrypted,
-      })
-      .from(servers)
-      .innerJoin(serverCredentials, eq(servers.id, serverCredentials.serverId))
-      .innerJoin(serverSettings, eq(servers.id, serverSettings.serverId));
+    const rows = await listLiveRconServers(db);
     const targets: Target[] = [];
     for (const row of rows) {
-      if (row.status !== 'running' && row.status !== 'starting') continue;
       try {
         targets.push({
           serverId: row.serverId,

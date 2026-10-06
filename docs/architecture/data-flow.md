@@ -118,6 +118,7 @@ DELETE /servers/:id ─────────▶  softDeleteServer(ctx, id):
                                    ─bridge.ufwRule({action:'remove'})▶  × game/query/beacon/rcon
                                  phase 5:
                                    UPDATE servers SET deleted_at=now(),
+                                                      status='stopped',
                                                       deleted_by_steam_id64,
                                                       deletion_backup_marker_id
                                    WHERE id=$1 AND deleted_at IS NULL

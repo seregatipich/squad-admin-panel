@@ -244,6 +244,10 @@ export async function softDeleteServer(
       .update(servers)
       .set({
         deletedAt: removedAt,
+        // The container is already stopped and removed above; a deleted row must
+        // not keep a live status or any consumer that forgets the `deleted_at`
+        // filter would keep polling a server that no longer exists.
+        status: 'stopped',
         deletedByPlayerId: ctx.actorPlayerId,
         deletionBackupMarkerId: backupMarkerId,
         updatedAt: removedAt,
