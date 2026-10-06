@@ -43,7 +43,7 @@ function linkConflict(err: unknown): 'already_linked_self' | 'already_linked_oth
     : 'already_linked_self';
 }
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const callbackQuery = z.object({
   code: z.string().min(1).optional(),
   state: z.string().min(1).optional(),

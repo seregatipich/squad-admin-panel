@@ -18,7 +18,7 @@ const ALERT_CHANNELS = ['email', 'webpush'] as const;
 // Mirrors the alert_events_severity_chk DB constraint (packages/db/src/schema/alert-rules.ts).
 const ALERT_EVENT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 
-const configSchema = z.record(z.unknown());
+const configSchema = z.record(z.string(), z.unknown());
 
 interface ConfigIssue {
   path: string[];
@@ -74,7 +74,7 @@ const createBody = z
   })
   .superRefine((value, ctx) => {
     for (const issue of configIssues(value.type, value.config)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue });
+      ctx.addIssue({ code: 'custom', ...issue });
     }
   });
 
@@ -89,17 +89,17 @@ const updateBody = z
     const severity = value.config?.severity;
     if (severity !== undefined && !ALERT_EVENT_SEVERITIES.includes(severity as never)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['config', 'severity'],
         message: `config.severity must be one of ${ALERT_EVENT_SEVERITIES.join(', ')}`,
       });
     }
   });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  rule_id: z.string().uuid().optional(),
+  rule_id: z.guid().optional(),
 });
 
 interface RuleRow {

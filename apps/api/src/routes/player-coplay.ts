@@ -13,7 +13,7 @@ import { panelGuard } from '../lib/panel-guard.js';
 const DAY_MS = 86_400_000;
 const TOP_PARTNERS_LIMIT = 20;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const coplayQuery = z.object({
   limit: z.coerce.number().int().min(1).max(TOP_PARTNERS_LIMIT).default(TOP_PARTNERS_LIMIT),
   include: z.literal('by_server').optional(),

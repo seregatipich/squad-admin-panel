@@ -10,8 +10,8 @@ const BODY_MAX = 2000;
 const PAGE_SIZE_DEFAULT = 50;
 const PAGE_SIZE_MAX = 100;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const noteIdParams = z.object({ noteId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const noteIdParams = z.object({ noteId: z.guid() });
 const noteBody = z.object({ body: z.string().trim().min(1).max(BODY_MAX) });
 const listQuery = z.object({
   cursor: z.string().max(80).optional(),

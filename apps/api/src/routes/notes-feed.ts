@@ -32,7 +32,7 @@ const deleterPlayer = alias(players, 'deleter_player');
 const filterShape = {
   q: z.string().trim().min(1).max(200).optional(),
   player: z.string().trim().min(1).max(200).optional(),
-  author: z.string().uuid().optional(),
+  author: z.guid().optional(),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
   includeDeleted: z.enum(['true', 'false']).default('false'),

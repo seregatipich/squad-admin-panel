@@ -8,7 +8,7 @@ import { computeAltCandidates } from '../lib/alt-candidates.js';
 const LIMIT_DEFAULT = 50;
 const LIMIT_MAX = 100;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
   offset: z.coerce.number().int().min(0).default(0),

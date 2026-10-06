@@ -13,7 +13,7 @@ import {
   type RosterApiTeamFaction,
 } from '../lib/roster.js';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
 
 const serverRosterRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

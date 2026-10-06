@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { loadBanAltWarning } from '../lib/ban-alt-warning.js';
 import { panelGuard } from '../lib/panel-guard.js';
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 
 /** ALT-7 privacy-aware pre-ban warning, gated by panel_access. */
 const playerBanAltWarningRoutes: FastifyPluginAsync = async (app) => {

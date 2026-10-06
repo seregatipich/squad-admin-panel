@@ -19,7 +19,7 @@ const SESSION_WINDOW_CAP = 2000;
 const ONLINE_STATUS_CAP = 1000;
 const BONUS_FORMULA_LABEL = 'online + 2×boost';
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 /**
  * A real calendar day as `YYYY-MM-DD`. `z.string().date()` rejects impossible
  * dates such as `2024-13-45` or `2023-02-29` with a 400, where a bare format

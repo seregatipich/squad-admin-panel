@@ -9,7 +9,7 @@ import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { resolveSidecarRedisUrl } from '../lib/sidecar-config.js';
 import { removeSidecar } from '../lib/sidecar-lifecycle.js';
 
-const paramsSchema = z.object({ id: z.string().uuid() });
+const paramsSchema = z.object({ id: z.guid() });
 const bodySchema = z.object({ mode: z.enum(['production', 'shadow']) });
 
 // One worker-log-ingest reconcile interval (15s) plus a 1s margin. After SADD,

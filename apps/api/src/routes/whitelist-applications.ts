@@ -44,13 +44,13 @@ const settingsBody = z.object({
   default_days: z.number().int().min(1).max(3650).nullable(),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const patchBody = z.object({
   status: z.enum(['approved', 'rejected']),
   review_note: z.string().trim().max(REVIEW_NOTE_MAX).nullable().optional(),
-  role_id: z.string().uuid().nullable().optional(),
-  expires_at: z.string().datetime({ offset: true }).nullable().optional(),
+  role_id: z.guid().nullable().optional(),
+  expires_at: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
 interface ApplicationSettings {

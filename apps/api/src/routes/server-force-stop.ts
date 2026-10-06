@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { stopSidecar } from '../lib/sidecar-lifecycle.js';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
 
 const STOPPABLE_STATUSES = new Set(['running', 'starting', 'stopping']);
 

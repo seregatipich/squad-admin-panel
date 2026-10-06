@@ -18,7 +18,7 @@ import { isExternalRuntime } from '../lib/server-runtime.js';
 export const SEED_CALL_COOLDOWN_SECONDS = 2 * 60 * 60;
 const SEED_CHANNELS = ['email', 'webpush'] as const;
 
-const serverIdParams = z.object({ id: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
 const subscriptionBody = z.object({
   channel: z.enum(SEED_CHANNELS),
   enabled: z.boolean(),

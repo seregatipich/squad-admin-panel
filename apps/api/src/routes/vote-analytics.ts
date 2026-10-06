@@ -16,14 +16,14 @@ export const SERIAL_SKIPPER_THRESHOLD = 5;
 export const SERIAL_SKIPPER_WINDOW_DAYS = 7;
 
 const dashboardQuery = z.object({
-  server_id: z.string().uuid().optional(),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  server_id: z.guid().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   format: z.enum(['json', 'csv']).default('json'),
   limit: z.coerce.number().int().min(1).max(RANK_LIMIT_MAX).default(RANK_LIMIT_DEFAULT),
 });
 
-const playerParams = z.object({ playerId: z.string().uuid() });
+const playerParams = z.object({ playerId: z.guid() });
 
 interface ResolvedWindow {
   from: Date;

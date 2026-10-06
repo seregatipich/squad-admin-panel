@@ -24,19 +24,17 @@ const ON_MATCH_ACTIONS = ['none', 'alert', 'kick'] as const;
  * non-public IP literals. The worker re-checks every resolved address.
  */
 const sourceUrl = z
-  .string()
   .url()
   .max(2048)
   .superRefine((value, ctx) => {
     const check = checkOutboundUrl(value);
     if (!check.ok) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `url_not_allowed: ${check.reason}` });
+      ctx.addIssue({ code: 'custom', message: `url_not_allowed: ${check.reason}` });
     }
   });
 
 /** Discord invite rendered as a link in the UI: https only (#104). */
 const discordUrl = z
-  .string()
   .url()
   .max(2048)
   .refine((value) => new URL(value).protocol === 'https:', 'discord_url must use https');
@@ -56,7 +54,7 @@ function requireStringFieldPaths(fields: Record<string, unknown>, ctx: z.Refinem
   for (const key of FIELD_PATH_KEYS) {
     if (fields[key] !== undefined && typeof fields[key] !== 'string') {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: [key],
         message: 'must be a dot-path string',
       });
@@ -71,20 +69,17 @@ function requireStringFieldPaths(fields: Record<string, unknown>, ctx: z.Refinem
  * failing every sync; unknown keys pass through unchanged for compatibility
  * with configs already stored.
  */
-const parserConfig = z
-  .object({
-    list_path: z.string().optional(),
-    fields: z.object({}).catchall(z.unknown()).superRefine(requireStringFieldPaths).optional(),
-    csv: z
-      .object({
-        delimiter: z.string().length(1).optional(),
-        has_header: z.boolean().optional(),
-        columns: z.record(z.union([z.number(), z.string()])).optional(),
-      })
-      .passthrough()
-      .optional(),
-  })
-  .passthrough();
+const parserConfig = z.looseObject({
+  list_path: z.string().optional(),
+  fields: z.object({}).catchall(z.unknown()).superRefine(requireStringFieldPaths).optional(),
+  csv: z
+    .looseObject({
+      delimiter: z.string().length(1).optional(),
+      has_header: z.boolean().optional(),
+      columns: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
+    })
+    .optional(),
+});
 
 const createBody = z.object({
   name: z.string().trim().min(1).max(128),
@@ -112,7 +107,7 @@ const updateBody = z.object({
   parser_config: parserConfig.optional(),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 /**
  * The feed URL as shown to panel users and written to audit snapshots (#103):

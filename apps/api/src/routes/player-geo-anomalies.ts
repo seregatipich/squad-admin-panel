@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { panelGuard } from '../lib/panel-guard.js';
 import { uuidArrayParam } from '../lib/sql-params.js';
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const feedQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

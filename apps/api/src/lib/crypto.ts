@@ -71,9 +71,9 @@ export function serialize(blob: EncryptedBlob): Buffer {
 const encryptedBlobSchema = z.object({
   v: z.literal(1),
   kv: z.number().int(),
-  iv: z.string().base64(),
-  tag: z.string().base64(),
-  ct: z.string().base64(),
+  iv: z.base64(),
+  tag: z.base64(),
+  ct: z.base64(),
 });
 
 /**

@@ -27,12 +27,12 @@ const ALLOWED_TRANSITIONS: Record<AppealStatus, AppealStatus[]> = {
 
 const listQuery = z.object({
   status: z.enum(['pending', 'in_review', 'approved', 'rejected']).optional(),
-  player_id: z.string().uuid().optional(),
+  player_id: z.guid().optional(),
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
 
-const idParams = z.object({ id: z.string().uuid() });
+const idParams = z.object({ id: z.guid() });
 
 const patchBody = z.object({
   status: z.enum(['in_review', 'approved', 'rejected']),

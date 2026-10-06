@@ -55,14 +55,14 @@ const putBody = z
   .refine((value) => Object.keys(value).length > 0, { message: 'empty_update' });
 
 const listQuery = z.object({
-  server_id: z.union([z.string().uuid(), z.literal('all')]).optional(),
+  server_id: z.union([z.guid(), z.literal('all')]).optional(),
   status: z.enum(BALANCER_PROPOSAL_STATUSES).optional(),
   mode: z.enum(BALANCER_PROPOSAL_MODES).optional(),
   cursor: z.string().min(1).max(128).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).optional(),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const decisionBody = z.object({
   decision: z.enum(BALANCER_DECISIONS),

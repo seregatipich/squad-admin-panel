@@ -9,11 +9,11 @@ const DEFAULT_DAYS_MAX = 3650;
 const SORT_ORDER_MAX = 100_000;
 const PRICE_BONUSES_MAX = 2_147_483_647;
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const createBody = z.object({
   name: z.string().trim().min(1).max(64),
-  role_id: z.string().uuid(),
+  role_id: z.guid(),
   description: z.string().trim().max(1024).nullish(),
   default_days: z.number().int().min(1).max(DEFAULT_DAYS_MAX).nullish(),
   price_bonuses: z.number().int().min(0).max(PRICE_BONUSES_MAX).nullish(),
@@ -24,7 +24,7 @@ const createBody = z.object({
 const updateBody = z
   .object({
     name: z.string().trim().min(1).max(64).optional(),
-    role_id: z.string().uuid().optional(),
+    role_id: z.guid().optional(),
     description: z.string().trim().max(1024).nullable().optional(),
     default_days: z.number().int().min(1).max(DEFAULT_DAYS_MAX).nullable().optional(),
     price_bonuses: z.number().int().min(0).max(PRICE_BONUSES_MAX).nullable().optional(),

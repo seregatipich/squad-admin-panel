@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { requireSquadPermission } from '../lib/map-guards.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 
-const serverIdParams = z.object({ serverId: z.string().uuid() });
+const serverIdParams = z.object({ serverId: z.guid() });
 const mapActionBody = z.object({
   layer: z.string().trim().min(1).max(200),
   confirm_deprecated: z.boolean().optional(),

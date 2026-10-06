@@ -15,12 +15,12 @@ import { z } from 'zod';
 import { panelGuard } from '../lib/panel-guard.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
-const taskParams = z.object({ id: z.string().uuid(), taskId: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
+const taskParams = z.object({ id: z.guid(), taskId: z.guid() });
 
 const historyQuery = z.object({
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 
@@ -40,7 +40,7 @@ const paramsSchema = z.object({
     .min(1)
     .max(MAX_ROTATION_MESSAGES)
     .optional(),
-  template_ids: z.array(z.string().uuid()).max(MAX_ROTATION_MESSAGES).optional(),
+  template_ids: z.array(z.guid()).max(MAX_ROTATION_MESSAGES).optional(),
 });
 type ParamsInput = z.infer<typeof paramsSchema>;
 
@@ -48,18 +48,18 @@ const createBody = z.object({
   name: z.string().min(1).max(128),
   task_type: taskTypeSchema,
   params: paramsSchema.optional(),
-  scheduled_at: z.string().datetime().nullable().optional(),
+  scheduled_at: z.iso.datetime().nullable().optional(),
   recurrence: z.string().min(1).max(64).nullable().optional(),
   enabled: z.boolean().optional(),
   /** Additional target servers for a broadcast fan-out; the path server is always included. */
-  server_ids: z.array(z.string().uuid()).max(MAX_FANOUT_SERVERS).optional(),
+  server_ids: z.array(z.guid()).max(MAX_FANOUT_SERVERS).optional(),
 });
 
 const updateBody = z
   .object({
     name: z.string().min(1).max(128).optional(),
     params: paramsSchema.optional(),
-    scheduled_at: z.string().datetime().nullable().optional(),
+    scheduled_at: z.iso.datetime().nullable().optional(),
     recurrence: z.string().min(1).max(64).nullable().optional(),
     enabled: z.boolean().optional(),
   })

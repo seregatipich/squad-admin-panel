@@ -144,7 +144,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
   fast.delete(
     '/api/v1/me/tokens/:id',
     {
-      schema: { params: z.object({ id: z.string().uuid() }) },
+      schema: { params: z.object({ id: z.guid() }) },
       config: { audit: { action: 'user.api_token.revoke', resource: 'api_token' } },
     },
     async (req, reply) => {

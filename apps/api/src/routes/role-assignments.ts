@@ -19,7 +19,7 @@ import { z } from 'zod';
 export const ROLE_ASSIGNMENTS_LIMIT_MAX = 1000;
 
 const listQuery = z.object({
-  role_id: z.string().uuid().optional(),
+  role_id: z.guid().optional(),
   // 'true' narrows the roster to time-limited grants that are still active
   // and expire within the next EXPIRING_SOON_WINDOW_MS (permanent
   // assignments have a null role_expires_at and are never "expiring soon";

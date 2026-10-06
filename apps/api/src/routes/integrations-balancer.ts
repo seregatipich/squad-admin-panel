@@ -30,31 +30,27 @@ const LABEL_MAX = 160;
  * relies on it, and would also drop payload the exporter is free to add.
  * Normalisation (absent team → `null`) happens at storage time instead.
  */
-const proposalEntry = z
-  .object({
-    subject_type: z.enum(BALANCER_SUBJECT_TYPES),
-    subject_id: z.string().min(1).max(SNAPSHOT_ID_MAX),
-    label: z.string().min(1).max(LABEL_MAX),
-    current_team: z.number().int().nullable().optional(),
-    target_team: z.number().int().nullable().optional(),
-    state: z.enum(BALANCER_PROPOSAL_STATES),
-  })
-  .passthrough();
+const proposalEntry = z.looseObject({
+  subject_type: z.enum(BALANCER_SUBJECT_TYPES),
+  subject_id: z.string().min(1).max(SNAPSHOT_ID_MAX),
+  label: z.string().min(1).max(LABEL_MAX),
+  current_team: z.number().int().nullable().optional(),
+  target_team: z.number().int().nullable().optional(),
+  state: z.enum(BALANCER_PROPOSAL_STATES),
+});
 
-const snapshotBody = z
-  .object({
-    source_snapshot_id: z.string().min(1).max(SNAPSHOT_ID_MAX),
-    server_id: z.string().uuid(),
-    match_id: z.string().uuid().nullable().optional(),
-    layer: z.string().min(1).max(LABEL_MAX).nullable().optional(),
-    gamemode: z.string().min(1).max(LABEL_MAX).nullable().optional(),
-    mode: z.enum(BALANCER_PROPOSAL_MODES),
-    schema_version: z.number().int().min(1).max(1000).optional(),
-    generated_at: z.string().datetime({ offset: true }),
-    signals: z.record(z.unknown()).optional(),
-    proposal: z.array(proposalEntry).max(200).optional(),
-  })
-  .passthrough();
+const snapshotBody = z.looseObject({
+  source_snapshot_id: z.string().min(1).max(SNAPSHOT_ID_MAX),
+  server_id: z.guid(),
+  match_id: z.guid().nullable().optional(),
+  layer: z.string().min(1).max(LABEL_MAX).nullable().optional(),
+  gamemode: z.string().min(1).max(LABEL_MAX).nullable().optional(),
+  mode: z.enum(BALANCER_PROPOSAL_MODES),
+  schema_version: z.number().int().min(1).max(1000).optional(),
+  generated_at: z.iso.datetime({ offset: true }),
+  signals: z.record(z.string(), z.unknown()).optional(),
+  proposal: z.array(proposalEntry).max(200).optional(),
+});
 
 function headerValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
