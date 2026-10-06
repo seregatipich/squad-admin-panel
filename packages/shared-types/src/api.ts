@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { isRestrictedNetworkHost } from './network-host.js';
 
-export const uuidString = z.string().uuid();
+export const uuidString = z.uuid();
 
 export const serverCreateInput = z
-  .object({
+  .strictObject({
     display_name: z
       .string()
       .min(1)
@@ -18,7 +18,7 @@ export const serverCreateInput = z
     rcon_port: z.number().int().min(1024).max(65_535),
     // Interpolated into the Squad command line (RCONIP=/MULTIHOME=) by the
     // bridge, so only a bare IP literal is accepted (#52).
-    multihome: z.string().ip().default('0.0.0.0'),
+    multihome: z.union([z.ipv4(), z.ipv6()]).default('0.0.0.0'),
     max_players: z.number().int().min(1).max(100).default(100),
     tickrate: z.number().int().min(10).max(120).default(50),
     // Launch-arg and cgroup knobs: the container is never started with them,
@@ -34,7 +34,6 @@ export const serverCreateInput = z
     memory_max_mb: z.null().optional(),
     io_weight: z.null().optional(),
   })
-  .strict()
   .refine(
     (d) => {
       const ports = [d.game_port, d.query_port, d.beacon_port, d.rcon_port];
@@ -97,23 +96,21 @@ export const externalRconHost = rconHostString;
  * never returns it. `query_port` feeds the A2S probe, `game_port` only the
  * `steam://connect` join link.
  */
-export const externalServerCreateInput = z
-  .object({
-    display_name: z
-      .string()
-      .min(1)
-      .max(120)
-      .regex(/^[^\r\n"]+$/, 'must not contain quotes or newlines'),
-    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
-    description: z.string().max(500).nullable().optional(),
-    rcon_host: externalRconHost,
-    rcon_port: z.number().int().min(1).max(65_535),
-    rcon_password: rconPasswordString,
-    query_port: z.number().int().min(1).max(65_535),
-    game_port: z.number().int().min(1).max(65_535).default(7787),
-    max_players: z.number().int().min(1).max(100).default(100),
-  })
-  .strict();
+export const externalServerCreateInput = z.strictObject({
+  display_name: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[^\r\n"]+$/, 'must not contain quotes or newlines'),
+  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  description: z.string().max(500).nullable().optional(),
+  rcon_host: externalRconHost,
+  rcon_port: z.number().int().min(1).max(65_535),
+  rcon_password: rconPasswordString,
+  query_port: z.number().int().min(1).max(65_535),
+  game_port: z.number().int().min(1).max(65_535).default(7787),
+  max_players: z.number().int().min(1).max(100).default(100),
+});
 export type ExternalServerCreateInput = z.infer<typeof externalServerCreateInput>;
 
 /**
@@ -122,7 +119,7 @@ export type ExternalServerCreateInput = z.infer<typeof externalServerCreateInput
  * keeps the stored secret.
  */
 export const externalServerConnectionUpdate = z
-  .object({
+  .strictObject({
     rcon_host: externalRconHost.optional(),
     rcon_port: z.number().int().min(1).max(65_535).optional(),
     rcon_password: rconPasswordString.optional(),
@@ -130,7 +127,6 @@ export const externalServerConnectionUpdate = z
     game_port: z.number().int().min(1).max(65_535).optional(),
     max_players: z.number().int().min(1).max(100).optional(),
   })
-  .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {
     message: 'at least one connection field is required',
   });
@@ -154,34 +150,30 @@ export const remoteLogPath = z
  * later updates unless `regenerate_key` is set; the operator installs the
  * returned public key on the game host.
  */
-export const logSourceUpsertInput = z
-  .object({
-    ssh_host: rconHostString,
-    ssh_port: z.number().int().min(1).max(65_535).default(22),
-    ssh_user: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64)
-      .regex(/^[A-Za-z_][A-Za-z0-9._-]*$/, 'ssh_user must be a POSIX user name'),
-    log_path: remoteLogPath,
-    enabled: z.boolean().default(true),
-    regenerate_key: z.boolean().default(false),
-  })
-  .strict();
+export const logSourceUpsertInput = z.strictObject({
+  ssh_host: rconHostString,
+  ssh_port: z.number().int().min(1).max(65_535).default(22),
+  ssh_user: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z_][A-Za-z0-9._-]*$/, 'ssh_user must be a POSIX user name'),
+  log_path: remoteLogPath,
+  enabled: z.boolean().default(true),
+  regenerate_key: z.boolean().default(false),
+});
 export type LogSourceUpsertInput = z.infer<typeof logSourceUpsertInput>;
 
 /** Live state worker-log-ingest publishes to Redis `log-source:status:<server id>`. */
-export const logSourceStatus = z
-  .object({
-    state: z.enum(['connecting', 'connected', 'error']),
-    ts: z.string(),
-    last_line_at: z.string().nullable().optional(),
-    lines: z.number().int().nonnegative().optional(),
-    error: z.string().nullable().optional(),
-    host_key_fingerprint: z.string().nullable().optional(),
-  })
-  .passthrough();
+export const logSourceStatus = z.looseObject({
+  state: z.enum(['connecting', 'connected', 'error']),
+  ts: z.string(),
+  last_line_at: z.string().nullable().optional(),
+  lines: z.number().int().nonnegative().optional(),
+  error: z.string().nullable().optional(),
+  host_key_fingerprint: z.string().nullable().optional(),
+});
 export type LogSourceStatus = z.infer<typeof logSourceStatus>;
 
 /** Redis key carrying {@link logSourceStatus} for one server. */
@@ -189,46 +181,38 @@ export function logSourceStatusKey(serverId: string): string {
   return `log-source:status:${serverId}`;
 }
 
-export const layerTeamInfo = z
-  .object({
-    faction: z.string(),
-    unit: z.string().optional(),
-    tickets: z.number().int().nonnegative().optional(),
-  })
-  .strict();
+export const layerTeamInfo = z.strictObject({
+  faction: z.string(),
+  unit: z.string().optional(),
+  tickets: z.number().int().nonnegative().optional(),
+});
 export type LayerTeamInfo = z.infer<typeof layerTeamInfo>;
 
-export const layerTeams = z
-  .object({
-    team1: layerTeamInfo.optional(),
-    team2: layerTeamInfo.optional(),
-  })
-  .strict();
+export const layerTeams = z.strictObject({
+  team1: layerTeamInfo.optional(),
+  team2: layerTeamInfo.optional(),
+});
 export type LayerTeams = z.infer<typeof layerTeams>;
 
-export const layerRow = z
-  .object({
-    id: uuidString,
-    name: z.string(),
-    map: z.string(),
-    gamemode: z.string(),
-    version: z.string(),
-    is_seed: z.boolean(),
-    teams: layerTeams,
-    depot_version: z.string().nullable(),
-    deprecated: z.boolean(),
-    created_at: z.string().datetime(),
-  })
-  .strict();
+export const layerRow = z.strictObject({
+  id: uuidString,
+  name: z.string(),
+  map: z.string(),
+  gamemode: z.string(),
+  version: z.string(),
+  is_seed: z.boolean(),
+  teams: layerTeams,
+  depot_version: z.string().nullable(),
+  deprecated: z.boolean(),
+  created_at: z.iso.datetime(),
+});
 export type LayerRow = z.infer<typeof layerRow>;
 
-export const layerListQuery = z
-  .object({
-    map: z.string().trim().min(1).max(200).optional(),
-    gamemode: z.string().trim().min(1).max(64).optional(),
-    is_seed: z.enum(['true', 'false']).optional(),
-  })
-  .strict();
+export const layerListQuery = z.strictObject({
+  map: z.string().trim().min(1).max(200).optional(),
+  gamemode: z.string().trim().min(1).max(64).optional(),
+  is_seed: z.enum(['true', 'false']).optional(),
+});
 export type LayerListQuery = z.infer<typeof layerListQuery>;
 
 export {

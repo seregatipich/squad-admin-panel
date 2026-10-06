@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const serverSettingsUpdate = z
-  .object({
+  .strictObject({
     game_port: z.number().int().min(1024).max(65_535).optional(),
     query_port: z.number().int().min(1024).max(65_535).optional(),
     beacon_port: z.number().int().min(1024).max(65_535).optional(),
@@ -9,7 +9,7 @@ export const serverSettingsUpdate = z
     max_players: z.number().int().min(1).max(100).optional(),
     tickrate: z.number().int().min(10).max(60).optional(),
     // Bare IP literal only: it becomes the RCONIP=/MULTIHOME= launch args (#53).
-    multihome: z.string().ip().nullable().optional(),
+    multihome: z.union([z.ipv4(), z.ipv6()]).nullable().optional(),
     // Launch-arg and cgroup knobs: the container is never started with them,
     // so only their "unset" value is accepted (and ignored) — a real limit is
     // rejected rather than stored as if it were in force (#53).
@@ -30,7 +30,6 @@ export const serverSettingsUpdate = z
     // before deletion. Default (column) false = current delete-only behavior.
     archive_logs_to_backup: z.boolean().optional(),
   })
-  .strict()
   .refine(
     (d) => {
       const ports = [d.game_port, d.query_port, d.beacon_port, d.rcon_port].filter(
@@ -50,7 +49,7 @@ export type ServerSettingsUpdate = z.infer<typeof serverSettingsUpdate>;
 const LICENSE_FIELD_PATTERN = /^[^\p{Cc}\u2028\u2029]*$/u;
 
 export const serverPatch = z
-  .object({
+  .strictObject({
     display_name: z
       .string()
       .min(1)
@@ -76,7 +75,6 @@ export const serverPatch = z
       .nullable()
       .optional(),
   })
-  .strict()
   // SRV-6 (#45): the license is written to License.cfg as an id+key pair, so
   // half-updates are rejected (route maps this issue to 422 license_incomplete):
   // - setting the key requires the id in the same request;
@@ -92,7 +90,7 @@ export const serverPatch = z
       (d.license_id === null && d.license_key === undefined);
     if (incomplete) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'license_incomplete',
         path: ['license_key'],
       });
@@ -108,23 +106,21 @@ export type ServerPatch = z.infer<typeof serverPatch>;
  * server's visibility, so it must not be shown as hidden or offline.
  * `last_success_at` is the time of the last answer, `null` when there never was one.
  */
-export const a2sStatus = z
-  .object({
-    visible: z.boolean().nullable(),
-    server_name: z.string().optional(),
-    map: z.string().optional(),
-    players: z.number().int().optional(),
-    max_players: z.number().int().optional(),
-    latency_ms: z.number().optional(),
-    reason: z.string().optional(),
-    queried_at: z.string().datetime(),
-    last_success_at: z.string().datetime().nullable().optional(),
-  })
-  .strict();
+export const a2sStatus = z.strictObject({
+  visible: z.boolean().nullable(),
+  server_name: z.string().optional(),
+  map: z.string().optional(),
+  players: z.number().int().optional(),
+  max_players: z.number().int().optional(),
+  latency_ms: z.number().optional(),
+  reason: z.string().optional(),
+  queried_at: z.iso.datetime(),
+  last_success_at: z.iso.datetime().nullable().optional(),
+});
 export type A2SStatus = z.infer<typeof a2sStatus>;
 
 export const crashEntry = z.object({
-  timestamp: z.string().datetime(),
+  timestamp: z.iso.datetime(),
   exit_code: z.number().int(),
   oom_killed: z.boolean(),
   restart_count: z.number().int(),

@@ -25,15 +25,13 @@ const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
  * it wants to observe, and the capabilities it requests. Validated by
  * `PluginRegistry.register` before a plugin can receive any events.
  */
-export const pluginManifest = z
-  .object({
-    id: z.string().regex(PLUGIN_ID_PATTERN, 'id must be a lowercase kebab-case slug, 2-64 chars'),
-    name: z.string().min(1).max(128),
-    version: z.string().min(1).max(32),
-    subscribedEventKinds: z.array(z.enum(EVENT_TYPES)).min(1),
-    requestedPermissions: z.array(z.enum(PLUGIN_PERMISSIONS)),
-  })
-  .strict();
+export const pluginManifest = z.strictObject({
+  id: z.string().regex(PLUGIN_ID_PATTERN, 'id must be a lowercase kebab-case slug, 2-64 chars'),
+  name: z.string().min(1).max(128),
+  version: z.string().min(1).max(32),
+  subscribedEventKinds: z.array(z.enum(EVENT_TYPES)).min(1),
+  requestedPermissions: z.array(z.enum(PLUGIN_PERMISSIONS)),
+});
 export type PluginManifest = z.infer<typeof pluginManifest>;
 
 /**

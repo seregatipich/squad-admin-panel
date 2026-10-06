@@ -60,29 +60,25 @@ export const RCON_OPERATOR_COMMAND_ARG_COUNTS: Readonly<Record<RconOperatorComma
 export const RCON_ARG_MAX_LENGTH = 1024;
 export const RCON_ARGS_MAX_COUNT = 8;
 
-export const rconCommandRequestSchema = z
-  .object({
-    request_id: z.string().min(1).max(128),
-    command: rconOperatorCommandNameSchema,
-    args: z.array(z.string().max(RCON_ARG_MAX_LENGTH)).max(RCON_ARGS_MAX_COUNT).default([]),
-    actor_player_id: z.string().min(1).max(64).nullable().optional(),
-    enqueued_at: z.string().datetime().optional(),
-  })
-  .strict();
+export const rconCommandRequestSchema = z.strictObject({
+  request_id: z.string().min(1).max(128),
+  command: rconOperatorCommandNameSchema,
+  args: z.array(z.string().max(RCON_ARG_MAX_LENGTH)).max(RCON_ARGS_MAX_COUNT).default([]),
+  actor_player_id: z.string().min(1).max(64).nullable().optional(),
+  enqueued_at: z.iso.datetime().optional(),
+});
 export type RconCommandRequest = z.infer<typeof rconCommandRequestSchema>;
 
-export const rconCommandResultSchema = z
-  .object({
-    ok: z.boolean(),
-    server_id: z.string().min(1),
-    request_id: z.string().min(1).max(128),
-    command: rconOperatorCommandNameSchema.optional(),
-    response: z.string().optional(),
-    error: z.string().optional(),
-    completed_at: z.string().datetime(),
-    duration_ms: z.number().int().nonnegative(),
-  })
-  .strict();
+export const rconCommandResultSchema = z.strictObject({
+  ok: z.boolean(),
+  server_id: z.string().min(1),
+  request_id: z.string().min(1).max(128),
+  command: rconOperatorCommandNameSchema.optional(),
+  response: z.string().optional(),
+  error: z.string().optional(),
+  completed_at: z.iso.datetime(),
+  duration_ms: z.number().int().nonnegative(),
+});
 export type RconCommandResult = z.infer<typeof rconCommandResultSchema>;
 
 export function rconCommandStream(serverId: string): string {

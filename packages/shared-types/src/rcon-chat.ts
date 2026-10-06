@@ -34,16 +34,14 @@ export function serverIdFromRconChatStream(stream: string): string | null {
   return serverId.length > 0 && !serverId.includes(':') ? serverId : null;
 }
 
-export const rconChatEntrySchema = z
-  .object({
-    v: z.literal(1),
-    /** When worker-rcon received the line; Squad's broadcast carries no clock. */
-    ts: z.string().datetime(),
-    channel: z.enum(['ChatAll', 'ChatTeam', 'ChatSquad', 'ChatAdmin']),
-    eos_id: z.string().nullable(),
-    steam_id64: z.string().nullable(),
-    player_name: z.string().min(1).max(200),
-    message: z.string().max(4000),
-  })
-  .strict();
+export const rconChatEntrySchema = z.strictObject({
+  v: z.literal(1),
+  /** When worker-rcon received the line; Squad's broadcast carries no clock. */
+  ts: z.iso.datetime(),
+  channel: z.enum(['ChatAll', 'ChatTeam', 'ChatSquad', 'ChatAdmin']),
+  eos_id: z.string().nullable(),
+  steam_id64: z.string().nullable(),
+  player_name: z.string().min(1).max(200),
+  message: z.string().max(4000),
+});
 export type RconChatEntry = z.infer<typeof rconChatEntrySchema>;
