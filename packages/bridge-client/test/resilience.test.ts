@@ -46,7 +46,7 @@ type Frame = Record<string, unknown>;
 /** Decodes every frame a connection sends and hands it to `onFrame`. */
 function onFrames(conn: Socket, onFrame: (frame: Frame) => void): void {
   const acc = new FrameAccumulator();
-  conn.on('data', (chunk) => {
+  conn.on('data', (chunk: Buffer) => {
     for (const f of acc.push(chunk)) onFrame(JSON.parse(f.toString('utf-8')) as Frame);
   });
 }

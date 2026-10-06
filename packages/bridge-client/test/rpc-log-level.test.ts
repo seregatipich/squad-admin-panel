@@ -41,7 +41,7 @@ afterEach(
 
 function respondWith(reply: (id: string) => unknown) {
   server.on('connection', (conn) => {
-    conn.on('data', (chunk) => {
+    conn.on('data', (chunk: Buffer) => {
       const size = chunk.readUInt32BE(0);
       const req = JSON.parse(chunk.subarray(4, 4 + size).toString('utf-8')) as { id: string };
       conn.write(encodeFrame(reply(req.id)));
