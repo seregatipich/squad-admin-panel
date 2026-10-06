@@ -17,7 +17,7 @@ import { ... } from '@squad/shared-types/api';      // API DTO schemas only
 | Export | Type | Description |
 |---|---|---|
 | `EVENT_TYPES` | `readonly string[]` | 24-element tuple of all event type strings |
-| `PAYLOAD_SCHEMAS` | `{ [type]: ZodSchema }` (`satisfies Partial<Record<EventType, ZodTypeAny>>`) | Zod schema per event type that has a typed payload; keeps each entry's exact schema type |
+| `PAYLOAD_SCHEMAS` | `{ [type]: ZodSchema }` (`satisfies Partial<Record<EventType, ZodType>>`) | Zod schema per event type that has a typed payload; keeps each entry's exact schema type |
 | `STREAM_NAME.eventsServer(serverId)` | `string` | `events:server:{serverId}` |
 | `STREAM_NAME.eventsGlobal()` | `string` | `events:global` |
 | `STREAM_NAME.eventsDlq()` | `string` | `events:dlq` |

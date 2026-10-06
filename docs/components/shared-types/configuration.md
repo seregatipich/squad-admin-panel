@@ -14,7 +14,7 @@ Both sub-paths are browser-safe (no Node.js built-in imports).
 
 ## Zod version dependency
 
-The package depends on `zod ^3.24.0`. Consumers that also use Zod must use a compatible version; mismatched Zod instances cause `instanceof ZodError` checks to fail.
+The package depends on `zod ^4.6.5`. Consumers that also use Zod must use the same major version; mismatched Zod instances cause `instanceof ZodError` checks to fail.
 
 ## Schema version
 
