@@ -172,6 +172,8 @@ describe('softDeleteServer (orchestrator)', () => {
     expect(row?.deletedAt).toBeInstanceOf(Date);
     expect(row?.deletionBackupMarkerId).toBe(result.backup_marker_id);
     expect(row?.deletedByPlayerId).toBe(h.seed.ownerPlayerId);
+    // A deleted row must not keep the live status it was seeded with (#137).
+    expect(row?.status).toBe('stopped');
   });
 
   it('aborts deletion when bridge errors look like a transport issue (not missing dir)', async () => {

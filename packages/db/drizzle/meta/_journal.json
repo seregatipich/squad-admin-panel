@@ -869,6 +869,13 @@
       "when": 1788474660000,
       "tag": "0138_combat_events_match_uuid_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1788474720000,
+      "tag": "0139_deleted_servers_stopped",
+      "breakpoints": true
     }
   ]
 }

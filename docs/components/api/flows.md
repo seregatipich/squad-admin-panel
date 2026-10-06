@@ -64,6 +64,7 @@ softDeleteServer(ctx, serverId):
   Phase 5 — soft-delete UPDATE (single row)
     UPDATE servers
        SET deleted_at = now(),
+           status = 'stopped',               ← a deleted row never keeps a live status (#137)
            deleted_by_steam_id64 = actor,
            deletion_backup_marker_id = backup_marker_id,
            updatedAt = now()
