@@ -571,7 +571,7 @@ scripts/restore.sh --apply --snapshot ID  # destructive — restore a specific r
 
 ### Backup/restore from the panel UI (INFRA-8-P1)
 
-Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm backup backup`) and `backup_restore` (wraps `scripts/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
+Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup`, the image's backup script: dumps, snapshot, retention and the integrity check, the same flow as the nightly cron) and `backup_restore` (wraps `scripts/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
 
 Because the bridge shells out to `docker compose` and `scripts/restore.sh` from the panel's deploy directory, its systemd unit must name that directory, the compose file and the env files, so the RPCs inherit `RESTIC_PASSWORD` and `POSTGRES_PASSWORD` from the deploy's own env files. `scripts/install-host-bridge.sh` writes all three into its drop-in (`panel-host-bridge.service.d/install.conf`); the compose file and env files default to the base install and are overridable for the stand:
 
@@ -597,7 +597,7 @@ Unset or non-absolute `PANEL_COMPOSE_DIR`, or a compose/env file that is absolut
 
 ```bash
 docker compose --profile backup up -d backup      # start the backup service
-docker compose --profile backup run --rm backup backup   # force one snapshot now
+docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup   # force one snapshot now
 docker compose --profile backup down -v            # stop everything, drop the volumes
 rm -rf data/postgres/* data/redis/*                # bind mounts survive `down -v`; wipe them too
 docker compose up -d postgres redis                # fresh, empty databases
