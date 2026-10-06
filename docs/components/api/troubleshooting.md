@@ -49,7 +49,7 @@ psql -c "SELECT context FROM audit_log WHERE action_type='server.delete' AND tar
 
 ## DELETE returned `ok:true` but `/var/lib/squad-panel/configs/<id>` still exists
 
-**Cause**: Phase 3 `directory_delete` returned an error (recorded in `errors[]`). The bridge's path validator (`PanelConfigsServerRoot`/`PanelSavedServerRoot`) requires an exact root match — if a manual `chmod` made the dir partially un-removable the bridge reports `runtime_error`.
+**Cause**: Phase 3 `directory_delete` returned an error (recorded in `errors[]`). The bridge's path validator (`validate.PanelServerRoot`) requires an exact root match — if a manual `chmod` made the dir partially un-removable the bridge reports `runtime_error`.
 
 **Action**: `sudo rm -rf /var/lib/squad-panel/{configs,saved}/<id>`. Future `directory_delete` calls on the same id will already hit the new partial unique index — no risk of accidentally re-creating a hole.
 

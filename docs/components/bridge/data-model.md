@@ -503,8 +503,8 @@ Only:
 ### Deletable directories (`directory_delete` only)
 
 Exact-match-only roots; no children, no trailing slash, UUID-validated:
-1. `/var/lib/squad-panel/configs/{uuid}` (validator: `PanelConfigsServerRoot`).
-2. `/var/lib/squad-panel/saved/{uuid}` (validator: `PanelSavedServerRoot`).
+1. `/var/lib/squad-panel/configs/{uuid}` (validator: `PanelServerRoot`).
+2. `/var/lib/squad-panel/saved/{uuid}` (validator: `PanelServerRoot`).
 
 ### Allowed cfg files (19 total)
 
