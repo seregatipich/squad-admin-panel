@@ -110,11 +110,11 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
       env: { OPS_LOG: log, PATH: `${shims}:/usr/bin:/bin` },
     });
     assert.equal(result.status, 44, result.stderr);
-    const dataTree = logLines(log).find((line) => line.includes('/data/postgres'));
+    const dataTree = logLines(log).find((line) => line.includes('/data/postgres18'));
     assert.ok(dataTree, 'the data-tree mkdir never ran');
     const created = dataTree.split('|').slice(2);
     for (const subdirectory of [
-      'postgres',
+      'postgres18',
       'redis',
       'caddy-data',
       'caddy-config',
