@@ -264,11 +264,15 @@ describeIfDbAndRedis('chat received over RCON reaches the chat handlers (#2)', (
 
     const [warn] = await requests(SERVER_ID);
     expect(warn).toMatchObject({ command: 'AdminWarn', args: [STEAM, 'watch your language'] });
-    const runs = await db
-      .select()
-      .from(automationRuns)
-      .where(and(eq(automationRuns.ruleId, ruleId), eq(automationRuns.dryRun, false)));
-    expect(runs.map((run) => run.status)).toEqual(['executed']);
+    // The run row is written after the command is enqueued, so the warning
+    // can be visible a moment before the row is.
+    const loadRuns = () =>
+      db
+        .select()
+        .from(automationRuns)
+        .where(and(eq(automationRuns.ruleId, ruleId), eq(automationRuns.dryRun, false)));
+    await waitFor(async () => (await loadRuns()).length === 1);
+    expect((await loadRuns()).map((run) => run.status)).toEqual(['executed']);
   });
 
   it('records a !report, acknowledges it, and creates exactly one report', async () => {
