@@ -1070,11 +1070,14 @@ func (d *DockerRunner) BackupSnapshots(ctx context.Context) ([]BackupSnapshot, e
 	return snaps, nil
 }
 
-// BackupRun triggers a one-off backup cycle by running the resticker `backup`
-// command in a throwaway container: it evaluates the compose PRE_COMMANDS
-// (pg_dump + redis-cli --rdb into the staging tree), takes a restic snapshot,
-// then applies RESTIC_FORGET_ARGS retention. Streams progress; returns the
-// exit code.
+// BackupRun triggers a one-off backup cycle by running the image's
+// /usr/local/bin/backup script in a throwaway container: it evaluates the
+// compose PRE_COMMANDS (pg_dump + redis-cli --rdb into the staging tree),
+// takes a restic snapshot, then applies RESTIC_FORGET_ARGS retention. The
+// entrypoint is overridden because the resticker entrypoint turns any argument
+// into `exec restic "$@"`, so passing `backup` as a command would run a bare
+// `restic backup` with no sources and skip all of that. Streams progress;
+// returns the exit code.
 func (d *DockerRunner) BackupRun(
 	ctx context.Context,
 	onStdout, onStderr func([]byte),
@@ -1083,7 +1086,10 @@ func (d *DockerRunner) BackupRun(
 	if err != nil {
 		return 0, err
 	}
-	args := append(composeBackupArgs(target), "run", "--rm", "backup", "backup")
+	args := append(composeBackupArgs(target),
+		"run", "--rm",
+		"--entrypoint", "/usr/local/bin/backup", "backup",
+	)
 	return d.R.Stream(ctx, d.Bin, args, nil, onStdout, onStderr)
 }
 

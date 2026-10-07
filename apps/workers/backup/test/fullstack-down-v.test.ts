@@ -44,7 +44,8 @@ describe('scripts/test-fullstack-down-v.sh (INFRA-8-P1)', () => {
   });
 
   it('forces a snapshot through the backup service before destroying volumes', () => {
-    expect(script).toContain('run --rm backup backup');
+    expect(script).toContain('run --rm --entrypoint /usr/local/bin/backup backup');
+    expect(script).not.toContain('run --rm backup backup');
   });
 });
 

@@ -8,7 +8,7 @@
 #
 #   1. docker compose --profile backup up -d          (bring the panel up)
 #   2. seed a canary row (Postgres) + key (Redis) into the live, migrated stack
-#   3. docker compose --profile backup run --rm backup backup   (force a snapshot)
+#   3. docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup   (force a snapshot)
 #   4. docker compose --profile backup down -v  +  wipe the postgres/redis binds
 #      (the literal `down -v` volume-destruction the acceptance criterion names)
 #   5. scripts/restore.sh --apply                      (restore from restic)
@@ -135,8 +135,8 @@ step "Seeding a canary row (Postgres) and key (Redis)"
 ok "canary seeded (pg row + redis key)"
 
 # ── 3. force a snapshot through the backup service ───────────────────────────
-step "Forcing a restic snapshot (docker compose --profile backup run --rm backup backup)"
-"${COMPOSE[@]}" run --rm backup backup || fail "backup run failed"
+step "Forcing a restic snapshot (docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup)"
+"${COMPOSE[@]}" run --rm --entrypoint /usr/local/bin/backup backup || fail "backup run failed"
 ok "snapshot taken"
 
 # ── 4. the literal down -v + wipe the binds ──────────────────────────────────
