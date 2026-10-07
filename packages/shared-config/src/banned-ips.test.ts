@@ -114,6 +114,13 @@ describe('ipMatchesPattern', () => {
   });
 });
 
+describe('IPv6 compression limits', () => {
+  it('rejects a "::" that stands for no group at all', () => {
+    expect(parseIpAddress('1:2:3:4:5:6:7::8')).toBeNull();
+    expect(parseIpAddress('1:2:3:4:5:6:7::')).not.toBeNull();
+  });
+});
+
 describe('buildBannedIpKickMessage', () => {
   it('embeds the reason and stays under the length cap', () => {
     const msg = buildBannedIpKickMessage('читер');
