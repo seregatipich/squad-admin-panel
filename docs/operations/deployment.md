@@ -328,7 +328,7 @@ workflow selects a runner group or a self-hosted runner.
 | `web` | `docker/web.Dockerfile` | Next.js 15 SSR, internal only, proxied by Caddy. |
 | `migrator` | `docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
 | `postgres` | `postgres:16-alpine@sha256:…` | Port 5432, bound to `127.0.0.1` only. |
-| `redis` | `redis:7-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
+| `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 | `worker-log-ingest` | `docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
 | `worker-rcon` | `docker/worker.Dockerfile` | `--network host`. RCON poller (ListPlayers every 30 s). |
 | `worker-config-sync` | `docker/worker.Dockerfile` | Consumes Admins.cfg sync events and writes managed role/group segments. |
@@ -555,7 +555,7 @@ Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are take
 ### Integrity check
 
 A snapshot that was written is not proof it can be read back. After every successful backup the service runs `docker/backup-check.sh` (`POST_COMMANDS_SUCCESS`), which on one weekday a week runs `restic check --read-data-subset=5%` (the repository structure plus 5% of the pack data, so the whole repository is read about every 20 weeks). Settings, all optional: `BACKUP_CHECK_WEEKDAY` (ISO weekday 1-7, default `7`; `every` checks after every backup, `off` disables it) and `BACKUP_CHECK_READ_DATA_SUBSET` (default `5%`; `1/10` or `100%` are valid restic values). A failing check logs `BACKUP_CHECK_FAILED: ...` on stderr (`docker compose --profile backup logs backup | grep BACKUP_CHECK_FAILED`), makes that backup run exit non-zero (a manual run from the panel reports it as failed), and leaves the container `unhealthy` in `docker compose ps` until a later check passes. An invalid `BACKUP_CHECK_WEEKDAY` fails the same way, so a typo never silently disables the check. Nothing forwards a scheduled run's failure to the panel's monitoring pages yet: the container log and health state are the signals. To repair a failed repository follow the commands restic prints (`restic repair packs`, `restic repair snapshots --forget`) and take a fresh backup.
-| `redis` | `redis:7-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
+| `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 
 ### Disaster-recovery restore (manual)
 

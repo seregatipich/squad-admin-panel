@@ -27,7 +27,7 @@ PG1="pg1-${SFX}"; PG2="pg2-${SFX}"
 RD1="rd1-${SFX}"; RD2="rd2-${SFX}"
 TOOL_IMG="squad-panel/restic:citest-${SFX}"
 PG_IMG="postgres:16-alpine"
-RD_IMG="redis:7-alpine"
+RD_IMG="redis:8-alpine"
 # Same shape as the stack: Redis requires a password (#32, #97) and redis-cli reads it from
 # REDISCLI_AUTH, as in the compose redis/backup services and scripts/restore.sh.
 REDIS_PW="citest-$RANDOM$RANDOM"
@@ -130,11 +130,11 @@ docker run -d --name "$PG1" --network "$NET" --network-alias postgres \
   -e POSTGRES_USER=admin -e POSTGRES_PASSWORD=admin -e POSTGRES_DB=admin "$PG_IMG" >/dev/null
 docker run -d --name "$RD1" --network "$NET" --network-alias redis \
   "$RD_IMG" redis-server --appendonly yes --save 60 1000 --requirepass "$REDIS_PW" >/dev/null
-# Neither container is given an explicit -v, so each gets an anonymous volume
-# for its image's declared VOLUME (postgres: /var/lib/postgresql/data, redis:
-# /data). Captured here so the removals below can assert they didn't leak.
+# Neither container is given an explicit -v, so Postgres gets an anonymous volume
+# for its image's declared VOLUME (/var/lib/postgresql/data). Captured here so
+# the removals below can assert it didn't leak. The Redis 8 image declares no
+# VOLUME, so there is nothing to capture for it.
 PG1_VOL="$(docker inspect "$PG1" --format '{{(index .Mounts 0).Name}}')"
-RD1_VOL="$(docker inspect "$RD1" --format '{{(index .Mounts 0).Name}}')"
 wait_pg "$PG1"; wait_redis "$RD1"
 
 docker exec "$PG1" psql -U admin -d admin -v ON_ERROR_STOP=1 \
@@ -170,8 +170,7 @@ ok "snapshot created and retention accepted"
 step "Destroying the source databases (simulating down -v)"
 docker rm -fv "$PG1" "$RD1" >/dev/null
 docker volume inspect "$PG1_VOL" >/dev/null 2>&1 && fail "docker rm -fv leaked PG1's anonymous volume ($PG1_VOL)"
-docker volume inspect "$RD1_VOL" >/dev/null 2>&1 && fail "docker rm -fv leaked RD1's anonymous volume ($RD1_VOL)"
-ok "source postgres + redis removed (including anonymous volumes)"
+ok "source postgres + redis removed (including the anonymous volume)"
 
 # ── restore into a FRESH stack ──────────────────────────────────────────────
 step "Starting fresh empty Postgres + Redis"
