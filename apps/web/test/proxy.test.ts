@@ -15,7 +15,7 @@ vi.mock('next/server', () => {
 
 type PassThrough = { status: number; headers: Headers; forwardedRequestHeaders?: Headers };
 
-import { config, middleware } from '../src/middleware';
+import { config, proxy } from '../src/proxy';
 
 function makeRequest(pathname: string, hasCookie: boolean) {
   return {
@@ -47,14 +47,14 @@ function makeRequest(pathname: string, hasCookie: boolean) {
   } as unknown as import('next/server').NextRequest;
 }
 
-describe('middleware', () => {
+describe('proxy', () => {
   it('redirects unauthenticated user from /dashboard to /login', () => {
-    const res = middleware(makeRequest('/dashboard', false));
+    const res = proxy(makeRequest('/dashboard', false));
     expect((res as { status: number }).status).toBe(307);
   });
 
   it('redirects unauthenticated user from /servers/abc to /login without a ?next= parameter', () => {
-    const res = middleware(makeRequest('/servers/abc', false));
+    const res = proxy(makeRequest('/servers/abc', false));
     expect((res as { status: number }).status).toBe(307);
     const location = (res as { headers: { get(k: string): string | null } }).headers.get(
       'location',
@@ -64,7 +64,7 @@ describe('middleware', () => {
   });
 
   it('sets redirect destination to /login', () => {
-    const res = middleware(makeRequest('/audit', false));
+    const res = proxy(makeRequest('/audit', false));
     const location = (res as { headers: { get(k: string): string | null } }).headers.get(
       'location',
     );
@@ -72,12 +72,12 @@ describe('middleware', () => {
   });
 
   it('passes through authenticated user without redirect', () => {
-    const res = middleware(makeRequest('/dashboard', true));
+    const res = proxy(makeRequest('/dashboard', true));
     expect((res as { status: number }).status).toBe(200);
   });
 
   it('passes through unauthenticated request to public path', () => {
-    const res = middleware(makeRequest('/login', false));
+    const res = proxy(makeRequest('/login', false));
     expect((res as { status: number }).status).toBe(200);
   });
 });
@@ -89,7 +89,7 @@ describe('Content-Security-Policy (#60, finding 424)', () => {
 
   it('sends a nonce policy without inline scripts in production', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    const res = middleware(makeRequest('/dashboard', true)) as unknown as PassThrough;
+    const res = proxy(makeRequest('/dashboard', true)) as unknown as PassThrough;
 
     const policy = res.headers.get('content-security-policy') ?? '';
     expect(policy).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+';/);
@@ -97,7 +97,7 @@ describe('Content-Security-Policy (#60, finding 424)', () => {
   });
 
   it('forwards the same nonce to the render so Next.js stamps its inline scripts', () => {
-    const res = middleware(makeRequest('/login', false)) as unknown as PassThrough;
+    const res = proxy(makeRequest('/login', false)) as unknown as PassThrough;
 
     const nonce = res.forwardedRequestHeaders?.get('x-nonce');
     expect(nonce).toBeTruthy();
@@ -111,8 +111,8 @@ describe('Content-Security-Policy (#60, finding 424)', () => {
   });
 
   it('issues a fresh nonce per request', () => {
-    const first = middleware(makeRequest('/login', false)) as unknown as PassThrough;
-    const second = middleware(makeRequest('/login', false)) as unknown as PassThrough;
+    const first = proxy(makeRequest('/login', false)) as unknown as PassThrough;
+    const second = proxy(makeRequest('/login', false)) as unknown as PassThrough;
 
     expect(first.forwardedRequestHeaders?.get('x-nonce')).not.toBe(
       second.forwardedRequestHeaders?.get('x-nonce'),
@@ -120,7 +120,7 @@ describe('Content-Security-Policy (#60, finding 424)', () => {
   });
 
   it('gives every page the Monaco and avatar directives', () => {
-    const res = middleware(makeRequest('/servers/abc/configs', true)) as unknown as PassThrough;
+    const res = proxy(makeRequest('/servers/abc/configs', true)) as unknown as PassThrough;
 
     expect(res.headers.get('content-security-policy')).toContain("worker-src 'self' blob:");
   });

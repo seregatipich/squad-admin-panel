@@ -148,7 +148,7 @@ Every polling surface uses `LiveIndicator` + the same shape: poll every N second
 ## Basic usage
 
 ```bash
-pnpm --filter @squad/web dev          # next dev --port 3000
+pnpm --filter @squad/web dev          # next dev --webpack --port 3000
 ```
 
 In compose, Caddy serves the standalone Next server (`node server.js`, `output: 'standalone'`).

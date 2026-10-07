@@ -22,8 +22,8 @@ describe('next.config.mjs headers()', () => {
     );
   });
 
-  // The policy carries a per-request nonce, so middleware owns it
-  // (src/lib/csp.ts, test/middleware.test.ts). A static policy here would be
+  // The policy carries a per-request nonce, so the proxy owns it
+  // (src/lib/csp.ts, test/proxy.test.ts). A static policy here would be
   // enforced alongside it, and one with 'unsafe-inline' is what #60 (finding
   // 424) removed.
   it('sets no static Content-Security-Policy', async () => {
