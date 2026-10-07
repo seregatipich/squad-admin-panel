@@ -258,7 +258,7 @@ describe('dev:app wiring', () => {
   it('lets PORT move the web dev server and keeps 3000 as the default', () => {
     assert.match(
       readJson('apps/web/package.json').scripts.dev ?? '',
-      /next dev --port \$\{PORT:-3000\}/,
+      /next dev --webpack --port \$\{PORT:-3000\}/,
     );
   });
 });

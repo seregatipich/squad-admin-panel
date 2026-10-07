@@ -22,7 +22,7 @@ Tests the SSR no-op stub returned by `getLiveBus()` when `window` is undefined: 
 ### `src/lib/use-live-bus.test.ts` (3 tests)
 Validates that `useLiveSubscription`, `useLiveBusState`, and `useBridgeState` are exported as functions without invoking them outside a React render context.
 
-### `test/middleware.test.ts` (10 tests)
+### `test/proxy.test.ts` (10 tests)
 Tests the Next.js middleware using a mocked `next/server` and fake `NextRequest` objects. Covers: unauthenticated redirect from the protected prefixes (verifying `307` status and `?next=<path>`), authenticated and public pass-through, the per-request nonce `Content-Security-Policy` on the response and the forwarded request, and the catch-all `config.matcher` (pages in, API/health/build assets/prefetches out).
 
 ## Property-based tests
