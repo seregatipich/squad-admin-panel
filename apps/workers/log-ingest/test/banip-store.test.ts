@@ -11,14 +11,14 @@ import { rconCommandRequestSchema } from '@squad/shared-types';
 import { and, eq, inArray } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { BannedIpRuleCache } from '../src/banip/rules-cache.js';
 import { handleBannedIpConnect } from '../src/banip/store.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-if (!DATABASE_URL) throw new Error('DATABASE_URL must point at an isolated test database');
 
-const db = createDatabaseClient(DATABASE_URL);
+const db = createDatabaseClient(DATABASE_URL ?? 'postgres://unused/unused');
 
 const SERVER_ID = uuidv7();
 const V4_RULE_ID = uuidv7();
@@ -143,7 +143,7 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-describe('handleBannedIpConnect', () => {
+describeIfDb('handleBannedIpConnect', () => {
   it('kicks on an exact-IP match, records ip_kick and bumps the rule', async () => {
     const redis = makeRedis();
     const cache = new BannedIpRuleCache(db);

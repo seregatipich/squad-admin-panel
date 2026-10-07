@@ -32,8 +32,7 @@ function parseIpv4(text: string): bigint | null {
   if (!m) return null;
   let value = 0n;
   for (let i = 1; i <= 4; i++) {
-    const segment = m[i];
-    if (segment === undefined) return null;
+    const segment = m[i] as string;
     const octet = Number(segment);
     if (octet > 255) return null;
     // Reject octets with a leading zero ("01") — inet rejects them too, and
