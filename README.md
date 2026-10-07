@@ -89,7 +89,7 @@ sudo ./scripts/rebuild.sh
 | **worker-config-sync** | Config sync and drift detection |
 | **worker-\*** (the rest) | The other 12 workers in `docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Of the 21 packages under `apps/workers/`, `backup` and `stats` have no `worker-*` service in the file |
 | **postgres** | PostgreSQL 16 |
-| **redis** | Redis 7 (pub/sub, streams, cache) |
+| **redis** | Redis 8 (pub/sub, streams, cache) |
 
 ### Key features
 
@@ -125,7 +125,7 @@ docs/               Architecture, component docs, operations, development
 
 ## Development
 
-**Requirements**: Node.js 22+, pnpm 9+, Docker with Compose v2. Go 1.25.13+ only to build the bridge, which runs on Linux. macOS and Linux both work for everything below; no host bridge is needed.
+**Requirements**: Node.js 26+, pnpm 9+, Docker with Compose v2. Go 1.25.13+ only to build the bridge, which runs on Linux. macOS and Linux both work for everything below; no host bridge is needed.
 
 ```bash
 pnpm install

@@ -1,6 +1,6 @@
 # Workers
 
-All workers live under [`apps/workers/`](../../../apps/workers/). Each is a standalone Node 22 process that:
+All workers live under [`apps/workers/`](../../../apps/workers/). Each is a standalone Node 26 process that:
 
 - reports liveness via `worker:heartbeat:{name}` (TTL 30 s) using [`packages/shared-config/src/heartbeat.ts`](../../../packages/shared-config/src/heartbeat.ts),
 - shuts down gracefully on `SIGINT`/`SIGTERM`, including a signal received during the first call to the database, Redis or the bridge.

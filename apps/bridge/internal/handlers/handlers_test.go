@@ -109,19 +109,40 @@ func TestDirectoryDelete_FilePathUnderConfigsForbidden(t *testing.T) {
 	}
 }
 
-func TestDirectoryDelete_NonExistentValidPathIsIdempotent(t *testing.T) {
-	// The allowlisted roots are fixed paths, so on a host that already has
-	// /var/lib/squad-panel this user may not be able to open (the bridge itself
-	// runs as root), the handler gets EACCES instead of "not exist" and rightly
-	// refuses. CI has no such directory and runs the test.
-	if root, err := os.Open(validate.PanelConfigsRoot); err == nil {
-		_ = root.Close()
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		t.Skipf("panel data root exists but is not accessible to this user: %v", err)
+// useTempPanelDirRoots points the allowlisted panel roots at fresh directories
+// under t.TempDir() for the duration of the test, so filesystem-touching
+// handler tests never depend on the host's real /var/lib/squad-panel (#131).
+// It is the only writer of panelDirRoots; the previous roots are restored on
+// cleanup. Tests using it must not run in parallel.
+func useTempPanelDirRoots(t *testing.T) panelDirListing {
+	t.Helper()
+	base := t.TempDir()
+	previous := panelDirRoots
+	t.Cleanup(func() { panelDirRoots = previous })
+	panelDirRoots = panelDirListing{
+		Configs:  filepath.Join(base, "configs"),
+		Saved:    filepath.Join(base, "saved"),
+		Sidecars: filepath.Join(base, "rnsquadjs"),
 	}
+	return panelDirRoots
+}
+
+func TestPanelDirRoots_ProductionDefaultsAreTheAllowlistedRoots(t *testing.T) {
+	want := panelDirListing{
+		Configs:  "/var/lib/squad-panel/configs",
+		Saved:    "/var/lib/squad-panel/saved",
+		Sidecars: "/run/squad-panel/rnsquadjs",
+	}
+	if panelDirRoots != want {
+		t.Fatalf("panelDirRoots = %+v, want %+v", panelDirRoots, want)
+	}
+}
+
+func TestDirectoryDelete_NonExistentValidPathIsIdempotent(t *testing.T) {
+	roots := useTempPanelDirRoots(t)
 	d := &Dispatcher{}
 	params, _ := json.Marshal(map[string]string{
-		"path": "/var/lib/squad-panel/configs/00000000-0000-7000-8000-000000000999",
+		"path": filepath.Join(roots.Configs, "00000000-0000-7000-8000-000000000999"),
 	})
 	req := &rpc.Request{ID: "req-3", Method: "directory_delete", Params: params}
 	resp := d.Handle(context.Background(), req, func(rpc.StreamFrame) {})
@@ -134,6 +155,50 @@ func TestDirectoryDelete_NonExistentValidPathIsIdempotent(t *testing.T) {
 	}
 	if body["removed"] != false {
 		t.Fatalf("expected removed=false for non-existent path, got %v", body)
+	}
+}
+
+func TestDirectoryDelete_RemovesServerDirUnderInjectedRoot(t *testing.T) {
+	roots := useTempPanelDirRoots(t)
+	serverDir := filepath.Join(roots.Saved, "00000000-0000-7000-8000-000000000999")
+	if err := os.MkdirAll(filepath.Join(serverDir, "Logs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d := &Dispatcher{}
+	params, _ := json.Marshal(map[string]string{"path": serverDir})
+	resp := d.Handle(context.Background(), &rpc.Request{ID: "req-rm", Method: "directory_delete", Params: params}, func(rpc.StreamFrame) {})
+	if !resp.OK {
+		t.Fatalf("expected success, got %+v", resp.Error)
+	}
+	var body map[string]bool
+	if err := json.Unmarshal(resp.Result, &body); err != nil {
+		t.Fatalf("decode result: %v", err)
+	}
+	if !body["removed"] {
+		t.Fatalf("expected removed=true, got %v", body)
+	}
+	if _, err := os.Stat(serverDir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("server dir still exists after delete: %v", err)
+	}
+}
+
+// Substituting the roots must replace the allowlist, not extend it: the
+// production roots and arbitrary directories stay forbidden.
+func TestDirectoryDelete_PathOutsideInjectedRootsForbidden(t *testing.T) {
+	roots := useTempPanelDirRoots(t)
+	uuid := "00000000-0000-7000-8000-000000000999"
+	outside := t.TempDir()
+	for _, p := range []string{
+		"/var/lib/squad-panel/configs/" + uuid,
+		validate.PanelSavedRoot + "/" + uuid,
+		filepath.Join(outside, uuid),
+		filepath.Join(roots.Configs, "..", uuid),
+	} {
+		params, _ := json.Marshal(map[string]string{"path": p})
+		resp := (&Dispatcher{}).Handle(context.Background(), &rpc.Request{ID: "req-out", Method: "directory_delete", Params: params}, func(rpc.StreamFrame) {})
+		if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeForbidden {
+			t.Errorf("path %q: expected CodeForbidden, got %+v", p, resp)
+		}
 	}
 }
 

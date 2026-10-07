@@ -26,7 +26,7 @@ export interface TelegramPublisherConfig {
   chatId?: string;
   mediaBaseDir: string;
   fetch?: typeof fetch;
-  readMedia?: (absolutePath: string) => Promise<Uint8Array>;
+  readMedia?: (absolutePath: string) => Promise<Uint8Array<ArrayBuffer>>;
 }
 
 /**

@@ -16,8 +16,7 @@
  *
  * `${NAME}` and `${NAME:-fallback}` references in values are expanded against the
  * final result, so `.env.local` can reuse `${POSTGRES_PASSWORD}` from `.env`.
- * Node's own `--env-file` is not used: it does not expand references, and
- * `--env-file-if-exists` needs Node 22.9 while `engines` allows 22.0.
+ * Node's own `--env-file` is not used: it does not expand references.
  *
  * Usage: `node scripts/dev-app.mjs [--print]`. `--print` prints the resolved
  * settings (passwords masked) and exits without starting anything.

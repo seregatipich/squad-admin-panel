@@ -211,7 +211,7 @@ export class RconClient {
   }
 
   private attach(sock: Socket): void {
-    sock.on('data', (chunk) => {
+    sock.on('data', (chunk: Buffer) => {
       try {
         const packets = this.stream.push(chunk);
         for (const p of packets) this.handlePacket(p);

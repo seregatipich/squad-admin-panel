@@ -45,7 +45,7 @@ All `recommended` rules are enabled, plus:
 | `style/noNonNullAssertion` | warn (off in test files) | `!` postfix operator. Prefer a null check; where the guarantee comes from elsewhere, add a `biome-ignore` with the reason. Warnings fail every Biome run (`--error-on-warnings`: the hook, the pre-push checklist and `ci`), so none may remain. |
 | `correctness/useExhaustiveDependencies` | warn | React hook dependency arrays must be exhaustive. |
 
-The `next` and `react` Biome domains are enabled explicitly in `biome.json` (`useHookAtTopLevel` is off). Biome only auto-detects domains from `package.json` files it scans, and `experimentalScannerIgnores` skips `.claude/`, so a checkout under `.claude/worktrees/` would silently skip rules such as `noImgElement` and `useUniqueElementIds` that `ci` enforces, and report the `biome-ignore` comments for them as unused. Keep the explicit domains so a worktree and `ci` agree.
+The `next` and `react` Biome domains are enabled explicitly in `biome.json` (`useHookAtTopLevel` is off). Biome only auto-detects domains from `package.json` files it scans. `experimentalScannerIgnores` matches whole path components against the absolute path (in Biome 2.2 it cannot be anchored to the project root), so listing `.claude` there would also hide a checkout under `.claude/worktrees/` from the scanner and silently skip rules such as `noImgElement` and `useUniqueElementIds` that `ci` enforces. `.claude` is therefore left out of `experimentalScannerIgnores` and excluded only through `!**/.claude` in `files.includes`, which is relative to the config directory. Keep the explicit domains and do not add `.claude` back to the scanner ignores, so a worktree and `ci` agree.
 
 ## TypeScript
 

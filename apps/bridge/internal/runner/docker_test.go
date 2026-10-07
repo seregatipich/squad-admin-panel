@@ -856,8 +856,33 @@ func TestBackupRunComposesBackupCommand(t *testing.T) {
 		t.Errorf("expected streamed stdout, got %q", out.String())
 	}
 	args := strings.Join(f.Calls[0].Args, " ")
-	if !strings.Contains(args, "run --rm backup backup") {
-		t.Errorf("expected compose backup run, got: %s", args)
+	if !strings.Contains(args, "run --rm --entrypoint /usr/local/bin/backup backup") {
+		t.Errorf("expected compose backup run with the entrypoint override, got: %s", args)
+	}
+}
+
+// The resticker entrypoint forwards any argument to restic, so a trailing
+// `backup` after the service name runs a bare `restic backup` (issue #134).
+// The one-off must override the entrypoint and pass no command.
+func TestBackupRunOverridesEntrypointAndPassesNoCommand(t *testing.T) {
+	t.Setenv("PANEL_COMPOSE_FILE", "")
+	t.Setenv("PANEL_COMPOSE_ENV_FILES", "")
+	f := &Fake{}
+	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
+	if _, err := d.BackupRun(context.Background(), nil, nil); err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	want := []string{
+		"compose",
+		"-f", "/opt/squad-admin-panel/docker/compose.yml",
+		"--env-file", "/opt/squad-admin-panel/.env",
+		"--profile", "backup",
+		"run", "--rm",
+		"--entrypoint", "/usr/local/bin/backup",
+		"backup",
+	}
+	if got := f.Calls[0].Args; !reflect.DeepEqual(got, want) {
+		t.Errorf("backup run args mismatch\n got: %q\nwant: %q", got, want)
 	}
 }
 

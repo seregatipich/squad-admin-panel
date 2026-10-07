@@ -98,10 +98,10 @@ func TestPanelSavedPath(t *testing.T) {
 	}
 }
 
-func TestPanelConfigsServerRoot(t *testing.T) {
+func TestPanelServerRoot_ConfigsRoot(t *testing.T) {
 	uuid := "019dbb45-3556-751f-9124-d4cf0e6b0053"
 	ok := "/var/lib/squad-panel/configs/" + uuid
-	cleaned, err := PanelConfigsServerRoot(ok)
+	cleaned, err := PanelServerRoot(ok, PanelConfigsRoot, "configs")
 	if err != nil {
 		t.Fatalf("expected ok for %q, got %v", ok, err)
 	}
@@ -110,7 +110,7 @@ func TestPanelConfigsServerRoot(t *testing.T) {
 	}
 
 	// Trailing-slash form should clean down to the same canonical path.
-	cleaned, err = PanelConfigsServerRoot(ok + "/")
+	cleaned, err = PanelServerRoot(ok+"/", PanelConfigsRoot, "configs")
 	if err != nil {
 		t.Fatalf("expected ok for trailing slash, got %v", err)
 	}
@@ -131,7 +131,7 @@ func TestPanelConfigsServerRoot(t *testing.T) {
 		"/var/lib/squad-panel/configs/" + uuid + "\x00",
 	}
 	for _, b := range bad {
-		if _, err := PanelConfigsServerRoot(b); err == nil {
+		if _, err := PanelServerRoot(b, PanelConfigsRoot, "configs"); err == nil {
 			t.Errorf("expected forbidden for %q, got ok", b)
 		} else if !errors.Is(err, ErrForbidden) {
 			t.Errorf("expected ErrForbidden for %q, got %v", b, err)
@@ -159,10 +159,10 @@ func TestContainerImageRejectsRnsquadjs(t *testing.T) {
 	}
 }
 
-func TestPanelSavedServerRoot(t *testing.T) {
+func TestPanelServerRoot_SavedRoot(t *testing.T) {
 	uuid := "019dbb45-3556-751f-9124-d4cf0e6b0053"
 	ok := "/var/lib/squad-panel/saved/" + uuid
-	cleaned, err := PanelSavedServerRoot(ok)
+	cleaned, err := PanelServerRoot(ok, PanelSavedRoot, "saved")
 	if err != nil {
 		t.Fatalf("expected ok for %q, got %v", ok, err)
 	}
@@ -170,7 +170,7 @@ func TestPanelSavedServerRoot(t *testing.T) {
 		t.Errorf("cleaned = %q, want %q", cleaned, ok)
 	}
 
-	cleaned, err = PanelSavedServerRoot(ok + "/")
+	cleaned, err = PanelServerRoot(ok+"/", PanelSavedRoot, "saved")
 	if err != nil {
 		t.Fatalf("expected ok for trailing slash, got %v", err)
 	}
@@ -191,7 +191,7 @@ func TestPanelSavedServerRoot(t *testing.T) {
 		"/var/lib/squad-panel/saved/" + uuid + "\x00",
 	}
 	for _, b := range bad {
-		if _, err := PanelSavedServerRoot(b); err == nil {
+		if _, err := PanelServerRoot(b, PanelSavedRoot, "saved"); err == nil {
 			t.Errorf("expected forbidden for %q, got ok", b)
 		} else if !errors.Is(err, ErrForbidden) {
 			t.Errorf("expected ErrForbidden for %q, got %v", b, err)

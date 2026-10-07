@@ -9,7 +9,7 @@ There are two ways to run the project and they need different machines:
 
 ## Prerequisites
 
-- Node 22 and pnpm 9.15 (the repo pins it via `packageManager`; `corepack enable` provides it).
+- Node 26 and pnpm 9.15 (the repo pins it via `packageManager`; `npm install --global corepack && corepack enable` provides it: Node 25+ no longer bundles corepack).
 - Docker with Compose v2 (Docker Desktop on macOS).
 - Only for the full stack: Linux and `sudo`. Go 1.25.13+ only to work on `apps/bridge` (it uses Linux-only syscalls).
 
@@ -67,7 +67,7 @@ It reads `.env`, then your own `.env.local`; the layers are, from lowest to high
 
 1. `.env`.
 2. Host-reachable defaults built by [`scripts/dev-app.mjs`](../../scripts/dev-app.mjs): `DATABASE_URL` and `REDIS_URL` at `127.0.0.1` with the `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` from `.env` (default 5432 / 6379), `API_PORT=3001`, `WEB_PORT=3000`, `API_URL=http://localhost:<API_PORT>`, `PANEL_PUBLIC_URL=http://localhost:<WEB_PORT>`. The `DATABASE_URL` and `PANEL_PUBLIC_URL` in `.env` are the compose-internal and production ones and are not used here.
-3. `.env.local` (gitignored, optional): the commented block at the end of [`.env.example`](../../.env.example) lists what you may override. `${NAME}` references are expanded (Node's `--env-file` cannot do that, and `--env-file-if-exists` needs Node 22.9 while `engines` allows 22.0), so it can reuse `${POSTGRES_PASSWORD}`.
+3. `.env.local` (gitignored, optional): the commented block at the end of [`.env.example`](../../.env.example) lists what you may override. `${NAME}` references are expanded (Node's `--env-file` cannot do that), so it can reuse `${POSTGRES_PASSWORD}`.
 4. Variables already exported in the shell — which is why the database from step 3 is the one the api uses. Without it the api would use the `admin` database, which has no tables until `DATABASE_URL=… pnpm db:migrate` has run against it.
 
 `node scripts/dev-app.mjs --print` shows the result with passwords masked and starts nothing. The command stops with the missing names when a secret from step 1 is blank.

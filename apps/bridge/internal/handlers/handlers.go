@@ -393,19 +393,21 @@ func (d *Dispatcher) directoryDelete(req *rpc.Request) rpc.Response {
 	return rpc.NewSuccessResponse(req.ID, body)
 }
 
+// validateDeletableDir accepts only a {uuid} directory directly under one of
+// the panelDirRoots roots, bounding what directory_delete can remove as root.
 func validateDeletableDir(p string) (string, error) {
-	if cleaned, err := validate.PanelConfigsServerRoot(p); err == nil {
+	if cleaned, err := validate.PanelServerRoot(p, panelDirRoots.Configs, "configs"); err == nil {
 		return cleaned, nil
 	}
-	if cleaned, err := validate.PanelSavedServerRoot(p); err == nil {
+	if cleaned, err := validate.PanelServerRoot(p, panelDirRoots.Saved, "saved"); err == nil {
 		return cleaned, nil
 	}
 	// Sidecar config dirs hold the rendered config.json with the server's
 	// plaintext RCON password, so deleting a server must be able to remove them.
-	if cleaned, err := validate.SidecarServerRoot(p); err == nil {
+	if cleaned, err := validate.PanelServerRoot(p, panelDirRoots.Sidecars, "rnsquadjs sidecar"); err == nil {
 		return cleaned, nil
 	}
-	return "", fmt.Errorf("%w: directory_delete only allows {uuid} dirs under %s, %s or %s", validate.ErrForbidden, validate.PanelConfigsRoot, validate.PanelSavedRoot, validate.PanelSocketRoot)
+	return "", fmt.Errorf("%w: directory_delete only allows {uuid} dirs under %s, %s or %s", validate.ErrForbidden, panelDirRoots.Configs, panelDirRoots.Saved, panelDirRoots.Sidecars)
 }
 
 // listSquadContainers returns the names of every container matching
@@ -432,9 +434,11 @@ type panelDirListing struct {
 	Sidecars string
 }
 
-// panelDirRoots is the fixed set of roots list_panel_dirs reads. It is a
-// variable only so tests can point it at a temporary directory; callers of
-// the RPC can never influence it.
+// panelDirRoots is the fixed set of allowlisted panel roots that
+// list_panel_dirs reads and directory_delete confines deletions to. It is an
+// unexported variable only so tests (see useTempPanelDirRoots) can point it at
+// a temporary directory: no production code assigns it, and callers of the
+// RPCs, the environment and the configuration can never influence it.
 var panelDirRoots = panelDirListing{
 	Configs:  validate.PanelConfigsRoot,
 	Saved:    validate.PanelSavedRoot,
