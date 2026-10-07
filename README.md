@@ -125,7 +125,7 @@ docs/               Architecture, component docs, operations, development
 
 ## Development
 
-**Requirements**: Node.js 26+, pnpm 9+, Docker with Compose v2. Go 1.25.13+ only to build the bridge, which runs on Linux. macOS and Linux both work for everything below; no host bridge is needed.
+**Requirements**: Node.js 26+, pnpm 9+, Docker with Compose v2. Go 1.26.0+ only to build the bridge, which runs on Linux. macOS and Linux both work for everything below; no host bridge is needed.
 
 ```bash
 pnpm install
