@@ -16,6 +16,11 @@ describe('ShowNextMap parser', () => {
     });
   });
 
+  it('treats the "Next map is not defined" reply of Squad v10.6.0 as no next layer (#146)', () => {
+    expect(parseShowNextMap('Next map is not defined')).toEqual({ level: null, layer: null });
+    expect(parseShowNextMap('Next map is not defined.\n')).toEqual({ level: null, layer: null });
+  });
+
   it('returns null for empty or unexpected output', () => {
     expect(parseShowNextMap('')).toBeNull();
     expect(parseShowNextMap('Server received, But no response!!')).toBeNull();
