@@ -477,9 +477,10 @@ describeIfDb('GET /api/v1/statistics', () => {
     // Pooled connections take the database default only when they connect, so
     // an admin connection drops every one of them (the pool's own connection
     // would exclude itself and be reused) and the pool reconnects on demand.
-    const [{ name }] = (await h.db.execute(
+    const databaseRows = (await h.db.execute(
       sql`SELECT current_database() AS name`,
     )) as unknown as Array<{ name: string }>;
+    const name = databaseRows[0]?.name as string;
     const dropPoolConnections = async () => {
       const admin = postgres(process.env.DATABASE_URL as string, {
         max: 1,
