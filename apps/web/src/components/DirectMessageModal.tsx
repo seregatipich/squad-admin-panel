@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertDialog,
   Button,
+  ChatIcon,
   Checkbox,
   FieldRow,
   IconButton,
@@ -270,12 +271,17 @@ export function DirectMessageButton({
   serverId = null,
   className,
   variant = 'text',
+  buttonSize = 'sm',
+  buttonVariant = 'secondary',
 }: {
   playerId: string | null;
   name: string;
   canChat: boolean;
   serverId?: string | null;
   className?: string;
+  /** Размер и роль штатной кнопки дизайн-системы (без `className`). */
+  buttonSize?: 'sm' | 'md' | 'lg';
+  buttonVariant?: 'secondary' | 'info' | 'primary';
   /**
    * `icon` — значок-конверт для плотных строк (ростер): подпись живёт в
    * `aria-label` и подсказке. `className` в этом варианте не применяется.
@@ -292,8 +298,7 @@ export function DirectMessageButton({
     <>
       {variant === 'icon' ? (
         <IconButton
-          size="sm"
-          icon={<span aria-hidden="true">✉</span>}
+          icon={<ChatIcon className="size-4" />}
           label={label}
           onClick={() => setOpen(true)}
         />
@@ -307,7 +312,12 @@ export function DirectMessageButton({
           Сообщение
         </button>
       ) : (
-        <Button size="sm" onClick={() => setOpen(true)} aria-label={label}>
+        <Button
+          size={buttonSize}
+          variant={buttonVariant}
+          onClick={() => setOpen(true)}
+          aria-label={label}
+        >
           Сообщение
         </Button>
       )}

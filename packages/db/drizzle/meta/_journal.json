@@ -876,6 +876,13 @@
       "when": 1788474720000,
       "tag": "0139_deleted_servers_stopped",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1788496800000,
+      "tag": "0140_banned_ip_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -3,8 +3,8 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { IconButton } from './Button';
 
-/** Ширина окна: `sm` — 420px, `md` — 560px, `lg` — 860px (дизайн-система, §7). */
-export type ModalSize = 'sm' | 'md' | 'lg';
+/** Ширина окна: `sm` — 420px, `md` — 560px, `lg` — 860px, `xl` — 1040px, `2xl` — 1280px (дизайн-система, §7). */
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 /**
  * Классы перечислены целиком, а не собраны из кусков (`max-w-[${w}px]`): сканер
@@ -14,6 +14,8 @@ const SIZE: Record<ModalSize, string> = {
   sm: 'max-w-[420px]',
   md: 'max-w-[560px]',
   lg: 'max-w-[860px]',
+  xl: 'max-w-[1040px]',
+  '2xl': 'max-w-[1280px]',
 };
 
 /**
@@ -36,6 +38,9 @@ export type ModalProps = {
   title: string;
   description?: string;
   size?: ModalSize;
+  /** Позиция: `center` — обычное окно по центру, `end` — панель,
+   *  выдвигающаяся от правого края на всю высоту экрана. */
+  position?: 'center' | 'end';
   /** Кнопки действия. Подтверждающая — последней в списке (§6). */
   footer?: ReactNode;
   children?: ReactNode;
@@ -68,6 +73,11 @@ export type ModalProps = {
  *   необратимая операция: случайный Escape над формой стирает работу оператора
  *   без единого вопроса. Крестик и кнопки подвала при этом остаются — выход
  *   из окна остаётся явным, а не исчезает.
+ * @param position `end` превращает окно в drawer: панель прижата к правому
+ *   краю на всю высоту, на телефоне занимает экран целиком, а `size` задаёт
+ *   только потолок ширины. Поведение (фокус-ловушка, Escape, подложка)
+ *   не меняется — меняется лишь геометрия и анимация появления
+ *   (`data-position` читается keyframes из globals.css).
  * @param footer Ряд кнопок под содержимым; подтверждающая кнопка идёт
  *   последней, потому что HIG ставит её справа.
  * @param closeLabel Подпись крестика: примитив не обращается к словарю
@@ -79,6 +89,7 @@ export function Modal({
   title,
   description,
   size = 'md',
+  position = 'center',
   footer,
   children,
   closeLabel,
@@ -192,7 +203,20 @@ export function Modal({
       // закрытые окна страницы становятся видимыми прямо в потоке, по одному
       // на каждую строку таблицы, которая их монтирует. Раскладка колонкой
       // нужна только открытому окну, поэтому она и включается вместе с ним.
-      className={`m-auto h-fit max-h-[calc(100dvh-2rem)] w-full overflow-hidden open:flex open:flex-col ${SIZE[size]} rounded-card border border-line bg-surface p-0 text-ink backdrop:bg-black/50 backdrop:backdrop-blur-sm`}
+      // `w-[calc(100%-1rem)]`, а не `w-full`: для окна в верхнем слое 100%
+      // равен ширине вьюпорта, и на телефоне панель упиралась в края экрана
+      // без отступов; max-w-* в SIZE по-прежнему ограничивает её на десктопе.
+      // `data-position` — точка входа анимации появления: globals.css
+      // вешает на `dialog[data-position=...][open]` keyframes «мягкий
+      // подъём» для окна и «выезд справа» для панели.
+      // У панели `m-0 ml-auto h-dvh`: поля слева auto прижимают её к правому
+      // краю, а фиксированная высота убирает вертикальное центрирование.
+      data-position={position}
+      className={`overflow-hidden open:flex open:flex-col ${SIZE[size]} bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 ${
+        position === 'end'
+          ? 'm-0 ml-auto h-dvh max-h-dvh w-full rounded-none border-0 border-l border-line-2'
+          : 'm-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] rounded-card border border-line-2'
+      }`}
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
         <div className="min-w-0">

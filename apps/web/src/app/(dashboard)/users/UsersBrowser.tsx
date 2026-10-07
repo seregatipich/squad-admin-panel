@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleExpiryDateField } from '@/components/RoleExpiryDateField';
+import { RoleName } from '@/components/RoleIcon';
 import {
   AlertDialog,
   Badge,
@@ -321,7 +322,7 @@ export function UsersBrowser() {
                   <Td>
                     <span className="inline-flex items-center gap-2">
                       <RoleColorDot color={u.role.color} />
-                      {u.role.name}
+                      <RoleName name={u.role.name} color={u.role.color} />
                     </span>
                   </Td>
                   <Td>

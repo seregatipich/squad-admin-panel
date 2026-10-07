@@ -10,6 +10,7 @@ import { RecentMatchesSection } from '@/components/RecentMatchesSection';
 import {
   Button,
   ButtonLink,
+  Collapsible,
   CopyIcon,
   DateTime,
   GroupedList,
@@ -40,8 +41,10 @@ import { PanelAccessSection } from './PanelAccessSection';
 import { PlayerTeamkillsSection } from './PlayerTeamkillsSection';
 import { PlaysWithSection } from './PlaysWithSection';
 import { PresenceSection } from './PresenceSection';
+import { ProfileTabPanel, ProfileTabs } from './ProfileTabs';
 import type { Me, PlayerResponse } from './player-detail';
 import { fmtDuration } from './presence';
+import { QuickActionsRow } from './QuickActionsRow';
 import { ReportPlayerSection } from './ReportPlayerSection';
 import { ReportsSection } from './ReportsSection';
 import { SeedContributionSection } from './SeedContributionSection';
@@ -136,6 +139,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canViewIps = me?.permissions.includes('player:view_ips') ?? false;
+  const canUnban = me?.permissions.includes('mod:unban') ?? false;
   const canAccessPanel = me?.permissions.includes('player:view') ?? false;
   const canManageEconomy = me?.can_manage_economy ?? false;
   const canViewServers = me?.permissions.includes('server:view') ?? false;
@@ -165,13 +169,13 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
                 data-testid="player-avatar"
                 src={player.avatar_url}
                 alt=""
-                className="h-9 w-9 shrink-0 rounded-full bg-raised object-cover"
+                className="h-9 w-9 shrink-0 rounded-ctl bg-raised object-cover"
               />
             ) : (
               <span
                 data-testid="player-avatar"
                 aria-hidden="true"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-raised text-[13px] font-semibold text-ink-2"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-ctl border border-line bg-raised font-mono text-[13px] font-medium text-ink-2"
               >
                 {initials(player.canonical_name)}
               </span>
@@ -181,16 +185,25 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         }
         status={<ClanWidget clan={clan} />}
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            <QuickActionsRow
+              playerId={playerId}
+              name={player.canonical_name}
+              permissions={me?.permissions ?? []}
+              canBanNick={canBan}
+              onBanNick={() => setBanTarget(player.canonical_name)}
+            />
             <DirectMessageButton
               playerId={playerId}
               name={player.canonical_name}
               canChat={canChat}
+              buttonSize="lg"
+              buttonVariant="info"
             />
-            <ButtonLink href={`/all-players/${playerId}/compare`} size="sm">
+            <ButtonLink href={`/all-players/${playerId}/compare`} size="lg" variant="primary">
               Сравнить онлайн
             </ButtonLink>
-          </>
+          </div>
         }
       />
 
@@ -208,113 +221,195 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
 
       <ReportPlayerSection playerId={playerId} canViewServers={canViewServers} />
 
-      <GroupedList title="Профиль">
-        <GroupedRow
-          label="SteamID64"
-          control={
-            player.steam_id64 ? (
-              <a
-                href={`https://steamcommunity.com/profiles/${player.steam_id64}`}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono text-accent no-underline hover:brightness-110"
-              >
-                {player.steam_id64}
-              </a>
-            ) : (
-              <span className="text-ink-3">—</span>
-            )
-          }
-        />
-        <GroupedRow
-          label="EOS ID"
-          control={
-            player.eos_id != null ? (
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <span className="font-mono">{player.eos_id}</span>
-                <IconButton icon={<CopyIcon />} label="Скопировать EOS ID" onClick={copyEosId} />
-                {eosCopied ? <span className="text-xs text-good">скопировано</span> : null}
-              </span>
-            ) : (
-              <span className="text-ink-3">—</span>
-            )
-          }
-        />
-        <GroupedRow
-          label="Впервые замечен"
-          control={<DateTime value={player.first_seen_at} locale={locale} />}
-        />
-        <GroupedRow
-          label="Был(а)"
-          control={<DateTime value={player.last_seen_at} locale={locale} />}
-        />
-        <GroupedRow
-          label="Наиграно"
-          control={
-            <span className="font-mono tabular-nums">
-              {fmtDuration(player.total_time_played_seconds)}
-            </span>
-          }
-        />
-      </GroupedList>
+      <ProfileTabs>
+        <ProfileTabPanel slug="overview" label="Обзор" tone="accent">
+          <Collapsible defaultOpen>
+            <GroupedList title="Профиль">
+              <GroupedRow
+                label="SteamID64"
+                control={
+                  player.steam_id64 ? (
+                    <a
+                      href={`https://steamcommunity.com/profiles/${player.steam_id64}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-accent no-underline hover:brightness-110"
+                    >
+                      {player.steam_id64}
+                    </a>
+                  ) : (
+                    <span className="text-ink-3">—</span>
+                  )
+                }
+              />
+              <GroupedRow
+                label="EOS ID"
+                control={
+                  player.eos_id != null ? (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span className="font-mono">{player.eos_id}</span>
+                      <IconButton
+                        icon={<CopyIcon />}
+                        label="Скопировать EOS ID"
+                        onClick={copyEosId}
+                      />
+                      {eosCopied ? <span className="text-xs text-good">скопировано</span> : null}
+                    </span>
+                  ) : (
+                    <span className="text-ink-3">—</span>
+                  )
+                }
+              />
+              <GroupedRow
+                label="Впервые замечен"
+                control={<DateTime value={player.first_seen_at} locale={locale} />}
+              />
+              <GroupedRow
+                label="Был(а)"
+                control={<DateTime value={player.last_seen_at} locale={locale} />}
+              />
+              <GroupedRow
+                label="Наиграно"
+                control={
+                  <span className="font-mono tabular-nums">
+                    {fmtDuration(player.total_time_played_seconds)}
+                  </span>
+                }
+              />
+            </GroupedList>
+          </Collapsible>
 
-      <SteamProfileSection playerId={playerId} steamId64={player.steam_id64} snapshot={player} />
+          <Collapsible defaultOpen>
+            <SteamProfileSection
+              playerId={playerId}
+              steamId64={player.steam_id64}
+              snapshot={player}
+            />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      <PanelAccessSection
-        playerId={playerId}
-        canManage={canManageRoles}
-        roleRefreshKey={roleRefreshKey}
-        onRoleChanged={onRoleChanged}
-      />
+        <ProfileTabPanel slug="roles" label="Роли" tone="warn">
+          <Collapsible defaultOpen>
+            <PanelAccessSection
+              playerId={playerId}
+              canManage={canManageRoles}
+              roleRefreshKey={roleRefreshKey}
+              onRoleChanged={onRoleChanged}
+            />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      <DiscordLinkSection playerId={playerId} me={me} />
+        <ProfileTabPanel slug="discord" label="Discord" tone="accent">
+          <Collapsible defaultOpen>
+            <DiscordLinkSection playerId={playerId} me={me} />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      <BonusSection playerId={playerId} canManage={canManageEconomy} canAssign={canManageRoles} />
+        <ProfileTabPanel slug="bonuses" label="Бонусы" tone="good">
+          <Collapsible defaultOpen>
+            <BonusSection
+              playerId={playerId}
+              canManage={canManageEconomy}
+              canAssign={canManageRoles}
+            />
+          </Collapsible>
 
-      <SubscriptionGrantSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <SubscriptionGrantSection playerId={playerId} />
+          </Collapsible>
 
-      <SeedContributionSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <SeedContributionSection playerId={playerId} />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      <PresenceSection playerId={playerId} />
+        <ProfileTabPanel slug="activity" label="Активность" tone="good">
+          <Collapsible defaultOpen>
+            <PresenceSection playerId={playerId} />
+          </Collapsible>
 
-      <NotesSection playerId={playerId} me={me} />
+          <Collapsible defaultOpen>
+            <DossierSection playerId={playerId} />
+          </Collapsible>
 
-      <DossierSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <RecentMatchesSection playerId={playerId} />
+          </Collapsible>
 
-      <RecentMatchesSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <PlayerTeamkillsSection playerId={playerId} />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      <PlayerTeamkillsSection playerId={playerId} />
+        <ProfileTabPanel slug="moderation" label="Модерация" tone="crit">
+          <Collapsible defaultOpen>
+            <ReportsSection playerId={playerId} />
+          </Collapsible>
 
-      <ReportsSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <ModerationHistorySection
+              playerId={playerId}
+              viewerPlayerId={me?.player_id ?? null}
+              canUnban={canUnban}
+              onEvidenceDetached={() => setEvidenceRefreshKey((key) => key + 1)}
+            />
+          </Collapsible>
 
-      <ModerationHistorySection
-        playerId={playerId}
-        viewerPlayerId={me?.player_id ?? null}
-        onEvidenceDetached={() => setEvidenceRefreshKey((key) => key + 1)}
-      />
-      <IssueLinksSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <IssueLinksSection playerId={playerId} />
+          </Collapsible>
 
-      <EvidenceSection playerId={playerId} refreshKey={evidenceRefreshKey} />
+          <Collapsible defaultOpen>
+            <EvidenceSection playerId={playerId} refreshKey={evidenceRefreshKey} />
+          </Collapsible>
 
-      <ExternalBansSection playerId={playerId} canBan={canBan} />
+          <Collapsible defaultOpen>
+            <ExternalBansSection playerId={playerId} canBan={canBan} />
+          </Collapsible>
 
-      <VotesSection playerId={playerId} />
+          <Collapsible defaultOpen>
+            <VotesSection playerId={playerId} />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      <ChatHistorySection playerId={playerId} />
+        <ProfileTabPanel slug="chat" label="Чат и ники" tone="accent">
+          <Collapsible defaultOpen>
+            <NotesSection playerId={playerId} me={me} />
+          </Collapsible>
 
-      <NameHistorySection names={names} canBan={canBan} onBanName={setBanTarget} />
+          <Collapsible defaultOpen>
+            <ChatHistorySection playerId={playerId} />
+          </Collapsible>
 
-      <LocationSection
-        playerId={playerId}
-        ips={ips}
-        locations={locations}
-        ipsVisible={ips_visible}
-        geoConfigured={geo_configured}
-      />
+          <Collapsible defaultOpen>
+            <NameHistorySection names={names} canBan={canBan} onBanName={setBanTarget} />
+          </Collapsible>
+        </ProfileTabPanel>
 
-      {canViewIps ? <AltsSection playerId={playerId} /> : null}
+        <ProfileTabPanel slug="network" label="Сеть" tone="warn">
+          <Collapsible defaultOpen>
+            <LocationSection
+              playerId={playerId}
+              ips={ips}
+              locations={locations}
+              ipsVisible={ips_visible}
+              geoConfigured={geo_configured}
+            />
+          </Collapsible>
 
-      {canAccessPanel ? <PlaysWithSection playerId={playerId} /> : null}
+          {canViewIps ? (
+            <Collapsible defaultOpen>
+              <AltsSection playerId={playerId} />
+            </Collapsible>
+          ) : null}
+
+          {canAccessPanel ? (
+            <Collapsible defaultOpen>
+              <PlaysWithSection playerId={playerId} />
+            </Collapsible>
+          ) : null}
+        </ProfileTabPanel>
+      </ProfileTabs>
 
       <BannedNameRuleModal
         open={banTarget !== null}

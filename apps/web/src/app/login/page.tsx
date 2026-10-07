@@ -29,7 +29,7 @@ export default function LoginPage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-bg px-6 py-16 text-ink">
+    <main className="coord-grid min-h-screen bg-bg px-6 py-16 text-ink">
       <PageContainer width="form">
         <PageHeader title={t('login.heading')} />
 

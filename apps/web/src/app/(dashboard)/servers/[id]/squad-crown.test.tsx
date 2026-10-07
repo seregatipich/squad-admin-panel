@@ -18,13 +18,13 @@ const squad = {
 afterEach(() => cleanup());
 
 describe('SquadCrown', () => {
-  it('draws a muted crown whose label names the handoff', () => {
-    const crown: SquadCrownData = { color: 'grey', squads: [squad] };
+  it('draws the red creator crown whose label names the handoff', () => {
+    const crown: SquadCrownData = { color: 'red', squads: [squad] };
     render(<SquadCrown crown={crown} />);
     const icon = screen.getByRole('img', {
       name: /^Создал отряд "Alpha" в \d{2}:\d{2}, передал командование: Ivan \(\d{2}:\d{2}\)$/,
     });
-    expect(icon).toHaveClass('text-ink-3');
+    expect(icon).toHaveClass('text-crit');
     expect(icon.getAttribute('title')).toBe(icon.getAttribute('aria-label'));
   });
 

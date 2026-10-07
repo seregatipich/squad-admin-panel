@@ -41,6 +41,7 @@ export const ru = {
   'nav.audit': 'Журнал действий',
   'nav.logs': 'Логи',
   'nav.account': 'Аккаунт',
+  'nav.profile': 'Профиль',
   'nav.messageTemplates': 'Шаблоны сообщений',
   'nav.moderation': 'Модерация',
   'nav.markTypes': 'Типы меток',

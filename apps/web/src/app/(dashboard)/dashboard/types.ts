@@ -42,6 +42,37 @@ export interface ServerRow {
   player_count: number | null;
   rcon_state: string | null;
   last_poll_at: string | null;
+  description?: string | null;
+  runtime?: string;
+  a2s_status?: A2SStatus | null;
+  /** Фракции открытого матча с `/api/v1/servers`; пусто, пока матча нет. */
+  team_factions?: TeamFaction[];
+  seeding?: SeedingSummary | null;
+  crash_loop?: boolean;
+}
+
+/** Кэшированный A2S-ответ из `a2s:status:<id>` (workers/rcon supervisor). */
+export interface A2SStatus {
+  visible?: boolean;
+  server_name?: string;
+  map?: string | null;
+  players?: number;
+  max_players?: number;
+  latency_ms?: number;
+  queried_at?: string;
+}
+
+export interface TeamFaction {
+  team_id: number;
+  faction: string;
+}
+
+export interface SeedingSummary {
+  state: 'seeding' | 'live';
+  current_players: number;
+  live_at: number;
+  progress_pct: number;
+  started_at: string | null;
 }
 
 export interface AuditRow {

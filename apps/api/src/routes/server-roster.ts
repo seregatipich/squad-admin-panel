@@ -1,6 +1,6 @@
-import { matches, players } from '@squad/db/schema';
+import { matches, moderationActions, playerReports, players, roles } from '@squad/db/schema';
 import { squadCrownsKey } from '@squad/shared-types';
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -53,19 +53,82 @@ const serverRosterRoutes: FastifyPluginAsync = async (app) => {
       if (eosIds.length > 0) matchClauses.push(inArray(players.eosId, eosIds));
       if (steamIds.length > 0) matchClauses.push(inArray(players.steamId64, steamIds));
 
-      const identities =
+      const identityRows =
         matchClauses.length > 0
           ? await app.db
               .select({
                 id: players.id,
                 eosId: players.eosId,
                 steamId64: players.steamId64,
+                playedSeconds: players.totalTimePlayedSeconds,
+                roleName: roles.name,
+                roleColor: roles.color,
               })
               .from(players)
+              .leftJoin(roles, eq(players.roleId, roles.id))
               .where(matchClauses.length === 1 ? matchClauses[0] : or(...matchClauses))
           : [];
+      const identities = identityRows.map(({ roleName, roleColor, ...identity }) => ({
+        ...identity,
+        role: roleName && roleColor ? { name: roleName, color: roleColor } : null,
+      }));
 
-      return buildRosterResponse(stored, identities, storedSquads, crowns, teamFactions);
+      // Открытые репорты и не отменённые действия модерации по игроку — веб
+      // красит строку: красный — есть репорты, жёлтый — больше трёх нарушений.
+      const playerIds = identities.map((identity) => identity.id);
+      const activity = new Map<string, { reports: number; violations: number }>();
+      if (playerIds.length > 0) {
+        const [reportRows, violationRows] = await Promise.all([
+          app.db
+            .select({
+              playerId: playerReports.targetPlayerId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(playerReports)
+            .where(
+              and(
+                inArray(playerReports.targetPlayerId, playerIds),
+                inArray(playerReports.status, ['pending', 'in_review']),
+              ),
+            )
+            .groupBy(playerReports.targetPlayerId),
+          app.db
+            .select({
+              playerId: moderationActions.playerId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(moderationActions)
+            .where(
+              and(
+                inArray(moderationActions.playerId, playerIds),
+                isNull(moderationActions.revertedAt),
+                inArray(moderationActions.actionType, [
+                  'warn',
+                  'kick',
+                  'ban',
+                  'name_ban',
+                  'ip_ban',
+                  'name_kick',
+                  'ip_kick',
+                ]),
+              ),
+            )
+            .groupBy(moderationActions.playerId),
+        ]);
+        for (const row of reportRows) {
+          if (!row.playerId) continue;
+          const entry = activity.get(row.playerId) ?? { reports: 0, violations: 0 };
+          entry.reports = row.count;
+          activity.set(row.playerId, entry);
+        }
+        for (const row of violationRows) {
+          const entry = activity.get(row.playerId) ?? { reports: 0, violations: 0 };
+          entry.violations = row.count;
+          activity.set(row.playerId, entry);
+        }
+      }
+
+      return buildRosterResponse(stored, identities, storedSquads, crowns, teamFactions, activity);
     },
   );
 };

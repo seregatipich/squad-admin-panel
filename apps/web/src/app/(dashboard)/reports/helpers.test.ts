@@ -146,9 +146,9 @@ describe('evidenceBadgeLabel', () => {
     expect(evidenceBadgeLabel(undefined)).toBe('');
   });
 
-  it('shows a paperclip + count when evidence is attached', () => {
-    expect(evidenceBadgeLabel([makeEvidence()])).toBe('📎 1');
-    expect(evidenceBadgeLabel([makeEvidence(), makeEvidence({ id: 'e2' })])).toBe('📎 2');
+  it('shows the attachment count when evidence is attached', () => {
+    expect(evidenceBadgeLabel([makeEvidence()])).toBe('1');
+    expect(evidenceBadgeLabel([makeEvidence(), makeEvidence({ id: 'e2' })])).toBe('2');
   });
 });
 

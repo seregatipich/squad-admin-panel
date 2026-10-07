@@ -16,11 +16,11 @@ export type BadgeSize = 'sm' | 'md';
  * поверх #2c2c2e — карточка светлее страницы, поэтому это худший случай.
  */
 const TONE_CLASS: Record<BadgeTone, string> = {
-  neutral: 'bg-raised text-ink-2',
-  accent: 'bg-accent-dim text-accent-ink',
-  good: 'bg-good/15 text-good-ink',
-  warn: 'bg-warn/15 text-warn-ink',
-  crit: 'bg-crit/15 text-crit-ink',
+  neutral: 'border border-line bg-raised text-ink-2',
+  accent: 'border border-accent/30 bg-accent-dim text-accent-ink',
+  good: 'border border-good/30 bg-good/10 text-good-ink',
+  warn: 'border border-warn/30 bg-warn/10 text-warn-ink',
+  crit: 'border border-crit/30 bg-crit/10 text-crit-ink',
 };
 
 /* Кегль у обоих размеров одинаковый: 11px — нижняя граница интерфейса
@@ -30,7 +30,7 @@ const SIZE_CLASS: Record<BadgeSize, string> = {
   md: 'px-2 py-0.5',
 };
 
-const BASE_CLASS = 'inline-flex items-center gap-1 rounded-full text-2xs font-medium';
+const BASE_CLASS = 'inline-flex items-center gap-1 rounded-sm text-2xs font-medium';
 
 export type BadgeProps = {
   /** Содержимое метки: текст, а при необходимости — значок перед ним. */
@@ -44,7 +44,7 @@ export type BadgeProps = {
 };
 
 /**
- * Нейтральная «пилюля» для меток: роль, источник, категория, состояние.
+ * Строгая плоская метка (радиус 3px, тонкая рамка) для меток: роль, источник, категория, состояние.
  *
  * Цветом метка только подсказывает, а не сообщает: тон дублируется текстом
  * внутри неё, поэтому метка остаётся читаемой при любом виде дальтонизма

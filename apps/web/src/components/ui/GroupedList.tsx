@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Card } from './Card';
+import { Card, useCardCollapse } from './Card';
+import { ChevronDownIcon } from './icons';
 
 function cx(...parts: Array<string | false | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -43,16 +44,38 @@ export function GroupedList({
   children?: ReactNode;
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
+  const collapse = useCardCollapse();
 
   return (
     <section className={cx('space-y-2', className)}>
-      {title && (
-        <Heading className="px-1 text-2xs uppercase tracking-[0.06em] text-ink-3">{title}</Heading>
+      {title &&
+        (collapse ? (
+          <button
+            type="button"
+            aria-expanded={collapse.open}
+            onClick={collapse.toggle}
+            className="flex w-full items-center gap-1.5 px-1 text-left"
+          >
+            <Heading className="text-2xs uppercase tracking-[0.06em] text-ink-3">{title}</Heading>
+            <ChevronDownIcon
+              className={`size-3.5 text-ink-4 transition-transform duration-150 ${
+                collapse.open ? '' : '-rotate-90'
+              }`}
+            />
+          </button>
+        ) : (
+          <Heading className="px-1 text-2xs uppercase tracking-[0.06em] text-ink-3">
+            {title}
+          </Heading>
+        ))}
+      {(!collapse || collapse.open) && (
+        <Card padding="none" className="divide-y divide-line">
+          {children}
+        </Card>
       )}
-      <Card padding="none" className="divide-y divide-line">
-        {children}
-      </Card>
-      {footnote && <p className="px-1 text-xs text-ink-3">{footnote}</p>}
+      {footnote && (!collapse || collapse.open) && (
+        <p className="px-1 text-xs text-ink-3">{footnote}</p>
+      )}
     </section>
   );
 }

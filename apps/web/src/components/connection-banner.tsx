@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CloseIcon } from '@/components/ui/icons';
 import { useTranslator } from '@/i18n/LocaleProvider';
 import { apiResult } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
@@ -87,7 +88,7 @@ export function ConnectionBanner() {
     <div
       role="alert"
       data-testid="connection-banner"
-      className="pointer-events-auto flex items-center gap-2 rounded-card border border-crit/40 bg-surface px-3 py-2 text-xs text-ink backdrop-blur-xl"
+      className="pointer-events-auto flex items-center gap-2 rounded-card border border-crit/40 bg-surface px-3 py-2 text-xs text-ink"
     >
       <span>{t('connection.unavailable')}</span>
       <button
@@ -107,7 +108,7 @@ export function ConnectionBanner() {
         aria-label={t('connection.dismiss')}
         title={t('connection.dismiss')}
       >
-        <span aria-hidden>✕</span>
+        <CloseIcon className="size-3.5" />
       </button>
     </div>
   );

@@ -367,7 +367,7 @@ export default function RotationPage({ params }: { params: Promise<{ id: string 
       ) : null}
 
       {canEdit ? (
-        <div className="sticky bottom-0 flex items-center justify-between gap-3 rounded-card border border-line bg-surface/80 px-4 py-3 backdrop-blur-xl">
+        <div className="sticky bottom-0 flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3">
           <Badge tone="accent">Применится со следующего матча</Badge>
           <Button variant="primary" onClick={save} disabled={!dirty} loading={saving}>
             Сохранить

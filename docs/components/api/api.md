@@ -326,13 +326,33 @@ with no record. Instead:
   the partial result is still returned.
 
 Per-target `results[].error` values: `player_not_found`,
-`target_identity_missing`, `target_offline` (warn/kick only — `AdminBan` accepts
-an offline SteamID64), `rcon_failed` (with the worker outcome in `detail`),
-`bulk_deadline_exceeded`.
+`target_identity_missing`, `eos_missing` / `steam_missing` (a forced
+`ban_subject` the target does not hold), `ip_missing` (`ban_subject='ip'` with
+no `last_known_ip`), `target_offline` (warn/kick and rule bans — `AdminBan`
+accepts an offline SteamID64), `rcon_failed` (with the worker outcome in
+`detail`), `bulk_deadline_exceeded`.
 
 | Method | Path | Purpose | Permissions |
 |---|---|---|---|
-| POST | `/api/v1/moderation-actions/bulk` | Bulk warn/kick/ban. Body: `{ server_id, action_type: 'warn'\|'kick'\|'ban', player_ids (1..50 uuid, deduplicated), reason (1..300), ban_length? (default `'0'` = permanent), confirm_bulk: true }`. `confirm_bulk` must be the literal `true` — the server half of the UI's double confirmation. Returns `{ bulk_group, action_type, server_id, requested, applied, failed, results: [{ player_id, status, moderation_action_id?, error?, detail? }] }`. Audit `moderation.bulk_action`: one row per target reached through RCON (`target_type='player'`) plus one summary row naming every target (`target_type='server'`). 404 `server_not_found`. | panel access + `mod:warn` / `mod:kick` / `mod:ban_temp` / `mod:ban_perm` (the key is chosen from `action_type` and `ban_length`, so it is checked in the handler rather than declaratively) |
+| POST | `/api/v1/moderation-actions/bulk` | Bulk warn/kick/ban. Body: `{ server_id, action_type: 'warn'\|'kick'\|'ban', player_ids (1..50 uuid, deduplicated), reason (1..300), ban_length? (default `'0'` = permanent), ban_subject? ('account'\|'eos'\|'steam'\|'nick'\|'ip', default `'account'`, ban only), confirm_bulk: true }`. `confirm_bulk` must be the literal `true` — the server half of the UI's double confirmation. `ban_subject` picks what a ban binds to (BANIP-1): `account`/`eos`/`steam` go through `AdminBan` (auto picks EOS, else SteamID64); `nick`/`ip` cannot live in `Bans.cfg`, so they create a `banned_name_rules`/`banned_ip_rules` row plus an immediate `AdminKick` and ledger as `name_ban`/`ip_ban` — the "до смены ника" bans enforced by log-ingest on every connect. Returns `{ bulk_group, action_type, ban_subject, server_id, requested, applied, failed, results: [{ player_id, status, moderation_action_id?, error?, detail? }] }`. Audit `moderation.bulk_action`: one row per target reached through RCON (`target_type='player'`) plus one summary row naming every target (`target_type='server'`). 404 `server_not_found`. | panel access + `mod:warn` / `mod:kick` / `mod:ban_temp` / `mod:ban_perm` (the key is chosen from `action_type`, `ban_subject` and `ban_length`; rule bans only ever kick, so `mod:ban_temp` gates them) |
+
+## Banned IP rules (BANIP-1)
+
+The IP counterpart of `banned_name_rules`: active rows in `banned_ip_rules`
+make worker-log-ingest kick any connector whose `player.connected` IP is
+covered — the "до смены IP" ban selected via `ban_subject='ip'` above, plus
+standalone operator-managed CIDR blocks. `pattern` accepts a bare IPv4/IPv6
+literal or CIDR (`203.0.113.0/24`); matching is bigint range math in
+`shared-config/banned-ips.ts`. Unbanning a `name_ban`/`ip_ban` ledger row via
+`/api/v1/moderation-actions/:id/revert` deactivates the backing rule.
+
+| Method | Path | Purpose | Permissions |
+|---|---|---|---|
+| GET | `/api/v1/banned-ips?search=&is_active=&page=&page_size=` | Paginated rules with author name and hit counters; `can_mutate` mirrors the caller's ban permission. | panel access |
+| GET | `/api/v1/banned-ips/check?ip=` | `{ matched, rule, can_mutate }` against active rules — powers the player-card "would this IP hit a rule" check. An unparseable `ip` simply answers `matched: false`. | panel access |
+| POST | `/api/v1/banned-ips` | Create `{ pattern, reason?, is_active? }` → `201 rule`. 422 `invalid_pattern`, 409 `rule_already_exists`. | Squad `ban` |
+| PATCH | `/api/v1/banned-ips/:id` | `{ reason?, is_active? }`; re-activating a duplicate pattern is still a 409. | Squad `ban` |
+| DELETE | `/api/v1/banned-ips/:id` | Delete a rule. | Squad `ban` |
 
 ## Whitelist applications
 

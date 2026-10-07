@@ -421,7 +421,7 @@ export function IssuesBrowser() {
 function IssueLabelChip({ label }: { label: IssueLabel }) {
   return (
     <span
-      className="inline-flex items-center rounded-full px-1.5 py-px text-2xs font-medium text-ink"
+      className="inline-flex items-center rounded-sm px-1.5 py-px text-2xs font-medium text-ink"
       style={{ backgroundColor: label.color }}
     >
       {label.name}

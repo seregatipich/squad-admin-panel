@@ -88,10 +88,10 @@ const RANGE_LABELS: Record<RangePreset, string> = {
 };
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-const ONLINE_COLOR = '#30d158';
-const BOOST_COLOR = '#ff9f0a';
-const PEAK_COLOR = '#ff9f0a';
-const PRIMETIME_BAR_COLOR = '#409cff';
+const ONLINE_COLOR = '#5fa377';
+const BOOST_COLOR = '#c99a3e';
+const PEAK_COLOR = '#c99a3e';
+const PRIMETIME_BAR_COLOR = '#7f9a6b';
 const DAY_MS = 86_400_000;
 
 /*
@@ -309,7 +309,7 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[13px] font-semibold text-ink">Праймтайм клана</h3>
                 {data.primetime.range ? (
-                  <span className="inline-flex items-center gap-2 rounded-full border border-warn/40 bg-warn/10 px-3 py-1">
+                  <span className="inline-flex items-center gap-2 rounded-sm border border-warn/30 bg-warn/10 px-2.5 py-1">
                     <span
                       aria-hidden="true"
                       className="inline-block h-2 w-2 rounded-full"

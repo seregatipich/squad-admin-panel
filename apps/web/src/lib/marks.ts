@@ -47,21 +47,6 @@ export interface MarkMenuItem {
 
 export type MarkTone = 'red' | 'amber' | 'neutral';
 
-const ICON_EMOJI: Record<string, string> = {
-  'scan-eye': '👁️',
-  crosshair: '🎯',
-  gauge: '💨',
-  boxes: '📦',
-  'refresh-cw': '🔄',
-  skull: '💀',
-  'file-warning': '🛠️',
-  'message-square-warning': '🗯️',
-};
-
-export function markIconEmoji(icon: string): string {
-  return ICON_EMOJI[icon] ?? '🚩';
-}
-
 export function partitionMarks(marks: PlayerMark[]): {
   active: PlayerMark[];
   cleared: PlayerMark[];

@@ -2,10 +2,10 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Button, ButtonLink, type ButtonSize, type ButtonVariant, IconButton } from './Button';
+import { Button, ButtonLink, type ButtonVariant, IconButton, type IconButtonSize } from './Button';
 
 const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'destructive', 'plain'];
-const SIZES: ButtonSize[] = ['sm', 'md'];
+const SIZES: IconButtonSize[] = ['sm', 'md'];
 
 afterEach(cleanup);
 

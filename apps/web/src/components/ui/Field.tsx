@@ -23,7 +23,7 @@ function cx(...parts: Array<string | false | undefined>): string {
  * Tailwind 4 читает исходники как текст и не видит имён, склеенных в рантайме.
  */
 const CONTROL_BASE =
-  'w-full rounded-ctl border bg-raised text-ink transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40';
+  'w-full rounded-ctl border bg-bg text-ink transition-colors duration-150 hover:border-line-2 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
 const CONTROL_SIZE: Record<FieldSize, string> = {
   md: 'h-8 px-2.5 text-xs',
@@ -130,9 +130,9 @@ function ChevronDown() {
       <path
         d="m4 6 4 4 4-4"
         stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeWidth="1.5"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
       />
     </svg>
   );
@@ -265,7 +265,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cx(
-        'inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex h-6 w-10 shrink-0 items-center rounded-ctl transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
         checked ? 'bg-accent' : 'bg-line-2',
         className,
       )}
@@ -273,7 +273,7 @@ export function Switch({
       <span
         aria-hidden="true"
         className={cx(
-          'size-5 rounded-full bg-ink transition-transform duration-150',
+          'size-5 rounded-sm bg-ink transition-transform duration-150',
           checked ? 'translate-x-[18px]' : 'translate-x-0.5',
         )}
       />
