@@ -102,7 +102,7 @@ jobs:
       # read back below via the job.services context. tmpfs keeps an interrupted
       # job from leaving anonymous volumes behind.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: admin
           POSTGRES_PASSWORD: test_password
@@ -110,7 +110,7 @@ jobs:
         ports:
           - 5432
         options: >-
-          --tmpfs /var/lib/postgresql/data:rw,size=1g
+          --tmpfs /var/lib/postgresql:rw,size=1g
           --health-cmd "pg_isready -U admin -d admin"
           --health-interval 2s
           --health-timeout 5s
@@ -250,7 +250,7 @@ jobs:
       # read back below via the job.services context. tmpfs keeps an interrupted
       # job from leaving anonymous volumes behind.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: admin
           POSTGRES_PASSWORD: test_password
@@ -258,7 +258,7 @@ jobs:
         ports:
           - 5432
         options: >-
-          --tmpfs /var/lib/postgresql/data:rw,size=1g
+          --tmpfs /var/lib/postgresql:rw,size=1g
           --health-cmd "pg_isready -U admin -d admin"
           --health-interval 2s
           --health-timeout 5s
@@ -329,7 +329,7 @@ jobs:
       # read back below via the job.services context. tmpfs keeps an interrupted
       # job from leaving anonymous volumes behind.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: admin
           POSTGRES_PASSWORD: test_password
@@ -337,7 +337,7 @@ jobs:
         ports:
           - 5432
         options: >-
-          --tmpfs /var/lib/postgresql/data:rw,size=1g
+          --tmpfs /var/lib/postgresql:rw,size=1g
           --health-cmd "pg_isready -U admin -d admin"
           --health-interval 2s
           --health-timeout 5s

@@ -70,7 +70,7 @@ if docker compose version >/dev/null 2>&1; then
   assert "present" "default sidecar Redis URL" \
     "$(printf '%s\n' "$default_render" | grep -Fq 'SIDECAR_REDIS_URL: redis://rnsquadjs:spw@127.0.0.1:6379' && echo present || echo absent)"
   assert "present" "default named volume" \
-    "$(printf '%s\n' "$default_render" | grep -Fq 'name: squad-admin-panel_postgres_data' && echo present || echo absent)"
+    "$(printf '%s\n' "$default_render" | grep -Fq 'name: squad-admin-panel_postgres18_data' && echo present || echo absent)"
 
   override_render=$(render_compose COMPOSE_PROJECT_NAME=wt-two CADDY_HTTP_PORT=8080 CADDY_HTTPS_PORT=8443 POSTGRES_HOST_PORT=15432 REDIS_HOST_PORT=16379)
   assert "name: wt-two" "overridden project name" "$(printf '%s\n' "$override_render" | head -1)"
@@ -82,7 +82,7 @@ if docker compose version >/dev/null 2>&1; then
   assert "present" "overridden sidecar Redis URL" \
     "$(printf '%s\n' "$override_render" | grep -Fq 'SIDECAR_REDIS_URL: redis://rnsquadjs:spw@127.0.0.1:16379' && echo present || echo absent)"
   assert "present" "overridden named volume" \
-    "$(printf '%s\n' "$override_render" | grep -Fq 'name: wt-two_postgres_data' && echo present || echo absent)"
+    "$(printf '%s\n' "$override_render" | grep -Fq 'name: wt-two_postgres18_data' && echo present || echo absent)"
 else
   echo "SKIP: docker compose is not installed — compose rendering checks not run"
 fi
