@@ -68,6 +68,6 @@ A server hosted elsewhere — another box, another panel — can be attached ove
 
 - **Docker Engine** on the host (verified at install time by `scripts/install-host-bridge.sh`).
 - **PostgreSQL 16+** (compose service `postgres`).
-- **Redis 7+** (compose service `redis`).
+- **Redis 8+** (compose service `redis`).
 - **The `panel` system group** must contain every UID that needs to talk to the bridge. The compose API/worker containers join it via `group_add`. Operators iterating with the host CLI add themselves with `usermod -aG panel $USER`.
 - **The shared `squad-depot` named Docker volume** populated by `bridge.depot_update`. Seeded once; reused by every server container as `:ro`.
