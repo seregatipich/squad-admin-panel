@@ -1,6 +1,6 @@
 /**
  * Content-Security-Policy of the panel's pages, built per request by
- * `src/middleware.ts` so every response carries a fresh script nonce.
+ * `src/proxy.ts` so every response carries a fresh script nonce.
  *
  * `script-src` allows same-origin files and the request's nonce, never
  * `'unsafe-inline'`: the panel renders player-supplied strings (names, chat,
@@ -16,7 +16,7 @@
  * @see https://nextjs.org/docs/app/guides/content-security-policy
  */
 
-/** Request header through which middleware hands the nonce to server components. */
+/** Request header through which the proxy hands the nonce to server components. */
 export const NONCE_HEADER = 'x-nonce';
 
 /** A fresh 128-bit nonce, base64-encoded. Uses Web Crypto, so it runs in the Edge runtime. */

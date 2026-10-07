@@ -13,7 +13,7 @@ vi.mock('next/server', () => {
   return { NextResponse: MockNextResponse };
 });
 
-import { config, middleware } from './middleware';
+import { config, proxy } from './proxy';
 
 function makeRequest(pathname: string, hasCookie: boolean) {
   return {
@@ -29,26 +29,26 @@ function makeRequest(pathname: string, hasCookie: boolean) {
   } as never;
 }
 
-describe('middleware', () => {
+describe('proxy', () => {
   it('redirects unauthenticated requests to protected paths', () => {
-    const res = middleware(makeRequest('/dashboard', false));
+    const res = proxy(makeRequest('/dashboard', false));
     expect(res.type).toBe('redirect');
     expect(res.url).toContain('/login');
     expect(res.url).not.toContain('next=');
   });
 
   it('passes through authenticated requests', () => {
-    const res = middleware(makeRequest('/dashboard', true));
+    const res = proxy(makeRequest('/dashboard', true));
     expect(res.type).toBe('next');
   });
 
   it('passes through requests to unprotected paths', () => {
-    const res = middleware(makeRequest('/login', false));
+    const res = proxy(makeRequest('/login', false));
     expect(res.type).toBe('next');
   });
 
   it('redirects /servers without cookie', () => {
-    const res = middleware(makeRequest('/servers/abc', false));
+    const res = proxy(makeRequest('/servers/abc', false));
     expect(res.type).toBe('redirect');
   });
 

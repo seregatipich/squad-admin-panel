@@ -20,7 +20,6 @@ export default {
   // the way the build did. Skipping both here cuts that time from every image
   // build.
   typescript: { ignoreBuildErrors: true },
-  eslint: { ignoreDuringBuilds: true },
   // The panel renders no `next/image`, so the `/_next/image` optimizer (and
   // the sharp/libheif decoding behind it) would only be reachable attack
   // surface. With `unoptimized` Next serves no optimizer endpoint at all (#22).
@@ -29,6 +28,8 @@ export default {
   // `development` export condition), whose relative imports are spelled `./x.js`.
   // Without this alias webpack looks for a literal .js file and `pnpm dev:app`
   // would need `pnpm build` first. Production builds keep resolving `dist`.
+  // Next 16 defaults to Turbopack, which ignores this hook; `dev` and `build`
+  // therefore pass `--webpack` (apps/web/package.json).
   webpack(config, { dev }) {
     if (dev) {
       config.resolve.extensionAlias = {
@@ -39,7 +40,7 @@ export default {
     return config;
   },
   // Content-Security-Policy is not set here: it carries a per-request script
-  // nonce, so `src/middleware.ts` builds it (`src/lib/csp.ts`) for every page.
+  // nonce, so `src/proxy.ts` builds it (`src/lib/csp.ts`) for every page.
   async headers() {
     return [
       {

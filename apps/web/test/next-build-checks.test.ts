@@ -17,9 +17,10 @@ import nextConfig from '../next.config.mjs';
  * `next typegen` writes it first, so the typecheck script still catches that.
  */
 describe('next build leaves type checking and linting to the dedicated gates', () => {
-  it('skips the build-time type check and lint', () => {
+  it('skips the build-time type check and does not configure a build-time lint', () => {
     expect(nextConfig.typescript?.ignoreBuildErrors).toBe(true);
-    expect(nextConfig.eslint?.ignoreDuringBuilds).toBe(true);
+    // Next 16 no longer lints during `next build` and rejects an `eslint` key.
+    expect(nextConfig).not.toHaveProperty('eslint');
   });
 
   it('type-checks against the generated route types in their place', () => {
