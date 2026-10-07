@@ -163,7 +163,8 @@ describe('Th', () => {
         </TableHead>
       </Table>,
     );
-    expect(screen.getByRole('columnheader', { name: 'Ник' })).toHaveStyle({ width: '12rem' });
+    // The inline value, not the computed one: jsdom 30 resolves rem to px there.
+    expect(screen.getByRole('columnheader', { name: 'Ник' }).style.width).toBe('12rem');
     expect(screen.getByRole('columnheader', { name: 'Роль' }).getAttribute('style')).toBeNull();
   });
 
