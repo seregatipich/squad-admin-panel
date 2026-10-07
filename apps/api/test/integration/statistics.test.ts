@@ -1,5 +1,6 @@
 import { playerSessions, players, roles, serverDailyStats, servers } from '@squad/db/schema';
 import { eq, sql } from 'drizzle-orm';
+import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
@@ -331,38 +332,43 @@ describeIfDb('GET /api/v1/statistics', () => {
     expect(valueAt(body.population.by_hour, SERVER_A, '12')).toBe(0);
   });
 
-  it('clips long, stuck-open and pre-window sessions to the window hours (#354)', async () => {
-    const serverC = '019e0000-0000-7000-8000-0000000980c3';
-    await h.db
-      .insert(servers)
-      .values({ id: serverC, displayName: 'Stats Server C', slug: 'stats-server-c' });
+  async function seedClippedSessions(serverId: string, slug: string): Promise<void> {
+    await h.db.insert(servers).values({ id: serverId, displayName: `Stats ${slug}`, slug });
     await h.db.insert(playerSessions).values([
       // Still open, started a month before the window: every window hour counts.
-      { playerId: playerA, serverId: serverC, connectedAt: new Date('2026-05-01T00:00:00Z') },
+      { playerId: playerA, serverId, connectedAt: new Date('2026-05-01T00:00:00Z') },
       // Closed inside the window after a week: 00:00–02:30 of day one.
       {
         playerId: playerA,
-        serverId: serverC,
+        serverId,
         connectedAt: new Date('2026-05-25T00:00:00Z'),
         disconnectedAt: new Date('2026-06-01T02:30:00Z'),
       },
       // Ended before the window: contributes nothing.
       {
         playerId: playerA,
-        serverId: serverC,
+        serverId,
         connectedAt: new Date('2026-05-10T00:00:00Z'),
         disconnectedAt: new Date('2026-05-31T23:00:00Z'),
       },
     ]);
+  }
+
+  function expectClippedHours(byHour: StatisticsBody['population']['by_hour'], serverId: string) {
+    expect(valueAt(byHour, serverId, '00')).toBeCloseTo(4 / 3, 1);
+    expect(valueAt(byHour, serverId, '01')).toBeCloseTo(4 / 3, 1);
+    expect(valueAt(byHour, serverId, '02')).toBeCloseTo(3.5 / 3, 1);
+    expect(valueAt(byHour, serverId, '03')).toBeCloseTo(1, 1);
+    expect(valueAt(byHour, serverId, '23')).toBeCloseTo(1, 1);
+  }
+
+  it('clips long, stuck-open and pre-window sessions to the window hours (#354)', async () => {
+    const serverC = '019e0000-0000-7000-8000-0000000980c3';
+    await seedClippedSessions(serverC, 'stats-server-c');
 
     const res = await fetchStatistics(`?from=${FROM}&to=${TO}&servers=${serverC}`);
     expect(res.statusCode).toBe(200);
-    const byHour = (res.json() as StatisticsBody).population.by_hour;
-    expect(valueAt(byHour, serverC, '00')).toBeCloseTo(4 / 3, 1);
-    expect(valueAt(byHour, serverC, '01')).toBeCloseTo(4 / 3, 1);
-    expect(valueAt(byHour, serverC, '02')).toBeCloseTo(3.5 / 3, 1);
-    expect(valueAt(byHour, serverC, '03')).toBeCloseTo(1, 1);
-    expect(valueAt(byHour, serverC, '23')).toBeCloseTo(1, 1);
+    expectClippedHours((res.json() as StatisticsBody).population.by_hour, serverC);
   });
 
   it('indexes closed sessions by server and disconnect time (#354)', async () => {
@@ -460,5 +466,42 @@ describeIfDb('GET /api/v1/statistics', () => {
     expect(rows).toContain(`matches,by_day,${SERVER_A},2026-06-02,7`);
     expect(rows).toContain('matches,mode,,AAS,8');
     expect(rows).toContain('kpi,chat_messages,,total,320');
+  });
+
+  it('evaluates the window in UTC whatever time zone the database session uses (#129)', async () => {
+    const serverD = '019e0000-0000-7000-8000-0000000980c4';
+    await seedClippedSessions(serverD, 'stats-server-d');
+
+    // Last case of the file: dropping the pool's connections leaves dead ones in
+    // it, which fail the next statement that picks one up.
+    // Pooled connections take the database default only when they connect, so
+    // an admin connection drops every one of them (the pool's own connection
+    // would exclude itself and be reused) and the pool reconnects on demand.
+    const [{ name }] = (await h.db.execute(
+      sql`SELECT current_database() AS name`,
+    )) as unknown as Array<{ name: string }>;
+    const dropPoolConnections = async () => {
+      const admin = postgres(process.env.DATABASE_URL as string, {
+        max: 1,
+        onnotice: () => undefined,
+      });
+      try {
+        await admin`
+          SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE datname = ${name} AND pid <> pg_backend_pid()
+        `;
+      } finally {
+        await admin.end();
+      }
+    };
+    await h.db.execute(sql.raw(`ALTER DATABASE "${name}" SET timezone TO 'Europe/Madrid'`));
+    try {
+      await dropPoolConnections();
+      const res = await fetchStatistics(`?from=${FROM}&to=${TO}&servers=${serverD}`);
+      expect(res.statusCode).toBe(200);
+      expectClippedHours((res.json() as StatisticsBody).population.by_hour, serverD);
+    } finally {
+      await h.db.execute(sql.raw(`ALTER DATABASE "${name}" RESET timezone`));
+    }
   });
 });
