@@ -52,15 +52,8 @@ func TestListSquadContainersReportsSidecars(t *testing.T) {
 }
 
 func TestListPanelDirsReportsSidecarDirs(t *testing.T) {
-	base := t.TempDir()
-	roots := panelDirRoots
-	t.Cleanup(func() { panelDirRoots = roots })
-	panelDirRoots = panelDirListing{
-		Configs:  filepath.Join(base, "configs"),
-		Saved:    filepath.Join(base, "saved"),
-		Sidecars: filepath.Join(base, "rnsquadjs"),
-	}
-	if err := os.MkdirAll(filepath.Join(panelDirRoots.Sidecars, orphanTestUUID), 0o700); err != nil {
+	roots := useTempPanelDirRoots(t)
+	if err := os.MkdirAll(filepath.Join(roots.Sidecars, orphanTestUUID), 0o700); err != nil {
 		t.Fatal(err)
 	}
 

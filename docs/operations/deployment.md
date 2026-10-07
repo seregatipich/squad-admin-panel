@@ -328,7 +328,7 @@ workflow selects a runner group or a self-hosted runner.
 | `web` | `docker/web.Dockerfile` | Next.js 15 SSR, internal only, proxied by Caddy. |
 | `migrator` | `docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
 | `postgres` | `postgres:16-alpine@sha256:…` | Port 5432, bound to `127.0.0.1` only. |
-| `redis` | `redis:7-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
+| `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 | `worker-log-ingest` | `docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
 | `worker-rcon` | `docker/worker.Dockerfile` | `--network host`. RCON poller (ListPlayers every 30 s). |
 | `worker-config-sync` | `docker/worker.Dockerfile` | Consumes Admins.cfg sync events and writes managed role/group segments. |
@@ -555,7 +555,7 @@ Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are take
 ### Integrity check
 
 A snapshot that was written is not proof it can be read back. After every successful backup the service runs `docker/backup-check.sh` (`POST_COMMANDS_SUCCESS`), which on one weekday a week runs `restic check --read-data-subset=5%` (the repository structure plus 5% of the pack data, so the whole repository is read about every 20 weeks). Settings, all optional: `BACKUP_CHECK_WEEKDAY` (ISO weekday 1-7, default `7`; `every` checks after every backup, `off` disables it) and `BACKUP_CHECK_READ_DATA_SUBSET` (default `5%`; `1/10` or `100%` are valid restic values). A failing check logs `BACKUP_CHECK_FAILED: ...` on stderr (`docker compose --profile backup logs backup | grep BACKUP_CHECK_FAILED`), makes that backup run exit non-zero (a manual run from the panel reports it as failed), and leaves the container `unhealthy` in `docker compose ps` until a later check passes. An invalid `BACKUP_CHECK_WEEKDAY` fails the same way, so a typo never silently disables the check. Nothing forwards a scheduled run's failure to the panel's monitoring pages yet: the container log and health state are the signals. To repair a failed repository follow the commands restic prints (`restic repair packs`, `restic repair snapshots --forget`) and take a fresh backup.
-| `redis` | `redis:7-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
+| `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 
 ### Disaster-recovery restore (manual)
 
@@ -571,7 +571,7 @@ scripts/restore.sh --apply --snapshot ID  # destructive — restore a specific r
 
 ### Backup/restore from the panel UI (INFRA-8-P1)
 
-Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm backup backup`) and `backup_restore` (wraps `scripts/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
+Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup`, the image's backup script: dumps, snapshot, retention and the integrity check, the same flow as the nightly cron) and `backup_restore` (wraps `scripts/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
 
 Because the bridge shells out to `docker compose` and `scripts/restore.sh` from the panel's deploy directory, its systemd unit must name that directory, the compose file and the env files, so the RPCs inherit `RESTIC_PASSWORD` and `POSTGRES_PASSWORD` from the deploy's own env files. `scripts/install-host-bridge.sh` writes all three into its drop-in (`panel-host-bridge.service.d/install.conf`); the compose file and env files default to the base install and are overridable for the stand:
 
@@ -597,7 +597,7 @@ Unset or non-absolute `PANEL_COMPOSE_DIR`, or a compose/env file that is absolut
 
 ```bash
 docker compose --profile backup up -d backup      # start the backup service
-docker compose --profile backup run --rm backup backup   # force one snapshot now
+docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup   # force one snapshot now
 docker compose --profile backup down -v            # stop everything, drop the volumes
 rm -rf data/postgres/* data/redis/*                # bind mounts survive `down -v`; wipe them too
 docker compose up -d postgres redis                # fresh, empty databases

@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "experimentalScannerIgnores": [".claude", ".playwright-mcp", "monaco"],
+    "experimentalScannerIgnores": [".playwright-mcp", "monaco"],
     "includes": [
       "**",
       "!**/.claude",
