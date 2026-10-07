@@ -10,6 +10,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { BAN_LENGTHS, BanLengthField, describeBanLength } from './BanLengthField';
 
 /** Mirrors the zod body schema on POST /api/v1/moderation-actions/bulk. */
 const REASON_MAX = 300;
@@ -43,14 +44,12 @@ const ACTION_LABEL: Record<BulkActionType, string> = {
   ban: 'Бан',
 };
 
-/** Ban-length choices for both this modal and the live-roster quick-moderation dialog. */
-export const BAN_LENGTHS: ReadonlyArray<{ value: string; label: string; permanent: boolean }> = [
-  { value: '1d', label: '1 день', permanent: false },
-  { value: '3d', label: '3 дня', permanent: false },
-  { value: '7d', label: '7 дней', permanent: false },
-  { value: '30d', label: '30 дней', permanent: false },
-  { value: '0', label: 'Навсегда', permanent: true },
-];
+/**
+ * Ban-length choices live in `BanLengthField` (добавлен «свой срок» и
+ * часовые пресеты); импорт из этого модуля остаётся рабочим для старых
+ * вызывающих.
+ */
+export { BAN_LENGTHS } from './BanLengthField';
 
 /**
  * Human-readable per-target failure reasons returned in `results[].error`,
@@ -59,6 +58,9 @@ export const BAN_LENGTHS: ReadonlyArray<{ value: string; label: string; permanen
 export const TARGET_ERROR_LABEL: Record<string, string> = {
   player_not_found: 'Игрок не найден',
   target_identity_missing: 'Нет SteamID64 и EOS ID',
+  eos_missing: 'У игрока нет EOS ID',
+  steam_missing: 'У игрока нет SteamID64',
+  ip_missing: 'У игрока нет записанного IP',
   target_offline: 'Игрок не в сети',
   rcon_failed: 'RCON не подтвердил команду',
   bulk_deadline_exceeded: 'Превышен лимит времени операции',
@@ -292,17 +294,13 @@ export function BulkModerationModal({
 
               {actionType === 'ban' ? (
                 <FieldRow label="Срок бана" htmlFor={lengthId}>
-                  <Select
+                  <BanLengthField
                     id={lengthId}
                     value={banLength}
-                    onChange={(e) => setBanLength(e.target.value)}
-                  >
-                    {banLengths.map((entry) => (
-                      <option key={entry.value} value={entry.value}>
-                        {entry.label}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={setBanLength}
+                    canBanTemp={canBanTemp}
+                    canBanPerm={canBanPerm}
+                  />
                 </FieldRow>
               ) : null}
 
@@ -322,10 +320,8 @@ export function BulkModerationModal({
               <p className="text-[13px] font-semibold text-ink">Подтвердите массовое действие</p>
               <p className="text-xs text-ink-3">
                 {ACTION_LABEL[actionType]}
-                {actionType === 'ban'
-                  ? ` · ${banLengths.find((entry) => entry.value === banLength)?.label ?? banLength}`
-                  : ''}{' '}
-                · {targetCount} игроков · «{trimmedReason}»
+                {actionType === 'ban' ? ` · ${describeBanLength(banLength)}` : ''} · {targetCount}{' '}
+                игроков · «{trimmedReason}»
               </p>
               <ul className="max-h-40 overflow-y-auto rounded-ctl border border-line bg-raised p-2 text-xs text-ink-2">
                 {targets.map((target) => (

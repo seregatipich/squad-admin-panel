@@ -9,6 +9,15 @@
  */
 import { configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+import { invalidateReadCache } from './lib/read-cache';
+
+/**
+ * `cachedApiGet` держит ответы в памяти между маунтами — в тесте это
+ * означало бы, что застабленный `fetch` предыдущего сценария «протекает»
+ * в следующий. Сбрасываем кэш после каждого теста, как и `fetch`-стабы.
+ */
+afterEach(() => invalidateReadCache());
 
 /**
  * testing-library's `findBy*`/`waitFor` default to a ~1000ms polling window

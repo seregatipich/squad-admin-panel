@@ -1,3 +1,4 @@
+import type { BridgeStreamFrame } from '@squad/bridge-client';
 import { servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -145,18 +146,22 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
 
           try {
             await dedicatedBridge.connect();
-            await dedicatedBridge.containerLogsFollow({ name, tail: backfillLines }, (frame) => {
-              if (closed) return;
-              const text = typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
-              for (const line of text.split(/\r?\n/)) {
-                if (line.length === 0) continue;
-                safeSend({
-                  ts: new Date().toISOString(),
-                  stream: frame.stream === 'stderr' ? 'stderr' : 'stdout',
-                  message: line,
-                });
-              }
-            });
+            await dedicatedBridge.containerLogsFollow(
+              { name, tail: backfillLines },
+              (frame: BridgeStreamFrame) => {
+                if (closed) return;
+                const text =
+                  typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
+                for (const line of text.split(/\r?\n/)) {
+                  if (line.length === 0) continue;
+                  safeSend({
+                    ts: new Date().toISOString(),
+                    stream: frame.stream === 'stderr' ? 'stderr' : 'stdout',
+                    message: line,
+                  });
+                }
+              },
+            );
             safeSend({ done: true });
             if (!closed) socket.close();
           } finally {

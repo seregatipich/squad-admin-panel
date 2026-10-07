@@ -14,12 +14,12 @@ import {
   isoWeekStart,
   isSeasonReadOnly,
   type LeaderboardFilters,
-  medalFor,
   nextSort,
   pageInfoLabel,
   parseFilters,
   periodHasStart,
   periodRangeLabel,
+  rankBadgeTone,
   type Season,
   seasonOptionLabel,
   seasonPeriodStart,
@@ -270,13 +270,13 @@ describe('economy column visibility (LEAD-4)', () => {
   });
 });
 
-describe('medal rendering', () => {
-  it('awards medals to the top three ranks only', () => {
-    expect(medalFor(1)).toBe('🥇');
-    expect(medalFor(2)).toBe('🥈');
-    expect(medalFor(3)).toBe('🥉');
-    expect(medalFor(4)).toBeNull();
-    expect(medalFor(0)).toBeNull();
+describe('rank badge tones', () => {
+  it('highlights the top three ranks only', () => {
+    expect(rankBadgeTone(1)).toBe('accent');
+    expect(rankBadgeTone(2)).toBe('warn');
+    expect(rankBadgeTone(3)).toBe('neutral');
+    expect(rankBadgeTone(4)).toBeNull();
+    expect(rankBadgeTone(0)).toBeNull();
   });
 });
 

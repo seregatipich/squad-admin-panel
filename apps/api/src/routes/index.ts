@@ -10,6 +10,7 @@ import steamRoutes from './auth-steam.js';
 import automationRulesRoutes from './automation-rules.js';
 import balancerRoutes from './balancer.js';
 import banSourcesRoutes from './ban-sources.js';
+import bannedIpsRoutes from './banned-ips.js';
 import bannedNamesRoutes from './banned-names.js';
 import chatRoutes from './chat.js';
 import clansRoutes from './clans.js';
@@ -202,6 +203,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(notesFeedRoutes);
   await app.register(adminsCfgRoutes);
   await app.register(bannedNamesRoutes);
+  await app.register(bannedIpsRoutes);
   await app.register(banSourcesRoutes);
   await app.register(externalBansRoutes);
   await app.register(alertRulesRoutes);

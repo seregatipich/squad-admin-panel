@@ -1,13 +1,18 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageButton } from '@/components/DirectMessageModal';
+import { FactionFlag } from '@/components/FactionFlag';
+import { RoleIcon, roleTextColor } from '@/components/RoleIcon';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
+  BanIcon,
+  ChatIcon,
   Checkbox,
+  FlagIcon,
   IconButton,
   LockIcon,
+  LogoutIcon,
   Table,
   TableBody,
   TableHead,
@@ -16,10 +21,14 @@ import {
   Th,
   WarningIcon,
 } from '@/components/ui';
+import type { RosterMark } from './live-players';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
 import {
   formatTimeOnServer,
+  isNewPlayer,
+  kitIconSrc,
   kitLabel,
+  NEW_PLAYER_HOURS,
   type RosterPlayer,
   SQUAD_MAX_SIZE,
   type SquadGroup,
@@ -27,7 +36,7 @@ import {
   type TeamColumn,
   teamLabel,
 } from './roster-format';
-import { SquadCrown } from './squad-crown';
+import { LeaderCrown, SquadCrown } from './squad-crown';
 
 export interface RosterRowsProps {
   serverId: string;
@@ -39,6 +48,12 @@ export interface RosterRowsProps {
   onSelectGroup: (update: (current: ReadonlySet<string>) => ReadonlySet<string>) => void;
   onMessageSquad: (target: SquadMessageTarget) => void;
   onQuickAction: (request: QuickRequest) => void;
+  /** Клик по имени игрока: открывает карточку действий по центру экрана. */
+  onOpenPlayer: (player: RosterPlayer) => void;
+  /** Наведение на имя: прогревает кэш чтений карточки до клика. */
+  onPrefetchPlayer?: (playerId: string) => void;
+  /** Активные метки по `player_id` из `/api/v1/marks/active-summary`. */
+  marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }
 
 /** Колонка одной команды: шапка с фракцией и таблица её отрядов. */
@@ -71,13 +86,16 @@ export function TeamRoster({
   return (
     <section aria-labelledby={headingId} className="min-w-0 rounded-card border border-line">
       <header className="flex items-center justify-between gap-3 border-b border-line bg-raised px-3 py-2">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <h3 id={headingId} className="truncate text-[13px] font-semibold text-ink">
+        <div className="flex min-w-0 items-center gap-2">
+          {/* Флаг рядом с названием фракции: «кто против кого» читается в
+              шапке команды, без перехода к карточке сервера. */}
+          {team.faction ? <FactionFlag faction={team.faction} className="h-3.5 w-6" /> : null}
+          <h3 id={headingId} className="truncate text-sm font-semibold text-ink">
             {title}
           </h3>
-          {subtitle ? <span className="shrink-0 text-xs text-ink-3">{subtitle}</span> : null}
+          {subtitle ? <span className="shrink-0 text-[13px] text-ink-3">{subtitle}</span> : null}
         </div>
-        <span className="shrink-0 text-xs tabular-nums text-ink-3">
+        <span className="shrink-0 text-[13px] tabular-nums text-ink-3">
           {team.player_count} {pluralPlayers(team.player_count)}
           {team.team_id != null ? ` · ${squadCount} ${pluralSquads(squadCount)}` : ''}
         </span>
@@ -144,6 +162,9 @@ function SquadGroupRows({
   onSelectGroup,
   onMessageSquad,
   onQuickAction,
+  onOpenPlayer,
+  onPrefetchPlayer,
+  marksByPlayer,
 }: RosterRowsProps & { group: SquadGroup }) {
   const messageable = canChat && group.team_id != null && group.squad_id != null;
   const squadTitle =
@@ -175,7 +196,7 @@ function SquadGroupRows({
         <th
           scope="colgroup"
           colSpan={colSpan}
-          className="px-3 py-1 text-left text-xs font-semibold text-ink-2"
+          className="px-3 py-2.5 text-left text-sm font-semibold text-ink-2"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2">
@@ -197,7 +218,7 @@ function SquadGroupRows({
               ) : null}
               {group.squad_id != null ? (
                 <span
-                  className="w-5 shrink-0 text-center tabular-nums text-ink-3"
+                  className="w-6 shrink-0 text-center tabular-nums text-ink-3"
                   title="Номер отряда"
                 >
                   {squadLabel(group.squad_id)}
@@ -208,7 +229,7 @@ function SquadGroupRows({
                 // Значок сам по себе ничего не сообщает и цветом тоже: подпись
                 // уходит в текст для скринридера и во всплывающую подсказку.
                 <span className="shrink-0 text-crit" title="Отряд закрыт для входа">
-                  <LockIcon className="size-3.5" />
+                  <LockIcon className="size-4" />
                   <span className="sr-only">Отряд закрыт для входа</span>
                 </span>
               ) : null}
@@ -220,8 +241,7 @@ function SquadGroupRows({
             </span>
             {messageable ? (
               <IconButton
-                size="sm"
-                icon={<span aria-hidden="true">✉</span>}
+                icon={<ChatIcon className="size-4" />}
                 label={`Сообщение отряду: ${label}`}
                 onClick={() =>
                   onMessageSquad({
@@ -250,6 +270,9 @@ function SquadGroupRows({
           checked={player.player_id !== null && selected.has(player.player_id)}
           onToggleSelected={onToggleSelected}
           onQuickAction={onQuickAction}
+          onOpenPlayer={onOpenPlayer}
+          onPrefetchPlayer={onPrefetchPlayer}
+          marksByPlayer={marksByPlayer}
         />
       ))}
     </>
@@ -280,6 +303,9 @@ function RosterRow({
   checked,
   onToggleSelected,
   onQuickAction,
+  onOpenPlayer,
+  onPrefetchPlayer,
+  marksByPlayer,
 }: {
   player: RosterPlayer;
   serverId: string;
@@ -289,6 +315,9 @@ function RosterRow({
   checked: boolean;
   onToggleSelected: (playerId: string) => void;
   onQuickAction: (request: QuickRequest) => void;
+  onOpenPlayer: (player: RosterPlayer) => void;
+  onPrefetchPlayer?: (playerId: string) => void;
+  marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }) {
   // Действия модерации бьют по игроку панели, а не по слоту ростера: строка
   // без `player_id` ещё не сопоставлена с профилем, и целью быть не может.
@@ -296,6 +325,7 @@ function RosterRow({
     ? { playerId: player.player_id, name: player.name }
     : null;
   const kit = kitLabel(player.role);
+  const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
   // Колонок SteamID64/EOS в половине ширины нет — идентификаторы остаются в
   // подсказке имени и в досье.
   const identity = [
@@ -305,8 +335,20 @@ function RosterRow({
     .filter(Boolean)
     .join('\n');
 
+  // Рамка строки — чтение рисков с первого взгляда: синяя — уже стоит метка,
+  // жёлтая — накопилось больше трёх нарушений, красная — на игрока висят
+  // открытые репорты. При совпадении побеждает более весомый сигнал.
+  const rowTint =
+    marks.length > 0
+      ? 'border-2 border-sky-400/80'
+      : (player.violation_count ?? 0) > 3
+        ? 'border-2 border-warn/80'
+        : (player.report_count ?? 0) > 0
+          ? 'border-2 border-crit/80'
+          : '';
+
   return (
-    <TableRow interactive selected={checked}>
+    <TableRow interactive selected={checked} className={`h-12 ${rowTint}`}>
       {canBulk ? (
         <Td>
           <Checkbox
@@ -322,66 +364,122 @@ function RosterRow({
       ) : null}
       <Td>
         <span className="flex min-w-0 items-center gap-1.5">
+          {/* Короны: серая — текущий командир (по `is_leader`), красная —
+              создатель отряда, который передал командование или ливнул
+              (по `squad_crown` из истории отрядов). Если создатель снова
+              командует, короны не дублируются — серая уже его обозначает. */}
           {player.is_leader ? (
-            <span className="shrink-0 text-warn" title="Командир отряда">
-              ★
+            <LeaderCrown />
+          ) : player.squad_crown ? (
+            <SquadCrown crown={player.squad_crown} />
+          ) : null}
+          {player.panel_role ? (
+            <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
+          ) : null}
+          {/* Имя — кнопка, а не ссылка: клик открывает карточку игрока с
+              крупными действиями, а досье открывается уже из карточки.
+              У игрока с панельной ролью имя красится её цветом из RBAC —
+              админа видно в списке из ста строк с первого взгляда. */}
+          <button
+            type="button"
+            className="truncate text-left text-[17px] font-medium text-ink transition-colors hover:brightness-125"
+            style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
+            title={identity}
+            // Клик идёт следом за наведением — префетч успевает прогреть
+            // кэш чтений, и карточка открывается почти без ожидания.
+            onPointerEnter={() =>
+              player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
+            }
+            onFocus={() =>
+              player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
+            }
+            onClick={() => onOpenPlayer(player)}
+          >
+            {player.name}
+          </button>
+          {isNewPlayer(player.played_seconds) ? (
+            <span
+              className="shrink-0 rounded-sm bg-good/20 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-good-ink"
+              title={
+                player.played_seconds
+                  ? `Новичок: ${Math.floor(player.played_seconds / 3600)} ч игры (меньше ${NEW_PLAYER_HOURS})`
+                  : 'Новичок: часы игры неизвестны'
+              }
+            >
+              New
             </span>
           ) : null}
-          {player.squad_crown ? <SquadCrown crown={player.squad_crown} /> : null}
-          {player.player_id ? (
-            <Link
-              href={`/all-players/${player.player_id}`}
-              className="truncate text-accent"
-              title={identity}
-            >
-              {player.name}
-            </Link>
-          ) : (
-            <span className="truncate" title={identity}>
-              {player.name}
-            </span>
-          )}
-          {kit ? (
-            <span className="shrink-0 text-2xs text-ink-3" title={player.role ?? undefined}>
+          {kitIconSrc(player.role) ? (
+            // Иконка кита рядом с именем; текстовая подпись остаётся
+            // запасным вариантом для китов, которых нет в ассетах.
+            // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
+            <img
+              src={kitIconSrc(player.role) ?? ''}
+              alt={kit ?? player.role ?? ''}
+              title={player.role ?? undefined}
+              width={32}
+              height={32}
+              className="size-8 shrink-0 [filter:var(--kit-icon-filter)]"
+            />
+          ) : kit ? (
+            <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
               {kit}
+            </span>
+          ) : null}
+          {player.report_count ? (
+            <span
+              className="shrink-0 rounded-sm bg-crit/15 px-1 py-0.5 text-[11px] font-semibold text-crit"
+              title={`Открытых репортов: ${player.report_count}`}
+            >
+              {player.report_count}р
             </span>
           ) : null}
         </span>
       </Td>
-      <Td numeric className="whitespace-nowrap">
+      <Td numeric className="whitespace-nowrap text-[15px]">
         <TimeOnServer firstSeenAt={player.first_seen_at} />
       </Td>
       <Td align="right">
         <div className="flex items-center justify-end gap-0.5">
+          {marks.length > 0 ? (
+            <span
+              className="mr-1 inline-flex shrink-0 items-center gap-1 rounded-sm bg-sky-500/20 px-1.5 py-1 text-sky-300"
+              title={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
+              role="img"
+              aria-label={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
+            >
+              <FlagIcon className="size-[18px]" />
+              {marks.length > 1 ? (
+                <span className="text-xs font-semibold">{marks.length}</span>
+              ) : null}
+            </span>
+          ) : null}
           {target && abilities.warn ? (
             <IconButton
-              size="sm"
-              icon={<WarningIcon />}
+              icon={<WarningIcon className="size-[18px]" />}
               label={`Предупредить: ${player.name}`}
               onClick={() => onQuickAction({ action: 'warn', target })}
             />
           ) : null}
           {target && abilities.kick ? (
             <IconButton
-              size="sm"
-              icon={<span aria-hidden="true">⇥</span>}
+              icon={<LogoutIcon className="size-[18px]" />}
               label={`Кик: ${player.name}`}
               onClick={() => onQuickAction({ action: 'kick', target })}
             />
           ) : null}
           {target && abilities.ban ? (
             <IconButton
-              size="sm"
               tone="destructive"
-              icon={<span aria-hidden="true">⊘</span>}
+              icon={<BanIcon className="size-[18px]" />}
               label={`Бан: ${player.name}`}
               onClick={() => onQuickAction({ action: 'ban', target })}
             />
           ) : null}
           {/* Иконки, а не подписи: в половине ширины текстовые кнопки не
               помещаются в строку, а подпись каждой остаётся в `aria-label` и
-              всплывающей подсказке. Досье кнопки не имеет: карточку игрока
-              открывает его имя в строке — обычной ссылкой. */}
+              всплывающей подсказке. Клик по имени открывает карточку игрока
+              с этими же действиями крупно и с подписями. */}
           <DirectMessageButton
             playerId={player.player_id}
             name={player.name}

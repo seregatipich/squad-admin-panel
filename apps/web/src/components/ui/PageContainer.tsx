@@ -30,7 +30,7 @@ export type PageWidth = keyof typeof WIDTH_CLASS;
  *
  * @param width Ширина содержимого; по умолчанию `full` (таблицы, дашборды).
  * @param className Дополнительные классы блока — не для ширины и не для полей.
- * @param children Крупные блоки страницы, разделённые `space-y-6`.
+ * @param children Крупные блоки страницы, разделённые `space-y-4` (16px).
  */
 export function PageContainer({
   width = 'full',
@@ -42,7 +42,7 @@ export function PageContainer({
   children: ReactNode;
 }) {
   return (
-    <div className={`w-full space-y-6 ${WIDTH_CLASS[width]}${className ? ` ${className}` : ''}`}>
+    <div className={`w-full space-y-4 ${WIDTH_CLASS[width]}${className ? ` ${className}` : ''}`}>
       {children}
     </div>
   );

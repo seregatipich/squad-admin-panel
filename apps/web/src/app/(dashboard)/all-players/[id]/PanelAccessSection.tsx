@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleExpiryDateField } from '@/components/RoleExpiryDateField';
+import { RoleName } from '@/components/RoleIcon';
 import {
   AlertDialog,
   Badge,
@@ -190,7 +191,7 @@ export function PanelAccessSection({
             <div className="space-y-1">
               <span className="inline-flex items-center gap-2">
                 <RoleColorDot color={current.color} />
-                <span className="font-medium">{current.name}</span>
+                <RoleName name={current.name} color={current.color} className="font-medium" />
                 {isOwner ? (
                   <Badge tone="crit" size="sm">
                     системная

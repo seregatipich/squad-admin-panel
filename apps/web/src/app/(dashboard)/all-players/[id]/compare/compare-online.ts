@@ -199,9 +199,9 @@ export function buildCompareWeekGrid(
   return { days: gridA.days, cells };
 }
 
-const PLAYER_A_HEX = '#409cff'; // sky
-const PLAYER_B_HEX = '#ff9f0a'; // amber
-const OVERLAP_HEX = '#30d158'; // emerald
+const PLAYER_A_HEX = '#6c8fa3'; // steel
+const PLAYER_B_HEX = '#c99a3e'; // amber
+const OVERLAP_HEX = '#5fa377'; // green
 
 function hexWithAlpha(hex: string, alpha: number): string {
   const clamped = Math.max(0, Math.min(1, alpha));

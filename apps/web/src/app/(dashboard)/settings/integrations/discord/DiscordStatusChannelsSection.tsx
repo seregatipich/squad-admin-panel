@@ -31,13 +31,13 @@ interface StatusChannelRow {
 
 /**
  * Example of the name format the worker writes
- * (`{emoji}{map}_{players}x{queue}_👮{admins}`, see `buildStatusChannelName` in
+ * (`{emoji}{map}_{players}x{queue}_{admins}`, see `buildStatusChannelName` in
  * `@squad/worker-discord`), or null when nothing is configured. The values are
  * illustrative, not the live server state.
  */
 export function statusChannelPreview(channelId: string | null): string | null {
   if (!channelId) return null;
-  return '🟢narva_0x0_👮0';
+  return '● narva_0x0 · админов: 0';
 }
 
 export default function DiscordStatusChannelsSection() {

@@ -9,19 +9,20 @@
  */
 
 /**
- * Chart palette, ordered. The HIG system colours in their dark-appearance
- * variants, so a series line matches the accent and state colours the rest of
- * the panel paints with instead of sitting next to them in a different family.
+ * Chart palette, ordered. Muted ops-centre hues (olive accent first, then
+ * steel, amber, slate), so a series line matches the accent and state colours
+ * the rest of the panel paints with instead of sitting next to them in a
+ * different family. No saturated or neon tones.
  */
 export const SERVER_COLORS = [
-  '#409cff',
-  '#30d158',
-  '#ff9f0a',
-  '#ff375f',
-  '#bf5af2',
-  '#ff6961',
-  '#40c8e0',
-  '#ffd60a',
+  '#7f9a6b',
+  '#6c8fa3',
+  '#c99a3e',
+  '#b07686',
+  '#8a86a6',
+  '#5fa377',
+  '#9aa6c4',
+  '#8fa878',
 ] as const;
 
 const FALLBACK = SERVER_COLORS[0];

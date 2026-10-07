@@ -73,7 +73,7 @@ describe('BonusLeaderboardPage', () => {
     // 9000s → 2ч 30м; 3600s → 1ч 0м.
     expect(screen.getByText('2ч 30м')).toBeInTheDocument();
     expect(screen.getByText('1ч 0м')).toBeInTheDocument();
-    expect(screen.getByText('🥇')).toBeInTheDocument();
+    expect(screen.getByText('#1')).toBeInTheDocument();
     expect(screen.getByText('Баланс')).toBeInTheDocument();
   });
 

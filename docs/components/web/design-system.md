@@ -1,9 +1,14 @@
-# Panel design system — Apple HIG, dark appearance
+# Panel design system — quiet night ops-centre
 
-The panel follows the Apple Human Interface Guidelines to the extent they apply
-to a dense desktop web interface: the operator looks at the same screen
-for an entire shift, works with a mouse and keyboard, and almost everything they do is
-reading wide tables and launching actions against a server.
+A dark room where only the data glows: cold, collected, no drama. About 85%
+neutral darks with a green-grey undertone, 10% muted olive accent (`#7f9a6b`),
+5% signal colours (red `#c2453d`, amber, green) — all desaturated, no neon.
+The military feel comes from discipline (grid, monospaced figures, caps
+labels, hairlines, rare coordinate-grid and corner-tick details), never from
+symbols. Flat panels, 1px borders, 4–6px radii, no shadows except on floating
+layers. The operator looks at the same screen for an entire shift, works with
+a mouse and keyboard, and almost everything they do is reading wide tables and
+launching actions against a server.
 
 The tokens live in [`apps/web/src/styles/globals.css`](../../../apps/web/src/styles/globals.css);
 this document describes **how** to use them and is the source of truth
@@ -17,12 +22,13 @@ five levels; the HIG does not recommend more levels on a single screen.
 
 | Role | Classes | Where it applies |
 |---|---|---|
-| Page title | `text-[22px] font-semibold tracking-[-0.01em]` | exactly one per page, via `PageHeader` |
-| Section title | `text-[17px] font-semibold` | heading of a large block within a page |
-| Card title | `text-[13px] font-semibold` | `CardHeader` |
+| Page title | `text-[18px] font-medium tracking-[-0.01em]` | exactly one per page, via `PageHeader` |
+| Section title | `text-[15px] font-medium` | heading of a large block within a page |
+| Card title | `text-[13px] font-medium` | `CardHeader` |
 | Body text | `text-[13px]` (default) | content, table cells |
 | Secondary text | `text-xs text-ink-3` | captions, hints, metadata |
-| Overline | `text-2xs uppercase tracking-[0.06em] text-ink-3` | only utility labels above a value |
+| Overline | `text-2xs uppercase tracking-[0.1em] text-ink-3` | only utility labels above a value, column headers |
+| Data | `font-mono tabular-nums` | figures, IDs, IPs, timestamps, logs (JetBrains Mono) |
 
 Rules:
 
@@ -30,8 +36,8 @@ Rules:
 - **Capital letters only for utility labels** («СЕРВЕРЫ» (SERVERS), «CPU»). Meaningful
   text — page titles, column names, names — is set in regular
   case: the HIG considers capitals harmful to reading speed.
-- **Weight instead of size.** Levels are distinguished with `font-semibold`, not by a
-  jump in font size: this keeps the density even.
+- **Calm weights.** Text is 400/500, never bold; no stencil or "military" faces.
+  The sans is Inter, the monospace JetBrains Mono (both self-hosted).
 - Numbers that stack into columns are set with `tabular-nums` (enabled
   globally for `table` and the `.tabular` class).
 
@@ -48,7 +54,7 @@ and between cards `gap-1.5` is not used.
 
 | Level | Spacing |
 |---|---|
-| Between large page blocks | `space-y-6` |
+| Between large page blocks | `space-y-4` (16px, `PageContainer`) |
 | Between cards in a grid | `gap-4` |
 | Inside a card | `p-4`, for a dense one — `p-3` |
 | Between a caption and a value | `gap-1` |
@@ -91,25 +97,21 @@ Three levels and only these: `bg-bg` (page) → `bg-surface` (card) →
 `bg-raised` (nested control, active state).
 
 - Dividers — `border-line`, inside lists — `divide-y divide-line`.
-- Radii — `rounded-card` (10px) for cards and `rounded-ctl` (6px) for
-  controls. The `rounded` value (4px) is not used.
+- Radii — `rounded-card` (6px) for panels, `rounded-ctl` (4px) for
+  controls and `rounded-sm` (3px) for badges and tags. No pills.
   The exception is `rounded-sm` on **data marks** 8–10px in size (a legend
   swatch, a heatmap cell, the tip of a bar): 6px turns such a
   square into a circle, and a circle in a legend already means something else — a state.
-- Shadows are not used **anywhere, including floating layers**: menus, the command
-  palette, the dialog and the popup notification are separated from the background by a border and a
-  surface. Depth is conveyed by the surface, as in Apple's dark appearance.
-- **Material only on sticky layers; floating layers are opaque.** The top
-  bar, the server strip, the table header, the sticky card header are
-  `bg-surface/80 backdrop-blur-xl`: content scrolls under them, and the blur
-  shows that it is there. Menus, the command palette, search suggestions are
-  solid `bg-surface`. The reason is technical and hard: `backdrop-filter`
-  creates its own root, and an element **inside** a blurred ancestor gets no blur of its own at
-  all — only a semi-transparent fill remains, through
-  which the page text shows. The top bar's dropdown menu was see-through
-  in exactly this way.
-- Material (`bg-surface/80 backdrop-blur-xl`) is only for sticky layers:
-  the top bar, the server bar, the table header, the dialog backdrop.
+- Depth is tone and a 1px hairline, not shadow. Only floating layers (menus,
+  dialogs) carry a very soft, deep, low-opacity shadow (`shadow-lg` /
+  `shadow-xl`); the stock `shadow-*` steps below that are `none`.
+- **No glass.** Sticky layers (top bar, server strip, table header, sticky card
+  header) are solid `bg-surface` / `bg-bg`; `backdrop-blur` is not used.
+- **Tactical details, one or two strokes per screen.** `.coord-grid` (a 3.5%
+  coordinate grid, used behind the login form) and `.corner-ticks` (two 8px
+  L-marks on a main panel) are the only decorative devices. Selected items
+  (top-bar entry, menu item) carry a 2px inset accent line on the left.
+- Pulsation is reserved for the "live" state (`.live-pulse`, 3.2s).
 
 ## 5. Color
 

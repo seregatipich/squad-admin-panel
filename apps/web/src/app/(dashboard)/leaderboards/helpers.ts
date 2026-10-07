@@ -377,10 +377,12 @@ export function visibleColumns(combatAvailable: boolean, economyAvailable = fals
   });
 }
 
-const MEDALS: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' };
-
-export function medalFor(rank: number): string | null {
-  return MEDALS[rank] ?? null;
+/** Тон бейджа для призовых мест: 1 — акцент, 2 — тёплый, 3 — нейтральный. */
+export function rankBadgeTone(rank: number): 'accent' | 'warn' | 'neutral' | null {
+  if (rank === 1) return 'accent';
+  if (rank === 2) return 'warn';
+  if (rank === 3) return 'neutral';
+  return null;
 }
 
 export function formatDuration(seconds: number): string {

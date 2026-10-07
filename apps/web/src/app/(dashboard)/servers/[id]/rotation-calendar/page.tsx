@@ -15,6 +15,7 @@ import {
   Select,
   Skeleton,
   TextInput,
+  WarningIcon,
 } from '@/components/ui';
 import { apiFetch, apiSend, describeHttpError } from '@/lib/api';
 import {
@@ -391,7 +392,8 @@ export default function RotationCalendarPage({ params }: { params: Promise<{ id:
                         key={`${entry.id}-${warning.type}`}
                         className="mt-1 text-2xs text-warn-ink"
                       >
-                        ⚠ {warning.message}
+                        <WarningIcon className="mr-1 inline size-3 align-[-1px]" />
+                        {warning.message}
                       </p>
                     ))}
                   </div>

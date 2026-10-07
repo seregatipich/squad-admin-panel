@@ -51,10 +51,10 @@ export const MODE_LABELS: Record<SessionMode, string> = {
 };
 
 export const MODE_HEX: Record<SessionMode, string> = {
-  online: '#30d158',
-  boost: '#ff9f0a',
-  queue: '#409cff',
-  seed: '#bf5af2',
+  online: '#5fa377',
+  boost: '#c99a3e',
+  queue: '#7f9a6b',
+  seed: '#8a86a6',
 };
 
 export function utcDayKey(ms: number): string {

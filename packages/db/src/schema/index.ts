@@ -8,6 +8,7 @@ export * from './balancer-proposals.js';
 export * from './balancer-settings.js';
 export * from './ban-appeals.js';
 export * from './banlist-publication-settings.js';
+export * from './banned-ip-rules.js';
 export * from './banned-name-rules.js';
 export * from './bonus-transactions.js';
 export * from './chat-commands.js';

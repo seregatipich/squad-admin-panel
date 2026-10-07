@@ -217,7 +217,7 @@ export function DiskBreakdownModal({
                               <span className="ml-2">{pct.toFixed(1)}%</span>
                             </span>
                           </div>
-                          <div className="h-1 w-full overflow-hidden rounded-full bg-raised">
+                          <div className="h-1 w-full overflow-hidden rounded-xs bg-raised">
                             <div
                               className={`h-full ${toneClass(row.tone)}`}
                               style={{ width: `${Math.min(100, pct)}%` }}

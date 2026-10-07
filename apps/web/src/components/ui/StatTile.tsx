@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/Card';
 
 export type StatTileTone = 'neutral' | 'accent' | 'good' | 'warn' | 'crit';
-export type StatTileSize = 'sm' | 'md';
+export type StatTileSize = 'sm' | 'md' | 'lg';
+export type StatTileTint = 'indigo' | 'teal' | 'purple' | 'pink' | 'amber' | 'emerald' | 'sky';
 
 /*
  * Явные словари вместо `bg-${tone}`: Tailwind 4 читает исходники как текст и
@@ -35,6 +36,29 @@ const VALUE_TONE_CLASS: Record<StatTileTone, string> = {
 const VALUE_SIZE_CLASS: Record<StatTileSize, string> = {
   sm: 'text-[17px]',
   md: 'text-[22px]',
+  lg: 'text-6xl',
+};
+
+/* Цветная плитка bento-сетки: приглушённая подложка и рамка одного оттенка,
+   значение — светлая ступень того же оттенка. */
+const TINT_SURFACE_CLASS: Record<StatTileTint, string> = {
+  indigo: 'border-indigo-500/30 bg-indigo-500/10',
+  teal: 'border-teal-500/30 bg-teal-500/10',
+  purple: 'border-purple-500/30 bg-purple-500/10',
+  pink: 'border-pink-500/30 bg-pink-500/10',
+  amber: 'border-amber-400/30 bg-amber-400/10',
+  emerald: 'border-emerald-400/30 bg-emerald-400/10',
+  sky: 'border-sky-400/30 bg-sky-400/10',
+};
+
+const TINT_VALUE_CLASS: Record<StatTileTint, string> = {
+  indigo: 'text-indigo-300',
+  teal: 'text-teal-500',
+  purple: 'text-purple-300',
+  pink: 'text-pink-500',
+  amber: 'text-amber-300',
+  emerald: 'text-emerald-300',
+  sky: 'text-sky-300',
 };
 
 const SURFACE_CLASS = 'rounded-card border border-line bg-surface p-4';
@@ -77,6 +101,8 @@ type StatTileBaseProps = {
   tone?: StatTileTone;
   progress?: StatTileProgress;
   size?: StatTileSize;
+  /** Окрашивает плитку целиком; без него плитка остаётся нейтральной карточкой. */
+  tint?: StatTileTint;
   className?: string;
 };
 
@@ -105,7 +131,7 @@ function Bar({
       <div className="mt-3">
         {/* Полоса — иллюстрация распределения; смысл долей несёт легенда,
             поэтому программе чтения с экрана она не нужна. */}
-        <div aria-hidden="true" className="flex h-1 overflow-hidden rounded-full bg-raised">
+        <div aria-hidden="true" className="flex h-1 overflow-hidden rounded-xs bg-raised">
           {progress.segments.map((segment) => (
             <span
               key={segment.label}
@@ -124,7 +150,7 @@ function Bar({
                 className={classes('h-1.5 w-1.5 shrink-0 rounded-full', FILL_CLASS[segment.tone])}
               />
               <span>{segment.label}</span>
-              <span className="tabular-nums text-ink-2">{clampPct(segment.pct)}%</span>
+              <span className="font-mono tabular-nums text-ink-2">{clampPct(segment.pct)}%</span>
             </li>
           ))}
         </ul>
@@ -140,10 +166,10 @@ function Bar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
-      className="mt-3 h-1 overflow-hidden rounded-full bg-raised"
+      className="mt-3 h-1 overflow-hidden rounded-xs bg-raised"
     >
       <div
-        className={classes('h-full rounded-full', FILL_CLASS[tone])}
+        className={classes('h-full rounded-xs', FILL_CLASS[tone])}
         style={{ width: `${pct}%` }}
       />
     </div>
@@ -172,6 +198,7 @@ export function StatTile(props: StatTileProps) {
     tone = 'neutral',
     progress,
     size = 'md',
+    tint,
     className,
     onClick,
     actionLabel,
@@ -179,12 +206,12 @@ export function StatTile(props: StatTileProps) {
 
   const body = (
     <>
-      <p className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</p>
+      <p className="text-2xs uppercase tracking-[0.1em] text-ink-3">{label}</p>
       <p
         className={classes(
-          'mt-1 font-semibold tabular-nums',
+          'mt-1 font-mono font-medium tabular-nums tracking-tight',
           VALUE_SIZE_CLASS[size],
-          VALUE_TONE_CLASS[tone],
+          tint ? TINT_VALUE_CLASS[tint] : VALUE_TONE_CLASS[tone],
         )}
       >
         {value}
@@ -206,13 +233,22 @@ export function StatTile(props: StatTileProps) {
         onClick={onClick}
         aria-label={actionLabel}
         className={classes(
-          SURFACE_CLASS,
-          'w-full text-left transition-colors hover:border-line-2 hover:bg-raised/40',
+          tint ? `rounded-card border p-4 ${TINT_SURFACE_CLASS[tint]}` : SURFACE_CLASS,
+          'w-full text-left transition-colors',
+          !tint && 'hover:border-line-2 hover:bg-raised/40',
           className,
         )}
       >
         {body}
       </button>
+    );
+  }
+
+  if (tint) {
+    return (
+      <div className={classes('rounded-card border p-4', TINT_SURFACE_CLASS[tint], className)}>
+        {body}
+      </div>
     );
   }
 

@@ -149,8 +149,9 @@ describe('GeoAnomaliesSection', () => {
     );
     render(<GeoAnomaliesSection playerId="p-1" />);
 
-    expect(await screen.findByText('FR')).toBeInTheDocument();
-    expect(screen.getByText('ES')).toBeInTheDocument();
+    // Код страны виден дважды: чип кода и фолбэк названия при отсутствии имени.
+    expect((await screen.findAllByText('FR')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ES').length).toBeGreaterThan(0);
     expect(screen.getByText('Δ 30 мин')).toBeInTheDocument();
   });
 
