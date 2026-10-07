@@ -671,7 +671,7 @@ services:
     ports:
       - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
     volumes:
-      - postgres_data:/var/lib/postgresql
+      - postgres18_data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U admin -d admin']
       interval: 10s
@@ -835,12 +835,12 @@ volumes:
       type: none
       o: bind
       device: ${DATA_DIR}/media
-  postgres_data:
+  postgres18_data:
     driver: local
     driver_opts:
       type: none
       o: bind
-      device: ${DATA_DIR}/postgres
+      device: ${DATA_DIR}/postgres18
   redis_data:
     driver: local
     driver_opts:

@@ -83,7 +83,7 @@ services:
     ports:
       - '127.0.0.1:5432:5432'
     volumes:
-      - pgdata:/var/lib/postgresql
+      - pgdata18:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U admin -d admin']
       interval: 10s
@@ -817,7 +817,7 @@ services:
 volumes:
   geoip_data:
   media_data:
-  pgdata:
+  pgdata18:
   redisdata:
   caddy_data:
   caddy_config:

@@ -364,7 +364,7 @@ All named volumes are bind-mounted from `${DATA_DIR}` (set in `.env`). `install-
 
 | Volume | Bind source | Contents |
 |---|---|---|
-| `postgres_data` | `${DATA_DIR}/postgres` | Postgres WAL + data files; mounted at `/var/lib/postgresql`, the cluster lives in `18/docker` below it ([upgrade procedure](postgres-major-upgrade.md)). |
+| `postgres18_data` | `${DATA_DIR}/postgres18` | Postgres WAL + data files; mounted at `/var/lib/postgresql`, the cluster lives in `18/docker` below it ([upgrade procedure](postgres-major-upgrade.md)). |
 | `redis_data` | `${DATA_DIR}/redis` | Redis AOF. |
 | `caddy_data` | `${DATA_DIR}/caddy-data` | TLS certificates. |
 | `caddy_config` | `${DATA_DIR}/caddy-config` | Caddy auto-config. |
@@ -546,7 +546,7 @@ Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are take
 
 | Volume / path | Why it is not backed up |
 |---|---|
-| `postgres_data`/`pgdata`, `redis_data`/`redisdata` | Covered by the logical dumps; a copy of live WAL/AOF files is not restorable reliably. |
+| `postgres18_data`/`pgdata18`, `redis_data`/`redisdata` | Covered by the logical dumps; a copy of live WAL/AOF files is not restorable reliably. |
 | `caddy_data` | TLS certificates and the ACME account; re-issued through DNS-01 on the next start (mind the Let's Encrypt rate limits after a total loss). |
 | `caddy_config` | Caddy auto-config cache. |
 | `geoip_data`, `GEOIP_DB_DIR` | Downloaded GeoIP databases, re-fetched by the worker. |

@@ -142,7 +142,7 @@ mkdir -p /etc/ufw
 DATA_DIR="${REPO_DIR}/data"
 log "provisioning data tree at ${DATA_DIR}"
 mkdir -p \
-  "${DATA_DIR}/postgres" \
+  "${DATA_DIR}/postgres18" \
   "${DATA_DIR}/redis" \
   "${DATA_DIR}/caddy-data" \
   "${DATA_DIR}/caddy-config" \
@@ -154,7 +154,7 @@ mkdir -p \
   "${DATA_DIR}/servers/saved"
 
 chmod 0755 "${DATA_DIR}"
-chmod 0700 "${DATA_DIR}/postgres"
+chmod 0700 "${DATA_DIR}/postgres18"
 # Uploaded media (media_data bind mount); api and worker-media-publisher run
 # as root, so nobody else needs to read it.
 chmod 0750 "${DATA_DIR}/media"
