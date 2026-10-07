@@ -2,10 +2,13 @@
 
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { IconButton } from './Button';
+import { CloseIcon } from './icons';
 
 /** Поле ввода 32px из §6 дизайн-системы; поля справа — под кнопку очистки. */
-const FIELD = 'h-8 w-full rounded-ctl border border-line bg-raised px-2.5 text-xs';
-const FIELD_WITH_CLEAR = 'h-8 w-full rounded-ctl border border-line bg-raised px-2.5 pr-8 text-xs';
+const FIELD_BASE =
+  'h-8 w-full rounded-ctl border border-line bg-bg px-2.5 text-xs text-ink transition-colors duration-150 hover:border-line-2 focus:border-accent focus:outline-none';
+const FIELD = `${FIELD_BASE} pr-10`;
+const FIELD_WITH_CLEAR = `${FIELD_BASE} pr-8`;
 
 export type SearchFieldProps = {
   /** Запрос, применённый к списку прямо сейчас. */
@@ -19,6 +22,8 @@ export type SearchFieldProps = {
   autoFocus?: boolean;
   /** Доступное имя кнопки очистки. */
   clearLabel: string;
+  /** Подсказка горячей клавиши в пустом поле, например `/`; набирается моноширинным. */
+  hotkey?: string;
 };
 
 /**
@@ -55,6 +60,7 @@ export function SearchField({
   delay = 250,
   autoFocus = false,
   clearLabel,
+  hotkey,
 }: SearchFieldProps) {
   const [draft, setDraft] = useState(value);
   const [seenValue, setSeenValue] = useState(value);
@@ -152,9 +158,17 @@ export function SearchField({
         onKeyDown={handleKeyDown}
         className={draft === '' ? FIELD : FIELD_WITH_CLEAR}
       />
+      {draft === '' && hotkey && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-line-2 px-1 font-mono text-2xs text-ink-4"
+        >
+          {hotkey}
+        </span>
+      )}
       {draft !== '' && (
         <IconButton
-          icon={<span aria-hidden="true">✕</span>}
+          icon={<CloseIcon className="size-3.5" />}
           label={clearLabel}
           onClick={clear}
           className="absolute right-0.5 top-0.5"

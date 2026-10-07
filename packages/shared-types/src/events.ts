@@ -43,6 +43,7 @@ export const EVENT_TYPES = [
   'performance.degraded',
 
   'banname.matched',
+  'banip.matched',
   'externalban.matched',
   'alt.ban_evasion_suspected',
   'seed.call_sent',
@@ -142,6 +143,14 @@ export const bannameMatchedPayload = z.strictObject({
   escalated: z.boolean(),
 });
 export type BannameMatchedPayload = z.infer<typeof bannameMatchedPayload>;
+
+export const banipMatchedPayload = z.strictObject({
+  player_id: z.guid().nullable(),
+  rule_id: z.guid(),
+  ip: z.string().min(1).max(64),
+  kick_enqueued: z.boolean(),
+});
+export type BanipMatchedPayload = z.infer<typeof banipMatchedPayload>;
 
 export const externalBanMatchedPayload = z.strictObject({
   player_id: z.guid().nullable(),
@@ -306,6 +315,7 @@ export const PAYLOAD_SCHEMAS = {
   'server.stopped': serverLifecyclePayload,
   'server.crashed': serverLifecyclePayload,
   'banname.matched': bannameMatchedPayload,
+  'banip.matched': banipMatchedPayload,
   'externalban.matched': externalBanMatchedPayload,
   'alt.ban_evasion_suspected': altBanEvasionSuspectedPayload,
   'seed.call_sent': seedCallSentPayload,

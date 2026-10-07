@@ -25,7 +25,7 @@ export type {
 } from './Button';
 export { Button, ButtonLink, IconButton } from './Button';
 export type { CardPadding } from './Card';
-export { Card, CardBody, CardFooter, CardGrid, CardHeader } from './Card';
+export { Card, CardBody, CardFooter, CardGrid, CardHeader, Collapsible } from './Card';
 export type { DateTimeMode, DateTimeProps, RelativeLabels } from './DateTime';
 export { DateTime, formatAbsolute, formatClock, formatRelative } from './DateTime';
 export type { EmptyStateVariant } from './EmptyState';
@@ -54,6 +54,8 @@ export type { Breadcrumb, PageHeaderProps } from './PageHeader';
 export { PageHeader } from './PageHeader';
 export type { PaginationLabels, PaginationProps } from './Pagination';
 export { Pagination } from './Pagination';
+export type { RingGaugeTone } from './RingGauge';
+export { RingGauge, ringTone } from './RingGauge';
 export type { SafeExternalLinkProps } from './SafeExternalLink';
 export { SafeExternalLink } from './SafeExternalLink';
 export type { SearchFieldProps } from './SearchField';
@@ -64,11 +66,13 @@ export type { SegmentedNavItem } from './SegmentedNav';
 export { isSegmentActive, SegmentedNav } from './SegmentedNav';
 export type { SkeletonVariant } from './Skeleton';
 export { Skeleton, SkeletonTable } from './Skeleton';
+export { Spinner } from './Spinner';
 export type {
   StatTileProgress,
   StatTileProps,
   StatTileSegment,
   StatTileSize,
+  StatTileTint,
   StatTileTone,
 } from './StatTile';
 export { StatTile } from './StatTile';

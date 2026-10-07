@@ -6,35 +6,38 @@ export type ChatScope = (typeof CHAT_SCOPES)[number];
 export const PAGE_LIMIT = 100;
 export const LIVE_CAP = 200;
 
+export type ScopeIconKey = 'globe' | 'users' | 'shield' | 'wrench' | 'megaphone' | 'mail' | 'chat';
+
 export interface ScopeMeta {
   labelRu: string;
-  icon: string;
+  /** Ключ значка из `ScopeIcon` — эмодзи в подписях не используем. */
+  icon: ScopeIconKey;
 }
 
 export const SCOPE_META: Record<ChatScope, ScopeMeta> = {
-  all: { labelRu: 'Все', icon: '🌐' },
+  all: { labelRu: 'Все', icon: 'globe' },
   team: {
     labelRu: 'Команда',
-    icon: '👥',
+    icon: 'users',
   },
   squad: {
     labelRu: 'Отряд',
-    icon: '🛡️',
+    icon: 'shield',
   },
-  admin: { labelRu: 'Админ', icon: '🛠️' },
+  admin: { labelRu: 'Админ', icon: 'wrench' },
   broadcast: {
     labelRu: 'Бродкаст',
-    icon: '📢',
+    icon: 'megaphone',
   },
   direct: {
     labelRu: 'Личное',
-    icon: '✉️',
+    icon: 'mail',
   },
 };
 
 const FALLBACK_SCOPE_META: ScopeMeta = {
   labelRu: 'Прочее',
-  icon: '💬',
+  icon: 'chat',
 };
 
 export function isChatScope(value: string): value is ChatScope {

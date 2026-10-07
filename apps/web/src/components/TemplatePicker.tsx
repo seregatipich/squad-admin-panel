@@ -1,6 +1,6 @@
 'use client';
-import { useId, useMemo } from 'react';
-import { Badge } from '@/components/ui';
+import { useId, useMemo, useState } from 'react';
+import { Badge, SearchField } from '@/components/ui';
 import {
   CATEGORY_LABELS,
   type MessageTemplate,
@@ -34,7 +34,19 @@ export function TemplatePicker({
   emptyLabel?: string;
 }) {
   const pickable = useMemo(() => pickableTemplates(templates), [templates]);
+  const [query, setQuery] = useState('');
   const hintId = useId();
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle === '') return pickable;
+    return pickable.filter(
+      (template) =>
+        template.title.toLowerCase().includes(needle) ||
+        template.body.toLowerCase().includes(needle) ||
+        (CATEGORY_LABELS[template.category] ?? '').toLowerCase().includes(needle),
+    );
+  }, [pickable, query]);
 
   if (pickable.length === 0) {
     return <p className="text-xs text-ink-3">{emptyLabel}</p>;
@@ -45,33 +57,45 @@ export function TemplatePicker({
       <p id={hintId} className="text-xs text-ink-3">
         Нажмите шаблон — его текст сразу подставится в поле сообщения.
       </p>
-      {/* Список ограничен по высоте и прокручивается сам: иначе десяток
-          шаблонов уводит поле ввода под нижний край окна, и оператор не видит,
-          куда подставился текст, который он только что выбрал. */}
+      <SearchField
+        value={query}
+        onCommit={setQuery}
+        delay={150}
+        placeholder="Найти шаблон по названию или тексту"
+        label="Поиск по шаблонам"
+        clearLabel="Очистить поиск шаблонов"
+      />
+      {/* Список увеличен и ограничен по высоте с собственной прокруткой:
+          десяток шаблонов иначе уводит поле ввода под нижний край окна. */}
       <ul
-        className="max-h-56 space-y-1.5 overflow-y-auto pr-1"
+        className="max-h-96 space-y-2 overflow-y-auto pr-1"
         aria-label="Шаблоны сообщений"
         aria-describedby={hintId}
       >
-        {pickable.map((template) => {
+        {visible.map((template) => {
           const preview = substituteTokens(template.body, context);
           return (
             <li key={template.id}>
               <button
                 type="button"
                 onClick={() => onSelect(preview)}
-                className="block w-full rounded-ctl border border-line bg-raised px-3 py-2 text-left transition-colors duration-150 hover:bg-line-2"
+                className="block w-full rounded-ctl border border-line bg-raised px-4 py-3 text-left transition-colors duration-150 hover:bg-line-2"
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-ink">{template.title}</span>
+                  <span className="text-sm font-medium text-ink">{template.title}</span>
                   <Badge size="sm">{CATEGORY_LABELS[template.category]}</Badge>
                 </span>
-                <span className="mt-1 line-clamp-2 block text-xs text-ink-3">{preview}</span>
+                <span className="mt-1.5 line-clamp-3 block text-[13px] leading-snug text-ink-3">
+                  {preview}
+                </span>
               </button>
             </li>
           );
         })}
       </ul>
+      {visible.length === 0 ? (
+        <p className="text-xs text-ink-3">По запросу ничего не нашлось.</p>
+      ) : null}
     </div>
   );
 }

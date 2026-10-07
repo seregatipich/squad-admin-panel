@@ -40,6 +40,14 @@ export interface EnforceModerationActionInput {
   actionType: EnforceActionType;
   reason: string;
   banLength: string;
+  /**
+   * Which identifier `AdminBan` receives: `auto` keeps the historic
+   * eos-first fallback, `eos`/`steam` force one side of the identity
+   * (BANIP-1's subject picker). Ignored for warn/kick. A requested target
+   * that the player lacks makes enforcement fail as `rcon_failed` before any
+   * RCON send rather than silently widening to the other identifier.
+   */
+  banTarget?: 'auto' | 'eos' | 'steam';
   actorPlayerId: string;
   actorName: string;
   reportId?: string | null;
@@ -98,9 +106,20 @@ export async function enforceModerationAction(
   app: FastifyInstance,
   input: EnforceModerationActionInput,
 ): Promise<EnforceModerationActionResult> {
-  const target = input.identity.eosId ?? input.identity.steamId64;
+  const banTarget = input.banTarget ?? 'auto';
+  const target =
+    input.actionType === 'ban' && banTarget === 'eos'
+      ? input.identity.eosId
+      : input.actionType === 'ban' && banTarget === 'steam'
+        ? input.identity.steamId64
+        : (input.identity.eosId ?? input.identity.steamId64);
   if (!target) {
-    throw new Error('enforceModerationAction: identity has neither eosId nor steamId64');
+    // Caller precondition, not a recoverable outcome: the bulk route checks
+    // the requested identifier per target before calling, and the single-
+    // action route refuses `target_identity_missing` players up front.
+    throw new Error(
+      `enforceModerationAction: identity lacks the requested ban target (${banTarget})`,
+    );
   }
 
   const command = RCON_COMMAND_BY_ACTION[input.actionType];
@@ -123,6 +142,7 @@ export async function enforceModerationAction(
     expires_at: expiresAt ? expiresAt.toISOString() : null,
     rcon_request_id: outcome.requestId,
     target,
+    ban_target: input.actionType === 'ban' ? banTarget : undefined,
     source: input.source ?? 'player_card',
     ...input.extraContext,
   };

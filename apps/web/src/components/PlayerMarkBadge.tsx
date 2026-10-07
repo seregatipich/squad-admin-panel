@@ -1,7 +1,8 @@
 'use client';
 
+import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { Badge, type BadgeTone } from '@/components/ui';
-import { highestSeverityTone, type MarkTone, type MarkTypeMini, markIconEmoji } from '@/lib/marks';
+import { highestSeverityTone, type MarkTone, type MarkTypeMini } from '@/lib/marks';
 
 /** Тяжесть метки — это состояние, и оно читается тоном пилюли (§5). */
 const MARK_TONE: Record<MarkTone, BadgeTone> = {
@@ -26,7 +27,7 @@ export function PlayerMarkBadge({ marks }: { marks: MarkTypeMini[] }) {
   const title = marks.map((mark) => mark.label_ru).join(', ');
   return (
     <Badge tone={MARK_TONE[tone]} size="sm" title={title}>
-      <span aria-hidden>{markIconEmoji(topMark?.icon ?? '')}</span>
+      <MarkTypeIcon icon={topMark?.icon ?? ''} className="size-3" />
       <span>метка{marks.length > 1 ? ` ×${marks.length}` : ''}</span>
     </Badge>
   );

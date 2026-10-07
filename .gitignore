@@ -60,3 +60,7 @@ apps/web/e2e-evidence/
 
 # Redis writes its snapshot into the working directory of a local redis-server.
 dump.rdb
+
+# Local dev runtime data (Windows bind mounts) and the locally issued Caddy root CA.
+docker/data/
+scripts/caddy-root.crt

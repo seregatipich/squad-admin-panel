@@ -44,7 +44,7 @@ afterEach(() => {
 
 describe('statusChannelPreview', () => {
   it('shows the template a configured channel will be renamed to', () => {
-    expect(statusChannelPreview('600000000000000101')).toBe('🟢narva_0x0_👮0');
+    expect(statusChannelPreview('600000000000000101')).toBe('● narva_0x0 · админов: 0');
   });
 
   it('returns null when no channel is configured', () => {

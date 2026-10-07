@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  CloseIcon,
   IconButton,
   InlineBanner,
   Modal,
@@ -394,7 +395,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         <div className="flex items-center gap-1">
           <Badge tone="accent">Правило: {filters.ruleId.slice(0, 8)}…</Badge>
           <IconButton
-            icon={<span aria-hidden="true">✕</span>}
+            icon={<CloseIcon className="size-3.5" />}
             label="Убрать фильтр по правилу"
             onClick={() => navigate({ ruleId: '' })}
           />

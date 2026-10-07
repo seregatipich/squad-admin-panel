@@ -25,7 +25,12 @@ export function generateMetadata(): Metadata {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru">
+    <html lang="ru" suppressHydrationWarning>
+      <head>
+        {/* Статический файл, а не inline: CSP разрешает inline только с nonce.
+            Ставит сохранённую тему до первой отрисовки, без вспышки тёмного фона. */}
+        <script src="/theme-init.js" />
+      </head>
       <body>
         <LocaleProvider>{children}</LocaleProvider>
       </body>

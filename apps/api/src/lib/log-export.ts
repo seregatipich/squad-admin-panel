@@ -1,5 +1,6 @@
 import { pipeline, Readable } from 'node:stream';
 import { createGzip } from 'node:zlib';
+import type { BridgeStreamFrame } from '@squad/bridge-client';
 import { auditLog } from '@squad/db';
 import {
   decodeLogEntry,
@@ -63,7 +64,7 @@ async function tailContainerOneShot(
   const client = app.makeBridgeClient();
   const collected: string[] = [];
   const follow = client
-    .containerLogsFollow({ name, tail: 5000 }, (frame) => {
+    .containerLogsFollow({ name, tail: 5000 }, (frame: BridgeStreamFrame) => {
       if (frame.stream !== 'stdout') return;
       const text = typeof frame.data === 'string' ? frame.data : String(frame.data ?? '');
       collected.push(text);

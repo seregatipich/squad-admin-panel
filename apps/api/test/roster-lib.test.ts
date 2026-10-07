@@ -304,4 +304,16 @@ describe('buildRosterResponse', () => {
   it('defaults every crown to null', () => {
     expect(buildRosterResponse(storedRoster([entry({})]), []).players[0]?.squad_crown).toBeNull();
   });
+
+  it('carries played seconds from the matched identity and null for unmatched players', () => {
+    const stored = storedRoster([
+      entry({ eos_id: LINKED_EOS }),
+      entry({ eos_id: EOS_ONLY, steam_id64: null }),
+    ]);
+    const response = buildRosterResponse(stored, [
+      { id: 'linked', eosId: LINKED_EOS, steamId64: null, playedSeconds: 7200 },
+    ]);
+    expect(response.players[0]?.played_seconds).toBe(7200);
+    expect(response.players[1]?.played_seconds).toBeNull();
+  });
 });

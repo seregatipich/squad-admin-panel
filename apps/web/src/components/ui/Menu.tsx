@@ -11,6 +11,8 @@ export type MenuLinkItem = {
   label: ReactNode;
   hint?: ReactNode;
   badge?: ReactNode;
+  /** Значок слева от подписи; декоративный, имя пункта остаётся в `label`. */
+  icon?: ReactNode;
   /** Пункт описывает текущую страницу: подсветка плюс `aria-current="page"`. */
   active?: boolean;
 };
@@ -19,6 +21,7 @@ export type MenuActionItem = {
   kind: 'action';
   label: ReactNode;
   hint?: ReactNode;
+  icon?: ReactNode;
   onSelect: () => void;
   /** `destructive` — только необратимое разрушающее действие (§5 дизайн-системы). */
   tone?: 'default' | 'destructive';
@@ -35,6 +38,8 @@ export type MenuItem =
 export type MenuTrigger = {
   label: ReactNode;
   badge?: ReactNode;
+  /** Значок слева от подписи кнопки. */
+  icon?: ReactNode;
   /** Обязателен, когда `label` — значок: иначе у кнопки нет доступного имени. */
   ariaLabel?: string;
   /**
@@ -91,14 +96,14 @@ const COLUMNS_CLASS = {
 } as const;
 
 const ITEM_STATE_CLASS = {
-  active: 'bg-accent-dim text-ink',
+  active: 'bg-accent-dim text-ink shadow-[inset_2px_0_0_var(--color-accent)]',
   default: 'text-ink-2 hover:bg-raised hover:text-ink',
-  destructive: 'text-crit hover:bg-raised',
+  destructive: 'text-crit-ink hover:bg-raised',
   disabled: 'text-ink-4',
 } as const;
 
 const ITEM_BASE_CLASS =
-  'block w-full rounded-ctl px-2 py-1.5 text-left text-xs no-underline transition-colors';
+  'block w-full rounded-ctl px-3 py-2 text-left text-sm no-underline transition-colors';
 
 /**
  * Выпадающее меню верхней панели.
@@ -315,7 +320,7 @@ export function Menu({
     };
     // Roving tabindex: в порядок обхода Tab попадает ровно один пункт меню.
     const tabIndex = index !== null && index === activeIndex ? 0 : -1;
-    const body = (
+    const text = (
       <>
         <span className="flex items-center gap-1.5">
           {item.label}
@@ -327,6 +332,14 @@ export function Menu({
           <span className="block text-2xs text-ink-3">{item.hint}</span>
         )}
       </>
+    );
+    const body = item.icon ? (
+      <span className="flex items-start gap-3">
+        <span className="mt-0.5 shrink-0">{item.icon}</span>
+        <span className="min-w-0 flex-1">{text}</span>
+      </span>
+    ) : (
+      text
     );
 
     if (item.kind === 'link') {
@@ -381,15 +394,16 @@ export function Menu({
         aria-label={trigger.ariaLabel}
         onClick={() => (open ? close(false) : openFrom('first'))}
         onKeyDown={onTriggerKeyDown}
-        className={`flex h-8 items-center gap-1 whitespace-nowrap rounded-ctl px-2.5 text-xs transition-colors duration-150 ${
+        className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-ctl px-4 text-sm font-medium transition-colors duration-150 ${
           open || trigger.active
             ? 'bg-raised text-ink'
             : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
-        }`}
+        } ${trigger.active ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}
       >
+        {trigger.icon}
         {trigger.label}
         {trigger.badge !== undefined && trigger.badge !== null && <span>{trigger.badge}</span>}
-        <ChevronDownIcon className="size-3.5 text-ink-3" />
+        <ChevronDownIcon className="size-4 text-ink-3" />
       </button>
 
       {open && (
@@ -398,7 +412,7 @@ export function Menu({
           role="menu"
           aria-labelledby={triggerId}
           onKeyDown={onPanelKeyDown}
-          className={`absolute z-50 mt-1 max-h-[calc(100vh-var(--chrome-h)-1.5rem)] min-w-56 overflow-y-auto overscroll-contain rounded-card border border-line-2 bg-surface p-1 ${ALIGN_CLASS[align]} ${COLUMNS_CLASS[columns]}`}
+          className={`absolute z-50 mt-1 max-h-[calc(100vh-var(--chrome-h)-1.5rem)] min-w-56 overflow-y-auto overscroll-contain rounded-card border border-line-2 bg-surface p-1 shadow-lg ${ALIGN_CLASS[align]} ${COLUMNS_CLASS[columns]}`}
         >
           {entries.map(renderEntry)}
         </div>

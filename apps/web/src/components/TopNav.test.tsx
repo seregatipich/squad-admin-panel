@@ -196,14 +196,14 @@ describe('TopNav', () => {
     window.removeEventListener(PALETTE_OPEN_EVENT, onOpen);
   });
 
-  it('puts the account, tokens and logout behind the user menu', () => {
+  it('puts the profile, tokens and logout behind the user menu', () => {
     renderNav({ displayName: 'seregatipich' });
     const trigger = screen.getByRole('button', { name: 'Меню пользователя' });
     expect(trigger).toHaveTextContent('seregatipich');
-    expect(screen.queryByRole('menuitem', { name: 'Аккаунт' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Профиль' })).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
-    expect(screen.getByRole('menuitem', { name: 'Аккаунт' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Профиль' })).toHaveAttribute(
       'href',
       '/settings/account',
     );

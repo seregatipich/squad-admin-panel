@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import {
   AlertDialog,
   Badge,
@@ -28,7 +29,6 @@ import type { LiveEvent } from '@/lib/live-bus';
 import {
   type MarkTone,
   type MarkTypeOption,
-  markIconEmoji,
   markTypeMenuItems,
   type PlayerMark,
   partitionMarks,
@@ -172,7 +172,7 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
     hint: type.label_en,
     label: (
       <>
-        <span aria-hidden>{markIconEmoji(type.icon)}</span>
+        <MarkTypeIcon icon={type.icon} className="size-3.5" />
         <span>{type.label_ru}</span>
         {activeMark ? <span className="text-2xs text-ink-3">— снять</span> : null}
       </>
@@ -221,9 +221,7 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
                         hideLabel
                       />
                     </span>
-                    <span aria-hidden className="text-base leading-none">
-                      {markIconEmoji(mark.mark_type.icon)}
-                    </span>
+                    <MarkTypeIcon icon={mark.mark_type.icon} className="mt-0.5 size-4" />
                     <div>
                       <div className="text-[13px] font-medium text-ink">
                         {mark.mark_type.label_ru}
@@ -275,9 +273,10 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
                   {marks.map((mark) => (
                     <TableRow key={mark.id}>
                       <Td className="align-top">
-                        <span aria-hidden className="mr-1">
-                          {markIconEmoji(mark.mark_type.icon)}
-                        </span>
+                        <MarkTypeIcon
+                          icon={mark.mark_type.icon}
+                          className="mr-1 inline size-3.5 align-[-2px]"
+                        />
                         <span className={mark.active ? 'text-ink' : 'text-ink-3'}>
                           {mark.mark_type.label_ru}
                         </span>
