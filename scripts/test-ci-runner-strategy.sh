@@ -246,7 +246,7 @@ dev_targets=$(grep -Ec '^    target-branch: "?dev"?$' "$dependabot")
 # leaves anonymous volumes behind; health checks poll every 2 s.
 for job in test-api test-packages scripts; do
   block=$(job_block "$ci_workflow" "$job")
-  has_text "$block" '--tmpfs /var/lib/postgresql/data:rw,size=1g' ||
+  has_text "$block" '--tmpfs /var/lib/postgresql:rw,size=1g' ||
     fail "${job}: Postgres service may leak its image-declared anonymous volume"
   has_text "$block" '--tmpfs /data:rw,size=128m' ||
     fail "${job}: Redis service may leak its image-declared anonymous volume"

@@ -39,6 +39,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Migrations](operations/migrations.md) — Drizzle migration workflow, forward-only policy, DB reset
 - [Monitoring](operations/monitoring.md) — logs stream, metrics stream, worker liveness, audit chain
 - [Postgres tuning](operations/postgres-tuning.md) — memory/planner flags, the connection budget arithmetic, measurements
+- [Postgres major upgrade](operations/postgres-major-upgrade.md) — dump-and-restore procedure for moving to a new major, data-directory layout
 - [Troubleshooting](operations/troubleshooting.md) — common operator-level issues
 
 ### Development

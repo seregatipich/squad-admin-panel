@@ -13,7 +13,7 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
   } {
     const { root, script } = copyScript('scripts/rebuild.sh');
     for (const subdirectory of [
-      'postgres',
+      'postgres18',
       'redis',
       'caddy-data',
       'caddy-config',
@@ -75,7 +75,7 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
     });
     assert.equal(result.status, 0);
     assert.match(result.stdout, /Aborted/);
-    assert.equal(existsSync(path.join(fixture.root, 'data/postgres/sentinel')), true);
+    assert.equal(existsSync(path.join(fixture.root, 'data/postgres18/sentinel')), true);
     assert.equal(
       logLines(fixture.log).some((line) => line.startsWith('docker|')),
       false,
@@ -90,7 +90,7 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
     });
     assert.equal(result.status, 0, result.stderr);
     for (const subdirectory of [
-      'postgres',
+      'postgres18',
       'redis',
       'caddy-data',
       'caddy-config',
