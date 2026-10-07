@@ -115,7 +115,7 @@ Writes a unique hidden sibling temp file (`os.CreateTemp`, `.<name>.*.tmp`), fsy
 
 `os.RemoveAll(path)` against the **exact** per-server data root. Used by the soft-delete orchestrator after backing up configs into `config_versions`.
 
-Path allowlist (validated by `validate.PanelConfigsServerRoot` / `validate.PanelSavedServerRoot` in [`apps/bridge/internal/validate/docker.go`](../../../apps/bridge/internal/validate/docker.go)): the path must be **exactly** one of:
+Path allowlist (validated by `validate.PanelServerRoot` against the fixed roots in [`apps/bridge/internal/validate/docker.go`](../../../apps/bridge/internal/validate/docker.go)): the path must be **exactly** one of:
 
 - `/var/lib/squad-panel/configs/{uuid}` — the per-server config root.
 - `/var/lib/squad-panel/saved/{uuid}` — the per-server saved-state root.

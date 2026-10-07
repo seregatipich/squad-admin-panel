@@ -162,29 +162,17 @@ func PanelSavedPath(p string) (string, error) {
 	return cleaned, nil
 }
 
-// PanelConfigsServerRoot accepts only the exact `<PanelConfigsRoot>/{uuid}`
-// directory (no trailing components, no trailing slash, no traversal).
-// Used by directory_delete to bound the destructive blast radius.
-func PanelConfigsServerRoot(p string) (string, error) {
-	return panelServerRoot(p, PanelConfigsRoot, "configs")
-}
-
-// PanelSavedServerRoot accepts only the exact `<PanelSavedRoot>/{uuid}`
-// directory. Same constraints as PanelConfigsServerRoot.
-func PanelSavedServerRoot(p string) (string, error) {
-	return panelServerRoot(p, PanelSavedRoot, "saved")
-}
-
-// SidecarServerRoot accepts only the exact per-server config directory of the
-// RNSquadJS sidecar — `<PanelSocketRoot>/{uuid}`.
-// Server deletion needs it: the directory holds the rendered config.json with
-// the server's plaintext RCON password, which used to survive the server it
-// belonged to.
-func SidecarServerRoot(p string) (string, error) {
-	return panelServerRoot(p, PanelSocketRoot, "rnsquadjs sidecar")
-}
-
-func panelServerRoot(p, root, label string) (string, error) {
+// PanelServerRoot accepts only the exact `<root>/{uuid}` directory (no trailing
+// components, no trailing slash, no traversal). directory_delete uses it to
+// bound the destructive blast radius to one server's directory under each
+// allowlisted root: the panel configs root, the panel saved root and the
+// RNSquadJS sidecar config root (whose per-server directory holds the rendered
+// config.json with the server's plaintext RCON password, which must not
+// survive the server it belonged to). label names the root in error messages.
+//
+// root is the allowlist itself, so callers must pass a fixed root (the
+// Panel*Root constants in production), never a caller-supplied value.
+func PanelServerRoot(p, root, label string) (string, error) {
 	cleaned, err := Path(p, root)
 	if err != nil {
 		return "", err
