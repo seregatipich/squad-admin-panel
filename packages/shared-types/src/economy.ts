@@ -15,7 +15,7 @@ export const economySettingsResponse = z.object({
   k_seed: z.number(),
   seed_threshold: z.number(),
   economy_enabled: z.boolean(),
-  privilege_costs: z.record(z.object({ days: z.number(), price: z.number() })),
+  privilege_costs: z.record(z.string(), z.object({ days: z.number(), price: z.number() })),
   seed_reward_threshold_hours_per_month: z.number(),
   seed_reward_role_id: z.string().nullable(),
   vip_expiry_windows_days: z.array(z.number()),

@@ -23,11 +23,11 @@ const kindSchema = z.string().trim().min(1).max(64);
 const orderSchema = z.enum(['asc', 'desc']);
 
 const filterShape = {
-  serverId: z.union([z.string().uuid(), z.array(z.string().uuid())]).optional(),
+  serverId: z.union([z.guid(), z.array(z.guid())]).optional(),
   kind: z.union([kindSchema, z.array(kindSchema)]).optional(),
-  playerId: z.string().uuid().optional(),
+  playerId: z.guid().optional(),
   playerQuery: z.string().trim().min(1).max(128).optional(),
-  ruleId: z.string().uuid().optional(),
+  ruleId: z.guid().optional(),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
 };
@@ -41,7 +41,7 @@ const listQuery = z.object({
 
 const countQuery = z.object(filterShape);
 const exportQuery = z.object({ ...filterShape, format: z.literal('csv').default('csv') });
-const eventIdParam = z.object({ eventId: z.string().uuid() });
+const eventIdParam = z.object({ eventId: z.guid() });
 
 type FilterInput = z.infer<typeof countQuery>;
 type OrderDir = z.infer<typeof orderSchema>;
@@ -68,7 +68,7 @@ function decodeCursor(raw: string): Cursor | null {
     const occurredAt = new Date(decoded.slice(0, sep));
     const eventId = decoded.slice(sep + 1);
     if (Number.isNaN(occurredAt.getTime())) return null;
-    if (!z.string().uuid().safeParse(eventId).success) return null;
+    if (!z.guid().safeParse(eventId).success) return null;
     return { occurredAt, eventId };
   } catch {
     return null;

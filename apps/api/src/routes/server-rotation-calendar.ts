@@ -16,8 +16,8 @@ import { panelGuard } from '../lib/panel-guard.js';
 import { validateLayerName } from '../lib/rotation-segment.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
-const entryParams = z.object({ id: z.string().uuid(), entryId: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
+const entryParams = z.object({ id: z.guid(), entryId: z.guid() });
 // #314: the raw querystring had no from<=to check and no maximum window, so
 // e.g. ?from=2000-01-01&to=2100-01-01 requested the server's entire match
 // history in one unbounded response.
@@ -25,8 +25,8 @@ const CALENDAR_MAX_WINDOW_DAYS = 90;
 const CALENDAR_MATCH_HISTORY_LIMIT = 500;
 const calendarQuery = z
   .object({
-    from: z.string().datetime().optional(),
-    to: z.string().datetime().optional(),
+    from: z.iso.datetime().optional(),
+    to: z.iso.datetime().optional(),
   })
   .refine((query) => !query.from || !query.to || new Date(query.from) <= new Date(query.to), {
     message: 'from must not be after to',
@@ -41,14 +41,14 @@ const calendarQuery = z
     { message: `from..to must not span more than ${CALENDAR_MAX_WINDOW_DAYS} days`, path: ['to'] },
   );
 const scheduleBody = z.object({
-  scheduled_at: z.string().datetime(),
+  scheduled_at: z.iso.datetime(),
   layer: z.string().min(1).max(128),
   mode: z.enum(ROTATION_SCHEDULE_MODES).default('set_next'),
   enabled: z.boolean().optional(),
 });
 const scheduleUpdateBody = z
   .object({
-    scheduled_at: z.string().datetime().optional(),
+    scheduled_at: z.iso.datetime().optional(),
     layer: z.string().min(1).max(128).optional(),
     mode: z.enum(ROTATION_SCHEDULE_MODES).optional(),
     enabled: z.boolean().optional(),

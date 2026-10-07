@@ -19,13 +19,13 @@ import type { ReportLiveView } from '../plugins/live-bus.js';
 const REASON_MAX = 300;
 const RESOLUTION_NOTE_MAX = 2000;
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const actionBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
   reason: z.string().trim().min(1).max(REASON_MAX),
   ban_length: z.string().trim().regex(BAN_LENGTH_PATTERN, 'invalid ban_length').optional(),
-  also_player_ids: z.array(z.string().uuid()).max(20).default([]),
+  also_player_ids: z.array(z.guid()).max(20).default([]),
 });
 
 const notifyBody = z.object({
@@ -33,7 +33,7 @@ const notifyBody = z.object({
 });
 
 const bulkResolveBody = z.object({
-  target_player_id: z.string().uuid(),
+  target_player_id: z.guid(),
   status: z.enum(['resolved', 'rejected']),
   resolution_note: z.string().trim().min(1).max(RESOLUTION_NOTE_MAX),
 });

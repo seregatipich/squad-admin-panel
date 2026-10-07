@@ -24,7 +24,7 @@ const createWebhookBody = z.object({
   channel_label: channelLabelSchema.nullable().optional(),
   enabled: z.boolean().default(true),
   mention_everyone: z.boolean().default(false),
-  server_id: z.string().uuid().nullable().optional(),
+  server_id: z.guid().nullable().optional(),
 });
 
 const updateWebhookBody = z.object({
@@ -33,10 +33,10 @@ const updateWebhookBody = z.object({
   channel_label: channelLabelSchema.nullable().optional(),
   enabled: z.boolean().optional(),
   mention_everyone: z.boolean().optional(),
-  server_id: z.string().uuid().nullable().optional(),
+  server_id: z.guid().nullable().optional(),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 /** Cyrillic-safe placeholder values for POST /webhooks/:id/test — exercises markdown escaping the same way real player names would. */
 const TEST_SEND_SAMPLE_CONTEXT: Record<string, string> = {

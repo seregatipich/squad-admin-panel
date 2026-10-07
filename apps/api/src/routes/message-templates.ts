@@ -36,7 +36,7 @@ const updateBody = z
   })
   .partial();
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 interface TemplateRow {
   id: string;

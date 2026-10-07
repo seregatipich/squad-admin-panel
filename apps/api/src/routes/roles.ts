@@ -81,7 +81,7 @@ const updateBody = z.object({
   can_manage_infrastructure: z.boolean().optional(),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 interface RoleWithCount extends Record<string, unknown> {
   id: string;

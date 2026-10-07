@@ -19,9 +19,9 @@ const sourceEnum = z.enum(CHAT_SOURCES);
 const boolFlag = z.enum(['true', 'false']);
 
 const listQuery = z.object({
-  serverId: z.union([z.string().uuid(), z.array(z.string().uuid())]).optional(),
+  serverId: z.union([z.guid(), z.array(z.guid())]).optional(),
   scope: z.union([scopeEnum, z.array(scopeEnum)]).optional(),
-  playerId: z.string().uuid().optional(),
+  playerId: z.guid().optional(),
   playerQuery: z.string().trim().min(1).max(128).optional(),
   text: z.string().min(1).optional(),
   from: z.coerce.date().optional(),

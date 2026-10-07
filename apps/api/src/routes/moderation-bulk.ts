@@ -30,9 +30,9 @@ const REASON_MAX = 300;
 const BULK_DEADLINE_MS = 25_000;
 
 const bulkBody = z.object({
-  server_id: z.string().uuid(),
+  server_id: z.guid(),
   action_type: z.enum(['warn', 'kick', 'ban']),
-  player_ids: z.array(z.string().uuid()).min(1).max(BULK_MOD_MAX),
+  player_ids: z.array(z.guid()).min(1).max(BULK_MOD_MAX),
   reason: z.string().trim().min(1).max(REASON_MAX),
   ban_length: z.string().trim().regex(BAN_LENGTH_PATTERN, 'invalid ban_length').default('0'),
   /**

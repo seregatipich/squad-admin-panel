@@ -24,7 +24,7 @@ const discordRoleIdSchema = z
   .regex(/^\d{1,32}$/, 'invalid discord role id');
 
 const createBody = z.object({
-  role_id: z.string().uuid(),
+  role_id: z.guid(),
   discord_role_id: discordRoleIdSchema,
   enabled: z.boolean().optional(),
 });
@@ -34,7 +34,7 @@ const updateBody = z.object({
   enabled: z.boolean().optional(),
 });
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 function serialize(row: DiscordRoleMappingRow, roleName: string | null) {
   return {

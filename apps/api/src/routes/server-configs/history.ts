@@ -19,11 +19,11 @@ import {
 import { writeVersion } from '../../lib/server-configs/write.js';
 
 const versionParams = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().min(1).max(64),
-  vid: z.string().uuid(),
+  vid: z.guid(),
 });
-const diffQuery = z.object({ from: z.string().uuid(), to: z.string().uuid() });
+const diffQuery = z.object({ from: z.guid(), to: z.guid() });
 
 /** Config version history, single version, diff, blame and restore. */
 const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {

@@ -13,7 +13,7 @@ const MATCHES_LIMIT_MAX = 100;
 const matchesQuery = z.object({
   cursor: z.string().min(1).max(400).optional(),
   limit: z.coerce.number().int().min(1).max(MATCHES_LIMIT_MAX).default(MATCHES_LIMIT_DEFAULT),
-  server_id: z.string().uuid().optional(),
+  server_id: z.guid().optional(),
 });
 
 /**
@@ -24,7 +24,7 @@ const matchesQuery = z.object({
  */
 const matchesCursorSchema = z.object({
   v: z.number().int().min(0).max(8.64e15),
-  id: z.string().uuid(),
+  id: z.guid(),
 });
 type MatchesCursor = z.infer<typeof matchesCursorSchema>;
 

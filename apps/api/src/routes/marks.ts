@@ -11,8 +11,8 @@ import { isUniqueViolation } from '../lib/pg-errors.js';
 
 const COMMENT_MAX = 512;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const markParams = z.object({ playerId: z.string().uuid(), markId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const markParams = z.object({ playerId: z.guid(), markId: z.guid() });
 const createMarkBody = z.object({
   mark_type_id: z.number().int().positive(),
   comment: z.string().trim().max(COMMENT_MAX).optional(),

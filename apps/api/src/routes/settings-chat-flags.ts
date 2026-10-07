@@ -18,7 +18,7 @@ import { panelGuard } from '../lib/panel-guard.js';
 
 const patternTypeSchema = z.enum(CHAT_FLAG_PATTERN_TYPES);
 const localeSchema = z.enum(CHAT_FLAG_LOCALES);
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const REINDEX_DAYS_MAX = 365;
 

@@ -33,9 +33,9 @@ import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 // separators and `..`, so `:name` cannot escape the Logs directory.
 const LOG_NAME_REGEX = /^SquadGame[A-Za-z0-9._-]*\.log$/;
 
-const listParams = z.object({ id: z.string().uuid() });
+const listParams = z.object({ id: z.guid() });
 const downloadParams = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().regex(LOG_NAME_REGEX),
 });
 

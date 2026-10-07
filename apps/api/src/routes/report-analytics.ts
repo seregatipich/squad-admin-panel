@@ -13,9 +13,9 @@ const TARGET_WINDOW_SHORT_DAYS = 30;
 const TARGET_WINDOW_LONG_DAYS = 90;
 
 const analyticsQuery = z.object({
-  server_id: z.string().uuid().optional(),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  server_id: z.guid().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   format: z.enum(['json', 'csv']).default('json'),
   limit: z.coerce.number().int().min(1).max(RANK_LIMIT_MAX).default(RANK_LIMIT_DEFAULT),
 });

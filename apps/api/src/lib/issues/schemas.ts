@@ -15,7 +15,7 @@ const labelNamesSchema = z.array(z.string().trim().min(1).max(64)).max(20);
 /** One ticket-to-entity link in a create or add-link body. */
 export const linkInput = z.object({
   entity_type: z.enum(ISSUE_LINK_ENTITY_TYPES),
-  entity_id: z.string().uuid(),
+  entity_id: z.guid(),
 });
 
 /** Body of `POST /api/v1/issues`. */
@@ -32,7 +32,7 @@ export const patchBody = z
     title: z.string().trim().min(1).max(TITLE_MAX).optional(),
     body: z.string().trim().min(1).max(BODY_MAX).optional(),
     labels: labelNamesSchema.optional(),
-    assignee_player_id: z.string().uuid().nullable().optional(),
+    assignee_player_id: z.guid().nullable().optional(),
     state: stateSchema.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: 'empty_update' });
@@ -46,15 +46,15 @@ export const commentBody = z.object({
 export const listQuery = z.object({
   state: stateSchema.optional(),
   label: z.string().trim().min(1).max(64).optional(),
-  assignee: z.string().uuid().optional(),
+  assignee: z.guid().optional(),
   q: z.string().trim().min(1).max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   per_page: z.coerce.number().int().min(1).max(PER_PAGE_MAX).default(PER_PAGE_DEFAULT),
 });
 
 /** Route params keyed by issue id. */
-export const idParam = z.object({ id: z.string().uuid() });
+export const idParam = z.object({ id: z.guid() });
 /** Route params keyed by issue id and link id. */
-export const linkIdParam = z.object({ id: z.string().uuid(), linkId: z.string().uuid() });
+export const linkIdParam = z.object({ id: z.guid(), linkId: z.guid() });
 /** Route params keyed by player id. */
-export const playerIdParam = z.object({ playerId: z.string().uuid() });
+export const playerIdParam = z.object({ playerId: z.guid() });

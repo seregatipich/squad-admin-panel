@@ -24,12 +24,12 @@ const CACHE_TTL_SECONDS = 60;
  */
 export const DOSSIER_VEHICLE_ROWS_LIMIT = 100;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 
 const dossierQuery = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
-  serverId: z.union([z.literal('all'), z.string().uuid()]).default('all'),
+  serverId: z.union([z.literal('all'), z.guid()]).default('all'),
   weaponsLimit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

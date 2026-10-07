@@ -36,11 +36,10 @@ const DEPOT_MARKER = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/SquadGa
 const DEPOT_MANIFEST = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/steamapps/appmanifest_403240.acf`;
 
 const depotUpdateBody = z
-  .object({
-    server_ids: z.array(z.string().uuid()).optional().default([]),
+  .strictObject({
+    server_ids: z.array(z.guid()).optional().default([]),
   })
-  .strict()
-  .default({});
+  .prefault({});
 
 /**
  * Server statuses whose container is up (or coming up) and must be stopped

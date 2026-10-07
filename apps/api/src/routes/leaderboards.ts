@@ -67,7 +67,7 @@ const leaderboardsQuery = z.object({
   ]),
   period: z.enum(STAT_PERIOD_TYPES).default('alltime'),
   period_start: calendarDaySchema.optional(),
-  server_id: z.union([z.literal('all'), z.string().uuid()]).default('all'),
+  server_id: z.union([z.literal('all'), z.guid()]).default('all'),
   order: z.enum(['asc', 'desc']).default('desc'),
   search: z.string().trim().min(1).max(64).optional(),
   page: z.coerce.number().int().min(1).max(MAX_PAGE).optional(),

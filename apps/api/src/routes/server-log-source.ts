@@ -20,7 +20,7 @@ import { isExternalRuntime } from '../lib/server-runtime.js';
 // statically detectable named export — the api crash-looped on that once.
 const sshUtils = ssh2.utils;
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 export interface SshKeyPair {
   /** PKCS#1 PEM, the format ssh2 dials with. */

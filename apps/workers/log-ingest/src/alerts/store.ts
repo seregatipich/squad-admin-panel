@@ -72,7 +72,7 @@ const CONFIG_SCHEMAS = {
     threshold: z.number().nonnegative().optional(),
     severity: severitySchema,
   }),
-} satisfies Record<(typeof STREAM_RULE_TYPES)[number], z.ZodTypeAny>;
+} satisfies Record<(typeof STREAM_RULE_TYPES)[number], z.ZodType>;
 
 const channelsSchema = z.array(z.enum(ALERT_CHANNELS)).catch([]);
 

@@ -9,15 +9,15 @@ const LIMIT_DEFAULT = 50;
 const RECENT_LIMIT_DEFAULT = 10;
 
 const summaryQuery = z.object({
-  serverId: z.string().uuid().optional(),
+  serverId: z.guid().optional(),
   sort: z.enum(SORTS).default('tk_7d'),
   order: z.enum(['asc', 'desc']).default('desc'),
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
 });
 
-const playerParams = z.object({ playerId: z.string().uuid() });
+const playerParams = z.object({ playerId: z.guid() });
 const playerQuery = z.object({
-  serverId: z.string().uuid().optional(),
+  serverId: z.guid().optional(),
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(RECENT_LIMIT_DEFAULT),
 });
 

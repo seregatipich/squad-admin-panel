@@ -20,11 +20,11 @@ const boolFlag = z.enum(['true', 'false']);
 
 const filterShape = {
   type: z.union([typeEnum, z.array(typeEnum)]).optional(),
-  serverId: z.union([z.string().uuid(), z.array(z.string().uuid())]).optional(),
-  matchId: z.string().uuid().optional(),
-  attackerPlayerId: z.string().uuid().optional(),
-  victimPlayerId: z.string().uuid().optional(),
-  playerId: z.string().uuid().optional(),
+  serverId: z.union([z.guid(), z.array(z.guid())]).optional(),
+  matchId: z.guid().optional(),
+  attackerPlayerId: z.guid().optional(),
+  victimPlayerId: z.guid().optional(),
+  playerId: z.guid().optional(),
   attackerName: z.string().trim().min(1).max(128).optional(),
   victimName: z.string().trim().min(1).max(128).optional(),
   weapon: z.string().trim().min(1).max(128).optional(),

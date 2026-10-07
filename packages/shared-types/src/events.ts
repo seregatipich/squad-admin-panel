@@ -64,181 +64,155 @@ export type EventType = (typeof EVENT_TYPES)[number];
  */
 const actorKind = z.enum(['user', 'system', 'external', 'player']);
 
-export const eventEnvelope = z
-  .object({
-    event_id: z.string().uuid(),
-    version: z.number().int().positive(),
-    type: z.enum(EVENT_TYPES),
-    server_id: z.string().uuid().nullable(),
-    ts: z.string().datetime(),
-    actor: z
-      .object({
-        kind: actorKind,
-        id: z.string().nullable(),
-      })
-      .nullable(),
-    correlation_id: z.string().uuid().nullable(),
-    payload: z.unknown(),
-  })
-  .strict();
+export const eventEnvelope = z.strictObject({
+  event_id: z.guid(),
+  version: z.number().int().positive(),
+  type: z.enum(EVENT_TYPES),
+  server_id: z.guid().nullable(),
+  ts: z.iso.datetime(),
+  actor: z
+    .object({
+      kind: actorKind,
+      id: z.string().nullable(),
+    })
+    .nullable(),
+  correlation_id: z.guid().nullable(),
+  payload: z.unknown().optional(),
+});
 
 export type EventEnvelope = z.infer<typeof eventEnvelope>;
 
-export const playerConnectedPayload = z
-  .object({
-    steam_id64: z.string().regex(/^\d{17}$/),
-    eos_id: z
-      .string()
-      .regex(/^[a-f0-9]{32}$/)
-      .nullable(),
-    name: z.string().min(1).max(128),
-    ip: z.string().nullable(),
-  })
-  .strict();
+export const playerConnectedPayload = z.strictObject({
+  steam_id64: z.string().regex(/^\d{17}$/),
+  eos_id: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .nullable(),
+  name: z.string().min(1).max(128),
+  ip: z.string().nullable(),
+});
 export type PlayerConnectedPayload = z.infer<typeof playerConnectedPayload>;
 
-export const playerDisconnectedPayload = z
-  .object({
-    steam_id64: z.string().regex(/^\d{17}$/),
-    eos_id: z
-      .string()
-      .regex(/^[a-f0-9]{32}$/)
-      .nullable(),
-    reason: z.string().nullable(),
-  })
-  .strict();
+export const playerDisconnectedPayload = z.strictObject({
+  steam_id64: z.string().regex(/^\d{17}$/),
+  eos_id: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .nullable(),
+  reason: z.string().nullable(),
+});
 export type PlayerDisconnectedPayload = z.infer<typeof playerDisconnectedPayload>;
 
 /** Payload emitted when an in-game or panel report is recorded. */
-export const playerReportPayload = z
-  .object({
-    report_id: z.string().uuid(),
-    reporter_player_id: z.string().uuid().nullable(),
-    reporter_name: z.string().min(1),
-    target_player_id: z.string().uuid().nullable(),
-    target_raw: z.string().min(1),
-    body: z.string().min(1),
-    channel: z.string().min(1),
-    source: z.enum(['ingame', 'ui']),
-  })
-  .strict();
+export const playerReportPayload = z.strictObject({
+  report_id: z.guid(),
+  reporter_player_id: z.guid().nullable(),
+  reporter_name: z.string().min(1),
+  target_player_id: z.guid().nullable(),
+  target_raw: z.string().min(1),
+  body: z.string().min(1),
+  channel: z.string().min(1),
+  source: z.enum(['ingame', 'ui']),
+});
 export type PlayerReportPayload = z.infer<typeof playerReportPayload>;
 
 /** Payload shared by moderation ban/kick/warn/unban event envelopes. */
-export const moderationActionPayload = z
-  .object({
-    moderation_action_id: z.string().uuid(),
-    action_type: z.enum(['ban', 'kick', 'warn', 'unban']),
-    player_id: z.string().uuid(),
-    steam_id64: z
-      .string()
-      .regex(/^\d{17}$/)
-      .nullable(),
-    eos_id: z.string().min(1).nullable(),
-    name: z.string().min(1),
-    reason: z.string().nullable(),
-    duration: z.string().nullable(),
-    actor_name: z.string().min(1),
-    report_id: z.string().uuid().nullable(),
-  })
-  .strict();
+export const moderationActionPayload = z.strictObject({
+  moderation_action_id: z.guid(),
+  action_type: z.enum(['ban', 'kick', 'warn', 'unban']),
+  player_id: z.guid(),
+  steam_id64: z
+    .string()
+    .regex(/^\d{17}$/)
+    .nullable(),
+  eos_id: z.string().min(1).nullable(),
+  name: z.string().min(1),
+  reason: z.string().nullable(),
+  duration: z.string().nullable(),
+  actor_name: z.string().min(1),
+  report_id: z.guid().nullable(),
+});
 export type ModerationActionPayload = z.infer<typeof moderationActionPayload>;
 
-export const bannameMatchedPayload = z
-  .object({
-    player_id: z.string().uuid().nullable(),
-    rule_id: z.string().uuid(),
-    nickname: z.string().min(1).max(128),
-    action: z.enum(['kick', 'alert']),
-    escalated: z.boolean(),
-  })
-  .strict();
+export const bannameMatchedPayload = z.strictObject({
+  player_id: z.guid().nullable(),
+  rule_id: z.guid(),
+  nickname: z.string().min(1).max(128),
+  action: z.enum(['kick', 'alert']),
+  escalated: z.boolean(),
+});
 export type BannameMatchedPayload = z.infer<typeof bannameMatchedPayload>;
 
-export const externalBanMatchedPayload = z
-  .object({
-    player_id: z.string().uuid().nullable(),
-    source_id: z.string().uuid(),
-    external_ban_id: z.string().uuid(),
-    steam_id64: z.string().regex(/^\d{17}$/),
-    eos_id: z
-      .string()
-      .regex(/^[a-f0-9]{32}$/)
-      .nullable(),
-    name: z.string().min(1).max(128),
-    source_name: z.string().min(1).max(128),
-    reason: z.string().max(1024).nullable(),
-    action: z.enum(['none', 'alert', 'kick']),
-  })
-  .strict();
+export const externalBanMatchedPayload = z.strictObject({
+  player_id: z.guid().nullable(),
+  source_id: z.guid(),
+  external_ban_id: z.guid(),
+  steam_id64: z.string().regex(/^\d{17}$/),
+  eos_id: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .nullable(),
+  name: z.string().min(1).max(128),
+  source_name: z.string().min(1).max(128),
+  reason: z.string().max(1024).nullable(),
+  action: z.enum(['none', 'alert', 'kick']),
+});
 export type ExternalBanMatchedPayload = z.infer<typeof externalBanMatchedPayload>;
 
 /** Payload emitted when a confirmed alt of an actively banned player connects. */
-export const altBanEvasionSuspectedPayload = z
-  .object({
-    target_player_id: z.string().uuid(),
-    confirmed_alt_ids: z.array(z.string().uuid()).min(1),
-    candidate_ids: z.array(z.string().uuid()),
-    trigger: z.literal('player_connected'),
-    server_id: z.string().uuid().nullable(),
-    connection_event_id: z.string().uuid(),
-  })
-  .strict();
+export const altBanEvasionSuspectedPayload = z.strictObject({
+  target_player_id: z.guid(),
+  confirmed_alt_ids: z.array(z.guid()).min(1),
+  candidate_ids: z.array(z.guid()),
+  trigger: z.literal('player_connected'),
+  server_id: z.guid().nullable(),
+  connection_event_id: z.guid(),
+});
 export type AltBanEvasionSuspectedPayload = z.infer<typeof altBanEvasionSuspectedPayload>;
 
-export const seedCallSentPayload = z
-  .object({
-    server_name: z.string().min(1).max(128),
-    join_link: joinLinkSchema,
-    seed_layer: z.string().max(128).nullable(),
-    scheduled_for: z.string().datetime().nullable(),
-    source: z.enum(['manual', 'schedule']),
-    message: z.string().max(512),
-  })
-  .strict();
+export const seedCallSentPayload = z.strictObject({
+  server_name: z.string().min(1).max(128),
+  join_link: joinLinkSchema,
+  seed_layer: z.string().max(128).nullable(),
+  scheduled_for: z.iso.datetime().nullable(),
+  source: z.enum(['manual', 'schedule']),
+  message: z.string().max(512),
+});
 export type SeedCallSentPayload = z.infer<typeof seedCallSentPayload>;
 
-export const rconPlayersPolledPayload = z
-  .object({
-    players: z.array(
-      z
-        .object({
-          steam_id64: z.string().regex(/^\d{17}$/),
-          eos_id: z
-            .string()
-            .regex(/^[a-f0-9]{32}$/)
-            .nullable(),
-          name: z.string().min(1).max(128),
-          team_id: z.number().int().nullable(),
-          squad_id: z.number().int().nullable(),
-          is_leader: z.boolean().optional(),
-          role: z.string().optional(),
-        })
-        .strict(),
-    ),
-    polled_at: z.string().datetime(),
-    latency_ms: z.number().int().nonnegative(),
-  })
-  .strict();
+export const rconPlayersPolledPayload = z.strictObject({
+  players: z.array(
+    z.strictObject({
+      steam_id64: z.string().regex(/^\d{17}$/),
+      eos_id: z
+        .string()
+        .regex(/^[a-f0-9]{32}$/)
+        .nullable(),
+      name: z.string().min(1).max(128),
+      team_id: z.number().int().nullable(),
+      squad_id: z.number().int().nullable(),
+      is_leader: z.boolean().optional(),
+      role: z.string().optional(),
+    }),
+  ),
+  polled_at: z.iso.datetime(),
+  latency_ms: z.number().int().nonnegative(),
+});
 export type RconPlayersPolledPayload = z.infer<typeof rconPlayersPolledPayload>;
 
-export const matchStateChangedPayload = z
-  .object({
-    from_state: z.string(),
-    to_state: z.string(),
-    layer: z.string().nullable(),
-    game_mode: z.string().nullable(),
-  })
-  .strict();
+export const matchStateChangedPayload = z.strictObject({
+  from_state: z.string(),
+  to_state: z.string(),
+  layer: z.string().nullable(),
+  game_mode: z.string().nullable(),
+});
 export type MatchStateChangedPayload = z.infer<typeof matchStateChangedPayload>;
 
-export const serverLifecyclePayload = z
-  .object({
-    pid: z.number().int().positive().nullable(),
-    reason: z.string().nullable(),
-    exit_code: z.number().int().nullable(),
-  })
-  .strict();
+export const serverLifecyclePayload = z.strictObject({
+  pid: z.number().int().positive().nullable(),
+  reason: z.string().nullable(),
+  exit_code: z.number().int().nullable(),
+});
 export type ServerLifecyclePayload = z.infer<typeof serverLifecyclePayload>;
 
 /**
@@ -246,30 +220,26 @@ export type ServerLifecyclePayload = z.infer<typeof serverLifecyclePayload>;
  * emitted by worker-rcon's per-server seeding state machine (SEED-1, #140).
  * See `apps/workers/rcon/src/seeding.ts` for the state machine itself.
  */
-export const seedingTransitionPayload = z
-  .object({
-    player_count: z.number().int().nonnegative(),
-    layer: z.string().nullable(),
-    live_at: z.number().int().positive(),
-    hysteresis: z.number().int().nonnegative(),
-    progress_pct: z.number().int().min(0).max(100),
-    server_name: z.string().min(1).max(128).optional(),
-    join_link: joinLinkSchema.optional(),
-  })
-  .strict();
+export const seedingTransitionPayload = z.strictObject({
+  player_count: z.number().int().nonnegative(),
+  layer: z.string().nullable(),
+  live_at: z.number().int().positive(),
+  hysteresis: z.number().int().nonnegative(),
+  progress_pct: z.number().int().min(0).max(100),
+  server_name: z.string().min(1).max(128).optional(),
+  join_link: joinLinkSchema.optional(),
+});
 export type SeedingTransitionPayload = z.infer<typeof seedingTransitionPayload>;
 
 /** A player as squad history names them: EOS id always, SteamID64 when linked. */
-export const squadPlayerRef = z
-  .object({
-    eos_id: z.string().regex(/^[a-f0-9]{32}$/),
-    steam_id64: z
-      .string()
-      .regex(/^\d{17}$/)
-      .nullable(),
-    name: z.string(),
-  })
-  .strict();
+export const squadPlayerRef = z.strictObject({
+  eos_id: z.string().regex(/^[a-f0-9]{32}$/),
+  steam_id64: z
+    .string()
+    .regex(/^\d{17}$/)
+    .nullable(),
+  name: z.string(),
+});
 export type SquadPlayerRef = z.infer<typeof squadPlayerRef>;
 
 /**
@@ -293,28 +263,24 @@ const squadBase = {
 };
 
 /** `squad.created` — emitted by worker-rcon (`apps/workers/rcon/src/squad-tracker.ts`). */
-export const squadCreatedPayload = z.object(squadBase).strict();
+export const squadCreatedPayload = z.strictObject(squadBase);
 export type SquadCreatedPayload = z.infer<typeof squadCreatedPayload>;
 
 /** `squad.leader_changed` — leadership moved from `from` to `to`. */
-export const squadLeaderChangedPayload = z
-  .object({
-    ...squadBase,
-    from: squadPlayerRef,
-    to: squadPlayerRef,
-    reason: squadLeaderChangeReason,
-  })
-  .strict();
+export const squadLeaderChangedPayload = z.strictObject({
+  ...squadBase,
+  from: squadPlayerRef,
+  to: squadPlayerRef,
+  reason: squadLeaderChangeReason,
+});
 export type SquadLeaderChangedPayload = z.infer<typeof squadLeaderChangedPayload>;
 
 /** `squad.disbanded` — the squad is gone; `creator_was_leader` is true when its creator led it last. */
-export const squadDisbandedPayload = z
-  .object({
-    ...squadBase,
-    last_leader: squadPlayerRef.nullable(),
-    creator_was_leader: z.boolean(),
-  })
-  .strict();
+export const squadDisbandedPayload = z.strictObject({
+  ...squadBase,
+  last_leader: squadPlayerRef.nullable(),
+  creator_was_leader: z.boolean(),
+});
 export type SquadDisbandedPayload = z.infer<typeof squadDisbandedPayload>;
 
 /**
@@ -348,7 +314,7 @@ export const PAYLOAD_SCHEMAS = {
   'squad.created': squadCreatedPayload,
   'squad.leader_changed': squadLeaderChangedPayload,
   'squad.disbanded': squadDisbandedPayload,
-} satisfies Partial<Record<EventType, z.ZodTypeAny>>;
+} satisfies Partial<Record<EventType, z.ZodType>>;
 
 /** Event types that have a registered payload schema. */
 export type ValidatedEventType = keyof typeof PAYLOAD_SCHEMAS;
@@ -369,7 +335,7 @@ export function validatePayload<T extends ValidatedEventType>(
 ): PayloadValidation<z.infer<(typeof PAYLOAD_SCHEMAS)[T]>>;
 export function validatePayload(type: EventType, payload: unknown): PayloadValidation<unknown>;
 export function validatePayload(type: EventType, payload: unknown): PayloadValidation<unknown> {
-  const schemas: Partial<Record<EventType, z.ZodTypeAny>> = PAYLOAD_SCHEMAS;
+  const schemas: Partial<Record<EventType, z.ZodType>> = PAYLOAD_SCHEMAS;
   const schema = schemas[type];
   if (!schema) return { ok: true, data: payload };
   const res = schema.safeParse(payload);
@@ -412,7 +378,7 @@ export const DISCORD_ROLE_SYNC_STATUS_KEY = 'discord:role-sync:status';
  * player" — used by the hourly tick and by the settings page's manual button.
  */
 export const discordRoleSyncRequest = z.object({
-  player_id: z.string().uuid().nullable(),
+  player_id: z.guid().nullable(),
   reason: z.string().min(1).max(64),
 });
 

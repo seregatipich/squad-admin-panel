@@ -4,7 +4,7 @@ import type Redis from 'ioredis';
 import { z } from 'zod';
 
 /** Route params of the server routes keyed by server id. */
-export const serverIdParams = z.object({ id: z.string().uuid() });
+export const serverIdParams = z.object({ id: z.guid() });
 
 /** Docker container name of a managed server. */
 export function containerName(id: string) {

@@ -16,9 +16,9 @@ export const POPULAR_LIMIT_MAX = 50;
 const DAY_MS = 86_400_000;
 
 const dashboardQuery = z.object({
-  server_id: z.string().uuid().optional(),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  server_id: z.guid().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   format: z.enum(['json', 'csv']).default('json'),
   limit: z.coerce.number().int().min(1).max(POPULAR_LIMIT_MAX).default(POPULAR_LIMIT_DEFAULT),
 });
@@ -51,7 +51,7 @@ export const analyticsAggregatesSchema = z.object({
 export type AnalyticsAggregates = z.infer<typeof analyticsAggregatesSchema>;
 
 const dashboardResponse = z.object({
-  server_id: z.string().uuid().nullable(),
+  server_id: z.guid().nullable(),
   from: z.string(),
   to: z.string(),
   ...analyticsAggregatesSchema.shape,

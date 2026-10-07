@@ -32,9 +32,9 @@ import { serializeMediaPublication } from './media-publications.js';
  */
 export const PLAYER_MEDIA_LIMIT = 500;
 
-const mediaIdParams = z.object({ id: z.string().uuid() });
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const moderationActionIdParams = z.object({ id: z.string().uuid() });
+const mediaIdParams = z.object({ id: z.guid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const moderationActionIdParams = z.object({ id: z.guid() });
 
 /**
  * Detects Postgres `23505` (unique violation). Drizzle wraps driver errors in a
