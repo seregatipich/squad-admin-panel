@@ -17,6 +17,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # активации Corepack запрашивает у npm yarn/latest при каждой холодной сборке,
 # а его короткий таймаут делал CI нестабильным. Повторяем только одну
 # неизменяемую версию с небольшими ограниченными паузами.
+# Node 25+ no longer ships corepack, so install it from npm at a pinned version.
+ARG COREPACK_VERSION=0.36.0
+RUN npm install --global "corepack@${COREPACK_VERSION}"
 RUN corepack enable \
     && prepared=false \
     && for delay in 0 2 5; do \
