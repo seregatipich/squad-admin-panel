@@ -70,6 +70,7 @@ If a migration shipped to production must be reverted, the path is:
 
 | 0138 | `0138_combat_events_match_uuid_backfill` | Issue #50 (#1073): backfills `combat_events.match_uuid` for events stored before 0131, resolving the match like log-ingest (the match of the same server covering `occurred_at`). Touches only rows still NULL inside a known match, idempotent, rollback-safe (the previous release never names the column). |
 | 0139 | `0139_deleted_servers_stopped` | Issues #136, #137: sets `status = 'stopped'` on soft-deleted servers that kept a live status (`starting`, `running`, `stopping`, `installing`) because the delete transaction left it untouched. Data only and idempotent, rollback-safe; a CHECK forbidding live statuses on deleted rows is deliberately deferred to a later release (the previous release's delete would violate it). |
+| 0140 | `0140_banned_ip_rules` | PR #135 (BANIP-1): creates `banned_ip_rules`, the IP ban rules worker-log-ingest enforces on `player.connected`. Expand-only: a new table no earlier release touches, so a rollback is unaffected. |
 | 0020 | `0020_uuid_player_id` | Data-preserving identity migration: gives `players` a UUID primary key, keeps `steam_id64` as a nullable unique external identity, migrates all child FKs to UUID player IDs, and adds setup-wizard metadata. |
 
 ## Adding a migration
