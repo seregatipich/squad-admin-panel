@@ -27,9 +27,9 @@
     "uuid": "^14.0.2"
   },
   "devDependencies": {
-    "@types/node": "^26.0.0",
+    "@types/node": "^26.6.4",
     "ioredis": "^6.0.0",
-    "pino": "^10.3.1",
+    "pino": "^10.4.0",
     "typescript": "^5.7.2",
     "vitest": "^3.2.7"
   }
