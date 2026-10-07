@@ -88,7 +88,7 @@ sudo ./scripts/rebuild.sh
 | **worker-event-partition** | Monthly partition rotation |
 | **worker-config-sync** | Config sync and drift detection |
 | **worker-\*** (the rest) | The other 12 workers in `docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Of the 21 packages under `apps/workers/`, `backup` and `stats` have no `worker-*` service in the file |
-| **postgres** | PostgreSQL 16 |
+| **postgres** | PostgreSQL 18 |
 | **redis** | Redis 8 (pub/sub, streams, cache) |
 
 ### Key features

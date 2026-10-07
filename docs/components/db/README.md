@@ -1,6 +1,6 @@
 # `db` — database schema
 
-Postgres 16+ via Drizzle ORM 0.45. Source of truth for the operational data model. The schema lives in TypeScript ([`packages/db/src/schema/`](../../../packages/db/src/schema/)); migrations are hand-written SQL ([`packages/db/drizzle/`](../../../packages/db/drizzle/)).
+Postgres 18+ via Drizzle ORM 0.45. Source of truth for the operational data model. The schema lives in TypeScript ([`packages/db/src/schema/`](../../../packages/db/src/schema/)); migrations are hand-written SQL ([`packages/db/drizzle/`](../../../packages/db/drizzle/)).
 
 ## Responsibilities
 

@@ -1,6 +1,6 @@
 # `db` — Data Model
 
-All tables live in the `public` schema of a PostgreSQL 16+ database. The Drizzle schema source of truth is [`packages/db/src/schema/`](../../../packages/db/src/schema/); the canonical DDL is in the numbered SQL migrations under [`packages/db/drizzle/`](../../../packages/db/drizzle/).
+All tables live in the `public` schema of a PostgreSQL 18+ database. The Drizzle schema source of truth is [`packages/db/src/schema/`](../../../packages/db/src/schema/); the canonical DDL is in the numbered SQL migrations under [`packages/db/drizzle/`](../../../packages/db/drizzle/).
 
 ---
 
