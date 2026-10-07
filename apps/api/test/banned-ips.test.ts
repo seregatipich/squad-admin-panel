@@ -60,7 +60,10 @@ async function asRole(opts: { squadBan: boolean }): Promise<string> {
       await tx.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: 'ban' });
     }
   });
-  await h.db.update(players).set({ roleId }).where(eq(players.steamId64, OWNER_STEAM_ID));
+  await h.db
+    .update(players)
+    .set({ roleId })
+    .where(eq(players.steamId64, h.seed.ownerSteamId64 ?? OWNER_STEAM_ID));
   invalidatePermissionCache(h.seed.ownerPlayerId!);
   return loginAsOwner(h);
 }
