@@ -476,7 +476,9 @@ describeIfDb('GET /api/v1/statistics', () => {
     // it, which fail the next statement that picks one up.
     // Pooled connections take the database default only when they connect, so
     // an admin connection drops every one of them (the pool's own connection
-    // would exclude itself and be reused) and the pool reconnects on demand.
+    // would exclude itself and be reused). A burst of parallel statements then
+    // makes the pool discard the dead ones and reconnect, and the zone every
+    // pooled connection reports is asserted before the request runs.
     const databaseRows = (await h.db.execute(
       sql`SELECT current_database() AS name`,
     )) as unknown as Array<{ name: string }>;
@@ -498,6 +500,19 @@ describeIfDb('GET /api/v1/statistics', () => {
     await h.db.execute(sql.raw(`ALTER DATABASE "${name}" SET timezone TO 'Europe/Madrid'`));
     try {
       await dropPoolConnections();
+      const burst = () =>
+        Promise.allSettled(
+          Array.from({ length: 30 }, () =>
+            h.db.execute(sql`SELECT current_setting('TimeZone') AS zone`),
+          ),
+        );
+      await burst();
+      const zones = (await burst()).map((result) =>
+        result.status === 'fulfilled'
+          ? (result.value as unknown as Array<{ zone: string }>)[0]?.zone
+          : 'rejected',
+      );
+      expect(new Set(zones)).toEqual(new Set(['Europe/Madrid']));
       const res = await fetchStatistics(`?from=${FROM}&to=${TO}&servers=${serverD}`);
       expect(res.statusCode).toBe(200);
       expectClippedHours((res.json() as StatisticsBody).population.by_hour, serverD);
