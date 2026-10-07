@@ -657,7 +657,7 @@ describe('local pre-push checklist and git hooks', () => {
           LEFTHOOK_CLI,
           'run',
           'pre-commit',
-          '--commands',
+          '--command',
           command,
           '--no-auto-install',
           '--no-tty',
