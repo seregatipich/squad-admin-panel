@@ -9,7 +9,7 @@ There are two ways to run the project and they need different machines:
 
 ## Prerequisites
 
-- Node 26 and pnpm 9.15 (the repo pins it via `packageManager`; `corepack enable` provides it).
+- Node 26 and pnpm 9.15 (the repo pins it via `packageManager`; `npm install --global corepack && corepack enable` provides it: Node 25+ no longer bundles corepack).
 - Docker with Compose v2 (Docker Desktop on macOS).
 - Only for the full stack: Linux and `sudo`. Go 1.25.13+ only to work on `apps/bridge` (it uses Linux-only syscalls).
 
