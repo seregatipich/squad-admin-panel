@@ -1,4 +1,4 @@
-// Intentionally thin middleware. It does *not* authorise; that is the
+// Intentionally thin proxy (Next.js 16's name for middleware). It does *not* authorise; that is the
 // DAL's job via requireSession(). CVE-2025-29927 showed that using
 // middleware as an auth gate is unsafe, and this repo's design
 // consistently uses server-side session checks in (dashboard)/layout.tsx.
@@ -19,7 +19,7 @@ const SESSION_REDIRECT_PREFIXES = ['/dashboard', '/servers', '/all-players', '/a
  * request (Next.js reads the nonce from there for its inline scripts) and the
  * response.
  */
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (

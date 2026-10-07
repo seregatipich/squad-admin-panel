@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/sync-monaco.mjs && next dev --port ${PORT:-3000}",
+    "dev": "node scripts/sync-monaco.mjs && next dev --webpack --port ${PORT:-3000}",
     "start": "next start --port 3000",
-    "build": "node scripts/sync-monaco.mjs && next build",
+    "build": "node scripts/sync-monaco.mjs && next build --webpack",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "fetch-baseline:update": "UPDATE_FETCH_BASELINE=1 vitest run src/raw-fetch-ratchet.test.ts",
@@ -19,7 +19,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@squad/shared-config": "workspace:*",
     "@squad/shared-types": "workspace:*",
-    "next": "^15.5.26",
+    "next": "^16.3.8",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "recharts": "^3.10.1"
