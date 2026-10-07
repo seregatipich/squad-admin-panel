@@ -11,8 +11,8 @@ const HOUR_SECONDS = 3600;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const statisticsQuery = z.object({
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   /** CSV of server UUIDs; omitted or empty means "every server". */
   servers: z.string().optional(),
   format: z.enum(['json', 'csv']).default('json'),

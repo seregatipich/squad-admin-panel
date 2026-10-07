@@ -23,11 +23,11 @@ const MAX_LIMIT = 200;
 const MAX_PERIOD_DAYS = 3650;
 const INT32_MAX = 2_147_483_647;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const subscriptionIdParams = z.object({ id: z.string().uuid() });
-const tierBody = z.object({ tier_id: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const subscriptionIdParams = z.object({ id: z.guid() });
+const tierBody = z.object({ tier_id: z.guid() });
 const grantBody = z.object({
-  tier_id: z.string().uuid(),
+  tier_id: z.guid(),
   renews_every_days: z.number().int().min(1).max(MAX_PERIOD_DAYS).optional(),
   price_bonuses: z.number().int().min(0).max(INT32_MAX).optional(),
 });

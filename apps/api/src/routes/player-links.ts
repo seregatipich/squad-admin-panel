@@ -19,11 +19,11 @@ import { auditRequestInTransaction } from '../lib/request-audit.js';
  */
 export const PLAYER_LINKS_LIMIT = 500;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const linkIdParams = z.object({ linkId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const linkIdParams = z.object({ linkId: z.guid() });
 
 const createBody = z.object({
-  other_player_id: z.string().uuid(),
+  other_player_id: z.guid(),
   link_type: z.enum(PLAYER_LINK_TYPES),
   status: z.enum(PLAYER_LINK_STATUSES).default('confirmed'),
   note: z.string().trim().max(2000).optional(),

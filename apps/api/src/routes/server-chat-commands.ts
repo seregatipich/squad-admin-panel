@@ -4,12 +4,12 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-const serverIdParams = z.object({ id: z.string().uuid() });
+const serverIdParams = z.object({ id: z.guid() });
 
 const historyQuery = z.object({
   command: z.enum(['stats', 'rules', 'report']).optional(),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 

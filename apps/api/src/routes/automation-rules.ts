@@ -22,7 +22,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
 
-const configObject = z.record(z.unknown());
+const configObject = z.record(z.string(), z.unknown());
 
 const conditionTypeEnum = z.enum(AUTOMATION_CONDITION_TYPES);
 const actionTypeEnum = z.enum(AUTOMATION_ACTION_TYPES);
@@ -39,7 +39,7 @@ function validateConfigs(
   const condition = parseAutomationCondition(value.conditionType, value.condition);
   if (!condition.success) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['condition'],
       message: `invalid condition for ${value.conditionType}: ${condition.error.issues[0]?.message ?? 'invalid'}`,
     });
@@ -47,7 +47,7 @@ function validateConfigs(
   const action = parseAutomationAction(value.actionType, value.action);
   if (!action.success) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['action'],
       message: `invalid action for ${value.actionType}: ${action.error.issues[0]?.message ?? 'invalid'}`,
     });
@@ -57,7 +57,7 @@ function validateConfigs(
 const createBody = z
   .object({
     name: z.string().trim().min(1).max(128),
-    server_id: z.string().uuid().nullable().default(null),
+    server_id: z.guid().nullable().default(null),
     condition_type: conditionTypeEnum,
     condition: configObject.default({}),
     action_type: actionTypeEnum,
@@ -76,7 +76,7 @@ const createBody = z
     ),
   );
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const dryRunBody = z.object({
   sample: z
@@ -84,10 +84,10 @@ const dryRunBody = z.object({
       chat_message: z.string().max(512).optional(),
       player_count: z.number().int().min(0).max(500).optional(),
       player_flags: z.array(z.string().max(64)).max(32).optional(),
-      now: z.string().datetime().optional(),
+      now: z.iso.datetime().optional(),
       player: z
         .object({
-          player_id: z.string().uuid().nullable().optional(),
+          player_id: z.guid().nullable().optional(),
           steam_id64: z.string().max(20).nullable().optional(),
           eos_id: z.string().max(64).nullable().optional(),
           name: z.string().max(128).nullable().optional(),
@@ -99,7 +99,7 @@ const dryRunBody = z.object({
 
 const runsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  rule_id: z.string().uuid().optional(),
+  rule_id: z.guid().optional(),
 });
 
 function serializeRule(row: AutomationRuleRow) {
@@ -289,15 +289,13 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: {
         params: idParam,
-        body: z
-          .object({
-            name: z.string().trim().min(1).max(128).optional(),
-            server_id: z.string().uuid().nullable().optional(),
-            condition: configObject.optional(),
-            action: configObject.optional(),
-            enabled: z.boolean().optional(),
-          })
-          .strict(),
+        body: z.strictObject({
+          name: z.string().trim().min(1).max(128).optional(),
+          server_id: z.guid().nullable().optional(),
+          condition: configObject.optional(),
+          action: configObject.optional(),
+          enabled: z.boolean().optional(),
+        }),
       },
       config: {
         permissions: ['trigger:edit'],

@@ -22,7 +22,7 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const INT32_MAX = 2_147_483_647;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const adjustBody = z.object({
   amount: z
     .number()
@@ -32,7 +32,7 @@ const adjustBody = z.object({
     .refine((n) => n !== 0, { message: 'amount must be non-zero' }),
   comment: z.string().trim().min(1).max(COMMENT_MAX),
 });
-const purchaseBody = z.object({ tier_id: z.string().uuid() });
+const purchaseBody = z.object({ tier_id: z.guid() });
 const historyQuery = z.object({
   type: z.enum(BONUS_TX_TYPES).optional(),
   from: z.coerce.date().optional(),

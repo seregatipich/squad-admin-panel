@@ -9,7 +9,7 @@ import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 
 const NAME_MAX = 120;
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const listQuery = z.object({
   status: z.enum(SEASON_STATUSES).optional(),
@@ -19,16 +19,16 @@ const listQuery = z.object({
 // an explicit PATCH, never born that way.
 const createBody = z.object({
   name: z.string().trim().min(1).max(NAME_MAX),
-  starts_at: z.string().datetime(),
-  ends_at: z.string().datetime(),
+  starts_at: z.iso.datetime(),
+  ends_at: z.iso.datetime(),
   status: z.enum(['upcoming', 'active']).default('upcoming'),
 });
 
 const updateBody = z
   .object({
     name: z.string().trim().min(1).max(NAME_MAX).optional(),
-    starts_at: z.string().datetime().optional(),
-    ends_at: z.string().datetime().optional(),
+    starts_at: z.iso.datetime().optional(),
+    ends_at: z.iso.datetime().optional(),
     status: z.enum(SEASON_STATUSES).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: 'empty_update' });

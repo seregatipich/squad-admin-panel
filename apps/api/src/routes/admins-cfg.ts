@@ -32,7 +32,7 @@ const UNKNOWN_STATUS: AdminsCfgStatus = {
   last_db_hash: null,
 };
 
-const idQuery = z.object({ server_id: z.string().uuid() });
+const idQuery = z.object({ server_id: z.guid() });
 
 const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

@@ -7,7 +7,7 @@ import { acquireDepotLock } from '../lib/depot-lock.js';
 import { publishDepotProgressDone, publishDepotProgressLine } from '../lib/depot-progress.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 
-const idParams = z.object({ id: z.string().uuid() });
+const idParams = z.object({ id: z.guid() });
 
 /**
  * Statuses in which a container server has (or is about to have) the shared

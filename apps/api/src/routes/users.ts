@@ -12,7 +12,7 @@ const PAGE_SIZE_MAX = 500;
 
 const listQuery = z.object({
   q: z.string().min(1).max(64).optional(),
-  role_id: z.string().uuid().optional(),
+  role_id: z.guid().optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
   cursor: z.string().max(80).optional(),
 });

@@ -8,7 +8,7 @@ import { panelGuard } from '../lib/panel-guard.js';
 const RECENT_LIMIT = 10;
 const WINRATE_WINDOW = 30;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 
 type MatchOutcome = 'win' | 'loss' | 'draw' | null;
 

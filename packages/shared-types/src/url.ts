@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * A zod string schema for URLs that will later be rendered as an `href`
  * (evidence links, ban-source URLs, server join links, …). Bare
- * `z.string().url()` accepts any scheme the WHATWG URL parser understands,
+ * `z.url()` accepts any scheme the WHATWG URL parser understands,
  * including `javascript:` and `data:`; anchoring one of those as `href` is a
  * defense-in-depth gap even though React 19's `sanitizeURL` currently blocks
  * `javascript:` navigation at render time. Restricting the schema to an

@@ -19,7 +19,7 @@ import { escapeLike } from '../lib/sql-like.js';
 
 const matchTypeSchema = z.enum(BANNED_NAME_MATCH_TYPES);
 const actionSchema = z.enum(BANNED_NAME_ACTIONS);
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 const listQuery = z.object({
   search: z.string().trim().max(256).optional(),

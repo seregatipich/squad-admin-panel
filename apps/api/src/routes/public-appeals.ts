@@ -44,7 +44,7 @@ const submitBody = z.object({
   steam_id64: z.string().regex(STEAM_ID64_RE).optional(),
   body: z.string().trim().min(BODY_MIN).max(BODY_MAX),
   contact: z.string().trim().max(CONTACT_MAX).optional(),
-  moderation_action_id: z.string().uuid().optional(),
+  moderation_action_id: z.guid().optional(),
 });
 
 const tokenParams = z.object({ token: z.string().min(TOKEN_MIN).max(TOKEN_MAX) });

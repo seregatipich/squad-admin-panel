@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
+import swagger from '@fastify/swagger';
 import type { BridgeClient } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import * as schema from '@squad/db/schema';
@@ -12,7 +13,11 @@ import { players, roles } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { drizzle as drizzlePostgres } from 'drizzle-orm/postgres-js';
 import Fastify from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import Redis from 'ioredis';
 import postgres from 'postgres';
 import diagPlugin from '../../../src/lib/diag.js';
@@ -87,6 +92,12 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
   app.decorate('bridge', bridge as unknown as BridgeClient);
   app.decorate('makeBridgeClient', () => bridge as unknown as BridgeClient);
 
+  if (opts.withOpenApi) {
+    await app.register(swagger, {
+      openapi: { info: { title: 'integration', version: '0.0.0' } },
+      transform: jsonSchemaTransform,
+    });
+  }
   await app.register(cookie, { secret: TEST_SESSION_SECRET });
   await app.register(websocketPlugin, { allowedOrigin: 'https://panel.test' });
   await app.register(multipart, { limits: { fileSize: MEDIA_MAX_UPLOAD_BYTES, files: 1 } });

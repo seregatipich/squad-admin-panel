@@ -9,9 +9,9 @@ import { parseStoredRoster } from '../lib/roster.js';
 const MESSAGE_MIN = 2;
 const MESSAGE_MAX = 300;
 
-const serverIdParams = z.object({ serverId: z.string().uuid() });
+const serverIdParams = z.object({ serverId: z.guid() });
 const squadParams = z.object({
-  serverId: z.string().uuid(),
+  serverId: z.guid(),
   squadId: z.coerce.number().int(),
 });
 // team_id disambiguates squads: Squad numbers squads per-team (both teams have
@@ -19,8 +19,8 @@ const squadParams = z.object({
 const squadQuery = z.object({ team_id: z.coerce.number().int() });
 const messageBody = z.object({ message: z.string().trim().min(MESSAGE_MIN).max(MESSAGE_MAX) });
 const playerMessageParams = z.object({
-  serverId: z.string().uuid(),
-  playerId: z.string().uuid(),
+  serverId: z.guid(),
+  playerId: z.guid(),
 });
 const playerMessageBody = z.object({
   message: z.string().trim().min(MESSAGE_MIN).max(MESSAGE_MAX),

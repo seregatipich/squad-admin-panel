@@ -5,10 +5,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 
-const idParams = z.object({ id: z.string().uuid() });
+const idParams = z.object({ id: z.guid() });
 const metricsQuery = z.object({
-  since: z.string().datetime().optional(),
-  until: z.string().datetime().optional(),
+  since: z.iso.datetime().optional(),
+  until: z.iso.datetime().optional(),
 });
 
 const MAX_POINTS = 1000;

@@ -14,10 +14,10 @@ const resultEnum = z.enum(['passed', 'failed', 'cancelled']);
 const orderSchema = z.enum(['asc', 'desc']);
 
 const filterShape = {
-  serverId: z.union([z.string().uuid(), z.array(z.string().uuid())]).optional(),
+  serverId: z.union([z.guid(), z.array(z.guid())]).optional(),
   voteType: z.union([voteTypeEnum, z.array(voteTypeEnum)]).optional(),
   result: z.union([resultEnum, z.array(resultEnum)]).optional(),
-  initiatorPlayerId: z.string().uuid().optional(),
+  initiatorPlayerId: z.guid().optional(),
   initiatorQuery: z.string().trim().min(1).max(128).optional(),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
@@ -31,7 +31,7 @@ const listQuery = z.object({
 });
 
 const countQuery = z.object(filterShape);
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.guid() });
 
 type FilterInput = z.infer<typeof countQuery>;
 type OrderDir = z.infer<typeof orderSchema>;

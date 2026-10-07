@@ -12,7 +12,7 @@ const MAX_WINDOW_DAYS = 90;
 /** Mirrors `economy_settings.k_seed`'s column default (settings-economy.ts DEFAULT_SETTINGS). */
 const DEFAULT_K_SEED = 3;
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
 const seedContributionQuery = z.object({
   days: z.coerce
     .number()

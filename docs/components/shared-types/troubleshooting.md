@@ -2,7 +2,7 @@
 
 ## Zod validation fails on a request body field
 
-**Symptom**: API returns 400 with a Zod issue like `"Expected string, received undefined"` or `"Invalid uuid"` on a field you believe is correct.
+**Symptom**: API returns 400 with a Zod issue like `"Invalid input: expected string, received undefined"` or `"Invalid GUID"` on a field you believe is correct.
 
 **Diagnostic**: Find the relevant schema in `packages/shared-types/src/api.ts` and compare the expected constraints with what the client is sending.
 
@@ -12,10 +12,10 @@ grep -n 'fieldName' packages/shared-types/src/api.ts
 ```
 
 Common causes:
-- `id` fields must be valid UUIDs (use `uuidString = z.string().uuid()`). Sending an integer or an empty string fails.
-- `.strict()` on all schemas: any extra key in the request body triggers a `ZodError`. Remove unknown fields before parsing.
+- `id` fields must be valid UUIDs (use `uuidString = z.guid()`). Sending an integer or an empty string fails.
+- `z.strictObject` on most request schemas: any extra key in the request body triggers a `ZodError`. Remove unknown fields before parsing.
 
-## `EventEnvelope.type` causes a `ZodError` with "Invalid enum value"
+## `EventEnvelope.type` causes a `ZodError` with "Invalid option"
 
 **Symptom**: A producer sends an event type string that is not in `EVENT_TYPES`, and the consumer's `eventEnvelope.parse()` throws.
 

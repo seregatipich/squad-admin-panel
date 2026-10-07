@@ -14,11 +14,11 @@ import { revokeAllForPlayers } from '../../lib/sessions.js';
 const BULK_MAX_IDS = 5000;
 
 const bulkDeleteBody = z.object({
-  player_ids: z.array(z.string().uuid()).min(1).max(BULK_MAX_IDS),
+  player_ids: z.array(z.guid()).min(1).max(BULK_MAX_IDS),
 });
 const moveBody = z.object({
-  player_ids: z.array(z.string().uuid()).min(1).max(BULK_MAX_IDS),
-  target_role_id: z.string().uuid(),
+  player_ids: z.array(z.guid()).min(1).max(BULK_MAX_IDS),
+  target_role_id: z.guid(),
 });
 
 /** Bulk removal and move of role members. */

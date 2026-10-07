@@ -9,10 +9,10 @@ import { requestUser } from '../request-user.js';
 export const RESERVE_SQUAD_PERMISSION_KEY = 'reserve';
 
 /** Route params of the clan routes keyed by clan id. */
-export const clanIdParams = z.object({ id: z.string().uuid() });
+export const clanIdParams = z.object({ id: z.guid() });
 
 /** Route params of the clan member routes keyed by clan id and member player id. */
-export const memberParams = z.object({ id: z.string().uuid(), playerId: z.string().uuid() });
+export const memberParams = z.object({ id: z.guid(), playerId: z.guid() });
 
 /** Audit snapshot of a clan row, used for the before/after payloads of clan audit entries. */
 export function clanSnapshot(row: ClanRow) {

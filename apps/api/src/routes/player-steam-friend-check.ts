@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { panelGuard } from '../lib/panel-guard.js';
 import { fetchSteamFriendCheck } from '../lib/steam-friends.js';
 
-const playerIdParams = z.object({ playerId: z.string().uuid() });
-const query = z.object({ other: z.string().uuid() });
+const playerIdParams = z.object({ playerId: z.guid() });
+const query = z.object({ other: z.guid() });
 
 /** ALT-5 Steam-friend edge check, gated by panel_access. */
 const playerSteamFriendCheckRoutes: FastifyPluginAsync = async (app) => {
