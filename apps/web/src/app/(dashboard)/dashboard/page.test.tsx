@@ -327,40 +327,30 @@ describe('DashboardPage', () => {
     expect(calls.filter((c) => c.url === '/api/v1/servers').length).toBeGreaterThan(before);
   });
 
-  it('shows only columns that carry data, and links the row from its first cell', async () => {
+  it('shows servers as cards and links each card to its page', async () => {
     stubFetch({});
     await renderDashboard();
 
-    const table = screen.getByRole('table', { name: 'Серверы' });
-    const headers = within(table)
-      .getAllByRole('columnheader')
-      .map((th) => th.textContent?.replace(/[↑↓⇅]/g, '').trim());
-    expect(headers).toEqual(['Имя', 'Статус', 'Игроки', 'RCON', 'Последний опрос', 'Действия']);
-    // Обе колонки печатали константу и были удалены вместе с ней.
-    expect(within(table).queryByText('Карта / слой')).not.toBeInTheDocument();
-    expect(within(table).queryByText('CPU / RAM')).not.toBeInTheDocument();
+    const grid = screen.getByRole('list', { name: 'Серверы' });
+    // Удалённые столбцы-константы не должны воскреснуть в карточках.
+    expect(within(grid).queryByText('Карта / слой')).not.toBeInTheDocument();
+    expect(within(grid).queryByText('CPU / RAM')).not.toBeInTheDocument();
 
-    expect(within(table).getByRole('link', { name: /Первый/ })).toHaveAttribute(
+    expect(within(grid).getByRole('link', { name: 'Первый' })).toHaveAttribute(
       'href',
       '/servers/s1',
     );
   });
 
-  it('sorts by players and announces the direction with aria-sort', async () => {
+  it('lists servers in the API order — no client-side sorting', async () => {
     stubFetch({});
     await renderDashboard();
 
-    const table = screen.getByRole('table', { name: 'Серверы' });
-    const playersHeader = within(table).getAllByRole('columnheader')[2]!;
-    expect(playersHeader).toHaveAttribute('aria-sort', 'none');
-
-    await act(async () => {
-      fireEvent.click(within(playersHeader).getByRole('button'));
-    });
-
-    expect(playersHeader).toHaveAttribute('aria-sort', 'ascending');
-    const firstBodyRow = within(table).getAllByRole('row')[1];
-    expect(firstBodyRow).toHaveTextContent('Второй');
+    const grid = screen.getByRole('list', { name: 'Серверы' });
+    const names = within(grid)
+      .getAllByRole('link', { name: /^Сервер / })
+      .map((link) => link.getAttribute('aria-label'));
+    expect(names).toEqual(['Сервер Первый', 'Сервер Второй']);
   });
 
   it('confirms a restart in a dialog instead of window.confirm', async () => {

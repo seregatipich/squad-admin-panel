@@ -12,10 +12,12 @@ import {
   InlineBanner,
   SafeExternalLink,
   Skeleton,
+  Textarea,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult, apiSend, describeHttpError } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import { moderationActionLabel, moderationActionTone } from '@/lib/moderation-actions';
+import { invalidateReadCache } from '@/lib/read-cache';
 import {
   authorLabel,
   canDetachEvidence,
@@ -37,6 +39,9 @@ interface DetachTarget {
   mediaId: string;
   label: string;
 }
+
+/** Типы журнала, которые считаются баном и могут быть отменены разбаном. */
+const BAN_ACTION_TYPES = new Set(['ban', 'name_ban', 'ip_ban']);
 
 function EvidenceBody({ item }: { item: ModerationEvidence }) {
   if (item.kind === 'external_link') {
@@ -84,10 +89,13 @@ function EvidenceBody({ item }: { item: ModerationEvidence }) {
 export function ModerationHistorySection({
   playerId,
   viewerPlayerId,
+  canUnban = false,
   onEvidenceDetached,
 }: {
   playerId: string;
   viewerPlayerId: string | null;
+  /** Зритель держит `mod:unban` — показывать «Разбанить» на активных банах. */
+  canUnban?: boolean;
   /** Called after an evidence link was detached on the server. */
   onEvidenceDetached?: () => void;
 }) {
@@ -101,6 +109,10 @@ export function ModerationHistorySection({
   const [detachError, setDetachError] = useState<string | null>(null);
   const [detachTarget, setDetachTarget] = useState<DetachTarget | null>(null);
   const [detaching, setDetaching] = useState(false);
+  const [unbanTarget, setUnbanTarget] = useState<ModerationHistoryAction | null>(null);
+  const [unbanReason, setUnbanReason] = useState('');
+  const [unbanBusy, setUnbanBusy] = useState(false);
+  const [unbanError, setUnbanError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -190,6 +202,33 @@ export function ModerationHistorySection({
     }
   }
 
+  /** Разбан — обратимая запись в журнал; причина обязательна схемой API. */
+  async function submitUnban() {
+    if (!unbanTarget || unbanBusy) return;
+    const trimmed = unbanReason.trim();
+    if (!trimmed) {
+      setUnbanError('Укажите причину разбана — она попадёт в журнал.');
+      return;
+    }
+    setUnbanBusy(true);
+    setUnbanError(null);
+    try {
+      await apiSend(`/api/v1/moderation-actions/${unbanTarget.id}/revert`, {
+        method: 'POST',
+        json: { reason: trimmed },
+      });
+      // Журнал и прогретые чтения этого игрока устарели — оба сбрасываем.
+      invalidateReadCache(`/api/v1/players/${playerId}`);
+      setUnbanTarget(null);
+      setUnbanReason('');
+      load();
+    } catch (err) {
+      setUnbanError(describeHttpError(err));
+    } finally {
+      setUnbanBusy(false);
+    }
+  }
+
   if (hidden) return null;
 
   return (
@@ -235,9 +274,24 @@ export function ModerationHistorySection({
 
                 {action.reason ? <p className="mt-1 text-ink-2">{action.reason}</p> : null}
 
-                <div className="mt-1 text-xs text-ink-3">
-                  {authorLabel(action.author)}
-                  {action.server ? ` · ${action.server.name ?? action.server.id}` : ''}
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
+                  <span>
+                    {authorLabel(action.author)}
+                    {action.server ? ` · ${action.server.name ?? action.server.id}` : ''}
+                  </span>
+                  {canUnban && !action.reverted_at && BAN_ACTION_TYPES.has(action.action_type) ? (
+                    <Button
+                      size="sm"
+                      variant="success"
+                      onClick={() => {
+                        setUnbanError(null);
+                        setUnbanReason('');
+                        setUnbanTarget(action);
+                      }}
+                    >
+                      Разбанить
+                    </Button>
+                  ) : null}
                 </div>
 
                 {action.evidence.length > 0 ? (
@@ -301,6 +355,38 @@ export function ModerationHistorySection({
         tone="destructive"
         busy={detaching}
         onConfirm={() => (detachTarget ? detach(detachTarget) : undefined)}
+      />
+
+      <AlertDialog
+        open={unbanTarget !== null}
+        onClose={() => setUnbanTarget(null)}
+        title="Разбанить игрока"
+        body={
+          <div className="space-y-3">
+            <p>
+              {moderationActionLabel(unbanTarget?.action_type ?? 'ban')}
+              {unbanTarget?.server
+                ? ` на «${unbanTarget.server.name ?? unbanTarget.server.id}»`
+                : ''}
+              {unbanTarget?.reason ? ` (${unbanTarget.reason})` : ''} будет отменён.
+            </p>
+            <Textarea
+              aria-label="Причина разбана"
+              value={unbanReason}
+              onChange={(e) => setUnbanReason(e.target.value)}
+              maxLength={300}
+              rows={2}
+              placeholder="Причина разбана"
+              invalid={unbanError !== null}
+            />
+            {unbanError ? <p className="text-xs text-crit">{unbanError}</p> : null}
+          </div>
+        }
+        confirmLabel="Разбанить"
+        cancelLabel="Отмена"
+        tone="default"
+        busy={unbanBusy}
+        onConfirm={() => void submitUnban()}
       />
     </Card>
   );

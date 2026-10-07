@@ -55,6 +55,17 @@ describe('Modal', () => {
     expect(dialog.className).toContain('h-fit');
   });
 
+  it('positions position="end" as a right-edge full-height drawer', () => {
+    // Контракт классов карточки-доки: панель прижата к правому краю на всю
+    // высоту; data-position — якорь keyframes выезда в globals.css.
+    renderModal({ position: 'end' });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('data-position', 'end');
+    expect(dialog.className).toContain('ml-auto');
+    expect(dialog.className).toContain('h-dvh');
+    expect(dialog.className).toContain('border-l');
+  });
+
   it('never forces a display on a closed dialog', () => {
     // Регрессия: безусловный `flex` перебивал браузерное `display: none` у
     // закрытого `<dialog>`, и каждое смонтированное окно — по одному на строку

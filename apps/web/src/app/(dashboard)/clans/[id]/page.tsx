@@ -609,7 +609,7 @@ function MatchHistoryRow({
                 <Link
                   key={participant.player_id}
                   href={`/all-players/${participant.player_id}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-raised px-2 py-0.5 text-xs text-accent no-underline hover:bg-line-2"
+                  className="inline-flex items-center gap-1 rounded-sm border border-line bg-raised px-2 py-0.5 text-xs text-accent no-underline hover:bg-line-2"
                 >
                   {participant.name}
                   <span className="text-ink-3">

@@ -5,7 +5,11 @@ pre-commit:
       run: bash scripts/git-guard.sh check-commit
     biome-check:
       glob: "*.{ts,tsx,js,jsx,json,css}"
-      run: pnpm exec biome check --error-on-warnings --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      # `--staged` instead of `{staged_files}`: lefthook hands the expanded
+      # file list to `sh -c`, and on Windows a long commit truncates the
+      # command string mid-quote ("syntax error: unexpected end of file").
+      # Biome reads the index itself (`vcs.enabled` in biome.jsonc).
+      run: pnpm biome check --staged --error-on-warnings --no-errors-on-unmatched --files-ignore-unknown=true
     go-fmt:
       # `gofmt -l` lists unformatted files but exits 0 either way, so the list
       # itself must fail the hook. The bridge only builds for Linux, so vet
@@ -26,12 +30,9 @@ pre-commit:
         fi
         GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./...
     gitleaks:
-      run: |
-        if ! command -v gitleaks >/dev/null 2>&1; then
-          echo "[gitleaks] skipping the staged secret scan: gitleaks is not installed"
-          exit 0
-        fi
-        gitleaks protect --staged --config .github/gitleaks.toml --no-banner --redact
+      # Multi-line `run: |` breaks on Windows (sh -c truncation), so the scan
+      # lives in a script file like the other hooks.
+      run: bash scripts/gitleaks-staged.sh
 
 pre-push:
   parallel: false

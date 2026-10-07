@@ -57,7 +57,7 @@ export function TagInput({
       {tags.map((tag) => (
         <span
           key={tag}
-          className="inline-flex items-center gap-0.5 rounded-full bg-line-2 py-0.5 pl-2.5 pr-0.5 text-2xs text-ink"
+          className="inline-flex items-center gap-0.5 rounded-sm border border-line-2 bg-raised py-0.5 pl-2 pr-0.5 text-2xs text-ink"
         >
           {tag}
           <IconButton
@@ -65,7 +65,7 @@ export function TagInput({
             label={`Удалить тег ${tag}`}
             tone="destructive"
             onClick={() => removeTag(tag)}
-            className="rounded-full"
+            className="rounded-sm"
           />
         </span>
       ))}

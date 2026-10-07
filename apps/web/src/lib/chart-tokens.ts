@@ -13,17 +13,17 @@
  */
 
 /** Оси, сетка и подписи — нейтральный слой под данными. */
-export const CHART_AXIS = '#a1a1a8';
-export const CHART_GRID = '#38383a';
-export const CHART_FRAME = '#48484a';
-export const CHART_SURFACE = '#2c2c2e';
-export const CHART_BORDER = '#38383a';
+export const CHART_AXIS = '#8c9792';
+export const CHART_GRID = '#242a27';
+export const CHART_FRAME = '#33403a';
+export const CHART_SURFACE = '#121514';
+export const CHART_BORDER = '#242a27';
 
 /**
  * Подсветка выбранного столбца: цвет текста (`ink`) с почти нулевой
  * непрозрачностью — лёгкая вуаль поверх фона, не спорящая с данными.
  */
-export const CHART_HOVER = '#ffffff';
+export const CHART_HOVER = '#ecefec';
 export const CHART_HOVER_OPACITY = 0.04;
 
 /**
@@ -33,21 +33,21 @@ export const CHART_HOVER_OPACITY = 0.04;
  * «всё хорошо», она значит «это CPU». Оценку даёт порог на шкале, а не оттенок.
  */
 export const CHART_SERIES = {
-  cpu: '#30d158',
-  ram: '#409cff',
-  disk: '#bf5af2',
-  memory: '#bf5af2',
-  rx: '#409cff',
-  tx: '#ff9f0a',
+  cpu: '#6fb182',
+  ram: '#8fae78',
+  disk: '#8a86a6',
+  memory: '#8a86a6',
+  rx: '#8fae78',
+  tx: '#d4a94c',
 } as const;
 
 /** Заливка области под линией: данные читаются, фон не спорит с сеткой. */
-export const CHART_AREA_OPACITY = 0.2;
+export const CHART_AREA_OPACITY = 0.1;
 
 /** Оформление всплывающей подсказки recharts. */
 export const CHART_TOOLTIP_STYLE = {
   background: CHART_SURFACE,
   border: `1px solid ${CHART_BORDER}`,
-  borderRadius: '10px',
+  borderRadius: '6px',
   fontSize: '12px',
 } as const;

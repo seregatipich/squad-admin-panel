@@ -15,7 +15,7 @@ import {
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { GeoAnomaliesSection } from './GeoAnomaliesSection';
-import { flagEmoji } from './geo';
+import { countryCodeLabel } from './geo';
 import type { CountryLocation, IpHistory } from './player-detail';
 
 function locationLabel(ip: IpHistory): string {
@@ -25,6 +25,20 @@ function locationLabel(ip: IpHistory): string {
   const tail = detail.length > 0 ? ` − ${detail.join(' / ')}` : '';
   const tz = ip.timezone_offset ? ` (${ip.timezone_offset})` : '';
   return `${head}${tail}${tz}`;
+}
+
+/** Двухбуквенный код страны вместо emoji-флага: читается на любой ОС. */
+function CountryCodeChip({ code, className }: { code: string | null; className?: string }) {
+  const label = countryCodeLabel(code);
+  if (!label) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex items-center rounded-sm border border-line bg-raised px-1 font-mono text-2xs font-medium uppercase leading-4 text-ink-2 ${className ?? ''}`}
+    >
+      {label}
+    </span>
+  );
 }
 
 /** Location card: current and earlier IPs with geo labels, or the country list when IPs are hidden. */
@@ -59,7 +73,7 @@ export function LocationSection({
             <ul className="space-y-1 text-[13px]">
               {locations.map((loc) => (
                 <li key={loc.country_code} className="flex items-center gap-2">
-                  <span aria-hidden="true">{flagEmoji(loc.country_code)}</span>
+                  <CountryCodeChip code={loc.country_code} />
                   <span>{loc.country_name ?? loc.country_code}</span>
                 </li>
               ))}
@@ -87,9 +101,7 @@ export function LocationSection({
           <div className="space-y-1">
             <p className="text-2xs uppercase tracking-[0.06em] text-ink-3">Текущая</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-              <span aria-hidden="true" className="text-lg leading-none">
-                {flagEmoji(current.country_code)}
-              </span>
+              <CountryCodeChip code={current.country_code} />
               {current.country_code ? (
                 <span className="font-medium">{locationLabel(current)}</span>
               ) : (
@@ -123,9 +135,7 @@ export function LocationSection({
                 {others.map((ip) => (
                   <TableRow key={ip.ip}>
                     <Td>
-                      <span aria-hidden="true" className="mr-1">
-                        {flagEmoji(ip.country_code)}
-                      </span>
+                      <CountryCodeChip code={ip.country_code} className="mr-1" />
                       {ip.country_code ? (
                         locationLabel(ip)
                       ) : (

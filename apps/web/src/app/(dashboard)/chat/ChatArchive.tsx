@@ -54,6 +54,7 @@ import {
   teamFlagMeta,
   toggleValue,
 } from './helpers';
+import { ScopeIcon } from './ScopeIcon';
 
 interface ChatListResponse {
   items: ChatApiItem[];
@@ -372,7 +373,7 @@ function ChatTableRow({
       </Td>
       <Td>
         <Badge size="sm" tone={SCOPE_TONE[row.scope]}>
-          <span aria-hidden>{scope.icon}</span>
+          <ScopeIcon icon={scope.icon} className="size-3" />
           {scope.labelRu}
         </Badge>
       </Td>
@@ -429,7 +430,7 @@ function FilterSidebar({
               key={scope}
               label={
                 <span className="inline-flex items-center gap-1">
-                  <span aria-hidden>{SCOPE_META[scope].icon}</span>
+                  <ScopeIcon icon={SCOPE_META[scope].icon} className="size-3.5" />
                   {SCOPE_META[scope].labelRu}
                 </span>
               }

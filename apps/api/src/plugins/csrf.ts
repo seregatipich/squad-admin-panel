@@ -33,11 +33,20 @@ function isSameOriginRequest(req: FastifyRequest, panelOrigin: string | null): b
   const origin = req.headers.origin;
   if (origin !== undefined) {
     if (panelOrigin !== null && origin === panelOrigin) return true;
+    let originHost: string;
     try {
-      return new URL(origin).host === req.headers.host;
+      originHost = new URL(origin).host;
     } catch {
       return false;
     }
+    if (originHost === req.headers.host) return true;
+    // Behind the built-in Next.js rewrite the API is reached as `api:3000`
+    // while the browser's page lives on the web host; the rewrite forwards
+    // `x-forwarded-host` with the host the browser actually addressed.
+    // Browsers cannot set that header themselves, so it names a host the
+    // front tier has already vouched for.
+    const forwardedHost = req.headers['x-forwarded-host'];
+    return typeof forwardedHost === 'string' && originHost === forwardedHost;
   }
   const fetchSite = req.headers['sec-fetch-site'];
   if (fetchSite !== undefined) return fetchSite === 'same-origin' || fetchSite === 'none';

@@ -11,11 +11,28 @@ export interface RosterPlayer {
   is_leader: boolean;
   role: string | null;
   first_seen_at: string | null;
+  /** Роль в панели (VIP, модератор…); у игрока без роли ключа нет. */
+  panel_role?: { name: string; color: string };
   /**
    * Корона создателя отряда в текущем матче (история отрядов). Отсутствует в
    * ответе API, собранного до этой возможности.
    */
   squad_crown?: SquadCrown | null;
+  /** Открытые репорты на игрока; отсутствует в ответах старого API. */
+  report_count?: number;
+  /** Не отменённые warn/kick/ban по журналу модерации. */
+  violation_count?: number;
+  /** Суммарное время игры в секундах; нет/`null` — часы неизвестны. */
+  played_seconds?: number | null;
+}
+
+/** Порог «новичка» — меньше 50 часов суммарной игры. */
+export const NEW_PLAYER_HOURS = 50;
+
+/** Новичок: меньше 50 часов игры; если часов не видно — тоже новичок. */
+export function isNewPlayer(playedSeconds: number | null | undefined): boolean {
+  if (playedSeconds === null || playedSeconds === undefined || playedSeconds <= 0) return true;
+  return playedSeconds < NEW_PLAYER_HOURS * 3600;
 }
 
 /** A side of the match as `ListSquads` names it — «United States Army». */
@@ -90,6 +107,62 @@ export function kitLabel(role: string | null): string | null {
   if (parts.length > 1) parts.shift();
   if (parts.length > 1 && /^\d+$/.test(parts[parts.length - 1] ?? '')) parts.pop();
   return parts.join(' ');
+}
+
+/**
+ * Ассеты ролей из репозитория daeks-archive/squad-assets (`roles/128x128`),
+ * скачанные в `apps/web/public/kits`. Ключ — нормализованное имя кита
+ * (нижний регистр, без пробелов и подчёркиваний).
+ */
+const KIT_ICONS: Record<string, string> = {
+  antiair: 'antiair',
+  automaticrifleman: 'automaticrifleman',
+  breacher: 'breacher',
+  cellleader: 'cellleader',
+  combateengineer: 'engineer',
+  combatengineer: 'engineer',
+  commander: 'cellleader',
+  crewman: 'crewman',
+  engineer: 'engineer',
+  fighter: 'fighter',
+  grenadier: 'grenadier',
+  heavyantitank: 'heavyantitank',
+  hat: 'heavyantitank',
+  infiltrator: 'scout',
+  jandarma: 'fighter',
+  lat: 'lightantitank',
+  leadcrewman: 'crewman_squadleader',
+  leadpilot: 'pilot_squadleader',
+  lightantitank: 'lightantitank',
+  machinegunner: 'machinegunner',
+  marksman: 'designatedmarksman',
+  medic: 'medic',
+  pilot: 'pilot',
+  raider: 'raider',
+  recon: 'recon',
+  recruit: 'recruit',
+  rifleman: 'rifleman',
+  sapper: 'sapper',
+  scout: 'scout',
+  sniper: 'recon',
+  squadleader: 'squadleader',
+  unarmed: 'unarmed',
+};
+
+/**
+ * Путь к иконке кита для значения `role` из `ListPlayers`, например
+ * `US_SquadLeader_01` → `/kits/squadleader.png`. `null` — кита нет в
+ * ассетах, тогда рядом остаётся текстовая подпись.
+ */
+export function kitIconSrc(role: string | null): string | null {
+  if (!role) return null;
+  const parts = role.split('_').filter((part) => part.length > 0);
+  if (parts.length === 0) return null;
+  if (parts.length > 1) parts.shift();
+  if (parts.length > 1 && /^\d+$/.test(parts[parts.length - 1] ?? '')) parts.pop();
+  const slug = parts.join('').toLowerCase();
+  const file = KIT_ICONS[slug];
+  return file ? `/kits/${file}.png` : null;
 }
 
 export interface SquadGroup {

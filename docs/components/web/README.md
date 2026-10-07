@@ -43,7 +43,7 @@ Next.js 15 (App Router) + React 19 + Tailwind CSS 4. UI is in Russian. Server co
 
 ## Design system
 
-The panel is styled against Apple's Human Interface Guidelines, dark appearance.
+The panel is styled as a quiet night ops-centre: near-black green-grey surfaces, one muted olive accent, red as a signal only.
 [`design-system.md`](design-system.md) is the contract: type scale, 8-point
 spacing, the four allowed content widths, the three surface levels, colour as
 state, minimum hit targets, required screen states, and the rules for tables and

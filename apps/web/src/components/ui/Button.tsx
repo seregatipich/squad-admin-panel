@@ -2,12 +2,25 @@
 
 import Link from 'next/link';
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react';
+import { Spinner } from './Spinner';
 
 /** Роль действия. Цвет здесь означает намерение, а не украшение (дизайн-система, §5). */
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive' | 'success' | 'plain';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'destructive'
+  | 'success'
+  | 'plain'
+  | 'warning'
+  | 'info'
+  | 'dangerSolid';
 
-/** Высота элемента управления: `md` — 32px, `sm` — 28px (дизайн-система, §6). */
-export type ButtonSize = 'sm' | 'md';
+/**
+ * Высота элемента управления: `md` — 32px, `sm` — 28px (дизайн-система, §6),
+ * `lg` — 44px: крупная цель нажатия для главных действий и тач-экранов.
+ */
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
 /**
  * Классы перечислены целиком, а не собраны из кусков (`text-${size}`): сканер
@@ -17,6 +30,7 @@ const BASE =
   'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40';
 
 const SIZE: Record<ButtonSize, string> = {
+  lg: 'h-11 px-4 text-sm',
   md: 'h-8 px-3 text-xs',
   sm: 'h-7 px-2.5 text-2xs',
 };
@@ -27,49 +41,29 @@ const SIZE: Record<ButtonSize, string> = {
  * остаётся прежней.
  */
 const PLAIN_SIZE: Record<ButtonSize, string> = {
+  lg: 'h-11 px-2 text-sm',
   md: 'h-8 px-1.5 text-xs',
   sm: 'h-7 px-1 text-2xs',
 };
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-bg hover:brightness-110',
-  secondary: 'bg-raised text-ink border border-line hover:bg-line-2',
+  secondary: 'border border-line-2 bg-transparent text-ink hover:bg-raised',
   ghost: 'text-ink-2 hover:bg-raised hover:text-ink',
-  destructive: 'bg-crit text-bg hover:brightness-110',
-  // `good` (#30d158) is tuned for text and badges on a dark ground; white on
-  // it reads at 1.9:1. The darker step of the same ramp carries white at
-  // 5.35:1, so the affirmative button stays legible instead of merely green.
-  success: 'bg-green-700 text-white hover:bg-green-600',
+  // Danger is a red outline and red text; the fill appears only on hover /
+  // press, i.e. at the moment of commitment.
+  destructive: 'border border-crit/60 bg-transparent text-crit-ink hover:bg-crit hover:text-ink',
+  success: 'border border-good/50 bg-transparent text-good-ink hover:bg-good/15',
   plain: 'text-accent hover:brightness-110',
+  // Тонированные роли для крупных кнопок модерации: цвет сразу говорит, что
+  // делает кнопка (жёлтый — предупреждение, синий — коммуникация, красный — бан).
+  warning: 'border border-warn/50 bg-warn/15 text-warn-ink hover:bg-warn/25',
+  info: 'border border-accent/50 bg-accent/15 text-ink hover:bg-accent/25',
+  dangerSolid: 'border border-crit bg-crit text-ink hover:brightness-110',
 };
 
 function cx(...parts: Array<string | false | undefined>): string {
   return parts.filter(Boolean).join(' ');
-}
-
-/**
- * Индикатор выполнения. Ширина фиксированная и `shrink-0`, поэтому подпись не
- * сжимается и не переносится, пока действие идёт.
- * `prefers-reduced-motion` обрабатывается глобально в `globals.css`.
- */
-function Spinner() {
-  return (
-    <svg
-      aria-hidden="true"
-      focusable="false"
-      viewBox="0 0 16 16"
-      fill="none"
-      className="size-3.5 shrink-0 animate-spin"
-    >
-      <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
-      <path
-        d="M14.5 8A6.5 6.5 0 0 0 8 1.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {

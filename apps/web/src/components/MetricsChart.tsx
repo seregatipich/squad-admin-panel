@@ -1,7 +1,7 @@
 'use client';
 
 import { Card, EmptyState } from '@/components/ui';
-import { CHART_AXIS, CHART_FRAME, CHART_GRID } from '@/lib/chart-tokens';
+import { CHART_AREA_OPACITY, CHART_AXIS, CHART_FRAME, CHART_GRID } from '@/lib/chart-tokens';
 
 interface Point {
   timestamp: string;
@@ -32,7 +32,7 @@ function defaultFormat(v: number): string {
 }
 
 /** Служебный ярлык над значением — единственное место, где §1 разрешает капслок. */
-const LABEL_CLASS = 'text-2xs uppercase tracking-[0.06em] text-ink-3';
+const LABEL_CLASS = 'text-2xs uppercase tracking-[0.1em] text-ink-3';
 
 /**
  * Карточка одной метрики: ярлык, текущее значение и линия за период.
@@ -73,12 +73,17 @@ export function MetricsChart({ points, label, unit, color, maxY, formatValue }: 
     .join(' ');
 
   const currentValue = values[values.length - 1] ?? 0;
+  const lastX = xScale(points.length - 1).toFixed(1);
+  const firstX = xScale(0).toFixed(1);
+  const baseY = (PAD.top + INNER_H).toFixed(1);
+  const areaD = `${pathD} L ${lastX} ${baseY} L ${firstX} ${baseY} Z`;
+  const gradientId = `metric-fill-${label.replace(/\W+/g, '-')}`;
 
   return (
     <Card>
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <span className={LABEL_CLASS}>{label}</span>
-        <span className="text-[17px] font-semibold tabular-nums" style={{ color }}>
+        <span className="font-mono text-[17px] font-medium tabular-nums" style={{ color }}>
           {fmt(currentValue)} {unit}
         </span>
       </div>
@@ -91,6 +96,12 @@ export function MetricsChart({ points, label, unit, color, maxY, formatValue }: 
         aria-label={label}
       >
         <title>{label}</title>
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={CHART_AREA_OPACITY} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
         <line
           x1={PAD.left}
           y1={PAD.top + INNER_H}
@@ -110,6 +121,7 @@ export function MetricsChart({ points, label, unit, color, maxY, formatValue }: 
                 x2={PAD.left + INNER_W}
                 y2={y}
                 stroke={CHART_GRID}
+                strokeOpacity="0.6"
                 strokeWidth="0.5"
               />
               <text x={PAD.left - 4} y={y + 3} textAnchor="end" fill={CHART_AXIS} fontSize="11">
@@ -119,6 +131,7 @@ export function MetricsChart({ points, label, unit, color, maxY, formatValue }: 
           );
         })}
         <path d={pathD} fill="none" stroke={color} strokeWidth="1.5" />
+        <path d={areaD} fill={`url(#${gradientId})`} stroke="none" />
       </svg>
     </Card>
   );

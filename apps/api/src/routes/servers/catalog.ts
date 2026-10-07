@@ -1,5 +1,5 @@
-import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
-import { and, eq, isNull } from 'drizzle-orm';
+import { matches, serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -57,6 +57,33 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(isNull(servers.deletedAt))
         .orderBy(servers.displayName);
+      // One grouped query instead of N lookups: newest open match per server
+      // names the factions the dashboard cards show side by side.
+      const openMatches = await app.db
+        .select({
+          serverId: matches.serverId,
+          team1: matches.team1Faction,
+          team2: matches.team2Faction,
+          startedAt: matches.startedAt,
+        })
+        .from(matches)
+        .where(
+          and(
+            inArray(
+              matches.serverId,
+              rows.map((r) => r.id),
+            ),
+            isNull(matches.endedAt),
+          ),
+        )
+        .orderBy(desc(matches.startedAt));
+      const factionsByServer = new Map<string, { team1: string | null; team2: string | null }>();
+      for (const m of openMatches) {
+        if (!factionsByServer.has(m.serverId)) {
+          factionsByServer.set(m.serverId, { team1: m.team1, team2: m.team2 });
+        }
+      }
+
       // One MGET for the three status keys of every server (#339 issued 3·N
       // GETs); MGET rejects an empty key list, hence the guard.
       const statusKeys = rows.flatMap((r) => [
@@ -86,6 +113,11 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
             // ignore
           }
         }
+        const match = factionsByServer.get(r.id);
+        const team_factions = [
+          match?.team1 ? { team_id: 1, faction: match.team1 } : null,
+          match?.team2 ? { team_id: 2, faction: match.team2 } : null,
+        ].filter((f): f is { team_id: number; faction: string } => f !== null);
         return {
           ...r,
           rcon_state: rconState,
@@ -96,6 +128,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
                 safeJsonParse(a2sRaw, app.log, { serverId: r.id, key: 'a2s:status' }),
               )
             : null,
+          team_factions,
           crash_loop: r.status === 'failed',
           seeding,
         };

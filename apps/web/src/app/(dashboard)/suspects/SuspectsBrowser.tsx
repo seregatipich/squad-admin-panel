@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { RoleColorDot } from '@/components/RoleColorDot';
+import { RoleName } from '@/components/RoleIcon';
 import {
   Badge,
   type BadgeTone,
@@ -26,7 +28,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { type MarkTone, type MarkTypeOption, markIconEmoji, severityTone } from '@/lib/marks';
+import { type MarkTone, type MarkTypeOption, severityTone } from '@/lib/marks';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 const NO_MARK_TYPES: MarkTypeOption[] = [];
@@ -237,7 +239,7 @@ export function SuspectsBrowser() {
                       : 'border-line bg-raised text-ink-2 hover:text-ink'
                   }`}
                 >
-                  <span aria-hidden>{markIconEmoji(type.icon)}</span>
+                  <MarkTypeIcon icon={type.icon} className="size-3.5" />
                   <span>{type.label_ru}</span>
                 </button>
               );
@@ -283,9 +285,9 @@ export function SuspectsBrowser() {
                         {suspect.canonical_name}
                       </Link>
                       {suspect.role ? (
-                        <span className="ml-2 inline-flex items-center gap-1.5 text-xs text-ink-3">
+                        <span className="ml-2 inline-flex items-center gap-1.5 text-xs">
                           <RoleColorDot color={suspect.role.color} size="sm" />
-                          {suspect.role.name}
+                          <RoleName name={suspect.role.name} color={suspect.role.color} />
                         </span>
                       ) : null}
                     </Td>
@@ -298,7 +300,7 @@ export function SuspectsBrowser() {
                             tone={MARK_TONE[severityTone(mark.severity)]}
                             title={mark.label_ru}
                           >
-                            <span aria-hidden>{markIconEmoji(mark.icon)}</span>
+                            <MarkTypeIcon icon={mark.icon} className="size-3" />
                             <span>{mark.label_ru}</span>
                           </Badge>
                         ))}

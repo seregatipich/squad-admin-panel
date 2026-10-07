@@ -6,6 +6,7 @@ import { LogConsole, type LogEntry } from '@/components/LogConsole';
 import { ServerLogFiles } from '@/components/ServerLogFiles';
 import {
   Button,
+  Card,
   GroupedList,
   GroupedRow,
   InlineBanner,
@@ -433,13 +434,51 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
         />
       ) : null}
 
+      {/* Герой раздела: имя сервера крупно, статус, карта и адрес — всё, что
+          нужно распознать с первого взгляда при входе, до деталей ниже. */}
+      <Card padding="none" as="section" className="overflow-hidden">
+        <div className="border-b-2 border-accent/60 bg-gradient-to-r from-accent-dim via-raised to-surface px-5 py-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex min-w-0 items-center gap-3">
+              <StatusDot state={statusView.state} label={statusView.label} />
+              <h2 className="truncate text-xl font-medium text-ink">{server.display_name}</h2>
+              <span className="shrink-0 rounded-sm border border-line bg-bg px-1.5 py-px text-xs text-ink-2">
+                {statusView.label}
+              </span>
+            </div>
+            <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
+              {rcon_status.current_map ? (
+                <span className="truncate font-mono">{rcon_status.current_map}</span>
+              ) : null}
+              {typeof rcon_status.player_count === 'number' ? (
+                <span className="tabular-nums">
+                  {rcon_status.player_count}
+                  {settings ? `/${settings.max_players}` : ''} игроков
+                </span>
+              ) : null}
+              {host ? (
+                <span className="font-mono text-ink-3">
+                  {host.address}
+                  {settings ? `:${settings.game_port}` : ''}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </Card>
+
       {/* 1. Ростер — то, ради чего экран открывают во время матча: кто сейчас
           в игре, в каком отряде и что с ним можно сделать. Он стоит выше
           карты, потому что читают его постоянно, а адрес и порты — один раз
           при настройке. Выше него остаются
           только баннеры аварий: предупреждение, уехавшее под список из ста
           строк, никого не предупреждает. */}
-      <LivePlayers serverId={server.id} canChat={canChat} modPermissions={modPermissions} />
+      <LivePlayers
+        serverId={server.id}
+        canChat={canChat}
+        modPermissions={modPermissions}
+        panelPermissions={me?.permissions ?? []}
+      />
 
       {/* 2. Карта — управление матчем, который сейчас идёт. */}
       <MapWidget serverId={server.id} canChangeMap={canChangeMap} />

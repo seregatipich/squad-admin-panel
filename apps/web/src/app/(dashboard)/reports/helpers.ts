@@ -93,10 +93,10 @@ export function playerLabel(
   return fallbackRaw ?? '—';
 }
 
-/** Attachment-count badge label for a report card, e.g. "📎 2". Empty when there is no evidence. */
+/** Attachment count for a report card badge. Empty string when there is no evidence. */
 export function evidenceBadgeLabel(evidence: ReportEvidenceItem[] | undefined): string {
   const count = evidence?.length ?? 0;
-  return count > 0 ? `📎 ${count}` : '';
+  return count > 0 ? String(count) : '';
 }
 
 export function isImageEvidence(item: ReportEvidenceItem): boolean {

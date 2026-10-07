@@ -5,6 +5,7 @@ import {
   Card,
   FieldRow,
   InlineBanner,
+  PaperclipIcon,
   Select,
   Skeleton,
   StatusBadge,
@@ -102,7 +103,10 @@ export function ReportCard({
         </div>
         <div className="flex items-center gap-2">
           {report.evidence.length > 0 ? (
-            <Badge title="Есть вложения">{evidenceBadgeLabel(report.evidence)}</Badge>
+            <Badge title="Есть вложения">
+              <PaperclipIcon className="size-3" />
+              {evidenceBadgeLabel(report.evidence)}
+            </Badge>
           ) : null}
           <StatusBadge
             state={STATUS_STATE[report.status]}

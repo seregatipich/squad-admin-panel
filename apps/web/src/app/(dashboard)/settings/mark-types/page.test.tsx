@@ -10,7 +10,7 @@ const MARK_TYPE = {
   slug: 'ghost_peek',
   label_en: 'Ghost peek',
   label_ru: 'Гост-пик',
-  icon: '👀',
+  icon: 'scan-eye',
   severity: 3,
   is_active: true,
   sort_order: 1,

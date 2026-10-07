@@ -92,7 +92,7 @@ export default function MonitoringPage({ params }: { params: Promise<{ id: strin
             points={points.map((p) => ({ timestamp: p.timestamp, value: p.cpu_percent }))}
             label="CPU"
             unit="%"
-            color="#409cff"
+            color="#7f9a6b"
             maxY={100}
             formatValue={(v) => `${v.toFixed(1)}`}
           />
@@ -111,7 +111,7 @@ export default function MonitoringPage({ params }: { params: Promise<{ id: strin
                 .map((p) => ({ timestamp: p.timestamp, value: p.tickrate as number }))}
               label="Tickrate"
               unit=""
-              color="#30d158"
+              color="#5fa377"
               formatValue={(v) => `${v.toFixed(0)}`}
             />
           )}

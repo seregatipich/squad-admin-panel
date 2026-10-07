@@ -227,7 +227,7 @@ export function ReportsAnalytics() {
                   type="monotone"
                   dataKey="count"
                   stroke={CHART_SERIES.ram}
-                  strokeWidth={2}
+                  strokeWidth={1.5}
                   dot={false}
                 />
               </LineChart>

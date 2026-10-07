@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -20,7 +21,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiFetch, describeHttpError } from '@/lib/api';
-import { formatCount, formatDuration, medalFor } from '../helpers';
+import { formatCount, formatDuration, rankBadgeTone } from '../helpers';
 import {
   BONUS_PERIODS,
   type BonusLeaderboardBody,
@@ -189,14 +190,14 @@ function BonusTable({
       </TableHead>
       <TableBody>
         {rows.map((row) => {
-          const medal = medalFor(row.rank);
+          const rankTone = rankBadgeTone(row.rank);
           return (
             <TableRow key={row.player_id} interactive>
               <Td numeric className="text-xs text-ink-3">
-                {medal ? (
-                  <span className="text-base" title={`Место ${row.rank}`}>
-                    {medal}
-                  </span>
+                {rankTone ? (
+                  <Badge size="sm" tone={rankTone} title={`Место ${row.rank}`}>
+                    #{row.rank}
+                  </Badge>
                 ) : (
                   row.rank
                 )}
