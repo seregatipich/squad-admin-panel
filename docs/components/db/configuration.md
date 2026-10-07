@@ -103,12 +103,12 @@ Sessions are stored in the `sessions` table in Postgres, not in Redis. The `__Ho
 
 ## Docker Compose Postgres service
 
-The `postgres` service in `docker/compose.yml` uses the official `postgres:16-alpine` image. The database and user named `admin` are created automatically from `POSTGRES_USER` and `POSTGRES_DB` environment variables. Port `5432` is published on the host for external access (migrations, Drizzle Studio, test runs).
+The `postgres` service in `docker/compose.yml` uses the official `postgres:18-alpine` image. The database and user named `admin` are created automatically from `POSTGRES_USER` and `POSTGRES_DB` environment variables. Port `5432` is published on the host for external access (migrations, Drizzle Studio, test runs).
 
-Data is persisted in the `pgdata` named volume. To reset the database:
+Data is persisted in the `pgdata18` named volume, mounted at `/var/lib/postgresql` (the image keeps the cluster in `18/docker` below it; see [Postgres major upgrade](../../operations/postgres-major-upgrade.md)). To reset the database:
 
 ```bash
-docker compose down -v   # drops pgdata volume
+docker compose down -v   # drops the pgdata18 volume
 docker compose up -d postgres
 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate
 ```
