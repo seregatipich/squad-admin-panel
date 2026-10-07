@@ -497,6 +497,10 @@ describeIfDb('createMediaPublisherDeps — releaseIfEnabled', () => {
     const started = new Promise<void>((resolve) => {
       releaseStarted = resolve;
     });
+    let uploadHoldsLock!: () => void;
+    const holdingLock = new Promise<void>((resolve) => {
+      uploadHoldsLock = resolve;
+    });
     const upload = uploader.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${storagePath}))`);
       await tx.insert(mediaFiles).values({
@@ -509,10 +513,13 @@ describeIfDb('createMediaPublisherDeps — releaseIfEnabled', () => {
         storagePath,
         externalUrl: null,
       });
+      uploadHoldsLock();
       await started;
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The release must start only once the upload holds the lock; a fixed sleep
+    // let it win the lock first on a slow runner.
+    await holdingLock;
     const release = makeDeps().releaseIfEnabled(job, 'https://y/race');
     releaseStarted();
     await upload;
