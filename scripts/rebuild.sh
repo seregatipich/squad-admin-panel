@@ -72,7 +72,7 @@ log "compose volumes removed"
 # Every directory here backs a bind-mounted volume, so each one is recreated
 # empty even when it did not exist yet: a missing bind source stops the stack.
 printf '%b[3/6]%b Wiping all data directories...\n' "${C_CYAN}${C_BOLD}" "${C_RST}"
-for sub in postgres redis caddy-data caddy-config backup-repo backup-dump depot media; do
+for sub in postgres18 redis caddy-data caddy-config backup-repo backup-dump depot media; do
   rm -rf "${DATA_DIR:?}/${sub:?}"
   mkdir -p "${DATA_DIR}/${sub}"
   log "wiped ${sub}/"

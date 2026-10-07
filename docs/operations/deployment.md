@@ -327,7 +327,7 @@ workflow selects a runner group or a self-hosted runner.
 | `api` | `docker/api.Dockerfile` | Fastify 5, port 3000 (internal only). |
 | `web` | `docker/web.Dockerfile` | Next.js 15 SSR, internal only, proxied by Caddy. |
 | `migrator` | `docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
-| `postgres` | `postgres:16-alpine@sha256:…` | Port 5432, bound to `127.0.0.1` only. |
+| `postgres` | `postgres:18-alpine@sha256:…` | Port 5432, bound to `127.0.0.1` only. |
 | `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 | `worker-log-ingest` | `docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
 | `worker-rcon` | `docker/worker.Dockerfile` | `--network host`. RCON poller (ListPlayers every 30 s). |
@@ -364,7 +364,7 @@ All named volumes are bind-mounted from `${DATA_DIR}` (set in `.env`). `install-
 
 | Volume | Bind source | Contents |
 |---|---|---|
-| `postgres_data` | `${DATA_DIR}/postgres` | Postgres WAL + data files. |
+| `postgres18_data` | `${DATA_DIR}/postgres18` | Postgres WAL + data files; mounted at `/var/lib/postgresql`, the cluster lives in `18/docker` below it ([upgrade procedure](postgres-major-upgrade.md)). |
 | `redis_data` | `${DATA_DIR}/redis` | Redis AOF. |
 | `caddy_data` | `${DATA_DIR}/caddy-data` | TLS certificates. |
 | `caddy_config` | `${DATA_DIR}/caddy-config` | Caddy auto-config. |
@@ -546,7 +546,7 @@ Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are take
 
 | Volume / path | Why it is not backed up |
 |---|---|
-| `postgres_data`/`pgdata`, `redis_data`/`redisdata` | Covered by the logical dumps; a copy of live WAL/AOF files is not restorable reliably. |
+| `postgres18_data`/`pgdata18`, `redis_data`/`redisdata` | Covered by the logical dumps; a copy of live WAL/AOF files is not restorable reliably. |
 | `caddy_data` | TLS certificates and the ACME account; re-issued through DNS-01 on the next start (mind the Let's Encrypt rate limits after a total loss). |
 | `caddy_config` | Caddy auto-config cache. |
 | `geoip_data`, `GEOIP_DB_DIR` | Downloaded GeoIP databases, re-fetched by the worker. |

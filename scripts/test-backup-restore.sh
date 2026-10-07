@@ -26,7 +26,7 @@ NET="net-${SFX}"
 PG1="pg1-${SFX}"; PG2="pg2-${SFX}"
 RD1="rd1-${SFX}"; RD2="rd2-${SFX}"
 TOOL_IMG="squad-panel/restic:citest-${SFX}"
-PG_IMG="postgres:16-alpine"
+PG_IMG="postgres:18-alpine"
 RD_IMG="redis:8-alpine"
 # Same shape as the stack: Redis requires a password (#32, #97) and redis-cli reads it from
 # REDISCLI_AUTH, as in the compose redis/backup services and scripts/restore.sh.
