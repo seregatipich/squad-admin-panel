@@ -345,7 +345,7 @@ function PlayerNameMenu({
     <span ref={rootRef} className="inline-flex min-w-0">
       <button
         type="button"
-        className="truncate text-left transition-colors hover:brightness-125"
+        className="inline-flex min-w-0 items-center gap-1 truncate text-left transition-colors hover:brightness-125"
         title="Действия с идентификаторами игрока"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -355,7 +355,10 @@ function PlayerNameMenu({
           setOpen((v) => !v);
         }}
       >
-        {name}
+        <span className="truncate">{name}</span>
+        <ChevronDownIcon
+          className={`size-3.5 shrink-0 text-ink-4 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
       </button>
       {open && anchor
         ? createPortal(
