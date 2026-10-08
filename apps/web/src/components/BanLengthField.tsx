@@ -15,7 +15,7 @@ export const BAN_LENGTHS: ReadonlyArray<{ value: string; label: string; permanen
   { value: '3d', label: '3 дня', permanent: false },
   { value: '7d', label: '7 дней', permanent: false },
   { value: '30d', label: '30 дней', permanent: false },
-  { value: '0', label: 'Навсегда', permanent: true },
+  { value: '0', label: 'Пермач', permanent: true },
 ];
 
 /** Значение <select> для режима «свой срок» — само по себе не ban_length. */
