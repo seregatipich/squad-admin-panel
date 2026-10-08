@@ -22,12 +22,16 @@ Written by `StatusPublisher.writeStatus()` after every state transition and ever
   "next_layer": "Fallujah_RAAS_v1",
   "game_mode": "AAS",
   "squad_count": 12,
+  "licensed_server": true,
+  "password_protected": false,
   "backoffMs": 2000,
   "reason": "reconnect-backoff"
 }
 ```
 
-Fields `player_count`, `last_poll_at`, `tickrate_rt`, `current_map`, `next_level`, `next_layer`, `game_mode`, `squad_count` and `roster_parse_error` are present only when `state = "connected"`.
+Fields `player_count`, `last_poll_at`, `tickrate_rt`, `current_map`, `next_level`, `next_layer`, `game_mode`, `squad_count`, `licensed_server`, `password_protected` and `roster_parse_error` are present only when `state = "connected"`.
+
+`licensed_server` / `password_protected` come from `LICENSEDSERVER_b` / `Password_b` of `ShowServerInfo` and are omitted while the reply lacks them. Squad 10.x lists servers through EOS sessions (`SESSIONTEMPLATENAME_s: GameSession`, `LicenseId_s`) and its game process never logs on to Steam, so it does not answer A2S on the query port ([#127](https://github.com/seregatipich/squad-admin-panel/issues/127)); a licensed server is what the in-game browser lists, and the server page uses these flags instead of the A2S answer for the "Порт запросов" row.
 
 `roster_parse_error` is `null` normally. It is `["players"]`, `["squads"]` or both when the `ListPlayers` / `ListSquads` reply listed rows and none of them parsed ([#126](https://github.com/seregatipich/squad-admin-panel/issues/126)): the reply format changed and the parser no longer reads it. The matching `player_count` / `squad_count` are then `null` (unknown, not 0), `rcon:roster` / `rcon:squads` keep their last good value, and the poll skips everything derived from the unreadable list (player upserts, kit time, sessions, `rcon.players_polled`, seeding, squad history). The worker logs a warning with a redacted sample — field names and numbers only, never ids or names — at most once a minute per problem. A `ShowServerInfo` reply that yields no map name and a `ShowNextMap` reply in an unknown format are logged the same way (the Squad v10.6.0 sentence `Next map is not defined` is a normal "no next layer" reply and parses to null level and layer, [#146](https://github.com/seregatipich/squad-admin-panel/issues/146)) (`problem: server_info` with the reply's field names, `problem: next_map`).
 Fields `backoffMs` and `reason` are present only when `state = "connecting"`.
