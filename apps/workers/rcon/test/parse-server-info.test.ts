@@ -47,4 +47,29 @@ describe('ShowServerInfo parser', () => {
     const info = parseServerInfo(JSON.stringify({ CurrentMap_s: 'Narva_AAS_v1' }));
     expect(info?.map_name).toBe('Narva_AAS_v1');
   });
+
+  it('reads the licence and password flags that list a Squad 10.x server through EOS', () => {
+    const licensed = parseServerInfo(
+      JSON.stringify({
+        LICENSEDSERVER_b: true,
+        Password_b: false,
+        SESSIONTEMPLATENAME_s: 'GameSession',
+      }),
+    );
+    expect(licensed?.licensed_server).toBe(true);
+    expect(licensed?.password_protected).toBe(false);
+
+    const asStrings = parseServerInfo(
+      JSON.stringify({ LICENSEDSERVER_b: 'false', Password_b: 'true' }),
+    );
+    expect(asStrings?.licensed_server).toBe(false);
+    expect(asStrings?.password_protected).toBe(true);
+  });
+
+  it('leaves the flags null when the reply omits them or sends something else', () => {
+    expect(parseServerInfo(JSON.stringify({ MaxPlayers: 80 }))?.licensed_server).toBeNull();
+    const odd = parseServerInfo(JSON.stringify({ LICENSEDSERVER_b: 1, Password_b: 'maybe' }));
+    expect(odd?.licensed_server).toBeNull();
+    expect(odd?.password_protected).toBeNull();
+  });
 });

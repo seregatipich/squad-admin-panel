@@ -24,6 +24,14 @@ export interface SquadServerInfo {
   team_one: string | null;
   team_two: string | null;
   tickrate: number | null;
+  /**
+   * `LICENSEDSERVER_b`: the server runs under an Offworld server licence, which
+   * is what lists it in the in-game browser (Squad 10.x lists servers through
+   * EOS sessions, not the Steam master server). `null` when the reply omits it.
+   */
+  licensed_server: boolean | null;
+  /** `Password_b`: the server is password protected. `null` when the reply omits it. */
+  password_protected: boolean | null;
 }
 
 function asString(v: unknown): string | null {
@@ -36,6 +44,13 @@ function asNumber(v: unknown): number | null {
     const n = Number(v);
     return Number.isFinite(n) ? n : null;
   }
+  return null;
+}
+
+function asBoolean(v: unknown): boolean | null {
+  if (typeof v === 'boolean') return v;
+  if (v === 'true') return true;
+  if (v === 'false') return false;
   return null;
 }
 
@@ -63,5 +78,7 @@ export function parseServerInfo(raw: string): SquadServerInfo | null {
     team_one: asString(d.TeamOne_s),
     team_two: asString(d.TeamTwo_s),
     tickrate: asNumber(d.ServerTickRate) ?? asNumber(d.Tickrate),
+    licensed_server: asBoolean(d.LICENSEDSERVER_b),
+    password_protected: asBoolean(d.Password_b),
   };
 }

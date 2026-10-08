@@ -48,4 +48,57 @@ describe('a2sView (#127)', () => {
       detail: null,
     });
   });
+
+  describe('with the listing flags RCON reports (Squad 10.x lists through EOS)', () => {
+    it('reads a licensed server as listed even though the query port never answers', () => {
+      const view = a2sView(
+        { visible: null, reason: 'timeout', last_success_at: null },
+        { licensed_server: true },
+      );
+      expect(view).toEqual({
+        state: 'good',
+        label: 'в списке серверов',
+        detail: 'Squad 10.x не отвечает на запросы Steam, список идёт через EOS',
+      });
+    });
+
+    it('says so for a password protected server', () => {
+      expect(
+        a2sView(
+          { visible: null, reason: 'timeout' },
+          { licensed_server: true, password_protected: true },
+        ),
+      ).toMatchObject({ state: 'good', label: 'в списке, с паролем' });
+    });
+
+    it('shows a licensed server before the first A2S check too', () => {
+      expect(a2sView(null, { licensed_server: true })).toMatchObject({ state: 'good' });
+    });
+
+    it('warns about a server without a licence, which is not in the browser', () => {
+      expect(a2sView({ visible: null, reason: 'timeout' }, { licensed_server: false })).toEqual({
+        state: 'warn',
+        label: 'сервер без лицензии',
+        detail: 'в списке серверов не виден',
+      });
+    });
+
+    it('lets a real A2S answer win over the flags', () => {
+      expect(a2sView({ visible: true }, { licensed_server: false })).toMatchObject({
+        label: 'отвечает',
+      });
+      expect(
+        a2sView({ visible: false, last_success_at: AT }, { licensed_server: true }),
+      ).toMatchObject({
+        label: 'скрыт в списке серверов',
+      });
+    });
+
+    it('falls back to the plain no-answer warning when the flags are unknown', () => {
+      expect(a2sView({ visible: null, reason: 'timeout' }, {})).toMatchObject({
+        label: 'запрос не отвечает',
+      });
+      expect(a2sView(null, {})).toBeNull();
+    });
+  });
 });

@@ -57,6 +57,9 @@ interface RconStatus {
   backoffMs?: number;
   tickrate_rt?: number;
   current_map?: string;
+  /** `LICENSEDSERVER_b` из RCON `ShowServerInfo` (см. `a2s-view.ts`). */
+  licensed_server?: boolean;
+  password_protected?: boolean;
 }
 
 interface ContainerRuntime {
@@ -407,7 +410,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
     label: server.status,
   };
   const rcon = rconView(rcon_status);
-  const a2s = a2sView(data.a2s_status);
+  const a2s = a2sView(data.a2s_status, rcon_status);
 
   return (
     <PageContainer>
