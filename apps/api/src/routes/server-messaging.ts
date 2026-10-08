@@ -498,7 +498,11 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
             target,
             name: member.name,
             ok: viaWorker.attempted && viaWorker.ok,
-            reason: viaWorker.ok ? undefined : viaWorker.reason,
+            reason: viaWorker.attempted
+              ? viaWorker.ok
+                ? undefined
+                : viaWorker.reason
+              : viaWorker.reason,
           };
         }),
       );
