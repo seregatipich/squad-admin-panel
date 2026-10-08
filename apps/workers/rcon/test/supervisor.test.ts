@@ -74,6 +74,8 @@ function makePollingRconServer(): Promise<{
       GameMode_s: 'RAAS',
       ServerTickRate: 49.7,
       PublicQueue_I: '7',
+      LICENSEDSERVER_b: true,
+      Password_b: false,
     }),
     ShowNextMap: 'Next level is Fallujah, layer is Fallujah_RAAS_v1',
   };
@@ -175,6 +177,8 @@ describe('RconSupervisor polling', () => {
         next_layer?: string;
         squad_count?: number;
         public_queue?: number;
+        licensed_server?: boolean;
+        password_protected?: boolean;
       } | null = null;
 
       while (Date.now() < deadline && (!squadsPayload || !statusPayload?.squad_count)) {
@@ -205,6 +209,10 @@ describe('RconSupervisor polling', () => {
         // DISCORD-6 (#153): the Discord status channel renders {players}x{queue},
         // so the parsed PublicQueue_I has to reach the rcon:status cache.
         public_queue: 7,
+        // Squad 10.x lists servers through EOS and no longer answers A2S, so the
+        // licence flags are what the panel shows about the listing (#127).
+        licensed_server: true,
+        password_protected: false,
       });
     } finally {
       await supervisor.stop();
