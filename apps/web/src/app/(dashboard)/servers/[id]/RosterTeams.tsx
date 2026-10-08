@@ -141,7 +141,9 @@ export function TeamRoster({
                 </Th>
               ) : null}
               <Th>Игрок</Th>
-              <Th align="right" className="w-20">
+              {/* w-24: «НА СЕРВЕРЕ» в капсе плюс паддинги th (~70+24px) в
+                  w-20 не влезают и уезжают за правую кромку секции. */}
+              <Th align="right" className="w-24">
                 На сервере
               </Th>
             </TableRow>
@@ -370,7 +372,7 @@ function SquadGroupRows({
         <th
           scope="colgroup"
           colSpan={colSpan}
-          className={`px-3 py-1.5 text-left text-[13px] font-semibold text-ink-2 ${
+          className={`px-2 py-1.5 text-left text-[13px] font-semibold text-ink-2 sm:px-3 ${
             isFirst ? '' : 'border-t-2 border-line-2'
           }`}
         >
@@ -534,7 +536,7 @@ function RosterRow({
           : '';
 
   return (
-    <TableRow interactive selected={checked} className={`h-10 ${rowTint}`}>
+    <TableRow interactive selected={checked} className={`h-9 sm:h-10 ${rowTint}`}>
       {canBulk ? (
         <Td>
           <Checkbox
@@ -568,7 +570,7 @@ function RosterRow({
               админа видно в списке из ста строк с первого взгляда. */}
           <button
             type="button"
-            className="truncate text-left text-[15px] font-medium text-ink transition-colors hover:brightness-125"
+            className="truncate text-left text-[14px] font-medium text-ink transition-colors hover:brightness-125 sm:text-[15px]"
             style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
             title={identity}
             // Клик идёт следом за наведением — префетч успевает прогреть
@@ -605,7 +607,7 @@ function RosterRow({
               title={player.role ?? undefined}
               width={28}
               height={28}
-              className="size-7 shrink-0 [filter:var(--kit-icon-filter)]"
+              className="size-5 shrink-0 [filter:var(--kit-icon-filter)] sm:size-7"
             />
           ) : kit ? (
             <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
@@ -635,7 +637,7 @@ function RosterRow({
           ) : null}
         </span>
       </Td>
-      <Td numeric className="whitespace-nowrap text-[13px]">
+      <Td numeric className="whitespace-nowrap text-[12px] sm:text-[13px]">
         <TimeOnServer firstSeenAt={player.first_seen_at} />
       </Td>
     </TableRow>
