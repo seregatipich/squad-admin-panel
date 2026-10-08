@@ -4,6 +4,7 @@ import { BulkModerationModal, type BulkModerationTarget } from '@/components/Bul
 import { DirectMessageModal, type DirectMessageTarget } from '@/components/DirectMessageModal';
 import { SquadMessageModal, type SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
+  AlertDialog,
   BanIcon,
   Button,
   Card,
@@ -21,20 +22,32 @@ import {
   StarIcon,
   WarningIcon,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { PlayerActionCard, prefetchPlayerCard } from './PlayerActionCard';
 import { QuickModerationDialog, type QuickRequest, quickAbilities } from './QuickModerationDialog';
-import { TeamRoster } from './RosterTeams';
+import { TeamRoster, type SquadAction } from './RosterTeams';
 import {
   groupRosterByTeam,
   NEW_PLAYER_HOURS,
   type RosterPlayer,
   type RosterResponse,
   sortRoster,
+  type SquadGroup,
+  squadLabel,
+  teamLabel,
 } from './roster-format';
+
+/** «Команда 1 · Отряд 3 «Волки»» — подпись в диалогах действий с отрядом. */
+function squadActionLabel(group: SquadGroup): string {
+  const squad =
+    group.squad_id == null
+      ? 'Без отряда'
+      : `Отряд ${squadLabel(group.squad_id)}${group.name ? ` «${group.name}»` : ''}`;
+  return group.team_id == null ? squad : `Команда ${teamLabel(group.team_id)} · ${squad}`;
+}
 
 /** Метка игрока в сводке `GET /api/v1/marks/active-summary`. */
 export interface RosterMark {
@@ -58,15 +71,29 @@ interface MarksSummaryItem {
 
 const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as const;
 
+/** Человекочитаемое имя отряда для меню и подтверждений: «Отряд 2 «Клинок»». */
+function squadActionLabel(group: SquadGroup): string {
+  if (group.squad_id == null) return 'Без отряда';
+  const base = `Отряд ${squadLabel(group.squad_id)}`;
+  return group.name ? `${base} «${group.name}»` : base;
+}
+
 export function LivePlayers({
   serverId,
   canChat = false,
+  squadPermissions = [],
   modPermissions = [],
   panelPermissions = [],
 }: {
   serverId: string;
   /** Shows the per-squad "message" button. Hidden without the 'chat' squad permission. */
   canChat?: boolean;
+  /**
+   * Caller's `squad_permissions` from `GET /api/v1/me` (Admins.cfg keys):
+   * 'forceteamchange' unlocks team moves and squad name reset, 'kick'
+   * unlocks squad disband — the API enforces the same keys.
+   */
+  squadPermissions?: readonly string[];
   /**
    * The caller's `mod:*` catalog keys from `GET /api/v1/me` (MOD-4, #61).
    * Multi-select and the bulk action bar stay hidden unless at least one of
@@ -106,6 +133,14 @@ export function LivePlayers({
     { pauseWhenHidden: true },
   );
   const [squadTarget, setSquadTarget] = useState<SquadMessageTarget | null>(null);
+  // Действие с отрядом ждёт подтверждения в AlertDialog: переброска и роспуск
+  // меняют живой состав, поэтому запрос уходит в API только после «да».
+  const [squadAction, setSquadAction] = useState<{
+    kind: Exclude<SquadAction, 'message'>;
+    group: SquadGroup;
+  } | null>(null);
+  const [squadBusy, setSquadBusy] = useState(false);
+  const [squadError, setSquadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [quick, setQuick] = useState<QuickRequest | null>(null);
@@ -176,6 +211,53 @@ export function LivePlayers({
   }, []);
 
   const canBulk = BULK_KEYS.some((key) => modPermissions.includes(key));
+  // Ключи из Admins.cfg, а не панельные `mod:*`: игра сама смотрит эти
+  // флаги при выполнении RCON-команды, API повторяет ту же проверку.
+  const canForceTeamChange = squadPermissions.includes('forceteamchange');
+  const canDisbandSquad = squadPermissions.includes('kick');
+
+  const handleSquadAction = useCallback(
+    (group: SquadGroup, action: SquadAction) => {
+      setSquadError(null);
+      if (action === 'message') {
+        if (group.team_id == null || group.squad_id == null) return;
+        setSquadTarget({
+          serverId,
+          teamId: group.team_id,
+          squadId: group.squad_id,
+          label: squadActionLabel(group),
+          leaderName: group.leader?.name ?? null,
+        });
+        return;
+      }
+      setSquadAction({ kind: action, group });
+    },
+    [serverId],
+  );
+
+  const runSquadAction = useCallback(
+    async (kind: Exclude<SquadAction, 'message'>, group: SquadGroup) => {
+      if (squadBusy || group.squad_id == null || group.team_id == null) return;
+      setSquadBusy(true);
+      setSquadError(null);
+      try {
+        await apiSend(
+          `/api/v1/servers/${serverId}/squads/${group.squad_id}/${
+            kind === 'move' ? 'force-team' : kind === 'disband' ? 'disband' : 'rename'
+          }?team_id=${group.team_id}`,
+          { method: 'POST' },
+        );
+        invalidateReadCache();
+        setSquadAction(null);
+        void load();
+      } catch (actionError) {
+        setSquadError((actionError as Error).message);
+      } finally {
+        setSquadBusy(false);
+      }
+    },
+    [squadBusy, serverId, load],
+  );
 
   const toggleSelected = useCallback((playerId: string) => {
     setSelected((current) => {
@@ -254,6 +336,9 @@ export function LivePlayers({
     onToggleSelected: toggleSelected,
     onSelectGroup: setSelected,
     onMessageSquad: setSquadTarget,
+    onSquadAction: handleSquadAction,
+    canForceTeamChange,
+    canDisbandSquad,
     onQuickAction: setQuick,
     onOpenPlayer: setCardPlayer,
     onPrefetchPlayer: prefetchPlayerCard,
@@ -404,12 +489,71 @@ export function LivePlayers({
         onOpenChange={(open) => !open && setSquadTarget(null)}
       />
 
+      <AlertDialog
+        open={squadAction?.kind === 'move'}
+        onClose={() => setSquadAction(null)}
+        title="Перекинуть отряд"
+        body={
+          squadAction
+            ? `Весь состав «${squadActionLabel(squadAction.group)}» (${squadAction.group.players.length} чел.) отправится в другую команду. Игра может отклонить переход, если та заполнена.`
+            : ''
+        }
+        confirmLabel={squadBusy ? 'Перекидываю…' : 'Перекинуть'}
+        cancelLabel="Отмена"
+        tone="default"
+        busy={squadBusy}
+        onConfirm={() =>
+          squadAction ? runSquadAction('move', squadAction.group) : undefined
+        }
+      />
+      <AlertDialog
+        open={squadAction?.kind === 'rename'}
+        onClose={() => setSquadAction(null)}
+        title="Сбросить название отряда"
+        body={
+          squadAction?.group.name
+            ? `Название «${squadAction.group.name}» сбросится на стандартное «Отряд ${squadAction.group.squad_id}».`
+            : 'У отряда нет собственного названия — сбрасывать нечего.'
+        }
+        confirmLabel={squadBusy ? 'Сбрасываю…' : 'Сбросить'}
+        cancelLabel="Отмена"
+        tone="default"
+        busy={squadBusy}
+        onConfirm={() =>
+          squadAction ? runSquadAction('rename', squadAction.group) : undefined
+        }
+      />
+      <AlertDialog
+        open={squadAction?.kind === 'disband'}
+        onClose={() => setSquadAction(null)}
+        title="Расформировать отряд"
+        body={
+          <>
+            {squadAction
+              ? `Отряд «${squadActionLabel(squadAction.group)}» будет расформирован: ${squadAction.group.players.length} игроков останутся на сервере без отряда.`
+              : ''}
+            {squadError ? (
+              <InlineBanner tone="crit" title="Не удалось выполнить" description={squadError} />
+            ) : null}
+          </>
+        }
+        confirmLabel={squadBusy ? 'Расформировываю…' : 'Расформировать'}
+        cancelLabel="Отмена"
+        tone="destructive"
+        busy={squadBusy}
+        onConfirm={() =>
+          squadAction ? runSquadAction('disband', squadAction.group) : undefined
+        }
+      />
+
       <DirectMessageModal target={dmTarget} onOpenChange={(open) => !open && setDmTarget(null)} />
 
       <PlayerActionCard
         player={cardPlayer}
         serverId={serverId}
         canChat={canChat}
+        canForceTeamChange={canForceTeamChange}
+        onRosterChanged={() => void load()}
         abilities={abilities}
         panelPermissions={panelPermissions}
         onClose={() => setCardPlayer(null)}
