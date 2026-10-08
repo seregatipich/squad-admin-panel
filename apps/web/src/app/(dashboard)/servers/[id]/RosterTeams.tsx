@@ -359,21 +359,20 @@ function SquadGroupRows({
 
   return (
     <>
-      {/* Двойная линия сверху отделяет отряды друг от друга. У свёрнутого
-          отряда строк игроков нет, поэтому вторая линия идёт снизу — иначе
-          две шапки подряд сливаются в одну полосу и следующий отряд
-          выглядит «съеденным». */}
-      <tr
-        className={`bg-raised ${isFirst ? '' : 'border-t-2 border-line-2'} ${
-          collapsed ? 'border-b-2 border-line-2' : ''
-        }`}
-      >
+      {/* Двойная линия сверху отделяет отряды друг от друга. Она вешается
+          на ячейку, а не на строку: `divide-y` у TableBody ставит каждой
+          строке `border-top-width: 1px` и своей специфичностью затирает
+          `border-t-2` на <tr> — без линии на ячейке шапки соседних отрядов
+          сливаются, и свёрнутый отряд «забирает» следующий. */}
+      <tr className="bg-raised">
         {/* Не `Th`: заголовок колонки набирается заглавными, а это название
             отряда — смысловой текст, и капслок ему запрещён (§1). */}
         <th
           scope="colgroup"
           colSpan={colSpan}
-          className="px-3 py-1.5 text-left text-[13px] font-semibold text-ink-2"
+          className={`px-3 py-1.5 text-left text-[13px] font-semibold text-ink-2 ${
+            isFirst ? '' : 'border-t-2 border-line-2'
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2">
