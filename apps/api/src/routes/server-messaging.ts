@@ -39,6 +39,16 @@ function hasChatPermission(req: FastifyRequest): boolean {
   return req.user?.permissions.squadPermissions.has('chat') ?? false;
 }
 
+/** Squad Admin.cfg permission behind ForceTeamChange / RenameSquad. */
+function hasForceTeamChangePermission(req: FastifyRequest): boolean {
+  return req.user?.permissions.squadPermissions.has('forceteamchange') ?? false;
+}
+
+/** Squad Admin.cfg permission behind DisbandSquad (same key as in-game kick). */
+function hasKickPermission(req: FastifyRequest): boolean {
+  return req.user?.permissions.squadPermissions.has('kick') ?? false;
+}
+
 const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -273,6 +283,236 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       });
 
       return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+    },
+  );
+
+  /**
+   * Moves the panel player to the other team via RCON `AdminForceTeamChange`.
+   * The target is resolved from the `players` row (EOS id first, SteamID64
+   * fallback) exactly like the direct message route. Requires the
+   * 'forceteamchange' squad permission.
+   */
+  fast.post(
+    '/api/v1/servers/:serverId/players/:playerId/team-change',
+    {
+      schema: { params: playerMessageParams },
+      config: { audit: 'manual' },
+    },
+    async (req, reply) => {
+      if (!req.user) {
+        reply.code(401);
+        return { error: 'unauthenticated' };
+      }
+      if (!hasForceTeamChangePermission(req)) {
+        reply.code(403);
+        return { error: 'forbidden', required_squad_permission: 'forceteamchange' };
+      }
+
+      const { serverId, playerId } = req.params;
+
+      const [row] = await app.db
+        .select({ id: players.id, eosId: players.eosId, steamId64: players.steamId64 })
+        .from(players)
+        .where(eq(players.id, playerId))
+        .limit(1);
+      if (!row) {
+        reply.code(404);
+        return { error: 'player_not_found' };
+      }
+
+      const target = row.eosId ?? row.steamId64?.toString() ?? null;
+      if (!target) {
+        reply.code(404);
+        return { error: 'player_not_addressable' };
+      }
+
+      const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        serverId,
+        command: 'AdminForceTeamChange',
+        args: [target],
+        actorPlayerId: req.user.playerId,
+      });
+
+      if (!viaWorker.attempted || !viaWorker.ok) {
+        reply.code(502);
+        return {
+          error: 'team_change_failed',
+          reason: viaWorker.reason,
+          detail: viaWorker.detail,
+        };
+      }
+
+      await auditMessagingAction(req, reply, {
+        actionType: 'server.player_team_change',
+        serverId,
+        after: { player_id: playerId, target },
+      });
+
+      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+    },
+  );
+
+  /**
+   * Dissolves a squad via RCON `AdminDisbandSquad <teamId> <squadIndex>`:
+   * members stay on their team without a squad. Requires the 'kick' squad
+   * permission — same key the game itself uses for this command.
+   */
+  fast.post(
+    '/api/v1/servers/:serverId/squads/:squadId/disband',
+    {
+      schema: { params: squadParams, querystring: squadQuery },
+      config: { audit: 'manual' },
+    },
+    async (req, reply) => {
+      if (!req.user) {
+        reply.code(401);
+        return { error: 'unauthenticated' };
+      }
+      if (!hasKickPermission(req)) {
+        reply.code(403);
+        return { error: 'forbidden', required_squad_permission: 'kick' };
+      }
+
+      const { serverId, squadId } = req.params;
+      const { team_id } = req.query;
+
+      const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        serverId,
+        command: 'AdminDisbandSquad',
+        args: [String(team_id), String(squadId)],
+        actorPlayerId: req.user.playerId,
+      });
+
+      if (!viaWorker.attempted || !viaWorker.ok) {
+        reply.code(502);
+        return { error: 'squad_disband_failed', reason: viaWorker.reason, detail: viaWorker.detail };
+      }
+
+      await auditMessagingAction(req, reply, {
+        actionType: 'server.squad_disband',
+        serverId,
+        after: { squad_id: squadId, team_id },
+      });
+
+      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+    },
+  );
+
+  /**
+   * Resets a custom squad name to the default "Squad N" via RCON
+   * `AdminRenameSquad <teamId> <squadIndex>` — the game exposes only this
+   * reset, not a rename to an arbitrary value. Requires 'forceteamchange'.
+   */
+  fast.post(
+    '/api/v1/servers/:serverId/squads/:squadId/rename',
+    {
+      schema: { params: squadParams, querystring: squadQuery },
+      config: { audit: 'manual' },
+    },
+    async (req, reply) => {
+      if (!req.user) {
+        reply.code(401);
+        return { error: 'unauthenticated' };
+      }
+      if (!hasForceTeamChangePermission(req)) {
+        reply.code(403);
+        return { error: 'forbidden', required_squad_permission: 'forceteamchange' };
+      }
+
+      const { serverId, squadId } = req.params;
+      const { team_id } = req.query;
+
+      const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        serverId,
+        command: 'AdminRenameSquad',
+        args: [String(team_id), String(squadId)],
+        actorPlayerId: req.user.playerId,
+      });
+
+      if (!viaWorker.attempted || !viaWorker.ok) {
+        reply.code(502);
+        return { error: 'squad_rename_failed', reason: viaWorker.reason, detail: viaWorker.detail };
+      }
+
+      await auditMessagingAction(req, reply, {
+        actionType: 'server.squad_rename',
+        serverId,
+        after: { squad_id: squadId, team_id },
+      });
+
+      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+    },
+  );
+
+  /**
+   * Moves every member of a squad to the other team by issuing
+   * `AdminForceTeamChange` per member, read fresh from the live roster cached
+   * in Redis (same pattern as the squad message route). Squad keeps its
+   * composition together only if the whole group lands in time — the game may
+   * refuse a switch when the other team is full or balanced. Requires the
+   * 'forceteamchange' squad permission.
+   */
+  fast.post(
+    '/api/v1/servers/:serverId/squads/:squadId/force-team',
+    {
+      schema: { params: squadParams, querystring: squadQuery },
+      config: { audit: 'manual' },
+    },
+    async (req, reply) => {
+      if (!req.user) {
+        reply.code(401);
+        return { error: 'unauthenticated' };
+      }
+      if (!hasForceTeamChangePermission(req)) {
+        reply.code(403);
+        return { error: 'forbidden', required_squad_permission: 'forceteamchange' };
+      }
+
+      const { serverId, squadId } = req.params;
+      const { team_id } = req.query;
+
+      const stored = parseStoredRoster(await app.redis.get(`rcon:roster:${serverId}`));
+      const members = (stored?.players ?? []).filter(
+        (entry) => entry.squad_id === squadId && entry.team_id === team_id,
+      );
+      if (members.length === 0) {
+        reply.code(404);
+        return { error: 'squad_empty_or_gone' };
+      }
+
+      const actorPlayerId = req.user.playerId;
+      const recipients: RecipientOutcome[] = await Promise.all(
+        members.map(async (member) => {
+          const target = member.eos_id || member.steam_id64 || member.name;
+          const viaWorker = await sendRconCommandViaWorker(app.redis, {
+            serverId,
+            command: 'AdminForceTeamChange',
+            args: [target],
+            actorPlayerId,
+          });
+          return {
+            target,
+            name: member.name,
+            ok: viaWorker.attempted && viaWorker.ok,
+            reason: viaWorker.ok ? undefined : viaWorker.reason,
+          };
+        }),
+      );
+
+      const moved = recipients.filter((r) => r.ok).length;
+      const fullyFailed = !recipients.some((r) => r.ok);
+      if (fullyFailed) reply.code(502);
+
+      await auditMessagingAction(req, reply, {
+        actionType: 'server.squad_force_team',
+        serverId,
+        after: { squad_id: squadId, team_id, moved, recipients },
+      });
+
+      if (fullyFailed) {
+        return { error: 'squad_force_team_failed', squad_id: squadId, team_id, recipients };
+      }
+      return { ok: true, squad_id: squadId, team_id, moved, total: recipients.length };
     },
   );
 };
