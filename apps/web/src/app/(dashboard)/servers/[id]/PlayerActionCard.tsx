@@ -548,7 +548,9 @@ export function PlayerActionCard({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <h3 className="truncate text-base font-semibold text-ink sm:text-lg">{player.name}</h3>
+              <h3 className="truncate text-base font-semibold text-ink sm:text-lg">
+                {player.name}
+              </h3>
               {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
               {player.panel_role ? (
                 <span className="inline-flex items-center gap-1.5 text-sm font-medium">
