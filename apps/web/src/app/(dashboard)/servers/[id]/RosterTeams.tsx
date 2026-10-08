@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FactionFlag } from '@/components/FactionFlag';
 import { RoleIcon, roleTextColor } from '@/components/RoleIcon';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
@@ -200,12 +201,20 @@ function SquadMenu({
   onAction: (group: SquadGroup, action: SquadAction) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Якорь меню в координатах вьюпорта: дропдаун рисуется порталом в body,
+  // потому что секция команды имеет overflow-hidden — абсолютное меню
+  // внутри неё обрезается рамкой и залезает слоем на строки соседних отрядов.
+  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setOpen(false);
+      }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
@@ -250,40 +259,51 @@ function SquadMenu({
   if (visible.length === 0) return null;
 
   return (
-    <span ref={rootRef} className="relative inline-flex">
+    <span ref={rootRef} className="inline-flex">
       <IconButton
         icon={<WrenchIcon className="size-4" />}
         label={`Действия отряда: ${label}`}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          const rect = rootRef.current?.getBoundingClientRect();
+          if (rect) {
+            setAnchor({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+          }
+          setOpen((v) => !v);
+        }}
       />
-      {open ? (
-        <span
-          role="menu"
-          aria-label={`Действия отряда: ${label}`}
-          className="absolute right-0 top-full z-50 mt-1 block w-56 rounded-card border border-line-2 bg-surface p-1 shadow-lg"
-        >
-          {visible.map((item) => (
-            <button
-              key={item.action}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onAction(group, item.action);
-              }}
-              className={`flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-xs transition-colors ${
-                item.destructive
-                  ? 'text-crit-ink hover:bg-crit/15'
-                  : 'text-ink-2 hover:bg-raised hover:text-ink'
-              }`}
+      {open && anchor
+        ? createPortal(
+            <span
+              ref={menuRef}
+              role="menu"
+              aria-label={`Действия отряда: ${label}`}
+              className="fixed z-50 block w-56 rounded-card border border-line-2 bg-surface p-1 shadow-lg"
+              style={{ top: anchor.top, right: anchor.right }}
             >
-              <item.icon className="size-3.5 shrink-0" />
-              {item.label}
-            </button>
-          ))}
-        </span>
-      ) : null}
+              {visible.map((item) => (
+                <button
+                  key={item.action}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onAction(group, item.action);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-xs transition-colors ${
+                    item.destructive
+                      ? 'text-crit-ink hover:bg-crit/15'
+                      : 'text-ink-2 hover:bg-raised hover:text-ink'
+                  }`}
+                >
+                  <item.icon className="size-3.5 shrink-0" />
+                  {item.label}
+                </button>
+              ))}
+            </span>,
+            document.body,
+          )
+        : null}
     </span>
   );
 }
