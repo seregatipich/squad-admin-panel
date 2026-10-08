@@ -529,7 +529,10 @@ describe('softDeleteServer (orchestrator)', () => {
 describe('DELETE /api/v1/servers/:id route', () => {
   it('returns 404 on a server that is already soft-deleted (idempotency)', async () => {
     const seeded = await seedServer(h, { slug: 'deleted-already' });
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, seeded.id));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(eq(servers.id, seeded.id));
     const cookie = await loginAsOwner(h);
     const res = await h.app.inject({
       method: 'DELETE',
