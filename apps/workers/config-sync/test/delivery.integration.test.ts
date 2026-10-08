@@ -314,7 +314,10 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
 
   it('marks a server removed after relay as terminal success without RCON', async () => {
     const { outboxId, entry } = await relayedEntry('evt-removed');
-    await db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, serverId));
+    await db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(eq(servers.id, serverId));
 
     await handleAdminsCfgSyncEntry({ db, redis, bridge: bridge(), log: logger() }, entry);
 

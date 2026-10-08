@@ -477,7 +477,10 @@ describeIfDb('whitelist mutations fan out to every active server (WL-2)', () => 
   it('enqueues nothing but still returns 2xx when there are no active servers', async () => {
     const activeIds = await activeServerIds();
     // Temporarily soft-delete every active server so the fan-out has no targets.
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(inArray(servers.id, activeIds));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(inArray(servers.id, activeIds));
     try {
       const res = await h.app.inject({
         method: 'POST',

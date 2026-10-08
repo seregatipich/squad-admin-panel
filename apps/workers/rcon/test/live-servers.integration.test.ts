@@ -40,14 +40,14 @@ describeIfDb('listLiveRconServers (#136)', () => {
         id: DELETED_RUNNING,
         displayName: 'deleted running',
         slug: `lr-delrun-${DELETED_RUNNING.slice(0, 8)}`,
-        status: 'running',
+        status: 'stopped',
         deletedAt,
       },
       {
         id: DELETED_STARTING,
         displayName: 'deleted starting',
         slug: `lr-delstart-${DELETED_STARTING.slice(0, 8)}`,
-        status: 'starting',
+        status: 'failed',
         deletedAt,
       },
     ]);
@@ -75,7 +75,7 @@ describeIfDb('listLiveRconServers (#136)', () => {
     await db.$client.end();
   });
 
-  it('targets live servers only, never a soft-deleted one that kept a live status', async () => {
+  it('targets live servers only, never a soft-deleted one', async () => {
     const rows = await listLiveRconServers(db);
     const ours = rows.filter((r) => SEEDED.includes(r.serverId));
 

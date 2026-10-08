@@ -89,7 +89,10 @@ beforeEach(async () => {
   // Every case registers the same "raas-1" slug (and some the same local
   // ports), and the reconciler's interval tick inspects every live container
   // row: retire earlier cases' servers so neither leaks into this case.
-  await h.db.update(servers).set({ deletedAt: new Date() }).where(isNull(servers.deletedAt));
+  await h.db
+    .update(servers)
+    .set({ status: 'stopped', deletedAt: new Date() })
+    .where(isNull(servers.deletedAt));
   Object.assign(h.bridge, recordingBridge);
   h.bridge.files.clear();
   bridgeCalls = [];

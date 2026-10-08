@@ -863,7 +863,10 @@ describe('MSG-4 (#187): broadcast rotation, fan-out, and the role:edit gate', ()
     const cookie = await login();
     const serverA = await createServer(cookie);
     const serverB = await extraServer(cookie, 1);
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, serverB));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(eq(servers.id, serverB));
 
     const res = await h.app.inject({
       method: 'POST',

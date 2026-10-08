@@ -30,7 +30,10 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   if (!h) return;
-  await h.db.update(servers).set({ deletedAt: new Date() }).where(isNull(servers.deletedAt));
+  await h.db
+    .update(servers)
+    .set({ status: 'stopped', deletedAt: new Date() })
+    .where(isNull(servers.deletedAt));
 });
 
 afterEach(() => {

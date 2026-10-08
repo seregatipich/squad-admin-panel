@@ -146,7 +146,7 @@ describe('server lifecycle emits diag events', () => {
     }
     await h.db
       .update(servers)
-      .set({ deletedAt: new Date(), deletedByPlayerId: h.seed.ownerPlayerId })
+      .set({ status: 'stopped', deletedAt: new Date(), deletedByPlayerId: h.seed.ownerPlayerId })
       .where(eq(servers.id, archivedId));
 
     const cookie = await loginAsOwner(h);

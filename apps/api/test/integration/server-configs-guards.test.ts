@@ -229,7 +229,10 @@ describe('writes require a live server and a panel-owned message (#281)', () => 
 
   it('PUT on a soft-deleted server is 404 and adds no history row', async () => {
     const id = await createServer();
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, id));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(eq(servers.id, id));
     const write = vi.spyOn(h.bridge, 'fileAtomicWrite');
 
     const res = await put(id, 'Admins.cfg', { content: 'Admin=76561198000000001:Admin\n' });
@@ -246,7 +249,10 @@ describe('writes require a live server and a panel-owned message (#281)', () => 
   it('restore on a soft-deleted server is 404', async () => {
     const id = await createServer();
     const first = await put(id, 'MOTD.cfg', { content: 'one\n' });
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, id));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(eq(servers.id, id));
     const write = vi.spyOn(h.bridge, 'fileAtomicWrite');
 
     const res = await h.app.inject({
