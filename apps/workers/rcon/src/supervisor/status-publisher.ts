@@ -16,6 +16,8 @@ const PUBLISHED_STATUS_FIELDS = [
   'next_layer',
   'game_mode',
   'public_queue',
+  'licensed_server',
+  'password_protected',
   'roster_parse_error',
 ] as const;
 

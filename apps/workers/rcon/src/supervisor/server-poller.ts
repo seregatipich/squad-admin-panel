@@ -259,6 +259,8 @@ export abstract class ServerPoller {
           next_layer: nextMap?.layer ?? info?.next_layer ?? undefined,
           game_mode: info?.game_mode ?? undefined,
           public_queue: info?.public_queue ?? undefined,
+          licensed_server: info?.licensed_server ?? undefined,
+          password_protected: info?.password_protected ?? undefined,
         });
       }
     } catch (err) {
@@ -402,6 +404,8 @@ export abstract class ServerPoller {
           // {players}x{queue}, and this cache is its only source for the queue —
           // ShowServerInfo already parses PublicQueue_I, it just was not stored.
           public_queue: info?.public_queue ?? undefined,
+          licensed_server: info?.licensed_server ?? undefined,
+          password_protected: info?.password_protected ?? undefined,
         });
       }
 
