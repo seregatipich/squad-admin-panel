@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BAN_LENGTHS, BanLengthField } from '@/components/BanLengthField';
 import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { TemplatePicker } from '@/components/TemplatePicker';
-import { AlertDialog, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
+import { AlertDialog, BanIcon, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
 
@@ -35,6 +35,45 @@ const QUICK_EXPLANATION: Record<QuickAction, string> = {
   kick: 'Игрок будет отключён от сервера и сможет вернуться сразу же.',
   ban: 'Игрок будет отключён и не сможет зайти до конца срока бана.',
 };
+
+/** Сериализованное значение срока «Навсегда» (`BAN_LENGTHS`). */
+const PERMANENT_BAN = '0';
+
+/**
+ * Рингтон «пермача»: `<audio volume>` выше 1.0 не поднять, поэтому
+ * громкость выжимается цепочкой Web Audio — источник → GainNode 4x →
+ * компрессор-лимитер (обрезает пики, чтобы не было хрипа) → выход.
+ * Файл остаётся исходным, форматировать ничего не нужно.
+ */
+function playPermach() {
+  const audio = new Audio('/audio/permach.m4a');
+  const AudioCtx =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (AudioCtx) {
+    try {
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaElementSource(audio);
+      const gain = ctx.createGain();
+      gain.gain.value = 4;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -3;
+      comp.knee.value = 0;
+      comp.ratio.value = 20;
+      comp.attack.value = 0.001;
+      comp.release.value = 0.1;
+      source.connect(gain);
+      gain.connect(comp);
+      comp.connect(ctx.destination);
+    } catch {
+      // Web Audio недоступен — играем обычным <audio> на максимуме.
+      audio.volume = 1;
+    }
+  }
+  void audio.play().catch(() => {
+    // Автоплей заблокирован политикой браузера — звук просто не играет.
+  });
+}
 
 /**
  * К чему привязан бан (BANIP-1): EOS и Steam идут через `AdminBan` в
@@ -110,6 +149,10 @@ export function QuickModerationDialog({
   const [reason, setReason] = useState('');
   const [banLength, setBanLength] = useState('');
   const [banSubjects, setBanSubjects] = useState<Set<BanSubject>>(new Set(['eos']));
+  // Последний выбранный срок: звук «пермача» играет один раз, при
+  // переходе на «Навсегда», а не при каждом ререндере и не при
+  // открытии окна, если дефолтный срок уже бессрочный.
+  const banLengthPrev = useRef('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -132,6 +175,7 @@ export function QuickModerationDialog({
     setBanLength(banLengths[0]?.value ?? '0');
     setBanSubjects(new Set([request?.banSubject ?? 'eos']));
     setError(null);
+    banLengthPrev.current = banLengths[0]?.value ?? '0';
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
   }, [open, banLengths, request?.banSubject]);
@@ -162,6 +206,14 @@ export function QuickModerationDialog({
   const subjects = action === 'ban' ? [...banSubjects] : [];
   const hasRuleSubject = subjects.some(isRuleBanSubject);
   const hasAccountSubject = subjects.some((subject) => !isRuleBanSubject(subject));
+
+  function onBanLengthChange(next: string) {
+    if (next === PERMANENT_BAN && banLengthPrev.current !== PERMANENT_BAN && action === 'ban') {
+      playPermach();
+    }
+    banLengthPrev.current = next;
+    setBanLength(next);
+  }
 
   async function submit() {
     const trimmed = reason.trim();
@@ -317,11 +369,27 @@ export function QuickModerationDialog({
               <BanLengthField
                 id={lengthId}
                 value={banLength}
-                onChange={setBanLength}
+                onChange={onBanLengthChange}
                 canBanTemp={canBanTemp}
                 canBanPerm={canBanPerm}
               />
             </FieldRow>
+          ) : null}
+          {/* Выбран «Навсегда» — предупреждающая плашка со звуковым
+              акцентом: бессрочный бан откатывается только вручную, и
+              лишнее внимание оператора здесь оправдано. */}
+          {action === 'ban' && banLength === PERMANENT_BAN ? (
+            <div className="flex items-center gap-2.5 rounded-card border border-crit/50 bg-crit/10 px-3 py-2">
+              <BanIcon className="size-5 shrink-0 text-crit" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold uppercase tracking-wide text-crit">
+                  Забанить навсегда
+                </p>
+                <p className="text-2xs text-ink-3">
+                  Игрок не вернётся, пока бан не снимут вручную.
+                </p>
+              </div>
+            </div>
           ) : null}
         </div>
       }
