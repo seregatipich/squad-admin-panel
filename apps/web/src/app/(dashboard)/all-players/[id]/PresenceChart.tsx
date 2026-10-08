@@ -164,6 +164,9 @@ function LiveBadge({ live }: { live: DailyPresenceResponse['live'] | null }) {
 
 function DailyBarChart({ bars }: { bars: DailyBar[] }) {
   const [selected, setSelected] = useState<number | null>(null);
+  // Позиция указателя внутри svg (px): тултип с точными числами идёт за
+  // курсором, а не висит отдельной строкой над графиком.
+  const [tipPos, setTipPos] = useState<{ x: number; y: number; w: number } | null>(null);
 
   if (bars.length === 0) {
     return (
@@ -190,111 +193,125 @@ function DailyBarChart({ bars }: { bars: DailyBar[] }) {
     const plotX = viewBoxX - PAD.left;
     if (plotX < 0 || plotX > INNER_W) {
       setSelected(null);
+      setTipPos(null);
       return;
     }
     setSelected(Math.min(bars.length - 1, Math.max(0, Math.floor(plotX / slot))));
+    setTipPos({ x: event.clientX - rect.left, y: event.clientY - rect.top, w: rect.width });
   };
 
   return (
     <div className="space-y-2">
-      <div className="h-4 text-xs text-ink-2">
-        {active ? (
-          <span className="tabular-nums">
-            {active.day} · <span className="text-good">{fmtDuration(active.total_seconds)}</span>
+      {/* Тултип идёт за курсором: числа читаются там, куда смотрит оператор,
+          а не в строке над графиком. `pointer-events-none`, чтобы не
+          перехватывать ховер столбцов. */}
+      <div className="relative">
+        {active && tipPos ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 whitespace-nowrap rounded-ctl border border-line-2 bg-surface px-2 py-1 text-2xs tabular-nums shadow-lg"
+            style={{
+              left: Math.min(Math.max(tipPos.x, 110), Math.max(110, tipPos.w - 110)),
+              top: tipPos.y > 64 ? tipPos.y - 8 : tipPos.y + 14,
+              transform: tipPos.y > 64 ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+            }}
+          >
+            <span className="text-ink-2">{active.day}</span>{' '}
+            <span className="text-good">{fmtDuration(active.total_seconds)}</span>
             {active.boost_seconds > 0 ? ` · буст ${fmtDuration(active.boost_seconds)}` : ''}
             {active.queue_seconds > 0 ? ` · очередь ${fmtDuration(active.queue_seconds)}` : ''}
             {active.seed_seconds > 0 ? ` · сид ${fmtDuration(active.seed_seconds)}` : ''}
-          </span>
-        ) : (
-          <span className="text-ink-3">Наведите на столбец для точных чисел</span>
-        )}
-      </div>
-
-      <svg
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        className="w-full touch-none"
-        role="img"
-        aria-label="График онлайна по дням"
-        onPointerMove={selectFromPointer}
-        onPointerDown={selectFromPointer}
-        onPointerLeave={() => setSelected(null)}
-      >
-        <title>Онлайн по дням</title>
-        {Y_TICKS.map((frac) => {
-          const y = PAD.top + INNER_H - frac * INNER_H;
-          return (
-            <g key={frac}>
-              <line
-                x1={PAD.left}
-                y1={y}
-                x2={PAD.left + INNER_W}
-                y2={y}
-                stroke={CHART_GRID}
-                strokeWidth="0.5"
-              />
-              <text x={PAD.left - 4} y={y + 3} textAnchor="end" fontSize="9" fill={CHART_AXIS}>
-                {Math.round(frac * hourMax)}ч
-              </text>
-            </g>
-          );
-        })}
-
-        {selected !== null ? (
-          <rect
-            x={PAD.left + selected * slot}
-            y={PAD.top}
-            width={slot}
-            height={INNER_H}
-            fill={CHART_HOVER}
-            opacity={CHART_HOVER_OPACITY}
-            pointerEvents="none"
-          />
+          </div>
         ) : null}
+        <svg
+          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+          className="w-full touch-none"
+          role="img"
+          aria-label="График онлайна по дням"
+          onPointerMove={selectFromPointer}
+          onPointerDown={selectFromPointer}
+          onPointerLeave={() => {
+            setSelected(null);
+            setTipPos(null);
+          }}
+        >
+          <title>Онлайн по дням</title>
+          {Y_TICKS.map((frac) => {
+            const y = PAD.top + INNER_H - frac * INNER_H;
+            return (
+              <g key={frac}>
+                <line
+                  x1={PAD.left}
+                  y1={y}
+                  x2={PAD.left + INNER_W}
+                  y2={y}
+                  stroke={CHART_GRID}
+                  strokeWidth="0.5"
+                />
+                <text x={PAD.left - 4} y={y + 3} textAnchor="end" fontSize="9" fill={CHART_AXIS}>
+                  {Math.round(frac * hourMax)}ч
+                </text>
+              </g>
+            );
+          })}
 
-        {bars.map((bar, index) => {
-          if (bar.total_seconds === 0) return null;
-          const x = PAD.left + index * slot + (slot - barWidth) / 2;
-          const barTop = PAD.top + yScale(bar.total_seconds);
-          const height = Math.max(0, PAD.top + INNER_H - barTop);
-          return (
+          {selected !== null ? (
             <rect
-              key={bar.day}
-              x={x}
-              y={barTop}
-              width={barWidth}
-              height={height}
-              rx={barWidth > 4 ? 1 : 0}
-              fill={MODE_HEX.online}
-              opacity={index === selected ? 1 : 0.82}
+              x={PAD.left + selected * slot}
+              y={PAD.top}
+              width={slot}
+              height={INNER_H}
+              fill={CHART_HOVER}
+              opacity={CHART_HOVER_OPACITY}
               pointerEvents="none"
             />
-          );
-        })}
+          ) : null}
 
-        <line
-          x1={PAD.left}
-          y1={PAD.top + INNER_H}
-          x2={PAD.left + INNER_W}
-          y2={PAD.top + INNER_H}
-          stroke={CHART_FRAME}
-          strokeWidth="1"
-        />
+          {bars.map((bar, index) => {
+            if (bar.total_seconds === 0) return null;
+            const x = PAD.left + index * slot + (slot - barWidth) / 2;
+            const barTop = PAD.top + yScale(bar.total_seconds);
+            const height = Math.max(0, PAD.top + INNER_H - barTop);
+            return (
+              <rect
+                key={bar.day}
+                x={x}
+                y={barTop}
+                width={barWidth}
+                height={height}
+                rx={barWidth > 4 ? 1 : 0}
+                fill={MODE_HEX.online}
+                opacity={index === selected ? 1 : 0.82}
+                pointerEvents="none"
+              />
+            );
+          })}
 
-        {bars.map((bar, index) =>
-          index % labelStep === 0 ? (
-            <text
-              key={`lbl-${bar.day}`}
-              x={PAD.left + index * slot + slot / 2}
-              y={VIEW_H - 6}
-              textAnchor="middle"
-              fontSize="9"
-              fill={CHART_AXIS}
-            >
-              {bar.day.slice(5)}
-            </text>
-          ) : null,
-        )}
-      </svg>
+          <line
+            x1={PAD.left}
+            y1={PAD.top + INNER_H}
+            x2={PAD.left + INNER_W}
+            y2={PAD.top + INNER_H}
+            stroke={CHART_FRAME}
+            strokeWidth="1"
+          />
+
+          {bars.map((bar, index) =>
+            index % labelStep === 0 ? (
+              <text
+                key={`lbl-${bar.day}`}
+                x={PAD.left + index * slot + slot / 2}
+                y={VIEW_H - 6}
+                textAnchor="middle"
+                fontSize="9"
+                fill={CHART_AXIS}
+              >
+                {bar.day.slice(5)}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      </div>
     </div>
   );
 }
