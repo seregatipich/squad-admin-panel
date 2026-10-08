@@ -7,7 +7,7 @@ Project-wide conventions for structure, language choices, commit style, and inva
 ```
 apps/
   api/              Fastify 5 + Zod type-provider (REST + WebSocket)
-  web/              Next.js 15 App Router
+  web/              Next.js 16 App Router
   bridge/           Go 1.26.8+ privileged host daemon
   workers/
     rcon/           RCON supervisor + Redis Stream publisher
@@ -32,7 +32,7 @@ docs/               architecture/, components/, operations/, development/
 | Area | Language / Runtime | Version |
 |---|---|---|
 | API, workers, packages | TypeScript | Node 26, TSC strict mode |
-| Web | TypeScript + React | Node 26, Next.js 15 |
+| Web | TypeScript + React | Node 26, Next.js 16 |
 | Host daemon | Go | 1.25, `CGO_ENABLED=0` static binary |
 
 The Go bridge is the only non-TS code. Everything else — including scripts — is TypeScript.

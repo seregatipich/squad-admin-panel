@@ -1,6 +1,6 @@
 # `web` — Next.js dashboard
 
-Next.js 15 (App Router) + React 19 + Tailwind CSS 4. UI is in Russian. Server components handle auth gates; client components do polling and live updates over WebSocket.
+Next.js 16 (App Router) + React 19 + Tailwind CSS 4. UI is in Russian. Server components handle auth gates; client components do polling and live updates over WebSocket.
 
 ## Responsibilities
 

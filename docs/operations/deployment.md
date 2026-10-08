@@ -345,7 +345,7 @@ workflow selects a runner group or a self-hosted runner.
 |---|---|---|
 | `caddy` | `caddy:2-alpine@sha256:…` | TLS termination + reverse proxy. Ports 80 + 443. `/metrics` and `/ready` answer 404 here. |
 | `api` | `docker/api.Dockerfile` | Fastify 5, port 3000 (internal only). |
-| `web` | `docker/web.Dockerfile` | Next.js 15 SSR, internal only, proxied by Caddy. |
+| `web` | `docker/web.Dockerfile` | Next.js 16 SSR, internal only, proxied by Caddy. |
 | `migrator` | `docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
 | `postgres` | `postgres:18-alpine@sha256:…` | Port 5432, bound to `127.0.0.1` only. |
 | `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
