@@ -6,6 +6,8 @@ import type { SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
   ChatIcon,
   Checkbox,
+  ChevronDownIcon,
+  ChevronRightIcon,
   FlagIcon,
   IconButton,
   LockIcon,
@@ -32,6 +34,19 @@ import {
   teamLabel,
 } from './roster-format';
 import { LeaderCrown, SquadCrown } from './squad-crown';
+
+/* Палитра отрядов: каждая группа получает следующий оттенок, цвет зацикливается.
+   Классы должны быть литералами — Tailwind не видит строки, собранные в рантайме. */
+const SQUAD_HUES = [
+  { chip: 'bg-sky-500/20 text-sky-300', edge: 'border-sky-500/60' },
+  { chip: 'bg-emerald-500/20 text-emerald-300', edge: 'border-emerald-500/60' },
+  { chip: 'bg-amber-500/20 text-amber-300', edge: 'border-amber-500/60' },
+  { chip: 'bg-purple-500/20 text-purple-300', edge: 'border-purple-500/60' },
+  { chip: 'bg-teal-500/20 text-teal-300', edge: 'border-teal-500/60' },
+  { chip: 'bg-pink-500/20 text-pink-300', edge: 'border-pink-500/60' },
+  { chip: 'bg-cyan-500/20 text-cyan-300', edge: 'border-cyan-500/60' },
+  { chip: 'bg-orange-500/20 text-orange-300', edge: 'border-orange-500/60' },
+] as const;
 
 export interface RosterRowsProps {
   serverId: string;
@@ -118,7 +133,7 @@ export function TeamRoster({
                 key={`${group.team_id}:${group.squad_id}`}
                 group={group}
                 isFirst={index === 0}
-                zebra={index % 2 === 1}
+                hue={SQUAD_HUES[index % SQUAD_HUES.length] ?? SQUAD_HUES[0]}
                 {...rowProps}
               />
             ))}
@@ -158,14 +173,17 @@ function SquadGroupRows({
   onPrefetchPlayer,
   marksByPlayer,
   isFirst = false,
-  zebra = false,
+  hue,
 }: RosterRowsProps & {
   group: SquadGroup;
   /** Первый отряд в таблице не получает верхний разделитель — над ним уже шапка. */
   isFirst?: boolean;
-  /** Зебра: соседние отряды чередуют фон строк — составы не сливаются. */
-  zebra?: boolean;
+  /** Цвет группы: чип номера и левая кромка строк — отряды различаются с первого взгляда. */
+  hue: (typeof SQUAD_HUES)[number];
 }) {
+  // Свёрнутый отряд показывает только шапку: так составы можно быстро
+  // «пролистать» и переносить фокус между группами, не теряясь в простыне строк.
+  const [collapsed, setCollapsed] = useState(false);
   const messageable = canChat && group.team_id != null && group.squad_id != null;
   const squadTitle =
     group.squad_id == null
@@ -190,9 +208,10 @@ function SquadGroupRows({
 
   return (
     <>
-      {/* Двойная линия сверху отделяет отряды друг от друга: с обычной
-          hairline-рамкой строки отрядов сливались в единую простыню. */}
-      <tr className={isFirst ? 'bg-raised' : 'border-t-2 border-line-2 bg-raised'}>
+      {/* Двойная линия сверху + цветная левая кромка: составы не сливаются. */}
+      <tr
+        className={`bg-raised ${isFirst ? '' : 'border-t-2 border-line-2'} border-l-[3px] ${hue.edge}`}
+      >
         {/* Не `Th`: заголовок колонки набирается заглавными, а это название
             отряда — смысловой текст, и капслок ему запрещён (§1). */}
         <th
@@ -202,6 +221,19 @@ function SquadGroupRows({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                className="flex shrink-0 items-center text-ink-3 transition-colors hover:text-ink"
+                title={collapsed ? 'Развернуть отряд' : 'Свернуть отряд'}
+                aria-expanded={!collapsed}
+                onClick={() => setCollapsed((v) => !v)}
+              >
+                {collapsed ? (
+                  <ChevronRightIcon className="size-4" />
+                ) : (
+                  <ChevronDownIcon className="size-4" />
+                )}
+              </button>
               {canBulk && groupSelectable.length > 0 ? (
                 <Checkbox
                   label={<span className="sr-only">{`Выделить отряд: ${label}`}</span>}
@@ -220,7 +252,7 @@ function SquadGroupRows({
               ) : null}
               {group.squad_id != null ? (
                 <span
-                  className="w-6 shrink-0 text-center tabular-nums text-ink-3"
+                  className={`w-6 shrink-0 rounded-sm px-0.5 text-center tabular-nums ${hue.chip}`}
                   title="Номер отряда"
                 >
                   {squadLabel(group.squad_id)}
@@ -261,19 +293,21 @@ function SquadGroupRows({
           </div>
         </th>
       </tr>
-      {group.players.map((player) => (
-        <RosterRow
-          key={player.eos_id}
-          player={player}
-          canBulk={canBulk}
-          checked={player.player_id !== null && selected.has(player.player_id)}
-          onToggleSelected={onToggleSelected}
-          onOpenPlayer={onOpenPlayer}
-          onPrefetchPlayer={onPrefetchPlayer}
-          marksByPlayer={marksByPlayer}
-          zebra={zebra}
-        />
-      ))}
+      {collapsed
+        ? null
+        : group.players.map((player) => (
+            <RosterRow
+              key={player.eos_id}
+              player={player}
+              canBulk={canBulk}
+              checked={player.player_id !== null && selected.has(player.player_id)}
+              onToggleSelected={onToggleSelected}
+              onOpenPlayer={onOpenPlayer}
+              onPrefetchPlayer={onPrefetchPlayer}
+              marksByPlayer={marksByPlayer}
+              edge={hue.edge}
+            />
+          ))}
     </>
   );
 }
@@ -301,7 +335,7 @@ function RosterRow({
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
-  zebra = false,
+  edge = '',
 }: {
   player: RosterPlayer;
   canBulk: boolean;
@@ -310,7 +344,8 @@ function RosterRow({
   onOpenPlayer: (player: RosterPlayer) => void;
   onPrefetchPlayer?: (playerId: string) => void;
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
-  zebra?: boolean;
+  /** Левая цветная кромка в цвет отряда. */
+  edge?: string;
 }) {
   const kit = kitLabel(player.role);
   const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
@@ -336,11 +371,7 @@ function RosterRow({
           : '';
 
   return (
-    <TableRow
-      interactive
-      selected={checked}
-      className={`h-10 ${rowTint} ${zebra ? 'bg-raised/50' : ''}`}
-    >
+    <TableRow interactive selected={checked} className={`h-10 border-l-[3px] ${edge} ${rowTint}`}>
       {canBulk ? (
         <Td>
           <Checkbox
