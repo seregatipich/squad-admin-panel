@@ -5,22 +5,20 @@ import { DirectMessageModal, type DirectMessageTarget } from '@/components/Direc
 import { SquadMessageModal, type SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
   AlertDialog,
-  BanIcon,
   Button,
   Card,
   CardBody,
   CardHeader,
   ChatIcon,
+  ChevronRightIcon,
   CrownIcon,
   EmptyState,
   FlagIcon,
   InlineBanner,
   LockIcon,
-  LogoutIcon,
   ShieldCheckIcon,
   SkeletonTable,
   StarIcon,
-  WarningIcon,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { invalidateReadCache } from '@/lib/read-cache';
@@ -384,14 +382,63 @@ export function LivePlayers({
       ) : null}
 
       {players.length > 0 ? (
-        // Команды слева в две колонки (как экран отрядов в игре), легенда —
-        // колонкой справа: подписи значков не уезжают под сотню строк ростера.
-        // Ниже `xl` колонка с действиями не помещается в половину ширины, и
-        // команды встают друг под другом вместе с легендой. `items-start`
-        // снимает растягивание по высоте: колонка меньшей команды заканчивается
-        // на своём последнем игроке, а не тянется пустотой до соседней.
-        <CardBody className="flex flex-col items-start gap-4 xl:flex-row">
-          <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        // Команды в две колонки (как экран отрядов в игре). Легенда —
+        // раскрываемой плашкой над сеткой, а не колонкой сбоку: в сложенном
+        // виде она занимает одну строку и не крадёт у ростера половину
+        // ширины. `items-start` снимает растягивание: колонка меньшей
+        // команды заканчивается на своём последнем игроке, а не тянется
+        // пустотой до соседней.
+        <CardBody className="flex flex-col gap-3">
+          <details className="group rounded-ctl border border-line bg-raised/50 px-3 py-1.5 text-xs text-ink-3">
+            <summary className="flex cursor-pointer list-none items-center gap-2 select-none">
+              <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />
+              Обозначения
+              <span className="ml-auto inline-flex items-center gap-2 group-open:hidden">
+                <CrownIcon className="size-3" />
+                <ShieldCheckIcon className="size-3 text-accent" />
+                <StarIcon className="size-3 text-pink-500" />
+                <FlagIcon className="size-3 text-warn" />
+                <LockIcon className="size-3 text-crit" />
+              </span>
+            </summary>
+            <ul
+              aria-label="Обозначения значков"
+              className="mt-2 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-2"
+            >
+              <li className="inline-flex items-center gap-1.5">
+                <CrownIcon className="size-3.5 text-ink-2" /> командир отряда
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <CrownIcon className="size-3.5 text-crit" /> создатель отряда делегировал или ливнул
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <ShieldCheckIcon className="size-3.5 text-accent" /> роль в панели
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <StarIcon className="size-3.5 text-pink-500" /> VIP — имя розовым
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <FlagIcon className="size-3.5 text-warn" /> есть метка в карточке
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <LockIcon className="size-3.5 text-crit" /> отряд закрыт для входа
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <ChatIcon className="size-3.5" /> сообщение игроку или отряду
+              </li>
+              <li>клик по имени — карточка игрока</li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="size-3.5 rounded-sm bg-crit/60" /> есть открытые репорты
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="size-3.5 rounded-sm bg-warn/60" /> больше трёх нарушений
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="size-3.5 rounded-sm bg-sky-500/60" /> есть метка в карточке
+              </li>
+            </ul>
+          </details>
+          <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-2">
             {teams.map((team) => (
               <TeamRoster key={team.team_id} team={team} {...rowProps} />
             ))}
@@ -420,60 +467,6 @@ export function LivePlayers({
               </div>
             ) : null}
           </div>
-
-          {/* Легенда: значки строки короткие, и без подписей новичку приходится
-            гадать, что означают звезда, корона и цветной щит перед именем. */}
-          <aside className="shrink-0 rounded-card border border-line bg-raised p-3 xl:w-56">
-            <p className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-ink-3">
-              Обозначения
-            </p>
-            <ul
-              aria-label="Обозначения значков"
-              className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-3 xl:flex-col"
-            >
-              <li className="inline-flex items-center gap-1.5">
-                <CrownIcon className="size-3.5 text-ink-2" /> командир отряда
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <CrownIcon className="size-3.5 text-crit" /> создатель отряда делегировал или ливнул
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <ShieldCheckIcon className="size-3.5 text-accent" /> роль в панели
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <StarIcon className="size-3.5 text-pink-500" /> VIP — имя розовым
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <FlagIcon className="size-3.5 text-warn" /> есть метка в карточке
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <LockIcon className="size-3.5 text-crit" /> отряд закрыт для входа
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <WarningIcon className="size-3.5" /> предупредить
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <LogoutIcon className="size-3.5" /> кикнуть
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <BanIcon className="size-3.5 text-crit" /> забанить
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <ChatIcon className="size-3.5" /> сообщение игроку или отряду
-              </li>
-              <li>клик по имени — карточка игрока</li>
-              <li className="mt-1 text-ink-4">Подсветка строки:</li>
-              <li className="inline-flex items-center gap-1.5">
-                <span className="size-3.5 rounded-sm bg-crit/60" /> есть открытые репорты
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <span className="size-3.5 rounded-sm bg-warn/60" /> больше трёх нарушений
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <span className="size-3.5 rounded-sm bg-sky-500/60" /> есть метка в карточке
-              </li>
-            </ul>
-          </aside>
         </CardBody>
       ) : null}
 
