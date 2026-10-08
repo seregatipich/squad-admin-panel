@@ -19,7 +19,7 @@ A short, verified overview of how `squad-admin-panel` is laid out and which cont
 A self-hosted control plane for Squad game servers on **one Linux host**, shipped as one Docker Compose stack. Caddy terminates TLS and fronts `web` (Next.js) and `api` (Fastify). Background work runs in independent worker processes that talk to Postgres and Redis. The only privileged component is the Go **bridge**, a root systemd daemon that owns the Docker socket and is reached over a Unix socket; every game server is a container the bridge starts. Live updates reach browsers over one WebSocket fed by Redis pub/sub.
 
 ```
-browser ─▶ Caddy ─┬─▶ web (Next.js 15)
+browser ─▶ Caddy ─┬─▶ web (Next.js 16)
                   └─▶ api (Fastify 5) ──▶ Postgres (Drizzle)
                           │  ▲               ▲
                           │  └── Redis ◀─────┤  Streams, pub/sub, heartbeats
@@ -37,7 +37,7 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 15)
 | Path | What it is |
 |---|---|
 | `apps/api` | Fastify 5 HTTP + WebSocket API: `src/server.ts`, `src/plugins/`, `src/routes/`, `src/lib/` |
-| `apps/web` | Next.js 15 App Router dashboard, Russian-only UI; route groups `(dashboard)`, `(me)`, `(public)`, plus `login` and `setup` |
+| `apps/web` | Next.js 16 App Router dashboard, Russian-only UI; route groups `(dashboard)`, `(me)`, `(public)`, plus `login` and `setup` |
 | `apps/workers/*` | One deployable per directory; `_test-shared` holds the shared contract test |
 | `apps/bridge` | Go host daemon (`cmd/panel-host-bridge`, `internal/{auth,fsx,handlers,metrics,rpc,runner,sysd,validate}`) |
 | `packages/` | `db`, `shared-types`, `shared-config`, `diag`, `bridge-client`, `chat-ingest`, `steam-api` |

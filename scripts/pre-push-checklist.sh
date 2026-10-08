@@ -12,6 +12,9 @@
 # promotion is not gated. With nothing changed since origin/dev it only fetches,
 # lints and scans.
 #
+# Before anything else it refuses to run on a Node older than package.json
+# `engines.node` (see the check below the argument handling).
+#
 # Default run, in order:
 #   1. git fetch origin dev; offline, the local origin/dev ref is used as is.
 #   2. biome check of the source directories.
@@ -69,6 +72,23 @@ if [ "${FULL:-0}" != "1" ] && [ ! -t 0 ]; then
     echo "[checklist] skipped — this push does not update dev (work branches and the master promotion are not gated here)"
     exit 0
   fi
+fi
+
+# The repository declares its Node range in package.json `engines`. A suite run
+# on another major gives results that mean nothing (a passing run hides what
+# breaks on the declared Node, a failing one blames the wrong thing), so the
+# checklist refuses to run on it rather than only warn like pnpm does.
+if [ -f package.json ] && ! node_error="$(node -e '
+  const range = (require("./package.json").engines || {}).node || "";
+  const wanted = Number((range.match(/\d+/) || [0])[0]);
+  const actual = Number(process.versions.node.split(".")[0]);
+  if (actual < wanted) {
+    console.log(`Node ${process.versions.node} is on PATH but package.json engines.node is "${range}"`);
+    process.exit(1);
+  }
+' 2>&1)"; then
+  printf '\033[31m✗ [checklist] %s — put the declared Node first on PATH (nvm/fnm read .nvmrc) and push again\033[0m\n' "${node_error:-node is not available}" >&2
+  exit 1
 fi
 
 fail=0
