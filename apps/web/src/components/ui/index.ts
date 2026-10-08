@@ -92,3 +92,4 @@ export {
 export { ToastRegion } from './ToastRegion';
 export type { ToolbarProps } from './Toolbar';
 export { Toolbar } from './Toolbar';
+export { WidgetSection } from './WidgetSection';
