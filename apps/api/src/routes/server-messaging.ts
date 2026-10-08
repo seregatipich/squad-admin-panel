@@ -385,7 +385,11 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
 
       if (!viaWorker.attempted || !viaWorker.ok) {
         reply.code(502);
-        return { error: 'squad_disband_failed', reason: viaWorker.reason, detail: viaWorker.detail };
+        return {
+          error: 'squad_disband_failed',
+          reason: viaWorker.reason,
+          detail: viaWorker.detail,
+        };
       }
 
       await auditMessagingAction(req, reply, {
