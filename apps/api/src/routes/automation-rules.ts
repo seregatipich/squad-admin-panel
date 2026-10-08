@@ -162,6 +162,9 @@ const RCON_COMMAND_REQUIREMENTS: Record<
   AdminSetNextLayer: { squad: 'changemap' },
   AdminEndMatch: { squad: 'changemap' },
   AdminReloadServerConfig: { squad: 'manageserver' },
+  AdminForceTeamChange: { squad: 'forceteamchange' },
+  AdminDisbandSquad: { squad: 'kick' },
+  AdminRenameSquad: { squad: 'forceteamchange' },
 };
 
 /**
