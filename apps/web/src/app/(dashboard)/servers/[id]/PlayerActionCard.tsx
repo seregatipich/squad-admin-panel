@@ -18,6 +18,7 @@ import {
   Modal,
   SegmentedControl,
   SkullIcon,
+  SwapIcon,
   SwordsIcon,
   Textarea,
   TextInput,
@@ -247,17 +248,21 @@ export function PlayerActionCard({
   player,
   serverId,
   canChat,
+  canForceTeamChange = false,
   abilities,
   panelPermissions = [],
   onClose,
   onQuickAction,
   onMessage,
+  onRosterChanged,
 }: {
   /** `null`, пока карточка закрыта. */
   player: RosterPlayer | null;
   /** Сервер, с ростера которого открыта карточка, — для приоритета бана этого сервера. */
   serverId: string;
   canChat: boolean;
+  /** Squad-права `forceteamchange`: открывает кнопку переброски в другую команду. */
+  canForceTeamChange?: boolean;
   abilities: ReturnType<typeof quickAbilities>;
   /**
    * Панельные ключи из `GET /api/v1/me` (`permissions`, без фильтра `mod:`):
@@ -267,6 +272,8 @@ export function PlayerActionCard({
   onClose: () => void;
   onQuickAction: (request: QuickRequest) => void;
   onMessage: (player: RosterPlayer) => void;
+  /** Состав изменился (смена команды) — владелец перечитывает ростер. */
+  onRosterChanged?: () => void;
 }) {
   const [extras, setExtras] = useState<CardExtras>(EMPTY_EXTRAS);
   // По клику на ник оператор ждёт сразу историю наказаний — она и открыта.
@@ -276,6 +283,9 @@ export function PlayerActionCard({
   const [unbanReason, setUnbanReason] = useState('');
   const [unbanBusy, setUnbanBusy] = useState(false);
   const [unbanError, setUnbanError] = useState<string | null>(null);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [teamBusy, setTeamBusy] = useState(false);
+  const [teamError, setTeamError] = useState<string | null>(null);
   const tabsId = useId();
   const playerId = player?.player_id ?? null;
   const canFlags = panelPermissions.includes('player:set_flags');
@@ -416,8 +426,17 @@ export function PlayerActionCard({
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_temp');
+  // Переброска доступна и без профиля цели? Нет: API решает цель по
+  // players-строке, без player_id команду девать некуда.
+  const canMoveTeam = canForceTeamChange && player.player_id !== null;
   const hasActions =
-    target !== null && (abilities.warn || abilities.kick || abilities.ban || canChat || showUnban);
+    target !== null &&
+    (abilities.warn ||
+      abilities.kick ||
+      abilities.ban ||
+      canChat ||
+      canMoveTeam ||
+      showUnban);
   // Без сопоставленного профиля вкладки с данными досье бессмысленны.
   const visibleTabs = TABS.filter((t) => t.id !== 'chat' || canViewEvents);
 
@@ -425,6 +444,24 @@ export function PlayerActionCard({
   const violations = player.violation_count ?? 0;
   const steamId = profile?.steam_id64 ?? player.steam_id64;
   const kd = skill?.kd ?? null;
+
+  async function submitTeamChange() {
+    if (teamBusy || !player?.player_id) return;
+    setTeamBusy(true);
+    setTeamError(null);
+    try {
+      await apiSend(`/api/v1/servers/${serverId}/players/${player.player_id}/team-change`, {
+        method: 'POST',
+      });
+      invalidateReadCache();
+      setTeamOpen(false);
+      onRosterChanged?.();
+    } catch (teamErr) {
+      setTeamError((teamErr as Error).message);
+    } finally {
+      setTeamBusy(false);
+    }
+  }
 
   async function submitUnban() {
     if (!activeBan || unbanBusy) return;
@@ -618,6 +655,19 @@ export function PlayerActionCard({
               <Button fullWidth className={ACTION_BUTTON} onClick={() => onMessage(player)}>
                 <ChatIcon className="size-4 shrink-0" />
                 Сообщение
+              </Button>
+            ) : null}
+            {canMoveTeam ? (
+              <Button
+                fullWidth
+                className={ACTION_BUTTON}
+                onClick={() => {
+                  setTeamError(null);
+                  setTeamOpen(true);
+                }}
+              >
+                <SwapIcon className="size-4 shrink-0" />
+                В другую команду
               </Button>
             ) : null}
             {abilities.ban ? (
@@ -889,6 +939,27 @@ export function PlayerActionCard({
               invalid={unbanError !== null}
             />
             {unbanError ? <p className="text-xs text-crit">{unbanError}</p> : null}
+          </div>
+        }
+      />
+      {/* Переброска в другую команду — действие на живом сервере через RCON,
+          поэтому подтверждение, а не мгновенный вызов. */}
+      <AlertDialog
+        open={teamOpen}
+        onClose={() => setTeamOpen(false)}
+        title="Переместить в другую команду"
+        confirmLabel="Переместить"
+        cancelLabel="Отмена"
+        tone="default"
+        busy={teamBusy}
+        onConfirm={submitTeamChange}
+        body={
+          <div className="space-y-3">
+            <p>
+              {player.name} будет принудительно переведён в противоположную команду
+              ({where} → вторая).
+            </p>
+            {teamError ? <p className="text-xs text-crit">{teamError}</p> : null}
           </div>
         }
       />
