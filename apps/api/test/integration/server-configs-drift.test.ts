@@ -39,7 +39,10 @@ beforeEach(async () => {
   // Every case creates the same "drift-server" slug and ports; retire the
   // previous case's server so the create succeeds, and drop the fake disk
   // (including seeded depot templates) along with any swapped bridge method.
-  await h.db.update(servers).set({ deletedAt: new Date() }).where(isNull(servers.deletedAt));
+  await h.db
+    .update(servers)
+    .set({ status: 'stopped', deletedAt: new Date() })
+    .where(isNull(servers.deletedAt));
   Object.assign(h.bridge, makeFakeBridge());
 });
 

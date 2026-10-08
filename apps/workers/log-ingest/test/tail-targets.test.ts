@@ -36,14 +36,14 @@ describeIfDb('listContainerTailTargets (#136)', () => {
         id: DELETED_RUNNING,
         displayName: 'deleted running',
         slug: `tt-delrun-${DELETED_RUNNING.slice(0, 8)}`,
-        status: 'running',
+        status: 'stopped',
         deletedAt,
       },
       {
         id: DELETED_STARTING,
         displayName: 'deleted starting',
         slug: `tt-delstart-${DELETED_STARTING.slice(0, 8)}`,
-        status: 'starting',
+        status: 'failed',
         deletedAt,
       },
       {
@@ -71,7 +71,7 @@ describeIfDb('listContainerTailTargets (#136)', () => {
     await db.$client.end();
   });
 
-  it('wants live container servers only, never a soft-deleted one that kept a live status', async () => {
+  it('wants live container servers only, never a soft-deleted one', async () => {
     const targets = await listContainerTailTargets(db);
     const ours = targets.filter((t) => SEEDED.includes(t.serverId));
 
