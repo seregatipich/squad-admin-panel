@@ -40,15 +40,6 @@ import {
   teamLabel,
 } from './roster-format';
 
-/** «Команда 1 · Отряд 3 «Волки»» — подпись в диалогах действий с отрядом. */
-function squadActionLabel(group: SquadGroup): string {
-  const squad =
-    group.squad_id == null
-      ? 'Без отряда'
-      : `Отряд ${squadLabel(group.squad_id)}${group.name ? ` «${group.name}»` : ''}`;
-  return group.team_id == null ? squad : `Команда ${teamLabel(group.team_id)} · ${squad}`;
-}
-
 /** Метка игрока в сводке `GET /api/v1/marks/active-summary`. */
 export interface RosterMark {
   slug: string;
@@ -71,11 +62,13 @@ interface MarksSummaryItem {
 
 const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as const;
 
-/** Человекочитаемое имя отряда для меню и подтверждений: «Отряд 2 «Клинок»». */
+/** Имя отряда для меню и подтверждений: «Команда 1 · Отряд 2 «Клинок»». */
 function squadActionLabel(group: SquadGroup): string {
-  if (group.squad_id == null) return 'Без отряда';
-  const base = `Отряд ${squadLabel(group.squad_id)}`;
-  return group.name ? `${base} «${group.name}»` : base;
+  const squad =
+    group.squad_id == null
+      ? 'Без отряда'
+      : `Отряд ${squadLabel(group.squad_id)}${group.name ? ` «${group.name}»` : ''}`;
+  return group.team_id == null ? squad : `Команда ${teamLabel(group.team_id)} · ${squad}`;
 }
 
 export function LivePlayers({
