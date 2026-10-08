@@ -1124,7 +1124,7 @@ function PresenceChart({
       <div className="relative">
         {active && tipPos ? (
           <div
-            role="status"
+            aria-hidden="true"
             className="pointer-events-none absolute z-10 whitespace-nowrap rounded-ctl border border-line-2 bg-surface px-2 py-1 text-2xs tabular-nums shadow-lg"
             style={{
               left: Math.min(Math.max(tipPos.x, 70), Math.max(70, tipPos.w - 70)),
