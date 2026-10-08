@@ -1,25 +1,20 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
-import type { BulkModerationTarget } from '@/components/BulkModerationModal';
-import { DirectMessageButton } from '@/components/DirectMessageModal';
 import { FactionFlag } from '@/components/FactionFlag';
 import { RoleIcon, roleTextColor } from '@/components/RoleIcon';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
-  BanIcon,
   ChatIcon,
   Checkbox,
   FlagIcon,
   IconButton,
   LockIcon,
-  LogoutIcon,
   Table,
   TableBody,
   TableHead,
   TableRow,
   Td,
   Th,
-  WarningIcon,
 } from '@/components/ui';
 import type { RosterMark } from './live-players';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
@@ -115,9 +110,6 @@ export function TeamRoster({
               <Th align="right" className="w-20">
                 На сервере
               </Th>
-              <Th align="right" className="w-52">
-                Действия
-              </Th>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -157,12 +149,10 @@ function SquadGroupRows({
   serverId,
   canChat,
   canBulk,
-  abilities,
   selected,
   onToggleSelected,
   onSelectGroup,
   onMessageSquad,
-  onQuickAction,
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
@@ -187,7 +177,7 @@ function SquadGroupRows({
           group.name ? ` «${group.name}»` : ''
         }`
       : `Команда ${teamLabel(group.team_id)} · Без отряда`;
-  const colSpan = 3 + (canBulk ? 1 : 0);
+  const colSpan = 2 + (canBulk ? 1 : 0);
   const groupSelectable = group.players
     .map((player) => player.player_id)
     .filter((id): id is string => id !== null);
@@ -271,13 +261,9 @@ function SquadGroupRows({
         <RosterRow
           key={player.eos_id}
           player={player}
-          serverId={serverId}
-          canChat={canChat}
           canBulk={canBulk}
-          abilities={abilities}
           checked={player.player_id !== null && selected.has(player.player_id)}
           onToggleSelected={onToggleSelected}
-          onQuickAction={onQuickAction}
           onOpenPlayer={onOpenPlayer}
           onPrefetchPlayer={onPrefetchPlayer}
           marksByPlayer={marksByPlayer}
@@ -304,34 +290,21 @@ function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
 
 function RosterRow({
   player,
-  serverId,
-  canChat,
   canBulk,
-  abilities,
   checked,
   onToggleSelected,
-  onQuickAction,
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
 }: {
   player: RosterPlayer;
-  serverId: string;
-  canChat: boolean;
   canBulk: boolean;
-  abilities: ReturnType<typeof quickAbilities>;
   checked: boolean;
   onToggleSelected: (playerId: string) => void;
-  onQuickAction: (request: QuickRequest) => void;
   onOpenPlayer: (player: RosterPlayer) => void;
   onPrefetchPlayer?: (playerId: string) => void;
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }) {
-  // Действия модерации бьют по игроку панели, а не по слоту ростера: строка
-  // без `player_id` ещё не сопоставлена с профилем, и целью быть не может.
-  const target: BulkModerationTarget | null = player.player_id
-    ? { playerId: player.player_id, name: player.name }
-    : null;
   const kit = kitLabel(player.role);
   const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
   // Колонок SteamID64/EOS в половине ширины нет — идентификаторы остаются в
@@ -442,60 +415,23 @@ function RosterRow({
               {player.report_count}р
             </span>
           ) : null}
-        </span>
-      </Td>
-      <Td numeric className="whitespace-nowrap text-[13px]">
-        <TimeOnServer firstSeenAt={player.first_seen_at} />
-      </Td>
-      <Td align="right">
-        <div className="flex items-center justify-end gap-0.5">
           {marks.length > 0 ? (
             <span
-              className="mr-1 inline-flex shrink-0 items-center gap-1 rounded-sm bg-sky-500/20 px-1.5 py-1 text-sky-300"
+              className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-sky-500/20 px-1.5 py-1 text-sky-300"
               title={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
               role="img"
               aria-label={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
             >
-              <FlagIcon className="size-[18px]" />
+              <FlagIcon className="size-[14px]" />
               {marks.length > 1 ? (
                 <span className="text-xs font-semibold">{marks.length}</span>
               ) : null}
             </span>
           ) : null}
-          {target && abilities.warn ? (
-            <IconButton
-              icon={<WarningIcon className="size-[18px]" />}
-              label={`Предупредить: ${player.name}`}
-              onClick={() => onQuickAction({ action: 'warn', target })}
-            />
-          ) : null}
-          {target && abilities.kick ? (
-            <IconButton
-              icon={<LogoutIcon className="size-[18px]" />}
-              label={`Кик: ${player.name}`}
-              onClick={() => onQuickAction({ action: 'kick', target })}
-            />
-          ) : null}
-          {target && abilities.ban ? (
-            <IconButton
-              tone="destructive"
-              icon={<BanIcon className="size-[18px]" />}
-              label={`Бан: ${player.name}`}
-              onClick={() => onQuickAction({ action: 'ban', target })}
-            />
-          ) : null}
-          {/* Иконки, а не подписи: в половине ширины текстовые кнопки не
-              помещаются в строку, а подпись каждой остаётся в `aria-label` и
-              всплывающей подсказке. Клик по имени открывает карточку игрока
-              с этими же действиями крупно и с подписями. */}
-          <DirectMessageButton
-            playerId={player.player_id}
-            name={player.name}
-            canChat={canChat}
-            serverId={serverId}
-            variant="icon"
-          />
-        </div>
+        </span>
+      </Td>
+      <Td numeric className="whitespace-nowrap text-[13px]">
+        <TimeOnServer firstSeenAt={player.first_seen_at} />
       </Td>
     </TableRow>
   );
