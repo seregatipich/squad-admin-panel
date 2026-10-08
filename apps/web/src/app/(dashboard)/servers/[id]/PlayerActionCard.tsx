@@ -520,8 +520,8 @@ export function PlayerActionCard({
     >
       <div className="space-y-3">
         {/* Шапка: аватар/кит, имя с кланом и ролью, статусы под ником. */}
-        <div className="flex items-center gap-3">
-          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface text-ink-2">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface text-ink-2 sm:size-16">
             {profile?.avatar_url ? (
               // Аватар из Steam CDN: домен уже разрешён в next.config, но
               // img здесь проще, чем возня с sizes для 64px.
@@ -531,7 +531,7 @@ export function PlayerActionCard({
                 alt={player.name}
                 width={64}
                 height={64}
-                className="size-16 object-cover"
+                className="size-12 object-cover sm:size-16"
               />
             ) : kitIconSrc(player.role) ? (
               // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
@@ -540,15 +540,15 @@ export function PlayerActionCard({
                 alt={kit ?? player.role ?? ''}
                 width={56}
                 height={56}
-                className="size-14 [filter:var(--kit-icon-filter)]"
+                className="size-10 [filter:var(--kit-icon-filter)] sm:size-14"
               />
             ) : (
-              <UserIcon className="size-8" />
+              <UserIcon className="size-6 sm:size-8" />
             )}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <h3 className="truncate text-lg font-semibold text-ink">{player.name}</h3>
+              <h3 className="truncate text-base font-semibold text-ink sm:text-lg">{player.name}</h3>
               {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
               {player.panel_role ? (
                 <span className="inline-flex items-center gap-1.5 text-sm font-medium">
@@ -721,7 +721,7 @@ export function PlayerActionCard({
         ) : null}
 
         {/* Идентификация: две колонки «метка — значение». */}
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-card border border-line bg-raised/50 p-3 text-xs sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-card border border-line bg-raised/50 p-2 text-xs sm:grid-cols-2 sm:p-3">
           {identRows.map(({ label, value, title }) => (
             <div key={label} className="flex items-baseline gap-2">
               <dt className="w-24 shrink-0 text-ink-3">{label}</dt>
