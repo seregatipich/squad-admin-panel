@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
 import {
@@ -11,6 +12,7 @@ import {
   CalendarIcon,
   ChatIcon,
   ChevronDownIcon,
+  CopyIcon,
   CrosshairIcon,
   FlagIcon,
   InlineBanner,
@@ -244,6 +246,157 @@ export function prefetchPlayerCard(playerId: string): void {
  * каждая секция, не сумевшая загрузиться (нет `player:view`/`combat:view`,
  * игрок не сопоставлен), просто не показывается — карточка остаётся рабочей.
  */
+async function writeClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Без clipboard API (http-контекст) — fallback через временную
+    // textarea: панель работает по https, но запасной путь почти бесплатен.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      return document.execCommand('copy');
+    } finally {
+      area.remove();
+    }
+  }
+}
+
+/**
+ * Выпадашка у ника в шапке карточки: копирование идентификаторов и
+ * готовой команды `AdminTeleportToPlayer <steam>` — RCON-телепорта
+ * игрока к игроку в Squad нет, эта команда двигает админ-камеру,
+ * поэтому она просто кладётся в буфер и вставляется в игровую консоль.
+ *
+ * Меню рисуется порталом в body (как `SquadMenu`): карточка живёт в
+ * модалке, и абсолютная выпадашка резалась бы по её кромке.
+ */
+function PlayerNameMenu({
+  name,
+  steamId,
+  eosId,
+}: {
+  name: string;
+  steamId: string | null;
+  eosId: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  // Какой пункт только что ушёл в буфер — меню остаётся открытым и
+  // показывает «Скопировано» на месте нажатого, а не исчезает молча.
+  const [copied, setCopied] = useState<string | null>(null);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLSpanElement>(null);
+  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const items = (
+    [
+      { key: 'name', label: 'Скопировать ник', text: name },
+      steamId
+        ? { key: 'steam', label: 'Скопировать Steam ID', hint: steamId, text: steamId }
+        : null,
+      eosId ? { key: 'eos', label: 'Скопировать EOS ID', hint: eosId, text: eosId } : null,
+      {
+        key: 'tp',
+        label: 'Телепорт к игроку',
+        hint: 'команда копируется в буфер',
+        text: steamId ? `AdminTeleportToPlayer ${steamId}` : `AdminTeleportToPlayer "${name}"`,
+        teleport: true,
+      },
+    ] as Array<{
+      key: string;
+      label: string;
+      hint?: string;
+      text: string;
+      teleport?: boolean;
+    } | null>
+  ).filter((item): item is NonNullable<typeof item> => item !== null);
+
+  async function copy(key: string, text: string) {
+    if (!(await writeClipboard(text))) return;
+    setCopied(key);
+    window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1500);
+  }
+
+  return (
+    <span ref={rootRef} className="inline-flex min-w-0">
+      <button
+        type="button"
+        className="truncate text-left transition-colors hover:brightness-125"
+        title="Действия с идентификаторами игрока"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          const rect = rootRef.current?.getBoundingClientRect();
+          if (rect) setAnchor({ top: rect.bottom + 4, left: rect.left });
+          setOpen((v) => !v);
+        }}
+      >
+        {name}
+      </button>
+      {open && anchor
+        ? createPortal(
+            <span
+              ref={menuRef}
+              role="menu"
+              aria-label={`Действия с ником: ${name}`}
+              className="fixed z-[70] block w-64 rounded-card border border-line-2 bg-surface p-1 shadow-lg"
+              style={{ top: anchor.top, left: anchor.left }}
+            >
+              {items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[13px] text-ink-2 transition-colors hover:bg-raised"
+                  onClick={() => void copy(item.key, item.text)}
+                >
+                  {item.teleport ? (
+                    <CrosshairIcon className="size-3.5 shrink-0 text-ink-3" />
+                  ) : (
+                    <CopyIcon className="size-3.5 shrink-0 text-ink-3" />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">
+                      {copied === item.key ? 'Скопировано' : item.label}
+                    </span>
+                    {item.hint && copied !== item.key ? (
+                      <span className="block truncate text-2xs text-ink-4">{item.hint}</span>
+                    ) : null}
+                  </span>
+                </button>
+              ))}
+            </span>,
+            document.body,
+          )
+        : null}
+    </span>
+  );
+}
+
 export function PlayerActionCard({
   player,
   serverId,
@@ -549,7 +702,11 @@ export function PlayerActionCard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <h3 className="truncate text-base font-semibold text-ink sm:text-lg">
-                {player.name}
+                <PlayerNameMenu
+                  name={player.name}
+                  steamId={steamId}
+                  eosId={player.eos_id ?? null}
+                />
               </h3>
               {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
               {player.panel_role ? (
