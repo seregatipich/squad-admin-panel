@@ -85,17 +85,17 @@ export function TeamRoster({
   // оно обрезается многоточием.
   return (
     <section aria-labelledby={headingId} className="min-w-0 rounded-card border border-line">
-      <header className="flex items-center justify-between gap-3 border-b border-line bg-raised px-3 py-2">
+      <header className="flex items-center justify-between gap-3 border-b border-line bg-raised px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
           {/* Флаг рядом с названием фракции: «кто против кого» читается в
               шапке команды, без перехода к карточке сервера. */}
           {team.faction ? <FactionFlag faction={team.faction} className="h-3.5 w-6" /> : null}
-          <h3 id={headingId} className="truncate text-sm font-semibold text-ink">
+          <h3 id={headingId} className="truncate text-[13px] font-semibold text-ink">
             {title}
           </h3>
-          {subtitle ? <span className="shrink-0 text-[13px] text-ink-3">{subtitle}</span> : null}
+          {subtitle ? <span className="shrink-0 text-xs text-ink-3">{subtitle}</span> : null}
         </div>
-        <span className="shrink-0 text-[13px] tabular-nums text-ink-3">
+        <span className="shrink-0 text-xs tabular-nums text-ink-3">
           {team.player_count} {pluralPlayers(team.player_count)}
           {team.team_id != null ? ` · ${squadCount} ${pluralSquads(squadCount)}` : ''}
         </span>
@@ -121,10 +121,11 @@ export function TeamRoster({
             </TableRow>
           </TableHead>
           <TableBody>
-            {team.squads.map((group) => (
+            {team.squads.map((group, index) => (
               <SquadGroupRows
                 key={`${group.team_id}:${group.squad_id}`}
                 group={group}
+                isFirst={index === 0}
                 {...rowProps}
               />
             ))}
@@ -165,7 +166,12 @@ function SquadGroupRows({
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
-}: RosterRowsProps & { group: SquadGroup }) {
+  isFirst = false,
+}: RosterRowsProps & {
+  group: SquadGroup;
+  /** Первый отряд в таблице не получает верхний разделитель — над ним уже шапка. */
+  isFirst?: boolean;
+}) {
   const messageable = canChat && group.team_id != null && group.squad_id != null;
   const squadTitle =
     group.squad_id == null
@@ -190,13 +196,15 @@ function SquadGroupRows({
 
   return (
     <>
-      <tr className="bg-raised">
+      {/* Двойная линия сверху отделяет отряды друг от друга: с обычной
+          hairline-рамкой строки отрядов сливались в единую простыню. */}
+      <tr className={isFirst ? 'bg-raised' : 'border-t-2 border-line-2 bg-raised'}>
         {/* Не `Th`: заголовок колонки набирается заглавными, а это название
             отряда — смысловой текст, и капслок ему запрещён (§1). */}
         <th
           scope="colgroup"
           colSpan={colSpan}
-          className="px-3 py-2.5 text-left text-sm font-semibold text-ink-2"
+          className="px-3 py-1.5 text-left text-[13px] font-semibold text-ink-2"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2">
@@ -348,7 +356,7 @@ function RosterRow({
           : '';
 
   return (
-    <TableRow interactive selected={checked} className={`h-12 ${rowTint}`}>
+    <TableRow interactive selected={checked} className={`h-10 ${rowTint}`}>
       {canBulk ? (
         <Td>
           <Checkbox
@@ -382,7 +390,7 @@ function RosterRow({
               админа видно в списке из ста строк с первого взгляда. */}
           <button
             type="button"
-            className="truncate text-left text-[17px] font-medium text-ink transition-colors hover:brightness-125"
+            className="truncate text-left text-[15px] font-medium text-ink transition-colors hover:brightness-125"
             style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
             title={identity}
             // Клик идёт следом за наведением — префетч успевает прогреть
@@ -417,9 +425,9 @@ function RosterRow({
               src={kitIconSrc(player.role) ?? ''}
               alt={kit ?? player.role ?? ''}
               title={player.role ?? undefined}
-              width={32}
-              height={32}
-              className="size-8 shrink-0 [filter:var(--kit-icon-filter)]"
+              width={28}
+              height={28}
+              className="size-7 shrink-0 [filter:var(--kit-icon-filter)]"
             />
           ) : kit ? (
             <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
@@ -436,7 +444,7 @@ function RosterRow({
           ) : null}
         </span>
       </Td>
-      <Td numeric className="whitespace-nowrap text-[15px]">
+      <Td numeric className="whitespace-nowrap text-[13px]">
         <TimeOnServer firstSeenAt={player.first_seen_at} />
       </Td>
       <Td align="right">
