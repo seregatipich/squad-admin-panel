@@ -84,6 +84,12 @@ export function buildOperatorCommand(input: unknown): string {
       return 'AdminReloadServerConfig';
     case 'AdminSetNextLayer':
       return `AdminSetNextLayer ${validateLayerName(request.args)}`;
+    case 'AdminForceTeamChange':
+      return buildAdminForceTeamChangeCommand(request.args);
+    case 'AdminDisbandSquad':
+      return buildAdminDisbandSquadCommand(request.args);
+    case 'AdminRenameSquad':
+      return buildAdminRenameSquadCommand(request.args);
     case 'AdminWarn':
       return buildAdminWarnCommand(request.args);
     case 'AdminKick':
@@ -475,6 +481,59 @@ function assertValidBanLength(value: string | undefined): string {
     throw new Error(`invalid AdminBan length: ${text}`);
   }
   return text;
+}
+
+/**
+ * Builds `AdminForceTeamChange <target>`: the game moves the player to the
+ * other team. Target is the player's EOS id or SteamID64 (a single token),
+ * same rule as AdminWarn/AdminKick — an in-game name with spaces would be
+ * parsed as another player.
+ */
+function buildAdminForceTeamChangeCommand(args: string[]): string {
+  if (args.length !== 1) {
+    throw new Error('AdminForceTeamChange expects exactly one argument: target id');
+  }
+  const target = assertSafeTarget(args[0], 'AdminForceTeamChange target');
+  return `AdminForceTeamChange ${target}`;
+}
+
+/** team_id / squad_id are `ListSquads` indexes — bare positive integers. */
+const SQUAD_INDEX_PATTERN = /^\d{1,3}$/;
+
+function assertSquadIndex(value: string | undefined, label: string): string {
+  const text = value?.trim();
+  if (!text || !SQUAD_INDEX_PATTERN.test(text)) {
+    throw new Error(`${label} must be a small integer`);
+  }
+  return text;
+}
+
+/**
+ * Builds `AdminDisbandSquad <teamId> <squadIndex>` — dissolves the squad, its
+ * members stay on the team without a squad. Team/squad are the indexes shown
+ * on the team screen (per `ListSquads`), not the squad name.
+ */
+function buildAdminDisbandSquadCommand(args: string[]): string {
+  if (args.length !== 2) {
+    throw new Error('AdminDisbandSquad expects exactly two arguments: team id and squad index');
+  }
+  const teamId = assertSquadIndex(args[0], 'AdminDisbandSquad team id');
+  const squadIndex = assertSquadIndex(args[1], 'AdminDisbandSquad squad index');
+  return `AdminDisbandSquad ${teamId} ${squadIndex}`;
+}
+
+/**
+ * Builds `AdminRenameSquad <teamId> <squadIndex>` — resets a custom squad name
+ * back to the default "Squad N" (the game exposes no rename-to-value command,
+ * only this reset, added in Squad 7.2).
+ */
+function buildAdminRenameSquadCommand(args: string[]): string {
+  if (args.length !== 2) {
+    throw new Error('AdminRenameSquad expects exactly two arguments: team id and squad index');
+  }
+  const teamId = assertSquadIndex(args[0], 'AdminRenameSquad team id');
+  const squadIndex = assertSquadIndex(args[1], 'AdminRenameSquad squad index');
+  return `AdminRenameSquad ${teamId} ${squadIndex}`;
 }
 
 function assertSafeSingleLineText(
