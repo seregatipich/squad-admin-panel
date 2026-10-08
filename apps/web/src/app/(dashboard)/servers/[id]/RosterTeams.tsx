@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { FactionFlag } from '@/components/FactionFlag';
 import { RoleIcon, roleTextColor } from '@/components/RoleIcon';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
+  BanIcon,
   ChatIcon,
   Checkbox,
   ChevronDownIcon,
@@ -11,12 +12,16 @@ import {
   FlagIcon,
   IconButton,
   LockIcon,
+  NoteIcon,
+  SwapIcon,
   Table,
   TableBody,
   TableHead,
   TableRow,
   Td,
   Th,
+  WarningIcon,
+  WrenchIcon,
 } from '@/components/ui';
 import type { RosterMark } from './live-players';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
@@ -48,11 +53,19 @@ const SQUAD_HUES = [
   'bg-orange-500/20 text-orange-300',
 ] as const;
 
+/** Действия меню отряда: предупредить/перебросить/сбросить имя/расформировать. */
+export type SquadAction = 'message' | 'move' | 'rename' | 'disband';
+
 export interface RosterRowsProps {
   serverId: string;
   canChat: boolean;
   canBulk: boolean;
   abilities: ReturnType<typeof quickAbilities>;
+  /** Squad-права: `forceteamchange` открывает переброску и сброс имени, `kick` — роспуск. */
+  canForceTeamChange: boolean;
+  canDisbandSquad: boolean;
+  /** Действие с отрядом из меню шапки; подтверждение показывает владелец. */
+  onSquadAction: (group: SquadGroup, action: SquadAction) => void;
   selected: ReadonlySet<string>;
   onToggleSelected: (playerId: string) => void;
   onSelectGroup: (update: (current: ReadonlySet<string>) => ReadonlySet<string>) => void;
@@ -94,7 +107,12 @@ export function TeamRoster({
   // уезжает под соседнюю. С фиксированными колонками остаток получает имя, и
   // оно обрезается многоточием.
   return (
-    <section aria-labelledby={headingId} className="min-w-0 rounded-card border border-line">
+    // overflow-hidden подрезает содержимое по скруглению карточки: без него
+    // шапка и подсвеченные строки (border-2) углами вылезают за рамку.
+    <section
+      aria-labelledby={headingId}
+      className="min-w-0 overflow-hidden rounded-card border border-line"
+    >
       <header className="flex items-center justify-between gap-3 border-b border-line bg-raised px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
           {/* Флаг рядом с названием фракции: «кто против кого» читается в
@@ -160,11 +178,124 @@ function pluralize(count: number, forms: readonly [string, string, string]): str
   return forms[2];
 }
 
+/**
+ * Компактное меню действий отряда в шапке группы. Общий `Menu` из ui/ живёт
+ * в верхней панели и тащит за собой триггер высотой 40px — в строке отряда
+ * это разрывает плотность таблицы, поэтому здесь свой лёгкий дропдаун:
+ * клик/стрелки по пунктам, закрытие по клику вне и Escape.
+ */
+function SquadMenu({
+  label,
+  group,
+  canChat,
+  canForceTeamChange,
+  canDisbandSquad,
+  onAction,
+}: {
+  label: string;
+  group: SquadGroup;
+  canChat: boolean;
+  canForceTeamChange: boolean;
+  canDisbandSquad: boolean;
+  onAction: (group: SquadGroup, action: SquadAction) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const items: Array<{
+    action: SquadAction;
+    label: string;
+    icon: typeof ChatIcon;
+    show: boolean;
+    destructive?: boolean;
+  }> = [
+    { action: 'message', label: 'Предупредить отряд', icon: WarningIcon, show: canChat },
+    {
+      action: 'move',
+      label: 'Перекинуть в другую команду',
+      icon: SwapIcon,
+      show: canForceTeamChange,
+    },
+    {
+      action: 'rename',
+      label: 'Сбросить название',
+      icon: NoteIcon,
+      show: canForceTeamChange && group.name != null,
+    },
+    {
+      action: 'disband',
+      label: 'Расформировать отряд',
+      icon: BanIcon,
+      show: canDisbandSquad,
+      destructive: true,
+    },
+  ];
+  const visible = items.filter((item) => item.show);
+  if (visible.length === 0) return null;
+
+  return (
+    <span ref={rootRef} className="relative inline-flex">
+      <IconButton
+        icon={<WrenchIcon className="size-4" />}
+        label={`Действия отряда: ${label}`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      />
+      {open ? (
+        <span
+          role="menu"
+          aria-label={`Действия отряда: ${label}`}
+          className="absolute right-0 top-full z-50 mt-1 block w-56 rounded-card border border-line-2 bg-surface p-1 shadow-lg"
+        >
+          {visible.map((item) => (
+            <button
+              key={item.action}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onAction(group, item.action);
+              }}
+              className={`flex w-full items-center gap-2 rounded-ctl px-2.5 py-1.5 text-left text-xs transition-colors ${
+                item.destructive
+                  ? 'text-crit-ink hover:bg-crit/15'
+                  : 'text-ink-2 hover:bg-raised hover:text-ink'
+              }`}
+            >
+              <item.icon className="size-3.5 shrink-0" />
+              {item.label}
+            </button>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function SquadGroupRows({
   group,
   serverId,
   canChat,
   canBulk,
+  canForceTeamChange,
+  canDisbandSquad,
+  onSquadAction,
   selected,
   onToggleSelected,
   onSelectGroup,
@@ -271,23 +402,35 @@ function SquadGroupRows({
                   : group.players.length}
               </span>
             </span>
-            {messageable ? (
-              <IconButton
-                icon={<ChatIcon className="size-4" />}
-                label={`Сообщение отряду: ${label}`}
-                onClick={() =>
-                  onMessageSquad({
-                    serverId,
-                    // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
-                    teamId: group.team_id!,
-                    // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
-                    squadId: group.squad_id!,
-                    label,
-                    leaderName: group.leader?.name ?? null,
-                  })
-                }
-              />
-            ) : null}
+            <span className="flex shrink-0 items-center gap-0.5">
+              {messageable ? (
+                <IconButton
+                  icon={<ChatIcon className="size-4" />}
+                  label={`Сообщение отряду: ${label}`}
+                  onClick={() =>
+                    onMessageSquad({
+                      serverId,
+                      // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
+                      teamId: group.team_id!,
+                      // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
+                      squadId: group.squad_id!,
+                      label,
+                      leaderName: group.leader?.name ?? null,
+                    })
+                  }
+                />
+              ) : null}
+              {group.team_id != null && group.squad_id != null ? (
+                <SquadMenu
+                  label={label}
+                  group={group}
+                  canChat={canChat}
+                  canForceTeamChange={canForceTeamChange}
+                  canDisbandSquad={canDisbandSquad}
+                  onAction={onSquadAction}
+                />
+              ) : null}
+            </span>
           </div>
         </th>
       </tr>
