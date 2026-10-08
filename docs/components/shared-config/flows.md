@@ -85,7 +85,7 @@ apps/web config editor component
 
 ## Sub-path exports and browser bundles
 
-`log-stream-sink.ts` imports `node:stream` (a Node.js built-in). Next.js 15's bundler cannot resolve `node:stream` in client components. The `./role-colors` and `./permissions` sub-path exports are browser-safe and contain only pure TypeScript with no Node.js imports.
+`log-stream-sink.ts` imports `node:stream` (a Node.js built-in). Next.js's bundler cannot resolve `node:stream` in client components. The `./role-colors` and `./permissions` sub-path exports are browser-safe and contain only pure TypeScript with no Node.js imports.
 
 ```
 apps/web/src/components/RoleColorDot.tsx

@@ -159,6 +159,42 @@ describe('local pre-push checklist and git hooks', () => {
     },
   };
 
+  describe('Node version guard', () => {
+    function withEngines(range: string): ChecklistFixture {
+      const fixture = checklistFixture();
+      writeFileSync(
+        path.join(fixture.root, 'package.json'),
+        JSON.stringify({ name: 'fixture', engines: { node: range } }),
+      );
+      return fixture;
+    }
+
+    it('refuses to run on a Node older than package.json engines.node', () => {
+      const fixture = withEngines('>=999.0.0');
+      const result = runChecklist(fixture);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(
+        result.stderr,
+        /Node \d+\.\d+\.\d+ is on PATH but package\.json engines\.node is ">=999\.0\.0"/,
+      );
+      assert.deepEqual(checklistCommands(fixture), []);
+    });
+
+    it('runs on the declared Node', () => {
+      const major = process.versions.node.split('.')[0];
+      const fixture = withEngines(`>=${major}.0.0`);
+      const result = runChecklist(fixture);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.doesNotMatch(result.stderr, /engines\.node/);
+    });
+
+    it('also guards the FULL=1 gate', () => {
+      const fixture = withEngines('>=999.0.0');
+      const result = runChecklist(fixture, { env: { FULL: '1' } });
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+    });
+  });
+
   describe('which pushes are gated', () => {
     const pushLine = (remoteRef: string) =>
       `refs/heads/work ${MERGE_BASE} ${remoteRef} ${'0'.repeat(40)}\n`;
