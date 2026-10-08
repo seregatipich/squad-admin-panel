@@ -431,12 +431,7 @@ export function PlayerActionCard({
   const canMoveTeam = canForceTeamChange && player.player_id !== null;
   const hasActions =
     target !== null &&
-    (abilities.warn ||
-      abilities.kick ||
-      abilities.ban ||
-      canChat ||
-      canMoveTeam ||
-      showUnban);
+    (abilities.warn || abilities.kick || abilities.ban || canChat || canMoveTeam || showUnban);
   // Без сопоставленного профиля вкладки с данными досье бессмысленны.
   const visibleTabs = TABS.filter((t) => t.id !== 'chat' || canViewEvents);
 
@@ -666,8 +661,7 @@ export function PlayerActionCard({
                   setTeamOpen(true);
                 }}
               >
-                <SwapIcon className="size-4 shrink-0" />
-                В другую команду
+                <SwapIcon className="size-4 shrink-0" />В другую команду
               </Button>
             ) : null}
             {abilities.ban ? (
@@ -956,8 +950,8 @@ export function PlayerActionCard({
         body={
           <div className="space-y-3">
             <p>
-              {player.name} будет принудительно переведён в противоположную команду
-              ({where} → вторая).
+              {player.name} будет принудительно переведён в противоположную команду ({where} →
+              вторая).
             </p>
             {teamError ? <p className="text-xs text-crit">{teamError}</p> : null}
           </div>
