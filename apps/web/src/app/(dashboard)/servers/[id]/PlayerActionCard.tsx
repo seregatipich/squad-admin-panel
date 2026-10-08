@@ -292,6 +292,11 @@ function PlayerNameMenu({
   const rootRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLSpanElement>(null);
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
+  // Хост портала — ближайший <dialog>, если мы внутри модалки. Диалог
+  // живёт в top layer браузера, и слой выше него — только его же
+  // содержимое: меню, запорталенное в body, рисуется ПОД окном и
+  // выглядит как «кликнули — ничего не выскочило».
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -352,6 +357,7 @@ function PlayerNameMenu({
         onClick={() => {
           const rect = rootRef.current?.getBoundingClientRect();
           if (rect) setAnchor({ top: rect.bottom + 4, left: rect.left });
+          setPortalHost(rootRef.current?.closest('dialog') ?? document.body);
           setOpen((v) => !v);
         }}
       >
@@ -360,7 +366,7 @@ function PlayerNameMenu({
           className={`size-3.5 shrink-0 text-ink-4 transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
-      {open && anchor
+      {open && anchor && portalHost
         ? createPortal(
             <span
               ref={menuRef}
@@ -393,7 +399,7 @@ function PlayerNameMenu({
                 </button>
               ))}
             </span>,
-            document.body,
+            portalHost,
           )
         : null}
     </span>
