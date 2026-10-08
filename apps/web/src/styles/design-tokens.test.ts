@@ -10,16 +10,16 @@ function token(name: string): string {
   return match[1]!.trim().toLowerCase();
 }
 
-describe('токены ops-center', () => {
+describe('токены базовой темы (HIG dark)', () => {
   it.each([
-    ['color-bg', '#0b0d0c'],
-    ['color-surface', '#121514'],
-    ['color-raised', '#171b19'],
-    ['color-line', '#242a27'],
-    ['color-line-2', '#33403a'],
-    ['color-ink', '#ecefec'],
-    ['color-accent', '#8fae78'],
-    ['color-crit', '#cd5149'],
+    ['color-bg', '#1c1c1e'],
+    ['color-surface', '#2c2c2e'],
+    ['color-raised', '#3a3a3c'],
+    ['color-line', '#38383a'],
+    ['color-line-2', '#48484a'],
+    ['color-ink', '#ffffff'],
+    ['color-accent', '#409cff'],
+    ['color-crit', '#ff6961'],
   ])('--%s = %s', (name, value) => {
     expect(token(name)).toBe(value);
   });

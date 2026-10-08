@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
-import { ThemeCustomizer } from '@/components/ThemeCustomizer';
 import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
@@ -419,7 +418,6 @@ export function TopNav({
             </kbd>
           </button>
 
-          <ThemeCustomizer />
           <UserMenu displayName={displayName} t={t} />
         </div>
       </div>

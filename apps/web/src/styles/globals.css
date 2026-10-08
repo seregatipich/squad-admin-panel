@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 /*
- * Design tokens — quiet night ops-centre: a dark room where only the data
- * glows. ~85% neutral darks with a cold green-grey undertone, ~10% muted
- * olive accent (#7f9a6b), ~5% signal colours (red, amber, green), all
- * desaturated — no neon, no pure saturated hues. Flat panels separated by
- * tone and a 1px hairline, not by shadow; 4–6px radii; red is a signal only.
+ * Design tokens — Apple Human Interface Guidelines, dark appearance.
+ * Серые поверхности systemGray и белый текст — та самая «серо-белая» схема,
+ * к которой вернулись после отключения переключателя тем. Структура панели
+ * из ops-center (малые радиусы, без теней, hairline-рамки) сохранена —
+ * меняются только цвета.
  *
  * Two layers live here and both are load-bearing:
  *
@@ -13,44 +13,47 @@
  *    `warn` / `crit`). New chrome is written against these.
  * 2. Overrides of Tailwind's stock palette. The panel has ~6200 colour classes
  *    across 79 pages written against `neutral` / `sky` / `emerald` / `amber` /
- *    `red`; re-pointing those ramps at the ops-centre values restyles every page at
+ *    `red`; re-pointing those ramps at the HIG values restyles every page at
  *    once and keeps each page's class strings — and the tests asserting on
  *    them — intact. The two layers resolve to the same colours, so a page that
  *    still says `bg-neutral-900` and a component that says `bg-surface` paint
  *    identically.
  *
- * Surfaces are near-black rather than pure #000: text is #E4E8E5, never pure
- * white, so a monitor watched for a whole shift stays comfortable.
+ * Surfaces use Apple's *elevated* dark set (systemGray6/5/4) rather than pure
+ * black. On a monitor at arm's length for a whole shift, #000 under #FFF text
+ * is 21:1 — technically excellent, physically tiring. #1C1C1E lands at 17:1
+ * and stays comfortable for hours, which is the point of an admin panel that
+ * is watched rather than visited.
  *
- * Saturation means system state, never decoration: olive is "you can act on
- * this / this is selected", green / amber / red are "the system is in this
- * state", and the remaining muted slate hues exist only to keep categorical
- * series (chart lines, role colours) apart.
+ * Saturation means system state, never decoration: blue is "you can act on
+ * this", green / orange / red are "the system is in this state", and the
+ * remaining hues exist only to keep categorical series (chart lines, role
+ * colours) apart.
  */
 @theme {
-  /* ---- Semantic surfaces: page, panel, raised ---- */
-  --color-bg: #0b0d0c;
-  --color-surface: #121514;
-  --color-raised: #171b19;
+  /* ---- Semantic surfaces — systemGray6 / 5 / 4, dark elevated ---- */
+  --color-bg: #1c1c1e;
+  --color-surface: #2c2c2e;
+  --color-raised: #3a3a3c;
 
-  /* Borders — hairline; line-2 for hover / active */
-  --color-line: #242a27;
-  --color-line-2: #33403a;
+  /* Separators — opaqueSeparator and systemGray3 */
+  --color-line: #38383a;
+  --color-line-2: #48484a;
 
-  /* Text: primary, secondary, tertiary, disabled */
-  --color-ink: #ecefec;
-  --color-ink-2: #b8c4bd;
-  --color-ink-3: #a2ada7;
-  --color-ink-4: #6a746e;
+  /* Labels */
+  --color-ink: #ffffff;
+  --color-ink-2: rgb(235 235 245 / 0.85);
+  --color-ink-3: rgb(235 235 245 / 0.6);
+  --color-ink-4: rgb(235 235 245 / 0.3);
 
-  /* Muted tactical olive and its selected-state wash */
-  --color-accent: #8fae78;
-  --color-accent-dim: rgb(143 174 120 / 0.14);
+  /* systemBlue (increased contrast) and its tint wash */
+  --color-accent: #409cff;
+  --color-accent-dim: rgb(10 132 255 / 0.18);
 
-  /* Signal colours — muted green · amber · red */
-  --color-good: #6fb182;
-  --color-warn: #d4a94c;
-  --color-crit: #cd5149;
+  /* systemGreen · systemOrange · systemRed (increased contrast) */
+  --color-good: #30d158;
+  --color-warn: #ff9f0a;
+  --color-crit: #ff6961;
 
   /*
    * Текст поверх собственной подложки тона (`bg-accent-dim`, `bg-warn/10`, …).
@@ -60,132 +63,131 @@
    * 11px в панели не существует. Ступень светлее даёт 4.96–6.55 на всех
    * четырёх тонах, поэтому надпись на плашке берёт её, а не сам токен.
    */
-  --color-accent-ink: #a0b88c;
-  --color-good-ink: #86be98;
-  --color-warn-ink: #ddb766;
-  --color-crit-ink: #e0766e;
+  --color-accent-ink: #6fb2ff;
+  --color-good-ink: #63e18a;
+  --color-warn-ink: #ffc266;
+  --color-crit-ink: #ff8b84;
 
   /* ---- Stock ramps, re-pointed ----------------------------------- */
 
   /* neutral — the surface and label ramp. 950/900/800 are the three
      elevations, 700/600 the separators, 500 and up the text levels. */
-  --color-neutral-50: #f1f4f2;
-  --color-neutral-100: #e4e8e5;
-  --color-neutral-200: #d0d6d2;
-  --color-neutral-300: #bac3be;
-  --color-neutral-400: #a3aea8;
-  --color-neutral-500: #8c9792;
-  --color-neutral-600: #5a645f;
-  --color-neutral-700: #33403a;
-  --color-neutral-800: #242a27;
-  --color-neutral-900: #121514;
-  --color-neutral-950: #0b0d0c;
+  --color-neutral-50: #ffffff;
+  --color-neutral-100: #f5f5f7;
+  --color-neutral-200: #e5e5ea;
+  --color-neutral-300: #c9c9ce;
+  --color-neutral-400: #b0b0b7;
+  --color-neutral-500: #a1a1a8;
+  --color-neutral-600: #78787d;
+  --color-neutral-700: #48484a;
+  --color-neutral-800: #3a3a3c;
+  --color-neutral-900: #2c2c2e;
+  --color-neutral-950: #1c1c1e;
 
-  --color-zinc-800: #242a27;
-  --color-zinc-900: #121514;
+  --color-zinc-800: #3a3a3c;
+  --color-zinc-900: #2c2c2e;
 
-  /* sky / blue — re-pointed at the olive accent: pages that say `sky`
-     (links, selected, info) get the single accent hue, not a second one. */
-  --color-sky-50: #f0f4ec;
-  --color-sky-100: #dde6d5;
-  --color-sky-200: #c3d2b6;
-  --color-sky-300: #a0b88c;
-  --color-sky-400: #7f9a6b;
-  --color-sky-500: #6b855a;
-  --color-sky-600: #587049;
-  --color-sky-700: #465a3a;
-  --color-sky-800: #34432c;
-  --color-sky-900: #1f281b;
-  --color-sky-950: #151b13;
+  /* sky / blue — systemBlue */
+  --color-sky-50: #eaf3ff;
+  --color-sky-100: #d3e6ff;
+  --color-sky-200: #a8ceff;
+  --color-sky-300: #6fb2ff;
+  --color-sky-400: #409cff;
+  --color-sky-500: #0a84ff;
+  --color-sky-600: #0071e3;
+  --color-sky-700: #0059b3;
+  --color-sky-800: #004183;
+  --color-sky-900: #17324e;
+  --color-sky-950: #10223a;
 
-  --color-blue-200: #c3d2b6;
-  --color-blue-500: #6b855a;
-  --color-blue-700: #465a3a;
-  --color-blue-900: #1f281b;
+  --color-blue-200: #a8ceff;
+  --color-blue-500: #0a84ff;
+  --color-blue-700: #0059b3;
+  --color-blue-900: #17324e;
 
-  /* emerald / green — muted signal green */
-  --color-emerald-50: #eaf3ed;
-  --color-emerald-100: #d1e6d8;
-  --color-emerald-200: #a9cfb6;
-  --color-emerald-300: #86be98;
-  --color-emerald-400: #5fa377;
-  --color-emerald-500: #4f9068;
-  --color-emerald-600: #3f7653;
-  --color-emerald-700: #335e43;
-  --color-emerald-800: #284a35;
-  --color-emerald-900: #1b3324;
-  --color-emerald-950: #12231a;
+  /* emerald / green — systemGreen */
+  --color-emerald-50: #e8fced;
+  --color-emerald-100: #ccf7d8;
+  --color-emerald-200: #9ceeb5;
+  --color-emerald-300: #63e18a;
+  --color-emerald-400: #30d158;
+  --color-emerald-500: #28bd4d;
+  --color-emerald-600: #1f9c3f;
+  --color-emerald-700: #197b32;
+  --color-emerald-800: #146127;
+  --color-emerald-900: #143d21;
+  --color-emerald-950: #0e2916;
 
-  --color-green-100: #d1e6d8;
-  --color-green-400: #5fa377;
-  --color-green-500: #4f9068;
-  --color-green-600: #3f7653;
-  --color-green-700: #335e43;
-  --color-green-800: #284a35;
-  --color-green-900: #1b3324;
-  --color-green-950: #12231a;
+  --color-green-100: #ccf7d8;
+  --color-green-400: #30d158;
+  --color-green-500: #28bd4d;
+  --color-green-600: #1f9c3f;
+  --color-green-700: #197b32;
+  --color-green-800: #146127;
+  --color-green-900: #143d21;
+  --color-green-950: #0e2916;
 
-  /* amber / orange — muted signal amber */
-  --color-amber-50: #faf3e3;
-  --color-amber-100: #f3e4be;
-  --color-amber-200: #e9d193;
-  --color-amber-300: #ddb766;
-  --color-amber-400: #c99a3e;
-  --color-amber-500: #b5872f;
-  --color-amber-600: #946c25;
-  --color-amber-700: #73541d;
-  --color-amber-800: #543e17;
-  --color-amber-900: #382a12;
-  --color-amber-950: #251c0d;
+  /* amber / orange — systemOrange */
+  --color-amber-50: #fff5e6;
+  --color-amber-100: #ffeacc;
+  --color-amber-200: #ffd699;
+  --color-amber-300: #ffc266;
+  --color-amber-400: #ff9f0a;
+  --color-amber-500: #f59300;
+  --color-amber-600: #cc7a00;
+  --color-amber-700: #a25f00;
+  --color-amber-800: #7a4802;
+  --color-amber-900: #4d3009;
+  --color-amber-950: #331f06;
 
-  --color-orange-200: #e9d193;
-  --color-orange-300: #ddb766;
-  --color-orange-900: #382a12;
-  --color-orange-950: #251c0d;
+  --color-orange-200: #ffd699;
+  --color-orange-300: #ffc266;
+  --color-orange-900: #4d3009;
+  --color-orange-950: #331f06;
 
-  /* red / rose — dimmed signal red, never #ff0000 */
-  --color-red-50: #fbedec;
-  --color-red-100: #f4d2cf;
-  --color-red-200: #ebaaa5;
-  --color-red-300: #e0766e;
-  --color-red-400: #d05a52;
-  --color-red-500: #c2453d;
-  --color-red-600: #a33a33;
-  --color-red-700: #82302a;
-  --color-red-800: #5f2420;
-  --color-red-900: #3f1b19;
-  --color-red-950: #2a1211;
+  /* red / rose — systemRed */
+  --color-red-50: #ffeceb;
+  --color-red-100: #ffd9d6;
+  --color-red-200: #ffb4ae;
+  --color-red-300: #ff8b84;
+  --color-red-400: #ff6961;
+  --color-red-500: #ff453a;
+  --color-red-600: #e02e23;
+  --color-red-700: #b0231b;
+  --color-red-800: #851a14;
+  --color-red-900: #521b18;
+  --color-red-950: #37110f;
 
-  --color-rose-300: #e0766e;
-  --color-rose-500: #c2453d;
-  --color-rose-700: #82302a;
-  --color-rose-950: #2a1211;
+  --color-rose-300: #ff8b84;
+  --color-rose-500: #ff453a;
+  --color-rose-700: #b0231b;
+  --color-rose-950: #37110f;
 
   /* Categorical hues — chart series, role colours, per-source badges. These
      carry no state meaning; they exist so adjacent items stay telling apart. */
-  --color-indigo-300: #9aa6c4;
-  --color-indigo-500: #6f7da6;
-  --color-indigo-600: #5c698c;
-  --color-indigo-950: #171b26;
+  --color-indigo-300: #a5a3f5;
+  --color-indigo-500: #5e5ce6;
+  --color-indigo-600: #4a48cc;
+  --color-indigo-950: #1e1d3d;
 
-  --color-purple-200: #d3d0e0;
-  --color-purple-300: #b5b0cc;
-  --color-purple-400: #9c96ba;
-  --color-purple-500: #8a86a6;
-  --color-purple-700: #625f7d;
-  --color-purple-900: #2b2a3a;
+  --color-purple-200: #e9c9fb;
+  --color-purple-300: #dcaef8;
+  --color-purple-400: #cf8cf5;
+  --color-purple-500: #bf5af2;
+  --color-purple-700: #8b2fb8;
+  --color-purple-900: #4a1c61;
 
-  --color-violet-400: #9c96ba;
-  --color-violet-500: #8a86a6;
+  --color-violet-400: #cf8cf5;
+  --color-violet-500: #bf5af2;
 
-  --color-fuchsia-200: #d3d0e0;
-  --color-fuchsia-500: #8a86a6;
-  --color-fuchsia-900: #2b2a3a;
+  --color-fuchsia-200: #e9c9fb;
+  --color-fuchsia-500: #bf5af2;
+  --color-fuchsia-900: #4a1c61;
 
-  --color-pink-500: #b07686;
-  --color-teal-500: #6c8fa3;
-  --color-cyan-500: #86a8ba;
-  --color-lime-500: #8fa878;
+  --color-pink-500: #ff375f;
+  --color-teal-500: #40c8e0;
+  --color-cyan-500: #64d2ff;
+  --color-lime-500: #66d4cf;
 
   /* ---- Type ------------------------------------------------------- */
   --font-sans: "Inter Variable", Inter, system-ui, "Segoe UI", sans-serif;
@@ -243,13 +245,13 @@
 
   html {
     color-scheme: dark;
-    /* Kit icons in public/kits are black glyphs: white on dark bases, left
-       black on light ones (ThemeCustomizer overrides this to `none`). */
+    /* Kit icons in public/kits are black glyphs: invert them for the dark
+       base so they read as white silhouettes. */
     --kit-icon-filter: invert(1);
   }
 
   body {
-    @apply bg-bg text-ink font-sans text-sm leading-[1.45] antialiased;
+    @apply bg-bg text-ink font-sans text-[13px] leading-[1.45] antialiased;
     font-feature-settings: "cv11", "ss01";
   }
 
@@ -279,9 +281,9 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Focus: a crisp thin accent ring, no glow. */
+  /* HIG focus ring: the accent at full strength, offset off the control. */
   :focus-visible {
-    @apply outline-1 outline-offset-1 outline-accent;
+    @apply outline-2 outline-offset-2 outline-accent;
   }
 
   button,
@@ -297,10 +299,10 @@
     transition-duration: 0ms;
   }
 
-  /* A placeholder is often the only label a field has, so it stays readable
-     but dim: the tertiary text level. */
+  /* A placeholder is often the only label a field has, so it has to be
+     readable: tertiaryLabel measures 5.3:1 on a card, quaternary only 2.5:1. */
   ::placeholder {
-    color: var(--color-ink-4);
+    color: var(--color-ink-3);
     opacity: 1;
   }
 
@@ -371,10 +373,10 @@
    read-only inside the Monaco editor — highlight it so operators see why their
    edits are rejected. Applied via editor.createDecorationsCollection. */
 .squad-managed-segment {
-  background: rgb(201 154 62 / 0.14);
+  background: rgb(255 159 10 / 0.14);
 }
 .squad-managed-segment-gutter {
-  background: rgb(201 154 62 / 0.55);
+  background: rgb(255 159 10 / 0.55);
 }
 
 /* Tactical details — used sparingly, one or two strokes per screen. */
@@ -382,8 +384,8 @@
 /* Faint coordinate grid at 3–4% opacity for a single zone (page header). */
 .coord-grid {
   background-image:
-    linear-gradient(to right, rgb(228 232 229 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(228 232 229 / 0.035) 1px, transparent 1px);
+    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
