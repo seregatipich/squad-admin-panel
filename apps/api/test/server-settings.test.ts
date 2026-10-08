@@ -22,7 +22,10 @@ beforeEach(async () => {
   // Port-conflict checks span every live server, and most cases seed the
   // same default ports; retire earlier cases' servers so each case sees only
   // its own, and hand it the stock fake bridge.
-  await h.db.update(servers).set({ deletedAt: new Date() }).where(isNull(servers.deletedAt));
+  await h.db
+    .update(servers)
+    .set({ status: 'stopped', deletedAt: new Date() })
+    .where(isNull(servers.deletedAt));
   Object.assign(h.bridge, makeFakeBridge());
 });
 

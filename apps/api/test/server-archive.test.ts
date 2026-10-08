@@ -102,7 +102,7 @@ describe('GET /api/v1/servers/archive', () => {
     // Stagger deleted_at so ordering is deterministic.
     await h.db
       .update(servers)
-      .set({ deletedAt: new Date(Date.now() - 60_000) })
+      .set({ status: 'stopped', deletedAt: new Date(Date.now() - 60_000) })
       .where(eq(servers.id, a.id));
     const b = await seedAndSoftDelete(h, 'archived-b');
     await seedServer(h, { slug: 'still-active' });

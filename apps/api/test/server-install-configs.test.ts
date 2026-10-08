@@ -161,7 +161,10 @@ describe('server install depot seeding', () => {
   afterEach(async () => {
     vi.unstubAllEnvs();
     bridge.files.clear();
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(isNull(servers.deletedAt));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(isNull(servers.deletedAt));
   });
 
   describe('A) PANEL_DEPOT_HOST_PATH unset — legacy /var/lib/docker/volumes/... default', () => {

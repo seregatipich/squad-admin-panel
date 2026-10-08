@@ -386,7 +386,10 @@ describeIfDb('issue links API — attach, detach, expansion (ISSUE-3 #156)', () 
     expect((await addLink(h, cookie, issue.id, 'server', serverId)).statusCode).toBe(201);
     expect((await addLink(h, cookie, issue.id, 'media_file', mediaId)).statusCode).toBe(201);
 
-    await h.db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, serverId));
+    await h.db
+      .update(servers)
+      .set({ status: 'stopped', deletedAt: new Date() })
+      .where(eq(servers.id, serverId));
     await h.db.update(mediaFiles).set({ deletedAt: new Date() }).where(eq(mediaFiles.id, mediaId));
 
     const res = await h.app.inject({
