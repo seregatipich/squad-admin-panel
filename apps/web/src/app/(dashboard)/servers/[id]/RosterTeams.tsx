@@ -118,6 +118,7 @@ export function TeamRoster({
                 key={`${group.team_id}:${group.squad_id}`}
                 group={group}
                 isFirst={index === 0}
+                zebra={index % 2 === 1}
                 {...rowProps}
               />
             ))}
@@ -157,10 +158,13 @@ function SquadGroupRows({
   onPrefetchPlayer,
   marksByPlayer,
   isFirst = false,
+  zebra = false,
 }: RosterRowsProps & {
   group: SquadGroup;
   /** Первый отряд в таблице не получает верхний разделитель — над ним уже шапка. */
   isFirst?: boolean;
+  /** Зебра: соседние отряды чередуют фон строк — составы не сливаются. */
+  zebra?: boolean;
 }) {
   const messageable = canChat && group.team_id != null && group.squad_id != null;
   const squadTitle =
@@ -267,6 +271,7 @@ function SquadGroupRows({
           onOpenPlayer={onOpenPlayer}
           onPrefetchPlayer={onPrefetchPlayer}
           marksByPlayer={marksByPlayer}
+          zebra={zebra}
         />
       ))}
     </>
@@ -296,6 +301,7 @@ function RosterRow({
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
+  zebra = false,
 }: {
   player: RosterPlayer;
   canBulk: boolean;
@@ -304,6 +310,7 @@ function RosterRow({
   onOpenPlayer: (player: RosterPlayer) => void;
   onPrefetchPlayer?: (playerId: string) => void;
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
+  zebra?: boolean;
 }) {
   const kit = kitLabel(player.role);
   const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
@@ -329,7 +336,11 @@ function RosterRow({
           : '';
 
   return (
-    <TableRow interactive selected={checked} className={`h-10 ${rowTint}`}>
+    <TableRow
+      interactive
+      selected={checked}
+      className={`h-10 ${rowTint} ${zebra ? 'bg-raised/50' : ''}`}
+    >
       {canBulk ? (
         <Td>
           <Checkbox
