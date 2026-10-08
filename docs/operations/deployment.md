@@ -256,6 +256,26 @@ Contracts: `scripts/deploy-stand.test.ts`, `scripts/deploy-entry.test.ts`, `scri
 `scripts/restore.test.ts` and `scripts/uninstall.test.ts` (part of `pnpm test:scripts`) and
 `scripts/infra-contracts/compose-stand-*.test.ts`.
 
+### Redis crash loop on `XADD` (stream listpack assertion, #149)
+
+After the Redis 7 → 8 move the stand's `redis` entered a crash loop (exit 139): every `XADD events:server:<id> MAXLEN ~ 10000 …` hit `listpack.c:1788 'lpValidateNext(lp, &p, lpbytes)' is not true` and aborted the server, while `XLEN` and `XINFO STREAM` on the same key still worked. The stream's data was already damaged when the new version loaded it; the stand deploy failed with `Container …-redis-1 Error dependency redis failed to start`.
+
+Find the key in `docker logs <redis>` (`argv[1]` of the crashing `xadd`), then repair a copy, never the live volume:
+
+```bash
+docker stop <redis> && docker update --restart=no <redis>
+sudo cp -a /var/lib/docker/volumes/squad-admin-panel_redisdata/_data /tmp/redis-copy && sudo chown -R 999:999 /tmp/redis-copy
+docker run -d --name redis-fix -v /tmp/redis-copy:/data redis:8-alpine redis-server --appendonly yes --save ''
+docker exec redis-fix redis-cli XINFO GROUPS <key>   # note pending/lag: only the undelivered backlog is lost with the key
+docker exec redis-fix redis-cli DEL <key>
+# probe every other stream the same way a writer would (XADD, then XDEL the probe entry); any crash names the next bad key
+docker exec redis-fix redis-cli BGREWRITEAOF && docker exec redis-fix redis-cli shutdown
+sudo mv /var/lib/docker/volumes/squad-admin-panel_redisdata/_data ~/redis-data-backup && sudo mv /tmp/redis-copy /var/lib/docker/volumes/squad-admin-panel_redisdata/_data
+docker update --restart=unless-stopped <redis> && docker start <redis>
+```
+
+Consumer groups on the deleted key are recreated by their consumers; the streams are trimmed event buffers (consumers are idempotent and the source of truth is Postgres), so deleting one costs at most its undelivered backlog. After any Redis major upgrade, run the probe loop on a copy of the data before switching the stand to the new image.
+
 ## Sign-in with Steam
 
 The panel verifies the Steam identity itself through Steam OpenID:
@@ -592,6 +612,17 @@ Environment=PANEL_COMPOSE_ENV_FILES=.env                  # comma-separated, rel
 ```
 
 Unset or non-absolute `PANEL_COMPOSE_DIR`, or a compose/env file that is absolute or escapes it, makes the backup RPCs fail closed (`forbidden`), so the UI degrades to a clear error rather than running from an unexpected directory. `backup_restore` hands the same target to `scripts/restore.sh` through `COMPOSE_FILE`, `COMPOSE_ENV_FILES` and `ENV_FILE`.
+
+A bridge installed with the defaults looks for `docker/compose.yml` and `.env`, which a stand checkout does not have (it deploys `docker/compose.stand.yml` with `.env.stand` and `.release.env`), so `backup_run` fails there with a missing env file. Point the running unit at the stand files without reinstalling:
+
+```bash
+sudo mkdir -p /etc/systemd/system/panel-host-bridge.service.d
+printf '[Service]\nEnvironment=PANEL_COMPOSE_FILE=docker/compose.stand.yml\nEnvironment=PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n' \
+  | sudo tee /etc/systemd/system/panel-host-bridge.service.d/stand.conf
+sudo systemctl daemon-reload && sudo systemctl restart panel-host-bridge
+```
+
+The stand also needs `RESTIC_PASSWORD` in `.env.stand` (`openssl rand -hex 32`) and one `docker compose --profile backup up -d backup` so the restic repository is initialised; `backup_run` and the `0 3 * * *` cron then write snapshots to it.
 
 **Acceptance procedure (full `down -v` recovery).** This is the manual proof that a total-loss restore works. It destroys the live stack — run it only against a scratch host or a copy of production:
 

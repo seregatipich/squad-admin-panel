@@ -62,6 +62,10 @@ export const servers = pgTable(
       'servers_status_check',
       sql`status IN ('pending','installing','ready','starting','running','stopping','stopped','failed')`,
     ),
+    deletedNotLiveCheck: check(
+      'servers_deleted_not_live_chk',
+      sql`deleted_at IS NULL OR status NOT IN ('starting','running','stopping','installing')`,
+    ),
     runtimeCheck: check('servers_runtime_enum', sql`runtime IN ('container','external')`),
   }),
 );
