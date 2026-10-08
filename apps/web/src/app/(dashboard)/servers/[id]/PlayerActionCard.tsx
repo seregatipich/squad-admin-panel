@@ -1034,6 +1034,9 @@ function PresenceChart({
   // дожидаясь реальной истории игрока.
   const [demo, setDemo] = useState(false);
   const [hovered, setHovered] = useState<number | null>(null);
+  // Позиция указателя внутри svg (px): тултип со статистикой идёт за
+  // курсором, а не висит отдельной строкой над графиком.
+  const [tipPos, setTipPos] = useState<{ x: number; y: number; w: number } | null>(null);
   const days = useMemo(() => {
     const byDay = new Map(series.map((d) => [d.day, d]));
     const out: PresenceDay[] = [];
@@ -1074,9 +1077,11 @@ function PresenceChart({
     const plotX = viewBoxX - CHART_PAD.left;
     if (plotX < 0 || plotX > CHART_INNER_W) {
       setHovered(null);
+      setTipPos(null);
       return;
     }
     setHovered(Math.min(shown.length - 1, Math.max(0, Math.floor(plotX / slot))));
+    setTipPos({ x: event.clientX - rect.left, y: event.clientY - rect.top, w: rect.width });
   };
 
   return (
@@ -1113,127 +1118,137 @@ function PresenceChart({
           </span>
         </span>
       </figcaption>
-      {/* Ридаут наведённого столбца: высота зарезервирована, чтобы раскладка
-          не прыгала между «нет ховера» и выбранным днём. */}
-      <div className="mb-1 h-4 text-xs">
-        {active ? (
-          <span className="tabular-nums text-ink-2">
-            {active.day} ·{' '}
+      {/* Тултип идёт за курсором: значение читается там, куда смотрит
+          оператор, а не в строке над графиком. Оверлей `pointer-events-none`,
+          чтобы не перехватывать ховер столбцов. */}
+      <div className="relative">
+        {active && tipPos ? (
+          <div
+            role="status"
+            className="pointer-events-none absolute z-10 whitespace-nowrap rounded-ctl border border-line-2 bg-surface px-2 py-1 text-2xs tabular-nums shadow-lg"
+            style={{
+              left: Math.min(Math.max(tipPos.x, 70), Math.max(70, tipPos.w - 70)),
+              top: tipPos.y > 64 ? tipPos.y - 8 : tipPos.y + 14,
+              transform: tipPos.y > 64 ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+            }}
+          >
+            <span className="text-ink-2">{active.day}</span>{' '}
             <span className="text-accent">{formatPlayedHours(active.online_seconds)}</span>
             {active.boost_seconds > 0 ? (
               <span className="text-good"> · буст {formatPlayedHours(active.boost_seconds)}</span>
             ) : null}
-          </span>
-        ) : (
-          <span className="text-ink-3">Наведите на столбец — покажу точные часы</span>
-        )}
-      </div>
-      <svg
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-        className="w-full touch-none"
-        role="img"
-        aria-label={`График ежедневной активности за ${dayCount} дней`}
-        onPointerMove={pickBar}
-        onPointerDown={pickBar}
-        onPointerLeave={() => setHovered(null)}
-      >
-        {hourTicks.map((hours) => {
-          const y = CHART_PAD.top + CHART_INNER_H - (hours / hourMax) * CHART_INNER_H;
-          return (
-            <g key={hours}>
-              <line
-                x1={CHART_PAD.left}
-                y1={y}
-                x2={CHART_PAD.left + CHART_INNER_W}
-                y2={y}
-                stroke={CHART_GRID}
-                strokeWidth="0.5"
-              />
-              <text
-                x={CHART_PAD.left - 4}
-                y={y + 3}
-                textAnchor="end"
-                fontSize="9"
-                fill={CHART_AXIS}
-              >
-                {hours}ч
-              </text>
-            </g>
-          );
-        })}
-
-        {hovered !== null ? (
-          <rect
-            x={CHART_PAD.left + hovered * slot}
-            y={CHART_PAD.top}
-            width={slot}
-            height={CHART_INNER_H}
-            fill={CHART_HOVER}
-            opacity={CHART_HOVER_OPACITY}
-            pointerEvents="none"
-          />
+          </div>
         ) : null}
+        <svg
+          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+          className="w-full touch-none"
+          role="img"
+          aria-label={`График ежедневной активности за ${dayCount} дней`}
+          onPointerMove={pickBar}
+          onPointerDown={pickBar}
+          onPointerLeave={() => {
+            setHovered(null);
+            setTipPos(null);
+          }}
+        >
+          {hourTicks.map((hours) => {
+            const y = CHART_PAD.top + CHART_INNER_H - (hours / hourMax) * CHART_INNER_H;
+            return (
+              <g key={hours}>
+                <line
+                  x1={CHART_PAD.left}
+                  y1={y}
+                  x2={CHART_PAD.left + CHART_INNER_W}
+                  y2={y}
+                  stroke={CHART_GRID}
+                  strokeWidth="0.5"
+                />
+                <text
+                  x={CHART_PAD.left - 4}
+                  y={y + 3}
+                  textAnchor="end"
+                  fontSize="9"
+                  fill={CHART_AXIS}
+                >
+                  {hours}ч
+                </text>
+              </g>
+            );
+          })}
 
-        {shown.map((d, i) => {
-          const total = d.online_seconds + d.boost_seconds;
-          if (total <= 0) return null;
-          const x = CHART_PAD.left + i * slot + (slot - barWidth) / 2;
-          const onlineH = (d.online_seconds / yMaxSec) * CHART_INNER_H;
-          const boostH = (d.boost_seconds / yMaxSec) * CHART_INNER_H;
-          return (
-            <g key={d.day}>
-              <title>
-                {d.day}: онлайн {formatPlayedHours(d.online_seconds)}
-                {d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''}
-              </title>
-              <rect
-                x={x}
-                y={CHART_PAD.top + CHART_INNER_H - onlineH}
-                width={barWidth}
-                height={Math.max(0.4, onlineH)}
-                className="fill-accent/80"
-                opacity={i === hovered ? 1 : 0.82}
-                pointerEvents="none"
-              />
-              {boostH > 0 ? (
+          {hovered !== null ? (
+            <rect
+              x={CHART_PAD.left + hovered * slot}
+              y={CHART_PAD.top}
+              width={slot}
+              height={CHART_INNER_H}
+              fill={CHART_HOVER}
+              opacity={CHART_HOVER_OPACITY}
+              pointerEvents="none"
+            />
+          ) : null}
+
+          {shown.map((d, i) => {
+            const total = d.online_seconds + d.boost_seconds;
+            if (total <= 0) return null;
+            const x = CHART_PAD.left + i * slot + (slot - barWidth) / 2;
+            const onlineH = (d.online_seconds / yMaxSec) * CHART_INNER_H;
+            const boostH = (d.boost_seconds / yMaxSec) * CHART_INNER_H;
+            return (
+              <g key={d.day}>
+                <title>
+                  {d.day}: онлайн {formatPlayedHours(d.online_seconds)}
+                  {d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''}
+                </title>
                 <rect
                   x={x}
-                  y={CHART_PAD.top + CHART_INNER_H - onlineH - boostH}
+                  y={CHART_PAD.top + CHART_INNER_H - onlineH}
                   width={barWidth}
-                  height={Math.max(0.4, boostH)}
-                  className="fill-good/80"
+                  height={Math.max(0.4, onlineH)}
+                  className="fill-accent/80"
                   opacity={i === hovered ? 1 : 0.82}
                   pointerEvents="none"
                 />
-              ) : null}
-            </g>
-          );
-        })}
+                {boostH > 0 ? (
+                  <rect
+                    x={x}
+                    y={CHART_PAD.top + CHART_INNER_H - onlineH - boostH}
+                    width={barWidth}
+                    height={Math.max(0.4, boostH)}
+                    className="fill-good/80"
+                    opacity={i === hovered ? 1 : 0.82}
+                    pointerEvents="none"
+                  />
+                ) : null}
+              </g>
+            );
+          })}
 
-        <line
-          x1={CHART_PAD.left}
-          y1={CHART_PAD.top + CHART_INNER_H}
-          x2={CHART_PAD.left + CHART_INNER_W}
-          y2={CHART_PAD.top + CHART_INNER_H}
-          stroke={CHART_FRAME}
-          strokeWidth="1"
-        />
+          <line
+            x1={CHART_PAD.left}
+            y1={CHART_PAD.top + CHART_INNER_H}
+            x2={CHART_PAD.left + CHART_INNER_W}
+            y2={CHART_PAD.top + CHART_INNER_H}
+            stroke={CHART_FRAME}
+            strokeWidth="1"
+          />
 
-        {shown.map((d, i) =>
-          i % labelStep === 0 ? (
-            <text
-              key={`lbl-${d.day}`}
-              x={CHART_PAD.left + i * slot + slot / 2}
-              y={CHART_H - 5}
-              textAnchor="middle"
-              fontSize="9"
-              fill={CHART_AXIS}
-            >
-              {d.day.slice(5)}
-            </text>
-          ) : null,
-        )}
-      </svg>
+          {shown.map((d, i) =>
+            i % labelStep === 0 ? (
+              <text
+                key={`lbl-${d.day}`}
+                x={CHART_PAD.left + i * slot + slot / 2}
+                y={CHART_H - 5}
+                textAnchor="middle"
+                fontSize="9"
+                fill={CHART_AXIS}
+              >
+                {d.day.slice(5)}
+              </text>
+            ) : null,
+          )}
+        </svg>
+      </div>
     </figure>
   );
 }
