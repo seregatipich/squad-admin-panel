@@ -17,6 +17,7 @@ import {
   type StatTileTone,
   StatusDot,
   type StatusState,
+  WidgetSection,
 } from '@/components/ui';
 import { formatBytes } from '@/lib/format';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -484,65 +485,67 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
           «Служебных» строках, но каждая метрика — плитка с тоном состояния,
           которую глаз читает за секунду. Свиса на врап на узком экране —
           плитка не обрезается, а переезжает на новую строку. */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <StatTile
-          label="Сервер"
-          value={statusView.label}
-          tone={toneOf(statusView.state)}
-          size="sm"
-        />
-        <StatTile
-          label="RCON"
-          value={rcon.label}
-          tone={toneOf(rcon.state)}
-          size="sm"
-          hint={
-            typeof rcon_status.tickrate_rt === 'number'
-              ? `tick ${rcon_status.tickrate_rt.toFixed(1)}`
-              : undefined
-          }
-        />
-        <StatTile
-          label="Игроки"
-          value={
-            typeof rcon_status.player_count === 'number'
-              ? `${rcon_status.player_count}${settings ? `/${settings.max_players}` : ''}`
-              : '—'
-          }
-          tone={playerPct !== null && playerPct >= 95 ? 'warn' : 'neutral'}
-          size="sm"
-          progress={playerPct !== null ? { pct: playerPct } : undefined}
-        />
-        <StatTile
-          label="Карта"
-          value={
-            <span className="block max-w-full truncate text-base" title={rcon_status.current_map}>
-              {rcon_status.current_map ?? '—'}
-            </span>
-          }
-          size="sm"
-        />
-        {external ? (
+      <WidgetSection id={`server-${server.id}-telemetry`} title="Телеметрия">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <StatTile
-            label="A2S ping"
-            value={a2s_status?.latency_ms != null ? `${a2s_status.latency_ms} мс` : '—'}
-            tone={a2s_status?.visible ? 'neutral' : a2s_status ? 'warn' : 'neutral'}
+            label="Сервер"
+            value={statusView.label}
+            tone={toneOf(statusView.state)}
             size="sm"
-            hint={a2s_status?.reason}
           />
-        ) : (
           <StatTile
-            label="Нагрузка"
-            value={container?.cpu_percent != null ? `${container.cpu_percent.toFixed(0)}%` : '—'}
+            label="RCON"
+            value={rcon.label}
+            tone={toneOf(rcon.state)}
             size="sm"
             hint={
-              container?.mem_used_bytes != null && container.mem_limit_bytes != null
-                ? `RAM ${formatBytes(container.mem_used_bytes)}/${formatBytes(container.mem_limit_bytes)}`
-                : 'контейнер'
+              typeof rcon_status.tickrate_rt === 'number'
+                ? `tick ${rcon_status.tickrate_rt.toFixed(1)}`
+                : undefined
             }
           />
-        )}
-      </div>
+          <StatTile
+            label="Игроки"
+            value={
+              typeof rcon_status.player_count === 'number'
+                ? `${rcon_status.player_count}${settings ? `/${settings.max_players}` : ''}`
+                : '—'
+            }
+            tone={playerPct !== null && playerPct >= 95 ? 'warn' : 'neutral'}
+            size="sm"
+            progress={playerPct !== null ? { pct: playerPct } : undefined}
+          />
+          <StatTile
+            label="Карта"
+            value={
+              <span className="block max-w-full truncate text-base" title={rcon_status.current_map}>
+                {rcon_status.current_map ?? '—'}
+              </span>
+            }
+            size="sm"
+          />
+          {external ? (
+            <StatTile
+              label="A2S ping"
+              value={a2s_status?.latency_ms != null ? `${a2s_status.latency_ms} мс` : '—'}
+              tone={a2s_status?.visible ? 'neutral' : a2s_status ? 'warn' : 'neutral'}
+              size="sm"
+              hint={a2s_status?.reason}
+            />
+          ) : (
+            <StatTile
+              label="Нагрузка"
+              value={container?.cpu_percent != null ? `${container.cpu_percent.toFixed(0)}%` : '—'}
+              size="sm"
+              hint={
+                container?.mem_used_bytes != null && container.mem_limit_bytes != null
+                  ? `RAM ${formatBytes(container.mem_used_bytes)}/${formatBytes(container.mem_limit_bytes)}`
+                  : 'контейнер'
+              }
+            />
+          )}
+        </div>
+      </WidgetSection>
 
       {/* 1. Ростер — то, ради чего экран открывают во время матча: кто сейчас
           в игре, в каком отряде и что с ним можно сделать. Он стоит выше
@@ -559,90 +562,106 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       />
 
       {/* 2. Карта — управление матчем, который сейчас идёт. */}
-      <MapWidget serverId={server.id} canChangeMap={canChangeMap} />
+      <WidgetSection id={`server-${server.id}-map`} title="Карта и матч">
+        <MapWidget serverId={server.id} canChangeMap={canChangeMap} />
+      </WidgetSection>
 
       {/* 3. Чат и объявления — то, что оператор отправляет в игру. */}
-      <ChatPanel serverId={id} canBan={canBan} />
+      <WidgetSection id={`server-${server.id}-chat`} title="Чат сервера">
+        <ChatPanel serverId={id} canBan={canBan} />
+      </WidgetSection>
 
-      <BroadcastComposer serverId={server.id} serverName={server.display_name} canChat={canChat} />
+      <WidgetSection id={`server-${server.id}-broadcast`} title="Оповещение сервера">
+        <BroadcastComposer
+          serverId={server.id}
+          serverName={server.display_name}
+          canChat={canChat}
+        />
+      </WidgetSection>
 
       {/* 4. Служебное: адрес и порты читают один раз при настройке. */}
-      <GroupedList
-        title="Подключение"
-        footnote={
-          external
-            ? 'Адрес, порты и пароль RCON внешнего сервера меняются в его настройках.'
-            : 'Адрес и порты задаются при установке сервера и меняются в его настройках.'
-        }
-      >
-        {settings ? (
-          <>
-            <GroupedRow
-              label="Адрес"
-              control={<span className="font-mono">{host?.address ?? '—'}</span>}
-            />
-            <GroupedRow
-              label="Игровой порт"
-              description="UDP"
-              control={<span className="font-mono">{settings.game_port}</span>}
-            />
-            <GroupedRow
-              label="Порт запросов"
-              description="UDP"
-              control={<span className="font-mono">{settings.query_port}</span>}
-            />
-            {external ? null : (
+      <WidgetSection id={`server-${server.id}-connection`} title="Подключение">
+        <GroupedList
+          title="Подключение"
+          footnote={
+            external
+              ? 'Адрес, порты и пароль RCON внешнего сервера меняются в его настройках.'
+              : 'Адрес и порты задаются при установке сервера и меняются в его настройках.'
+          }
+        >
+          {settings ? (
+            <>
               <GroupedRow
-                label="Порт маяка"
-                description="UDP"
-                control={<span className="font-mono">{settings.beacon_port}</span>}
+                label="Адрес"
+                control={<span className="font-mono">{host?.address ?? '—'}</span>}
               />
-            )}
-            <GroupedRow
-              label="Порт RCON"
-              description="TCP"
-              control={
-                <>
-                  <span className="font-mono">{settings.rcon_port}</span>
-                  <StatusDot state={rcon.state} label={rcon.label} size="sm" />
-                </>
-              }
-            />
-          </>
-        ) : (
-          <GroupedRow label="Настройки не заданы" description="Сервер ещё не установлен" />
-        )}
-      </GroupedList>
+              <GroupedRow
+                label="Игровой порт"
+                description="UDP"
+                control={<span className="font-mono">{settings.game_port}</span>}
+              />
+              <GroupedRow
+                label="Порт запросов"
+                description="UDP"
+                control={<span className="font-mono">{settings.query_port}</span>}
+              />
+              {external ? null : (
+                <GroupedRow
+                  label="Порт маяка"
+                  description="UDP"
+                  control={<span className="font-mono">{settings.beacon_port}</span>}
+                />
+              )}
+              <GroupedRow
+                label="Порт RCON"
+                description="TCP"
+                control={
+                  <>
+                    <span className="font-mono">{settings.rcon_port}</span>
+                    <StatusDot state={rcon.state} label={rcon.label} size="sm" />
+                  </>
+                }
+              />
+            </>
+          ) : (
+            <GroupedRow label="Настройки не заданы" description="Сервер ещё не установлен" />
+          )}
+        </GroupedList>
+      </WidgetSection>
 
       {external ? null : (
         <>
-          <LogConsole
-            lines={logs}
-            height="32rem"
-            title="Лог контейнера (docker logs)"
-            live={logsLive}
-            errorBanner={
-              logsError && logsEnabled
-                ? {
-                    code: logsError.code,
-                    reason: logsError.reason,
-                    retryInMs: logsError.retryInMs,
-                    onRetry: () => reconnectNowRef.current?.(),
-                  }
-                : null
-            }
-            emptyText={
-              containerLogsExist && !canDownloadLogs
-                ? 'Лог контейнера доступен только с правом на логи сервера.'
-                : !logsEnabled
-                  ? `Сервер в состоянии «${statusView.label}» — контейнер ещё не создан. Запустите установку, чтобы журнал появился.`
-                  : server.status === 'running' || server.status === 'starting'
-                    ? 'Подключение к логу контейнера…'
-                    : 'Сервер остановлен — здесь будут последние 200 строк после запуска.'
-            }
-          />
+          <WidgetSection id={`server-${server.id}-logs`} title="Лог контейнера">
+            <LogConsole
+              lines={logs}
+              height="32rem"
+              title="Лог контейнера (docker logs)"
+              live={logsLive}
+              errorBanner={
+                logsError && logsEnabled
+                  ? {
+                      code: logsError.code,
+                      reason: logsError.reason,
+                      retryInMs: logsError.retryInMs,
+                      onRetry: () => reconnectNowRef.current?.(),
+                    }
+                  : null
+              }
+              emptyText={
+                containerLogsExist && !canDownloadLogs
+                  ? 'Лог контейнера доступен только с правом на логи сервера.'
+                  : !logsEnabled
+                    ? `Сервер в состоянии «${statusView.label}» — контейнер ещё не создан. Запустите установку, чтобы журнал появился.`
+                    : server.status === 'running' || server.status === 'starting'
+                      ? 'Подключение к логу контейнера…'
+                      : 'Сервер остановлен — здесь будут последние 200 строк после запуска.'
+              }
+            />
+          </WidgetSection>
 
-          <ServerLogFiles serverId={id} canDownload={canDownloadLogs} />
+          <WidgetSection id={`server-${server.id}-logfiles`} title="Файлы журналов">
+            <ServerLogFiles serverId={id} canDownload={canDownloadLogs} />
+          </WidgetSection>
         </>
       )}
     </PageContainer>
