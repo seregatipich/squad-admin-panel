@@ -192,7 +192,7 @@ describe('POST /api/v1/servers/:id/update', () => {
   it('ignores deleted and external servers when checking for live servers', async () => {
     const id = await seedServer(h, 'stopped');
     await seedServer(h, 'running', { runtime: 'external' });
-    await seedServer(h, 'running', { deleted: true });
+    await seedServer(h, 'stopped', { deleted: true });
     h.bridge.depotUpdate = async () => ({ exit_code: 0 });
 
     const cookie = await loginAsOwner(h);
