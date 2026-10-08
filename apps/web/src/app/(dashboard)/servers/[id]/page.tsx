@@ -13,9 +13,12 @@ import {
   PageContainer,
   Skeleton,
   SkeletonTable,
+  StatTile,
+  type StatTileTone,
   StatusDot,
   type StatusState,
 } from '@/components/ui';
+import { formatBytes } from '@/lib/format';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { nextBackoffMs } from '@/lib/ws-backoff';
@@ -406,13 +409,18 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
     );
   }
 
-  const { server, settings, rcon_status, host } = data;
+  const { server, settings, rcon_status, container, host, a2s_status } = data;
   const external = server.runtime === 'external';
   const statusView = STATUS_VIEW[server.status] ?? {
     state: 'idle' as StatusState,
     label: server.status,
   };
   const rcon = rconView(rcon_status);
+  const toneOf = (state: StatusState): StatTileTone => (state === 'idle' ? 'neutral' : state);
+  const playerPct =
+    settings && typeof rcon_status.player_count === 'number' && settings.max_players > 0
+      ? Math.round((rcon_status.player_count / settings.max_players) * 100)
+      : null;
 
   return (
     <PageContainer>
@@ -471,6 +479,70 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
           </div>
         </div>
       </Card>
+
+      {/* Бенто-ряд телеметрии: та же информация, что была в шапке и
+          «Служебных» строках, но каждая метрика — плитка с тоном состояния,
+          которую глаз читает за секунду. Свиса на врап на узком экране —
+          плитка не обрезается, а переезжает на новую строку. */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile
+          label="Сервер"
+          value={statusView.label}
+          tone={toneOf(statusView.state)}
+          size="sm"
+        />
+        <StatTile
+          label="RCON"
+          value={rcon.label}
+          tone={toneOf(rcon.state)}
+          size="sm"
+          hint={
+            typeof rcon_status.tickrate_rt === 'number'
+              ? `tick ${rcon_status.tickrate_rt.toFixed(1)}`
+              : undefined
+          }
+        />
+        <StatTile
+          label="Игроки"
+          value={
+            typeof rcon_status.player_count === 'number'
+              ? `${rcon_status.player_count}${settings ? `/${settings.max_players}` : ''}`
+              : '—'
+          }
+          tone={playerPct !== null && playerPct >= 95 ? 'warn' : 'neutral'}
+          size="sm"
+          progress={playerPct !== null ? { pct: playerPct } : undefined}
+        />
+        <StatTile
+          label="Карта"
+          value={
+            <span className="block max-w-full truncate text-base" title={rcon_status.current_map}>
+              {rcon_status.current_map ?? '—'}
+            </span>
+          }
+          size="sm"
+        />
+        {external ? (
+          <StatTile
+            label="A2S ping"
+            value={a2s_status?.latency_ms != null ? `${a2s_status.latency_ms} мс` : '—'}
+            tone={a2s_status?.visible ? 'neutral' : a2s_status ? 'warn' : 'neutral'}
+            size="sm"
+            hint={a2s_status?.reason}
+          />
+        ) : (
+          <StatTile
+            label="Нагрузка"
+            value={container?.cpu_percent != null ? `${container.cpu_percent.toFixed(0)}%` : '—'}
+            size="sm"
+            hint={
+              container?.mem_used_bytes != null && container.mem_limit_bytes != null
+                ? `RAM ${formatBytes(container.mem_used_bytes)}/${formatBytes(container.mem_limit_bytes)}`
+                : 'контейнер'
+            }
+          />
+        )}
+      </div>
 
       {/* 1. Ростер — то, ради чего экран открывают во время матча: кто сейчас
           в игре, в каком отряде и что с ним можно сделать. Он стоит выше
