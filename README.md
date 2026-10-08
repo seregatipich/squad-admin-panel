@@ -78,7 +78,7 @@ sudo ./scripts/rebuild.sh
 |---------|------|
 | **caddy** | Reverse proxy, TLS termination (self-signed or ACME) |
 | **api** | Fastify REST + WebSocket server, auth, RBAC, audit logging |
-| **web** | Next.js 15 / React 19 dashboard |
+| **web** | Next.js 16 / React 19 dashboard |
 | **migrator** | One-shot Drizzle migration runner |
 | **worker-rcon** | RCON polling + A2S UDP queries |
 | **worker-log-ingest** | Docker log tailing, Squad log parsing |
@@ -109,7 +109,7 @@ sudo ./scripts/rebuild.sh
 ```
 apps/
   api/              Fastify API (REST + WebSocket)
-  web/              Next.js 15 App Router
+  web/              Next.js 16 App Router
   bridge/           Go privileged daemon (panel-host-bridge)
   workers/          Redis Streams consumers (rcon, log-ingest, metrics, ...)
 packages/
