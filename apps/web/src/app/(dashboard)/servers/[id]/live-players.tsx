@@ -28,14 +28,14 @@ import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { PlayerActionCard, prefetchPlayerCard } from './PlayerActionCard';
 import { QuickModerationDialog, type QuickRequest, quickAbilities } from './QuickModerationDialog';
-import { TeamRoster, type SquadAction } from './RosterTeams';
+import { type SquadAction, TeamRoster } from './RosterTeams';
 import {
   groupRosterByTeam,
   NEW_PLAYER_HOURS,
   type RosterPlayer,
   type RosterResponse,
-  sortRoster,
   type SquadGroup,
+  sortRoster,
   squadLabel,
   teamLabel,
 } from './roster-format';
@@ -495,9 +495,7 @@ export function LivePlayers({
         cancelLabel="Отмена"
         tone="default"
         busy={squadBusy}
-        onConfirm={() =>
-          squadAction ? runSquadAction('move', squadAction.group) : undefined
-        }
+        onConfirm={() => (squadAction ? runSquadAction('move', squadAction.group) : undefined)}
       />
       <AlertDialog
         open={squadAction?.kind === 'rename'}
@@ -512,9 +510,7 @@ export function LivePlayers({
         cancelLabel="Отмена"
         tone="default"
         busy={squadBusy}
-        onConfirm={() =>
-          squadAction ? runSquadAction('rename', squadAction.group) : undefined
-        }
+        onConfirm={() => (squadAction ? runSquadAction('rename', squadAction.group) : undefined)}
       />
       <AlertDialog
         open={squadAction?.kind === 'disband'}
@@ -534,9 +530,7 @@ export function LivePlayers({
         cancelLabel="Отмена"
         tone="destructive"
         busy={squadBusy}
-        onConfirm={() =>
-          squadAction ? runSquadAction('disband', squadAction.group) : undefined
-        }
+        onConfirm={() => (squadAction ? runSquadAction('disband', squadAction.group) : undefined)}
       />
 
       <DirectMessageModal target={dmTarget} onOpenChange={(open) => !open && setDmTarget(null)} />
