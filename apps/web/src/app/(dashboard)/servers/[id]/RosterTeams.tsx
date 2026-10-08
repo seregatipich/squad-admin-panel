@@ -38,14 +38,14 @@ import { LeaderCrown, SquadCrown } from './squad-crown';
 /* Палитра отрядов: каждая группа получает следующий оттенок, цвет зацикливается.
    Классы должны быть литералами — Tailwind не видит строки, собранные в рантайме. */
 const SQUAD_HUES = [
-  { chip: 'bg-sky-500/20 text-sky-300', edge: 'border-sky-500/60' },
-  { chip: 'bg-emerald-500/20 text-emerald-300', edge: 'border-emerald-500/60' },
-  { chip: 'bg-amber-500/20 text-amber-300', edge: 'border-amber-500/60' },
-  { chip: 'bg-purple-500/20 text-purple-300', edge: 'border-purple-500/60' },
-  { chip: 'bg-teal-500/20 text-teal-300', edge: 'border-teal-500/60' },
-  { chip: 'bg-pink-500/20 text-pink-300', edge: 'border-pink-500/60' },
-  { chip: 'bg-cyan-500/20 text-cyan-300', edge: 'border-cyan-500/60' },
-  { chip: 'bg-orange-500/20 text-orange-300', edge: 'border-orange-500/60' },
+  'bg-sky-500/20 text-sky-300',
+  'bg-emerald-500/20 text-emerald-300',
+  'bg-amber-500/20 text-amber-300',
+  'bg-purple-500/20 text-purple-300',
+  'bg-teal-500/20 text-teal-300',
+  'bg-pink-500/20 text-pink-300',
+  'bg-cyan-500/20 text-cyan-300',
+  'bg-orange-500/20 text-orange-300',
 ] as const;
 
 export interface RosterRowsProps {
@@ -208,10 +208,8 @@ function SquadGroupRows({
 
   return (
     <>
-      {/* Двойная линия сверху + цветная левая кромка: составы не сливаются. */}
-      <tr
-        className={`bg-raised ${isFirst ? '' : 'border-t-2 border-line-2'} border-l-[3px] ${hue.edge}`}
-      >
+      {/* Двойная линия сверху отделяет отряды друг от друга. */}
+      <tr className={isFirst ? 'bg-raised' : 'border-t-2 border-line-2 bg-raised'}>
         {/* Не `Th`: заголовок колонки набирается заглавными, а это название
             отряда — смысловой текст, и капслок ему запрещён (§1). */}
         <th
@@ -252,7 +250,7 @@ function SquadGroupRows({
               ) : null}
               {group.squad_id != null ? (
                 <span
-                  className={`w-6 shrink-0 rounded-sm px-0.5 text-center tabular-nums ${hue.chip}`}
+                  className={`w-6 shrink-0 rounded-sm px-0.5 text-center tabular-nums ${hue}`}
                   title="Номер отряда"
                 >
                   {squadLabel(group.squad_id)}
@@ -305,7 +303,6 @@ function SquadGroupRows({
               onOpenPlayer={onOpenPlayer}
               onPrefetchPlayer={onPrefetchPlayer}
               marksByPlayer={marksByPlayer}
-              edge={hue.edge}
             />
           ))}
     </>
@@ -335,7 +332,6 @@ function RosterRow({
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
-  edge = '',
 }: {
   player: RosterPlayer;
   canBulk: boolean;
@@ -344,8 +340,6 @@ function RosterRow({
   onOpenPlayer: (player: RosterPlayer) => void;
   onPrefetchPlayer?: (playerId: string) => void;
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
-  /** Левая цветная кромка в цвет отряда. */
-  edge?: string;
 }) {
   const kit = kitLabel(player.role);
   const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
@@ -371,7 +365,7 @@ function RosterRow({
           : '';
 
   return (
-    <TableRow interactive selected={checked} className={`h-10 border-l-[3px] ${edge} ${rowTint}`}>
+    <TableRow interactive selected={checked} className={`h-10 ${rowTint}`}>
       {canBulk ? (
         <Td>
           <Checkbox
