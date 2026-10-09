@@ -178,27 +178,25 @@ describe('LivePlayers', () => {
   );
 
   it(
-    'hides the per-player message button without the chat permission',
+    'hides the message action in the player card without the chat permission',
     async () => {
       render(<LivePlayers serverId="srv-1" canChat={false} />);
       await screen.findByText('Leader');
-      expect(screen.queryByRole('button', { name: /сообщение игроку/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      expect(within(card).queryByRole('button', { name: 'Сообщение' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'shows a per-player message button for a resolved roster player',
+    'offers the message action inside the player card for a resolved roster player',
     async () => {
       render(<LivePlayers serverId="srv-1" canChat={true} />);
       await screen.findByText('Leader');
-      // Only resolved rows (Cmd, Leader, Yankee) get a button; `Mate`/`Zulu` have none.
-      const buttons = screen.getAllByRole('button', { name: /сообщение игроку/i });
-      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-        'Сообщение игроку: Cmd',
-        'Сообщение игроку: Leader',
-        'Сообщение игроку: Yankee',
-      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      expect(within(card).getByRole('button', { name: 'Сообщение' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -574,16 +572,23 @@ describe('LivePlayers — быстрые действия над игроком'
   );
 
   it(
-    'shows one row action per granted key, and only for a resolved roster player',
+    'offers one card action per granted key, and none for an unresolved player',
     async () => {
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn', 'mod:kick']} />);
       await screen.findByText('Leader');
-      expect(screen.getByRole('button', { name: 'Предупредить: Leader' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Кик: Leader' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      expect(within(card).getByRole('button', { name: 'Предупредить' })).toBeInTheDocument();
+      expect(within(card).getByRole('button', { name: 'Кикнуть' })).toBeInTheDocument();
       // Только `mod:ban_temp`/`mod:ban_perm` открывают бан.
-      expect(screen.queryByRole('button', { name: 'Бан: Leader' })).not.toBeInTheDocument();
-      // `Mate` не сопоставлен с профилем панели — целью действия быть не может.
-      expect(screen.queryByRole('button', { name: 'Кик: Mate' })).not.toBeInTheDocument();
+      expect(within(card).queryByRole('button', { name: 'Забанить' })).not.toBeInTheDocument();
+
+      // `Mate` не сопоставлен с профилем панели — целью действия быть не
+      // может, и карточка не показывает действий вовсе.
+      fireEvent.click(within(card).getByRole('button', { name: 'Закрыть' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Mate' }));
+      const mateCard = await screen.findByRole('dialog');
+      expect(within(mateCard).queryByRole('button', { name: 'Кикнуть' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -612,7 +617,12 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
       await screen.findByText('Leader');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Кик: Leader' }));
+      // Быстрые действия переехали из строки в карточку: клик по имени,
+      // затем крупная кнопка — карточка при этом закрывается, диалог
+      // модерации открывается вместо неё.
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      fireEvent.click(within(card).getByRole('button', { name: 'Кикнуть' }));
       expect(await screen.findByRole('heading', { name: 'Кикнуть игрока' })).toBeInTheDocument();
 
       await act(async () => {
@@ -649,12 +659,14 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:ban_temp']} />);
       await screen.findByText('Leader');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Бан: Leader' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      fireEvent.click(within(card).getByRole('button', { name: 'Забанить' }));
       await screen.findByRole('heading', { name: 'Забанить игрока' });
 
       expect(screen.getByLabelText(/Срок бана/)).toBeInTheDocument();
-      // Навсегда доступно только с `mod:ban_perm`.
-      expect(screen.queryByRole('option', { name: 'Навсегда' })).not.toBeInTheDocument();
+      // Пермач доступен только с `mod:ban_perm`.
+      expect(screen.queryByRole('option', { name: 'Пермач' })).not.toBeInTheDocument();
       expect(screen.queryByLabelText(/количество целей/i)).not.toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText(/Причина/), { target: { value: 'читы' } });
@@ -687,7 +699,9 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
       await screen.findByText('Leader');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      const card = await screen.findByRole('dialog');
+      fireEvent.click(within(card).getByRole('button', { name: 'Предупредить' }));
       fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'мат' } });
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Предупредить' }));
@@ -710,7 +724,9 @@ describe('LivePlayers — устойчивость к ответам API', () =>
     );
     render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
     await screen.findByText('Leader');
-    fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+    const card = await screen.findByRole('dialog');
+    fireEvent.click(within(card).getByRole('button', { name: 'Предупредить' }));
     fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'мат' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Предупредить' }));
