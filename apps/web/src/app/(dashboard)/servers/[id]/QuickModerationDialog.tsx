@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { BAN_LENGTHS, BanLengthField } from '@/components/BanLengthField';
 import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { TemplatePicker } from '@/components/TemplatePicker';
@@ -73,6 +73,13 @@ function playPermach() {
   void audio.play().catch(() => {
     // Автоплей заблокирован политикой браузера — звук просто не играет.
   });
+}
+
+/** Длительность рингтона ~2.1 с: класс на <body> гоняет
+    `permach-shake` из globals.css ровно столько же. */
+function triggerPermachShake() {
+  document.body.classList.add('permach-shake');
+  window.setTimeout(() => document.body.classList.remove('permach-shake'), 2100);
 }
 
 /**
@@ -149,10 +156,6 @@ export function QuickModerationDialog({
   const [reason, setReason] = useState('');
   const [banLength, setBanLength] = useState('');
   const [banSubjects, setBanSubjects] = useState<Set<BanSubject>>(new Set(['eos']));
-  // Последний выбранный срок: звук «пермача» играет один раз, при
-  // переходе на «Навсегда», а не при каждом ререндере и не при
-  // открытии окна, если дефолтный срок уже бессрочный.
-  const banLengthPrev = useRef('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -175,7 +178,6 @@ export function QuickModerationDialog({
     setBanLength(banLengths[0]?.value ?? '0');
     setBanSubjects(new Set([request?.banSubject ?? 'eos']));
     setError(null);
-    banLengthPrev.current = banLengths[0]?.value ?? '0';
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
   }, [open, banLengths, request?.banSubject]);
@@ -207,14 +209,6 @@ export function QuickModerationDialog({
   const hasRuleSubject = subjects.some(isRuleBanSubject);
   const hasAccountSubject = subjects.some((subject) => !isRuleBanSubject(subject));
 
-  function onBanLengthChange(next: string) {
-    if (next === PERMANENT_BAN && banLengthPrev.current !== PERMANENT_BAN && action === 'ban') {
-      playPermach();
-    }
-    banLengthPrev.current = next;
-    setBanLength(next);
-  }
-
   async function submit() {
     const trimmed = reason.trim();
     if (trimmed.length === 0) {
@@ -230,6 +224,12 @@ export function QuickModerationDialog({
     if (action === 'ban' && hasAccountSubject && banLength.trim().length === 0) {
       setError('Укажите срок бана — число и единицу (часов, дней, недель).');
       return;
+    }
+    // Пермач подтверждён — фраза и тряска идут вместе с запросом, как
+    // аплодисменты приговору, а не при выборе срока на плитках.
+    if (action === 'ban' && banLength === PERMANENT_BAN) {
+      playPermach();
+      triggerPermachShake();
     }
     setBusy(true);
     setError(null);
@@ -369,22 +369,20 @@ export function QuickModerationDialog({
               <BanLengthField
                 id={lengthId}
                 value={banLength}
-                onChange={onBanLengthChange}
+                onChange={setBanLength}
                 canBanTemp={canBanTemp}
                 canBanPerm={canBanPerm}
               />
             </FieldRow>
           ) : null}
-          {/* Выбран «Навсегда» — предупреждающая плашка со звуковым
-              акцентом: бессрочный бан откатывается только вручную, и
-              лишнее внимание оператора здесь оправдано. */}
+          {/* Выбран «Пермач» — предупреждающая плашка: бессрочный бан
+              откатывается только вручную, лишнее внимание оператора
+              здесь оправдано. Звук и тряска уходят по клику «Забанить». */}
           {action === 'ban' && banLength === PERMANENT_BAN ? (
             <div className="flex items-center gap-2.5 rounded-card border border-crit/50 bg-crit/10 px-3 py-2">
               <BanIcon className="size-5 shrink-0 text-crit" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold uppercase tracking-wide text-crit">
-                  Забанить навсегда
-                </p>
+                <p className="text-sm font-semibold uppercase tracking-wide text-crit">Пермач</p>
                 <p className="text-2xs text-ink-3">
                   Игрок не вернётся, пока бан не снимут вручную.
                 </p>
