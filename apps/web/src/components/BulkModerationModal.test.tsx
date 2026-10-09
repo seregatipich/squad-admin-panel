@@ -64,9 +64,9 @@ describe('BulkModerationModal', () => {
       />,
     );
     // Срок — плитки-кнопки, а не <select>: без mod:ban_perm плитки
-    // «Навсегда» (ban_length '0') в группе просто нет.
+    // «Пермач» (ban_length '0') в группе просто нет.
     const lengths = screen.getByLabelText('Срок бана');
-    expect(within(lengths).queryByRole('button', { name: 'Навсегда' })).not.toBeInTheDocument();
+    expect(within(lengths).queryByRole('button', { name: 'Пермач' })).not.toBeInTheDocument();
   });
 
   it('keeps «Далее» disabled until a reason is typed', () => {
