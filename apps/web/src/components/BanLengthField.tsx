@@ -33,9 +33,13 @@ const CUSTOM_UNITS: ReadonlyArray<{ value: string; label: string }> = [
 const LENGTH_RE = /^(\d+)([smhdwMy])?$/;
 const PRESET_VALUES = new Set(BAN_LENGTHS.map((entry) => entry.value));
 
+/* Плитки крупные намеренно: выбор срока — ключевое решение формы, и цель
+   размером 56×(ширина колонки) попадается без прицеливания. «Пермач»
+   выделяется критическим оттенком уже на выборе. */
 const TILE_BASE =
-  'inline-flex h-7 items-center rounded-ctl border px-2.5 text-2xs font-medium transition-colors';
+  'inline-flex h-14 items-center justify-center rounded-card border px-3 text-sm font-medium transition-colors';
 const TILE_ON = 'border-accent bg-accent/15 text-ink';
+const TILE_PERM_ON = 'border-crit bg-crit/15 text-crit-ink';
 const TILE_OFF = 'border-line bg-transparent text-ink-3 hover:border-line-2 hover:text-ink-2';
 
 /** Человекочитаемая подпись сериализованного срока — для экрана подтверждения. */
@@ -89,16 +93,21 @@ export function BanLengthField({
       {/* label живёт в FieldRow родителя без id — группа получает своё
           имя через aria-label на <fieldset> (биоме требует семантический
           элемент вместо role="group" на <div>). */}
-      <fieldset aria-label="Срок бана" id={id} className="flex flex-wrap gap-1.5 border-0 p-0">
+      <fieldset
+        aria-label="Срок бана"
+        id={id}
+        className="grid grid-cols-2 gap-2 border-0 p-0 sm:grid-cols-3 md:grid-cols-4"
+      >
         {presets.map((entry) => {
           const active = !isCustom && value === entry.value;
+          const onClass = entry.permanent ? TILE_PERM_ON : TILE_ON;
           return (
             <button
               key={entry.value}
               type="button"
               aria-pressed={active}
               onClick={() => onChange(entry.value)}
-              className={`${TILE_BASE} ${active ? TILE_ON : TILE_OFF}`}
+              className={`${TILE_BASE} ${active ? onClass : TILE_OFF}`}
             >
               {entry.label}
             </button>
@@ -122,8 +131,7 @@ export function BanLengthField({
             aria-label="Длительность бана, число"
             inputMode="numeric"
             pattern="[0-9]*"
-            size="sm"
-            className="w-20"
+            className="w-24"
             value={customAmount}
             onChange={(event) => {
               const digits = event.target.value.replace(/\D/g, '').slice(0, 5);
@@ -133,7 +141,6 @@ export function BanLengthField({
           <Select
             id={customUnitId}
             aria-label="Единица срока бана"
-            size="sm"
             value={customUnit}
             onChange={(event) => onChange(`${customAmount || '1'}${event.target.value}`)}
           >
