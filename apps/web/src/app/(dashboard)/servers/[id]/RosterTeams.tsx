@@ -15,12 +15,6 @@ import {
   LockIcon,
   NoteIcon,
   SwapIcon,
-  Table,
-  TableBody,
-  TableHead,
-  TableRow,
-  Td,
-  Th,
   WarningIcon,
   WrenchIcon,
 } from '@/components/ui';
@@ -80,7 +74,12 @@ export interface RosterRowsProps {
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }
 
-/** Колонка одной команды: шапка с фракцией и таблица её отрядов. */
+/**
+ * Колонка одной команды: шапка с фракцией, единая строка подписей колонок и
+ * карточки отрядов. Подписи «Игрок»/«На сервере» живут ровно один раз —
+ * сразу под шапкой команды, над первым отрядом (командирским включительно);
+ * внутри отрядов их нет.
+ */
 export function TeamRoster({
   team,
   ...rowProps
@@ -103,13 +102,7 @@ export function TeamRoster({
           .join(' · ') || null;
   const squadCount = team.squads.filter((group) => group.squad_id != null).length;
 
-  // Таблица в фиксированной раскладке: в авто-режиме длинный ник без пробелов
-  // задаёт минимальную ширину колонки, таблица вырастает шире своей половины и
-  // уезжает под соседнюю. С фиксированными колонками остаток получает имя, и
-  // оно обрезается многоточием.
   return (
-    // overflow-hidden подрезает содержимое по скруглению карточки: без него
-    // шапка и подсвеченные строки (border-2) углами вылезают за рамку.
     <section
       aria-labelledby={headingId}
       className="min-w-0 overflow-hidden rounded-card border border-line"
@@ -132,39 +125,35 @@ export function TeamRoster({
       {team.squads.length === 0 ? (
         <p className="px-3 py-4 text-center text-xs text-ink-3">В этой команде пока никого нет</p>
       ) : (
-        <Table ariaLabel={`Игроки: ${title}`} layout="fixed">
-          <TableHead>
-            <TableRow>
-              {rowProps.canBulk ? (
-                <Th className="w-8">
-                  <span className="sr-only">Выбор</span>
-                </Th>
-              ) : null}
-              {/* Подписи набираются ярче обычного th (ink-2 вместо ink-3):
-                  иначе крупная серая шапка командирского отряда под ними
-                  читается как заголовок таблицы, а сами подписи теряются. */}
-              <Th>
-                <span className="text-ink-2">Игрок</span>
-              </Th>
-              {/* w-24: «НА СЕРВЕРЕ» в капсе плюс паддинги th (~70+24px) в
-                  w-20 не влезают и уезжают за правую кромку секции. */}
-              <Th align="right" className="w-24">
-                <span className="text-ink-2">На сервере</span>
-              </Th>
-            </TableRow>
-          </TableHead>
-          <TableBody>
+        <>
+          {/* Подписи колонок — один раз на команду, сразу под её шапкой и над
+              всеми отрядами. Ярче обычного th (ink-2): крупная серая шапка
+              командирского отряда иначе читается заголовком, а подписи
+              теряются. */}
+          <div
+            aria-hidden="true"
+            className="flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-1.5"
+          >
+            <span className="text-2xs font-medium uppercase tracking-[0.1em] text-ink-2">
+              Игрок
+            </span>
+            <span className="w-24 text-right text-2xs font-medium uppercase tracking-[0.1em] text-ink-2">
+              На сервере
+            </span>
+          </div>
+          {/* Каждый отряд — своя карточка: рамка и зазор не дают шапке
+              следующего отряда «прилипнуть» к игрокам предыдущего. */}
+          <div className="flex flex-col gap-2 p-2">
             {team.squads.map((group, index) => (
-              <SquadGroupRows
+              <SquadCard
                 key={`${group.team_id}:${group.squad_id}`}
                 group={group}
-                isFirst={index === 0}
                 hue={SQUAD_HUES[index % SQUAD_HUES.length] ?? SQUAD_HUES[0]}
                 {...rowProps}
               />
             ))}
-          </TableBody>
-        </Table>
+          </div>
+        </>
       )}
     </section>
   );
@@ -187,9 +176,9 @@ function pluralize(count: number, forms: readonly [string, string, string]): str
 }
 
 /**
- * Компактное меню действий отряда в шапке группы. Общий `Menu` из ui/ живёт
+ * Компактное меню действий отряда в шапке карточки. Общий `Menu` из ui/ живёт
  * в верхней панели и тащит за собой триггер высотой 40px — в строке отряда
- * это разрывает плотность таблицы, поэтому здесь свой лёгкий дропдаун:
+ * это разрывает плотность, поэтому здесь свой лёгкий дропдаун:
  * клик/стрелки по пунктам, закрытие по клику вне и Escape.
  */
 function SquadMenu({
@@ -209,8 +198,8 @@ function SquadMenu({
 }) {
   const [open, setOpen] = useState(false);
   // Якорь меню в координатах вьюпорта: дропдаун рисуется порталом в body,
-  // потому что секция команды имеет overflow-hidden — абсолютное меню
-  // внутри неё обрезается рамкой и залезает слоем на строки соседних отрядов.
+  // потому что карточка отряда имеет overflow-hidden — абсолютное меню
+  // внутри неё обрезалось бы рамкой и залезало слоем на соседние карточки.
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLSpanElement>(null);
@@ -315,7 +304,12 @@ function SquadMenu({
   );
 }
 
-function SquadGroupRows({
+/**
+ * Карточка отряда: серая шапка с номером, названием и действиями, под ней —
+ * строки игроков. Свёрнутый отряд показывает только шапку: составы можно
+ * быстро «пролистать», не теряясь в простыне строк.
+ */
+function SquadCard({
   group,
   serverId,
   canChat,
@@ -330,17 +324,12 @@ function SquadGroupRows({
   onOpenPlayer,
   onPrefetchPlayer,
   marksByPlayer,
-  isFirst = false,
   hue,
 }: RosterRowsProps & {
   group: SquadGroup;
-  /** Первый отряд в таблице не получает верхний разделитель — над ним уже шапка. */
-  isFirst?: boolean;
-  /** Цвет группы: чип номера и левая кромка строк — отряды различаются с первого взгляда. */
+  /** Цвет группы: чип номера — отряды различаются с первого взгляда. */
   hue: (typeof SQUAD_HUES)[number];
 }) {
-  // Свёрнутый отряд показывает только шапку: так составы можно быстро
-  // «пролистать» и переносить фокус между группами, не теряясь в простыне строк.
   const [collapsed, setCollapsed] = useState(false);
   const messageable = canChat && group.team_id != null && group.squad_id != null;
   const squadTitle =
@@ -357,7 +346,6 @@ function SquadGroupRows({
           group.name ? ` «${group.name}»` : ''
         }`
       : `Команда ${teamLabel(group.team_id)} · Без отряда`;
-  const colSpan = 2 + (canBulk ? 1 : 0);
   const groupSelectable = group.players
     .map((player) => player.player_id)
     .filter((id): id is string => id !== null);
@@ -365,111 +353,99 @@ function SquadGroupRows({
     groupSelectable.length > 0 && groupSelectable.every((id) => selected.has(id));
 
   return (
-    <>
-      {/* Двойная линия сверху отделяет отряды друг от друга. Она вешается
-          на ячейку, а не на строку: `divide-y` у TableBody ставит каждой
-          строке `border-top-width: 1px` и своей специфичностью затирает
-          `border-t-2` на <tr> — без линии на ячейке шапки соседних отрядов
-          сливаются, и свёрнутый отряд «забирает» следующий. */}
-      <tr className="bg-raised">
-        {/* Не `Th`: заголовок колонки набирается заглавными, а это название
-            отряда — смысловой текст, и капслок ему запрещён (§1). */}
-        <th
-          scope="colgroup"
-          colSpan={colSpan}
-          className={`px-2 py-1.5 text-left text-[13px] font-semibold text-ink-2 sm:px-3 ${
-            isFirst ? '' : 'border-t-2 border-line-2'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                className="flex shrink-0 items-center text-ink-3 transition-colors hover:text-ink"
-                title={collapsed ? 'Развернуть отряд' : 'Свернуть отряд'}
-                aria-expanded={!collapsed}
-                onClick={() => setCollapsed((v) => !v)}
-              >
-                {collapsed ? (
-                  <ChevronRightIcon className="size-4" />
-                ) : (
-                  <ChevronDownIcon className="size-4" />
-                )}
-              </button>
-              {canBulk && groupSelectable.length > 0 ? (
-                <Checkbox
-                  label={<span className="sr-only">{`Выделить отряд: ${label}`}</span>}
-                  checked={groupSelected}
-                  onChange={() =>
-                    onSelectGroup((current) => {
-                      const next = new Set(current);
-                      for (const id of groupSelectable) {
-                        if (groupSelected) next.delete(id);
-                        else next.add(id);
-                      }
-                      return next;
-                    })
+    <div className="overflow-hidden rounded-ctl border border-line">
+      {/* Шапка отряда — смысловой текст, не заголовок колонки: поэтому
+          обычный регистр и серый фон вместо табличного `th`. */}
+      <div
+        data-squad-header
+        className="flex items-center justify-between gap-2 bg-raised px-2 py-1.5 sm:px-3"
+      >
+        <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ink-2">
+          <button
+            type="button"
+            className="flex shrink-0 items-center text-ink-3 transition-colors hover:text-ink"
+            title={collapsed ? 'Развернуть отряд' : 'Свернуть отряд'}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((v) => !v)}
+          >
+            {collapsed ? (
+              <ChevronRightIcon className="size-4" />
+            ) : (
+              <ChevronDownIcon className="size-4" />
+            )}
+          </button>
+          {canBulk && groupSelectable.length > 0 ? (
+            <Checkbox
+              label={<span className="sr-only">{`Выделить отряд: ${label}`}</span>}
+              checked={groupSelected}
+              onChange={() =>
+                onSelectGroup((current) => {
+                  const next = new Set(current);
+                  for (const id of groupSelectable) {
+                    if (groupSelected) next.delete(id);
+                    else next.add(id);
                   }
-                />
-              ) : null}
-              {group.squad_id != null ? (
-                <span
-                  className={`w-6 shrink-0 rounded-sm px-0.5 text-center tabular-nums ${hue}`}
-                  title="Номер отряда"
-                >
-                  {squadLabel(group.squad_id)}
-                </span>
-              ) : null}
-              <span className="truncate">{squadTitle}</span>
-              {group.locked ? (
-                // Значок сам по себе ничего не сообщает и цветом тоже: подпись
-                // уходит в текст для скринридера и во всплывающую подсказку.
-                <span className="shrink-0 text-crit" title="Отряд закрыт для входа">
-                  <LockIcon className="size-4" />
-                  <span className="sr-only">Отряд закрыт для входа</span>
-                </span>
-              ) : null}
-              <span className="shrink-0 font-normal tabular-nums text-ink-3">
-                {group.squad_id != null
-                  ? `${group.players.length}/${SQUAD_MAX_SIZE}`
-                  : group.players.length}
-              </span>
+                  return next;
+                })
+              }
+            />
+          ) : null}
+          {group.squad_id != null ? (
+            <span
+              className={`w-6 shrink-0 rounded-sm px-0.5 text-center tabular-nums ${hue}`}
+              title="Номер отряда"
+            >
+              {squadLabel(group.squad_id)}
             </span>
-            <span className="flex shrink-0 items-center gap-0.5">
-              {messageable ? (
-                <IconButton
-                  icon={<ChatIcon className="size-4" />}
-                  label={`Сообщение отряду: ${label}`}
-                  onClick={() =>
-                    onMessageSquad({
-                      serverId,
-                      // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
-                      teamId: group.team_id!,
-                      // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
-                      squadId: group.squad_id!,
-                      label,
-                      leaderName: group.leader?.name ?? null,
-                    })
-                  }
-                />
-              ) : null}
-              {group.team_id != null && group.squad_id != null ? (
-                <SquadMenu
-                  label={label}
-                  group={group}
-                  canChat={canChat}
-                  canForceTeamChange={canForceTeamChange}
-                  canDisbandSquad={canDisbandSquad}
-                  onAction={onSquadAction}
-                />
-              ) : null}
+          ) : null}
+          <span className="truncate">{squadTitle}</span>
+          {group.locked ? (
+            // Значок сам по себе ничего не сообщает и цветом тоже: подпись
+            // уходит в текст для скринридера и во всплывающую подсказку.
+            <span className="shrink-0 text-crit" title="Отряд закрыт для входа">
+              <LockIcon className="size-4" />
+              <span className="sr-only">Отряд закрыт для входа</span>
             </span>
-          </div>
-        </th>
-      </tr>
-      {collapsed
-        ? null
-        : group.players.map((player) => (
+          ) : null}
+          <span className="shrink-0 font-normal tabular-nums text-ink-3">
+            {group.squad_id != null
+              ? `${group.players.length}/${SQUAD_MAX_SIZE}`
+              : group.players.length}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-0.5">
+          {messageable ? (
+            <IconButton
+              icon={<ChatIcon className="size-4" />}
+              label={`Сообщение отряду: ${label}`}
+              onClick={() =>
+                onMessageSquad({
+                  serverId,
+                  // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
+                  teamId: group.team_id!,
+                  // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
+                  squadId: group.squad_id!,
+                  label,
+                  leaderName: group.leader?.name ?? null,
+                })
+              }
+            />
+          ) : null}
+          {group.team_id != null && group.squad_id != null ? (
+            <SquadMenu
+              label={label}
+              group={group}
+              canChat={canChat}
+              canForceTeamChange={canForceTeamChange}
+              canDisbandSquad={canDisbandSquad}
+              onAction={onSquadAction}
+            />
+          ) : null}
+        </span>
+      </div>
+      {collapsed ? null : (
+        <div className="divide-y divide-line border-t border-line">
+          {group.players.map((player) => (
             <RosterRow
               key={player.eos_id}
               player={player}
@@ -481,7 +457,9 @@ function SquadGroupRows({
               marksByPlayer={marksByPlayer}
             />
           ))}
-    </>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -500,6 +478,7 @@ function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
   return <>{formatTimeOnServer(firstSeenAt, now)}</>;
 }
 
+/** Строка игрока: имя с маркерами слева, время на сервере справа. */
 function RosterRow({
   player,
   canBulk,
@@ -533,17 +512,22 @@ function RosterRow({
   // открытые репорты. При совпадении побеждает более весомый сигнал.
   const rowTint =
     marks.length > 0
-      ? 'border-2 border-sky-400/80'
+      ? 'ring-2 ring-inset ring-sky-400/80'
       : (player.violation_count ?? 0) > 3
-        ? 'border-2 border-warn/80'
+        ? 'ring-2 ring-inset ring-warn/80'
         : (player.report_count ?? 0) > 0
-          ? 'border-2 border-crit/80'
+          ? 'ring-2 ring-inset ring-crit/80'
           : '';
 
   return (
-    <TableRow interactive selected={checked} className={`h-9 sm:h-10 ${rowTint}`}>
-      {canBulk ? (
-        <Td>
+    <div
+      data-roster-row
+      className={`grid min-h-9 grid-cols-[minmax(0,1fr)_6rem] items-center gap-2 px-2 transition-colors duration-150 hover:bg-raised/60 sm:min-h-10 sm:px-3 ${
+        checked ? 'bg-accent/[0.07] shadow-[inset_2px_0_0_var(--color-accent)]' : ''
+      } ${rowTint}`}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        {canBulk ? (
           <Checkbox
             label={<span className="sr-only">{`Выбрать игрока: ${player.name}`}</span>}
             checked={checked}
@@ -553,98 +537,94 @@ function RosterRow({
             }
             onChange={() => player.player_id && onToggleSelected(player.player_id)}
           />
-        </Td>
-      ) : null}
-      <Td>
-        <span className="flex min-w-0 items-center gap-1.5">
-          {/* Короны: серая — текущий командир (по `is_leader`), красная —
-              создатель отряда, который передал командование или ливнул
-              (по `squad_crown` из истории отрядов). Если создатель снова
-              командует, короны не дублируются — серая уже его обозначает. */}
-          {player.is_leader ? (
-            <LeaderCrown />
-          ) : player.squad_crown ? (
-            <SquadCrown crown={player.squad_crown} />
-          ) : null}
-          {player.panel_role ? (
-            <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
-          ) : null}
-          {/* Имя — кнопка, а не ссылка: клик открывает карточку игрока с
-              крупными действиями, а досье открывается уже из карточки.
-              У игрока с панельной ролью имя красится её цветом из RBAC —
-              админа видно в списке из ста строк с первого взгляда. */}
-          <button
-            type="button"
-            className="truncate text-left text-[14px] font-medium text-ink transition-colors hover:brightness-125 sm:text-[15px]"
-            style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
-            title={identity}
-            // Клик идёт следом за наведением — префетч успевает прогреть
-            // кэш чтений, и карточка открывается почти без ожидания.
-            onPointerEnter={() =>
-              player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
+        ) : null}
+        {/* Короны: серая — текущий командир (по `is_leader`), красная —
+            создатель отряда, который передал командование или ливнул
+            (по `squad_crown` из истории отрядов). Если создатель снова
+            командует, короны не дублируются — серая уже его обозначает. */}
+        {player.is_leader ? (
+          <LeaderCrown />
+        ) : player.squad_crown ? (
+          <SquadCrown crown={player.squad_crown} />
+        ) : null}
+        {player.panel_role ? (
+          <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
+        ) : null}
+        {/* Имя — кнопка, а не ссылка: клик открывает карточку игрока с
+            крупными действиями, а досье открывается уже из карточки.
+            У игрока с панельной ролью имя красится её цветом из RBAC —
+            админа видно в списке из ста строк с первого взгляда. */}
+        <button
+          type="button"
+          className="truncate text-left text-[14px] font-medium text-ink transition-colors hover:brightness-125 sm:text-[15px]"
+          style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
+          title={identity}
+          // Клик идёт следом за наведением — префетч успевает прогреть
+          // кэш чтений, и карточка открывается почти без ожидания.
+          onPointerEnter={() =>
+            player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
+          }
+          onFocus={() =>
+            player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
+          }
+          onClick={() => onOpenPlayer(player)}
+        >
+          {player.name}
+        </button>
+        {isNewPlayer(player.played_seconds) ? (
+          <span
+            className="shrink-0 rounded-sm bg-good/20 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-good-ink"
+            title={
+              player.played_seconds
+                ? `Новичок: ${Math.floor(player.played_seconds / 3600)} ч игры (меньше ${NEW_PLAYER_HOURS})`
+                : 'Новичок: часы игры неизвестны'
             }
-            onFocus={() =>
-              player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
-            }
-            onClick={() => onOpenPlayer(player)}
           >
-            {player.name}
-          </button>
-          {isNewPlayer(player.played_seconds) ? (
-            <span
-              className="shrink-0 rounded-sm bg-good/20 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-good-ink"
-              title={
-                player.played_seconds
-                  ? `Новичок: ${Math.floor(player.played_seconds / 3600)} ч игры (меньше ${NEW_PLAYER_HOURS})`
-                  : 'Новичок: часы игры неизвестны'
-              }
-            >
-              New
-            </span>
-          ) : null}
-          {kitIconSrc(player.role) ? (
-            // Иконка кита рядом с именем; текстовая подпись остаётся
-            // запасным вариантом для китов, которых нет в ассетах.
-            // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
-            <img
-              src={kitIconSrc(player.role) ?? ''}
-              alt={kit ?? player.role ?? ''}
-              title={player.role ?? undefined}
-              width={28}
-              height={28}
-              className="size-5 shrink-0 [filter:var(--kit-icon-filter)] sm:size-7"
-            />
-          ) : kit ? (
-            <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
-              {kit}
-            </span>
-          ) : null}
-          {player.report_count ? (
-            <span
-              className="shrink-0 rounded-sm bg-crit/15 px-1 py-0.5 text-[11px] font-semibold text-crit"
-              title={`Открытых репортов: ${player.report_count}`}
-            >
-              {player.report_count}р
-            </span>
-          ) : null}
-          {marks.length > 0 ? (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-sky-500/20 px-1.5 py-1 text-sky-300"
-              title={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
-              role="img"
-              aria-label={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
-            >
-              <FlagIcon className="size-[14px]" />
-              {marks.length > 1 ? (
-                <span className="text-xs font-semibold">{marks.length}</span>
-              ) : null}
-            </span>
-          ) : null}
-        </span>
-      </Td>
-      <Td numeric className="whitespace-nowrap text-[12px] sm:text-[13px]">
+            New
+          </span>
+        ) : null}
+        {kitIconSrc(player.role) ? (
+          // Иконка кита рядом с именем; текстовая подпись остаётся
+          // запасным вариантом для китов, которых нет в ассетах.
+          // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
+          <img
+            src={kitIconSrc(player.role) ?? ''}
+            alt={kit ?? player.role ?? ''}
+            title={player.role ?? undefined}
+            width={28}
+            height={28}
+            className="size-5 shrink-0 [filter:var(--kit-icon-filter)] sm:size-7"
+          />
+        ) : kit ? (
+          <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
+            {kit}
+          </span>
+        ) : null}
+        {player.report_count ? (
+          <span
+            className="shrink-0 rounded-sm bg-crit/15 px-1 py-0.5 text-[11px] font-semibold text-crit"
+            title={`Открытых репортов: ${player.report_count}`}
+          >
+            {player.report_count}р
+          </span>
+        ) : null}
+        {marks.length > 0 ? (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-sky-500/20 px-1.5 py-1 text-sky-300"
+            title={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
+            role="img"
+            aria-label={`Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`}
+          >
+            <FlagIcon className="size-[14px]" />
+            {marks.length > 1 ? (
+              <span className="text-xs font-semibold">{marks.length}</span>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
+      <div className="whitespace-nowrap text-right font-mono tabular-nums text-[12px] text-ink-2 sm:text-[13px]">
         <TimeOnServer firstSeenAt={player.first_seen_at} />
-      </Td>
-    </TableRow>
+      </div>
+    </div>
   );
 }
