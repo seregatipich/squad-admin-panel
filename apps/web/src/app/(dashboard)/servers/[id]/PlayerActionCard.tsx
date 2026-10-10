@@ -49,7 +49,7 @@ import {
 } from './roster-format';
 import { CrownGlyph } from './squad-crown';
 
-const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
+const ACTION_BUTTON = 'h-12 justify-start gap-2.5 px-3.5 text-[15px]';
 
 /** Метка (маркер) игрока из `GET /api/v1/players/:id/marks?include_cleared=true`. */
 interface PlayerMark {
@@ -191,7 +191,7 @@ type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
  * поэтому «Профиль» — обычная ссылка с полной навигацией.
  */
 const PROFILE_LINK_CLASS =
-  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line-2 bg-transparent px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-raised';
+  'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line-2 bg-transparent px-3.5 text-sm font-medium text-ink no-underline transition-colors duration-150 hover:bg-raised';
 
 /** Типы действий, считающихся баном, — для поиска активного бана в журнале. */
 const BAN_ACTION_TYPES = new Set(['ban', 'name_ban', 'ip_ban']);
@@ -710,14 +710,14 @@ export function PlayerActionCard({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <h3 className="truncate text-base font-semibold text-ink sm:text-lg">
+              <h3 className="truncate text-lg font-semibold text-ink sm:text-xl">
                 <PlayerNameMenu
                   name={player.name}
                   steamId={steamId}
                   eosId={player.eos_id ?? null}
                 />
               </h3>
-              {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
+              {clanTag ? <span className="text-base text-ink-3">[{clanTag}]</span> : null}
               {player.panel_role ? (
                 <span className="inline-flex items-center gap-1.5 text-sm font-medium">
                   <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
@@ -725,7 +725,7 @@ export function PlayerActionCard({
                 </span>
               ) : null}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-3">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-3">
               {kit ? <span>{kit}</span> : null}
               <span>{where}</span>
               {player.is_leader ? (
@@ -740,7 +740,7 @@ export function PlayerActionCard({
               ) : null}
             </div>
             {(reports > 0 || violations > 0) && (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                 {reports > 0 ? (
                   <span className="rounded-sm bg-crit/15 px-1.5 py-0.5 font-medium text-crit">
                     Репортов: {reports}
@@ -760,6 +760,18 @@ export function PlayerActionCard({
               // <dialog> не даёт переход — ссылка уходит полной навигацией.
               <a href={`/all-players/${player.player_id}`} className={PROFILE_LINK_CLASS}>
                 Профиль
+              </a>
+            ) : null}
+            {steamId ? (
+              // Профиль Steam — тоже нативная <a>, но внешняя: открывается
+              // в новой вкладке и с noopener, панель при этом не уходит.
+              <a
+                href={`https://steamcommunity.com/profiles/${steamId}`}
+                target="_blank"
+                rel="noreferrer noopener"
+                className={PROFILE_LINK_CLASS}
+              >
+                Steam
               </a>
             ) : null}
             {/* Активные метки — значки справа; клик ведёт на вкладку «Метки». */}
@@ -892,10 +904,10 @@ export function PlayerActionCard({
         ) : null}
 
         {/* Идентификация: две колонки «метка — значение». */}
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-card border border-line bg-raised/50 p-2 text-xs sm:grid-cols-2 sm:p-3">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-card border border-line bg-raised/50 p-2.5 text-sm sm:grid-cols-2 sm:p-3.5">
           {identRows.map(({ label, value, title }) => (
             <div key={label} className="flex items-baseline gap-2">
-              <dt className="w-24 shrink-0 text-ink-3">{label}</dt>
+              <dt className="w-28 shrink-0 text-ink-3">{label}</dt>
               <dd className="min-w-0 flex-1 truncate font-mono text-ink-2" title={title}>
                 {value}
               </dd>
@@ -944,7 +956,7 @@ export function PlayerActionCard({
                 key={label}
                 className="rounded-ctl border border-line bg-raised px-2.5 py-2 text-center"
               >
-                <dd className={`text-lg font-semibold tabular-nums ${tone}`}>
+                <dd className={`text-xl font-semibold tabular-nums ${tone}`}>
                   {i === 4 && kitIconSrc(player.role) ? (
                     // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
                     <img
@@ -958,7 +970,7 @@ export function PlayerActionCard({
                     (value ?? '—')
                   )}
                 </dd>
-                <dt className="text-2xs text-ink-3">{label}</dt>
+                <dt className="text-xs text-ink-3">{label}</dt>
               </div>
             ))}
           </dl>
@@ -983,7 +995,7 @@ export function PlayerActionCard({
                     aria-selected={selected}
                     aria-controls={`${tabsId}-panel-${id}`}
                     onClick={() => setTab(id)}
-                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition ${
+                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium transition ${
                       selected
                         ? 'border-accent text-ink'
                         : 'border-transparent text-ink-3 hover:text-ink-2'
@@ -1136,8 +1148,8 @@ export function PlayerActionCard({
 function StatPill({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-ctl border border-line bg-raised px-2.5 py-2 text-center">
-      <dd className="text-lg font-semibold tabular-nums text-ink">{value}</dd>
-      <dt className="text-2xs text-ink-3">
+      <dd className="text-xl font-semibold tabular-nums text-ink">{value}</dd>
+      <dt className="text-xs text-ink-3">
         {label}
         {hint ? <span className="ml-1 text-good">· {hint}</span> : null}
       </dt>
