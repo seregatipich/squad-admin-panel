@@ -25,20 +25,25 @@ const ITEMS: MenuItem[] = [
 function Harness({
   items = ITEMS,
   columns,
+  accent,
+  trigger,
   onOpenChange,
 }: {
   items?: MenuItem[];
-  columns?: 1 | 2;
+  columns?: 1 | 2 | 3;
+  accent?: string;
+  trigger?: Parameters<typeof Menu>[0]['trigger'];
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Menu
-        trigger={{ label: 'Игроки' }}
+        trigger={trigger ?? { label: 'Игроки' }}
         items={items}
         open={open}
         columns={columns}
+        accent={accent}
         onOpenChange={(next) => {
           setOpen(next);
           onOpenChange?.(next);
@@ -301,6 +306,61 @@ describe('Menu', () => {
     fireEvent.keyDown(menu, { key: 'End' });
     fireEvent.keyDown(menu, { key: 'а' });
     expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('rotates the trigger chevron while the panel is open', () => {
+    render(<Harness />);
+    expect(trigger().querySelector('.rotate-180')).toBeNull();
+
+    openMenu();
+    expect(trigger().querySelector('.rotate-180')).not.toBeNull();
+  });
+
+  it('stripes the open panel with the section accent gradient', () => {
+    render(<Harness accent="#40c8e0" />);
+    const menu = openMenu();
+    const strip = menu.querySelector('[aria-hidden="true"]');
+    expect(strip?.getAttribute('style')).toContain('#40c8e0');
+  });
+
+  it('renders a three-section panel in three columns', () => {
+    render(
+      <Harness
+        columns={3}
+        items={[
+          {
+            kind: 'group',
+            label: 'Раз',
+            items: [{ kind: 'link', href: '/a', label: 'А' }],
+          },
+          {
+            kind: 'group',
+            label: 'Два',
+            items: [{ kind: 'link', href: '/b', label: 'Б' }],
+          },
+          {
+            kind: 'group',
+            label: 'Три',
+            items: [{ kind: 'link', href: '/c', label: 'В' }],
+          },
+        ]}
+      />,
+    );
+    expect(openMenu().className).toContain('grid-cols-3');
+  });
+
+  it('lets the caller replace the active marker with a section underline', () => {
+    render(
+      <Harness
+        trigger={{
+          label: 'Игроки',
+          active: true,
+          activeUnderline: 'shadow-[inset_0_-2px_0_#40c8e0]',
+        }}
+      />,
+    );
+    expect(trigger().classList).toContain('shadow-[inset_0_-2px_0_#40c8e0]');
+    expect(trigger().className).not.toContain('inset_2px_0_0_var(--color-accent)');
   });
 
   it('uses the trigger aria-label as the accessible name of an icon trigger', () => {
