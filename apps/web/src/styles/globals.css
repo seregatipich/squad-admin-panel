@@ -19,10 +19,11 @@
  *    still says `bg-neutral-900` and a component that says `bg-surface` paint
  *    identically.
  *
- * Surfaces use Apple's *elevated* dark set (systemGray6/5/4) rather than pure
- * black. On a monitor at arm's length for a whole shift, #000 under #FFF text
- * is 21:1 — technically excellent, physically tiring. #1C1C1E lands at 17:1
- * and stays comfortable for hours, which is the point of an admin panel that
+ * Surfaces use a neutral mid-gray ramp rather than near-black: the panel
+ * should read *gray*, with three readable elevations. On a monitor at arm's
+ * length for a whole shift, #000 under #FFF text is 21:1 — technically
+ * excellent, physically tiring; the gray floor keeps contrast comfortable
+ * while separators stay visible, which is the point of an admin panel that
  * is watched rather than visited.
  *
  * Saturation means system state, never decoration: blue is "you can act on
@@ -31,14 +32,14 @@
  * colours) apart.
  */
 @theme {
-  /* ---- Semantic surfaces — тёмный синий бархат, повышенная яркость ---- */
-  --color-bg: #14141c;
-  --color-surface: #1f1f2b;
-  --color-raised: #2d2d3d;
+  /* ---- Semantic surfaces — тёмный нейтральный серый, три читаемых высоты ---- */
+  --color-bg: #232327;
+  --color-surface: #2d2d33;
+  --color-raised: #3b3b42;
 
   /* Separators */
-  --color-line: #363644;
-  --color-line-2: #4b4b5e;
+  --color-line: #494950;
+  --color-line-2: #5e5e68;
 
   /* Labels */
   --color-ink: #ffffff;
@@ -73,19 +74,19 @@
   /* neutral — the surface and label ramp. 950/900/800 are the three
      elevations, 700/600 the separators, 500 and up the text levels. */
   --color-neutral-50: #ffffff;
-  --color-neutral-100: #f4f4f8;
-  --color-neutral-200: #e3e4ee;
-  --color-neutral-300: #c9cbda;
-  --color-neutral-400: #b2b5c6;
-  --color-neutral-500: #a1a4b6;
-  --color-neutral-600: #7c7f93;
-  --color-neutral-700: #4b4b5e;
-  --color-neutral-800: #2d2d3d;
-  --color-neutral-900: #1f1f2b;
-  --color-neutral-950: #14141c;
+  --color-neutral-100: #f2f2f5;
+  --color-neutral-200: #e2e2e7;
+  --color-neutral-300: #c9c9d1;
+  --color-neutral-400: #b4b4bd;
+  --color-neutral-500: #a0a0aa;
+  --color-neutral-600: #7e7e89;
+  --color-neutral-700: #5e5e68;
+  --color-neutral-800: #3b3b42;
+  --color-neutral-900: #2d2d33;
+  --color-neutral-950: #232327;
 
-  --color-zinc-800: #2d2d3d;
-  --color-zinc-900: #1f1f2b;
+  --color-zinc-800: #3b3b42;
+  --color-zinc-900: #2d2d33;
 
   /* sky / blue — systemBlue */
   --color-sky-50: #eaf3ff;
