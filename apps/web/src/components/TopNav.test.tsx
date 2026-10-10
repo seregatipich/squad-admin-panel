@@ -244,6 +244,48 @@ describe('TopNav', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
+  it('switches the open menu when the pointer crosses to another trigger', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: /^Игроки/ }));
+    expect(screen.getByRole('menuitem', { name: /Все игроки/ })).toBeInTheDocument();
+
+    // С открытой панелью бар ведёт себя как строка меню: наведение на соседа
+    // переключает его без клика. С закрытой — ничего не открывается.
+    const tools = screen.getByRole('button', { name: /^Инструменты/ });
+    fireEvent.mouseEnter(tools.closest('li') as HTMLElement);
+    expect(tools).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitem', { name: /Жалобы/ })).toBeInTheDocument();
+  });
+
+  it('does not open a menu when the pointer crosses a closed bar', () => {
+    renderNav();
+    const tools = screen.getByRole('button', { name: /^Инструменты/ });
+    fireEvent.mouseEnter(tools.closest('li') as HTMLElement);
+    expect(tools).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('underlines the active section trigger in the section tone', () => {
+    mockUsePathname.mockReturnValue('/clans');
+    renderNav();
+    expect(screen.getByRole('button', { name: /^Сообщество/ }).classList).toContain(
+      'shadow-[inset_0_-2px_0_#fe7cd8]',
+    );
+    expect(screen.getByRole('button', { name: /^Игроки/ }).className).not.toContain('inset_0_-2px');
+  });
+
+  it('stripes an open dropdown with the accent of its section', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: /^Сообщество/ }));
+    const strip = screen.getByRole('menu').querySelector('[aria-hidden="true"]');
+    expect(strip?.getAttribute('style')).toContain('#fe7cd8');
+  });
+
+  it('lays the three-section «Инструменты» menu out in three columns', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: /^Инструменты/ }));
+    expect(screen.getByRole('menu').className).toContain('grid-cols-3');
+  });
+
   it('no longer renders a locale switcher in the bar', () => {
     renderNav();
     expect(screen.queryByRole('group', { name: 'Язык' })).not.toBeInTheDocument();
