@@ -17,8 +17,10 @@ import {
   SwapIcon,
   Table,
   TableBody,
+  TableHead,
   TableRow,
   Td,
+  Th,
   WarningIcon,
   WrenchIcon,
 } from '@/components/ui';
@@ -131,14 +133,21 @@ export function TeamRoster({
         <p className="px-3 py-4 text-center text-xs text-ink-3">В этой команде пока никого нет</p>
       ) : (
         <Table ariaLabel={`Игроки: ${title}`} layout="fixed">
-          {/* Ширины колонок задаёт colgroup: единой thead-шапки у таблицы
-              нет — подписи «Игрок»/«На сервере» повторяются в каждом отряде
-              над его составом, командирский включительно. */}
-          <colgroup>
-            {rowProps.canBulk ? <col className="w-8" /> : null}
-            <col />
-            <col className="w-24" />
-          </colgroup>
+          <TableHead>
+            <TableRow>
+              {rowProps.canBulk ? (
+                <Th className="w-8">
+                  <span className="sr-only">Выбор</span>
+                </Th>
+              ) : null}
+              <Th>Игрок</Th>
+              {/* w-24: «НА СЕРВЕРЕ» в капсе плюс паддинги th (~70+24px) в
+                  w-20 не влезают и уезжают за правую кромку секции. */}
+              <Th align="right" className="w-24">
+                На сервере
+              </Th>
+            </TableRow>
+          </TableHead>
           <TableBody>
             {team.squads.map((group, index) => (
               <SquadGroupRows
@@ -453,29 +462,9 @@ function SquadGroupRows({
           </div>
         </th>
       </tr>
-      {/* Подписи колонок повторяются в каждом отряде, под его шапкой: когда
-          таблица держала их один раз на самом верху, шапка командирского
-          отряда (первая, без верхнего разделителя) зрительно «съедала» и
-          подписи, и границу со следующим отрядом. `aria-hidden`: это
-          декоративный дубль, имя таблицы несёт её `aria-label`. */}
-      {collapsed ? null : (
-        <>
-          <tr className="bg-surface/60">
-            {canBulk ? <td className="px-2 py-0.5 sm:px-3" /> : null}
-            <td
-              aria-hidden="true"
-              className="px-2 py-0.5 text-2xs font-medium uppercase tracking-[0.1em] text-ink-4 sm:px-3"
-            >
-              Игрок
-            </td>
-            <td
-              aria-hidden="true"
-              className="w-24 px-2 py-0.5 text-right text-2xs font-medium uppercase tracking-[0.1em] text-ink-4 sm:px-3"
-            >
-              На сервере
-            </td>
-          </tr>
-          {group.players.map((player) => (
+      {collapsed
+        ? null
+        : group.players.map((player) => (
             <RosterRow
               key={player.eos_id}
               player={player}
@@ -487,8 +476,6 @@ function SquadGroupRows({
               marksByPlayer={marksByPlayer}
             />
           ))}
-        </>
-      )}
     </>
   );
 }
