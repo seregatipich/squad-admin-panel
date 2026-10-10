@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { mapImageSrc } from '@/lib/squad-assets';
 
 /**
  * Процедурная «картинка карты»: у слоёв в каталоге нет реальных изображений,
@@ -116,6 +117,9 @@ export function MapArt({
   const ridge2 = 66 + (seed(4) % 14);
   const sunX = 30 + (seed(8) % 140);
   const roadBend = 96 + (seed(12) % 40);
+  // Реальная картинка из public/maps выигрывает у процедурного пейзажа;
+  // слаг решает `mapImageSrc` (Mutaha_AAS_v1 → Mutaha.png).
+  const imageSrc = mapImageSrc(map);
 
   return (
     <div
@@ -123,45 +127,58 @@ export function MapArt({
       role="img"
       aria-label={map ? `Карта ${map}` : 'Карта неизвестна'}
     >
-      <svg
-        aria-hidden="true"
-        focusable="false"
-        viewBox="0 0 200 112"
-        preserveAspectRatio="xMidYMid slice"
-        className="absolute inset-0 size-full"
-      >
-        <defs>
-          <linearGradient id={`sky${hash}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={palette.skyTop} />
-            <stop offset="100%" stopColor={palette.skyBottom} />
-          </linearGradient>
-        </defs>
-        <rect width="200" height="112" fill={`url(#sky${hash})`} />
-        <circle cx={sunX} cy="26" r="11" fill="#e8dcc0" opacity="0.5" />
-        {palette.water ? <rect x="0" y="70" width="200" height="42" fill={palette.water} /> : null}
-        <path
-          d={`M0 ${ridge1} Q 40 ${ridge1 - 16} 80 ${ridge1 - 4} T 160 ${ridge1 - 10} L 200 ${ridge1 - 2} V 112 H 0 Z`}
-          fill={palette.farHill}
+      {imageSrc ? (
+        // biome-ignore lint/performance/noImgElement: static map art from public/
+        <img
+          src={imageSrc}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 size-full object-cover"
         />
-        <path
-          d={`M0 ${ridge2} Q 50 ${ridge2 - 12} 100 ${ridge2 + 2} T 200 ${ridge2 - 6} V 112 H 0 Z`}
-          fill={palette.nearHill}
-        />
-        <path
-          d={`M0 112 L ${roadBend} ${ridge2 + 4} L ${roadBend + 14} ${ridge2 + 4} L 44 112 Z`}
-          fill={palette.road}
-          opacity="0.55"
-        />
-        {/* Миллиметровая сетка как на тактической карте. */}
-        <g stroke="#ffffff" strokeOpacity="0.07" strokeWidth="0.6">
-          {[25, 50, 75, 100, 125, 150, 175].map((x) => (
-            <line key={x} x1={x} y1="0" x2={x} y2="112" />
-          ))}
-          {[28, 56, 84].map((y) => (
-            <line key={y} x1="0" y1={y} x2="200" y2={y} />
-          ))}
-        </g>
-      </svg>
+      ) : null}
+      {imageSrc ? null : (
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          viewBox="0 0 200 112"
+          preserveAspectRatio="xMidYMid slice"
+          className="absolute inset-0 size-full"
+        >
+          <defs>
+            <linearGradient id={`sky${hash}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={palette.skyTop} />
+              <stop offset="100%" stopColor={palette.skyBottom} />
+            </linearGradient>
+          </defs>
+          <rect width="200" height="112" fill={`url(#sky${hash})`} />
+          <circle cx={sunX} cy="26" r="11" fill="#e8dcc0" opacity="0.5" />
+          {palette.water ? (
+            <rect x="0" y="70" width="200" height="42" fill={palette.water} />
+          ) : null}
+          <path
+            d={`M0 ${ridge1} Q 40 ${ridge1 - 16} 80 ${ridge1 - 4} T 160 ${ridge1 - 10} L 200 ${ridge1 - 2} V 112 H 0 Z`}
+            fill={palette.farHill}
+          />
+          <path
+            d={`M0 ${ridge2} Q 50 ${ridge2 - 12} 100 ${ridge2 + 2} T 200 ${ridge2 - 6} V 112 H 0 Z`}
+            fill={palette.nearHill}
+          />
+          <path
+            d={`M0 112 L ${roadBend} ${ridge2 + 4} L ${roadBend + 14} ${ridge2 + 4} L 44 112 Z`}
+            fill={palette.road}
+            opacity="0.55"
+          />
+          {/* Миллиметровая сетка как на тактической карте. */}
+          <g stroke="#ffffff" strokeOpacity="0.07" strokeWidth="0.6">
+            {[25, 50, 75, 100, 125, 150, 175].map((x) => (
+              <line key={x} x1={x} y1="0" x2={x} y2="112" />
+            ))}
+            {[28, 56, 84].map((y) => (
+              <line key={y} x1="0" y1={y} x2="200" y2={y} />
+            ))}
+          </g>
+        </svg>
+      )}
       {children}
     </div>
   );
