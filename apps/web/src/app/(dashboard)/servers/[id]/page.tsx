@@ -85,6 +85,8 @@ interface HostInfo {
 interface A2sStatus {
   visible: boolean;
   server_name?: string;
+  /** Имя карты из A2S-прощупывания (`Mutaha_AAS_v1`) — фолбэк, когда RCON не опрошен. */
+  map?: string;
   latency_ms?: number;
   reason?: string;
 }
@@ -413,6 +415,10 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
 
   const { server, settings, rcon_status, container, host, a2s_status } = data;
   const external = server.runtime === 'external';
+  // У внешнего сервера RCON-полл может отсутствовать вовсе — тогда имя карты
+  // даёт A2S-пробник (`a2s_status.map`), а поле RCON остаётся пустым.
+  const displayMap = rcon_status.current_map ?? a2s_status?.map ?? null;
+  const displayMapIcon = mapImageSrc(displayMap);
   const statusView = STATUS_VIEW[server.status] ?? {
     state: 'idle' as StatusState,
     label: server.status,
@@ -462,19 +468,19 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
               </span>
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
-              {rcon_status.current_map ? (
+              {displayMap ? (
                 <span className="flex min-w-0 items-center gap-2">
-                  {mapImageSrc(rcon_status.current_map) ? (
+                  {displayMapIcon ? (
                     // biome-ignore lint/performance/noImgElement: static map preview from public/
                     <img
-                      src={mapImageSrc(rcon_status.current_map) ?? ''}
-                      alt={rcon_status.current_map}
+                      src={displayMapIcon}
+                      alt={displayMap}
                       width={75}
                       height={42}
                       className="h-[42px] w-[75px] shrink-0 rounded-sm border border-line object-cover"
                     />
                   ) : null}
-                  <span className="truncate font-mono">{rcon_status.current_map}</span>
+                  <span className="truncate font-mono">{displayMap}</span>
                 </span>
               ) : null}
               {typeof rcon_status.player_count === 'number' ? (
@@ -531,8 +537,8 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
           <StatTile
             label="Карта"
             value={
-              <span className="block max-w-full truncate text-base" title={rcon_status.current_map}>
-                {rcon_status.current_map ?? '—'}
+              <span className="block max-w-full truncate text-base" title={displayMap ?? undefined}>
+                {displayMap ?? '—'}
               </span>
             }
             size="sm"
