@@ -66,9 +66,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
       />
       <ServerBar />
       <CommandPalette permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
-      <main className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-28 pt-4 sm:space-y-6 sm:px-6 sm:pb-28 sm:pt-6">
+      <main className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-10 pt-4 sm:space-y-6 sm:px-6 sm:pt-6">
         {children}
       </main>
+      {/* pb-28 остаётся на футере — ровно тот запас, который был под
+          плавающий PanelDock: кнопки дока не должны наезжать на текст. */}
+      <div className="pb-28">
+        <SiteFooter />
+      </div>
       <PanelDock permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
     </div>
   );
