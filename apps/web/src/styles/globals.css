@@ -32,20 +32,20 @@
  * colours) apart.
  */
 @theme {
-  /* ---- Semantic surfaces — тёмный серый, три читаемых высоты ---- */
-  --color-bg: #1b1b1e;
-  --color-surface: #252529;
-  --color-raised: #303036;
+  /* ---- Semantic surfaces — тёмный серый без отлива, три высоты ---- */
+  --color-bg: #1b1b1b;
+  --color-surface: #252525;
+  --color-raised: #303030;
 
   /* Separators */
-  --color-line: #3f3f47;
-  --color-line-2: #51515a;
+  --color-line: #3f3f3f;
+  --color-line-2: #515151;
 
   /* Labels */
   --color-ink: #ffffff;
-  --color-ink-2: rgb(235 235 245 / 0.85);
-  --color-ink-3: rgb(235 235 245 / 0.6);
-  --color-ink-4: rgb(235 235 245 / 0.3);
+  --color-ink-2: rgb(240 240 240 / 0.85);
+  --color-ink-3: rgb(240 240 240 / 0.6);
+  --color-ink-4: rgb(240 240 240 / 0.3);
 
   /* Акцент — яркий индиго, главный цвет действия */
   --color-accent: #7c86ff;
@@ -74,19 +74,19 @@
   /* neutral — the surface and label ramp. 950/900/800 are the three
      elevations, 700/600 the separators, 500 and up the text levels. */
   --color-neutral-50: #ffffff;
-  --color-neutral-100: #f0f0f2;
-  --color-neutral-200: #e0e0e4;
-  --color-neutral-300: #c5c5cb;
-  --color-neutral-400: #adadb4;
-  --color-neutral-500: #9999a1;
-  --color-neutral-600: #74747d;
-  --color-neutral-700: #51515a;
-  --color-neutral-800: #303036;
-  --color-neutral-900: #252529;
-  --color-neutral-950: #1b1b1e;
+  --color-neutral-100: #f0f0f0;
+  --color-neutral-200: #e0e0e0;
+  --color-neutral-300: #c5c5c5;
+  --color-neutral-400: #adadad;
+  --color-neutral-500: #999999;
+  --color-neutral-600: #747474;
+  --color-neutral-700: #515151;
+  --color-neutral-800: #303030;
+  --color-neutral-900: #252525;
+  --color-neutral-950: #1b1b1b;
 
-  --color-zinc-800: #303036;
-  --color-zinc-900: #252529;
+  --color-zinc-800: #303030;
+  --color-zinc-900: #252525;
 
   /* sky / blue — systemBlue */
   --color-sky-50: #eaf3ff;
