@@ -39,7 +39,11 @@ const PRESET_VALUES = new Set(BAN_LENGTHS.map((entry) => entry.value));
 const TILE_BASE =
   'inline-flex h-14 items-center justify-center rounded-card border px-3 text-sm font-medium transition-colors';
 const TILE_ON = 'border-accent bg-accent/15 text-ink';
-const TILE_PERM_ON = 'border-crit bg-crit/15 text-crit-ink';
+/* Длинные сроки (неделя и дольше) теплеют к warn — суровость наказания
+   считывается с плитки до клика, а «Пермач» остаётся единственным критом. */
+const TILE_LONG_ON = 'border-warn bg-warn/15 text-warn-ink hatch';
+const TILE_PERM_ON = 'border-crit bg-crit/15 text-crit-ink hatch';
+const LONG_LENGTHS = new Set(['7d', '30d']);
 const TILE_OFF = 'border-line bg-transparent text-ink-3 hover:border-line-2 hover:text-ink-2';
 
 /** Человекочитаемая подпись сериализованного срока — для экрана подтверждения. */
@@ -100,7 +104,11 @@ export function BanLengthField({
       >
         {presets.map((entry) => {
           const active = !isCustom && value === entry.value;
-          const onClass = entry.permanent ? TILE_PERM_ON : TILE_ON;
+          const onClass = entry.permanent
+            ? TILE_PERM_ON
+            : LONG_LENGTHS.has(entry.value)
+              ? TILE_LONG_ON
+              : TILE_ON;
           return (
             <button
               key={entry.value}
