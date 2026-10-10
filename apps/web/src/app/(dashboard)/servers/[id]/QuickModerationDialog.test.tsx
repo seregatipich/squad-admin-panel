@@ -135,3 +135,55 @@ describe('QuickModerationDialog ban subject', () => {
     expect(screen.queryByLabelText(/срок бана/i)).toBeNull();
   });
 });
+
+describe('QuickModerationDialog redesign', () => {
+  it('opens the ban form at lg width and keeps warn/kick compact', async () => {
+    const { container } = renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+    expect(container.querySelector('dialog')?.className).toContain('max-w-[860px]');
+    cleanup();
+
+    const warn = renderDialog('warn');
+    expect(warn.container.querySelector('dialog')?.className).toContain('max-w-[420px]');
+  });
+
+  it('tints each checked subject tile with its own color and hatch', async () => {
+    renderDialog('ban');
+    const eosBox = (await screen.findByLabelText(subjectLabel('eos'))) as HTMLInputElement;
+    const nickBox = screen.getByLabelText(subjectLabel('nick')) as HTMLInputElement;
+    expect(eosBox.closest('label')?.className).toContain('text-accent-ink');
+    expect(eosBox.closest('label')?.className).toContain('hatch');
+
+    checkOnly('nick');
+    const nickTile = nickBox.closest('label');
+    expect(nickTile?.className).toContain('text-purple-300');
+    expect(nickTile?.className).toContain('hatch');
+  });
+
+  it('fills the reason from a quick chip and toggles it back off', async () => {
+    renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+    const chip = screen.getByRole('button', { name: 'Читы' });
+    const reason = screen.getByLabelText(/причина/i) as HTMLTextAreaElement;
+
+    fireEvent.click(chip);
+    expect(reason.value).toBe('Читы');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(chip);
+    expect(reason.value).toBe('');
+  });
+
+  it('heats long duration tiles to warn and Пермач to hatched crit', async () => {
+    const { container } = renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+
+    fireEvent.click(screen.getByRole('button', { name: '7 дней' }));
+    expect(screen.getByRole('button', { name: '7 дней' }).className).toContain('text-warn-ink');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Пермач' }));
+    expect(screen.getByRole('button', { name: 'Пермач' }).className).toContain('text-crit-ink');
+    // Плашка-предупреждение о пермаче получила плотную штриховку.
+    expect(container.querySelector('.hatch-dense')).toBeTruthy();
+  });
+});
