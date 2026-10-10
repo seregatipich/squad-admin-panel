@@ -7,7 +7,6 @@ import {
   fetchSteamBans,
   fetchSteamOwnedGames,
   STEAM_BATCH_SIZE,
-  STEAM_BANS_BATCH_SIZE,
   STEAM_REQUEST_TIMEOUT_MS,
   SQUAD_APP_ID,
   type SteamApiDeps,
@@ -63,7 +62,6 @@ import {
 | Export | Value | Meaning |
 |---|---|---|
 | `STEAM_BATCH_SIZE` | `100` | Max SteamIDs per `GetPlayerSummaries` / `GetPlayerBans` request |
-| `STEAM_BANS_BATCH_SIZE` | `STEAM_BATCH_SIZE` (100) | Alias used by the bans fetcher |
 | `SQUAD_APP_ID` | `393380` | App id sent in `appids_filter[0]` and matched in the response |
 | `STEAM_REQUEST_TIMEOUT_MS` | `10_000` | Default per-request deadline |
 
@@ -93,7 +91,7 @@ Calls `fetchSteamProfiles([steamId64], deps)` and returns that id's entry. `null
 fetchSteamBans(steamIds: readonly bigint[], deps: SteamApiDeps): Promise<Map<string, SteamBanInfo> | null>
 ```
 
-Same shape as `fetchSteamProfiles`, keyed by SteamID64 string, batches of `STEAM_BANS_BATCH_SIZE`.
+Same shape as `fetchSteamProfiles`, keyed by SteamID64 string, batches of `STEAM_BATCH_SIZE`.
 
 ### `fetchSteamOwnedGames(steamId64, deps)`
 

@@ -106,7 +106,7 @@ import bridgePlugin from '../src/plugins/bridge.js';
 import bridgeHeartbeatPlugin from '../src/plugins/bridge-heartbeat.js';
 import databasePlugin from '../src/plugins/database.js';
 import dbHealthPlugin from '../src/plugins/db-health.js';
-import { errorDiagPlugin } from '../src/plugins/error-diag.js';
+import errorDiagPlugin from '../src/plugins/error-diag.js';
 import healthPlugin from '../src/plugins/health.js';
 import heartbeatWatchPlugin from '../src/plugins/heartbeat-watch.js';
 import installProgressPlugin from '../src/plugins/install-progress.js';

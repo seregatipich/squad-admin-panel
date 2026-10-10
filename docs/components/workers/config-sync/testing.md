@@ -107,7 +107,7 @@ run-deferred and requires a real panel, config-sync, worker-rcon and Squad.
 Cross-component coverage that the API publishes the right events:
 
 - API role/whitelist/clan/VIP tests assert a pending outbox row per active server and zero early Redis entries before an explicit post-commit relay.
-- The API permission-matrix tests guard that `/api/v1/admins-cfg/drift` and `/api/v1/admins-cfg/drift/all` require `admin_group:view`, while `/api/v1/admins-cfg/sync` requires `admin_group:edit`.
+- The API permission-matrix tests guard that `/api/v1/admins-cfg/drift` requires `admin_group:view`, while `/api/v1/admins-cfg/sync` requires `admin_group:edit`.
 - `apps/api/test/server-delete.test.ts > softDeleteServer — Redis sync-queue cleanup (SYNC-5)` — DB + real-Redis coverage that soft-delete destroys the per-server stream, consumer group, and `admins-cfg:status:<id>` key, completes every unapplied outbox row as `server_removed` while preserving an existing `relayed_at`/`stream_id`, stays idempotent, and records Redis cleanup failure without undoing the DB result.
 - `apps/api/test/integration/admins-cfg-outbox.test.ts` covers commit/rollback visibility, stable `_outbox_id` after relay crash, bounded/null `XADD`, group creation after relay, a backlog above the old cap without trim, and deleted-server terminal drain without stream resurrection.
 - `apps/workers/config-sync/test/index.test.ts` proves relay interval single-flight while delivery is stalled.

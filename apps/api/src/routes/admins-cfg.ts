@@ -1,5 +1,5 @@
 import { servers } from '@squad/db/schema';
-import { eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -70,26 +70,6 @@ const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
       }
       const raw = await app.redis.get(`${STATUS_KEY_PREFIX}${req.query.server_id}`);
       return { server_id: req.query.server_id, status: parseStatus(req.query.server_id, raw) };
-    },
-  );
-
-  fast.get(
-    '/api/v1/admins-cfg/drift/all',
-    { config: { permissions: ['admin_group:view'], audit: false } },
-    async () => {
-      const rows = await app.db
-        .select({ id: servers.id, displayName: servers.displayName })
-        .from(servers)
-        .where(isNull(servers.deletedAt));
-      if (rows.length === 0) return { items: [] };
-      // One MGET instead of a GET per server (#83).
-      const raws = await app.redis.mget(rows.map((row) => `${STATUS_KEY_PREFIX}${row.id}`));
-      const items = rows.map((row, index) => ({
-        server_id: row.id,
-        display_name: row.displayName,
-        status: parseStatus(row.id, raws[index] ?? null),
-      }));
-      return { items };
     },
   );
 

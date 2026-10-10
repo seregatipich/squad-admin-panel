@@ -1,4 +1,4 @@
-import { fetchSteamBans, STEAM_BANS_BATCH_SIZE } from '@squad/steam-api';
+import { fetchSteamBans, STEAM_BATCH_SIZE } from '@squad/steam-api';
 import { describe, expect, it, vi } from 'vitest';
 
 const fakeRedis = () => {
@@ -159,7 +159,7 @@ describe('fetchSteamBans', () => {
   it('splits more ids than the batch size across several requests', async () => {
     const redis = fakeRedis();
     const ids = Array.from(
-      { length: STEAM_BANS_BATCH_SIZE + 1 },
+      { length: STEAM_BATCH_SIZE + 1 },
       (_, i) => 76561198000000001n + BigInt(i),
     );
     const fetchMock = vi.fn(async (input: unknown) => {
@@ -178,11 +178,11 @@ describe('fetchSteamBans', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(
       new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get('steamids')?.split(','),
-    ).toHaveLength(STEAM_BANS_BATCH_SIZE);
+    ).toHaveLength(STEAM_BATCH_SIZE);
     expect(
       new URL(String(fetchMock.mock.calls[1]?.[0])).searchParams.get('steamids')?.split(','),
     ).toHaveLength(1);
-    expect(res?.size).toBe(STEAM_BANS_BATCH_SIZE + 1);
+    expect(res?.size).toBe(STEAM_BATCH_SIZE + 1);
   });
 
   it('returns null when Steam answers non-OK', async () => {
