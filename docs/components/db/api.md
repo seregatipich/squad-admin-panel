@@ -162,7 +162,8 @@ docker compose run --rm api sh -c "pnpm --filter @squad/db migrate"
 ## Schema generation (`pnpm db:generate`)
 
 ```bash
-DATABASE_URL=postgres://... pnpm db:generate
+pnpm db:generate <slug>           # SQL for the schema change
+pnpm db:generate <slug> --custom  # empty file for hand-written DDL
 ```
 
-Reads [`packages/db/drizzle.config.ts`](../../../packages/db/drizzle.config.ts) and diffs the compiled schema (`dist/schema/index.js`) against the live database to produce a new numbered SQL file under `packages/db/drizzle/`. **Always review the generated file before committing** — the generator cannot produce hand-written constructs like hash-chain triggers, partial indexes with `WHERE`, or monthly partition bootstrapping. Merge those manually.
+Builds the package, runs `drizzle-kit generate` with [`packages/db/drizzle.config.ts`](../../../packages/db/drizzle.config.ts) (diff of the compiled schema, `dist/schema/index.js`, against the latest snapshot in `drizzle/meta`; no database is touched) and renames the result to the next free `NNNN_<slug>.sql`, fixing its journal tag ([`src/generate-migration.ts`](../../../packages/db/src/generate-migration.ts)). **Always review the generated file before committing** — the generator cannot produce hand-written constructs like hash-chain triggers, `WHERE` predicates it does not model, or monthly partition bootstrapping. Add those to the file by hand. `test/schema-snapshot.test.ts` fails when the schema and the latest snapshot disagree.
