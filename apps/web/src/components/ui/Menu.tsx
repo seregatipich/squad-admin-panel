@@ -109,7 +109,7 @@ const ITEM_STATE_CLASS = {
 } as const;
 
 const ITEM_BASE_CLASS =
-  'block w-full rounded-ctl px-3 py-2 text-left text-sm no-underline transition-colors';
+  'block w-full rounded-ctl px-3.5 py-2.5 text-left text-[15px] no-underline transition-colors';
 
 /**
  * Выпадающее меню верхней панели.
