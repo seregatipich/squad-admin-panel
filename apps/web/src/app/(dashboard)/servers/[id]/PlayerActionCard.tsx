@@ -883,6 +883,9 @@ export function PlayerActionCard({
         {activeBan ? (
           <InlineBanner
             tone="crit"
+            // Штриховка берёт цвет из currentColor — text-crit красит и
+            // заголовок, и диагонали фона в один тон с «Пермачом» в диалоге.
+            className="hatch-dense text-crit"
             title={`Забанен${activeBan.server_name ? ` на «${activeBan.server_name}»` : ''}`}
             description={activeBan.reason ?? 'Причина не указана.'}
           />
