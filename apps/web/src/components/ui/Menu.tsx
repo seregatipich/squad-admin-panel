@@ -50,6 +50,11 @@ export type MenuTrigger = {
    * находится.
    */
   active?: boolean;
+  /**
+   * Полоса текущего раздела на активном триггере вместо общей акцентной:
+   * Tailwind-класс вида `shadow-[inset_0_-2px_0_#rrggbb]` целиком.
+   */
+  activeUnderline?: string;
 };
 
 /** Разложенное дерево: у каждого выбираемого пункта — его место в порядке обхода. */
@@ -89,10 +94,11 @@ const ALIGN_CLASS = {
   end: 'right-0',
 } as const;
 
-/** Вторая колонка получает фиксированную ширину: `min-w` панели её бы не расширил. */
+/** Широкие панели раскладываются в колонки фиксированной ширины. */
 const COLUMNS_CLASS = {
   1: '',
   2: 'grid w-[26rem] grid-cols-2 gap-x-1',
+  3: 'grid w-[36rem] grid-cols-3 gap-x-1',
 } as const;
 
 const ITEM_STATE_CLASS = {
@@ -128,7 +134,9 @@ const ITEM_BASE_CLASS =
  * @param open Раскрыта ли панель.
  * @param onOpenChange Вызывается с новым состоянием при открытии и любом закрытии.
  * @param align Край триггера, к которому прижата панель.
- * @param columns Число колонок панели: широкое меню раскладывается в две.
+ * @param columns Число колонок панели: широкое меню раскладывается в две-три.
+ * @param accent Hex цвета раздела — тонкий градиент сверху панели, чтобы
+ *   открытое меню считывалось как продолжение цветного триггера.
  */
 export function Menu({
   trigger,
@@ -137,13 +145,15 @@ export function Menu({
   onOpenChange,
   align = 'start',
   columns = 1,
+  accent,
 }: {
   trigger: MenuTrigger;
   items: MenuItem[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   align?: 'start' | 'end';
-  columns?: 1 | 2;
+  columns?: 1 | 2 | 3;
+  accent?: string;
 }) {
   const id = useId();
   const panelId = `${id}-menu`;
@@ -398,12 +408,14 @@ export function Menu({
           open || trigger.active
             ? 'bg-raised text-ink'
             : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
-        } ${trigger.active ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}
+        } ${trigger.active ? (trigger.activeUnderline ?? 'shadow-[inset_2px_0_0_var(--color-accent)]') : ''}`}
       >
         {trigger.icon}
         {trigger.label}
         {trigger.badge !== undefined && trigger.badge !== null && <span>{trigger.badge}</span>}
-        <ChevronDownIcon className="size-4 text-ink-3" />
+        <ChevronDownIcon
+          className={`size-4 text-ink-3 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+        />
       </button>
 
       {open && (
@@ -414,6 +426,13 @@ export function Menu({
           onKeyDown={onPanelKeyDown}
           className={`absolute z-50 mt-1 max-h-[calc(100vh-var(--chrome-h)-1.5rem)] min-w-56 overflow-y-auto overscroll-contain rounded-card border border-line-2 bg-surface p-1 shadow-lg ${ALIGN_CLASS[align]} ${COLUMNS_CLASS[columns]}`}
         >
+          {accent && (
+            <div
+              aria-hidden
+              className="col-span-full mx-1 mt-0.5 mb-1 h-0.5 rounded-full"
+              style={{ background: `linear-gradient(90deg, ${accent}, transparent 70%)` }}
+            />
+          )}
           {entries.map(renderEntry)}
         </div>
       )}
