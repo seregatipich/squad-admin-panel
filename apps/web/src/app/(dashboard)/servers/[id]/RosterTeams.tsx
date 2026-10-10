@@ -140,11 +140,16 @@ export function TeamRoster({
                   <span className="sr-only">Выбор</span>
                 </Th>
               ) : null}
-              <Th>Игрок</Th>
+              {/* Подписи набираются ярче обычного th (ink-2 вместо ink-3):
+                  иначе крупная серая шапка командирского отряда под ними
+                  читается как заголовок таблицы, а сами подписи теряются. */}
+              <Th>
+                <span className="text-ink-2">Игрок</span>
+              </Th>
               {/* w-24: «НА СЕРВЕРЕ» в капсе плюс паддинги th (~70+24px) в
                   w-20 не влезают и уезжают за правую кромку секции. */}
               <Th align="right" className="w-24">
-                На сервере
+                <span className="text-ink-2">На сервере</span>
               </Th>
             </TableRow>
           </TableHead>
