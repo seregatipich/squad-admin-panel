@@ -13,6 +13,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { AssetIcon } from './AssetIcon';
 import {
   DAMAGE_UNAVAILABLE_HINT,
   type DossierWeapon,
@@ -105,7 +106,12 @@ export function DossierWeaponsTab({
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.weapon}>
-              <Td className="font-mono">{row.weapon}</Td>
+              <Td>
+                <span className="flex items-center gap-2">
+                  <AssetIcon kind="weapon" asset={row.weapon} />
+                  <span className="font-mono">{row.weapon}</span>
+                </span>
+              </Td>
               <Td numeric>{row.kills}</Td>
               <Td numeric>{row.teamkills}</Td>
               <Td numeric>
