@@ -154,8 +154,12 @@ pnpm db:migrate                  # run pending migrations (needs DATABASE_URL)
 pnpm db:studio                   # open Drizzle Studio GUI
 ```
 
-Migrations are hand-written; `pnpm db:generate` refuses to run (see
-[`docs/operations/migrations.md`](docs/operations/migrations.md)).
+```bash
+pnpm db:generate <slug>          # SQL for the schema change in packages/db/src/schema
+pnpm db:generate <slug> --custom # empty migration for hand-written DDL (triggers, partitions, data)
+```
+
+See [`docs/operations/migrations.md`](docs/operations/migrations.md).
 
 ### Bridge
 

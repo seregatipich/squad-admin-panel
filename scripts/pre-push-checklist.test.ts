@@ -775,6 +775,34 @@ describe('local pre-push checklist and git hooks', () => {
       assert.match(result.stdout, /skipping gofmt and go vet: go is not on PATH/);
     });
 
+    it('does not run Biome on the snapshots drizzle-kit generates', () => {
+      const repository = hookRepository({
+        'packages/db/drizzle/meta/0126_snapshot.json': '{"a":\n[1]}\n',
+      });
+      const shims = shimDirectory();
+      loggingShim(shims, 'pnpm', 'exit 1');
+
+      const result = runPreCommit(repository, 'biome-check', shims);
+
+      // `--command` exits non-zero when its only job is skipped; the full hook does not.
+      assert.match(result.stdout, /biome-check \(skip\) no files for inspection/);
+      assert.deepEqual(logLines(path.join(repository, '..', 'commands.log')), []);
+    });
+
+    it('still runs Biome on other staged JSON', () => {
+      const repository = hookRepository({ 'packages/db/package.json': '{}\n' });
+      const shims = shimDirectory();
+      loggingShim(shims, 'pnpm', 'exit 1');
+
+      const result = runPreCommit(repository, 'biome-check', shims);
+
+      assert.notEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.match(
+        logLines(path.join(repository, '..', 'commands.log'))[0] ?? '',
+        /^pnpm\|exec\|biome\|check\b.*packages\/db\/package\.json/,
+      );
+    });
+
     it('blocks a commit when gitleaks finds a staged secret', () => {
       const repository = hookRepository({ 'notes.txt': 'harmless\n' });
       const shims = shimDirectory();
