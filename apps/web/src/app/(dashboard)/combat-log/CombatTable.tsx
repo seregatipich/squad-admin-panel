@@ -16,6 +16,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { weaponIconSrc } from '@/lib/squad-assets';
 import {
   type CombatApiRow,
   type CombatPlayer,
@@ -70,6 +71,32 @@ function TeamkillBadge() {
 function EventTypeBadge({ eventType }: { eventType: string }) {
   const meta = eventTypeMeta(eventType);
   return <Badge tone={EVENT_TONE[eventType] ?? 'neutral'}>{meta.labelRu}</Badge>;
+}
+
+/**
+ * Оружие в журнале: иконка из `public/weapons` (white-вариант squad-assets
+ * рассчитан на тёмный фон), полное сырое имя — в тултипе и рядом мелко,
+ * чтобы неизвестные ассеты всё равно читались текстом.
+ */
+function WeaponLabel({ weapon }: { weapon: string | null }) {
+  if (!weapon) return <span className="text-ink-4">—</span>;
+  const icon = weaponIconSrc(weapon);
+  if (icon) {
+    return (
+      <span className="inline-flex items-center gap-1.5" title={weapon}>
+        {/* biome-ignore lint/performance/noImgElement: static icon from public/ */}
+        <img
+          src={icon}
+          alt={weapon}
+          width={36}
+          height={18}
+          className="h-[18px] w-[36px] object-contain"
+        />
+        <span className="text-2xs text-ink-3">{weapon}</span>
+      </span>
+    );
+  }
+  return <span className="text-xs">{weapon}</span>;
 }
 
 export function CombatTable({
@@ -168,7 +195,7 @@ export function CombatTable({
                 <Td>
                   <span className="flex items-center gap-2">
                     <EventTypeBadge eventType={row.eventType} />
-                    <span className="text-xs">{row.weapon ?? '—'}</span>
+                    <WeaponLabel weapon={row.weapon} />
                   </span>
                 </Td>
                 {damageVisible ? (
@@ -204,7 +231,7 @@ export function CombatTable({
                 {row.isTeamkill ? <TeamkillBadge /> : null}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
-                <span>{row.weapon ?? '—'}</span>
+                <WeaponLabel weapon={row.weapon} />
                 {showServer ? <span>{shortServerLabel(serverNames, row.serverId)}</span> : null}
                 {damageVisible ? (
                   <span className="tabular-nums">Урон: {formatDamage(row.damage)}</span>
