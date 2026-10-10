@@ -12,11 +12,11 @@ function token(name: string): string {
 
 describe('токены базовой темы (HIG dark)', () => {
   it.each([
-    ['color-bg', '#232327'],
-    ['color-surface', '#2d2d33'],
-    ['color-raised', '#3b3b42'],
-    ['color-line', '#494950'],
-    ['color-line-2', '#5e5e68'],
+    ['color-bg', '#1b1b1e'],
+    ['color-surface', '#252529'],
+    ['color-raised', '#303036'],
+    ['color-line', '#3f3f47'],
+    ['color-line-2', '#51515a'],
     ['color-ink', '#ffffff'],
     ['color-accent', '#7c86ff'],
     ['color-crit', '#ff5d6f'],
