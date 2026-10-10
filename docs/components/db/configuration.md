@@ -78,20 +78,20 @@ A statement over budget fails with SQLSTATE `57014` (`canceling statement due to
 
 ## Drizzle configuration
 
-`packages/db/drizzle.config.ts` is read by `drizzle-kit generate` and `drizzle-kit studio`:
+`packages/db/drizzle.config.ts` is read by `drizzle-kit generate` (through `pnpm db:generate`) and `drizzle-kit studio`:
 
 ```ts
 defineConfig({
   dialect: 'postgresql',
   schema: './dist/schema/index.js',  // compiled output, not source
   out: './drizzle',
-  dbCredentials: { url: process.env.DATABASE_URL },
+  ...(url ? { dbCredentials: { url } } : {}),  // url = process.env.DATABASE_URL
   strict: true,
   verbose: true,
 });
 ```
 
-`DATABASE_URL` must be set before running `pnpm db:generate` or `pnpm db:studio`.
+`pnpm db:generate` needs no database: it diffs the schema against the latest snapshot in `drizzle/meta`. Only `pnpm db:studio` connects, so only it needs `DATABASE_URL`.
 
 ---
 
