@@ -1,9 +1,5 @@
 import { bannedIpRules, players } from '@squad/db/schema';
-import {
-  BANNED_IP_PATTERN_MAX,
-  ipMatchesPattern,
-  parseIpPattern,
-} from '@squad/shared-config/banned-ips';
+import { BANNED_IP_PATTERN_MAX, parseIpPattern } from '@squad/shared-config/banned-ips';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -32,10 +28,6 @@ const updateBody = z.object({
   pattern: z.string().trim().min(1).max(BANNED_IP_PATTERN_MAX).optional(),
   reason: z.string().trim().max(512).nullish(),
   is_active: z.boolean().optional(),
-});
-
-const checkQuery = z.object({
-  ip: z.string().trim().min(1).max(BANNED_IP_PATTERN_MAX),
 });
 
 interface RuleRow {
@@ -147,35 +139,6 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         total: totalRows[0]?.c ?? 0,
         page,
         page_size,
-        can_mutate: hasBanPermission(req),
-      };
-    },
-  );
-
-  // Whether an address currently matches an active rule — used by surfaces
-  // that want a «IP забанен» badge next to the connect IP.
-  fast.get(
-    '/api/v1/banned-ips/check',
-    { schema: { querystring: checkQuery }, config: { audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const rows = await app.db
-        .select({
-          id: bannedIpRules.id,
-          pattern: bannedIpRules.pattern,
-          reason: bannedIpRules.reason,
-          is_active: bannedIpRules.isActive,
-        })
-        .from(bannedIpRules)
-        .where(eq(bannedIpRules.isActive, true));
-      const matched = rows.find((row) => {
-        const parsed = parseIpPattern(row.pattern);
-        return parsed !== null && ipMatchesPattern(req.query.ip, parsed);
-      });
-      return {
-        matched: matched !== undefined,
-        rule: matched ?? null,
         can_mutate: hasBanPermission(req),
       };
     },

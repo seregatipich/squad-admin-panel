@@ -82,14 +82,6 @@ export const rconPasswordString = z
   });
 
 /**
- * RCON host of an external server: {@link rconHostString}, which already
- * refuses every address that resolves into the panel host itself (loopback,
- * link-local, Docker/Podman host aliases, service names). Container-runtime
- * servers keep dialling loopback, but they never go through this schema.
- */
-export const externalRconHost = rconHostString;
-
-/**
  * Body of `POST /api/v1/servers/external` — registers an already-running
  * Squad server that the panel does not host. The RCON password is the one
  * configured in that server's `Rcon.cfg`; the panel stores it encrypted and
@@ -104,7 +96,7 @@ export const externalServerCreateInput = z.strictObject({
     .regex(/^[^\r\n"]+$/, 'must not contain quotes or newlines'),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
   description: z.string().max(500).nullable().optional(),
-  rcon_host: externalRconHost,
+  rcon_host: rconHostString,
   rcon_port: z.number().int().min(1).max(65_535),
   rcon_password: rconPasswordString,
   query_port: z.number().int().min(1).max(65_535),
@@ -120,7 +112,7 @@ export type ExternalServerCreateInput = z.infer<typeof externalServerCreateInput
  */
 export const externalServerConnectionUpdate = z
   .strictObject({
-    rcon_host: externalRconHost.optional(),
+    rcon_host: rconHostString.optional(),
     rcon_port: z.number().int().min(1).max(65_535).optional(),
     rcon_password: rconPasswordString.optional(),
     query_port: z.number().int().min(1).max(65_535).optional(),

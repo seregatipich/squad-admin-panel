@@ -19,7 +19,7 @@ declare module 'fastify' {
  * A failed sweep is logged and retried on the next tick; the timer is
  * unref'd so it never holds the process open.
  */
-export const sessionPrunePlugin = fp(
+const sessionPrunePlugin = fp(
   async (app: FastifyInstance) => {
     async function tick(): Promise<void> {
       try {

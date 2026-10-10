@@ -14,7 +14,6 @@ import {
   type MediaLinkResponse,
   type MediaPublicationResponse,
   mediaLinkAttachInput,
-  mediaLinkDetachQuery,
 } from '@squad/shared-types';
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -226,7 +225,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
   fast.delete(
     '/api/v1/media/:id/links',
     {
-      schema: { params: mediaIdParams, querystring: mediaLinkDetachQuery },
+      schema: { params: mediaIdParams, querystring: mediaLinkAttachInput },
       config: { audit: { action: 'media.link.detach', resource: 'media_link' } },
     },
     async (req, reply) => {

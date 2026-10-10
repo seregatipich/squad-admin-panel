@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { heartbeatWatchPlugin } from '../src/plugins/heartbeat-watch.js';
+import heartbeatWatchPlugin from '../src/plugins/heartbeat-watch.js';
 
 function buildApp(pttlFn: (...args: unknown[]) => Promise<number>) {
   const diagEvents: Array<{ kind: string; severity: string; message: string }> = [];

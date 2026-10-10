@@ -50,7 +50,7 @@ export interface ErrorDiagOptions {
  *   restart policy replaces an API left in an unknown state. Each app
  *   instance owns its listener and removes it on close.
  */
-export const errorDiagPlugin = fp<ErrorDiagOptions>(
+const errorDiagPlugin = fp<ErrorDiagOptions>(
   async (app: FastifyInstance, opts) => {
     const exitOnUnhandledRejection = opts.exitOnUnhandledRejection ?? true;
 
