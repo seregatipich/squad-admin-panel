@@ -31,14 +31,14 @@
  * colours) apart.
  */
 @theme {
-  /* ---- Semantic surfaces — systemGray6 / 5 / 4, dark elevated ---- */
-  --color-bg: #1c1c1e;
-  --color-surface: #2c2c2e;
-  --color-raised: #3a3a3c;
+    /* ---- Semantic surfaces — тёмный синий бархат, повышенная яркость ---- */
+  --color-bg: #14141c;
+  --color-surface: #1f1f2b;
+  --color-raised: #2d2d3d;
 
-  /* Separators — opaqueSeparator and systemGray3 */
-  --color-line: #38383a;
-  --color-line-2: #48484a;
+  /* Separators */
+  --color-line: #363644;
+  --color-line-2: #4b4b5e;
 
   /* Labels */
   --color-ink: #ffffff;
@@ -46,14 +46,14 @@
   --color-ink-3: rgb(235 235 245 / 0.6);
   --color-ink-4: rgb(235 235 245 / 0.3);
 
-  /* systemBlue (increased contrast) and its tint wash */
-  --color-accent: #409cff;
-  --color-accent-dim: rgb(10 132 255 / 0.18);
+  /* Акцент — яркий индиго, главный цвет действия */
+  --color-accent: #7c86ff;
+  --color-accent-dim: rgb(124 134 255 / 0.16);
 
-  /* systemGreen · systemOrange · systemRed (increased contrast) */
-  --color-good: #30d158;
-  --color-warn: #ff9f0a;
-  --color-crit: #ff6961;
+  /* Статусы — насыщенные, читаются с расстояния */
+  --color-good: #34e07f;
+  --color-warn: #ffb224;
+  --color-crit: #ff5d6f;
 
   /*
    * Текст поверх собственной подложки тона (`bg-accent-dim`, `bg-warn/10`, …).
@@ -63,29 +63,29 @@
    * 11px в панели не существует. Ступень светлее даёт 4.96–6.55 на всех
    * четырёх тонах, поэтому надпись на плашке берёт её, а не сам токен.
    */
-  --color-accent-ink: #6fb2ff;
-  --color-good-ink: #63e18a;
-  --color-warn-ink: #ffc266;
-  --color-crit-ink: #ff8b84;
+  --color-accent-ink: #a4adff;
+  --color-good-ink: #6ff0a8;
+  --color-warn-ink: #ffcf6e;
+  --color-crit-ink: #ff93a1;
 
   /* ---- Stock ramps, re-pointed ----------------------------------- */
 
   /* neutral — the surface and label ramp. 950/900/800 are the three
      elevations, 700/600 the separators, 500 and up the text levels. */
   --color-neutral-50: #ffffff;
-  --color-neutral-100: #f5f5f7;
-  --color-neutral-200: #e5e5ea;
-  --color-neutral-300: #c9c9ce;
-  --color-neutral-400: #b0b0b7;
-  --color-neutral-500: #a1a1a8;
-  --color-neutral-600: #78787d;
-  --color-neutral-700: #48484a;
-  --color-neutral-800: #3a3a3c;
-  --color-neutral-900: #2c2c2e;
-  --color-neutral-950: #1c1c1e;
+  --color-neutral-100: #f4f4f8;
+  --color-neutral-200: #e3e4ee;
+  --color-neutral-300: #c9cbda;
+  --color-neutral-400: #b2b5c6;
+  --color-neutral-500: #a1a4b6;
+  --color-neutral-600: #7c7f93;
+  --color-neutral-700: #4b4b5e;
+  --color-neutral-800: #2d2d3d;
+  --color-neutral-900: #1f1f2b;
+  --color-neutral-950: #14141c;
 
-  --color-zinc-800: #3a3a3c;
-  --color-zinc-900: #2c2c2e;
+  --color-zinc-800: #2d2d3d;
+  --color-zinc-900: #1f1f2b;
 
   /* sky / blue — systemBlue */
   --color-sky-50: #eaf3ff;
@@ -105,12 +105,12 @@
   --color-blue-700: #0059b3;
   --color-blue-900: #17324e;
 
-  /* emerald / green — systemGreen */
+  /* emerald / green — яркий, светящийся зелёный */
   --color-emerald-50: #e8fced;
   --color-emerald-100: #ccf7d8;
   --color-emerald-200: #9ceeb5;
-  --color-emerald-300: #63e18a;
-  --color-emerald-400: #30d158;
+  --color-emerald-300: #6ff0a8;
+  --color-emerald-400: #34e07f;
   --color-emerald-500: #28bd4d;
   --color-emerald-600: #1f9c3f;
   --color-emerald-700: #197b32;
@@ -131,8 +131,8 @@
   --color-amber-50: #fff5e6;
   --color-amber-100: #ffeacc;
   --color-amber-200: #ffd699;
-  --color-amber-300: #ffc266;
-  --color-amber-400: #ff9f0a;
+  --color-amber-300: #ffcf6e;
+  --color-amber-400: #ffb224;
   --color-amber-500: #f59300;
   --color-amber-600: #cc7a00;
   --color-amber-700: #a25f00;
@@ -149,8 +149,8 @@
   --color-red-50: #ffeceb;
   --color-red-100: #ffd9d6;
   --color-red-200: #ffb4ae;
-  --color-red-300: #ff8b84;
-  --color-red-400: #ff6961;
+  --color-red-300: #ff93a1;
+  --color-red-400: #ff5d6f;
   --color-red-500: #ff453a;
   --color-red-600: #e02e23;
   --color-red-700: #b0231b;
@@ -377,6 +377,33 @@
 }
 .squad-managed-segment-gutter {
   background: rgb(255 159 10 / 0.55);
+}
+
+/* Декоративные слои яркой темы — герой-поверхности и акцентные линии. */
+
+/* Мягкое свечение сверху: индиго слева, фиолет справа — для hero-плиток
+   и крупных карточек, поверх обычной подложки цвета. */
+.hero-glow {
+  background-image:
+    radial-gradient(60% 90% at 15% 0%, rgb(124 134 255 / 0.16), transparent 70%),
+    radial-gradient(50% 70% at 85% 10%, rgb(191 90 242 / 0.10), transparent 70%);
+}
+
+/* Фирменный градиент индиго→фиолет: тонкая полоса бренда, активные
+   индикаторы навигации, декоративные разделители. */
+.accent-gradient {
+  background-image: linear-gradient(90deg, var(--color-accent), #bf5af2);
+}
+
+/* Яркая точка состояния с ореолом — в два считывается с любого места экрана. */
+.glow-good {
+  box-shadow: 0 0 6px 1px rgb(52 224 127 / 0.55);
+}
+.glow-warn {
+  box-shadow: 0 0 6px 1px rgb(255 178 36 / 0.55);
+}
+.glow-crit {
+  box-shadow: 0 0 6px 1px rgb(255 93 111 / 0.55);
 }
 
 /* Tactical details — used sparingly, one or two strokes per screen. */
