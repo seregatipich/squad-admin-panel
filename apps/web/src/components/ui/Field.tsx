@@ -168,7 +168,7 @@ export function Select({
         aria-invalid={invalid || undefined}
         className={cx(
           CONTROL_BASE,
-          'appearance-none pr-7',
+          'peer appearance-none pr-7',
           CONTROL_SIZE[size],
           invalid ? BORDER.invalid : BORDER.normal,
           className,
