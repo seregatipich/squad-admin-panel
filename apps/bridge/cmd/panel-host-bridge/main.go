@@ -434,8 +434,13 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 		inflight.Add(1)
 		go func(req rpc.Request) {
 			defer inflight.Done()
-			defer finish()
-			resp := disp.Handle(reqCtx, &req, writeStream)
+			// finish frees the concurrency slot before the response is
+			// written: a client that sends its next request on receiving
+			// this response must not be refused as busy.
+			resp := func() rpc.Response {
+				defer finish()
+				return disp.Handle(reqCtx, &req, writeStream)
+			}()
 			writeResp(resp)
 		}(req)
 	}
