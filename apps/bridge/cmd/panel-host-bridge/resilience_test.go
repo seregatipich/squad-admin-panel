@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -283,6 +284,33 @@ func TestServeConn_HardStopCancelsDrainingRequest(t *testing.T) {
 	cancel()
 	waitSignal(t, fake.cancelled, "cancellation at the hard stop")
 	waitSignal(t, sc.done, "serveConn to return")
+}
+
+// A request's concurrency slot must be free by the time its response reaches
+// the client: a client that sends its next request as soon as it reads a
+// response must never be refused as "bridge busy" while the limit is 1.
+func TestServeConn_SlotIsFreeWhenResponseIsDelivered(t *testing.T) {
+	prev := maxConcurrentRequests
+	maxConcurrentRequests = 1
+	t.Cleanup(func() { maxConcurrentRequests = prev })
+
+	fake := newGatedRunner()
+	close(fake.release)
+	go func() {
+		for range fake.started {
+		}
+	}()
+	t.Cleanup(func() { close(fake.started) })
+	sc := startServeConn(t, context.Background(), nil, fake)
+
+	for i := 0; i < 500; i++ {
+		id := fmt.Sprintf("stop-%d", i)
+		sendRequest(t, sc.client, id, "container_stop")
+		resp := readResponse(t, sc.client, 5*time.Second)
+		if resp.ID != id || !resp.OK {
+			t.Fatalf("iteration %d: response = %+v, want ok (slot still held after the response)", i, resp)
+		}
+	}
 }
 
 // The per-connection limit rejects excess requests with an immediate error
