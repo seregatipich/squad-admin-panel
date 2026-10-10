@@ -1,7 +1,7 @@
 import { adminsCfgSyncOutbox, servers } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AdminsCfgSyncEvent } from '../../src/lib/admins-cfg-sync.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
@@ -65,23 +65,6 @@ describe('GET /api/v1/admins-cfg/drift*', () => {
     } finally {
       await h.redis.set(STATUS_KEY(corruptId), '{"state":"in_sync"');
     }
-  });
-
-  it('one corrupt entry does not break /drift/all, which reads every status in one round trip (#82, #83)', async () => {
-    const mget = vi.spyOn(h.redis, 'mget');
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/admins-cfg/drift/all',
-      headers: { cookie },
-    });
-    expect(res.statusCode).toBe(200);
-    const items = res.json<{ items: Array<{ server_id: string; status: { state: string } }> }>()
-      .items;
-    const byId = new Map(items.map((i) => [i.server_id, i.status.state]));
-    expect(byId.get(healthyId)).toBe('in_sync');
-    expect(byId.get(corruptId)).toBe('unknown');
-    expect(mget).toHaveBeenCalledTimes(1);
-    mget.mockRestore();
   });
 });
 

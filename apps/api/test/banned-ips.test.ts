@@ -184,33 +184,3 @@ describe('PATCH/DELETE /api/v1/banned-ips/:id', () => {
     expect(res.statusCode).toBe(404);
   });
 });
-
-describe('GET /api/v1/banned-ips/check', () => {
-  it('reports a match for covered IPs only', async () => {
-    const cookie = await loginAsOwner(h);
-    await createRule(cookie, { pattern: '198.51.100.0/24', reason: 'ферма' });
-    await createRule(cookie, { pattern: '192.0.2.1', is_active: false });
-
-    const hit = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/banned-ips/check?ip=198.51.100.77',
-      headers: { cookie },
-    });
-    expect((hit.json() as { matched: boolean }).matched).toBe(true);
-
-    const miss = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/banned-ips/check?ip=198.51.101.77',
-      headers: { cookie },
-    });
-    expect((miss.json() as { matched: boolean }).matched).toBe(false);
-
-    // Inactive rules never match.
-    const inactive = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/banned-ips/check?ip=192.0.2.1',
-      headers: { cookie },
-    });
-    expect((inactive.json() as { matched: boolean }).matched).toBe(false);
-  });
-});

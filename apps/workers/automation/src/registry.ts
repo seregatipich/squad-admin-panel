@@ -25,7 +25,7 @@ export class PluginRegistry {
    * Validates `registration.manifest` and indexes it by every event kind it
    * subscribes to.
    *
-   * @throws {import('zod').ZodError} if the manifest fails schema validation.
+   * @throws if the manifest fails schema validation.
    * @throws {Error} if a plugin with the same `id` is already registered.
    */
   register(registration: { manifest: unknown; handler: PluginHandler }): PluginManifest {

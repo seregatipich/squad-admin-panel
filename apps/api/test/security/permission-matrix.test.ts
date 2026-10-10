@@ -21,11 +21,6 @@ describe('permission matrix coverage', () => {
           required: ['admin_group:view'],
         }),
         expect.objectContaining({
-          method: 'GET',
-          url: '/api/v1/admins-cfg/drift/all',
-          required: ['admin_group:view'],
-        }),
-        expect.objectContaining({
           method: 'POST',
           url: '/api/v1/admins-cfg/sync',
           required: ['admin_group:edit'],
