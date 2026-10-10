@@ -140,10 +140,7 @@ async function markEmptyExpiredClansProcessed(db: DatabaseClient, now: Date): Pr
     );
 }
 
-export async function findExpiredUnprocessedClans(
-  db: DatabaseClient,
-  now: Date,
-): Promise<ExpiredClan[]> {
+async function findExpiredUnprocessedClans(db: DatabaseClient, now: Date): Promise<ExpiredClan[]> {
   await markEmptyExpiredClansProcessed(db, now);
   const rows = await db
     .select({
@@ -238,7 +235,7 @@ export async function expireClans(
   });
 }
 
-export async function writeClanPriorityExpiryAuditEntry(
+async function writeClanPriorityExpiryAuditEntry(
   db: Pick<DatabaseClient, 'insert'>,
   entry: ClanPriorityExpiryAuditEntry,
 ): Promise<void> {

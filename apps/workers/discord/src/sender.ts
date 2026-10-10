@@ -26,7 +26,7 @@ const BASE_BACKOFF_MS = 500;
  */
 export const MAX_RETRY_AFTER_MS = 60_000;
 /** Default per-request timeout for one webhook POST (headers and body). */
-export const DEFAULT_WEBHOOK_TIMEOUT_MS = 10_000;
+const DEFAULT_WEBHOOK_TIMEOUT_MS = 10_000;
 
 export interface SenderDeps {
   db: DatabaseClient;

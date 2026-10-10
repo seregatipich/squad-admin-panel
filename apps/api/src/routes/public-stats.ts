@@ -21,14 +21,14 @@ const publicStatsQuery = z.object({
  * Response shape for the public stats portal: the same curated aggregates as
  * the panel dashboard, minus any server/player-identifying fields.
  */
-export const publicStatsResponse = z.object({
+const publicStatsResponse = z.object({
   from: z.string(),
   to: z.string(),
   ...analyticsAggregatesSchema.shape,
 });
 
 /** Payload served by `GET /api/v1/public/stats`. */
-export type PublicStatsPayload = z.infer<typeof publicStatsResponse>;
+type PublicStatsPayload = z.infer<typeof publicStatsResponse>;
 
 function toCsv(payload: PublicStatsPayload): string {
   const lines: string[] = ['section,key,value'];

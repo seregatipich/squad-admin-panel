@@ -1,32 +1,32 @@
 import type { AlertChannel, AlertEventDraft } from './engine.js';
 
-export interface EmailConfig {
+interface EmailConfig {
   smtpUrl: string;
   from: string;
   to: string[];
 }
 
-export interface WebPushConfig {
+interface WebPushConfig {
   vapidPublicKey: string;
   vapidPrivateKey: string;
   subscriptions: string[];
 }
 
-export interface EmailMessage {
+interface EmailMessage {
   from: string;
   to: string[];
   subject: string;
   body: string;
 }
 
-export interface WebPushMessage {
+interface WebPushMessage {
   subscriptions: string[];
   title: string;
   body: string;
 }
 
-export type EmailTransport = (message: EmailMessage) => Promise<void>;
-export type WebPushTransport = (message: WebPushMessage) => Promise<void>;
+type EmailTransport = (message: EmailMessage) => Promise<void>;
+type WebPushTransport = (message: WebPushMessage) => Promise<void>;
 
 export interface AlertSinkDeps {
   emailConfig?: EmailConfig | null;
@@ -35,7 +35,7 @@ export interface AlertSinkDeps {
   sendWebPush?: WebPushTransport | null;
 }
 
-export interface ChannelDeliveryResult {
+interface ChannelDeliveryResult {
   channel: AlertChannel;
   delivered: boolean;
   reason?: string;

@@ -11,10 +11,10 @@ import type Redis from 'ioredis';
 export const DEPOT_LOCK_KEY = 'depot:updating';
 
 /** Lifetime of the key between renewals; bounds how long a crashed API process blocks updates. */
-export const DEPOT_LOCK_TTL_SECONDS = 3600;
+const DEPOT_LOCK_TTL_SECONDS = 3600;
 
 /** How often a held lock pushes its expiry forward again. */
-export const DEPOT_LOCK_RENEW_INTERVAL_MS = 60_000;
+const DEPOT_LOCK_RENEW_INTERVAL_MS = 60_000;
 
 // Compare-and-delete / compare-and-expire: the key is only touched while it
 // still holds this holder's token, so a run whose lock was lost can never

@@ -8,7 +8,7 @@ import { Modal } from './Modal';
 export type AlertDialogTone = 'default' | 'destructive';
 
 /** Подтверждение вводом: оператор повторяет строку, которую нельзя набрать случайно. */
-export type AlertDialogChallenge = {
+type AlertDialogChallenge = {
   /** Строка, которую нужно повторить символ в символ — обычно имя объекта. */
   expected: string;
   /** Подпись поля ввода. */

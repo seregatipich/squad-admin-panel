@@ -1,6 +1,6 @@
 import fp from 'fastify-plugin';
 
-export interface BridgeHeartbeatHandle {
+interface BridgeHeartbeatHandle {
   tickOnce(): Promise<void>;
   stop(): void;
 }

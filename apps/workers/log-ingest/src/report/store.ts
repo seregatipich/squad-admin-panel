@@ -5,7 +5,7 @@ import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import type { ParsedReport } from '../parser/report.js';
 
-export const REPORT_DEDUP_WINDOW_MS = 5 * 60 * 1000;
+const REPORT_DEDUP_WINDOW_MS = 5 * 60 * 1000;
 export const LIVE_BUS_CHANNEL = 'live-bus';
 
 // Matches the deterministic-id idempotency scheme used elsewhere in the

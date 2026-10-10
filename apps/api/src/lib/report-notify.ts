@@ -10,7 +10,7 @@ import { parseStoredRoster } from './roster.js';
  * changes state (REPORT-3, #113 — "Уведомить репортёра" / auto-notify on
  * claim/resolve/reject).
  */
-export const REPORTER_NOTIFY_TEMPLATES = {
+const REPORTER_NOTIFY_TEMPLATES = {
   in_review: 'Ваш репорт принят в работу модерацией.',
   resolved: 'Ваш репорт рассмотрен модерацией. Спасибо!',
 } as const;

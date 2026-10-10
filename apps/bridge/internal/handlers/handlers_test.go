@@ -554,33 +554,33 @@ func TestSquadLogRetentionSweep_RejectsMalformedArchiveServerID(t *testing.T) {
 	}
 }
 
-func TestValidateReadablePath_AcceptsConfigsAndSaved(t *testing.T) {
+func TestReadableTrustRoot_AcceptsConfigsAndSaved(t *testing.T) {
 	cases := []string{
 		"/var/lib/squad-panel/configs/019dbaa5-1234-7abc-8def-0123456789ab/ServerConfig/Admins.cfg",
 		"/var/lib/squad-panel/saved/019dbaa5-1234-7abc-8def-0123456789ab/Logs/SquadGame.log",
 	}
 	for _, p := range cases {
-		if err := validateReadablePath(p); err != nil {
+		if _, _, err := readableTrustRoot(p); err != nil {
 			t.Errorf("expected %q allowed, got %v", p, err)
 		}
 	}
 }
 
-func TestValidateReadablePath_DepotDefault(t *testing.T) {
+func TestReadableTrustRoot_DepotDefault(t *testing.T) {
 	t.Setenv("PANEL_DEPOT_HOST_PATH", "")
-	if err := validateReadablePath("/var/lib/docker/volumes/squad-depot/SquadGame/ServerConfig/Admins.cfg"); err != nil {
+	if _, _, err := readableTrustRoot("/var/lib/docker/volumes/squad-depot/SquadGame/ServerConfig/Admins.cfg"); err != nil {
 		t.Errorf("expected default depot root allowed, got %v", err)
 	}
 }
 
-func TestValidateReadablePath_DepotHonorsEnv(t *testing.T) {
+func TestReadableTrustRoot_DepotHonorsEnv(t *testing.T) {
 	t.Setenv("PANEL_DEPOT_HOST_PATH", "/opt/panel-data/depot")
-	if err := validateReadablePath("/opt/panel-data/depot/SquadGame/ServerConfig/Admins.cfg"); err != nil {
+	if _, _, err := readableTrustRoot("/opt/panel-data/depot/SquadGame/ServerConfig/Admins.cfg"); err != nil {
 		t.Errorf("expected env-override depot root allowed, got %v", err)
 	}
 }
 
-func TestValidateReadablePath_RejectsOutsideRoots(t *testing.T) {
+func TestReadableTrustRoot_RejectsOutsideRoots(t *testing.T) {
 	t.Setenv("PANEL_DEPOT_HOST_PATH", "/opt/panel-data/depot")
 	cases := []string{
 		"/etc/shadow",
@@ -589,7 +589,7 @@ func TestValidateReadablePath_RejectsOutsideRoots(t *testing.T) {
 		"/home/squad/.ssh/authorized_keys",
 	}
 	for _, p := range cases {
-		err := validateReadablePath(p)
+		_, _, err := readableTrustRoot(p)
 		if err == nil {
 			t.Errorf("expected rejection for %q", p)
 			continue
@@ -615,20 +615,20 @@ func TestValidateWritablePath_RejectsDepot(t *testing.T) {
 	}
 }
 
-func TestValidateReadablePath_AcceptsSentinel(t *testing.T) {
-	if err := validateReadablePath("/var/lib/squad-panel/.first-owner-claimed"); err != nil {
+func TestReadableTrustRoot_AcceptsSentinel(t *testing.T) {
+	if _, _, err := readableTrustRoot("/var/lib/squad-panel/.first-owner-claimed"); err != nil {
 		t.Errorf("expected sentinel readable, got %v", err)
 	}
 }
 
-func TestValidateReadablePath_RejectsSentinelNeighbours(t *testing.T) {
+func TestReadableTrustRoot_RejectsSentinelNeighbours(t *testing.T) {
 	cases := []string{
 		"/var/lib/squad-panel/.first-owner-claim",
 		"/var/lib/squad-panel/something-else",
 		"/var/lib/squad-panel/.first-owner-claimed/extra",
 	}
 	for _, p := range cases {
-		if err := validateReadablePath(p); err == nil {
+		if _, _, err := readableTrustRoot(p); err == nil {
 			t.Errorf("expected rejection for %q", p)
 		}
 	}

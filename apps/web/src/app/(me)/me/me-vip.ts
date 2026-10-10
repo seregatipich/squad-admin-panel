@@ -20,7 +20,7 @@ export interface MeTier {
   price_bonuses: number;
 }
 
-export type MeSubscriptionStatus = 'active' | 'cancelled' | 'expired';
+type MeSubscriptionStatus = 'active' | 'cancelled' | 'expired';
 
 export interface MeSubscription {
   id: string;
@@ -50,14 +50,14 @@ export interface MeBonusPage {
 }
 
 /** Russian labels for the subscription lifecycle. */
-export const SUBSCRIPTION_STATUS_LABELS: Record<MeSubscriptionStatus, string> = {
+const SUBSCRIPTION_STATUS_LABELS: Record<MeSubscriptionStatus, string> = {
   active: 'Активна',
   cancelled: 'Отменена',
   expired: 'Истекла',
 };
 
 /** Russian labels for the ledger entry kinds a player can see on their own page. */
-export const BONUS_TYPE_LABELS: Record<string, string> = {
+const BONUS_TYPE_LABELS: Record<string, string> = {
   earn_online: 'Онлайн',
   earn_boost: 'Буст',
   earn_seed: 'Сид',

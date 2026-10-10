@@ -22,7 +22,7 @@ export interface ClosedInterval {
 }
 
 /** One interval of confirmed co-presence, in epoch milliseconds. */
-export interface ConcurrentInterval {
+interface ConcurrentInterval {
   fromMs: number;
   toMs: number;
 }

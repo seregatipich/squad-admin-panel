@@ -12,7 +12,7 @@ export interface ExpiredRoleAssignment {
   roleComment: string | null;
 }
 
-export interface RoleExpiryAuditEntry {
+interface RoleExpiryAuditEntry {
   actor: { kind: 'system'; label: 'role-expirer' };
   actorIp: null;
   actionType: 'player.role.expire';
@@ -303,7 +303,7 @@ export async function clearExpiredAssignments(
 /** Narrower than `DatabaseClient` so a transaction handle (which lacks `$client`) can be passed too. */
 type AuditEntryExecutor = Pick<DatabaseClient, 'insert'>;
 
-export async function writeRoleExpiryAuditEntry(
+async function writeRoleExpiryAuditEntry(
   db: AuditEntryExecutor,
   entry: RoleExpiryAuditEntry,
 ): Promise<void> {
@@ -354,7 +354,7 @@ async function deleteSessionRowsForPlayer(
  * committed, so a failure here loses only the real-time push, never the
  * revocation itself.
  */
-export async function notifySessionsRevoked(
+async function notifySessionsRevoked(
   redis: Pick<Redis, 'del' | 'publish'>,
   playerId: string,
   sessionIds: string[],

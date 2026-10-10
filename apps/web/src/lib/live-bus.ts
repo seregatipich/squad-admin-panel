@@ -290,7 +290,7 @@ export interface ReportListItem extends ReportLiveView {
   target_report_count_90d?: number;
 }
 
-export interface VoteEndedData {
+interface VoteEndedData {
   vote_id: string;
   server_id: string;
   vote_type: string;
@@ -333,7 +333,7 @@ export interface PlayerNote {
 
 export type IssueState = 'open' | 'in_progress' | 'closed';
 
-export interface IssuePlayerRef {
+interface IssuePlayerRef {
   id: string;
   name: string;
 }
@@ -369,7 +369,7 @@ export interface IssueComment {
   created_at: string;
 }
 
-export interface LivePlayerMark {
+interface LivePlayerMark {
   player_id: string;
   mark_type_id: number;
   comment: string | null;
@@ -390,7 +390,7 @@ export interface LivePlayerMark {
   };
 }
 
-export type LiveBusState = 'connecting' | 'open' | 'closed';
+type LiveBusState = 'connecting' | 'open' | 'closed';
 
 export interface LiveBusHandle {
   /**

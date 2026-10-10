@@ -23,7 +23,7 @@ import type { Logger } from 'pino';
  * stream, so it is evaluated inline in `@squad/worker-log-ingest`.
  */
 
-export const DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS = 3_600;
+const DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS = 3_600;
 
 /**
  * Lifetime of a `player_count` rule's "condition already true" latch. Every
@@ -31,7 +31,7 @@ export const DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS = 3_600;
  * polls stop (server down, worker-rcon stalled) — the next matching poll after
  * that fires again.
  */
-export const PLAYER_COUNT_LATCH_TTL_SECONDS = 600;
+const PLAYER_COUNT_LATCH_TTL_SECONDS = 600;
 
 export interface AutomationRuntimeDeps {
   loadRules: () => Promise<AutomationRuleInput[]>;

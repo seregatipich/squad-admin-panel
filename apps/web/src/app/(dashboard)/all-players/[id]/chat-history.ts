@@ -10,7 +10,7 @@ export const CHAT_SCOPE_OPTIONS = [
   { value: 'direct', label: 'Личка' },
 ] as const;
 
-export type ChatScope = (typeof CHAT_SCOPE_OPTIONS)[number]['value'];
+type ChatScope = (typeof CHAT_SCOPE_OPTIONS)[number]['value'];
 
 export const CHAT_SOURCE_OPTIONS = [
   { value: 'log', label: 'Игра (лог)' },

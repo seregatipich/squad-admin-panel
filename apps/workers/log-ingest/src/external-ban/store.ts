@@ -20,8 +20,8 @@ import { createPlayerWithHistory } from '../player-identity/create-player.js';
 import { publish } from '../publish.js';
 import type { ExternalBanAction, ExternalBanCache, ExternalBanMatch } from './cache.js';
 
-export const EXTERNAL_BAN_COOLDOWN_SECONDS = 60;
-export const EXTERNAL_BAN_SYSTEM_LABEL = 'external-ban-worker';
+const EXTERNAL_BAN_COOLDOWN_SECONDS = 60;
+const EXTERNAL_BAN_SYSTEM_LABEL = 'external-ban-worker';
 
 interface AlertRuleConfig {
   eventKind?: string;
@@ -45,7 +45,7 @@ function cleanText(value: string | null, max: number): string {
 }
 
 /** Builds a bounded, single-line reason accepted by the RCON AdminKick allowlist. */
-export function buildExternalBanKickMessage(sourceName: string, reason: string | null): string {
+function buildExternalBanKickMessage(sourceName: string, reason: string | null): string {
   const source = cleanText(sourceName, 80);
   const detail = cleanText(reason, 120);
   const suffix = detail ? `: ${detail}` : '';

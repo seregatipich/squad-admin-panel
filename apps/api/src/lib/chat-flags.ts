@@ -13,7 +13,7 @@ import type Redis from 'ioredis';
 
 const REINDEX_BATCH = 500;
 
-export async function loadCompiledFlagRules(db: DatabaseClient): Promise<CompiledChatFlagRule[]> {
+async function loadCompiledFlagRules(db: DatabaseClient): Promise<CompiledChatFlagRule[]> {
   const rows = await db
     .select({
       id: chatFlagRules.id,

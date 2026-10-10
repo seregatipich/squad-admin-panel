@@ -50,7 +50,7 @@ export interface RconClientOptions {
 }
 
 /** The resolver `net.connect` consults; `dns.lookup` unless a test substitutes a stub. */
-export type DnsLookup = typeof lookup;
+type DnsLookup = typeof lookup;
 
 /**
  * `dns.lookup` that fails with an error instead of returning an address the

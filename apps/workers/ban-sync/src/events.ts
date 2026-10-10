@@ -4,7 +4,7 @@ import { DEDUP_KEY, DEDUP_TTL_SECONDS, type EventEnvelope, STREAM_NAME } from '@
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 
-export const EVENT_PERSIST_GROUP = 'worker-ban-sync:v1';
+const EVENT_PERSIST_GROUP = 'worker-ban-sync:v1';
 
 export type BansyncEventType = 'bansync.completed' | 'bansync.failed';
 

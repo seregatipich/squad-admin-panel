@@ -14,13 +14,13 @@ export interface RconStatus {
  * stream (no repository consumer reads it), so without this cap every
  * damage/chat event would grow Redis memory forever (#16).
  */
-export const EVENT_STREAM_MAXLEN = '10000';
+const EVENT_STREAM_MAXLEN = '10000';
 
 /**
  * TTL of the `rnsquadjs:status:{id}[:shadow]` key. `startPanelBridge` rewrites
  * the key every 10 s, so it lapses only when the sidecar itself is gone.
  */
-export const STATUS_TTL_SECONDS = 300;
+const STATUS_TTL_SECONDS = 300;
 
 export class RedisPublisher {
   constructor(

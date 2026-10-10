@@ -2,13 +2,13 @@ import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance } from 'fastify';
 
 /** Per-route budget for one client (IP + player), counted after authentication. */
-export const ROUTE_RATE_LIMIT_MAX = 1200;
+const ROUTE_RATE_LIMIT_MAX = 1200;
 /**
  * Per-IP budget counted before authentication. Generous enough for several
  * admins behind one NAT with polling pages open; it exists to bound the
  * session/token lookups anonymous traffic can force, not to shape real use.
  */
-export const PRE_AUTH_RATE_LIMIT_MAX = 3000;
+const PRE_AUTH_RATE_LIMIT_MAX = 3000;
 const RATE_LIMIT_WINDOW = '1 minute';
 
 export interface RateLimitOptions {

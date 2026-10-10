@@ -28,9 +28,9 @@ export const CONFIG_DRIFT_SWEEP_FILES: readonly AllowedConfigFile[] = ALLOWED_CO
   (f) => !EXCLUDED_FILES.has(f),
 );
 
-export type ConfigDriftFileState = 'in_sync' | 'drift' | 'missing' | 'unreachable' | 'unknown';
+type ConfigDriftFileState = 'in_sync' | 'drift' | 'missing' | 'unreachable' | 'unknown';
 
-export interface ConfigDriftFileStatus {
+interface ConfigDriftFileStatus {
   state: ConfigDriftFileState;
   disk_sha256: string | null;
   version_sha256: string | null;

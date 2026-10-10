@@ -14,7 +14,7 @@ import { decrypt, deserialize } from '../crypto.js';
 import { extractMmdbFromTarGz } from './archive.js';
 
 /** How often the settings row is re-read so a toggle or a new database applies without a restart. */
-export const GEOIP_SETTINGS_CACHE_MS = 60_000;
+const GEOIP_SETTINGS_CACHE_MS = 60_000;
 
 export interface GeoIpProviderOptions {
   db: DatabaseClient;

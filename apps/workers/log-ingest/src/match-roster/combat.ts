@@ -2,7 +2,7 @@ import { type DatabaseClient, events, matchPlayers } from '@squad/db';
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 
 /** Event kinds that contribute to per-player totals. */
-export const COMBAT_COUNTED_KINDS: string[] = ['combat_death', 'combat_wound', 'combat_revive'];
+const COMBAT_COUNTED_KINDS: string[] = ['combat_death', 'combat_wound', 'combat_revive'];
 
 /**
  * Per-hit damage events are the most numerous combat events and are not
@@ -10,7 +10,7 @@ export const COMBAT_COUNTED_KINDS: string[] = ['combat_death', 'combat_wound', '
  */
 const COMBAT_DAMAGE_KIND = 'combat_damage';
 
-export interface PlayerCombatStats {
+interface PlayerCombatStats {
   kills: number;
   deaths: number;
   teamkills: number;

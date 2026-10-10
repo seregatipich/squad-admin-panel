@@ -16,7 +16,7 @@ import { verifyBalancerProposalSignature } from '../lib/balancer-proposal-signat
  * received it (#108). Pruned on the ingest of the next snapshot for the same
  * server.
  */
-export const BALANCER_PROPOSAL_RETENTION_DAYS = 30;
+const BALANCER_PROPOSAL_RETENTION_DAYS = 30;
 const DAY_MS = 86_400_000;
 const SNAPSHOT_ID_MAX = 160;
 const LABEL_MAX = 160;

@@ -12,11 +12,9 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "@squad/diag": "workspace:*",
     "@squad/shared-config": "workspace:*",
     "@squad/worker-kit": "workspace:*",
-    "ioredis": "^6.0.0",
-    "pino": "^10.4.0"
+    "ioredis": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",

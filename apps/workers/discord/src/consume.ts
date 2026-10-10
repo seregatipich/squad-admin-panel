@@ -20,9 +20,9 @@ import {
 /** Consumer group name every worker-discord process shares when reading event streams. */
 export const NOTIFY_CONSUMER_GROUP = 'discord-notify:v1';
 /** How long a single XREADGROUP call blocks waiting for new entries. */
-export const DEFAULT_BLOCK_MS = 1_000;
+const DEFAULT_BLOCK_MS = 1_000;
 /** Max entries read per stream per XREADGROUP call. */
-export const DEFAULT_BATCH_SIZE = 50;
+const DEFAULT_BATCH_SIZE = 50;
 /**
  * An entry idle (undelivered/unacked) longer than this is reclaimed via
  * XAUTOCLAIM regardless of which consumer it was originally delivered to.
@@ -33,9 +33,9 @@ export const DEFAULT_BATCH_SIZE = 50;
  */
 export const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
 /** Max entries claimed per stream per XAUTOCLAIM call. */
-export const DEFAULT_RECLAIM_BATCH_SIZE = 50;
+const DEFAULT_RECLAIM_BATCH_SIZE = 50;
 /** How often the pending-entry reclaim sweep runs (it also runs once at boot). */
-export const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
+const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
 /**
  * How often the stream set is re-discovered. Discovery is a keyspace-wide
  * `SCAN` whose cost grows with every key in Redis, so it runs on a timer
@@ -43,7 +43,7 @@ export const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
  * this interval; its consumer group starts at `0`, so nothing published before
  * discovery is missed.
  */
-export const DEFAULT_STREAM_REFRESH_MS = 30_000;
+const DEFAULT_STREAM_REFRESH_MS = 30_000;
 
 /**
  * How many times an entry whose delivery failed for at least one webhook is
@@ -148,7 +148,7 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-export interface NotifyDeps extends SenderDeps {
+interface NotifyDeps extends SenderDeps {
   redis: Redis;
   log: Logger;
 }

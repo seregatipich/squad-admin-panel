@@ -4,7 +4,7 @@
  * in isolation from {@link NickBanSection}.
  */
 
-export interface NickBanCheckRule {
+interface NickBanCheckRule {
   id: string;
   pattern: string;
   match_type: string;

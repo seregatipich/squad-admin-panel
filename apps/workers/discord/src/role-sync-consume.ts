@@ -20,13 +20,13 @@ import {
 /** Consumer group every worker-discord process shares on the role-sync stream. */
 export const ROLE_SYNC_CONSUMER_GROUP = DISCORD_ROLE_SYNC_GROUP;
 /** How long a single XREADGROUP call blocks waiting for new requests. */
-export const DEFAULT_BLOCK_MS = 1_000;
-export const DEFAULT_BATCH_SIZE = 50;
+const DEFAULT_BLOCK_MS = 1_000;
+const DEFAULT_BATCH_SIZE = 50;
 /** A request idle this long is reclaimed from a dead consumer via XAUTOCLAIM. */
-export const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
-export const DEFAULT_RECLAIM_BATCH_SIZE = 50;
+const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
+const DEFAULT_RECLAIM_BATCH_SIZE = 50;
 /** How long the last-outcome status survives without a refresh, in seconds. */
-export const STATUS_TTL_SECONDS = 7 * 24 * 3600;
+const STATUS_TTL_SECONDS = 7 * 24 * 3600;
 
 /**
  * Parses the `payload` field out of a raw XREADGROUP field array (matching the

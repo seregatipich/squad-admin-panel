@@ -18,9 +18,6 @@ export const BAN_LENGTHS: ReadonlyArray<{ value: string; label: string; permanen
   { value: '0', label: 'Навсегда', permanent: true },
 ];
 
-/** Значение <select> для режима «свой срок» — само по себе не ban_length. */
-export const CUSTOM_BAN_LENGTH = 'custom';
-
 /** Единицы произвольного срока в формате `BAN_LENGTH_PATTERN`. */
 const CUSTOM_UNITS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'm', label: 'минут' },

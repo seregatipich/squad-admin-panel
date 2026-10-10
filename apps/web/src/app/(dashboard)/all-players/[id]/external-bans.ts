@@ -1,4 +1,4 @@
-export interface ExternalBanItem {
+interface ExternalBanItem {
   id: string;
   nickname: string | null;
   reason: string | null;
@@ -10,7 +10,7 @@ export interface ExternalBanItem {
   is_permanent: boolean;
 }
 
-export interface ExternalBanSourceGroup {
+interface ExternalBanSourceGroup {
   source: { id: string; name: string; trust_level: string; discord_url: string | null };
   bans: ExternalBanItem[];
   active_count: number;
@@ -22,7 +22,7 @@ export interface PlayerExternalBansResponse {
   total: number;
 }
 
-export const TRUST_LEVEL_LABELS: Record<string, string> = {
+const TRUST_LEVEL_LABELS: Record<string, string> = {
   trusted: 'Доверенный',
   normal: 'Обычный',
   low: 'Низкий',

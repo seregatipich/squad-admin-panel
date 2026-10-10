@@ -6,7 +6,7 @@ export {
 
 export const DEFAULT_LIMIT = 25;
 /** Matches the `limit` upper bound enforced by `GET /api/v1/external-bans` (see apps/api/src/routes/external-bans.ts). */
-export const MAX_LIMIT = 100;
+const MAX_LIMIT = 100;
 
 export interface ExternalBansFilters {
   q: string;

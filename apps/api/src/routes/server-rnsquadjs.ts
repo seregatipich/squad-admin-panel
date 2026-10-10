@@ -29,7 +29,7 @@ export const RNSQUADJS_CUTOVER_PENDING_KEY = 'rnsquadjs:cutover:pending';
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Effective event source for a server, as reported by the status route. */
-export type SidecarMode = 'production' | 'shadow' | 'legacy';
+type SidecarMode = 'production' | 'shadow' | 'legacy';
 
 /**
  * Redis key the sidecar's own `RedisPublisher` writes its RCON heartbeat to
@@ -53,7 +53,7 @@ const heartbeatSchema = z.object({
   lastChange: z.string(),
 });
 
-export interface SidecarStatus {
+interface SidecarStatus {
   state: 'connected' | 'disconnected';
   last_change: string;
 }

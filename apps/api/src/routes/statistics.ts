@@ -26,7 +26,7 @@ export const HOUR_KEYS: string[] = Array.from({ length: 24 }, (_, hour) =>
 /** ISO weekday bucket keys — `1` is Monday, `7` is Sunday. */
 export const WEEKDAY_KEYS: string[] = ['1', '2', '3', '4', '5', '6', '7'];
 
-export interface SeriesPoint {
+interface SeriesPoint {
   key: string;
   value: number;
 }

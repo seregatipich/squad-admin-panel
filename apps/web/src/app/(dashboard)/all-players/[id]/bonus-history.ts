@@ -8,7 +8,7 @@ export const BONUS_TYPE_OPTIONS = [
   { value: 'adjust', label: 'Корректировка' },
 ] as const;
 
-export type BonusType = (typeof BONUS_TYPE_OPTIONS)[number]['value'];
+type BonusType = (typeof BONUS_TYPE_OPTIONS)[number]['value'];
 
 const TYPE_LABELS = new Map(BONUS_TYPE_OPTIONS.map((option) => [option.value, option.label]));
 

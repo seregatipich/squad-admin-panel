@@ -6,7 +6,7 @@
  */
 
 export type MediaPublicationDestination = 'youtube' | 'telegram';
-export type MediaPublicationStatus = 'queued' | 'uploading' | 'published' | 'failed';
+type MediaPublicationStatus = 'queued' | 'uploading' | 'published' | 'failed';
 
 export interface MediaPublication {
   id: string;

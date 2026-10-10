@@ -7,7 +7,6 @@
  * worker's local `rules/actions.js` entry point.
  */
 export {
-  type AutomationAuditDraft,
   type AutomationRunDraft,
   type NotifyDispatch,
   type RconDispatch,

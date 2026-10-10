@@ -8,7 +8,7 @@ export type { DateRange };
 
 export const PAGE_LIMIT = 50;
 
-export type OrderDir = 'asc' | 'desc';
+type OrderDir = 'asc' | 'desc';
 export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 
 export interface EventListItem {
@@ -65,7 +65,7 @@ export interface EventFilters {
 
 export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = COMMON_DATE_PRESETS;
 
-export const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
+const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'server.ready', label: 'Сервер готов' },
   { value: 'server.starting', label: 'Сервер запускается' },
   { value: 'server.running', label: 'Сервер работает' },

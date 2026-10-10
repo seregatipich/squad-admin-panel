@@ -14,13 +14,13 @@ import {
 /** A single player's session as returned by `/compare-online` (same shape as `PresenceSession`). */
 export type CompareSession = PresenceSession;
 
-export interface ComparePlayer {
+interface ComparePlayer {
   id: string;
   canonical_name: string;
   steam_id64: string | null;
 }
 
-export interface CompareOverlapInterval {
+interface CompareOverlapInterval {
   from: string;
   to: string;
 }

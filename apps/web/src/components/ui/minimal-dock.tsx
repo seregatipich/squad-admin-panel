@@ -122,5 +122,3 @@ export function MinimalDock({
     </nav>
   );
 }
-
-export default MinimalDock;

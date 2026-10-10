@@ -39,7 +39,7 @@ export interface DueSubscription {
 }
 
 /** Why a subscription could not be renewed and was therefore ended. */
-export type RenewalFailureReason =
+type RenewalFailureReason =
   | 'insufficient_balance'
   | 'role_conflict'
   | 'role_permanent'
@@ -86,7 +86,7 @@ export type ChargeRenewalResult =
  * its own `event_kind` discriminator rather than a new `alert_rules.type`,
  * which would need `alert_rules_type_chk` widened.
  */
-export interface SubscriptionExpiredAlertPayload {
+interface SubscriptionExpiredAlertPayload {
   event_kind: 'subscription_expired';
   player_id: string;
   player_name: string;
@@ -99,7 +99,7 @@ export interface SubscriptionExpiredAlertPayload {
   balance: number | null;
 }
 
-export interface SubscriptionAuditEntry extends SystemAuditEntry {
+interface SubscriptionAuditEntry extends SystemAuditEntry {
   actionType: 'player.subscription.expire';
 }
 
@@ -265,7 +265,7 @@ export function createSubscriptionRenewalDeps(
   };
 }
 
-export async function findDueSubscriptions(
+async function findDueSubscriptions(
   db: DatabaseClient,
   now: Date,
   limit: number,
@@ -389,14 +389,14 @@ async function chargeRenewalTx(
 }
 
 /** Raised to roll back a charge for a subscription that stopped being active. */
-export class SubscriptionVanishedError extends Error {
+class SubscriptionVanishedError extends Error {
   constructor(subscriptionId: string) {
     super(`subscription ${subscriptionId} is no longer active`);
     this.name = 'SubscriptionVanishedError';
   }
 }
 
-export async function expireSubscription(
+async function expireSubscription(
   db: DatabaseClient,
   subscriptionId: string,
   now: Date,
@@ -416,7 +416,7 @@ export async function expireSubscription(
  * (`apps/api/src/routes/live.ts`); the player themselves sees the `expired`
  * status on their self-service page.
  */
-export async function notifySubscriptionExpired(
+async function notifySubscriptionExpired(
   db: DatabaseClient,
   redis: Pick<Redis, 'publish'>,
   payload: SubscriptionExpiredAlertPayload,

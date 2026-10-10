@@ -19,7 +19,7 @@ export interface SeedScheduleEntry {
 
 export type SeedingLiveness = 'seeding' | 'live' | 'unknown';
 
-export interface SeedScheduleAuditEntry {
+interface SeedScheduleAuditEntry {
   actor: { kind: 'system'; label: 'seed-scheduler' };
   actionType:
     | 'server.seed_schedule.execute'

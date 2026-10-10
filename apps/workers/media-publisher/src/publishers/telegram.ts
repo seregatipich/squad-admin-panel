@@ -12,14 +12,14 @@ import type { MediaPublisher, PublishOutcome } from '../tick.js';
 export const TELEGRAM_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 /** Largest image `sendPhoto` accepts (10 MiB); bigger images are sent as documents. */
-export const TELEGRAM_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const TELEGRAM_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 /**
  * Upper bound for one Bot API request. A stalled connection (api.telegram.org
  * is commonly blocked by dropping packets) would otherwise hold the whole tick
  * forever; a timeout surfaces as a retryable transport error.
  */
-export const TELEGRAM_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+const TELEGRAM_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 export interface TelegramPublisherConfig {
   botToken?: string;

@@ -7,7 +7,7 @@ const RETENTION_BATCH_SIZE = 5_000;
  * Retention windows for the unpartitioned journal tables (issue #77). Each is a
  * Postgres interval literal.
  */
-export const JOURNAL_RETENTION = {
+const JOURNAL_RETENTION = {
   /** Delivered alerts; undelivered ones are kept longer for investigation. */
   alertEventsDelivered: '90 days',
   alertEventsAny: '365 days',

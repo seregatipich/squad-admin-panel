@@ -50,7 +50,7 @@ export function encrypt(key: Buffer, plaintext: string | Buffer, keyVersion = 1)
   };
 }
 
-export function decrypt(key: Buffer, blob: EncryptedBlob): Buffer {
+function decrypt(key: Buffer, blob: EncryptedBlob): Buffer {
   if (blob.v !== 1) throw new Error(`unsupported encryption version: ${blob.v}`);
   const iv = Buffer.from(blob.iv, 'base64');
   const tag = Buffer.from(blob.tag, 'base64');

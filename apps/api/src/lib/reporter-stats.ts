@@ -12,7 +12,7 @@ export const TRUSTED_MIN_ACCURACY = 0.6;
 /** Rejected-report count within {@link SPAM_WINDOW_DAYS} that flags a reporter as spam. */
 export const SPAM_REJECTED_THRESHOLD = 5;
 /** Rolling window (days) used to count recent rejected reports for spam detection. */
-export const SPAM_WINDOW_DAYS = 14;
+const SPAM_WINDOW_DAYS = 14;
 
 const DAY_MS = 86_400_000;
 

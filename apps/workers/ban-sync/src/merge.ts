@@ -17,7 +17,7 @@ export interface ExistingBanRow {
   revokedAt: Date | null;
 }
 
-export interface MergeUpdate {
+interface MergeUpdate {
   id: string;
   nickname: string | null;
   reason: string | null;
@@ -148,7 +148,7 @@ export function planMerge(existing: ExistingBanRow[], incoming: ParsedBan[]): Me
  * (~6.5k+ new rows) would fail every sync. 1000 keeps every statement far
  * below that cap.
  */
-export const MERGE_BATCH_SIZE = 1000;
+const MERGE_BATCH_SIZE = 1000;
 
 /** Rows per batched `UPDATE ... FROM (VALUES ...)` (6 bind parameters each). */
 const UPDATE_BATCH_ROWS = 500;

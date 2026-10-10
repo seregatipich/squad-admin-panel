@@ -8,7 +8,7 @@ import type { SupervisorOptions, Target } from './types.js';
 const WARN_INTERVAL_MS = 60_000;
 
 /** A reply the parsers could not read although it carried rows. */
-export type RosterParseProblem = 'players' | 'squads';
+type RosterParseProblem = 'players' | 'squads';
 
 /**
  * What a roster refresh may trust. The `*Ok` flags are false when a reply

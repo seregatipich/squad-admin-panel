@@ -17,9 +17,9 @@ const LIVE_BUS_CHANNEL = 'live-bus';
 const ROLLING_WINDOW_DAYS = 30;
 const SECONDS_PER_HOUR = 3600;
 
-export type SeedRewardChangeKind = 'granted' | 'revoked';
+type SeedRewardChangeKind = 'granted' | 'revoked';
 
-export interface SeedRewardChange {
+interface SeedRewardChange {
   kind: SeedRewardChangeKind;
   playerId: string;
   beforeRoleId: string | null;
@@ -27,7 +27,7 @@ export interface SeedRewardChange {
   seedSeconds: number;
 }
 
-export interface SeedRewardReconcileResult {
+interface SeedRewardReconcileResult {
   configured: boolean;
   fromDay: string;
   toDay: string;
@@ -37,7 +37,7 @@ export interface SeedRewardReconcileResult {
   enqueued: number;
 }
 
-export interface SeedRewardSyncEvent {
+interface SeedRewardSyncEvent {
   reason: 'seed.reward.reconcile';
   actor_player_id: null;
   enqueued_at: string;
@@ -128,7 +128,7 @@ export function createSeedRewardDeps(
 }
 
 /** Return the inclusive UTC day window containing exactly 30 calendar days. */
-export function rollingSeedRewardWindow(now: Date): { fromDay: string; toDay: string } {
+function rollingSeedRewardWindow(now: Date): { fromDay: string; toDay: string } {
   const toDay = now.toISOString().slice(0, 10);
   const from = new Date(`${toDay}T00:00:00.000Z`);
   from.setUTCDate(from.getUTCDate() - (ROLLING_WINDOW_DAYS - 1));
@@ -146,7 +146,7 @@ export function rollingSeedRewardWindow(now: Date): { fromDay: string; toDay: st
  * positive. A conditional update protects a concurrent manual ROLE-2
  * assignment from being overwritten after the reconciliation snapshot was read.
  */
-export async function reconcileSeedRewardAssignments(
+async function reconcileSeedRewardAssignments(
   db: DatabaseClient,
   now: Date,
 ): Promise<SeedRewardReconcileResult> {

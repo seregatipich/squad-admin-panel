@@ -32,7 +32,6 @@
 | `SESSION_TTL_SECONDS` | no | `21600` (6 h) | api | Sliding session lifetime in seconds. | no |
 | `SESSION_TOUCH_THROTTLE_SECONDS` | no | `60` | api | Minimum interval between DB session-touch writes per session (Redis `SETNX session-touch:{id}`). | no |
 | `GLITCHTIP_DSN` | optional | — | none | Reserved for Sentry-compatible error reporting; no service reads it yet. | yes |
-| `GLITCHTIP_SECRET_KEY` | optional | — | none | Reserved for GlitchTip server-side ingest; no service reads it yet. | yes |
 | `RESTIC_REPOSITORY` | optional | — | backup | Where the `backup` compose profile (restic image) writes snapshots, for example `s3:s3.amazonaws.com/my-admin-backups` or `/srv/backups`. | no |
 | `RESTIC_PASSWORD` | yes (`docker/compose.yml`) | — | backup | Restic encryption passphrase. `docker/compose.yml` refuses to start while it is empty (there is no `changeme` fallback any more); the stand's backup service leaves it empty-able and restic then refuses to run, so `scripts/deploy-stand.sh` aborts when `RESTIC_REPOSITORY` is set without it and warns when it is empty. Generate with `openssl rand -hex 32`; `scripts/bootstrap.sh` does. | yes |
 | `BACKUP_CHECK_WEEKDAY` | no | `7` | backup | ISO weekday (1-7, UTC) on which the backup service runs `restic check` after its snapshot; `every` checks after every backup, `off` disables. A failed check fails the run (`BACKUP_CHECK_FAILED`). | no |

@@ -7,9 +7,9 @@ import fp from 'fastify-plugin';
  * generous; `ws` closes the socket with 1009 on anything larger instead of
  * buffering its 100 MiB default.
  */
-export const WEBSOCKET_MAX_PAYLOAD_BYTES = 4096;
+const WEBSOCKET_MAX_PAYLOAD_BYTES = 4096;
 
-export interface WebSocketPluginOptions {
+interface WebSocketPluginOptions {
   /** The panel's public URL (`PANEL_PUBLIC_URL`); only its origin is used. */
   allowedOrigin: string;
 }

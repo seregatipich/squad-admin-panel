@@ -6,11 +6,8 @@ import serverConfigDriftRoutes from './server-configs/drift.js';
 import serverConfigFilesRoutes from './server-configs/files.js';
 import serverConfigHistoryRoutes from './server-configs/history.js';
 
-export { DRIFT_SWEEP_FILES } from '../lib/server-configs/drift.js';
 export {
-  ConfigServerNotFoundError,
   type ReloadOutcome,
-  reloadServerConfig,
   writeVersion,
 } from '../lib/server-configs/write.js';
 
