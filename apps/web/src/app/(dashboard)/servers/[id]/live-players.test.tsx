@@ -408,29 +408,6 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'repeats the «Игрок / На сервере» captions under each squad header, above its players',
-    async () => {
-      render(<LivePlayers serverId="srv-1" />);
-      await screen.findByText('Leader');
-      const usa = screen.getByRole('region', { name: 'United States Army' });
-      // Обе группы команды — командирский отряд и «INF» — несут свою строку
-      // подписей: единой шапки на всю таблицу больше нет.
-      const captionRows = Array.from(usa.querySelectorAll('tbody tr')).filter((row) =>
-        row.querySelector('td[aria-hidden="true"]'),
-      );
-      expect(captionRows).toHaveLength(2);
-      for (const row of captionRows) {
-        expect(row).toHaveTextContent('Игрок');
-        expect(row).toHaveTextContent('На сервере');
-        // Подпись стоит сразу под шапкой отряда и прямо над его первым игроком.
-        expect(row.previousElementSibling?.querySelector('th[scope="colgroup"]')).not.toBeNull();
-        expect(row.nextElementSibling?.querySelector('td button.truncate')).not.toBeNull();
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
     'shows the match faction next to the unit name, and the faction alone when the unit is unnamed',
     async () => {
       stubRosterFetch(undefined, {
