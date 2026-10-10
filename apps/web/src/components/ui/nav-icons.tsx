@@ -55,7 +55,7 @@ import {
  * учит соответствие «цвет — раздел» один раз и дальше находит нужное краем
  * глаза. Классы перечислены текстом: Tailwind 4 не видит собираемые в рантайме.
  */
-type Tone = 'sky' | 'indigo' | 'teal' | 'amber' | 'pink' | 'purple' | 'emerald';
+export type Tone = 'sky' | 'indigo' | 'teal' | 'amber' | 'pink' | 'purple' | 'emerald';
 
 const TONE_CLASS: Record<Tone, string> = {
   sky: 'text-sky-300',
@@ -133,6 +133,47 @@ const BY_GROUP: Record<string, Entry> = {
   Аудит: [ClipboardIcon, 'purple'],
   Настройки: [CogIcon, 'emerald'],
 };
+
+/* Подчёркивание активного триггера и градиентная полоса открытой панели:
+   один тон на раздел, hex синхронизирован с палитрой (tailwind.config).
+   Класс пишется целиком — Tailwind не видит склеенных имён. */
+const TONE_UNDERLINE: Record<Tone, string> = {
+  sky: 'shadow-[inset_0_-2px_0_#6fb2ff]',
+  indigo: 'shadow-[inset_0_-2px_0_#a4adff]',
+  teal: 'shadow-[inset_0_-2px_0_#40c8e0]',
+  amber: 'shadow-[inset_0_-2px_0_#ffd866]',
+  pink: 'shadow-[inset_0_-2px_0_#fe7cd8]',
+  purple: 'shadow-[inset_0_-2px_0_#dcaef8]',
+  emerald: 'shadow-[inset_0_-2px_0_#74dfa2]',
+};
+
+const TONE_HEX: Record<Tone, string> = {
+  sky: '#6fb2ff',
+  indigo: '#a4adff',
+  teal: '#40c8e0',
+  amber: '#ffd866',
+  pink: '#fe7cd8',
+  purple: '#dcaef8',
+  emerald: '#74dfa2',
+};
+
+/** Нижняя полоса активного триггера в цвете раздела; `undefined` без раздела. */
+export function navGroupUnderline(groupLabel: string | undefined): string | undefined {
+  const tone = groupLabel ? BY_GROUP[groupLabel]?.[1] : undefined;
+  return tone ? TONE_UNDERLINE[tone] : undefined;
+}
+
+/** Hex тона раздела — для градиентной полосы выпадающей панели. */
+export function navGroupHex(groupLabel: string | undefined): string | undefined {
+  const tone = groupLabel ? BY_GROUP[groupLabel]?.[1] : undefined;
+  return tone ? TONE_HEX[tone] : undefined;
+}
+
+/** Подчёркивание активной прямой ссылки бара (Дашборд и подобные). */
+export function navPageUnderline(href: string | undefined): string | undefined {
+  const tone = href ? BY_HREF[href]?.[1] : undefined;
+  return tone ? TONE_UNDERLINE[tone] : undefined;
+}
 
 function render(entry: Entry | undefined, className: string) {
   if (!entry) return null;
