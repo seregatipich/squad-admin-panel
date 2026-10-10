@@ -2,6 +2,7 @@
 
 import { EmptyState, Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui';
 
+import { AssetIcon } from './AssetIcon';
 import {
   DAMAGE_UNAVAILABLE_HINT,
   type DossierVehicle,
@@ -59,7 +60,10 @@ export function DossierVehiclesTab({
               {vehicles.map((row) => (
                 <TableRow key={row.vehicle_asset_id}>
                   <Td>
-                    <span title={vehicleTitle(row)}>{vehicleDisplayName(row)}</span>
+                    <span className="flex items-center gap-2" title={vehicleTitle(row)}>
+                      <AssetIcon kind="vehicle" asset={row.vehicle_asset_id} />
+                      {vehicleDisplayName(row)}
+                    </span>
                   </Td>
                   <Td numeric>{row.kills}</Td>
                   <Td numeric>
@@ -92,18 +96,25 @@ export function DossierVehiclesTab({
                 <TableRow key={`${row.victim_vehicle_asset_id}:${row.weapon}`}>
                   <Td>
                     <span
+                      className="flex items-center gap-2"
                       title={vehicleTitle({
                         vehicle_asset_id: row.victim_vehicle_asset_id,
                         unlocalized: row.unlocalized,
                       })}
                     >
+                      <AssetIcon kind="vehicle" asset={row.victim_vehicle_asset_id} />
                       {vehicleDisplayName({
                         ...row,
                         vehicle_asset_id: row.victim_vehicle_asset_id,
                       })}
                     </span>
                   </Td>
-                  <Td className="font-mono">{row.weapon}</Td>
+                  <Td>
+                    <span className="flex items-center gap-2">
+                      <AssetIcon kind="weapon" asset={row.weapon} />
+                      <span className="font-mono">{row.weapon}</span>
+                    </span>
+                  </Td>
                   <Td numeric>{row.destroyed_count}</Td>
                 </TableRow>
               ))}
