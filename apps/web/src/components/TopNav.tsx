@@ -6,7 +6,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { logout } from '@/components/LogoutButton';
 import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
-import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
+import {
+  navGroupHex,
+  navGroupIcon,
+  navGroupUnderline,
+  navPageIcon,
+  navPageUnderline,
+} from '@/components/ui/nav-icons';
 import { useTranslator } from '@/i18n/LocaleProvider';
 import type { Translator } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
@@ -206,6 +212,16 @@ function useNavOverflow(count: number, measureKey: string) {
 /** Ключ состояния открытого меню для кнопки «Ещё». */
 const OVERFLOW_KEY = '\u0000overflow';
 
+/**
+ * Колонки мега-меню по числу секций: три секции («Инструменты») получают три
+ * колонки в один ряд, четыре («Настройки») — симметричные 2×2.
+ */
+function menuColumns(items: NavItem[]): 1 | 2 | 3 {
+  const sections = items.filter((item) => item.children).length;
+  if (sections === 3) return 3;
+  return sections > 1 ? 2 : 1;
+}
+
 /** Зазор между пунктами (`gap-1`), который измерение обязано учесть. */
 const GAP_PX = 4;
 
@@ -344,7 +360,7 @@ export function TopNav({
                   aria-current={isNavHrefActive(pathname, entry.item.href) ? 'page' : undefined}
                   className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-ctl px-4 text-sm font-medium no-underline transition-colors duration-150 ${
                     isNavHrefActive(pathname, entry.item.href)
-                      ? 'bg-raised text-ink shadow-[inset_2px_0_0_var(--color-accent)]'
+                      ? `bg-raised text-ink ${navPageUnderline(entry.item.href) ?? 'shadow-[inset_0_-2px_0_var(--color-accent)]'}`
                       : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
                   }`}
                 >
@@ -353,12 +369,21 @@ export function TopNav({
                 </Link>
               </li>
             ) : (
-              <li key={entry.key}>
+              // Когда меню уже раскрыто, соседние разделы открываются наведением —
+              // поведение строки меню; с закрытой панелью курсор ничего не открывает.
+              <li
+                key={entry.key}
+                onMouseEnter={() => {
+                  if (open !== null && open !== entry.groupLabel) setOpen(entry.groupLabel);
+                }}
+              >
                 <Menu
+                  accent={navGroupHex(entry.groupLabel)}
                   trigger={{
                     label: entry.label,
                     icon: navGroupIcon(entry.groupLabel),
                     active: activeGroup === entry.groupLabel,
+                    activeUnderline: navGroupUnderline(entry.groupLabel),
                     badge:
                       open !== entry.groupLabel &&
                       pendingReports > 0 &&
@@ -372,7 +397,7 @@ export function TopNav({
                   items={toMenuItems(entry.items, ctx)}
                   open={open === entry.groupLabel}
                   onOpenChange={(next) => setOpen(next ? entry.groupLabel : null)}
-                  columns={entry.items.filter((item) => item.children).length > 1 ? 2 : 1}
+                  columns={menuColumns(entry.items)}
                 />
               </li>
             ),
@@ -384,6 +409,11 @@ export function TopNav({
           <li
             ref={moreRef}
             className={overflowed.length === 0 ? 'invisible w-0 overflow-hidden' : ''}
+            onMouseEnter={() => {
+              if (overflowed.length > 0 && open !== null && open !== OVERFLOW_KEY) {
+                setOpen(OVERFLOW_KEY);
+              }
+            }}
           >
             <Menu
               align="end"
