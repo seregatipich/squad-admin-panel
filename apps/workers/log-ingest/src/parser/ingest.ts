@@ -49,15 +49,6 @@ export interface SquadFatalReport {
   raw: string;
 }
 
-export interface IngestorCallbacks {
-  onParseError?: (report: ParseErrorReport) => void;
-  onSquadFatal?: (report: SquadFatalReport) => void;
-  onChat?: (chat: ParsedChat) => void;
-  onVote?: (command: VoteRecordCommand) => void;
-  onCombat?: (command: CombatRecordCommand) => void;
-  onVehicle?: (command: VehicleRecordCommand) => void;
-}
-
 /** One instance per Squad server under observation. */
 export class LogIngestor {
   private readonly serverId: string;

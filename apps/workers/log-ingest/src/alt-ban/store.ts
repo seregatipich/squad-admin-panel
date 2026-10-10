@@ -17,7 +17,7 @@ import { persistEventEnvelope } from '../event-store.js';
 import { publish } from '../publish.js';
 
 /** Minimum gap between two evasion signals raised for one connecting player. */
-export const ALT_BAN_EVASION_COOLDOWN_SECONDS = 600;
+const ALT_BAN_EVASION_COOLDOWN_SECONDS = 600;
 
 export type AltBanConnectOutcome =
   | { outcome: 'ignored' }

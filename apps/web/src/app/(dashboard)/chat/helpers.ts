@@ -3,8 +3,8 @@ import type { ChatChannel, ChatMessage } from '@/lib/live-bus';
 export const CHAT_SCOPES = ['all', 'team', 'squad', 'admin', 'broadcast', 'direct'] as const;
 export type ChatScope = (typeof CHAT_SCOPES)[number];
 
-export const PAGE_LIMIT = 100;
-export const LIVE_CAP = 200;
+const PAGE_LIMIT = 100;
+const LIVE_CAP = 200;
 
 export type ScopeIconKey = 'globe' | 'users' | 'shield' | 'wrench' | 'megaphone' | 'mail' | 'chat';
 
@@ -40,7 +40,7 @@ const FALLBACK_SCOPE_META: ScopeMeta = {
   icon: 'chat',
 };
 
-export function isChatScope(value: string): value is ChatScope {
+function isChatScope(value: string): value is ChatScope {
   return (CHAT_SCOPES as readonly string[]).includes(value);
 }
 
@@ -263,7 +263,7 @@ export function prependLiveRow(
   return next.length > cap ? next.slice(0, cap) : next;
 }
 
-export function rowSignature(row: ChatRow): string {
+function rowSignature(row: ChatRow): string {
   return `${row.serverId}|${row.sentAt}|${row.playerId ?? ''}|${row.message}`;
 }
 

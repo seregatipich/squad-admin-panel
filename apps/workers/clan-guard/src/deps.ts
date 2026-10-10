@@ -37,7 +37,7 @@ const CLAN_GUARD_AUDIT_ACTION_TYPES = {
 } as const;
 const CLAN_GUARD_SYSTEM_LABEL = 'clan-guard';
 
-export async function loadSettings(db: DatabaseClient): Promise<ClanGuardSettings> {
+async function loadSettings(db: DatabaseClient): Promise<ClanGuardSettings> {
   const rows = await db
     .select({
       enabled: clanGuardSettings.enabled,
@@ -51,7 +51,7 @@ export async function loadSettings(db: DatabaseClient): Promise<ClanGuardSetting
   return { enabled: row.enabled, gracePeriodSeconds: row.gracePeriodSeconds };
 }
 
-export async function loadProtectedClans(db: DatabaseClient): Promise<ProtectedClan[]> {
+async function loadProtectedClans(db: DatabaseClient): Promise<ProtectedClan[]> {
   const clanRows = await db
     .select({ id: clans.id, name: clans.name, tags: clans.tags })
     .from(clans)
@@ -79,7 +79,7 @@ export async function loadProtectedClans(db: DatabaseClient): Promise<ProtectedC
   }));
 }
 
-export async function loadOnlinePlayers(db: DatabaseClient): Promise<OnlinePlayer[]> {
+async function loadOnlinePlayers(db: DatabaseClient): Promise<OnlinePlayer[]> {
   const rows = await db
     .select({
       playerId: players.id,
@@ -130,7 +130,7 @@ async function findLastPhaseAction(
   return row ? { createdAt: row.createdAt } : null;
 }
 
-export function findLastWarn(
+function findLastWarn(
   db: DatabaseClient,
   playerId: string,
   serverId: string,
@@ -139,7 +139,7 @@ export function findLastWarn(
   return findLastPhaseAction(db, 'warn', playerId, serverId, connectedAt);
 }
 
-export async function hasRecordedKick(
+async function hasRecordedKick(
   db: DatabaseClient,
   playerId: string,
   serverId: string,
@@ -148,7 +148,7 @@ export async function hasRecordedKick(
   return (await findLastPhaseAction(db, 'kick', playerId, serverId, connectedAt)) !== null;
 }
 
-export async function recordModerationAction(
+async function recordModerationAction(
   db: DatabaseClient,
   input: RecordModerationActionInput,
 ): Promise<void> {
@@ -167,7 +167,7 @@ export async function recordModerationAction(
   });
 }
 
-export async function writeClanGuardAuditEntry(
+async function writeClanGuardAuditEntry(
   db: DatabaseClient,
   input: WriteClanGuardAuditInput,
 ): Promise<void> {
@@ -195,7 +195,7 @@ export async function writeClanGuardAuditEntry(
  * `sendRconCommandViaWorker` (apps/api/src/lib/rcon-worker-command.ts), which
  * this worker cannot import from the API package.
  */
-export async function sendRconCommand(
+async function sendRconCommand(
   redis: Pick<Redis, 'xadd'>,
   input: SendRconCommandInput,
 ): Promise<void> {

@@ -106,7 +106,7 @@ export function resolveListPath(root: unknown, listPath?: string): unknown[] {
   return Array.isArray(list) ? list : [];
 }
 
-export function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | null {
+function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | null {
   const merged = { ...DEFAULT_FIELDS, ...fields };
   const steamId64 = asString(resolvePath(record, merged.steam_id64));
   const eosId = asString(resolvePath(record, merged.eos_id));

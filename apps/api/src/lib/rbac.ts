@@ -40,7 +40,7 @@ export type RoleFlagName = {
  * with the player's permission context so a steady-state request needs no
  * Postgres query to authenticate.
  */
-export interface AuthPlayer {
+interface AuthPlayer {
   id: string;
   steamId64: bigint | null;
   canonicalName: string;

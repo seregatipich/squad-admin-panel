@@ -1,7 +1,7 @@
 import type { ParsedBan, ParseResult } from './index.js';
 import { unixSecondsToDate } from './json-generic.js';
 
-export interface CsvColumns {
+interface CsvColumns {
   steam_id64?: number | string;
   eos_id?: number | string;
   nickname?: number | string;
@@ -11,7 +11,7 @@ export interface CsvColumns {
   expires_at?: number | string;
 }
 
-export interface CsvConfig {
+interface CsvConfig {
   csv?: {
     delimiter?: string;
     has_header?: boolean;
@@ -54,7 +54,7 @@ function readCsvConfig(parserConfig: Record<string, unknown>): NonNullable<CsvCo
 }
 
 /** Splits one CSV line into fields, honoring double-quoted fields with `""`-escaped quotes. */
-export function splitCsvLine(line: string, delimiter: string): string[] {
+function splitCsvLine(line: string, delimiter: string): string[] {
   const fields: string[] = [];
   let current = '';
   let inQuotes = false;

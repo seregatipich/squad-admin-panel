@@ -6,7 +6,7 @@ import type { RotationProfileEntry, RotationProfileTickDeps } from '../rotation-
 import { writeSystemAuditEntry } from './shared.js';
 
 /** Loads profiles together with each server's configured timezone. */
-export async function loadRotationProfiles(db: DatabaseClient): Promise<RotationProfileEntry[]> {
+async function loadRotationProfiles(db: DatabaseClient): Promise<RotationProfileEntry[]> {
   const rows = await db
     .select({
       id: rotationProfiles.id,
@@ -25,7 +25,7 @@ export async function loadRotationProfiles(db: DatabaseClient): Promise<Rotation
   return rows;
 }
 
-export async function setRotationProfileLastAppliedAt(
+async function setRotationProfileLastAppliedAt(
   db: DatabaseClient,
   profileId: string,
   appliedAt: Date,

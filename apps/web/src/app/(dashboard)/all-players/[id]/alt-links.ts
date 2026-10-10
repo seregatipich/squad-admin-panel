@@ -1,7 +1,7 @@
 export const PLAYER_LINK_TYPES = ['alt', 'family_share', 'same_household', 'unrelated'] as const;
 export type PlayerLinkType = (typeof PLAYER_LINK_TYPES)[number];
 
-export const PLAYER_LINK_STATUSES = ['confirmed', 'rejected'] as const;
+const PLAYER_LINK_STATUSES = ['confirmed', 'rejected'] as const;
 export type PlayerLinkStatus = (typeof PLAYER_LINK_STATUSES)[number];
 
 export const LINK_TYPE_LABELS_RU: Record<PlayerLinkType, string> = {
@@ -11,13 +11,13 @@ export const LINK_TYPE_LABELS_RU: Record<PlayerLinkType, string> = {
   unrelated: 'Не связаны',
 };
 
-export interface PlayerLinkOtherPlayer {
+interface PlayerLinkOtherPlayer {
   id: string;
   current_name: string;
   steam_id64: string | null;
 }
 
-export interface PlayerLinkCreatedBy {
+interface PlayerLinkCreatedBy {
   player_id: string;
   name: string;
 }
@@ -44,7 +44,7 @@ export interface CandidateLinkAnnotation {
   decided_at: string;
 }
 
-export interface AltCandidateSignal<T> {
+interface AltCandidateSignal<T> {
   value: T;
   weight: number;
 }

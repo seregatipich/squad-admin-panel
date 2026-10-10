@@ -9,7 +9,6 @@
  */
 export {
   type AutomationMatch,
-  type AutomationPlayerRef,
   type AutomationRuleInput,
   type AutomationTriggerInput,
   evaluate,

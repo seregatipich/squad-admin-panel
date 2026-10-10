@@ -7,9 +7,9 @@ import {
 } from '@/lib/json-guards';
 import { moderationActionLabel } from '@/lib/moderation-actions';
 
-export const TEAMKILL_SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
+const TEAMKILL_SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
 export type TeamkillSort = (typeof TEAMKILL_SORTS)[number];
-export type TeamkillOrder = 'asc' | 'desc';
+type TeamkillOrder = 'asc' | 'desc';
 
 export interface TeamkillFilters {
   serverId: string;

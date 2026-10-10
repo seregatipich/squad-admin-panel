@@ -4,7 +4,7 @@ import type { Logger } from 'pino';
 import { COMPONENT } from './lifecycle.js';
 
 /** Fraction of `maxmemory` at which the watch starts warning. */
-export const REDIS_MEMORY_WARN_RATIO = 0.8;
+const REDIS_MEMORY_WARN_RATIO = 0.8;
 
 /** While Redis stays above the threshold the warning repeats at most this often. */
 export const REDIS_MEMORY_REPEAT_MS = 60 * 60_000;

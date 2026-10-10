@@ -14,17 +14,17 @@ export interface ApiClient {
   waitFor: <T>(fn: () => Promise<T>, pred: (v: T) => boolean, opts?: WaitOpts) => Promise<T>;
 }
 
-export interface WaitOpts {
+interface WaitOpts {
   timeoutMs?: number;
   intervalMs?: number;
   label?: string;
 }
 
-export function baseUrl(): string {
+function baseUrl(): string {
   return process.env.PANEL_TEST_URL ?? 'https://squad-panel.lan';
 }
 
-export function sessionCookie(): string {
+function sessionCookie(): string {
   return process.env.PANEL_TEST_COOKIE ?? '';
 }
 

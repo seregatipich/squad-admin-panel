@@ -22,7 +22,7 @@ var ErrForbidden = errors.New("forbidden")
 // The check is lexical only: it does not resolve symlinks. Directories bind-
 // mounted into a game container may contain planted symlinks, so callers must
 // then open the path through an os.Root anchored at its trust root (see
-// fsx.Write/fsx.AtomicWrite and handlers.openReadableRoot) rather than by name.
+// fsx.AtomicWrite and handlers.openReadableRoot) rather than by name.
 func Path(p string, allowedRoots ...string) (string, error) {
 	if p == "" {
 		return "", fmt.Errorf("%w: empty path", ErrForbidden)

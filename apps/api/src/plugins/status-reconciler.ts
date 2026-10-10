@@ -33,7 +33,7 @@ export const STUCK_AFTER_MS = 90_000;
 export const TICK_BUDGET_MS = 12_000;
 export const STALE_INSTALL_AFTER_MS = 30 * 60_000;
 export const CRASH_LOOP_THRESHOLD = 3;
-export const CRASH_LOOP_WINDOW_MS = 5 * 60_000; // 5 minutes
+const CRASH_LOOP_WINDOW_MS = 5 * 60_000; // 5 minutes
 
 // Rows in these statuses are owned by docker — the reconciler reads
 // container_inspect and writes back the docker-derived state. `installing`
@@ -76,16 +76,6 @@ export function detectCrash(
   };
 }
 
-export type DockerStateLabel =
-  | 'running'
-  | 'created'
-  | 'restarting'
-  | 'paused'
-  | 'removing'
-  | 'exited'
-  | 'dead'
-  | 'not_found';
-
 export function mapState(
   dockerState: string,
   running: boolean,
@@ -110,7 +100,7 @@ export function mapState(
   }
 }
 
-export interface ReconcilerStats {
+interface ReconcilerStats {
   last_tick_at: string | null;
   last_tick_duration_ms: number | null;
   last_tick_servers_inspected: number;
@@ -123,7 +113,7 @@ export interface ReconcilerStats {
   bridge_failures_by_server: Record<string, number>;
 }
 
-export type ReconcileOnce = (serverId: string) => Promise<{
+type ReconcileOnce = (serverId: string) => Promise<{
   inspected_state: string;
   inspected_running: boolean;
   previous_status: string;

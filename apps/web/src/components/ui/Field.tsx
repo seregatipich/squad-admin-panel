@@ -12,7 +12,7 @@ import type {
 import { cloneElement, isValidElement, useId } from 'react';
 
 /** Высота элемента управления: `md` — 32px, `sm` — 28px (дизайн-система, §6). */
-export type FieldSize = 'sm' | 'md';
+type FieldSize = 'sm' | 'md';
 
 function cx(...parts: Array<string | false | undefined>): string {
   return parts.filter(Boolean).join(' ');

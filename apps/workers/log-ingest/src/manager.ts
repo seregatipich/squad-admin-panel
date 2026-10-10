@@ -5,7 +5,7 @@ export interface TailHandle {
 }
 
 /** Panel-hosted container: `docker logs -f squad-<id>` through the host bridge. */
-export interface ContainerTailSource {
+interface ContainerTailSource {
   kind: 'container';
 }
 
@@ -23,7 +23,7 @@ export interface SshTailSource {
   keyVersion: number;
 }
 
-export type TailSource = ContainerTailSource | SshTailSource;
+type TailSource = ContainerTailSource | SshTailSource;
 
 export interface TailWanted {
   serverId: string;

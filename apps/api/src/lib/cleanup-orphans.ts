@@ -41,12 +41,6 @@ export interface CleanupContext {
   /** Set to a player id to attribute audit rows; null for periodic sweep. */
   actorPlayerId: string | null;
   actorIp: string | null;
-  /**
-   * If true, only report what would be removed without calling
-   * directoryDelete / containerStop. Used by GET endpoint and the
-   * dry-run periodic sweep.
-   */
-  dryRun?: boolean;
 }
 
 /**
@@ -111,8 +105,6 @@ export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult
     removed_sidecar_dirs: [],
     errors: [],
   };
-
-  if (ctx.dryRun) return result;
 
   // Stop+rm orphan containers FIRST so they release the disk + RAM
   // they were holding before we wipe their saved/configs dirs.

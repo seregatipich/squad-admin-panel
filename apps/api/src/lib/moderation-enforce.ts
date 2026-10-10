@@ -24,7 +24,7 @@ import { sendRconCommandViaWorker, type WorkerRconCommandOutcome } from './rcon-
  */
 
 export type EnforceActionType = 'warn' | 'kick' | 'ban';
-export type ModerationActionSource = 'player_card' | 'live_players' | 'report' | 'external_ban';
+type ModerationActionSource = 'player_card' | 'live_players' | 'report' | 'external_ban';
 
 /** The subset of a player's identity RCON commands and EVT-1 payloads need. */
 export interface PlayerIdentity {

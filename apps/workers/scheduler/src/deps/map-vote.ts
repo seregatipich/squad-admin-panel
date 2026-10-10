@@ -17,7 +17,7 @@ import type {
 import { isDepotUpdating, sendRconCommand, writeSystemAuditEntry } from './shared.js';
 
 /** Loads servers with GAME-1 (#80) map auto-selection enabled. */
-export async function loadEnabledMapVoteServers(db: DatabaseClient): Promise<MapVoteServerEntry[]> {
+async function loadEnabledMapVoteServers(db: DatabaseClient): Promise<MapVoteServerEntry[]> {
   return db
     .select({
       serverId: serverSettings.serverId,
@@ -31,7 +31,7 @@ export async function loadEnabledMapVoteServers(db: DatabaseClient): Promise<Map
 }
 
 /** Newest match (open or finished) for a server — the GAME-1 dedup anchor. */
-export async function getLatestMatchForMapVote(
+async function getLatestMatchForMapVote(
   db: DatabaseClient,
   serverId: string,
 ): Promise<{ id: string } | null> {
@@ -44,10 +44,7 @@ export async function getLatestMatchForMapVote(
   return rows[0] ?? null;
 }
 
-export async function hasMapVotePickForMatch(
-  db: DatabaseClient,
-  matchId: string,
-): Promise<boolean> {
+async function hasMapVotePickForMatch(db: DatabaseClient, matchId: string): Promise<boolean> {
   const rows = await db
     .select({ id: mapVotePicks.id })
     .from(mapVotePicks)
@@ -61,7 +58,7 @@ export async function hasMapVotePickForMatch(
  * metadata. Rows whose layer left the catalog drop out (they could never be
  * validated for `AdminSetNextLayer` anyway).
  */
-export async function loadMapVoteCandidates(
+async function loadMapVoteCandidates(
   db: DatabaseClient,
   serverId: string,
 ): Promise<MapVoteCandidateEntry[]> {
@@ -81,7 +78,7 @@ export async function loadMapVoteCandidates(
 const MAP_VOTE_RECENT_MATCH_LIMIT = 50;
 
 /** Recent matches (newest first, open match included) for cooldown checks. */
-export async function loadRecentMatchesForMapVote(
+async function loadRecentMatchesForMapVote(
   db: DatabaseClient,
   serverId: string,
 ): Promise<Array<{ layer: string; map: string; isSeed: boolean }>> {
@@ -103,7 +100,7 @@ export async function loadRecentMatchesForMapVote(
  * RETURNING` returns no id when another tick already inserted the row — the
  * caller must then send nothing (GAME-1 idempotency).
  */
-export async function insertMapVotePick(
+async function insertMapVotePick(
   db: DatabaseClient,
   pick: {
     serverId: string;
@@ -129,11 +126,11 @@ export async function insertMapVotePick(
   return rows[0]?.id ?? null;
 }
 
-export async function markMapVotePickApplied(db: DatabaseClient, pickId: string): Promise<void> {
+async function markMapVotePickApplied(db: DatabaseClient, pickId: string): Promise<void> {
   await db.update(mapVotePicks).set({ applied: true }).where(eq(mapVotePicks.id, pickId));
 }
 
-export async function setMapVotePickFailure(
+async function setMapVotePickFailure(
   db: DatabaseClient,
   pickId: string,
   reason: string,

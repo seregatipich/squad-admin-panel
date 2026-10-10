@@ -52,7 +52,7 @@ export async function loadDiscordBotContext(
   return { guildId: row.guildId, botToken };
 }
 
-export type SyncOutcome = 'synced' | 'not_linked' | 'not_a_guild_member' | 'error';
+type SyncOutcome = 'synced' | 'not_linked' | 'not_a_guild_member' | 'error';
 
 export interface PlayerSyncResult {
   outcome: SyncOutcome;

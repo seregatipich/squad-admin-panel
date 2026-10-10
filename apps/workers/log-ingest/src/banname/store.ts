@@ -17,7 +17,7 @@ import { createPlayerWithHistory } from '../player-identity/create-player.js';
 import { publish } from '../publish.js';
 import type { BannedNameRuleCache } from './rules-cache.js';
 
-export const LIVE_BUS_CHANNEL = 'live-bus';
+const LIVE_BUS_CHANNEL = 'live-bus';
 
 /** No two kicks/alerts for the same identity+rule within this window (kick-loop prevention). */
 const COOLDOWN_SECONDS = 60;

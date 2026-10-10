@@ -8,7 +8,7 @@ export type { DateRange };
 
 export const PAGE_LIMIT = 50;
 
-export type OrderDir = 'asc' | 'desc';
+type OrderDir = 'asc' | 'desc';
 export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 export type VoteType = 'map_skip' | 'map_change' | 'admin';
 export type VoteResult = 'passed' | 'failed' | 'cancelled';
@@ -207,7 +207,7 @@ export function resultTone(result: string | null): ResultTone {
   return 'pending';
 }
 
-export const RESULT_TONE_LABELS: Record<ResultTone, string> = {
+const RESULT_TONE_LABELS: Record<ResultTone, string> = {
   passed: 'Принято',
   failed: 'Отклонено',
   cancelled: 'Отменено',

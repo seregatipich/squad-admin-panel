@@ -35,11 +35,7 @@ export interface DiscordRestDeps {
   log: Logger;
 }
 
-export type DiscordFailureReason =
-  | 'missing_permissions'
-  | 'rate_limited'
-  | 'http_error'
-  | 'network_error';
+type DiscordFailureReason = 'missing_permissions' | 'rate_limited' | 'http_error' | 'network_error';
 
 export interface DiscordFailure {
   reason: DiscordFailureReason;
@@ -49,7 +45,7 @@ export interface DiscordFailure {
 
 export type RoleCallResult = { ok: true } | { ok: false; failure: DiscordFailure };
 
-export function missingPermissionsFailure(): DiscordFailure {
+function missingPermissionsFailure(): DiscordFailure {
   return {
     reason: 'missing_permissions',
     message: 'У бота нет права Manage Roles в Discord-гильдии.',

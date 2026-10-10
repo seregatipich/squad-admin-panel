@@ -69,7 +69,7 @@ export interface SearchCandidate {
   clan_name: string | null;
 }
 
-export const ROLE_LABELS: Record<string, string> = {
+const ROLE_LABELS: Record<string, string> = {
   leader: 'Глава',
   deputy: 'Зам',
   member: 'Участник',

@@ -32,10 +32,10 @@ import {
 import type { ParsedChat } from '../parser/chat.js';
 
 /** Minimum gap between two firings of one rule for one player on one server. */
-export const AUTOMATION_CHAT_COOLDOWN_SECONDS = 60;
+const AUTOMATION_CHAT_COOLDOWN_SECONDS = 60;
 
 /** How long the loaded rule set is reused before the next chat line reloads it. */
-export const AUTOMATION_CHAT_RULES_TTL_MS = 5_000;
+const AUTOMATION_CHAT_RULES_TTL_MS = 5_000;
 
 type ChatKeywordRules = Awaited<ReturnType<typeof loadChatKeywordRules>>;
 

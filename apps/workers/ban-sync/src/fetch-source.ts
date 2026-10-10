@@ -5,10 +5,10 @@ import { checkOutboundUrl, isPublicUnicastAddress } from '@squad/shared-config';
 import { Agent, type Response, fetch as undiciFetch } from 'undici';
 import { positiveIntEnv } from './env.js';
 
-export const DEFAULT_FETCH_TIMEOUT_MS = positiveIntEnv('BAN_SYNC_FETCH_TIMEOUT_MS', 30_000);
-export const DEFAULT_MAX_BYTES = positiveIntEnv('BAN_SYNC_MAX_BYTES', 20 * 1024 * 1024);
+const DEFAULT_FETCH_TIMEOUT_MS = positiveIntEnv('BAN_SYNC_FETCH_TIMEOUT_MS', 30_000);
+const DEFAULT_MAX_BYTES = positiveIntEnv('BAN_SYNC_MAX_BYTES', 20 * 1024 * 1024);
 /** Redirect hops followed before a source is reported as failing. */
-export const MAX_REDIRECTS = 5;
+const MAX_REDIRECTS = 5;
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
@@ -36,7 +36,7 @@ export interface FetchBanListResult {
 }
 
 /** Resolves a hostname to every address it maps to (defaults to `dns.lookup` with `all`). */
-export type ResolveHost = (hostname: string) => Promise<LookupAddress[]>;
+type ResolveHost = (hostname: string) => Promise<LookupAddress[]>;
 
 export interface FetchBanListOptions {
   timeoutMs?: number;

@@ -12,7 +12,7 @@ const STEAM_FRIEND_CHECK_REASONS = [
   'api_key_missing',
 ] as const;
 
-export type SteamFriendCheckReason = (typeof STEAM_FRIEND_CHECK_REASONS)[number];
+type SteamFriendCheckReason = (typeof STEAM_FRIEND_CHECK_REASONS)[number];
 
 export interface SteamFriendCheckResult {
   in_friend: boolean | null;

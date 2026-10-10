@@ -28,7 +28,7 @@ export const MARK_TYPE_SLUG_CONSTRAINT = 'mark_types_slug_key';
 /** `pg_advisory_xact_lock` key that serialises `POST /api/v1/mark-types`. */
 export const MARK_TYPE_CREATE_LOCK = 'mark_types_create';
 
-export interface MarkTypeSeed {
+interface MarkTypeSeed {
   id: number;
   slug: string;
   labelEn: string;
@@ -38,7 +38,7 @@ export interface MarkTypeSeed {
   sortOrder: number;
 }
 
-export const MARK_TYPE_SEEDS: readonly MarkTypeSeed[] = [
+const MARK_TYPE_SEEDS: readonly MarkTypeSeed[] = [
   {
     id: 1,
     slug: 'wallhack',

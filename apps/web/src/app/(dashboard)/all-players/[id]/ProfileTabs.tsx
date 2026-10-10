@@ -20,7 +20,7 @@ const TONE_DOT = {
   muted: 'bg-ink-3',
 } as const;
 
-export type ProfileTabTone = keyof typeof TONE_DOT;
+type ProfileTabTone = keyof typeof TONE_DOT;
 
 const ALL_TAB = 'all';
 

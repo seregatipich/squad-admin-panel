@@ -18,7 +18,7 @@ export const MEDIA_PUBLISH_LEASE_MS = 6 * 3_600_000;
 /** Error recorded on a publication reclaimed after its upload lease expired. */
 export const MEDIA_PUBLISH_INTERRUPTED_ERROR = 'upload_interrupted';
 /** How long a publication waits when its destination has no credentials at all. */
-export const MEDIA_PUBLISH_UNCONFIGURED_DELAY_MS = 3_600_000;
+const MEDIA_PUBLISH_UNCONFIGURED_DELAY_MS = 3_600_000;
 
 /** One claimed row of `media_publications`, joined with the media it publishes. */
 export interface MediaPublicationJob {

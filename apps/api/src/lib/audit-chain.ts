@@ -108,7 +108,7 @@ export interface AuditChainResult {
  * `<created_at>` is `created_at::text` rendered with `TimeZone = 'UTC'`, with NULL target
  * fields rendered as the empty string.
  */
-export function canonicalAuditStringV1(row: AuditChainRow): string {
+function canonicalAuditStringV1(row: AuditChainRow): string {
   return [
     row.action_type,
     row.target_type ?? '',
@@ -128,7 +128,7 @@ function v2Field(value: string | null): string {
  * `'v2'` followed by every column as a length-prefixed field, so no value can be
  * rewritten (or shifted across a separator) without changing the digest.
  */
-export function canonicalAuditStringV2(row: AuditChainRow): string {
+function canonicalAuditStringV2(row: AuditChainRow): string {
   return [
     'v2',
     v2Field(row.id),
@@ -155,7 +155,7 @@ export function canonicalAuditStringV2(row: AuditChainRow): string {
  *
  * @throws Error when `hash_version` is not 1 or 2.
  */
-export function canonicalAuditString(row: AuditChainRow): string {
+function canonicalAuditString(row: AuditChainRow): string {
   const version = Number(row.hash_version);
   if (version === 1) return canonicalAuditStringV1(row);
   if (version === 2) return canonicalAuditStringV2(row);
@@ -167,16 +167,10 @@ export function canonicalAuditString(row: AuditChainRow): string {
  * hex-encoded hash of the preceding row (`null` for the genesis row), mirroring
  * `sha256(coalesce(prev,'') || convert_to(canonical, 'UTF8'))` from the trigger.
  */
-export function expectedRowHashHex(prevHashHex: string | null, row: AuditChainRow): string {
+function expectedRowHashHex(prevHashHex: string | null, row: AuditChainRow): string {
   const prev = prevHashHex ? Buffer.from(prevHashHex, 'hex') : Buffer.alloc(0);
   const material = Buffer.concat([prev, Buffer.from(canonicalAuditString(row), 'utf-8')]);
   return createHash('sha256').update(material).digest('hex');
-}
-
-/** {@link verifyAuditChain} plus the last verified row's hash, to resume a walk across batches. */
-export interface AuditChainBatchResult extends AuditChainResult {
-  /** `row_hash_hex` of the last row verified in this batch (carry into the next batch's `prevHashHex`), or the input `prevHashHex` when the batch was empty. */
-  lastHashHex: string | null;
 }
 
 /**

@@ -6,9 +6,9 @@ import fp from 'fastify-plugin';
  * (Fastify's 404 context has no `routeOptions.url`). Every such request shares
  * this one label so arbitrary client-chosen URLs can never mint new series.
  */
-export const UNMATCHED_ROUTE_LABEL = '__unmatched__';
+const UNMATCHED_ROUTE_LABEL = '__unmatched__';
 
-export interface MetricsContext {
+interface MetricsContext {
   registry: Registry;
   httpRequests: Counter<string>;
   httpDuration: Histogram<string>;

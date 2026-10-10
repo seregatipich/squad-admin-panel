@@ -3,12 +3,6 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { BrowserContext } from '@playwright/test';
 import { resolveE2eDatabase } from './db-guard';
 
-export const TEST_PASSWORD = 'correct-horse-battery-staple';
-
-export function uniqueEmail(prefix = 'pw'): string {
-  return `${prefix}-${randomBytes(3).toString('hex')}@test.local`;
-}
-
 const POSTGRES_CONTAINER = process.env.E2E_POSTGRES_CONTAINER ?? 'squad-admin-panel-postgres-1';
 const POSTGRES_USER = process.env.E2E_POSTGRES_USER ?? 'admin';
 const POSTGRES_DB = resolveE2eDatabase(process.env.E2E_POSTGRES_DB);

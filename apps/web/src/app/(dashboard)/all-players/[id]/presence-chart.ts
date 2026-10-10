@@ -16,7 +16,7 @@ export interface DailyPresencePoint {
   seed_seconds: number;
 }
 
-export interface DailyPresenceLive {
+interface DailyPresenceLive {
   online: boolean;
   since: string | null;
 }

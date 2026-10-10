@@ -9,7 +9,7 @@ export type { DateRange };
 export const PAGE_LIMIT = 50;
 
 export type SortField = 'started_at' | 'duration_seconds' | 'layer';
-export type OrderDir = 'asc' | 'desc';
+type OrderDir = 'asc' | 'desc';
 export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 export type MatchWinner = 'team1' | 'team2' | 'draw' | null;
 export type PillTone = 'winner' | 'loser' | 'neutral';
@@ -34,7 +34,7 @@ export interface MatchListItem {
   end_reason: string | null;
 }
 
-export interface MatchCombatStats {
+interface MatchCombatStats {
   kills: number | null;
   deaths: number | null;
   teamkills: number | null;
@@ -64,7 +64,7 @@ export interface MatchTeamAggregate extends MatchCombatStats {
   play_seconds: number;
 }
 
-export interface MatchTimelinePlayer {
+interface MatchTimelinePlayer {
   player_id: string;
   current_name: string | null;
 }
@@ -83,7 +83,7 @@ export interface MatchTimelineEvent {
   victim: MatchTimelinePlayer | null;
 }
 
-export interface AdjacentMatch {
+interface AdjacentMatch {
   id: string;
   layer: string | null;
   started_at: string;
@@ -395,12 +395,6 @@ export function teamPillTone(team: 1 | 2, winner: MatchWinner): PillTone {
   const teamKey = team === 1 ? 'team1' : 'team2';
   return winner === teamKey ? 'winner' : 'loser';
 }
-
-export const PILL_CLASSES: Record<PillTone, string> = {
-  winner: 'border-emerald-800 bg-emerald-950/60 text-emerald-300',
-  loser: 'border-red-900 bg-red-950/50 text-red-300',
-  neutral: 'border-neutral-800 bg-neutral-900 text-neutral-400',
-};
 
 export function isOpenMatch(match: Pick<MatchListItem, 'ended_at'>): boolean {
   return match.ended_at === null;

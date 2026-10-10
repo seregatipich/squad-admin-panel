@@ -1,5 +1,5 @@
 /** Placeholder substituted for any secret found in an outbound error string. */
-export const REDACTION = '[redacted]';
+const REDACTION = '[redacted]';
 
 /**
  * Removes known secret values from a string.

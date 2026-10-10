@@ -18,7 +18,7 @@ export interface AnalyticsServerOption {
  * `next/link` перехватывает клик и уводит в клиентскую навигацию, из-за чего
  * файл не скачивается. Классы повторяют вторичную кнопку размера `sm` (§6).
  */
-export const DOWNLOAD_LINK_CLASS =
+const DOWNLOAD_LINK_CLASS =
   'inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 /**

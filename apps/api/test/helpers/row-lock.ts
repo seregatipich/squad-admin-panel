@@ -18,7 +18,7 @@ const BLOCKED_POLL_INTERVAL_MS = 20;
  * @param minBlocked - How many waiting backends to wait for; defaults to 1.
  * @throws Error when fewer than `minBlocked` backends block within `timeoutMs`.
  */
-export async function waitForBlockedBackend(
+async function waitForBlockedBackend(
   db: DatabaseClient,
   timeoutMs = 3000,
   minBlocked = 1,

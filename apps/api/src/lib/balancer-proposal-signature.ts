@@ -36,7 +36,7 @@ export function createBalancerProposalSignature(
 }
 
 /** Maximum clock distance, either direction, between the signed timestamp and now. */
-export const BALANCER_SIGNATURE_TOLERANCE_SECONDS = 300;
+const BALANCER_SIGNATURE_TOLERANCE_SECONDS = 300;
 
 /**
  * Constant-time check of a received signature that also enforces timestamp

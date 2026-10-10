@@ -12,8 +12,8 @@ const RANK_LIMIT_DEFAULT = 10;
 const RANK_LIMIT_MAX = 50;
 const DAY_MS = 86_400_000;
 
-export const SERIAL_SKIPPER_THRESHOLD = 5;
-export const SERIAL_SKIPPER_WINDOW_DAYS = 7;
+const SERIAL_SKIPPER_THRESHOLD = 5;
+const SERIAL_SKIPPER_WINDOW_DAYS = 7;
 
 const dashboardQuery = z.object({
   server_id: z.guid().optional(),

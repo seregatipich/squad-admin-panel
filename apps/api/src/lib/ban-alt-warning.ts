@@ -6,7 +6,7 @@ import { computeAltCandidates } from './alt-candidates.js';
 import { loadModerationBanStates } from './moderation-ban-state.js';
 import { uuidArrayParam } from './sql-params.js';
 
-export interface BanAltWarningItem {
+interface BanAltWarningItem {
   player_id: string;
   name: string;
   link_type?: string;
