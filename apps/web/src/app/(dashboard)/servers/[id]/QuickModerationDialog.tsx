@@ -100,6 +100,29 @@ export type BanSubject = (typeof BAN_SUBJECT_OPTIONS)[number]['value'];
 /** Бан-правило действует без срока: срок в `Bans.cfg` применим только к EOS/Steam. */
 const isRuleBanSubject = (subject: BanSubject) => subject === 'nick' || subject === 'ip';
 
+/* Плитки видов бана: у каждого вида свой цвет — выбранный вид читается
+   по тону задолго до чтения подписи. Штриховка (`hatch`) берёт цвет из
+   text-* плитки (currentColor), поэтому одна утилита красится под любой тон. */
+const SUBJECT_TILE: Record<BanSubject, { on: string; dot: string }> = {
+  eos: { on: 'border-accent bg-accent/15 text-accent-ink hatch', dot: 'bg-accent' },
+  steam: { on: 'border-sky-400/80 bg-sky-400/10 text-sky-300 hatch', dot: 'bg-sky-400' },
+  nick: { on: 'border-purple-400/80 bg-purple-400/10 text-purple-300 hatch', dot: 'bg-purple-400' },
+  ip: { on: 'border-teal-500/80 bg-teal-500/10 text-teal-500 hatch', dot: 'bg-teal-500' },
+};
+const SUBJECT_TILE_OFF =
+  'border-line bg-transparent text-ink-3 hover:border-line-2 hover:text-ink-2';
+
+/* Быстрые причины: типовые формулировки в один клик — оператор не набирает
+   «тимкиллы» двадцатый раз за смену. Чип заполняет поле причины целиком. */
+const REASON_PRESETS = [
+  'Читы',
+  'Тимкиллы',
+  'Оскорбления',
+  'Грифинг',
+  'Обход бана',
+  'Спам в чат',
+] as const;
+
 interface BulkResponse {
   applied: number;
   failed: number;
@@ -319,6 +342,26 @@ export function QuickModerationDialog({
               onSelect={(text) => setReason(text.slice(0, 300))}
             />
           ) : null}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {REASON_PRESETS.map((preset) => {
+              const active = reason === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setReason(active ? '' : preset)}
+                  className={`rounded-sm border px-2 py-1 text-xs transition-colors ${
+                    active
+                      ? 'border-accent bg-accent/15 text-accent-ink'
+                      : 'border-line bg-raised text-ink-3 hover:border-line-2 hover:text-ink-2'
+                  }`}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+          </div>
           <p className="text-right">
             <ButtonLink
               variant="secondary"
@@ -342,22 +385,35 @@ export function QuickModerationDialog({
           {action === 'ban' ? (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {BAN_SUBJECT_OPTIONS.map((entry) => (
-                  <Checkbox
-                    key={entry.value}
-                    label={entry.label}
-                    checked={banSubjects.has(entry.value)}
-                    onChange={() =>
-                      setBanSubjects((current) => {
-                        const next = new Set(current);
-                        if (next.has(entry.value)) next.delete(entry.value);
-                        else next.add(entry.value);
-                        return next;
-                      })
-                    }
-                  />
-                ))}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {BAN_SUBJECT_OPTIONS.map((entry) => {
+                  const checked = banSubjects.has(entry.value);
+                  const tile = SUBJECT_TILE[entry.value];
+                  return (
+                    <Checkbox
+                      key={entry.value}
+                      label={
+                        <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
+                          <i
+                            aria-hidden="true"
+                            className={`size-2 shrink-0 rounded-[2px] ${checked ? tile.dot : 'bg-ink-4'}`}
+                          />
+                          <span className="truncate">{entry.label}</span>
+                        </span>
+                      }
+                      checked={checked}
+                      onChange={() =>
+                        setBanSubjects((current) => {
+                          const next = new Set(current);
+                          if (next.has(entry.value)) next.delete(entry.value);
+                          else next.add(entry.value);
+                          return next;
+                        })
+                      }
+                      className={`min-h-11 rounded-card border px-3 py-2.5 transition-colors ${checked ? tile.on : SUBJECT_TILE_OFF}`}
+                    />
+                  );
+                })}
               </div>
               {hasRuleSubject ? (
                 <p className="text-2xs text-ink-3">
@@ -382,13 +438,11 @@ export function QuickModerationDialog({
               откатывается только вручную, лишнее внимание оператора
               здесь оправдано. Звук и тряска уходят по клику «Забанить». */}
           {action === 'ban' && banLength === PERMANENT_BAN ? (
-            <div className="flex items-center gap-2.5 rounded-card border border-crit/50 bg-crit/10 px-3 py-2">
-              <BanIcon className="size-5 shrink-0 text-crit" />
+            <div className="hatch-dense flex items-center gap-3 rounded-card border border-crit/60 bg-crit/10 px-4 py-3 text-crit">
+              <BanIcon className="size-6 shrink-0 text-crit" />
               <div className="min-w-0">
-                <p className="text-sm font-semibold uppercase tracking-wide text-crit">Пермач</p>
-                <p className="text-2xs text-ink-3">
-                  Игрок не вернётся, пока бан не снимут вручную.
-                </p>
+                <p className="text-base font-semibold uppercase tracking-wide text-crit">Пермач</p>
+                <p className="text-xs text-ink-3">Игрок не вернётся, пока бан не снимут вручную.</p>
               </div>
             </div>
           ) : null}
