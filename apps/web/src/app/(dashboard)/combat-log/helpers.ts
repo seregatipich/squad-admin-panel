@@ -14,7 +14,7 @@ export const COMBAT_FACETS = [
 ] as const;
 export type CombatFacet = (typeof COMBAT_FACETS)[number];
 
-export type CombatEventType = 'death' | 'damage' | 'wound' | 'revive';
+type CombatEventType = 'death' | 'damage' | 'wound' | 'revive';
 
 export type DatePreset =
   | 'today'
@@ -346,11 +346,7 @@ export function shortServerLabel(serverNames: Map<string, string>, serverId: str
 
 export const LIVE_CAP = 200;
 
-export type CombatLiveEventKind =
-  | 'combat_damage'
-  | 'combat_wound'
-  | 'combat_death'
-  | 'combat_revive';
+type CombatLiveEventKind = 'combat_damage' | 'combat_wound' | 'combat_death' | 'combat_revive';
 
 export interface CombatLiveEventData {
   server_id: string;

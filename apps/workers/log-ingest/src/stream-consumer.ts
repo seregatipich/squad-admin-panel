@@ -3,19 +3,19 @@ import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
 /** How long one XREADGROUP call blocks waiting for new entries. */
-export const DEFAULT_BLOCK_MS = 1_000;
+const DEFAULT_BLOCK_MS = 1_000;
 /** Max entries read per stream per XREADGROUP call. */
-export const DEFAULT_BATCH_SIZE = 50;
+const DEFAULT_BATCH_SIZE = 50;
 /**
  * An entry delivered but unacked for longer than this is reclaimed with
  * XAUTOCLAIM, whichever (possibly dead) consumer it was delivered to, so an
  * entry orphaned by a crash or left pending after a failed handler is retried.
  */
-export const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
-export const DEFAULT_RECLAIM_BATCH_SIZE = 50;
-export const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
+const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
+const DEFAULT_RECLAIM_BATCH_SIZE = 50;
+const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
 /** How often the stream set is re-discovered (a keyspace `SCAN`, so not on every read). */
-export const DEFAULT_STREAM_REFRESH_MS = 30_000;
+const DEFAULT_STREAM_REFRESH_MS = 30_000;
 
 export interface StreamConsumerOptions {
   /**

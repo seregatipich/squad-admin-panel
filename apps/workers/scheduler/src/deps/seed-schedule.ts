@@ -55,7 +55,7 @@ export async function loadEnabledSeedScheduleEntries(
  * treats the same as `'seeding'` (i.e. not yet confirmed live) — see
  * `runSeedScheduleTick`.
  */
-export async function getSeedingLiveness(
+async function getSeedingLiveness(
   redis: Pick<Redis, 'get'>,
   serverId: string,
 ): Promise<SeedingLiveness> {
@@ -69,7 +69,7 @@ export async function getSeedingLiveness(
   }
 }
 
-export async function setLastExecutedAt(
+async function setLastExecutedAt(
   db: DatabaseClient,
   entryId: string,
   executedAt: Date,

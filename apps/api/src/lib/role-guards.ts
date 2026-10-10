@@ -21,7 +21,7 @@ import type { PermissionContext } from './rbac.js';
 export type RoleCapability = string;
 
 /** The capability-bearing columns of a `roles` row. */
-export interface RoleGrantRow {
+interface RoleGrantRow {
   panelAccess: boolean;
   canViewIps: boolean;
   canAssignRoles: boolean;

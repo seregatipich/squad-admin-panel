@@ -43,13 +43,11 @@ const ACTION_LABEL: Record<BulkActionType, string> = {
   kick: 'Кик',
   ban: 'Бан',
 };
-
 /**
  * Ban-length choices live in `BanLengthField` (добавлен «свой срок» и
  * часовые пресеты); импорт из этого модуля остаётся рабочим для старых
  * вызывающих.
  */
-export { BAN_LENGTHS } from './BanLengthField';
 
 /**
  * Human-readable per-target failure reasons returned in `results[].error`,

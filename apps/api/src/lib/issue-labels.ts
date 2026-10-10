@@ -2,7 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { issueLabels } from '@squad/db/schema';
 import { v7 as uuidv7 } from 'uuid';
 
-export const SYSTEM_ISSUE_LABELS = [
+const SYSTEM_ISSUE_LABELS = [
   { name: 'bug', color: '#dc2626' },
   { name: 'suggestion', color: '#2563eb' },
   { name: 'question', color: '#7c3aed' },

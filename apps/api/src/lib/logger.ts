@@ -81,7 +81,7 @@ const SENSITIVE_PATH_RE = /^(\/api\/v1\/public\/appeals\/)[^/?#]+/;
  * so request logs, which reach the panel's log stream and export, never carry
  * a usable token.
  */
-export function redactSensitiveUrl(url: string): string {
+function redactSensitiveUrl(url: string): string {
   return url
     .replace(SENSITIVE_PATH_RE, `$1${REDACTED}`)
     .replace(SENSITIVE_QUERY_PARAM_RE, `$1${REDACTED}`);
@@ -170,5 +170,4 @@ export function buildLogger(level: string): { logger: pino.Logger; lateSink: Lat
   return { logger, lateSink };
 }
 
-export type Logger = pino.Logger;
 export type { LateSink };

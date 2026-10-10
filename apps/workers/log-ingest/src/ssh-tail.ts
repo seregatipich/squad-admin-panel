@@ -7,9 +7,9 @@ import { createLineSplitter } from './line-splitter.js';
 // destructure, so the built worker never depends on cjs-module-lexer.
 const { Client } = ssh2;
 
-export type SshTailState = 'connecting' | 'connected' | 'error';
+type SshTailState = 'connecting' | 'connected' | 'error';
 
-export interface SshTailStatus {
+interface SshTailStatus {
   state: SshTailState;
   /** Human-readable reason for `error`/`connecting` after a drop; null when healthy. */
   error: string | null;

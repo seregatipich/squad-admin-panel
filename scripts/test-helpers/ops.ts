@@ -83,7 +83,7 @@ const GIT_LOCATION_VARIABLES = [
   'GIT_PREFIX',
 ];
 
-export function childEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+function childEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const inherited = { ...process.env };
   for (const name of GIT_LOCATION_VARIABLES) delete inherited[name];
   return { ...inherited, ...overrides };

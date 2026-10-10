@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-export type Breadcrumb = {
+type Breadcrumb = {
   label: string;
   /** Без `href` крошка остаётся текстом — так помечают недостижимый уровень. */
   href?: string;

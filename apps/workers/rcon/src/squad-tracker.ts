@@ -26,9 +26,9 @@ import type { SquadCreatedBroadcast } from './squad-broadcast.js';
  * When every squad of a snapshot holding at least this many vanishes in one
  * refresh, the map changed: the tracker resets instead of reporting disbands.
  */
-export const MASS_VANISH_MIN_SQUADS = 3;
+const MASS_VANISH_MIN_SQUADS = 3;
 
-export interface TrackedSquad {
+interface TrackedSquad {
   teamId: number;
   teamName: string;
   squadId: number;
@@ -40,7 +40,7 @@ export interface TrackedSquad {
   lastLeader: SquadPlayerRef | null;
 }
 
-export interface PlayerPlacement {
+interface PlayerPlacement {
   teamId: number | null;
   squadId: number | null;
 }
@@ -69,7 +69,7 @@ export interface SquadDiff {
 }
 
 /** Identity of a squad within a match. */
-export function squadKey(teamId: number, squadId: number, creatorEosId: string): string {
+function squadKey(teamId: number, squadId: number, creatorEosId: string): string {
   return `${teamId}:${squadId}:${creatorEosId}`;
 }
 

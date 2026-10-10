@@ -40,7 +40,7 @@ export interface StoredSquads {
 }
 
 /** The panel role a roster player holds, for the role icon next to the name. */
-export interface RosterPanelRole {
+interface RosterPanelRole {
   name: string;
   color: string;
 }
@@ -54,7 +54,7 @@ export interface PlayerIdentity {
   playedSeconds?: number | null;
 }
 
-export interface RosterApiEntry {
+interface RosterApiEntry {
   player_id: string | null;
   rcon_id: number;
   eos_id: string;

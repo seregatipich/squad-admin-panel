@@ -6,7 +6,7 @@ const DEFAULT_SWEEP_INTERVAL_MS = 5 * 60_000;
 const DEFAULT_DOCKER_PRUNE_INTERVAL_MS = 24 * 60 * 60_000;
 const BOOT_DELAY_MS = 30_000;
 
-export interface OrphanSweepOptions {
+interface OrphanSweepOptions {
   /** Orphan-sweep period; `HOST_ORPHAN_SWEEP_INTERVAL_MS`, validated in `AppConfig`. */
   sweepIntervalMs?: number;
   /** Docker prune period; `HOST_DOCKER_PRUNE_INTERVAL_MS`, validated in `AppConfig`. */

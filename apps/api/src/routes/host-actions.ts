@@ -25,24 +25,6 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  // Inventory orphan host directories (configs/<uuid> + saved/<uuid>
-  // whose UUID is no longer present in `servers`). Read-only — does NOT
-  // delete; useful for the operator to preview what cleanup would touch.
-  app.get(
-    '/api/v1/host/orphans',
-    { config: { permissions: ['host:view'], audit: false } },
-    async (req) => {
-      return cleanupOrphans({
-        db: app.db,
-        bridge: app.bridge,
-        log: req.log,
-        actorPlayerId: req.user?.playerId ?? null,
-        actorIp: req.ip ?? null,
-        dryRun: true,
-      });
-    },
-  );
-
   // Removes orphan host directories whose UUID has no row in `servers`
   // (active or soft-deleted). Audit-logged via writeAuditEntry inside
   // cleanupOrphans when at least one removal succeeds.

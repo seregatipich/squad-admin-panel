@@ -5,7 +5,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDownIcon } from './icons';
 
-export type MenuLinkItem = {
+type MenuLinkItem = {
   kind: 'link';
   href: string;
   label: ReactNode;
@@ -17,7 +17,7 @@ export type MenuLinkItem = {
   active?: boolean;
 };
 
-export type MenuActionItem = {
+type MenuActionItem = {
   kind: 'action';
   label: ReactNode;
   hint?: ReactNode;

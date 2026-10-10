@@ -53,7 +53,7 @@ export interface RnsquadjsContext {
   log: Pick<FastifyBaseLogger, 'warn'>;
 }
 
-export interface RnsquadjsPlugin {
+interface RnsquadjsPlugin {
   name: string;
   enabled: boolean;
   options: Record<string, unknown>;
@@ -65,7 +65,7 @@ export interface RnsquadjsPlugin {
  */
 export const RNSQUADJS_CONFIG_KEY = '1';
 
-export interface RnsquadjsServerConfig {
+interface RnsquadjsServerConfig {
   host: string;
   port: number;
   password: string;

@@ -12,7 +12,7 @@ export interface ProgressLine {
  * In-process fan-out of install progress lines, with a bounded per-server
  * replay buffer so a WebSocket that connects mid-install sees what it missed.
  */
-export interface InstallProgressBus {
+interface InstallProgressBus {
   /** Buffers the line and delivers it to the server's subscribers. */
   publish(serverId: string, line: ProgressLine): void;
   /** Subscribes to one server's lines; returns the unsubscribe function. */

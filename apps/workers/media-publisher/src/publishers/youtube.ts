@@ -22,12 +22,8 @@ const RESUMABLE_ENDPOINT =
  * resumable-session calls are small metadata requests; the PUT upload can
  * carry up to 2GiB (`readMedia`'s own cap), so it gets a much longer budget.
  */
-export const YOUTUBE_METADATA_TIMEOUT_MS = Number(
-  process.env.YOUTUBE_METADATA_TIMEOUT_MS ?? 30_000,
-);
-export const YOUTUBE_UPLOAD_TIMEOUT_MS = Number(
-  process.env.YOUTUBE_UPLOAD_TIMEOUT_MS ?? 30 * 60 * 1000,
-);
+const YOUTUBE_METADATA_TIMEOUT_MS = Number(process.env.YOUTUBE_METADATA_TIMEOUT_MS ?? 30_000);
+const YOUTUBE_UPLOAD_TIMEOUT_MS = Number(process.env.YOUTUBE_UPLOAD_TIMEOUT_MS ?? 30 * 60 * 1000);
 
 /** Reasons Google returns when the daily allowance (or its per-second burst) is spent. */
 const QUOTA_REASONS = new Set(['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded']);
@@ -49,7 +45,7 @@ export interface YouTubePublisherConfig {
 }
 
 /** Whatever `readMedia` can hand to `fetch`: a buffer in tests, a stream in production. */
-export type UploadBody = Uint8Array | ReadableStream<Uint8Array>;
+type UploadBody = Uint8Array | ReadableStream<Uint8Array>;
 
 /** Milliseconds from `now` until the next quota reset (local midnight in the quota timezone). */
 export function msUntilQuotaReset(now: Date): number {
@@ -77,7 +73,7 @@ interface GoogleErrorBody {
 }
 
 /** True when a Google error body names a quota/rate-limit reason. */
-export function isQuotaError(body: unknown): boolean {
+function isQuotaError(body: unknown): boolean {
   const errors = (body as GoogleErrorBody | undefined)?.error?.errors;
   if (!Array.isArray(errors)) return false;
   return errors.some((entry) => entry?.reason && QUOTA_REASONS.has(entry.reason));

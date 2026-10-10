@@ -68,7 +68,7 @@ export interface ChatRedis extends RconEnqueue {
 }
 
 /** How long one player waits before the same chat command is answered again. */
-export const CHAT_COMMAND_COOLDOWN_SECONDS = 10;
+const CHAT_COMMAND_COOLDOWN_SECONDS = 10;
 
 /**
  * Stable per-player identity of a chat line for cooldown keys: EOS id first,

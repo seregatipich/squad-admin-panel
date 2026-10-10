@@ -1,15 +1,8 @@
 import { createHash } from 'node:crypto';
-import type {
-  AdminEntry,
-  ClanPriorityEntry,
-  ManagedSegmentBody,
-  RoleEntry,
-  SegmentInputs,
-} from '@squad/shared-config/admins-config';
+import type { ManagedSegmentBody, SegmentInputs } from '@squad/shared-config/admins-config';
 import {
   BEGIN_MARKER,
   buildManagedSegmentBody,
-  CLAN_PRIORITY_GROUP_NAME,
   END_MARKER,
   findManagedSegment,
   spliceManagedSegment,
@@ -18,12 +11,11 @@ import {
 export {
   BEGIN_MARKER,
   buildManagedSegmentBody,
-  CLAN_PRIORITY_GROUP_NAME,
   END_MARKER,
   findManagedSegment,
   spliceManagedSegment,
 };
-export type { AdminEntry, ClanPriorityEntry, ManagedSegmentBody, RoleEntry, SegmentInputs };
+export type { SegmentInputs };
 
 export interface ManagedSegment extends ManagedSegmentBody {
   hash: string;

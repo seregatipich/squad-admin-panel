@@ -36,7 +36,7 @@ export async function loadEnabledRotationScheduleEntries(
 }
 
 /** Advances a rotation schedule cursor only after its RCON request is queued. */
-export async function setRotationScheduleLastExecutedAt(
+async function setRotationScheduleLastExecutedAt(
   db: DatabaseClient,
   entryId: string,
   executedAt: Date,

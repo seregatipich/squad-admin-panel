@@ -7,7 +7,7 @@ import { syncSource } from './sync-source.js';
 const BASE_BACKOFF_MS = 60_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
 
-export interface BackoffEntry {
+interface BackoffEntry {
   nextAttemptAt: number;
 }
 

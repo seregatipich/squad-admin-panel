@@ -14,7 +14,7 @@
 import type { TranslationKey } from '@/i18n/translate';
 
 /** Translation keys used for navigation labels (the `nav.*` namespace). */
-export type NavLabelKey = Extract<TranslationKey, `nav.${string}`>;
+type NavLabelKey = Extract<TranslationKey, `nav.${string}`>;
 
 /**
  * A single navigable page, or a menu column header when `children` is set.

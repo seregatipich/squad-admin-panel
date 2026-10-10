@@ -6,7 +6,7 @@ import { csvCell } from '../lib/csv.js';
 import { panelGuard } from '../lib/panel-guard.js';
 
 /** Default lookback window (in days) applied when a caller omits `from`. */
-export const DEFAULT_WINDOW_DAYS = 7;
+const DEFAULT_WINDOW_DAYS = 7;
 /** Hard cap (in days) on the `from`..`to` span any caller may request. */
 export const MAX_WINDOW_DAYS = 92;
 /** Default row cap for the popular-maps/popular-layers breakdowns. */

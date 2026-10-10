@@ -189,53 +189,6 @@ func mkdirAllInRoot(root *os.Root, dir string, perm os.FileMode) error {
 	return nil
 }
 
-// requireRegular fails unless f is a regular file, so a FIFO, socket or
-// device planted in an untrusted directory is refused.
-func requireRegular(f *os.File, rel string) error {
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if !st.Mode().IsRegular() {
-		return fmt.Errorf("%w: %q is not a regular file", validate.ErrForbidden, rel)
-	}
-	return nil
-}
-
-// Write replaces p's content in place (no rename), creating parent dirs as
-// needed. The path is resolved inside its trust root (see writeTrustRoot), so
-// neither the open nor the chmod can follow a symlink out of it; O_NONBLOCK
-// keeps open(2) from hanging on a planted FIFO, and anything but a regular
-// file is refused. The mode is applied with fchmod on the open descriptor to
-// bypass the process umask so Squad (uid 1001) can read what the bridge
-// (root, UMask=0077) writes.
-func Write(p string, content []byte, mode os.FileMode) error {
-	root, rel, err := openWriteRoot(p, content)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-
-	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|syscall.O_NONBLOCK, mode)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	if err := requireRegular(f, rel); err != nil {
-		return err
-	}
-	if err := f.Truncate(0); err != nil {
-		return err
-	}
-	if _, err := f.Write(content); err != nil {
-		return err
-	}
-	if err := f.Chmod(mode); err != nil {
-		return err
-	}
-	return f.Close()
-}
-
 // AtomicWrite writes content to a sibling "<p>.new" file and renames it over
 // p, so readers see either the old or the new content. Both files are
 // resolved inside p's trust root (see writeTrustRoot): a stale or planted

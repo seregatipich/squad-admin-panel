@@ -1,9 +1,7 @@
 /** Constants, schemas and mappers shared by the clan route modules. */
 
 import type { ClanRow } from '@squad/db/schema';
-import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { requestUser } from '../request-user.js';
 
 /** Squad permission key that already grants a reserve slot through a role, which a clan priority slot must not duplicate. */
 export const RESERVE_SQUAD_PERMISSION_KEY = 'reserve';
@@ -57,14 +55,5 @@ export function pgError(err: unknown): { code?: string; constraint?: string } {
   return {
     code: wrapped.code ?? wrapped.cause?.code,
     constraint: wrapped.constraint_name ?? wrapped.cause?.constraint_name,
-  };
-}
-
-/** Audit actor of a clan mutation: the signed-in player and, when one was used, the API token. */
-export function auditActor(req: FastifyRequest) {
-  return {
-    kind: 'steam' as const,
-    playerId: requestUser(req).playerId,
-    tokenId: req.apiTokenId ?? null,
   };
 }

@@ -2,7 +2,7 @@ import type { IssueComment, IssueState, IssueView } from '@/lib/live-bus';
 
 export const TITLE_MAX = 200;
 export const BODY_MAX = 4000;
-export const MAX_LABELS = 20;
+const MAX_LABELS = 20;
 export const PER_PAGE = 20;
 
 export interface IssueFilters {

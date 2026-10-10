@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/Card';
 
 export type StatTileTone = 'neutral' | 'accent' | 'good' | 'warn' | 'crit';
-export type StatTileSize = 'sm' | 'md' | 'lg';
+type StatTileSize = 'sm' | 'md' | 'lg';
 export type StatTileTint = 'indigo' | 'teal' | 'purple' | 'pink' | 'amber' | 'emerald' | 'sky';
 
 /*
@@ -63,7 +63,7 @@ const TINT_VALUE_CLASS: Record<StatTileTint, string> = {
 
 const SURFACE_CLASS = 'rounded-card border border-line bg-surface p-4';
 
-export type StatTileSegment = {
+type StatTileSegment = {
   /** Доля сегмента в процентах от всей полосы; значение вне 0…100 подрезается. */
   pct: number;
   tone: StatTileTone;
@@ -75,7 +75,7 @@ export type StatTileSegment = {
  * Полоса под значением: либо одиночное заполнение тоном плитки, либо
  * несколько долей подряд с обязательной легендой.
  */
-export type StatTileProgress = { pct: number } | { segments: StatTileSegment[] };
+type StatTileProgress = { pct: number } | { segments: StatTileSegment[] };
 
 function isSegmented(progress: StatTileProgress): progress is { segments: StatTileSegment[] } {
   return 'segments' in progress;

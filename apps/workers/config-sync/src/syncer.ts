@@ -17,9 +17,9 @@ import {
 } from './segment.js';
 
 export const ADMINS_CFG_STATUS_KEY_PREFIX = 'admins-cfg:status:';
-export const ADMINS_CFG_STATUS_TTL_SECONDS = 86_400;
+const ADMINS_CFG_STATUS_TTL_SECONDS = 86_400;
 
-export interface SyncStatus {
+interface SyncStatus {
   state: 'unknown' | 'in_sync' | 'drift' | 'unreachable' | 'syncing';
   last_synced_at: string | null;
   last_segment_hash: string | null;

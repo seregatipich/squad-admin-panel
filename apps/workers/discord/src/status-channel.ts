@@ -167,7 +167,7 @@ export function countOnlineAdmins(
  * mirrors `apps/api/src/lib/rbac.ts`, where the system Owner role is treated as
  * having panel access regardless of the column.
  */
-export async function loadPanelAccessSteamIds(db: DatabaseClient): Promise<Set<string>> {
+async function loadPanelAccessSteamIds(db: DatabaseClient): Promise<Set<string>> {
   const rows = await db
     .select({ steamId64: players.steamId64 })
     .from(players)

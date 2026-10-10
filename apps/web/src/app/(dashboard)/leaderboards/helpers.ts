@@ -1,4 +1,4 @@
-export const PER_PAGE = 30;
+const PER_PAGE = 30;
 
 export type Metric =
   | 'online'
@@ -11,7 +11,7 @@ export type Metric =
   | 'bonus'
   | 'boost';
 export type Period = 'day' | 'week' | 'month' | 'season' | 'alltime';
-export type OrderDir = 'asc' | 'desc';
+type OrderDir = 'asc' | 'desc';
 
 export interface LeaderboardFilters {
   metric: Metric;
@@ -44,7 +44,7 @@ export interface LeaderboardRow {
   };
 }
 
-export type SeasonStatus = 'upcoming' | 'active' | 'closed';
+type SeasonStatus = 'upcoming' | 'active' | 'closed';
 
 /** A named leaderboard season as returned by `GET /api/v1/seasons` (LEAD-7). */
 export interface Season {

@@ -176,7 +176,7 @@ export type A2sQueryOutcome =
   | { ok: false; reason: A2sFailureReason };
 
 /** Address policy of an operator-supplied (external) host; see `refuseResolvedAddresses`. */
-export interface A2sAddressPolicy {
+interface A2sAddressPolicy {
   /** Private LAN ranges the operator allowed; `null` leaves every private range reachable. */
   privateHostAllowlist?: readonly HostCidr[] | null;
   /** Resolver, `dns.lookup` unless a test substitutes a stub. */

@@ -12,7 +12,7 @@ export interface PresenceSession {
   disconnected_at: string | null;
 }
 
-export interface PresenceTotals {
+interface PresenceTotals {
   online_seconds: number;
   boost_seconds: number;
   queue_seconds: number;

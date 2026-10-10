@@ -15,7 +15,7 @@ import {
 } from './tick.js';
 
 /** Environment slice carrying the third-party publishing credentials. */
-export interface MediaPublisherEnv {
+interface MediaPublisherEnv {
   YOUTUBE_CLIENT_ID?: string;
   YOUTUBE_CLIENT_SECRET?: string;
   YOUTUBE_REFRESH_TOKEN?: string;

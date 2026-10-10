@@ -14,7 +14,7 @@
 
 import { z } from 'zod';
 
-export type SeedingStateName = 'seeding' | 'live';
+type SeedingStateName = 'seeding' | 'live';
 
 export interface SeedingState {
   state: SeedingStateName;
@@ -48,7 +48,7 @@ export interface SeedingTickInput {
   layer?: string | null;
 }
 
-export type SeedingTransition = 'started' | 'ended' | null;
+type SeedingTransition = 'started' | 'ended' | null;
 
 export interface SeedingTickResult {
   state: SeedingState;

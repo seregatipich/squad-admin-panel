@@ -7,7 +7,7 @@ import type { AppConfig } from '../config.js';
  * queue while Redis is unreachable. HTTP handlers then fail fast instead of
  * hanging for the length of an outage (#37).
  */
-export const REDIS_COMMAND_TIMEOUT_MS = 5_000;
+const REDIS_COMMAND_TIMEOUT_MS = 5_000;
 
 /**
  * Reconnect attempts after which ioredis rejects the commands still queued.

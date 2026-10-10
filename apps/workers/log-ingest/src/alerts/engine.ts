@@ -1,6 +1,6 @@
 import type { EventEnvelope } from '@squad/shared-types';
 
-export const ALERT_RULE_TYPES = [
+const ALERT_RULE_TYPES = [
   'server_crashed',
   'unusual_activity',
   'admin_login_new_ip',
@@ -10,23 +10,23 @@ export const ALERT_RULE_TYPES = [
 export type AlertRuleType = (typeof ALERT_RULE_TYPES)[number];
 
 export const ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
-export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 
 export const ALERT_CHANNELS = ['email', 'webpush'] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
-export interface UnusualActivityConfig {
+interface UnusualActivityConfig {
   windowMinutes: number;
   connectThreshold: number;
 }
 
-export interface CustomConfig {
+interface CustomConfig {
   eventKind: string;
   threshold?: number;
   severity?: AlertSeverity;
 }
 
-export interface SeverityOverrideConfig {
+interface SeverityOverrideConfig {
   severity?: AlertSeverity;
 }
 
@@ -35,7 +35,7 @@ export interface SeverityOverrideConfig {
  * `alert_rules` are validated against it by `AlertRuleCache` (`store.ts`)
  * before they ever reach {@link evaluate}.
  */
-export type AlertRuleConfig = UnusualActivityConfig | CustomConfig | SeverityOverrideConfig;
+type AlertRuleConfig = UnusualActivityConfig | CustomConfig | SeverityOverrideConfig;
 
 export interface AlertRuleInput {
   id: string;

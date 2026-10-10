@@ -52,7 +52,7 @@ export interface ServerRow {
 }
 
 /** Кэшированный A2S-ответ из `a2s:status:<id>` (workers/rcon supervisor). */
-export interface A2SStatus {
+interface A2SStatus {
   visible?: boolean;
   server_name?: string;
   map?: string | null;
@@ -62,12 +62,12 @@ export interface A2SStatus {
   queried_at?: string;
 }
 
-export interface TeamFaction {
+interface TeamFaction {
   team_id: number;
   faction: string;
 }
 
-export interface SeedingSummary {
+interface SeedingSummary {
   state: 'seeding' | 'live';
   current_players: number;
   live_at: number;

@@ -28,7 +28,7 @@ const SRC_FILTER_MAX = SOURCE_CODES.size * 2 - 1;
  * scoped to `host:metrics` alone — reads more through the bundle than
  * through the dedicated routes.
  */
-export const LOG_EXPORT_PERMISSIONS = [
+const LOG_EXPORT_PERMISSIONS = [
   'host:view',
   'host:metrics',
   'audit:view',

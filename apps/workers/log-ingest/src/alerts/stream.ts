@@ -21,7 +21,7 @@ export const ALERT_STREAM_GROUP = 'log-ingest-alert-stream:v1';
  * `alt.ban_evasion_suspected`, `reports.spam_flagged`, the seed notifications)
  * raise their alerts directly, so evaluating them here would alert twice.
  */
-export const STREAM_ALERT_KINDS: ReadonlySet<string> = new Set([
+const STREAM_ALERT_KINDS: ReadonlySet<string> = new Set([
   'rcon.connected',
   'rcon.disconnected',
   'rcon.players_polled',
@@ -62,10 +62,7 @@ function readEnvelope(fields: string[]): EventEnvelope | null {
  * @param deps - database, Redis, the rule cache and the delivery transports
  * @param fields - the raw entry fields
  */
-export async function handleAlertStreamEntry(
-  deps: AlertStreamDeps,
-  fields: string[],
-): Promise<void> {
+async function handleAlertStreamEntry(deps: AlertStreamDeps, fields: string[]): Promise<void> {
   const envelope = readEnvelope(fields);
   if (!envelope) {
     deps.log.warn({}, 'malformed event entry skipped by the alert stream reader');

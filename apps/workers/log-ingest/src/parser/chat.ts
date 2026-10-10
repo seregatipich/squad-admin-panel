@@ -23,7 +23,7 @@
  */
 import { type LogLine, parseLine } from './patterns.js';
 
-export type ChatChannel = 'ChatAll' | 'ChatTeam' | 'ChatSquad' | 'ChatAdmin';
+type ChatChannel = 'ChatAll' | 'ChatTeam' | 'ChatSquad' | 'ChatAdmin';
 
 export interface ParsedChat {
   ts: string;

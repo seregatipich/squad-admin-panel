@@ -1,6 +1,6 @@
-export const PLAYER_SORT_KEYS = ['nickname', 'last_seen', 'created', 'total_time'] as const;
+const PLAYER_SORT_KEYS = ['nickname', 'last_seen', 'created', 'total_time'] as const;
 export type PlayerSortKey = (typeof PLAYER_SORT_KEYS)[number];
-export type SortDir = 'asc' | 'desc';
+type SortDir = 'asc' | 'desc';
 
 export interface PlayerSortState {
   key: PlayerSortKey;
@@ -11,7 +11,7 @@ export interface PlayerSortState {
 export const DEFAULT_SORT_STATE: PlayerSortState = { key: 'last_seen', dir: 'desc' };
 
 /** First-click direction per column: names read best A-to-Z, magnitudes best-first. */
-export const COLUMN_DEFAULT_DIR: Record<PlayerSortKey, SortDir> = {
+const COLUMN_DEFAULT_DIR: Record<PlayerSortKey, SortDir> = {
   nickname: 'asc',
   last_seen: 'desc',
   created: 'desc',

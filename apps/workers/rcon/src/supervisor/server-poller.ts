@@ -21,9 +21,9 @@ import { StatusPublisher } from './status-publisher.js';
 import type { SupervisorOptions, Target } from './types.js';
 
 /** Default cadence of the light roster refresh; see {@link SupervisorOptions.rosterIntervalMs}. */
-export const DEFAULT_ROSTER_INTERVAL_MS = 2_000;
+const DEFAULT_ROSTER_INTERVAL_MS = 2_000;
 /** Default cadence of the server-info refresh; see {@link SupervisorOptions.infoIntervalMs}. */
-export const DEFAULT_INFO_INTERVAL_MS = 5_000;
+const DEFAULT_INFO_INTERVAL_MS = 5_000;
 /** Refresh hints arriving within this window are served by one RCON round-trip. */
 const DEFAULT_HINT_DEBOUNCE_MS = 100;
 /**

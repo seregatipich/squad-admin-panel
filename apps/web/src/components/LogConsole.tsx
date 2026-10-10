@@ -10,7 +10,7 @@ export interface LogEntry {
   id?: string;
 }
 
-export interface LogConsoleErrorBanner {
+interface LogConsoleErrorBanner {
   code: number | null;
   reason: string | null;
   retryInMs?: number | null;

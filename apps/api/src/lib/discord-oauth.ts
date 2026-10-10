@@ -15,13 +15,13 @@ const TOKEN_ENDPOINT = 'https://discord.com/api/oauth2/token';
 const CURRENT_USER_ENDPOINT = 'https://discord.com/api/users/@me';
 
 /** Only the identity is requested — no guilds, no email. */
-export const DISCORD_OAUTH_SCOPE = 'identify';
+const DISCORD_OAUTH_SCOPE = 'identify';
 
 /**
  * Upper bound on each Discord HTTP call. A stalled Discord would otherwise hold
  * the callback request and its socket open until undici's multi-minute defaults.
  */
-export const DISCORD_HTTP_TIMEOUT_MS = 10_000;
+const DISCORD_HTTP_TIMEOUT_MS = 10_000;
 
 /** Path the Discord application must have registered as its redirect URI. */
 export const DISCORD_CALLBACK_PATH = '/api/v1/auth/discord/callback';

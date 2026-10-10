@@ -13,10 +13,8 @@
   },
   "dependencies": {
     "@squad/diag": "workspace:*",
-    "@squad/shared-config": "workspace:*",
     "@squad/worker-kit": "workspace:*",
     "ioredis": "^6.0.0",
-    "pino": "^10.4.0",
     "postgres": "^3.4.5"
   },
   "devDependencies": {
