@@ -11,7 +11,7 @@ declare module 'fastify' {
   }
 }
 
-export const heartbeatWatchPlugin = fp(
+const heartbeatWatchPlugin = fp(
   async (app: FastifyInstance) => {
     const lostSince = new Map<string, number>();
     const reported = new Set<string>();

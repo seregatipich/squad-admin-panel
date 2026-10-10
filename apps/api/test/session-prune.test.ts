@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSession, pruneExpired } from '../src/lib/sessions.js';
-import { sessionPrunePlugin } from '../src/plugins/session-prune.js';
+import sessionPrunePlugin from '../src/plugins/session-prune.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness } from './integration/harness.js';
 

@@ -80,8 +80,6 @@ export const mediaLinkAttachInput = z.strictObject({
   entity_id: z.guid(),
 });
 export type MediaLinkAttachInput = z.infer<typeof mediaLinkAttachInput>;
-export const mediaLinkDetachQuery = mediaLinkAttachInput;
-export type MediaLinkDetachQuery = z.infer<typeof mediaLinkDetachQuery>;
 
 /** Response shape for a single `media_links` row. */
 export const mediaLinkResponse = z.strictObject({

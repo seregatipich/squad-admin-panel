@@ -39,6 +39,9 @@ importers:
       lefthook:
         specifier: ^2.1.16
         version: 2.1.16
+      postgres:
+        specifier: ^3.4.5
+        version: 3.4.9
       tsx:
         specifier: ^4.23.15
         version: 4.23.15

@@ -36,8 +36,7 @@ Current keys by category:
 
 _* = `unimplemented: true` — key is registered but no route enforces it yet.
 `admin_group:view` and `admin_group:edit` are production-active: they protect
-`/api/v1/admins-cfg/drift`, `/api/v1/admins-cfg/drift/all` and
-`/api/v1/admins-cfg/sync`.
+`/api/v1/admins-cfg/drift` and `/api/v1/admins-cfg/sync`.
 `whitelist:view` and `whitelist:edit` are production-active too — they protect the routes
 `/api/v1/whitelist/*`. The whitelist role is an ordinary **global** role
 (`panel_meta.whitelist_role_id`) that is replicated into each server's `Admins.cfg`

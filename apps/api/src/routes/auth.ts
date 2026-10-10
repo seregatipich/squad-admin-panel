@@ -5,7 +5,7 @@ import {
   sessions as sessionsTable,
 } from '@squad/db/schema';
 import { and, desc, eq, gt } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
@@ -21,20 +21,6 @@ const NAME_HISTORY_LIMIT = 50;
 
 const authRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
-
-  /**
-   * Revokes every session of the caller and clears the session cookie.
-   *
-   * Served by two routes that differ only in who may call them (#98):
-   * `POST /api/v1/auth/logout-all` is the self-service-reachable, rate-limited
-   * "log out everywhere" action; `DELETE /api/v1/me/sessions` is the
-   * panel-only bulk action of the account-settings session list.
-   */
-  async function revokeAllSessions(req: FastifyRequest, reply: FastifyReply) {
-    await revokeAllForPlayer(app.db, app.redis, requestUser(req).playerId, app.liveBus);
-    reply.clearCookie(SESSION_COOKIE, HOST_COOKIE_ATTRIBUTES);
-    return { ok: true };
-  }
 
   fast.post(
     '/api/v1/auth/logout',
@@ -58,18 +44,6 @@ const authRoutes: FastifyPluginAsync = async (app) => {
       reply.clearCookie(SESSION_COOKIE, HOST_COOKIE_ATTRIBUTES);
       return { ok: true };
     },
-  );
-
-  fast.post(
-    '/api/v1/auth/logout-all',
-    {
-      config: {
-        audit: { action: 'user.logout_all', resource: 'session' },
-        selfService: true,
-        rateLimit: { max: 5, timeWindow: '1 minute' },
-      },
-    },
-    revokeAllSessions,
   );
 
   // VIPSUB-5 (#171): `selfService` because the web DAL's `requireSession()`
@@ -201,7 +175,11 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     {
       config: { audit: { action: 'user.session.revoke_all', resource: 'session' } },
     },
-    revokeAllSessions,
+    async (req, reply) => {
+      await revokeAllForPlayer(app.db, app.redis, requestUser(req).playerId, app.liveBus);
+      reply.clearCookie(SESSION_COOKIE, HOST_COOKIE_ATTRIBUTES);
+      return { ok: true };
+    },
   );
 };
 

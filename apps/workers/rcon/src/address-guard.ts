@@ -7,7 +7,7 @@ export type AddressRefusal = 'restricted' | 'private_outside_allowlist';
  * Judges the addresses a hostname resolved to, for an operator-supplied
  * (external) server. A name is only as safe as what it resolves to (#96): a
  * public hostname whose record points at 127.0.0.1 passes the string checks
- * of `externalRconHost` and would aim the panel's sockets at the panel host.
+ * of `rconHostString` and would aim the panel's sockets at the panel host.
  * One bad address among several refuses the whole set, because a client may
  * try any of them.
  *

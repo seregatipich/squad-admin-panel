@@ -38,7 +38,6 @@ export interface SteamApiDeps {
 }
 
 export const STEAM_BATCH_SIZE = 100;
-export const STEAM_BANS_BATCH_SIZE = STEAM_BATCH_SIZE;
 export const SQUAD_APP_ID = 393380;
 /** Default per-request deadline for Steam Web API calls. */
 export const STEAM_REQUEST_TIMEOUT_MS = 10_000;
@@ -265,7 +264,7 @@ export async function fetchSteamBans(
   }
 
   let hadFailure = false;
-  for (const batch of chunk(cold, STEAM_BANS_BATCH_SIZE)) {
+  for (const batch of chunk(cold, STEAM_BATCH_SIZE)) {
     const url = new URL('https://api.steampowered.com/ISteamUser/GetPlayerBans/v1/');
     url.searchParams.set('key', deps.apiKey);
     url.searchParams.set('steamids', batch.join(','));

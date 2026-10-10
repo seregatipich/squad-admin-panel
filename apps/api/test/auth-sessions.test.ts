@@ -207,42 +207,6 @@ describe('POST /api/v1/auth/logout', () => {
     expect(revokedIds.has(sessionId)).toBe(true);
     expectHostCookieCleared(res.headers['set-cookie'], SESSION_COOKIE);
   });
-
-  it.each(['panel', 'self_service'] as const)(
-    'revokes every local %s session on global logout without calling any external site',
-    async (scope) => {
-      const steamId64 = scope === 'panel' ? 76561198000000302n : 76561198000000303n;
-      const { token, playerId } = await seedAuthedPlayer(h.db, h.redis, steamId64, scope);
-      await createSession(h.db, h.redis, {
-        playerId,
-        ip: '192.0.2.40',
-        userAgent: 'second-device',
-        ttlMs: 21600 * 1000,
-        scope,
-      });
-      const fetchMock = vi.spyOn(globalThis, 'fetch');
-
-      const response = await h.app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/logout-all',
-        cookies: { [SESSION_COOKIE]: token },
-      });
-
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ ok: true });
-      expect(
-        await h.db.select().from(sessionsTable).where(eq(sessionsTable.playerId, playerId)),
-      ).toEqual([]);
-      expectHostCookieCleared(response.headers['set-cookie'], SESSION_COOKIE);
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
-
-  it('rejects global logout without a session', async () => {
-    const response = await h.app.inject({ method: 'POST', url: '/api/v1/auth/logout-all' });
-
-    expect(response.statusCode).toBe(401);
-  });
 });
 
 describe('GET /api/v1/me/sessions', () => {
