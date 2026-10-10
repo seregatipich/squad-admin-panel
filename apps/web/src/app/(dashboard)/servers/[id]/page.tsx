@@ -20,6 +20,7 @@ import {
   WidgetSection,
 } from '@/components/ui';
 import { formatBytes } from '@/lib/format';
+import { mapImageSrc } from '@/lib/squad-assets';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { nextBackoffMs } from '@/lib/ws-backoff';
@@ -462,7 +463,19 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
               {rcon_status.current_map ? (
-                <span className="truncate font-mono">{rcon_status.current_map}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  {mapImageSrc(rcon_status.current_map) ? (
+                    // biome-ignore lint/performance/noImgElement: static map preview from public/
+                    <img
+                      src={mapImageSrc(rcon_status.current_map) ?? ''}
+                      alt={rcon_status.current_map}
+                      width={75}
+                      height={42}
+                      className="h-[42px] w-[75px] shrink-0 rounded-sm border border-line object-cover"
+                    />
+                  ) : null}
+                  <span className="truncate font-mono">{rcon_status.current_map}</span>
+                </span>
               ) : null}
               {typeof rcon_status.player_count === 'number' ? (
                 <span className="tabular-nums">
