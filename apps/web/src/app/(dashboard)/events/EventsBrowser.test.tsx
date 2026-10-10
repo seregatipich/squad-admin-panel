@@ -542,7 +542,9 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByText('evt00001');
-    expect(observerCtorCalls).toBe(1);
+    // The observer is created in a passive effect that can run after the item
+    // is already in the DOM, so wait for it instead of asserting immediately.
+    await waitFor(() => expect(observerCtorCalls).toBe(1));
 
     // The sentinel "intersects": loadMore runs, fails, and toggles
     // loadingMore true→false without ever recreating the observer.
