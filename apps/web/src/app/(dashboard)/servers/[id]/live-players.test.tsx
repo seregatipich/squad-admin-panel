@@ -327,12 +327,8 @@ describe('LivePlayers', () => {
 describe('LivePlayers — колонки команд и порядок в отряде', () => {
   /** Имена игроков в порядке появления в DOM внутри данного региона. */
   function namesIn(region: HTMLElement): string[] {
-    return Array.from(region.querySelectorAll('tbody tr'))
-      .map(
-        (row) =>
-          row.querySelector('td button.truncate, td > span > span.truncate')?.textContent?.trim() ??
-          '',
-      )
+    return Array.from(region.querySelectorAll('[data-roster-row]'))
+      .map((row) => row.querySelector('button.truncate')?.textContent?.trim() ?? '')
       .filter((name) => name.length > 0);
   }
 
@@ -378,7 +374,7 @@ describe('LivePlayers — колонки команд и порядок в от�
       await screen.findByText('Leader');
       const rgf = screen.getByRole('region', { name: 'Russian Ground Forces' });
       expect(namesIn(rgf)).toEqual(['Yankee', 'Zulu']);
-      const yankeeRow = screen.getByRole('button', { name: 'Yankee' }).closest('tr');
+      const yankeeRow = screen.getByRole('button', { name: 'Yankee' }).closest('[data-roster-row]');
       expect(
         within(yankeeRow as HTMLElement).getByRole('img', { name: 'Командир отряда' }),
       ).toBeInTheDocument();
@@ -392,7 +388,7 @@ describe('LivePlayers — колонки команд и порядок в от�
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       const usa = screen.getByRole('region', { name: 'United States Army' });
-      const squadHeaders = Array.from(usa.querySelectorAll('th[scope="colgroup"]')).map((header) =>
+      const squadHeaders = Array.from(usa.querySelectorAll('[data-squad-header]')).map((header) =>
         header.textContent?.replace(/\s+/g, ' ').trim(),
       );
       // Командирский отряд первым, хотя у него не наименьший номер во всех фикстурах.
