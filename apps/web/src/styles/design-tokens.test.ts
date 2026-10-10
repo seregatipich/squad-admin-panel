@@ -18,7 +18,7 @@ describe('токены базовой темы (HIG dark)', () => {
     ['color-line', '#3f3f3f'],
     ['color-line-2', '#515151'],
     ['color-ink', '#ffffff'],
-    ['color-accent', '#7c86ff'],
+    ['color-accent', '#e4e4e7'],
     ['color-crit', '#ff5d6f'],
   ])('--%s = %s', (name, value) => {
     expect(token(name)).toBe(value);
