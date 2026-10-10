@@ -1,6 +1,6 @@
 module github.com/seregatipich/squad-admin-panel/apps/bridge
 
-go 1.26.8
+go 1.26.9
 
 require (
 	github.com/coreos/go-systemd/v22 v22.7.0

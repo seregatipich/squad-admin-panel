@@ -12,7 +12,7 @@ There are two ways to run the project and they need different machines:
 - Node 26 and pnpm 9.15 (the repo pins it via `packageManager`; `npm install --global corepack && corepack enable` provides it: Node 25+ no longer bundles corepack).
   The Node range is enforced, not advisory: `.npmrc` sets `engine-strict=true` (so `pnpm install` fails on another major), `.nvmrc` names the major for nvm/fnm, and the pre-push checklist refuses to run on a Node older than `package.json` `engines.node`. A suite run on the wrong Node proves nothing: `localStorage` is `undefined` under happy-dom on Node 25+, and the workers' contract tests spawn the built `dist`, so rebuild (`pnpm turbo run build --filter=<worker>...`) after pulling.
 - Docker with Compose v2 (Docker Desktop on macOS).
-- Only for the full stack: Linux and `sudo`. Go 1.26.8+ only to work on `apps/bridge` (it uses Linux-only syscalls).
+- Only for the full stack: Linux and `sudo`. Go 1.26.9+ only to work on `apps/bridge` (it uses Linux-only syscalls).
 
 ## Develop and run tests (macOS or Linux)
 
