@@ -7,7 +7,9 @@ Drizzle ORM manages the schema via forward-only SQL migrations. The migration ru
 | Path | Purpose |
 |---|---|
 | `packages/db/drizzle/` | SQL migration files (`NNNN_slug.sql`). |
-| `packages/db/drizzle/meta/_journal.json` | Drizzle journal — records applied migration order. **Do not edit by hand.** |
+| `packages/db/drizzle/meta/_journal.json` | Drizzle journal — records applied migration order. Written by `pnpm db:generate`; edit by hand only to resolve a merge collision (see "Writing a migration"). |
+| `packages/db/drizzle/meta/<idx>_snapshot.json` | Schema snapshot `drizzle-kit generate` diffs the TypeScript schema against. The latest one, named after the last journal `idx`, must match `src/schema/` (`test/schema-snapshot.test.ts`). |
+| `packages/db/src/generate-migration.ts` | `pnpm db:generate`: runs `drizzle-kit generate` and renames the file to the next free number. |
 | `packages/db/src/migrate.ts` | Thin runner: connects via `DATABASE_URL`, calls `drizzle-orm/postgres-js/migrator`, exits. |
 | `packages/db/src/schema/` | TypeScript schema files consumed by Drizzle `generate`. |
 
@@ -76,13 +78,16 @@ If a migration shipped to production must be reverted, the path is:
 
 ## Adding a migration
 
-Migrations are **hand-written**. `drizzle-kit generate` cannot be used: the only snapshot it could diff against was from migration 0008, and it numbers files by journal index, which no longer matches the file numbers. `pnpm db:generate` therefore fails on purpose.
+Migrations are generated with `pnpm db:generate` and then completed by hand where Drizzle falls short (triggers, partitioning, data fixes, `IF NOT EXISTS` guards).
 
 1. Edit the relevant schema TS file under `packages/db/src/schema/` so the Drizzle schema matches the database after the migration.
-2. Write `packages/db/drizzle/NNNN_short_descriptive_slug.sql` (next free number, lowercase, underscores) with an opening ticket comment. Separate statements with `--> statement-breakpoint` and keep them idempotent (`IF NOT EXISTS`, `DROP … IF EXISTS` before `ADD`).
-3. Append the entry to `packages/db/drizzle/meta/_journal.json`: next `idx`, `"version": "7"`, a `when` later than the previous entry's, the file name without `.sql` as `tag`, `"breakpoints": true`.
+2. Run `pnpm db:generate <slug>` (lowercase letters, digits, `_`). It builds `@squad/db`, diffs the schema against the latest snapshot, writes `drizzle/NNNN_<slug>.sql` with the next free file number, appends the journal entry (next `idx`, `"version": "7"`, a `when` later than the previous entry's, `"breakpoints": true`) and writes the new `meta/<idx>_snapshot.json`. No database is needed. It prints `No schema changes` and writes nothing when the schema equals the snapshot.
+   - For SQL the schema cannot express (a trigger, a data backfill, a partition), run `pnpm db:generate <slug> --custom`: it creates an empty `NNNN_<slug>.sql` and carries the snapshot over unchanged. Change the schema TS first if the migration also changes what Drizzle models, and run the plain form.
+3. Open the file and finish it: an opening ticket comment, statements separated by `--> statement-breakpoint`, idempotent (`IF NOT EXISTS`, `DROP … IF EXISTS` before `ADD`), plus any hand-written DDL. Never edit the snapshot or the journal to make a hand-written change "fit".
 4. Apply locally: `DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate`, and cover the change with a test under `packages/db/test/`.
-5. Stage both the schema change and the migration file in the same commit.
+5. Stage the schema change, the migration file, the journal and the snapshot in the same commit.
+
+Drizzle names a file after its journal position, which fell behind the file numbers long ago (see "Current migrations"), so `db:generate` renames the file it produced to the next free file number; the snapshot keeps drizzle-kit's name (`meta/<journal idx>_snapshot.json`) because it is addressed by journal position. Snapshots older than 0126 do not exist: `0126_snapshot.json` is the baseline taken from the TypeScript schema (which `test/schema-ddl-parity.test.ts` keeps equal to the migrated database for indexes and CHECKs).
 
 Never renumber or edit an applied migration file — not even a comment.
 
@@ -94,7 +99,7 @@ Never renumber or edit an applied migration file — not even a comment.
 - **CHECK constraints on large partitioned tables are added `NOT VALID`** (`events`, `chat_messages`, `combat_events`, `diagnostic_events`, `bonus_transactions`, `player_sessions`), followed by `VALIDATE CONSTRAINT` in its own statement. A plain `ADD CONSTRAINT … CHECK` scans every partition under an ACCESS EXCLUSIVE lock that is held until the migration transaction commits; `VALIDATE` only takes SHARE UPDATE EXCLUSIVE. The same applies to foreign keys on large tables.
 - **No index builds or row rewrites on large tables in a migration** (`events`, `diagnostic_events`, `combat_events`, `chat_messages`, `audit_log`, `players`), enforced for migrations numbered 0139 and later (earlier files are the grandfathered baseline). See "Large tables" below.
 - **Indexes on large partitioned tables** are built per partition: `CREATE INDEX … ON ONLY parent`, one index per partition, then `ALTER INDEX … ATTACH PARTITION`.
-- **The journal and the files agree** (checked for every migration, no grandfathering). Merging two branches that each added a migration collides on the tail of `meta/_journal.json`; keep both sides, give the later migration the next free number, and make its `when` later than the previous entry's. The lint fails on a file with no journal entry, an entry with no file, two files sharing a number, a repeated `tag` or `idx`, and a `when` that is not later than the previous entry's — the last is silent in production, because `drizzle-orm` skips an entry older than the latest one already applied.
+- **The journal and the files agree** (checked for every migration, no grandfathering). Merging two branches that each added a migration collides on the tail of `meta/_journal.json`; keep both sides, give the later migration the next free number, and make its `when` later than the previous entry's. Both branches also created a `meta/<idx>_snapshot.json` for the same `idx`: on the branch that merges second, drop its migration, journal entry and snapshot, merge, and run `pnpm db:generate` again so the snapshot chain includes both schema changes. The lint fails on a file with no journal entry, an entry with no file, two files sharing a number, a repeated `tag` or `idx`, and a `when` that is not later than the previous entry's — the last is silent in production, because `drizzle-orm` skips an entry older than the latest one already applied.
 - **Stay compatible with the previous release**, which keeps running against the new schema after a rollback: add first, drop what it still reads only in a later release.
 
 ### Large tables

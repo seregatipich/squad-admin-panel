@@ -123,7 +123,7 @@ It installs the host bridge (`install-host-bridge.sh`), creates the `data/` tree
 | `pnpm turbo run typecheck` | TS strict check everywhere; runs `go build` on the bridge. |
 | `pnpm exec biome check .` | Lint + format. Add `--write` to auto-fix. |
 | `pnpm verify:audit-chain` | Out-of-band hash-chain validation. |
-| `pnpm db:generate` | Refuses to run: migrations are hand-written, see [migrations.md](../operations/migrations.md). |
+| `pnpm db:generate <slug> [--custom]` | New migration from a schema edit, or an empty one for hand-written DDL. Needs no database; see [migrations.md](../operations/migrations.md). |
 | `pnpm db:migrate` | Apply migrations. Requires `DATABASE_URL`. |
 | `pnpm db:studio` | Drizzle Studio. |
 | `pnpm --silent mint:owner-session -- --steam-id64 <id> --confirm-steam-id64 <id> --name <name>` | Promote a player to Owner and print a six-hour panel session token. Requires `DATABASE_URL`; treat stdout as a secret. |
@@ -267,7 +267,7 @@ Two files must stay green:
 
 ## Migrations
 
-Migrations are hand-written: `pnpm db:generate` refuses to run, because Drizzle's generator would diff against a stale snapshot and misnumber the file, and it misses the audit hash-chain trigger, partitioning and functional indexes. After editing a schema file, write the SQL by hand as described in [migrations.md](../operations/migrations.md), then apply it to your database with `pnpm db:migrate` (it needs `DATABASE_URL`; the one `new-test-db.sh` exports is already migrated).
+After editing a schema file, run `pnpm db:generate <slug>` to get the migration, add what the generator cannot express (the audit hash-chain trigger, partitioning, functional indexes) as described in [migrations.md](../operations/migrations.md), then apply it to your database with `pnpm db:migrate` (it needs `DATABASE_URL`; the one `new-test-db.sh` exports is already migrated).
 
 ## Optional: SOPS-encrypted .env
 

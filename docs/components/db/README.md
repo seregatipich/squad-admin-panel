@@ -12,7 +12,7 @@ Postgres 18+ via Drizzle ORM 0.45. Source of truth for the operational data mode
 ## What this component does NOT do
 
 - It does not own any business logic.
-- Drizzle's `generate` is used after schema edits, but the generated SQL is **not** authoritative — Phase 0 ships hand-written SQL (audit triggers, monthly partitions, functional indexes) that the generator can't produce. After regenerating, merge by hand and keep the triggers intact.
+- Drizzle's `generate` (`pnpm db:generate`) is used after schema edits, but the generated SQL is **not** authoritative — the schema also relies on hand-written SQL (audit triggers, monthly partitions, functional indexes) that the generator can't produce. Add it to the generated migration and keep the triggers intact.
 
 ## Schema files
 
@@ -42,10 +42,9 @@ DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate
 After editing a schema file:
 
 ```bash
-pnpm db:generate
-# review packages/db/drizzle/<n>_<name>.sql
-# merge by hand if it overrides hand-written triggers
-git add packages/db/drizzle/*.sql
+pnpm db:generate <slug>
+# review packages/db/drizzle/<n>_<slug>.sql, add the hand-written DDL it cannot express
+git add packages/db/drizzle
 ```
 
 ## Hash chain integrity

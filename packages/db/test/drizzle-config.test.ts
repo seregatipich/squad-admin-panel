@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 describe('drizzle.config', () => {
   it('specifies postgresql dialect', async () => {
@@ -14,5 +14,13 @@ describe('drizzle.config', () => {
     const config = mod.default;
     expect(typeof config.out).toBe('string');
     expect(config.out).toContain('drizzle');
+  });
+
+  it('loads without DATABASE_URL: generating a migration needs no database', async () => {
+    vi.resetModules();
+    vi.stubEnv('DATABASE_URL', '');
+    const config = (await import('../drizzle.config.js')).default;
+    expect('dbCredentials' in config).toBe(false);
+    vi.unstubAllEnvs();
   });
 });
