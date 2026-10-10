@@ -22,7 +22,7 @@ export interface Version {
   created_at: string;
 }
 
-export interface BlameLine {
+interface BlameLine {
   text: string;
   version_id: string;
   author_user_id: string | null;

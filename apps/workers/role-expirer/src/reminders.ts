@@ -18,7 +18,7 @@ const DEFAULT_WINDOWS_DAYS = [7, 3, 1];
 const WINDOW_DAYS_MIN = 1;
 const WINDOW_DAYS_MAX = 90;
 
-export interface ExpiringGrant {
+interface ExpiringGrant {
   playerId: string;
   playerName: string;
   roleId: string;
@@ -185,7 +185,7 @@ export function createRoleExpiryReminderDeps(
   };
 }
 
-export async function loadReminderWindows(db: DatabaseClient): Promise<number[]> {
+async function loadReminderWindows(db: DatabaseClient): Promise<number[]> {
   const rows = await db
     .select({ windows: economySettings.vipExpiryWindowsDays })
     .from(economySettings)
@@ -195,7 +195,7 @@ export async function loadReminderWindows(db: DatabaseClient): Promise<number[]>
   return Array.isArray(windows) ? windows : DEFAULT_WINDOWS_DAYS;
 }
 
-export async function findExpiringGrants(
+async function findExpiringGrants(
   db: DatabaseClient,
   now: Date,
   maxWindowDays: number,
@@ -237,7 +237,7 @@ export async function findExpiringGrants(
   });
 }
 
-export async function claimExpiryNotification(
+async function claimExpiryNotification(
   db: Pick<DatabaseClient, 'insert'>,
   claim: ExpiryNotificationClaim,
 ): Promise<{ id: string } | null> {

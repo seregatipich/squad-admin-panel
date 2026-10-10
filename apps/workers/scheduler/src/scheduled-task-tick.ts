@@ -3,10 +3,10 @@ import type { RconOperatorCommandName } from '@squad/shared-types';
 import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
 
 /** Server action a scheduled task performs when it becomes due (AUTO-2, #73). */
-export type ScheduledTaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
+type ScheduledTaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
 
 /** Structured parameters carried by a task, discriminated by `taskType`. */
-export interface ScheduledTaskParams {
+interface ScheduledTaskParams {
   layer?: string;
   message?: string;
   /** Ordered rotation of broadcast texts (MSG-4, #187); overrides `message` when present. */
@@ -35,7 +35,7 @@ export interface ScheduledTaskEntry {
   createdAt: Date;
 }
 
-export type ScheduledTaskRunStatus = 'executed' | 'skipped_depot_update' | 'failed';
+type ScheduledTaskRunStatus = 'executed' | 'skipped_depot_update' | 'failed';
 
 export interface ScheduledTaskRunRecord {
   taskId: string;
@@ -44,7 +44,7 @@ export interface ScheduledTaskRunRecord {
   detail: Record<string, unknown>;
 }
 
-export interface ScheduledTaskAuditEntry {
+interface ScheduledTaskAuditEntry {
   actor: { kind: 'system'; label: 'task-scheduler' };
   actionType: 'server.scheduled_task.execute' | 'server.scheduled_task.skip_depot_update';
   targetType: 'scheduled_task';
@@ -84,13 +84,13 @@ export interface ScheduledTaskTickDeps {
 }
 
 /** Failed-dispatch count and earliest next attempt for one task occurrence. */
-export interface TaskRetryState {
+interface TaskRetryState {
   attempts: number;
   nextAttemptAt: number;
 }
 
 /** A transient failure is abandoned (cursor advanced) after this many attempts. */
-export const MAX_DISPATCH_ATTEMPTS = 5;
+const MAX_DISPATCH_ATTEMPTS = 5;
 const RETRY_BASE_DELAY_MS = 30_000;
 const RETRY_MAX_DELAY_MS = 10 * 60_000;
 

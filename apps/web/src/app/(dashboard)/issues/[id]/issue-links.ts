@@ -1,9 +1,4 @@
-export const ISSUE_LINK_ENTITY_TYPES = [
-  'player',
-  'server',
-  'moderation_action',
-  'media_file',
-] as const;
+const ISSUE_LINK_ENTITY_TYPES = ['player', 'server', 'moderation_action', 'media_file'] as const;
 export type IssueLinkEntityType = (typeof ISSUE_LINK_ENTITY_TYPES)[number];
 
 /** One ticket→entity link as `GET /api/v1/issues/:id` expands it. */

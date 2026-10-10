@@ -12,7 +12,7 @@ import { persistEventEnvelope } from '../event-store.js';
 import { publish } from '../publish.js';
 import type { BannedIpRuleCache } from './rules-cache.js';
 
-export const LIVE_BUS_CHANNEL = 'live-bus';
+const LIVE_BUS_CHANNEL = 'live-bus';
 
 /** No two kicks for the same identity+rule within this window (kick-loop prevention). */
 const COOLDOWN_SECONDS = 60;

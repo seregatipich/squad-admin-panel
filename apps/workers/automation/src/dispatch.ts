@@ -13,11 +13,11 @@ import type { PluginRegistration, PluginRegistry } from './registry.js';
 /** Consumer group name every automation-worker process shares when reading event streams. */
 export const DISPATCH_CONSUMER_GROUP = 'automation-dispatch:v1';
 /** Hard ceiling on how long a single plugin invocation may run before it is abandoned. */
-export const DEFAULT_PLUGIN_TIMEOUT_MS = 5_000;
+const DEFAULT_PLUGIN_TIMEOUT_MS = 5_000;
 /** How long a single XREADGROUP call blocks waiting for new entries. */
-export const DEFAULT_BLOCK_MS = 1_000;
+const DEFAULT_BLOCK_MS = 1_000;
 /** Max entries read per stream per XREADGROUP call. */
-export const DEFAULT_BATCH_SIZE = 50;
+const DEFAULT_BATCH_SIZE = 50;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -170,11 +170,11 @@ export async function dispatchEnvelope(
  * orphaned by a crash or left pending after a failed `onEnvelope` is retried
  * instead of sitting in the pending list forever (#841).
  */
-export const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
+const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
 /** Max entries claimed per stream per XAUTOCLAIM call. */
-export const DEFAULT_RECLAIM_BATCH_SIZE = 50;
+const DEFAULT_RECLAIM_BATCH_SIZE = 50;
 /** How often the pending-entry reclaim sweep runs (it also runs once at boot). */
-export const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
+const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
 /**
  * How often the stream set is re-discovered. Discovery is a keyspace-wide
  * `SCAN`, whose cost grows with every key in Redis (dedup keys included), so
@@ -182,7 +182,7 @@ export const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
  * stream is picked up within this interval; its consumer group starts at `0`,
  * so events published before discovery are still delivered.
  */
-export const DEFAULT_STREAM_REFRESH_MS = 30_000;
+const DEFAULT_STREAM_REFRESH_MS = 30_000;
 
 /**
  * Creates the consumer group for `stream` if it doesn't already exist (idempotent).

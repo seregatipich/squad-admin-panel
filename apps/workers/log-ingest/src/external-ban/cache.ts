@@ -36,7 +36,7 @@ function parseAction(value: string): ExternalBanAction {
 }
 
 /** Loads the active, enabled external bans that can be checked on join. */
-export async function loadActiveExternalBans(db: DatabaseClient): Promise<ExternalBanMatch[]> {
+async function loadActiveExternalBans(db: DatabaseClient): Promise<ExternalBanMatch[]> {
   const rows = (await db
     .select({
       externalBanId: externalBans.id,

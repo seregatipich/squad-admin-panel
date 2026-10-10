@@ -40,10 +40,7 @@ export async function loadEnabledAutomationRules(
  * stream. Mirrors `apps/workers/scheduler/src/deps.ts`'s `sendRconCommand`
  * (the API-side helper cannot be imported from a worker package).
  */
-export async function sendRconCommand(
-  redis: Pick<Redis, 'xadd'>,
-  dispatch: RconDispatch,
-): Promise<void> {
+async function sendRconCommand(redis: Pick<Redis, 'xadd'>, dispatch: RconDispatch): Promise<void> {
   const request = rconCommandRequestSchema.parse({
     request_id: uuidv7(),
     command: dispatch.command as RconOperatorCommandName,
@@ -63,10 +60,7 @@ export async function sendRconCommand(
 }
 
 /** Appends one firing-history row to `automation_runs`. */
-export async function recordAutomationRun(
-  db: DatabaseClient,
-  draft: AutomationRunDraft,
-): Promise<void> {
+async function recordAutomationRun(db: DatabaseClient, draft: AutomationRunDraft): Promise<void> {
   await db.insert(automationRuns).values({
     ruleId: draft.ruleId,
     serverId: draft.serverId,
@@ -78,7 +72,7 @@ export async function recordAutomationRun(
 }
 
 /** Writes a system-actor audit entry for a rule firing. */
-export async function writeAutomationAuditEntry(
+async function writeAutomationAuditEntry(
   db: DatabaseClient,
   draft: AutomationAuditDraft,
 ): Promise<void> {

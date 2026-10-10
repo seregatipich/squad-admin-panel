@@ -229,7 +229,7 @@ export function JoinsPanel({ playerId }: { playerId: string }) {
 
 /* ------------------------------ История ------------------------------ */
 
-export interface HistoryEntry {
+interface HistoryEntry {
   id: string;
   action_type: string;
   reason: string | null;
@@ -242,7 +242,7 @@ export interface HistoryEntry {
   evidence_count?: number;
 }
 
-export const ACTION_LABEL: Record<string, string> = {
+const ACTION_LABEL: Record<string, string> = {
   warn: 'предупреждение',
   kick: 'кик',
   ban: 'бан',
@@ -253,7 +253,7 @@ export const ACTION_LABEL: Record<string, string> = {
   unban: 'разбан',
 };
 
-export const ACTION_TONE: Record<string, string> = {
+const ACTION_TONE: Record<string, string> = {
   warn: 'text-warn-ink',
   kick: 'text-warn-ink',
   ban: 'text-crit-ink',
@@ -274,7 +274,7 @@ const HISTORY_FILTERS = [
   { value: 'unban', label: 'Разбаны' },
 ];
 
-export function authorLabel(entry: HistoryEntry): string {
+function authorLabel(entry: HistoryEntry): string {
   if (entry.author.kind === 'player') return entry.author.name ?? 'админ';
   return entry.author.label ?? 'система';
 }

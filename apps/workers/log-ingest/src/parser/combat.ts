@@ -17,8 +17,8 @@
  */
 import type { LogLine } from './patterns.js';
 
-export const COMBAT_DAMAGE_CATEGORY = 'LogSquad';
-export const COMBAT_TRACE_CATEGORY = 'LogSquadTrace';
+const COMBAT_DAMAGE_CATEGORY = 'LogSquad';
+const COMBAT_TRACE_CATEGORY = 'LogSquadTrace';
 
 export type CombatKind = 'combat_damage' | 'combat_wound' | 'combat_death' | 'combat_revive';
 

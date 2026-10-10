@@ -62,7 +62,7 @@ export class MediaMagicByteMismatchError extends Error {
  * ISO-BMFF major brand is checked too, so HEIF/AVIF images are not accepted
  * as video.
  */
-export function matchesMagicBytes(mimeType: MediaUploadMimeType, header: Buffer): boolean {
+function matchesMagicBytes(mimeType: MediaUploadMimeType, header: Buffer): boolean {
   switch (mimeType) {
     case 'image/png':
       return (

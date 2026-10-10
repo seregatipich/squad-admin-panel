@@ -19,8 +19,6 @@ export interface ParseResult {
   skipped: number;
 }
 
-export type BanSourceFormat = 'squad_bans_cfg' | 'battlemetrics_json' | 'json_generic' | 'csv';
-
 /** Dispatches to the adapter matching `format`; throws for an unknown/unsupported format. */
 export function parseBanList(
   format: string,

@@ -8,7 +8,7 @@ import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
 
 /** Действие модерации над одним игроком прямо из строки ростера. */
-export type QuickAction = 'warn' | 'kick' | 'ban';
+type QuickAction = 'warn' | 'kick' | 'ban';
 
 export interface QuickRequest {
   action: QuickAction;

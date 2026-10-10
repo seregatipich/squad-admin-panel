@@ -19,7 +19,7 @@ export interface MapVoteCandidateEntry {
   deprecated: boolean;
 }
 
-export interface MapVoteAuditEntry {
+interface MapVoteAuditEntry {
   actor: { kind: 'system'; label: 'map-vote-scheduler' };
   actionType:
     | 'server.map_vote.applied'

@@ -14,7 +14,7 @@ export const DEFAULT_JOIN_GRACE_SECONDS = 60;
  * prune partitions and every match close scans the server's full session
  * history (#63 finding 923).
  */
-export const MATCH_ROSTER_SESSION_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+const MATCH_ROSTER_SESSION_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
 /** The one Redis call match assembly makes; an ioredis client satisfies it. */
 export interface RosterSnapshotReader {
@@ -122,7 +122,7 @@ export function filterRosterByPlaySeconds(
  * still describe that match: the close is handled a moment after its log line,
  * and the snapshot keeps refreshing every 2 s.
  */
-export const ROSTER_SNAPSHOT_SLACK_MS = 120_000;
+const ROSTER_SNAPSHOT_SLACK_MS = 120_000;
 
 interface SnapshotPlayer {
   eos_id: string | null;
@@ -313,7 +313,7 @@ async function loadClosedMatch(
   return { id: row.id, serverId: row.serverId, startedAt: row.startedAt, endedAt: row.endedAt };
 }
 
-export async function computeMatchRoster(
+async function computeMatchRoster(
   db: DatabaseClient,
   redis: RosterSnapshotReader,
   params: { serverId: string; matchStart: Date; matchEnd: Date },

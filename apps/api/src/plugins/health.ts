@@ -4,13 +4,13 @@ import { sql } from 'drizzle-orm';
 import fp from 'fastify-plugin';
 
 /** Default upper bound for each `/ready` dependency probe. */
-export const READY_CHECK_TIMEOUT_MS = 1_000;
+const READY_CHECK_TIMEOUT_MS = 1_000;
 
 /**
  * How long a `/ready` verdict is reused. The reverse proxy, the deploy gate
  * and the dashboard all poll it, so the probes run at most once per window.
  */
-export const READY_CACHE_TTL_MS = 2_000;
+const READY_CACHE_TTL_MS = 2_000;
 
 /**
  * Workers that publish a heartbeat but have no compose service, so they are
@@ -19,7 +19,7 @@ export const READY_CACHE_TTL_MS = 2_000;
  */
 export const UNMONITORED_WORKER_HEARTBEATS = ['backup', 'stats'] as const;
 
-export interface HealthPluginOptions {
+interface HealthPluginOptions {
   /** Per-check timeout for `/ready`; defaults to {@link READY_CHECK_TIMEOUT_MS}. */
   readyCheckTimeoutMs?: number;
   /** How long a `/ready` verdict is reused; defaults to {@link READY_CACHE_TTL_MS}. */

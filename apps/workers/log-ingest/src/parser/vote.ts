@@ -16,11 +16,11 @@
  */
 import type { LogLine } from './patterns.js';
 
-export const VOTE_CATEGORY = 'LogSquadVoteSystem';
+const VOTE_CATEGORY = 'LogSquadVoteSystem';
 
-export type VoteType = 'map_skip' | 'map_change' | 'admin';
-export type VoteChoice = 'yes' | 'no';
-export type VoteResult = 'passed' | 'failed' | 'cancelled';
+type VoteType = 'map_skip' | 'map_change' | 'admin';
+type VoteChoice = 'yes' | 'no';
+type VoteResult = 'passed' | 'failed' | 'cancelled';
 
 export interface VoteIdentity {
   eosId: string | null;
@@ -136,7 +136,7 @@ export function parseVoteEnd(parsed: LogLine): ParsedVoteEnd | null {
   };
 }
 
-export interface VoteBallotRecord {
+interface VoteBallotRecord {
   voter: VoteIdentity;
   choice: VoteChoice;
   votedAt: string;

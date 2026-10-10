@@ -801,25 +801,19 @@ func retentionErrorMessage(err error) string {
 	return err.Error()
 }
 
-// Accept: any config file under /var/lib/squad-panel/configs/{uuid}/ServerConfig/,
-// any file under /var/lib/squad-panel/saved/{uuid}/ (Squad logs etc.),
-// and read-only access to the squad-depot volume's on-disk location so the
-// install flow can seed a new server's configs from depot defaults. The
-// depot root is configurable via PANEL_DEPOT_HOST_PATH (see fsx.DepotHostPath);
-// for bind-mounted squad-depot volumes Docker does NOT populate the
-// /var/lib/docker/volumes/squad-depot/_data stub, so the operator must set
-// the env var to the bind-mount source directly.
-//
-// This check is lexical only; readers must open through openReadableRoot /
-// openReadableFile so the path is also resolved inside its trust root.
-func validateReadablePath(p string) error {
-	_, _, err := readableTrustRoot(p)
-	return err
-}
-
-// readableTrustRoot maps a path on the readable allowlist (see
-// validateReadablePath) to the directory its resolution must stay inside, plus
-// the path relative to that directory. configs/{uuid} and saved/{uuid} are
+// readableTrustRoot maps a path on the readable allowlist to the directory its
+// resolution must stay inside, plus the path relative to that directory.
+// Accepted: any config file under /var/lib/squad-panel/configs/{uuid}/ServerConfig/,
+// any file under /var/lib/squad-panel/saved/{uuid}/ (Squad logs etc.), and
+// read-only access to the squad-depot volume's on-disk location so the install
+// flow can seed a new server's configs from depot defaults. The depot root is
+// configurable via PANEL_DEPOT_HOST_PATH (see fsx.DepotHostPath); for
+// bind-mounted squad-depot volumes Docker does NOT populate the
+// /var/lib/docker/volumes/squad-depot/_data stub, so the operator must set the
+// env var to the bind-mount source directly. Readers must open through
+// openReadableRoot / openReadableFile so the path is resolved inside its trust
+// root.
+// configs/{uuid} and saved/{uuid} are
 // scoped per server: configs/{uuid}/ServerConfig and saved/{uuid} are
 // bind-mounted read-write into the game container, so anything inside may be
 // a planted symlink, while the {uuid} directory itself (a mount source or its

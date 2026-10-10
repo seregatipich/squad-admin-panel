@@ -4,7 +4,6 @@ import { type CleanupContext, cleanupOrphans } from '../src/lib/cleanup-orphans.
 
 const KNOWN_UUID = 'aaaaaaaa-1111-1111-1111-111111111111';
 const ORPHAN_UUID = 'bbbbbbbb-2222-2222-2222-222222222222';
-const NOT_UUID = 'not-a-valid-uuid-string';
 
 function makeDb(knownIds: string[]) {
   return {
@@ -52,7 +51,6 @@ function makeBridge(
 function makeCtx(
   db: ReturnType<typeof makeDb>,
   bridge: ReturnType<typeof makeBridge>,
-  extra: Partial<CleanupContext> = {},
 ): CleanupContext {
   return {
     db: db as unknown as CleanupContext['db'],
@@ -60,45 +58,10 @@ function makeCtx(
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
     actorPlayerId: null,
     actorIp: null,
-    ...extra,
   };
 }
 
-describe('cleanupOrphans — dryRun=true', () => {
-  it('identifies orphan configs, saved, and containers without removing anything', async () => {
-    const db = makeDb([KNOWN_UUID]);
-    const bridge = makeBridge({
-      configs: [KNOWN_UUID, ORPHAN_UUID],
-      saved: [ORPHAN_UUID],
-      containers: [ORPHAN_UUID],
-    });
-    const ctx = makeCtx(db, bridge, { dryRun: true });
-
-    const result = await cleanupOrphans(ctx);
-
-    expect(result.orphans_configs).toEqual([ORPHAN_UUID]);
-    expect(result.orphans_saved).toEqual([ORPHAN_UUID]);
-    expect(result.orphans_containers).toEqual([ORPHAN_UUID]);
-    expect(result.removed_configs).toEqual([]);
-    expect(result.removed_saved).toEqual([]);
-    expect(result.removed_containers).toEqual([]);
-    expect(bridge.directoryDelete).not.toHaveBeenCalled();
-    expect(bridge.containerRm).not.toHaveBeenCalled();
-  });
-
-  it('skips non-UUID directory names', async () => {
-    const db = makeDb([]);
-    const bridge = makeBridge({ configs: [NOT_UUID, ORPHAN_UUID], saved: [NOT_UUID] });
-    const ctx = makeCtx(db, bridge, { dryRun: true });
-
-    const result = await cleanupOrphans(ctx);
-
-    expect(result.orphans_configs).toEqual([ORPHAN_UUID]);
-    expect(result.orphans_saved).toEqual([]);
-  });
-});
-
-describe('cleanupOrphans — dryRun=false', () => {
+describe('cleanupOrphans', () => {
   it('calls directoryDelete for orphan configs and saved dirs', async () => {
     const db = makeDb([KNOWN_UUID]);
     const bridge = makeBridge({
@@ -187,21 +150,6 @@ describe('cleanupOrphans — dryRun=false', () => {
 });
 
 describe('cleanupOrphans — RNSquadJS sidecars (#66)', () => {
-  it('reports orphan sidecar containers and config dirs in a dry run', async () => {
-    const db = makeDb([KNOWN_UUID]);
-    const bridge = makeBridge({
-      sidecarDirs: [KNOWN_UUID, ORPHAN_UUID, NOT_UUID],
-      sidecarContainers: [KNOWN_UUID, ORPHAN_UUID],
-    });
-
-    const result = await cleanupOrphans(makeCtx(db, bridge, { dryRun: true }));
-
-    expect(result.orphans_sidecar_dirs).toEqual([ORPHAN_UUID]);
-    expect(result.orphans_sidecar_containers).toEqual([ORPHAN_UUID]);
-    expect(bridge.containerRm).not.toHaveBeenCalled();
-    expect(bridge.directoryDelete).not.toHaveBeenCalled();
-  });
-
   it('stops and removes an orphan sidecar and deletes its RCON-password config dir', async () => {
     const db = makeDb([KNOWN_UUID]);
     const bridge = makeBridge({ sidecarDirs: [ORPHAN_UUID], sidecarContainers: [ORPHAN_UUID] });

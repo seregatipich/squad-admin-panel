@@ -16,7 +16,7 @@ export interface RotationProfileEntry {
   lastAppliedAt: Date | null;
 }
 
-export interface RotationProfileAuditEntry {
+interface RotationProfileAuditEntry {
   actor: { kind: 'system'; label: 'rotation-scheduler' };
   actionType: 'rotation.profile_applied';
   targetType: 'rotation_profile';

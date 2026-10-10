@@ -304,7 +304,7 @@ export interface IssuePlayerRef {
   name: string;
 }
 
-export interface IssueLabelRef {
+interface IssueLabelRef {
   id: string;
   name: string;
   color: string;

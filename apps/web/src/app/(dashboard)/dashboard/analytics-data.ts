@@ -26,7 +26,7 @@ export interface DashboardAnalytics {
   popular_layers: Array<{ layer: string; matches: number }>;
 }
 
-export type OutcomeKey = 'team1' | 'team2' | 'draw' | 'unknown';
+type OutcomeKey = 'team1' | 'team2' | 'draw' | 'unknown';
 
 export const WINDOW_PRESETS = ANALYTICS_WINDOW_PRESETS;
 

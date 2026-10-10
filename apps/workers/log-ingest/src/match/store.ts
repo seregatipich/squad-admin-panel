@@ -140,7 +140,7 @@ export async function closeServerDown(
   return { closed: rows.length > 0 };
 }
 
-export function parseOnlineCount(statusValue: string | null): number | null {
+function parseOnlineCount(statusValue: string | null): number | null {
   if (!statusValue) return null;
   try {
     const doc = JSON.parse(statusValue) as Record<string, unknown>;

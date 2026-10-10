@@ -4,8 +4,8 @@ export interface ClanGuardSettings {
   updated_at: string | null;
 }
 
-export const GRACE_PERIOD_MIN_SECONDS = 0;
-export const GRACE_PERIOD_MAX_SECONDS = 3600;
+const GRACE_PERIOD_MIN_SECONDS = 0;
+const GRACE_PERIOD_MAX_SECONDS = 3600;
 
 export interface GracePeriodValidation {
   ok: boolean;

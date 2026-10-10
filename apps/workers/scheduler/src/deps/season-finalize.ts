@@ -15,7 +15,7 @@ import { writeSystemAuditEntry } from './shared.js';
 const LEADERBOARD_CACHE_PREFIX = 'leaderboard:';
 
 /** Active, not-yet-frozen seasons — the only ones the finalize tick may close. */
-export async function loadActiveSeasons(db: DatabaseClient): Promise<ActiveSeason[]> {
+async function loadActiveSeasons(db: DatabaseClient): Promise<ActiveSeason[]> {
   const rows = await db
     .select({
       id: seasons.id,
@@ -62,7 +62,7 @@ export async function finalizeSeason(
   });
 }
 
-export async function invalidateLeaderboardCache(
+async function invalidateLeaderboardCache(
   redis: Pick<Redis, 'scanStream' | 'unlink'>,
 ): Promise<number> {
   let removed = 0;

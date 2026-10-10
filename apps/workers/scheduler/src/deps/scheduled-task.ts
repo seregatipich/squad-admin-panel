@@ -36,7 +36,7 @@ export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<Sch
 }
 
 /** Advances a scheduled task's execution cursor after a successful dispatch. */
-export async function setScheduledTaskLastExecutedAt(
+async function setScheduledTaskLastExecutedAt(
   db: DatabaseClient,
   taskId: string,
   executedAt: Date,
@@ -48,7 +48,7 @@ export async function setScheduledTaskLastExecutedAt(
 }
 
 /** Advances a rotating broadcast's cursor to `nextIndex` (MSG-4, #187). */
-export async function setScheduledTaskRotationIndex(
+async function setScheduledTaskRotationIndex(
   db: DatabaseClient,
   taskId: string,
   nextIndex: number,
@@ -65,7 +65,7 @@ export async function setScheduledTaskRotationIndex(
  * task's creator (`created_by`). Skipped by the tick when the task has no
  * author, since `chat_messages.player_id` is NOT NULL.
  */
-export async function echoScheduledBroadcast(
+async function echoScheduledBroadcast(
   db: DatabaseClient,
   echo: ScheduledBroadcastEcho,
 ): Promise<void> {
@@ -80,7 +80,7 @@ export async function echoScheduledBroadcast(
 }
 
 /** Appends one execution-history row to `scheduled_task_runs`. */
-export async function recordScheduledTaskRun(
+async function recordScheduledTaskRun(
   db: DatabaseClient,
   run: ScheduledTaskRunRecord,
 ): Promise<void> {

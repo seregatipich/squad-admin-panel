@@ -23,7 +23,7 @@ const COMBAT_BUFFER_PER_SERVER = 100;
  */
 export const MAX_CLIENT_FRAMES_PER_INTERVAL = 20;
 /** RFC 6455 close code for a client that breaks the frame-rate policy. */
-export const WS_CLOSE_POLICY_VIOLATION = 1008;
+const WS_CLOSE_POLICY_VIOLATION = 1008;
 
 /** Most event types one subscribe/unsubscribe frame may name. */
 const MAX_SUBSCRIPTION_EVENTS = 64;
@@ -97,11 +97,11 @@ function subscriptionEvents(value: unknown): string[] | null {
 }
 
 /** Close code sent when the connection's session or API token is no longer valid. */
-export const WS_CLOSE_SESSION_REVOKED = 4001;
+const WS_CLOSE_SESSION_REVOKED = 4001;
 /** Close code sent when the connection's player no longer holds `server:view`. */
-export const WS_CLOSE_FORBIDDEN = 4003;
+const WS_CLOSE_FORBIDDEN = 4003;
 
-export interface LiveRoutesOptions {
+interface LiveRoutesOptions {
   /**
    * How often each open socket re-checks its session / API token and the
    * player's permissions. Defaults to 30 s; tests pass a short interval.

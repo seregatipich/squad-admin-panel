@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { panelGuard } from '../lib/panel-guard.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
 
-export const SEED_CALL_COOLDOWN_SECONDS = 2 * 60 * 60;
+const SEED_CALL_COOLDOWN_SECONDS = 2 * 60 * 60;
 const SEED_CHANNELS = ['email', 'webpush'] as const;
 
 const serverIdParams = z.object({ id: z.guid() });

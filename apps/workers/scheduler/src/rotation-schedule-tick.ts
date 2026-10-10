@@ -11,7 +11,7 @@ export interface RotationScheduleEntry {
   lastExecutedAt: Date | null;
 }
 
-export interface RotationScheduleAuditEntry {
+interface RotationScheduleAuditEntry {
   actor: { kind: 'system'; label: 'rotation-scheduler' };
   actionType:
     | 'server.rotation_schedule.execute'
@@ -32,7 +32,7 @@ export interface RotationScheduleAuditEntry {
  * window here; there is no evidence a longer allowance for `set_next` is
  * worth the extra branch.
  */
-export const ROTATION_SCHEDULE_MAX_LATENESS_MS = 15 * 60_000;
+const ROTATION_SCHEDULE_MAX_LATENESS_MS = 15 * 60_000;
 
 export interface RotationScheduleTickDeps {
   now?: Date;

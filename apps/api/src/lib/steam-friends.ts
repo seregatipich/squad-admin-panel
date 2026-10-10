@@ -6,7 +6,7 @@ import type Redis from 'ioredis';
  * - `steam_unavailable` — Steam failed, timed out or answered garbage; retry later;
  * - `no_steam_id` / `api_key_missing` — the check could not be attempted.
  */
-export type SteamFriendCheckReason =
+type SteamFriendCheckReason =
   | 'private_profile'
   | 'steam_unavailable'
   | 'no_steam_id'
@@ -28,7 +28,7 @@ export interface FetchSteamFriendCheckDeps {
 
 const CACHE_PREFIX = 'steam-friend-check:';
 const CACHE_TTL_SECONDS = 24 * 60 * 60;
-export const STEAM_FRIENDS_TIMEOUT_MS = 5_000;
+const STEAM_FRIENDS_TIMEOUT_MS = 5_000;
 
 type FriendListLookup =
   | { kind: 'list'; steamIds: Set<string> }

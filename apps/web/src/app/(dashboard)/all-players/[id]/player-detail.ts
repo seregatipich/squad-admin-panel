@@ -2,7 +2,7 @@ import type { RoleColor } from '@squad/shared-config/role-colors';
 import type { PlayerClan } from './ClanWidget';
 import type { SteamSnapshot } from './SteamProfileSection';
 
-export interface Player extends SteamSnapshot {
+interface Player extends SteamSnapshot {
   id: string;
   steam_id64: string | null;
   canonical_name: string;

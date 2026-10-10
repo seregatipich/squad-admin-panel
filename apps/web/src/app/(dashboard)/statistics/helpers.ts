@@ -1,7 +1,7 @@
 const DAY_MS = 86_400_000;
 const DAY_INPUT_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export interface SeriesPoint {
+interface SeriesPoint {
   key: string;
   value: number;
 }

@@ -21,7 +21,7 @@ export interface LinkedModerationAction {
     | { kind: 'system'; label: string | null };
 }
 
-export interface BanAltWarningItem {
+interface BanAltWarningItem {
   player_id: string;
   name: string;
   link_type?: string;

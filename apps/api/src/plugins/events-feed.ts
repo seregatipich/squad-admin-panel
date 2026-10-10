@@ -78,7 +78,7 @@ export function createEventsAppendedCoalescer(
   };
 }
 
-export interface EventsFeedOptions {
+interface EventsFeedOptions {
   databaseUrl: string;
   /** Coalescing window; defaults to 250ms. */
   debounceMs?: number;

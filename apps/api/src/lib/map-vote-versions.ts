@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseClient } from '@squad/db';
-import { configVersions, MAP_VOTE_SELECTIONS, type MapVoteSelection } from '@squad/db/schema';
+import { configVersions, MAP_VOTE_SELECTIONS } from '@squad/db/schema';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -43,7 +43,7 @@ export type MapVoteSnapshot = z.infer<typeof snapshotSchema>;
  * sha256 comparison below would record a new version every time the UI
  * happened to send its rows in another order.
  */
-export function serializeMapVoteSnapshot(snapshot: MapVoteSnapshot): string {
+function serializeMapVoteSnapshot(snapshot: MapVoteSnapshot): string {
   const ordered = {
     enabled: snapshot.enabled,
     selection: snapshot.selection,
@@ -141,5 +141,3 @@ export async function recordMapVoteVersion(
     sha256: sha.toString('hex'),
   };
 }
-
-export type { MapVoteSelection };

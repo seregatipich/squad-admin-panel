@@ -160,7 +160,7 @@ export async function maskConfigSecretsForDiff(
 }
 
 /** Thrown when a masked `Rcon.cfg` is written but no real password is known. */
-export class RconPasswordUnavailableError extends Error {
+class RconPasswordUnavailableError extends Error {
   readonly statusCode = 422;
 
   constructor() {
@@ -175,7 +175,7 @@ export class RconPasswordUnavailableError extends Error {
  * reload, graceful-stop broadcast) connect with the credentials row, so a file
  * that disagrees with it locks the panel out of the server after a restart.
  */
-export class RconCredentialsManagedError extends Error {
+class RconCredentialsManagedError extends Error {
   readonly statusCode = 422;
 
   constructor() {

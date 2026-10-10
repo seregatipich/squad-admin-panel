@@ -2,10 +2,6 @@ import type { RconRefreshScope } from '@squad/shared-config';
 import { PerServerSupervisor } from './supervisor/per-server.js';
 import type { SupervisorOptions, Target } from './supervisor/types.js';
 
-export {
-  DEFAULT_INFO_INTERVAL_MS,
-  DEFAULT_ROSTER_INTERVAL_MS,
-} from './supervisor/server-poller.js';
 export type { SupervisorOptions, Target } from './supervisor/types.js';
 
 /** True when the parameters that pick the TCP/UDP endpoint or the AUTH secret differ. */

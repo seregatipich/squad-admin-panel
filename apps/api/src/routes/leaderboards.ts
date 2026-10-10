@@ -103,7 +103,7 @@ interface SeasonMeta {
  * than with `starts_at::date` avoids the session-timezone dependency that cast
  * would introduce.
  */
-export function seasonPeriodStart(row: Pick<SeasonRow, 'startsAt'>): string {
+function seasonPeriodStart(row: Pick<SeasonRow, 'startsAt'>): string {
   return row.startsAt.toISOString().slice(0, 10);
 }
 

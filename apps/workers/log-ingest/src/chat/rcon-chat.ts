@@ -67,7 +67,7 @@ function readChatEntry(fields: string[]): ParsedChat | null {
  * @param fields - the raw entry fields
  * @throws when Redis is unreachable, so the entry stays pending and is retried
  */
-export async function handleRconChatEntry(
+async function handleRconChatEntry(
   deps: RconChatDeps,
   stream: string,
   fields: string[],

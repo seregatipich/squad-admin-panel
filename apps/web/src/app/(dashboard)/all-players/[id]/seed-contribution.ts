@@ -1,6 +1,6 @@
 import { serverLabel } from '@/lib/format';
 
-export interface SeedContributionWindow {
+interface SeedContributionWindow {
   from: string;
   to: string;
   days: number;
@@ -13,12 +13,12 @@ export interface SeedServerContribution {
   seed_seconds: number;
 }
 
-export interface SeedContributionSeriesPoint {
+interface SeedContributionSeriesPoint {
   day: string;
   seed_seconds: number;
 }
 
-export interface SeedContributionBonus {
+interface SeedContributionBonus {
   k_seed: number;
   earned_points: number;
 }

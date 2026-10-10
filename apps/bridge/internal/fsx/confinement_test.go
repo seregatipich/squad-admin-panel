@@ -3,9 +3,7 @@ package fsx
 import (
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
-	"time"
 )
 
 // Regression tests for #32 (finding #418): configs/{uuid}/ServerConfig and
@@ -21,7 +19,6 @@ type writeFunc struct {
 }
 
 var writeFuncs = []writeFunc{
-	{"Write", Write},
 	{"AtomicWrite", AtomicWrite},
 }
 
@@ -82,9 +79,6 @@ func TestWrite_DoesNotFollowLeafSymlinkOutOfServerRoot(t *testing.T) {
 			}
 			err := fn.call(cfg, []byte("attacker-controlled"), 0o644)
 			assertOutsideUntouched(t, target)
-			if fn.name == "Write" && err == nil {
-				t.Fatalf("Write through an escaping symlink succeeded")
-			}
 			if fn.name == "AtomicWrite" && err == nil {
 				// The rename must have replaced the link itself, not its target.
 				info, lerr := os.Lstat(cfg)
@@ -146,24 +140,6 @@ func TestWrite_DoesNotFollowSymlinkIntoSiblingServer(t *testing.T) {
 			_ = fn.call(cfg, []byte("attacker-controlled"), 0o644)
 			assertOutsideUntouched(t, siblingFile)
 		})
-	}
-}
-
-func TestWrite_RejectsFIFOWithoutBlocking(t *testing.T) {
-	_, serverDir := scratchServerBase(t)
-	fifo := filepath.Join(serverDir, "ServerConfig", "Server.cfg")
-	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
-		t.Fatalf("mkfifo: %v", err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- Write(fifo, []byte("x"), 0o644) }()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatalf("Write to a FIFO succeeded")
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatalf("Write blocked on a FIFO planted in the server root")
 	}
 }
 

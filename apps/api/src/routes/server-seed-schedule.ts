@@ -101,7 +101,7 @@ interface SeedingWindow {
  * matching later `ended` event yields an open window (`ended_at: null`) —
  * the server is presumed still seeding as of the query.
  */
-export function pairSeedingWindows(
+function pairSeedingWindows(
   rows: { kind: string; occurredAt: Date; payload: unknown }[],
 ): SeedingWindow[] {
   const windows: SeedingWindow[] = [];

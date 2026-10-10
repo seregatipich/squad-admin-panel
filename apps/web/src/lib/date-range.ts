@@ -15,7 +15,7 @@ export type CommonDatePreset =
   | 'custom';
 
 /** Every preset some page offers; pages narrow this to the subset they show. */
-export type AnyDatePreset = CommonDatePreset | '24h' | '60days' | '90days';
+type AnyDatePreset = CommonDatePreset | '24h' | '60days' | '90days';
 
 /** Russian labels of the presets offered by the matches, events and votes pages. */
 export const COMMON_DATE_PRESETS: Array<{ value: CommonDatePreset; label: string }> = [

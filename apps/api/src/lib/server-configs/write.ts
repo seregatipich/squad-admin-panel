@@ -24,7 +24,7 @@ import { configPath, hex, sha256 } from './common.js';
  * soft-deleted (#281): the bridge would recreate its config directory and the
  * history row would land on an archived server.
  */
-export class ConfigServerNotFoundError extends Error {
+class ConfigServerNotFoundError extends Error {
   readonly statusCode = 404;
 
   constructor() {
@@ -237,10 +237,7 @@ export type ReloadOutcome =
  * Exported so POST /restore can trigger the same push. Never throws — a
  * failing reload is not a failed write.
  */
-export async function reloadServerConfig(
-  app: FastifyInstance,
-  serverId: string,
-): Promise<ReloadOutcome> {
+async function reloadServerConfig(app: FastifyInstance, serverId: string): Promise<ReloadOutcome> {
   const row = await app.db.query.servers.findFirst({
     where: and(eq(servers.id, serverId), isNull(servers.deletedAt)),
   });

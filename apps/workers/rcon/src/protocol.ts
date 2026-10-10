@@ -65,7 +65,7 @@ export function encodePacket(packet: RconPacket): Buffer {
  * Body of Squad's second answer to the empty probe (see the header comment):
  * the 7 bytes that follow the two null terminators of a size-10 frame.
  */
-export const SQUAD_BROKEN_PROBE_TAIL = Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00]);
+const SQUAD_BROKEN_PROBE_TAIL = Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
 /**
  * Largest packet `size` field the decoder accepts. Valve RCON bodies are at
@@ -73,7 +73,7 @@ export const SQUAD_BROKEN_PROBE_TAIL = Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00
  * that per frame; 1 MiB leaves ample headroom while a corrupted length can no
  * longer make the decoder buffer gigabytes waiting for a frame that never ends.
  */
-export const MAX_RCON_PACKET_SIZE = 1024 * 1024;
+const MAX_RCON_PACKET_SIZE = 1024 * 1024;
 
 /** Wire size of an empty frame: id + type + two null terminators. */
 const EMPTY_FRAME_SIZE = 10;
