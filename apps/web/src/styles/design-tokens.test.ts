@@ -12,14 +12,14 @@ function token(name: string): string {
 
 describe('токены базовой темы (HIG dark)', () => {
   it.each([
-    ['color-bg', '#1c1c1e'],
-    ['color-surface', '#2c2c2e'],
-    ['color-raised', '#3a3a3c'],
-    ['color-line', '#38383a'],
-    ['color-line-2', '#48484a'],
+    ['color-bg', '#14141c'],
+    ['color-surface', '#1f1f2b'],
+    ['color-raised', '#2d2d3d'],
+    ['color-line', '#363644'],
+    ['color-line-2', '#4b4b5e'],
     ['color-ink', '#ffffff'],
-    ['color-accent', '#409cff'],
-    ['color-crit', '#ff6961'],
+    ['color-accent', '#7c86ff'],
+    ['color-crit', '#ff5d6f'],
   ])('--%s = %s', (name, value) => {
     expect(token(name)).toBe(value);
   });
