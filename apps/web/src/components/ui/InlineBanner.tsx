@@ -78,16 +78,19 @@ export function InlineBanner({
   action,
   onDismiss,
   dismissLabel,
+  className,
 }: {
   tone: InlineBannerTone;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  /** Декор поверх тоновой поверхности — например, штриховка `hatch-dense`. */
+  className?: string;
 } & DismissProps) {
   return (
     <div
       role={TONE_ROLE[tone]}
-      className={`flex items-start gap-3 rounded-card border p-3 ${TONE_SURFACE[tone]}`}
+      className={`flex items-start gap-3 rounded-card border p-3 ${TONE_SURFACE[tone]} ${className ?? ''}`}
     >
       <span aria-hidden="true" className={`text-[13px] leading-5 ${TONE_MARK[tone]}`}>
         {TONE_GLYPH[tone]}
