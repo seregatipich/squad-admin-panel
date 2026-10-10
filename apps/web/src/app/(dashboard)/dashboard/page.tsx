@@ -60,6 +60,8 @@ export default function DashboardPage() {
   const [readyError, setReadyError] = useState<string | null>(null);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [workersError, setWorkersError] = useState<string | null>(null);
+  const [reportsPending, setReportsPending] = useState<number | null>(null);
+  const [reportsError, setReportsError] = useState<string | null>(null);
   // Первый ответ ещё не пришёл: без этого флага пустой список неотличим от
   // загрузки, и оператор видит «Серверов нет» там, где идёт первый запрос (§8).
   const [loaded, setLoaded] = useState(false);
@@ -108,6 +110,9 @@ export default function DashboardPage() {
         fetchJson<{ items: AuditRow[] }>('/api/v1/audit?page_size=25'),
         fetchJson<ReadyCheck>('/api/v1/health/dependencies'),
         fetchJson<{ items: Worker[] }>('/api/v1/health/workers'),
+        // Только количество ожидающих репортов — список не нужен, total
+        // приходит даже при page_size=1.
+        fetchJson<{ total: number }>('/api/v1/reports?status=pending&page_size=1'),
       ]);
       if (!mountedRef.current) return;
       setLoaded(true);
@@ -154,6 +159,13 @@ export default function DashboardPage() {
       } else {
         setWorkers([]);
         setWorkersError((results[5].reason as Error).message);
+      }
+
+      if (results[6].status === 'fulfilled') {
+        setReportsPending(results[6].value.total);
+        setReportsError(null);
+      } else {
+        setReportsError((results[6].reason as Error).message);
       }
     } finally {
       loadInFlightRef.current = false;
@@ -262,7 +274,7 @@ export default function DashboardPage() {
           tint="indigo"
         />
         <StatTile
-          label="Состояние хоста"
+          label="Здоровье хоста"
           value={HEALTH_LABEL[health.level]}
           hint={
             health.reasons[0] ??
@@ -275,10 +287,16 @@ export default function DashboardPage() {
           tint={HEALTH_TILE_TINT[health.level]}
         />
         <StatTile
-          label="Тревоги"
-          value={alerts.length.toString()}
-          hint={alerts[0] ?? 'тревог нет'}
-          tint={alerts.length ? 'amber' : 'sky'}
+          label="Репорты"
+          value={reportsError ? 'нет данных' : (reportsPending ?? 0).toString()}
+          hint={
+            reportsError
+              ? `очередь репортов недоступна: ${reportsError}`
+              : reportsPending
+                ? `${pluralize(reportsPending, 'репорт ждёт', 'репорта ждут', 'репортов ждут')} разбора`
+                : 'новых репортов нет'
+          }
+          tint={reportsPending ? 'amber' : 'sky'}
           className="sm:col-span-2"
         />
       </div>
