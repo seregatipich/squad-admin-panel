@@ -6,6 +6,7 @@ import { PanelDock } from '@/components/PanelDock';
 import { RoleExpiryToast } from '@/components/RoleExpiryToast';
 import { SeedNotificationToast } from '@/components/SeedNotificationToast';
 import { ServerBar } from '@/components/ServerBar';
+import { SiteFooter } from '@/components/SiteFooter';
 import { TopNav } from '@/components/TopNav';
 import { ToastRegion } from '@/components/ui/ToastRegion';
 import { apiFetch } from '@/lib/api';
