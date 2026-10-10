@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatAbsolute, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { cachedApiGet } from '@/lib/read-cache';
+import { weaponIconSrc } from '@/lib/squad-assets';
 
 /**
  * Вкладки карточки игрока: каждая лениво грузит свой узкий список (чат,
@@ -154,25 +155,43 @@ export function CombatPanel({ playerId, kind }: { playerId: string; kind: Combat
     <PanelBody state={state} emptyText={COMBAT_EMPTY[kind]}>
       {(rows) => (
         <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Боевые события">
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex items-baseline justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
-            >
-              <span className="min-w-0 truncate text-[13px] text-ink">
-                {kind === 'deaths'
-                  ? `убил ${row.attacker?.current_name ?? '—'}`
-                  : `жертва ${row.victim?.current_name ?? '—'}`}
-                {row.weapon ? <span className="text-ink-3"> · {row.weapon}</span> : null}
-                {row.isTeamkill && kind !== 'teamkills' ? (
-                  <span className="text-crit-ink"> · тимкилл</span>
-                ) : null}
-              </span>
-              <span className="shrink-0 text-2xs tabular-nums text-ink-4">
-                {fmt(row.occurredAt)}
-              </span>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const icon = weaponIconSrc(row.weapon);
+            return (
+              <li
+                key={row.id}
+                className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink">
+                  {icon ? (
+                    // biome-ignore lint/performance/noImgElement: static icon from public/
+                    <img
+                      src={icon}
+                      alt={row.weapon ?? ''}
+                      title={row.weapon ?? ''}
+                      width={32}
+                      height={16}
+                      className="h-4 w-8 shrink-0 object-contain"
+                    />
+                  ) : null}
+                  <span className="min-w-0 truncate">
+                    {kind === 'deaths'
+                      ? `убил ${row.attacker?.current_name ?? '—'}`
+                      : `жертва ${row.victim?.current_name ?? '—'}`}
+                    {row.weapon && !icon ? (
+                      <span className="text-ink-3"> · {row.weapon}</span>
+                    ) : null}
+                    {row.isTeamkill && kind !== 'teamkills' ? (
+                      <span className="text-crit-ink"> · тимкилл</span>
+                    ) : null}
+                  </span>
+                </span>
+                <span className="shrink-0 text-2xs tabular-nums text-ink-4">
+                  {fmt(row.occurredAt)}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </PanelBody>
