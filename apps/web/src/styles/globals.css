@@ -31,7 +31,7 @@
  * colours) apart.
  */
 @theme {
-    /* ---- Semantic surfaces — тёмный синий бархат, повышенная яркость ---- */
+  /* ---- Semantic surfaces — тёмный синий бархат, повышенная яркость ---- */
   --color-bg: #14141c;
   --color-surface: #1f1f2b;
   --color-raised: #2d2d3d;
@@ -386,7 +386,7 @@
 .hero-glow {
   background-image:
     radial-gradient(60% 90% at 15% 0%, rgb(124 134 255 / 0.16), transparent 70%),
-    radial-gradient(50% 70% at 85% 10%, rgb(191 90 242 / 0.10), transparent 70%);
+    radial-gradient(50% 70% at 85% 10%, rgb(191 90 242 / 0.1), transparent 70%);
 }
 
 /* Фирменный градиент индиго→фиолет: тонкая полоса бренда, активные
@@ -440,6 +440,32 @@
   bottom: -1px;
   border-right-width: 1px;
   border-bottom-width: 1px;
+}
+
+/* Штриховка: диагональные полосы из currentColor — цвет берётся из text-*
+   элемента, поэтому одна утилита штрихует любой тон (крит на «пермаче»,
+   цвета видов бана на выбранных плитках). */
+.hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, currentColor 10%, transparent) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+/* Плотный вариант для крупных плашек — редкая штриховка на них распыляется. */
+.hatch-dense {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, currentColor 14%, transparent) 0 1.5px,
+    transparent 1.5px 9px
+  );
+}
+
+/* Сетка из точек — мягче координатной, для фона второстепенных панелей. */
+.dot-grid {
+  background-image: radial-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 14px 14px;
 }
 
 /* Very slow pulse, reserved for the "live" state. */
