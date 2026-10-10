@@ -302,6 +302,9 @@ export function QuickModerationDialog({
       confirmLabel={QUICK_CONFIRM[action]}
       cancelLabel="Отмена"
       tone={action === 'ban' ? 'destructive' : 'default'}
+      // Бан — многошаговая форма (виды, срок, причина): ширина lg вдвое
+      // больше стандартной sm, плитки срока укладываются в ряд без переносов.
+      size={action === 'ban' ? 'lg' : 'sm'}
       busy={busy}
       onConfirm={submit}
       body={
