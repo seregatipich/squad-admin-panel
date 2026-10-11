@@ -288,10 +288,12 @@ export function useApiResource<T>(
  * served stale. `path` doubles as the key; `null` keeps the hook idle.
  *
  * @typeParam T Shape of the response body (asserted, not validated).
+ * @param options {@link PolledResourceOptions} plus `ttlMs`, how long the cache
+ *   keeps the answer (the cache default when omitted).
  */
 export function useCachedResource<T>(
   path: string | null,
-  options: PolledResourceOptions = {},
+  { ttlMs, ...options }: PolledResourceOptions & { ttlMs?: number } = {},
 ): PolledResource<T> {
-  return usePolledResource<T>(path, () => cachedApiGet<T>(path ?? ''), options);
+  return usePolledResource<T>(path, () => cachedApiGet<T>(path ?? '', ttlMs), options);
 }
