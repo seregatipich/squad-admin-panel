@@ -22,8 +22,9 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 import { formatDateOrDash } from '@/lib/format';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeLoadError } from '@/lib/load-error';
 
 const POLL_MS = 30_000;
 
@@ -131,9 +132,7 @@ export default function TokensPage() {
         });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
-        const body = e.jsonBody<{ error?: unknown }>();
-        const known = typeof body?.error === 'string' ? CREATE_ERROR_MESSAGES[body.error] : null;
-        setMsg({ kind: 'err', text: known ?? describeHttpStatus(e.status) });
+        setMsg({ kind: 'err', text: describeKnownError(e, CREATE_ERROR_MESSAGES) });
         return;
       }
       listGeneration.current += 1;

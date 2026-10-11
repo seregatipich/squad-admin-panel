@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 
+import { deferred } from '@/test-support';
 import ClanDetailPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -163,14 +164,6 @@ describe('ClanDetailPage', () => {
     expect(clanUrls).toEqual([]);
   });
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 function matchItem(overrides: Record<string, unknown>): Record<string, unknown> {
   return {

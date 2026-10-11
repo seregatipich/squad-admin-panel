@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertDialog, Button, Card, CardBody, CardHeader, InlineBanner } from '@/components/ui';
 import { ApiError, apiFetch, apiSend, nullOnHttpError } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeKnownError } from '@/lib/api-error-text';
+import { describeLoadError } from '@/lib/load-error';
 import { cachedApiGet, invalidateReadCache } from '@/lib/read-cache';
 import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
 
@@ -134,11 +135,7 @@ export function WhitelistQuickAction({
         }
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
-        const body = e.jsonBody<{ error?: string }>() ?? {};
-        setMsg({
-          kind: 'err',
-          text: (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? describeHttpStatus(e.status),
-        });
+        setMsg({ kind: 'err', text: describeKnownError(e, WHITELIST_ERROR_TEXT) });
         return;
       }
       invalidateReadCache(playerRolePath(playerId));
