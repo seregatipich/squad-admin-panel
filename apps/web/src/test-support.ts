@@ -1,0 +1,24 @@
+/**
+ * Small builders the component and page tests share, so a test file does not
+ * carry its own copy of them. Test-only: nothing in the app imports this.
+ */
+import { ApiError } from '@/lib/api';
+
+/** A JSON `Response`, the shape a stubbed `fetch` answers with. */
+export function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+/** An {@link ApiError} for a non-2xx answer; a string `body` is sent verbatim, anything else as JSON. */
+export function apiError(status: number, body: unknown): ApiError {
+  return new ApiError('/api/v1/x', status, typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+/** A promise settled from outside, to hold a request in flight while a test asserts. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}

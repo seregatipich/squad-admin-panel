@@ -14,7 +14,8 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeKnownError } from '@/lib/api-error-text';
+import { describeLoadError } from '@/lib/load-error';
 import { type PickedPlayer, PlayerSearchSelect } from '../../../issues/PlayerSearchSelect';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import { SteamFriendCheck } from '../SteamFriendCheck';
@@ -112,10 +113,7 @@ export function CompareOnlineView({
             setHidden(true);
             return null;
           }
-          const code = res.error.jsonBody<{ error?: string }>()?.error;
-          throw new CompareLoadError(
-            (code && COMPARE_ERROR_TEXT[code]) || describeHttpStatus(res.error.status),
-          );
+          throw new CompareLoadError(describeKnownError(res.error, COMPARE_ERROR_TEXT));
         }
         const body = parseCompareOnlineResponse(res.data);
         if (!body) throw new CompareLoadError('Некорректный ответ сервера');

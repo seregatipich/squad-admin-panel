@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from './api';
+import { apiError } from '@/test-support';
 import { describeApiError, describeHostActionError, describeKnownError } from './api-error-text';
-
-function apiError(status: number, body: unknown): ApiError {
-  return new ApiError('/api/v1/x', status, typeof body === 'string' ? body : JSON.stringify(body));
-}
 
 describe('describeApiError', () => {
   const messages = { squad_message_failed: 'Не удалось доставить сообщение никому из отряда' };
