@@ -911,6 +911,13 @@
       "when": 1791739491369,
       "tag": "0144_combat_events_query_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1791740329729,
+      "tag": "0145_search_trgm_indexes",
+      "breakpoints": true
     }
   ]
 }
