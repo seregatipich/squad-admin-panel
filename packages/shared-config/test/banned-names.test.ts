@@ -148,6 +148,9 @@ describe('isSafeBannedNameRegex flat backtracking chains', () => {
     ['optional chain', `${'a?'.repeat(24)}${'a'.repeat(24)}`],
     ['alternation groups in sequence', `${'(?:a|aa)'.repeat(20)}b`],
     ['repeats plus alternation groups', `${'(?:a|aa)'.repeat(6)}.*.*b`],
+    ['class range starting at an escape', '[\\--/]+[\\--/]+[\\--/]+[\\--/]+!'],
+    ['class range ending at an escape', '[+-\\-]+[+-\\-]+[+-\\-]+[+-\\-]+!'],
+    ['class range wider than the enumeration limit', '[a-я]+[a-я]+[a-я]+[a-я]+!'],
   ])('refuses %s', (_label, pattern) => {
     expect(() => new RegExp(pattern, 'iu')).not.toThrow();
     expect(isSafeBannedNameRegex(pattern)).toBe(false);
@@ -176,6 +179,7 @@ describe('isSafeBannedNameRegex flat backtracking chains', () => {
     '\\b[zз][oо0][vв]\\b',
     '[\\u200B-\\u200F]',
     'adm[i1]n\\d+',
+    'admin|moderator|owner',
   ])('accepts the realistic rule %s', (pattern) => {
     expect(isSafeBannedNameRegex(pattern)).toBe(true);
     expect(validateBannedNamePattern(pattern, 'regex')).toEqual({ ok: true });
