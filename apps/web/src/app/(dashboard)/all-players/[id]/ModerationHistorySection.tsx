@@ -14,8 +14,9 @@ import {
   Skeleton,
   Textarea,
 } from '@/components/ui';
-import { apiFetch, apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult, apiSend } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import { moderationActionLabel, moderationActionTone } from '@/lib/moderation-actions';
 import { invalidateReadCache } from '@/lib/read-cache';
 import {
@@ -134,7 +135,7 @@ export function ModerationHistorySection({
         setHasMore(body.actions.length > MODERATION_HISTORY_PAGE_SIZE);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
+        if (!cancelled) setError(describeLoadError(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -162,7 +163,7 @@ export function ModerationHistorySection({
       });
       setHasMore(body.actions.length > MODERATION_HISTORY_PAGE_SIZE);
     } catch (err) {
-      setLoadMoreError(describeHttpError(err));
+      setLoadMoreError(describeLoadError(err));
     } finally {
       setLoadingMore(false);
     }
@@ -193,9 +194,10 @@ export function ModerationHistorySection({
               return { ...action, evidence, evidence_count: evidence.length };
             }),
       );
+      invalidateReadCache(`/api/v1/players/${playerId}`);
       onEvidenceDetached?.();
     } catch (err) {
-      setDetachError(describeHttpError(err));
+      setDetachError(describeLoadError(err));
     } finally {
       setDetaching(false);
       setDetachTarget(null);
@@ -223,7 +225,7 @@ export function ModerationHistorySection({
       setUnbanReason('');
       load();
     } catch (err) {
-      setUnbanError(describeHttpError(err));
+      setUnbanError(describeLoadError(err));
     } finally {
       setUnbanBusy(false);
     }

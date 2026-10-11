@@ -10,7 +10,7 @@ import {
   StatTile,
   StatusDot,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import {
   CHART_AXIS,
   CHART_FRAME,
@@ -18,6 +18,7 @@ import {
   CHART_HOVER,
   CHART_HOVER_OPACITY,
 } from '@/lib/chart-tokens';
+import { describeLoadError } from '@/lib/load-error';
 import { fmtDuration, MODE_HEX } from './presence';
 import {
   buildDailyBars,
@@ -72,7 +73,7 @@ export function PresenceChart({ playerId }: { playerId: string }) {
         if (!cancelled) setData(body);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
+        if (!cancelled) setError(describeLoadError(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

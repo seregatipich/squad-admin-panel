@@ -23,7 +23,8 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
   buildCombatLogTeamkillHref,
@@ -93,7 +94,7 @@ export function TeamkillsBrowser() {
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setData(null);
-        setError(describeHttpError(err));
+        setError(describeLoadError(err));
       } finally {
         if (!signal?.aborted) setLoading(false);
       }

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
 import { AlertDialog, Badge, Button, ButtonLink, InlineBanner } from '@/components/ui';
-import { apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { apiResult, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { buildCheckUrl, type NickBanCheckResponse, ruleHref } from './nick-ban';
 
 /**
@@ -50,7 +51,7 @@ export function NickBanSection({
       setCheck(res.data);
       setLoadError(null);
     } catch (err) {
-      if (isCurrent()) setLoadError(describeHttpError(err));
+      if (isCurrent()) setLoadError(describeLoadError(err));
     }
   }, [nick]);
 
@@ -90,7 +91,7 @@ export function NickBanSection({
       setUnbanOpen(false);
       await load();
     } catch (unbanError) {
-      setError(describeHttpError(unbanError));
+      setError(describeLoadError(unbanError));
     } finally {
       setUnbanning(false);
     }

@@ -13,7 +13,8 @@ import {
   InlineBanner,
   Skeleton,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { type PickedPlayer, PlayerSearchSelect } from '../../../issues/PlayerSearchSelect';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import { SteamFriendCheck } from '../SteamFriendCheck';
@@ -109,7 +110,7 @@ export function CompareOnlineView({
         if (!cancelled && body) setData(body);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
+        if (!cancelled) setError(describeLoadError(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

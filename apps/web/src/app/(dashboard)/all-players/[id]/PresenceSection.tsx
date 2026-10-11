@@ -20,8 +20,9 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { serverLabel } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import { PresenceChart } from './PresenceChart';
 import { PrimetimeSection } from './PrimetimeSection';
 import {
@@ -75,7 +76,7 @@ export function PresenceSection({ playerId }: { playerId: string }) {
         if (!cancelled) setData(body);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
+        if (!cancelled) setError(describeLoadError(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

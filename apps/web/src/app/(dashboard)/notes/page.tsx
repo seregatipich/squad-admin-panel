@@ -24,7 +24,8 @@ import {
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface FeedNote {
@@ -152,7 +153,7 @@ export default function NotesFeedPage() {
       setCanViewDeleted(body.can_view_deleted);
     } catch (e) {
       if (controller.signal.aborted) return;
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -179,7 +180,7 @@ export default function NotesFeedPage() {
       setRows((prev) => [...prev, ...body.items]);
       setNextCursor(body.next_cursor);
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setBusy(false);
     }
@@ -205,7 +206,7 @@ export default function NotesFeedPage() {
       anchor.remove();
       URL.revokeObjectURL(url);
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setBusy(false);
     }

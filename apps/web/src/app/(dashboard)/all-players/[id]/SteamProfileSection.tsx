@@ -11,7 +11,8 @@ import {
   InlineBanner,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 /**
  * Steam Web API snapshot as `GET /api/v1/players/:playerId` returns it
@@ -92,7 +93,7 @@ export function SteamProfileSection({
       }
       setCurrent(response.data);
     } catch (err) {
-      setError(describeHttpError(err));
+      setError(describeLoadError(err));
     } finally {
       setLoading(false);
     }
