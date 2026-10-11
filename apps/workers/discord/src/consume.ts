@@ -230,6 +230,13 @@ export interface RunNotifyLoopOpts extends NotifyDeps {
   now?: () => number;
   /** Invoked with the per-envelope delivery counters, e.g. for heartbeat status. */
   onDelivery?: (result: DeliveryResult) => void;
+  /**
+   * Called at the start of every loop iteration, i.e. each time the previous
+   * one ran to its end: an empty blocking read, a handled batch and a failed
+   * poll all count, an iteration stuck in a delivery or a Redis call does not.
+   * The worker feeds its heartbeat progress gate from it.
+   */
+  onIteration?: () => void;
 }
 
 /**
@@ -260,6 +267,7 @@ export async function runNotifyLoop(opts: RunNotifyLoopOpts): Promise<void> {
     discoverStreams = discoverEventStreams,
     now = Date.now,
     onDelivery,
+    onIteration,
     log,
   } = opts;
 
@@ -277,6 +285,7 @@ export async function runNotifyLoop(opts: RunNotifyLoopOpts): Promise<void> {
   let nextReclaimAt = Number.NEGATIVE_INFINITY;
 
   while (!shouldStop()) {
+    onIteration?.();
     if (now() >= nextDiscoveryAt) {
       try {
         streams = await discoverStreams(redis);

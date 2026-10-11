@@ -191,3 +191,14 @@ export function createProgressGate(options: ProgressGateOptions): ProgressGate {
     shouldPublish: () => !isStale(),
   };
 }
+
+/**
+ * Combines the gates of several independent loops of one worker into a single
+ * `shouldPublish` for `startHeartbeat`: the worker publishes only while every
+ * loop is making progress, so one wedged loop is enough to let the key age out.
+ *
+ * @param gates - One gate per loop whose stall should count as the worker being stuck.
+ */
+export function allProgressing(gates: readonly ProgressGate[]): () => boolean {
+  return () => gates.every((gate) => gate.shouldPublish());
+}
