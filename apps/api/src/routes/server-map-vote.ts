@@ -322,6 +322,13 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
+      // Same invariant as PUT /settings: with auto-selection on, a pool without
+      // an enabled candidate makes the scheduler skip every pick silently.
+      if (existingSettings.mapVoteEnabled && !candidates.some((c) => c.enabled)) {
+        reply.code(409);
+        return { error: 'no_enabled_candidates' };
+      }
+
       await app.db.transaction(async (tx) => {
         await tx.delete(mapVoteCandidates).where(eq(mapVoteCandidates.serverId, serverId));
         if (candidates.length > 0) {
@@ -537,12 +544,17 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'unknown_layers_in_version', layers: missing };
       }
       const restored = snapshot.candidates.filter((candidate) => knownNames.has(candidate.layer));
+      // A snapshot saved with auto-selection on can come back without any enabled
+      // candidate (every one of them left the catalog, or the version predates the
+      // PUT /settings check). Restoring it as is would leave auto-selection on over
+      // an empty pool, so it comes back off and the response says so.
+      const autoPickDisabled = snapshot.enabled && !restored.some((candidate) => candidate.enabled);
 
       await app.db.transaction(async (tx) => {
         await tx
           .update(serverSettings)
           .set({
-            mapVoteEnabled: snapshot.enabled,
+            mapVoteEnabled: snapshot.enabled && !autoPickDisabled,
             mapVoteSelection: snapshot.selection,
             mapVoteLayerCooldown: snapshot.layer_cooldown,
             mapVoteMapCooldown: snapshot.map_cooldown,
@@ -565,9 +577,19 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
 
       await versionMapVote(req, serverId, `откат к версии ${versionId.slice(0, 8)}`);
       req.auditSnapshots = {
-        after: { version_id: versionId, dropped_layers: missing, count: restored.length },
+        after: {
+          version_id: versionId,
+          dropped_layers: missing,
+          count: restored.length,
+          auto_pick_disabled: autoPickDisabled,
+        },
       };
-      return { ok: true, count: restored.length, dropped_layers: missing };
+      return {
+        ok: true,
+        count: restored.length,
+        dropped_layers: missing,
+        auto_pick_disabled: autoPickDisabled,
+      };
     },
   );
 
