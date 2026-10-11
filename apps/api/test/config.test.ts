@@ -108,6 +108,15 @@ describe('loadConfig', () => {
     expect(cfg.SESSION_TTL_SECONDS).toBe(86400);
   });
 
+  it('SESSION_ABSOLUTE_TTL_SECONDS defaults to 30 days and is overridable', async () => {
+    Object.assign(process.env, VALID_ENV);
+    const loadConfig = await freshLoadConfig();
+    expect(loadConfig().SESSION_ABSOLUTE_TTL_SECONDS).toBe(30 * 24 * 60 * 60);
+
+    process.env.SESSION_ABSOLUTE_TTL_SECONDS = '7200';
+    expect((await freshLoadConfig())().SESSION_ABSOLUTE_TTL_SECONDS).toBe(7200);
+  });
+
   /**
    * Regression for the 2026-07-28 production outage: compose passes
    * `BALANCER_WEBHOOK_SECRET: ${BALANCER_WEBHOOK_SECRET:-}`, which supplies an

@@ -31,6 +31,7 @@
 | `RCON_ROSTER_INTERVAL_MS` | no | `2000` | worker-rcon | Cadence of the roster refresh (`ListPlayers` + `ListSquads`) that feeds the live player list and player count. Joins/leaves also trigger an immediate refresh via log hints. | no |
 | `RCON_INFO_INTERVAL_MS` | no | `5000` | worker-rcon | Cadence of the server-info refresh (`ShowServerInfo` + `ShowNextMap`): map, next layer, mode, public queue, tickrate. Match boundaries also trigger an immediate refresh. | no |
 | `SESSION_TTL_SECONDS` | no | `21600` (6 h) | api | Sliding session lifetime in seconds. | no |
+| `SESSION_ABSOLUTE_TTL_SECONDS` | no | `2592000` (30 d) | api | Absolute session lifetime in seconds, counted from login: a session older than this is rejected (401) and deleted however recently it was used. | no |
 | `SESSION_TOUCH_THROTTLE_SECONDS` | no | `60` | api | Minimum interval between DB session-touch writes per session (Redis `SETNX session-touch:{id}`). | no |
 | `GLITCHTIP_DSN` | optional | — | none | Reserved for Sentry-compatible error reporting; no service reads it yet. | yes |
 | `RESTIC_REPOSITORY` | optional | — | backup | Where the `backup` compose profile (restic image) writes snapshots, for example `s3:s3.amazonaws.com/my-admin-backups` or `/srv/backups`. | no |

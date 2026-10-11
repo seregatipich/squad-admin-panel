@@ -249,7 +249,12 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
         let scopes: string[] | null = null;
         let selfServiceScope = false;
         if (connectionSessionId && connectionSessionToken) {
-          const session = await resolveSession(app.db, app.redis, connectionSessionToken);
+          const session = await resolveSession(
+            app.db,
+            app.redis,
+            connectionSessionToken,
+            app.config.SESSION_ABSOLUTE_TTL_SECONDS,
+          );
           if (!session || session.id !== connectionSessionId) {
             return { ok: false, code: WS_CLOSE_SESSION_REVOKED, reason: 'session revoked' };
           }
