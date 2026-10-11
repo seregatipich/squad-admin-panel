@@ -334,12 +334,12 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'server_not_found' };
       }
 
-      const [target] = await app.db
+      const [targetRow] = await app.db
         .select({ id: players.id })
         .from(players)
         .where(eq(players.id, target_player_id))
         .limit(1);
-      if (!target) {
+      if (!targetRow) {
         reply.code(400);
         return { error: 'target_not_found' };
       }

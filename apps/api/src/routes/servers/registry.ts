@@ -86,13 +86,15 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             tickrate: body.tickrate ?? 50,
             multihome: body.multihome ?? '0.0.0.0',
             extraArgs: body.extra_args ?? '',
-            launchArgsOverride: body.launch_args_override ?? null,
-            cpuAffinity: body.cpu_affinity ?? null,
-            cpuWeight: body.cpu_weight ?? null,
-            niceness: body.niceness ?? null,
-            memoryHighMb: body.memory_high_mb ?? null,
-            memoryMaxMb: body.memory_max_mb ?? null,
-            ioWeight: body.io_weight ?? null,
+            // The request schema accepts only null for these (#53, #157): creation
+            // never stores a launch-arg or cgroup knob.
+            launchArgsOverride: null,
+            cpuAffinity: null,
+            cpuWeight: null,
+            niceness: null,
+            memoryHighMb: null,
+            memoryMaxMb: null,
+            ioWeight: null,
           });
           const rconPassword = randomBytes(24).toString('base64url');
           const blob = encrypt(app.encryptionKey, rconPassword);
