@@ -26,6 +26,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import DiscordRoleMappingsSection from './DiscordRoleMappingsSection';
 import DiscordStatusChannelsSection from './DiscordStatusChannelsSection';
 import DiscordTemplatesSection from './DiscordTemplatesSection';
@@ -66,7 +67,7 @@ type Banner = { kind: 'ok' | 'err'; text: string } | null;
 
 /** Turns a failed API answer into the Russian banner text of `describeApiError`. */
 function toBannerError(error: unknown): unknown {
-  if (!(error instanceof ApiError)) return error;
+  if (!(error instanceof ApiError)) return new Error(describeLoadError(error));
   const body = error.jsonBody<Record<string, unknown>>() ?? {};
   return new Error(describeApiError(error.status, body.error));
 }
@@ -89,6 +90,7 @@ export default function DiscordIntegrationPage() {
   // Guards the poll from clobbering an in-progress edit to Guild ID / enabled
   // (finding #705): a ref (not state) so the always-running `load` closure
   // below reads the latest value instead of the one from the first render.
+  // Cleared again once a save makes the form match the server.
   const formDirtyRef = useRef(false);
 
   const [newEventType, setNewEventType] = useState<DiscordEventType>('ban_issued');
@@ -158,6 +160,12 @@ export default function DiscordIntegrationPage() {
         json: payload,
       });
       setIntegration(updated);
+      // The saved values are now the server's: let the poll sync the form again,
+      // otherwise it would ignore a colleague's later change and the next Save
+      // would overwrite it.
+      formDirtyRef.current = false;
+      setGuildId(updated.guild_id ?? '');
+      setEnabled(updated.enabled);
       setBotToken('');
       setBanner({ kind: 'ok', text: 'Настройки интеграции сохранены.' });
     } catch (err) {
@@ -197,13 +205,13 @@ export default function DiscordIntegrationPage() {
     }
   }
 
-  async function toggleWebhook(row: WebhookRow) {
+  async function setWebhookEnabled(row: WebhookRow, enabled: boolean) {
     setBusyId(row.id);
     setBanner(null);
     try {
       const updated = await discordJson<WebhookRow>(
         `/api/v1/integrations/discord/webhooks/${row.id}`,
-        { method: 'PUT', json: { enabled: !row.enabled } },
+        { method: 'PUT', json: { enabled } },
       );
       setWebhooks((prev) => prev.map((w) => (w.id === row.id ? updated : w)));
     } catch (err) {
@@ -250,7 +258,8 @@ export default function DiscordIntegrationPage() {
       } catch (e) {
         if (e instanceof ApiError)
           outcome = describeTestSendOutcome(false, e.jsonBody<TestBody>() ?? {});
-        else if (e instanceof ApiResponseError) outcome = describeTestSendOutcome(true, {});
+        else if (e instanceof ApiResponseError)
+          outcome = { kind: 'err', text: 'Ответ сервера не распознан — отправка не подтверждена' };
         else throw e;
       }
       setTestResults((prev) => ({ ...prev, [id]: outcome }));
@@ -437,7 +446,7 @@ export default function DiscordIntegrationPage() {
                             label={`Включить вебхук «${eventLabel(row.event_type)}»`}
                             checked={row.enabled}
                             disabled={busyId === row.id}
-                            onChange={() => void toggleWebhook(row)}
+                            onChange={(next) => void setWebhookEnabled(row, next)}
                           />
                         </span>
                       </Td>
