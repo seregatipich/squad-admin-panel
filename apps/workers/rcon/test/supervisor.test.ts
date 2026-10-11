@@ -180,8 +180,8 @@ describe('RconSupervisor polling', () => {
         licensed_server?: boolean;
         password_protected?: boolean;
       };
-      let squadsPayload: SquadsPayload | null = null;
-      let statusPayload: StatusPayload | null = null;
+      let squadsPayload = null as SquadsPayload | null; // assigned inside the waitFor probe
+      let statusPayload = null as StatusPayload | null;
 
       await waitFor(
         () => {

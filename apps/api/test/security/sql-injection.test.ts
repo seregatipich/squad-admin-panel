@@ -114,7 +114,7 @@ async function expectDatabaseIntact(): Promise<void> {
 /** Hostile payloads are never a valid request, so the schema must answer 400 and nothing else. */
 function expectValidationError(res: { statusCode: number; body: string }): void {
   expect(res.statusCode, res.body).toBe(400);
-  expect(JSON.parse(res.body)).toMatchObject({ code: 'FST_ERR_VALIDATION' });
+  expect(JSON.parse(res.body)).toMatchObject({ error: 'validation_failed' });
 }
 
 describe('SQL injection — GET /api/v1/players?q=<payload>', () => {
