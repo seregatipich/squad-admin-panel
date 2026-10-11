@@ -24,6 +24,8 @@ export type SearchFieldProps = {
   clearLabel: string;
   /** Подсказка горячей клавиши в пустом поле, например `/`; набирается моноширинным. */
   hotkey?: string;
+  /** Предел длины запроса; без него поле принимает сколько угодно символов. */
+  maxLength?: number;
 };
 
 /**
@@ -51,6 +53,7 @@ export type SearchFieldProps = {
  * @param autoFocus Ставить курсор в поле при появлении — только для экрана,
  *   ради которого оператор его и открыл (диалог поиска, палитра команд).
  * @param clearLabel Доступное имя кнопки очистки.
+ * @param maxLength Предел длины запроса; совпадает с ограничением API на `q`.
  */
 export function SearchField({
   value,
@@ -61,6 +64,7 @@ export function SearchField({
   autoFocus = false,
   clearLabel,
   hotkey,
+  maxLength,
 }: SearchFieldProps) {
   const [draft, setDraft] = useState(value);
   const [seenValue, setSeenValue] = useState(value);
@@ -154,6 +158,7 @@ export function SearchField({
         value={draft}
         aria-label={label}
         placeholder={placeholder}
+        maxLength={maxLength}
         onChange={(event) => handleChange(event.target.value)}
         onKeyDown={handleKeyDown}
         className={draft === '' ? FIELD : FIELD_WITH_CLEAR}

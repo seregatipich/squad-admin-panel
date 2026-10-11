@@ -18,7 +18,11 @@ interface FlagSpec {
   vertical?: boolean;
 }
 
-/** Порядок важен: первое совпавшее ключевое слово выигрывает. */
+/**
+ * Порядок важен: первое совпавшее ключевое слово выигрывает. Сокращения «US» и
+ * «UK» ищутся только как отдельные слова: подстрока «us» живёт в «Australian»,
+ * а «uk» — в «Ukrainian», и эти фракции получали бы чужой флаг.
+ */
 const FACTION_FLAGS: ReadonlyArray<{ match: RegExp; spec: FlagSpec }> = [
   // ВДВ сопоставляется раньше «Russian»: у него свой флаг.
   { match: /vdv|airborne|десант/i, spec: { stripes: ['#5b8bc4', '#5b8bc4', '#3f7d52'] } },
@@ -27,7 +31,7 @@ const FACTION_FLAGS: ReadonlyArray<{ match: RegExp; spec: FlagSpec }> = [
     spec: { stripes: ['#e8e8e8', '#3a5aa8', '#c44848'] },
   },
   {
-    match: /united states|\busa\b|usmc|marine|american|u\.?s\.?/i,
+    match: /united states|\busa\b|usmc|marine|american|(?<!\w)u\.?s\.?(?!\w)/i,
     spec: { stripes: ['#b34a4a', '#e8e8e8', '#b34a4a', '#e8e8e8', '#b34a4a'], canton: '#3a4a6e' },
   },
   {
@@ -35,7 +39,7 @@ const FACTION_FLAGS: ReadonlyArray<{ match: RegExp; spec: FlagSpec }> = [
     spec: { stripes: ['#c84848', '#e8e8e8', '#e8e8e8', '#c84848'], vertical: true },
   },
   {
-    match: /british|united kingdom|u\.?k\.?/i,
+    match: /british|united kingdom|(?<!\w)u\.?k\.?(?!\w)/i,
     spec: { stripes: ['#3a4a7a', '#c44848', '#3a4a7a'] },
   },
   { match: /ukrain|укра/i, spec: { stripes: ['#4a7ab8', '#d8b848'] } },
