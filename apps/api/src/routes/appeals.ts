@@ -1,4 +1,5 @@
 import { banAppeals, moderationActions, players } from '@squad/db/schema';
+import { APPEAL_TRANSITIONS, type AppealStatus } from '@squad/shared-types';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
@@ -10,20 +11,6 @@ import { unbanPlayerOnServer } from './moderation-actions.js';
 const PAGE_SIZE_DEFAULT = 20;
 const PAGE_SIZE_MAX = 100;
 const NOTE_MAX = 2000;
-
-type AppealStatus = 'pending' | 'in_review' | 'approved' | 'rejected';
-
-/**
- * The status graph, expressed once. Terminal statuses map to an empty list,
- * which is what separates `409 appeal_already_decided` (nothing may follow)
- * from `400 invalid_transition` (this particular hop is not allowed).
- */
-const ALLOWED_TRANSITIONS: Record<AppealStatus, AppealStatus[]> = {
-  pending: ['in_review', 'approved', 'rejected'],
-  in_review: ['approved', 'rejected'],
-  approved: [],
-  rejected: [],
-};
 
 const listQuery = z.object({
   status: z.enum(['pending', 'in_review', 'approved', 'rejected']).optional(),
@@ -225,7 +212,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
       const current = existing.status;
       if (!isAppealStatus(current)) throw new Error(`unknown ban_appeals.status: ${current}`);
 
-      const allowed = ALLOWED_TRANSITIONS[current];
+      const allowed = APPEAL_TRANSITIONS[current];
       if (allowed.length === 0) {
         reply.code(409);
         return { error: 'appeal_already_decided' };
@@ -260,7 +247,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
         const terminal =
           latestStatus !== undefined &&
           isAppealStatus(latestStatus) &&
-          ALLOWED_TRANSITIONS[latestStatus].length === 0;
+          APPEAL_TRANSITIONS[latestStatus].length === 0;
         reply.code(409);
         return { error: terminal ? 'appeal_already_decided' : 'appeal_status_changed' };
       }
