@@ -91,6 +91,8 @@ Pages in `apps/web` reach the API through `apps/web/src/lib/api.ts` and `apps/we
 | Branching on the error status per caption | `apiResult<T>(path, opts)`: `{ ok: true, data }` or `{ ok: false, error }` |
 | A read that loads on mount and optionally polls | `useApiResource<T>(path, { intervalMs, pauseWhenHidden })` |
 | The same, with a custom fetcher or key | `usePolledResource<T>(key, (signal) => ..., options)` |
+| A keyset-paginated list with «Показать ещё» and a scroll sentinel | `useCursorList({ fetchPage, getId })` from `lib/use-cursor-list.ts`; footer `LoadMoreFooter` from `components/ListControls.tsx` |
+| Filters kept in the page URL | `useUrlFilters(parse, build, adjust?)` from `lib/use-url-filters.ts`; shared parts in `lib/list-filters.ts` (`parsePeriod`, `setPeriodParams`, `mergeServerOptions`) and `components/ListControls.tsx` (`FilterDrawer`, `PeriodFields`, `ServerFilter`) |
 | The current operator and their permissions | `useMe()` / `useCan(key)` / `hasPermission(me, key)` from `lib/me-context.tsx`, never a fresh `GET /api/v1/me` |
 | A read that several sections of one screen share | `cachedApiGet(path, ttlMs?)` from `lib/read-cache.ts` (deduplicates and caches; mutations call `invalidateReadCache(prefix)`) |
 
