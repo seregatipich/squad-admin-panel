@@ -34,17 +34,14 @@ export const rotationSchedule = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    serverScheduledIdx: index('rotation_schedule_server_scheduled_idx').on(
-      table.serverId,
-      table.scheduledAt,
-    ),
+  (table) => [
+    index('rotation_schedule_server_scheduled_idx').on(table.serverId, table.scheduledAt),
     /** Matches the scheduler's read of entries it can still execute. */
-    pendingIdx: index('rotation_schedule_pending_idx')
+    index('rotation_schedule_pending_idx')
       .on(table.scheduledAt)
       .where(sql`enabled AND last_executed_at IS NULL`),
-    modeCheck: check('rotation_schedule_mode_check', sql`mode IN ('set_next','force_change')`),
-  }),
+    check('rotation_schedule_mode_check', sql`mode IN ('set_next','force_change')`),
+  ],
 );
 
 export type RotationScheduleRow = typeof rotationSchedule.$inferSelect;
@@ -69,22 +66,19 @@ export const rotationProfiles = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    serverWeekdayIdx: index('rotation_profiles_server_weekday_idx').on(
-      table.serverId,
-      table.weekday,
-    ),
-    serverDefaultKey: uniqueIndex('rotation_profiles_server_default_key')
+  (table) => [
+    index('rotation_profiles_server_weekday_idx').on(table.serverId, table.weekday),
+    uniqueIndex('rotation_profiles_server_default_key')
       .on(table.serverId)
       .where(sql`weekday IS NULL`),
-    serverWeekdayKey: uniqueIndex('rotation_profiles_server_weekday_key')
+    uniqueIndex('rotation_profiles_server_weekday_key')
       .on(table.serverId, table.weekday)
       .where(sql`weekday IS NOT NULL`),
-    weekdayCheck: check(
+    check(
       'rotation_profiles_weekday_check',
       sql`weekday IS NULL OR (weekday >= 0 AND weekday <= 6)`,
     ),
-  }),
+  ],
 );
 
 export type RotationProfileRow = typeof rotationProfiles.$inferSelect;

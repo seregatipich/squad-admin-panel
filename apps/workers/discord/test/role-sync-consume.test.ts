@@ -38,6 +38,10 @@ function fakeRedis(entries: Array<[string, string[]]>) {
         [],
       ],
     ),
+    xpending: vi.fn(async (_stream: string, _group: string, id: string) => [
+      [id, 'dead-consumer', 31_000, 1],
+    ]),
+    xadd: vi.fn(async (..._args: unknown[]) => '1-0'),
     xreadgroup: vi.fn(async () => {
       if (served) return null;
       served = true;
@@ -269,6 +273,47 @@ describe('runRoleSyncLoop', () => {
 
     expect(syncPlayerMock).toHaveBeenCalledTimes(2);
     expect(redis.acked).toEqual(['9-2']);
+  });
+
+  it('follows the XAUTOCLAIM cursor so requests past the first page are reclaimed too', async () => {
+    const redis = fakeRedis([]);
+    redis.xautoclaim
+      .mockResolvedValueOnce([
+        '9-2',
+        [['9-1', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })]]],
+        [],
+      ])
+      .mockResolvedValueOnce([
+        '0-0',
+        [['9-3', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.revoke' })]]],
+        [],
+      ]);
+
+    await runRoleSyncLoop(makeOpts(redis));
+
+    expect(redis.acked).toEqual(['9-1', '9-3']);
+  });
+
+  it('dead-letters a reclaimed request that keeps throwing instead of retrying it forever', async () => {
+    const redis = fakeRedis([]);
+    const fields = ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })];
+    redis.xautoclaim.mockResolvedValueOnce(['0-0', [['9-1', fields]], []]);
+    redis.xpending.mockResolvedValueOnce([['9-1', 'dead-consumer', 31_000, 10]]);
+    syncPlayerMock.mockRejectedValueOnce(new Error('discord 500'));
+
+    await runRoleSyncLoop(makeOpts(redis));
+
+    expect(redis.xadd).toHaveBeenCalledWith(
+      'events:dlq',
+      'MAXLEN',
+      '~',
+      expect.any(Number),
+      '*',
+      ...['stream', 'discord:role-sync', 'group', 'discord-role-sync:v1', 'entry_id', '9-1'],
+      ...['deliveries', '10', 'reason', 'discord 500', 'dead_lettered_at', expect.any(String)],
+      ...['fields', JSON.stringify(fields)],
+    );
+    expect(redis.acked).toEqual(['9-1']);
   });
 
   it('coalesces several full-reconcile requests in one batch into a single sweep (#886)', async () => {

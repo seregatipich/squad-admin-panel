@@ -1,6 +1,7 @@
 {
   "extends": "../../packages/tsconfig.base.json",
   "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
     "outDir": "${configDir}/dist",
     "rootDir": "${configDir}/src"
   },

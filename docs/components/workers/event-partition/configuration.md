@@ -19,9 +19,9 @@
 | `diagnostic_events` retention | 24h (any partition older than yesterday is dropped) | `ensureDiagPartitions` in `index.ts` |
 | `diagnostic_events` create-buffer | `[-1, 0, +1, +2]` days from today | `ensureDiagPartitions` in `index.ts` |
 | `events` retention | 24 months (`EVENTS_RETENTION_MONTHS`) | `ensureMonthlyPartitions` in `index.ts` |
-| `events` create-buffer | current + next month | `ensureMonthlyPartitions` in `index.ts` |
+| `events` create-buffer | current month + 3 months ahead (`MONTHS_AHEAD`, shared with `player_sessions` and the DEFAULT-backed tables) | `ensureMonthlyPartitions` in `index.ts` |
+| Partition DDL lock wait | 5 s (`PARTITION_LOCK_TIMEOUT`) | `ensureDefaultBackedMonthlyPartitions` in `index.ts` |
 
-| `processed_events` retention | 24 months (`PROCESSED_EVENTS_RETENTION_MONTHS`, equal to the `events` window) | `pruneProcessedEvents` in `index.ts` |
 | `scheduled_task_runs` retention | 90 days (`SCHEDULED_TASK_RUNS_RETENTION_DAYS`) and at most 1 000 newest rows per task (`SCHEDULED_TASK_RUNS_MAX_PER_TASK`) | `pruneScheduledTaskRuns` in `index.ts` |
 
 The retention and buffer values are not exposed as env vars; change them in code if a tuning need arises.

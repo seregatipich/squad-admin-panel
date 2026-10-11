@@ -3,7 +3,6 @@ import {
   BONUS_TX_TYPES,
   type BonusTransactionRow,
   bonusTransactions,
-  economySettings,
   players,
   roles,
   vipTiers,
@@ -13,6 +12,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
+import { loadEconomySettings } from '../lib/economy-settings.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
@@ -304,11 +304,8 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       const { playerId } = req.params;
       const tierId = req.body.tier_id;
 
-      const [economyRow] = await app.db
-        .select({ enabled: economySettings.economyEnabled })
-        .from(economySettings)
-        .limit(1);
-      if (!(economyRow?.enabled ?? false)) {
+      const economyRow = await loadEconomySettings(app.db);
+      if (!(economyRow?.economyEnabled ?? false)) {
         reply.code(409);
         return { error: 'economy_disabled' };
       }

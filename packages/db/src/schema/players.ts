@@ -61,29 +61,25 @@ export const players = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    steamId64UniqueIdx: uniqueIndex('players_steam_id64_unique_idx').on(table.steamId64),
-    eosIdUniqueIdx: uniqueIndex('players_eos_id_unique_idx')
-      .on(table.eosId)
-      .where(sql`eos_id IS NOT NULL`),
-    canonicalNameNormalizedIdx: index('players_canonical_name_normalized_idx').on(
-      table.canonicalNameNormalized,
-    ),
-    canonicalNameNormalizedTrgmIdx: index('players_canonical_name_normalized_trgm_idx').using(
+  (table) => [
+    uniqueIndex('players_steam_id64_unique_idx').on(table.steamId64),
+    uniqueIndex('players_eos_id_unique_idx').on(table.eosId).where(sql`eos_id IS NOT NULL`),
+    index('players_canonical_name_normalized_idx').on(table.canonicalNameNormalized),
+    index('players_canonical_name_normalized_trgm_idx').using(
       'gin',
       sql`${table.canonicalNameNormalized} gin_trgm_ops`,
     ),
-    lastSeenAtIdx: index('players_last_seen_at_idx').on(table.lastSeenAt),
-    roleIdIdx: index('players_role_id_idx').on(table.roleId).where(sql`role_id IS NOT NULL`),
-    roleExpiresAtIdx: index('players_role_expires_at_idx')
+    index('players_last_seen_at_idx').on(table.lastSeenAt),
+    index('players_role_id_idx').on(table.roleId).where(sql`role_id IS NOT NULL`),
+    index('players_role_expires_at_idx')
       .on(table.roleExpiresAt)
       .where(sql`role_id IS NOT NULL AND role_expires_at IS NOT NULL`),
-    steamCheckedAtIdx: index('players_steam_checked_at_idx')
+    index('players_steam_checked_at_idx')
       .on(sql`${table.steamCheckedAt} NULLS FIRST`)
       .where(sql`steam_id64 IS NOT NULL`),
-    bonusBalanceDescIdx: index('players_bonus_balance_desc_idx').on(table.bonusBalance.desc()),
-    bonusBalanceChk: check('players_bonus_balance_nonneg_chk', sql`bonus_balance >= 0`),
-  }),
+    index('players_bonus_balance_desc_idx').on(table.bonusBalance.desc()),
+    check('players_bonus_balance_nonneg_chk', sql`bonus_balance >= 0`),
+  ],
 );
 
 export type PlayerRow = typeof players.$inferSelect;

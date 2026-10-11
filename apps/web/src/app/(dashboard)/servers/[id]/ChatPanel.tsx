@@ -1,13 +1,13 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { BanNickButton } from '@/components/BannedNameRuleModal';
 import { Badge, Card, CardHeader, EmptyState, StatusDot } from '@/components/ui';
 import type { ChatMessage, LiveEvent } from '@/lib/live-bus';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { appendChatMessage, channelMeta, formatChatTime, playerHref } from './chat-log';
 
-export function ChatPanel({
+export const ChatPanel = memo(function ChatPanel({
   serverId,
   canBan = false,
 }: {
@@ -59,7 +59,7 @@ export function ChatPanel({
       </div>
     </Card>
   );
-}
+});
 
 export function ChatMessageList({
   messages,

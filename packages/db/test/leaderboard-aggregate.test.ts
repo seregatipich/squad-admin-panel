@@ -599,7 +599,7 @@ describeIfDb('top-N query uses the metric index', () => {
           EXPLAIN SELECT player_id, online_seconds
           FROM player_stat_periods
           WHERE period_type = 'day' AND period_start = '2026-07-05' AND server_id = ${SERVER_1}
-          ORDER BY online_seconds DESC
+          ORDER BY online_seconds DESC NULLS LAST, player_id ASC
           LIMIT 100
         `;
         planText = plan.map((line) => line['QUERY PLAN']).join('\n');
@@ -609,8 +609,11 @@ describeIfDb('top-N query uses the metric index', () => {
         if (!(error instanceof Rollback)) throw error;
       });
 
+    // The leaderboard page query (routes/leaderboards.ts) orders by the metric
+    // and the player id: migration 0146 makes that an index walk with no sort.
     expect(planText).toMatch(/player_stat_periods_online_idx/);
     expect(planText).not.toMatch(/Seq Scan on player_stat_periods/);
+    expect(planText).not.toMatch(/^\s*(->\s+)?(Incremental )?Sort\s/m);
   }, 30_000);
 });
 

@@ -1,5 +1,6 @@
 import { serverSettings, servers } from '@squad/db/schema';
 import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
+import { parseJson } from '@squad/shared-types';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
@@ -53,6 +54,12 @@ export const DEPOT_STREAMS_PER_CALLER = 4;
 /** Depot progress sockets this API process holds open at once (#1298). */
 const DEPOT_STREAMS_TOTAL = 32;
 
+/** The `depot:last_update` record written when an update run finishes. */
+const depotLastUpdateSchema = z.object({
+  status: z.enum(['ok', 'failed']),
+  error: z.string().optional(),
+});
+
 function parseBuildId(manifest: string): string | null {
   const m = /"buildid"\s+"(\d+)"/.exec(manifest);
   return m?.[1] ?? null;
@@ -67,14 +74,16 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
   });
   app.get('/api/v1/depot', { config: { permissions: ['server:view'], audit: false } }, async () => {
     let populated = false;
-    let buildId: string | null = null;
     try {
       await app.bridge.fileRead({ path: DEPOT_MARKER });
       populated = true;
     } catch {
       populated = false;
     }
-    if (populated) {
+    // The build id Redis holds wins over the manifest's, so the manifest (a
+    // second bridge RPC) is only read when Redis has none.
+    let buildId = await app.redis.get('depot:build_id');
+    if (populated && buildId === null) {
       try {
         const { content } = await app.bridge.fileRead({ path: DEPOT_MANIFEST });
         buildId = parseBuildId(content);
@@ -82,12 +91,11 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
         buildId = null;
       }
     }
-    const redisBuildId = await app.redis.get('depot:build_id');
     const lastUpdateRaw = await app.redis.get('depot:last_update');
     return {
       volume: DEPOT_VOLUME_NAME,
       populated,
-      build_id: redisBuildId ?? buildId,
+      build_id: buildId,
       last_update: lastUpdateRaw ? JSON.parse(lastUpdateRaw) : null,
     };
   });
@@ -421,11 +429,15 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           const updating = await redis.get(DEPOT_LOCK_KEY);
           if (!updating) {
             const lastUpdateRaw = await redis.get('depot:last_update');
-            if (lastUpdateRaw) {
-              const lastUpdate = JSON.parse(lastUpdateRaw) as {
-                status: 'ok' | 'failed';
-                error?: string;
-              };
+            let lastUpdate: z.infer<typeof depotLastUpdateSchema> | null = null;
+            try {
+              if (lastUpdateRaw) {
+                lastUpdate = parseJson(depotLastUpdateSchema, lastUpdateRaw, 'depot:last_update');
+              }
+            } catch {
+              // An unreadable record is no result: wait for the live stream instead.
+            }
+            if (lastUpdate) {
               socket.send(
                 JSON.stringify(
                   lastUpdate.status === 'ok'

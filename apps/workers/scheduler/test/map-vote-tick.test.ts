@@ -84,6 +84,20 @@ describe('runMapVoteTick', () => {
     );
   });
 
+  it('emits map_vote.run_ok only when a pick was applied or skipped', async () => {
+    const idle = makeDeps({ hasPickForMatch: vi.fn().mockResolvedValue(true) });
+    await runMapVoteTick(idle);
+    expect(idle.diag.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'map_vote.run_ok' }),
+    );
+
+    const busy = makeDeps();
+    await runMapVoteTick(busy);
+    expect(busy.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'map_vote.run_ok', severity: 'info' }),
+    );
+  });
+
   it('does nothing when a pick already exists for the match', async () => {
     const deps = makeDeps({ hasPickForMatch: vi.fn().mockResolvedValue(true) });
 

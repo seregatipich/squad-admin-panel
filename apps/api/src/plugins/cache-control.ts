@@ -2,10 +2,10 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
 /** Request headers that carry a caller's credentials, so every response varies on them. */
-export const CREDENTIAL_VARY = ['Cookie', 'Authorization'] as const;
+const CREDENTIAL_VARY = ['Cookie', 'Authorization'] as const;
 
 /** The default for any response that may depend on who is asking. */
-export const PRIVATE_NO_STORE = 'private, no-store';
+const PRIVATE_NO_STORE = 'private, no-store';
 
 /**
  * Adds {@link CREDENTIAL_VARY} to the reply's `Vary` header, keeping what a

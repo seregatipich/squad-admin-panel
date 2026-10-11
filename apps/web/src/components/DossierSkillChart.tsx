@@ -5,7 +5,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
   Pie,
   PieChart,
@@ -68,8 +67,8 @@ export default function DossierSkillChart({
   trend: readonly DossierTrendPoint[];
 }) {
   const donut = [
-    { name: KILLS_LABEL, value: kills },
-    { name: DEATHS_LABEL, value: deaths },
+    { name: KILLS_LABEL, value: kills, fill: KILLS_COLOR },
+    { name: DEATHS_LABEL, value: deaths, fill: DEATHS_COLOR },
   ];
   const bars: TrendBar[] = trend.map((point) => ({
     month: trendMonthLabel(point.month),
@@ -83,10 +82,7 @@ export default function DossierSkillChart({
       <div className="h-56" data-testid="dossier-skill-donut">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={donut} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="80%">
-              <Cell fill={KILLS_COLOR} />
-              <Cell fill={DEATHS_COLOR} />
-            </Pie>
+            <Pie data={donut} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="80%" />
             <Legend />
             <Tooltip />
           </PieChart>

@@ -23,28 +23,16 @@ Validated with `eventEnvelope` (Zod, `z.strictObject`).
 
 | Type | Producer | Consumer |
 |---|---|---|
-| `server.starting` | `api` | UI mirror |
-| `server.running` | `api` (status-reconciler) | UI mirror |
-| `server.stopping` | `api` | UI mirror |
 | `server.stopped` | `worker-log-ingest` / `api` | API state updater |
 | `server.crashed` | `worker-log-ingest` | API state updater (plus metric) |
-| `server.restarted` | `api` | UI mirror |
 | `server.ready` | `worker-log-ingest` | API |
-| `server.installed` | `api` install flow | UI mirror |
-| `server.updated` | `api` (post `depot_update`) | UI mirror |
-| `server.install.started` | `api` install WS | UI |
-| `server.install.progress` | `api` install WS | UI |
-| `server.install.failed` | `api` install WS | UI |
-| `server.install.completed` | `api` install WS | UI |
 | `player.connected` | `worker-log-ingest` | worker-discord, worker-automation |
 | `player.disconnected` | `worker-log-ingest` | worker-discord, worker-automation |
-| `player.name_changed` | `worker-log-ingest` / `worker-rcon` | worker-discord, worker-automation |
 | `match.started` / `match.ended` | `worker-log-ingest` | worker-discord, worker-automation |
 | `rcon.connected` / `rcon.disconnected` | `worker-rcon` | UI health card |
 | `rcon.admin_command` | `worker-log-ingest` | Events journal (admin command seen in SquadGame.log) |
 | `rcon.players_polled` | `worker-rcon` | none (events journal only) |
 | `squad.created` / `squad.leader_changed` / `squad.disbanded` | `worker-rcon` (squad history; also inserted into `events`) | events journal, per-player lookups by `actor_id` |
-| `bridge.connected` / `bridge.disconnected` | `api` (bridge plugin) | UI health card |
 
 `EVENT_TYPES` in [`events.ts`](../../../packages/shared-types/src/events.ts) is the authoritative tuple.
 
@@ -59,20 +47,12 @@ Validated with `eventEnvelope` (Zod, `z.strictObject`).
   ip: '203.0.113.5'
 }
 
-// rcon.players_polled
+// rcon.players_polled (count only; entries written before player_count existed
+// carry `players: [{ steam_id64, eos_id, name, team_id, squad_id, is_leader?, role? }]` instead)
 {
-  players: [
-    {
-      steam_id64: '76561198000000000',
-      eos_id: 'a1b2c3...32hex',
-      name: 'Player One',
-      team_id: 1,
-      squad_id: 2,
-      is_leader: true,
-      role: 'Rifleman'
-    }
-  ],
-  polled_at: '2026-04-25T12:34:56.789Z'
+  player_count: 80,
+  polled_at: '2026-04-25T12:34:56.789Z',
+  latency_ms: 45
 }
 ```
 
@@ -81,7 +61,7 @@ Validated with `eventEnvelope` (Zod, `z.strictObject`).
 ```
 events:server:{uuid}  — per-server pipeline
 events:global         — host-scope events (bridge connect/disconnect)
-events:dlq            — reserved name; nothing writes it today
+events:dlq            — dead letters from the worker-kit reclaim sweep (capped, MAXLEN ~ 10000)
 ```
 
 Consumer groups are named `<service>:v<schema-version>`, e.g. `automation-dispatch:v1`, `discord-notify:v1` (a few groups, such as `config-sync` and `diag-flush`, are unversioned). Bumping the version starts a fresh group that replays the stream from the tail.
@@ -93,7 +73,7 @@ A single Redis layer per consumer group: the consumer skips an event whose `dedu
 ## Reclaim and retries
 
 - `worker-discord`, `worker-automation` and `worker-config-sync` run `XAUTOCLAIM` on a 30 s tick; the idle threshold is 30 s (60 s for config-sync) and each worker owns its constants.
-- There is no DLQ writer. `worker-discord` acks an entry after `MAX_DELIVERY_ATTEMPTS` (10) failed deliveries; the other consumers leave it pending until it succeeds.
+- `reclaimPendingEntries` (`@squad/worker-kit`) dead-letters an entry to `events:dlq` after 10 deliveries without success; `worker-discord` also acks an entry after `MAX_DELIVERY_ATTEMPTS` (10) failed webhook deliveries. `worker-config-sync` and `worker-diag-flush` keep their own sweeps.
 
 ## Upcasting (when `version` changes)
 

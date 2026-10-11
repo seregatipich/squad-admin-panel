@@ -44,10 +44,14 @@ The Go bridge is the only non-TS code. Everything else — including scripts —
 - `strict: true`, `noImplicitAny`, `strictNullChecks`, `noImplicitReturns`
 - `noUnusedLocals`, `noUnusedParameters` — unused identifiers are compile errors.
 - `noUncheckedIndexedAccess` — array index access returns `T | undefined`.
+- `noImplicitOverride` — an overriding method needs the `override` keyword.
 - `verbatimModuleSyntax` — import type annotations must be explicit.
+- `exactOptionalPropertyTypes` — `false` in the base; enabled per package (see [code-style.md](code-style.md#typescript) for which ones and the remaining debt).
 - `module: ESNext`, `moduleResolution: Bundler`.
 
 Type errors are blockers. Do not use `// @ts-ignore` or `as unknown as T` casts except in generated code or test scaffolding where there is no alternative.
+
+JSON that crosses a process boundary (an external API response, a Redis value, a queue field) is not cast with `as T`: validate it with a zod schema through `parseJson` / `parseResponseJson` from `@squad/shared-types` (see [its API reference](../components/shared-types/api.md#json-boundaryts)).
 
 ## Package manager
 
@@ -87,10 +91,18 @@ Pages in `apps/web` reach the API through `apps/web/src/lib/api.ts` and `apps/we
 | Branching on the error status per caption | `apiResult<T>(path, opts)`: `{ ok: true, data }` or `{ ok: false, error }` |
 | A read that loads on mount and optionally polls | `useApiResource<T>(path, { intervalMs, pauseWhenHidden })` |
 | The same, with a custom fetcher or key | `usePolledResource<T>(key, (signal) => ..., options)` |
+| The current operator and their permissions | `useMe()` / `useCan(key)` / `hasPermission(me, key)` from `lib/me-context.tsx`, never a fresh `GET /api/v1/me` |
+| A read that several sections of one screen share | `cachedApiGet(path, ttlMs?)` from `lib/read-cache.ts` (deduplicates and caches; mutations call `invalidateReadCache(prefix)`) |
 
 Defaults: `credentials: 'include'`, `cache: 'no-store'`, `accept: application/json`, and a 10 s timeout for reads (a mutation is not time-bounded; pass `timeoutMs` to bound it). A non-2xx answer throws `ApiError` (`status`, `responseText`, `jsonBody()`, `codeOrStatus()`); `describeHttpError(error, withBody?)` renders it as `HTTP <status>`, so the strings pages show stay what they were.
 
-`usePolledResource` aborts the in-flight request on unmount, on a key change and on every explicit `refresh()`, never leaks its timer, skips a poll tick while a request is still in flight, and keeps the last data when a refetch fails. `refresh({ skipIfInFlight: true })` is for nudges that can fire faster than the API answers (live-bus events). `pauseWhenHidden` skips ticks on a hidden tab and refetches when it returns; it defaults to `true` whenever `intervalMs` is set (pass `false` to keep polling from a background tab) and to `false` for a one-shot read (pass `true` to refetch it on every return to the tab).
+`usePolledResource` aborts the in-flight request on unmount, on a key change and on every explicit `refresh()`, never leaks its timer, skips a poll tick while a request is still in flight, and keeps the last data when a refetch fails, and keeps the very same `data` object (and renders nothing) when a refetch returns JSON equal to what is shown (`lib/deep-equal.ts`). `refresh({ skipIfInFlight: true })` is for nudges that can fire faster than the API answers (live-bus events). `pauseWhenHidden` skips ticks on a hidden tab and refetches when it returns; it defaults to `true` whenever `intervalMs` is set (pass `false` to keep polling from a background tab) and to `false` for a one-shot read (pass `true` to refetch it on every return to the tab).
+
+`useLiveSubscription(type, handler, enabled?)` always calls the latest `handler`, so an inline function is fine and a new identity never resubscribes (a resubscribe makes the server replay its buffered tail); only `type` and `enabled` resubscribe.
+
+### Session in client components
+
+`(dashboard)/layout.tsx` resolves the operator on the server (`requireSession()`) and passes it to `MeProvider` (`lib/me-context.tsx`), so a page under it reads `useMe()` without a request and gated controls do not pop in after a second round trip. The provider keeps permissions fresh: it refetches `/api/v1/me` when the tab becomes visible or the window regains focus (at most every 30 s) and replaces the session only when the answer differs. Outside a provider (public pages, isolated component tests) `useMe()` falls back to one `GET /api/v1/me` of its own. `useCan(key)` takes a key of the permission catalogue (`PermissionKey` from `@squad/shared-config`), so a typo is a compile error; a component that checks several keys calls `useMe()` once and `hasPermission(me, key)` for each. Do not declare a local `Me` interface: import the type from `lib/dal.ts`.
 
 ### Raw-fetch ratchet
 

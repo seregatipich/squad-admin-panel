@@ -5,7 +5,7 @@ import {
   rconCommandRequestSchema,
   rconCommandStream,
 } from '@squad/shared-types';
-import { eq, or, sql } from 'drizzle-orm';
+import { eq, or, type SQL, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import { persistEventEnvelope } from '../event-store.js';
@@ -50,7 +50,7 @@ async function resolvePlayerId(
   db: DatabaseClient,
   payload: BannedIpEventPayload,
 ): Promise<string | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (payload.eos_id) filters.push(eq(players.eosId, payload.eos_id));
   if (payload.steam_id64) filters.push(eq(players.steamId64, BigInt(payload.steam_id64)));
   if (filters.length === 0) return null;

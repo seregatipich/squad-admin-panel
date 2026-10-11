@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,5 +51,44 @@ describe('scripts/sync-monaco.mjs', () => {
     const out = execFileSync(process.execPath, [SCRIPT], { cwd: WEB_ROOT, encoding: 'utf8' });
 
     expect(out).toContain('already vendored');
+  });
+
+  // The `.cfg` editors only ever open `ini`, so the language workers, the UI
+  // translations and the other grammars are dead weight (25 MB -> ~5 MB).
+  it('prunes the language workers, translations and grammars the editors never open', () => {
+    execFileSync(process.execPath, [SCRIPT], { cwd: WEB_ROOT, stdio: 'pipe' });
+
+    expect(existsSync(path.join(VENDORED, 'language', 'typescript', 'ts.worker.js'))).toBe(false);
+    expect(existsSync(path.join(VENDORED, 'nls', 'lang'))).toBe(false);
+    const workers = readdirSync(path.join(VENDORED, 'assets')).filter((name) =>
+      name.includes('.worker-'),
+    );
+    expect(workers).toEqual([expect.stringMatching(/^editor\.worker-/)]);
+    const grammars = readdirSync(VENDORED).filter((name) =>
+      /^(abap|python|typescript|javascript|yaml|xml|sql)-.+\.js$/.test(name),
+    );
+    expect(grammars).toEqual([]);
+  });
+
+  it('keeps what the editors load: the ini grammar, the editor worker and the editor entry', () => {
+    execFileSync(process.execPath, [SCRIPT], { cwd: WEB_ROOT, stdio: 'pipe' });
+
+    expect(readdirSync(VENDORED).some((name) => /^ini-.+\.js$/.test(name))).toBe(true);
+    const assets = readdirSync(path.join(VENDORED, 'assets'));
+    expect(assets.some((name) => name.startsWith('editor.worker-'))).toBe(true);
+    expect(existsSync(path.join(VENDORED, 'basic-languages', 'monaco.contribution.js'))).toBe(true);
+    expect(
+      existsSync(path.join(VENDORED, 'language', 'typescript', 'monaco.contribution.js')),
+    ).toBe(true);
+  });
+
+  it('rebuilds a copy that was vendored before the pruning existed', () => {
+    execFileSync(process.execPath, [SCRIPT], { cwd: WEB_ROOT, stdio: 'pipe' });
+    rmSync(path.join(WEB_ROOT, 'public', 'monaco', '.pruned'));
+
+    const out = execFileSync(process.execPath, [SCRIPT], { cwd: WEB_ROOT, encoding: 'utf8' });
+
+    expect(out).toContain('vendored monaco-editor@');
+    expect(out).toContain('pruned');
   });
 });

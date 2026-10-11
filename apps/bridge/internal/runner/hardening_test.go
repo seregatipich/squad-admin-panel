@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -38,7 +39,7 @@ func TestDockerRunRejectsOutOfPolicySpecs(t *testing.T) {
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := &Fake{}
+			f := &runnertest.Fake{}
 			spec := validRunSpec()
 			mutate(&spec)
 			if _, err := NewDocker(f).Run(context.Background(), spec); !errors.Is(err, validate.ErrForbidden) {
@@ -54,7 +55,7 @@ func TestDockerRunRejectsOutOfPolicySpecs(t *testing.T) {
 // The bridge never forwards free-form extra launch arguments, and a multihome
 // that is not a bare IP literal (which would smuggle launch flags) is refused.
 func TestDockerRunRejectsMultihomeThatIsNotAnIP(t *testing.T) {
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	spec := validRunSpec()
 	spec.Multihome = "0.0.0.0 -ExecCmds=quit"
 	if _, err := NewDocker(f).Run(context.Background(), spec); !errors.Is(err, validate.ErrInvalidArgs) {
@@ -66,7 +67,7 @@ func TestDockerRunRejectsMultihomeThatIsNotAnIP(t *testing.T) {
 }
 
 func TestDockerRunAcceptsIPv6Multihome(t *testing.T) {
-	f := &Fake{Stdout: []byte("id\n")}
+	f := &runnertest.Fake{Stdout: []byte("id\n")}
 	spec := validRunSpec()
 	spec.Multihome = "2001:db8::1"
 	if _, err := NewDocker(f).Run(context.Background(), spec); err != nil {
@@ -83,7 +84,7 @@ func TestDockerRunAcceptsIPv6Multihome(t *testing.T) {
 // The `-v` sources must be the validated, cleaned paths, never the raw
 // caller strings.
 func TestDockerRunMountsCleanedPaths(t *testing.T) {
-	f := &Fake{Stdout: []byte("id\n")}
+	f := &runnertest.Fake{Stdout: []byte("id\n")}
 	spec := validRunSpec()
 	spec.ConfigsHost = "/var/lib/squad-panel/configs/" + spec.ServerID + "/ServerConfig/"
 	spec.SavedHost = "/var/lib/squad-panel//saved/" + spec.ServerID
@@ -112,7 +113,7 @@ func TestDockerRunMountsCleanedPaths(t *testing.T) {
 // default capability set (incl. NET_RAW) on the host network and could gain
 // privileges through setuid binaries.
 func TestDockerRunDropsCapabilities(t *testing.T) {
-	f := &Fake{Stdout: []byte("id\n")}
+	f := &runnertest.Fake{Stdout: []byte("id\n")}
 	if _, err := NewDocker(f).Run(context.Background(), validRunSpec()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -154,9 +155,9 @@ func TestComposeRNSquadJSArgsDropsAllCapabilities(t *testing.T) {
 
 // sidecarFixture prepares temp socket/saved roots with a rendered config.json
 // so RunRNSquadJS reaches the Logs verification.
-func sidecarFixture(t *testing.T) (*DockerRunner, *Fake, RNSquadJSRunSpec, string) {
+func sidecarFixture(t *testing.T) (*DockerRunner, *runnertest.Fake, RNSquadJSRunSpec, string) {
 	t.Helper()
-	f := &Fake{Stdout: []byte("rns\n")}
+	f := &runnertest.Fake{Stdout: []byte("rns\n")}
 	d := NewDocker(f)
 	d.SocketRoot = t.TempDir()
 	d.SavedRoot = t.TempDir()
@@ -207,7 +208,7 @@ func TestSidecarLogsBindIsWhereTheGameContainerWritesLogs(t *testing.T) {
 	game.ServerID = spec.ServerID
 	game.SavedHost = "/var/lib/squad-panel/saved/" + spec.ServerID
 	game.ConfigsHost = "/var/lib/squad-panel/configs/" + spec.ServerID + "/ServerConfig"
-	gameFake := &Fake{Stdout: []byte("id\n")}
+	gameFake := &runnertest.Fake{Stdout: []byte("id\n")}
 	if _, err := NewDocker(gameFake).Run(context.Background(), game); err != nil {
 		t.Fatalf("Run: %v", err)
 	}

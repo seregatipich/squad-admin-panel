@@ -93,6 +93,40 @@ describe('syncSource', () => {
     expect(deps.onSyncComplete).toHaveBeenCalledOnce();
   });
 
+  it('a sync that changed nothing marks the source ok but neither bumps the cache version nor publishes bansync.completed', async () => {
+    const deps = makeDeps({
+      applyMergePlan: vi.fn().mockResolvedValue({ added: 0, updated: 0, revoked: 0 }),
+      onSyncComplete: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const report = await syncSource(deps, makeSource());
+
+    expect(report.ok).toBe(true);
+    expect(deps.updateSourceOk).toHaveBeenCalledOnce();
+    expect(deps.onSyncComplete).not.toHaveBeenCalled();
+    expect(deps.persistAndPublish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an update', { added: 0, updated: 1, revoked: 0 }],
+    ['a revoke', { added: 0, updated: 0, revoked: 1 }],
+  ])(
+    '%s alone still bumps the cache version and publishes bansync.completed',
+    async (_name, applied) => {
+      const deps = makeDeps({
+        applyMergePlan: vi.fn().mockResolvedValue(applied),
+        onSyncComplete: vi.fn().mockResolvedValue(undefined),
+      });
+
+      await syncSource(deps, makeSource());
+
+      expect(deps.onSyncComplete).toHaveBeenCalledOnce();
+      expect(deps.persistAndPublish).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'bansync.completed' }),
+      );
+    },
+  );
+
   it('on fetch error: records last_sync_status=error with the message, increments consecutiveFailures, emits bansync.failed', async () => {
     const deps = makeDeps({
       fetchBanList: vi.fn().mockRejectedValue(new FetchSourceError('http_status', 'HTTP 500')),

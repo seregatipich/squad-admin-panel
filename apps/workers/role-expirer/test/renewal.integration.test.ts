@@ -44,7 +44,7 @@ const tickNow = new Date(Date.now() + Number.parseInt(randomUUID().slice(0, 8), 
 const renewalRequestId = `role-expirer:renewals:${tickNow.toISOString()}`;
 
 function makeRedis() {
-  const publish = vi.fn(async () => 1);
+  const publish = vi.fn(async (_channel: string, _raw: string) => 1);
   return {
     redis: { publish } as unknown as Pick<Redis, 'publish'>,
     publish,

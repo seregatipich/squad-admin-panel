@@ -149,22 +149,25 @@ describe('LogList', () => {
   // #778: an empty first page (fresh stream, or a filter matching none of the
   // recent entries) used to leave no cursor, so polling never started.
   it('keeps tailing after an empty first response', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(new Response(JSON.stringify({ entries: [], newest_scanned_id: '0-0' }))),
     );
     vi.stubGlobal('fetch', fetchMock);
     render(<LogList servers={SERVERS} canExport={true} />);
+    await vi.waitFor(() => expect(screen.getByText('Записей нет')).toBeInTheDocument());
 
-    await waitFor(
-      () =>
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('after=0-0'))).toBe(true),
-      { timeout: 3000 },
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('after=0-0'))).toBe(true),
     );
   });
 
   // Regression (#186): the live tail advanced only past matching entries, so a
   // run of filtered-out entries was re-read forever and later matches never came.
   it('advances the live-tail cursor to the newest scanned id even when nothing matched', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn((url: string) => {
       const body = url.includes('after=')
         ? { entries: [], newest_scanned_id: '200-0' }
@@ -173,15 +176,16 @@ describe('LogList', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<LogList servers={SERVERS} canExport={true} />);
+    await vi.waitFor(() => expect(screen.getByText('Записей нет')).toBeInTheDocument());
 
-    await waitFor(
-      () => {
-        const urls = fetchMock.mock.calls.map(([url]) => url);
-        expect(urls.some((u) => u.includes('after=100-0'))).toBe(true);
-        expect(urls.some((u) => u.includes('after=200-0'))).toBe(true);
-      },
-      { timeout: 4000 },
-    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await vi.waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([url]) => url);
+      expect(urls.some((u) => u.includes('after=100-0'))).toBe(true);
+      expect(urls.some((u) => u.includes('after=200-0'))).toBe(true);
+    });
   });
 
   it('hides the export link without the host:metrics permission', async () => {

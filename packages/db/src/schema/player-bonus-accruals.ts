@@ -20,10 +20,10 @@ export const playerBonusAccruals = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => ({
-    accruedIdx: index('player_bonus_accruals_accrued_idx').on(table.accrued30d.desc()),
-    nonnegChk: check('player_bonus_accruals_nonneg', sql`accrued_30d >= 0`),
-  }),
+  (table) => [
+    index('player_bonus_accruals_accrued_idx').on(table.accrued30d.desc()),
+    check('player_bonus_accruals_nonneg', sql`accrued_30d >= 0`),
+  ],
 );
 
 export type PlayerBonusAccrualRow = typeof playerBonusAccruals.$inferSelect;

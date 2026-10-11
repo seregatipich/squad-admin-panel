@@ -185,7 +185,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   useEffect(() => {
     let cancelled = false;
     setTotal(null);
-    apiFetch<{ total: number; estimated?: boolean } | null>(
+    apiFetch<{ total: number | null; estimated?: boolean } | null>(
       `/api/v1/events/count?${buildCountApiQuery(filters, { lockedServerId })}`,
     )
       // A failed count is unknown, not zero: `total: 0` would render "Всего: 0"

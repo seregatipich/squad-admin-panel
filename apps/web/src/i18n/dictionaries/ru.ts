@@ -116,6 +116,7 @@ export const ru = {
   'nav.hint.mediaPublishing': 'скриншоты и клипы',
   'nav.more': 'Ещё',
   'nav.mainNav': 'Основная навигация',
+  'nav.dockNav': 'Быстрые переходы',
   'nav.search': 'Поиск по панели',
   'nav.userMenu': 'Меню пользователя',
   'nav.serverSwitcher': 'Переключатель серверов',
@@ -130,6 +131,33 @@ export const ru = {
   'login.error.notAuthorized':
     'Steam ID {steamId} не имеет доступа к панели. Обратитесь к администратору.',
   'login.steamButton': 'Войти через Steam',
+
+  'a11y.skipToContent': 'Перейти к содержимому',
+
+  // Titles of pages the navigation tree has no entry for. Pages that are in the
+  // tree reuse their `nav.*` label, so the tab title and the menu never drift.
+  'title.login': 'Вход',
+  'title.setup': 'Настройка панели',
+  'title.me': 'Личный кабинет',
+  'title.appeal': 'Апелляция на бан',
+  'title.appealStatus': 'Статус апелляции',
+  'title.whitelistRequest': 'Заявка на whitelist / VIP',
+  'title.player': 'Игрок',
+  'title.playerCompare': 'Сравнение игроков',
+  'title.clan': 'Клан',
+  'title.issue': 'Тикет',
+  'title.match': 'Матч',
+  'title.archivedServer': 'Архивный сервер',
+  'title.restoreServer': 'Восстановление сервера',
+  'title.server': 'Сервер',
+  'title.serverConfigs': 'Конфиги',
+  'title.serverRotation': 'Ротация',
+  'title.serverRotationCalendar': 'Календарь ротации',
+  'title.serverMapVote': 'Голосование за карту',
+  'title.serverSchedule': 'Планировщик',
+  'title.serverMonitoring': 'Мониторинг',
+  'title.serverSettings': 'Настройки сервера',
+  'title.groupMembers': 'Участники группы',
 
   'connection.unavailable': 'Панель временно недоступна.',
   'connection.retry': 'Повторить',

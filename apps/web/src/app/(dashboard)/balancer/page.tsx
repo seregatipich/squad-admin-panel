@@ -1,8 +1,11 @@
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/dal';
+import { pageTitle } from '@/lib/page-title';
 import { BalancerBrowser } from './BalancerBrowser';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = pageTitle('nav.balancer');
 
 /**
  * `/balancer` — the GAME-2 (#81) team-balancer operator surface: dry-run

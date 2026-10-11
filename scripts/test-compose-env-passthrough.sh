@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-compose-env-passthrough.sh — regression guard for issue #46:
 # .env.example documents DISCORD_CLIENT_ID/DISCORD_CLIENT_SECRET/
-# DISCORD_PUBLIC_KEY/GLITCHTIP_DSN (consumed by apps/api/src/config.ts) and
+# DISCORD_PUBLIC_KEY (consumed by apps/api/src/config.ts) and
 # ADMINS_CFG_RELAY_INTERVAL_MS/ADMINS_CFG_RELAY_XADD_TIMEOUT_MS/
 # LEADERBOARD_AGGREGATOR_INTERVAL_MS/LEADERBOARD_BACKFILL_MONTHS (consumed by
 # apps/workers/config-sync and apps/workers/leaderboard-aggregator), but both
@@ -45,7 +45,6 @@ for file in docker/compose.yml docker/compose.stand.yml; do
     "api:DISCORD_CLIENT_ID" \
     "api:DISCORD_CLIENT_SECRET" \
     "api:DISCORD_PUBLIC_KEY" \
-    "api:GLITCHTIP_DSN" \
     "worker-config-sync:ADMINS_CFG_RELAY_INTERVAL_MS" \
     "worker-config-sync:ADMINS_CFG_RELAY_XADD_TIMEOUT_MS" \
     "worker-leaderboard-aggregator:LEADERBOARD_AGGREGATOR_INTERVAL_MS" \

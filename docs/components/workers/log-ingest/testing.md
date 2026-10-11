@@ -101,6 +101,8 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 |---|---|
 | `alerts-stream.test.ts` | real Postgres + Redis: a `custom` rule on `rcon.disconnected` published as a worker-rcon envelope raises one `alert_events` row, a replay raises none, log-derived kinds are left to the log tail, malformed entries do not stop the reader |
 | `rcon-chat.test.ts` | real Postgres + Redis: a chat entry on `rcon:chat:{id}` produces the `AdminWarn` answer to `!rules` / `!stats`, a `chat_keyword` automation run, one `!report` record; a line the log tail already handled is not handled again; malformed entries are dropped |
+| `combat-batch.integration.test.ts` | real Postgres: a 100-line batch records the same `events`, `combat_events` and dossier rows as the lines one at a time; replays and in-batch duplicates count once; one bad line does not cost its batch; a failed live publish does not undo the events; statements and Redis commands per damage line before and after batching |
+| `combat-batcher.test.ts`, `combat-lookups.test.ts` | `CombatBatcher` flush on size and on time, serial in-order writes, drop bound and the drop summary; roster, player-id and open-match caches (ttl, invalidation, no caching of a failed or ended-match read) |
 | `stream-consumer.test.ts` | group start positions, retry of a failed entry through the reclaim sweep, per-entry dedup, recovery from a deleted stream |
 | `chat-dedupe.test.ts`, `report-parser.test.ts` | the claim keys of both producers, `parseReportFromChat` |
 | `alerts-wiring.test.ts` | `index.ts` starts both readers on connections of their own and claims every chat line and report |
@@ -109,7 +111,7 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 
 | File | What it verifies |
 |---|---|
-| `connect-enforcement.test.ts` | the moderation handlers run for a new `player.connected` / `player.name_changed` and not for a replayed one; a failed `events` insert counts as new |
+| `connect-enforcement.test.ts` | the moderation handlers run for a new `player.connected` and not for a replayed one; a failed `events` insert counts as new |
 | `alerts-retry.test.ts` | an alert write failure leaves the event retryable (no dedup key, rule cooldown released); a replay after success is a duplicate; overlapping evaluations raise once; a retry stores only the alerts that were not stored yet (no second row for an earlier rule); a failing live-bus publish neither fails the event nor lets the retry insert again |
 | `player-identity.test.ts`, `player-identity-db.test.ts` (database) | a connect not newer than `last_seen_at` only back-fills missing identifiers: no `last_seen_at`, name, steam id, conflict or history change, the IP count stays put; the first processing of each line applies in order |
 | `stream-consumer.test.ts` (Redis) | the consumer reports an iteration per loop pass, also on an empty stream and after a failing handler, and stops reporting while a handler never settles (the heartbeat gate's input) |

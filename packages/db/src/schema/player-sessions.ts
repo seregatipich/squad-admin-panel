@@ -35,31 +35,25 @@ export const playerSessions = pgTable(
     closedReason: text('closed_reason'),
     mode: text('mode').notNull().default('online'),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.id, table.connectedAt] }),
-    playerConnectedIdx: index('player_sessions_player_connected_idx').on(
-      table.playerId,
-      table.connectedAt,
-    ),
-    serverConnectedIdx: index('player_sessions_server_connected_idx').on(
-      table.serverId,
-      table.connectedAt,
-    ),
-    openIdx: index('player_sessions_open_idx')
+  (table) => [
+    primaryKey({ columns: [table.id, table.connectedAt] }),
+    index('player_sessions_player_connected_idx').on(table.playerId, table.connectedAt),
+    index('player_sessions_server_connected_idx').on(table.serverId, table.connectedAt),
+    index('player_sessions_open_idx')
       .on(table.serverId, table.playerId)
       .where(sql`disconnected_at IS NULL`),
-    serverDisconnectedIdx: index('player_sessions_server_disconnected_idx')
+    index('player_sessions_server_disconnected_idx')
       .on(table.serverId, table.disconnectedAt)
       .where(sql`disconnected_at IS NOT NULL`),
-    connectedAtBrinIdx: index('player_sessions_connected_at_brin_idx')
+    index('player_sessions_connected_at_brin_idx')
       .using('brin', table.connectedAt)
       .with({ pages_per_range: 32 }),
-    closedReasonChk: check(
+    check(
       'player_sessions_closed_reason_chk',
       sql`closed_reason IS NULL OR closed_reason IN ('disconnect','server_crashed','kicked','banned')`,
     ),
-    modeChk: check('player_sessions_mode_chk', sql`mode IN ('online','boost','queue','seed')`),
-  }),
+    check('player_sessions_mode_chk', sql`mode IN ('online','boost','queue','seed')`),
+  ],
 );
 
 export type PlayerSessionRow = typeof playerSessions.$inferSelect;

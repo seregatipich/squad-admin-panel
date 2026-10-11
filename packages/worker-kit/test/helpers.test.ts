@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createWorkerLog,
   guardAgainstOverlap,
+  integerEnv,
   isMainEntrypoint,
   positiveIntEnv,
+  requiredEnv,
 } from '../src/index.js';
 
 describe('positiveIntEnv', () => {
@@ -40,6 +42,77 @@ describe('positiveIntEnv', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('integerEnv', () => {
+  it('returns the fallback when the variable is unset or blank', () => {
+    expect(integerEnv('BATCH', 100, {}, {})).toBe(100);
+    expect(integerEnv('BATCH', 100, {}, { BATCH: '  ' })).toBe(100);
+  });
+
+  it('lets a caller keep a default that lives elsewhere by passing undefined', () => {
+    expect(integerEnv('BATCH', undefined, {}, {})).toBeUndefined();
+    expect(integerEnv('BATCH', undefined, {}, { BATCH: '7' })).toBe(7);
+  });
+
+  it('parses an integer within the bounds, ends included', () => {
+    const bounds = { min: 0, max: 23 };
+    expect(integerEnv('HOUR', 3, bounds, { HOUR: '0' })).toBe(0);
+    expect(integerEnv('HOUR', 3, bounds, { HOUR: '23' })).toBe(23);
+  });
+
+  it.each(['abc', '1.5', 'NaN', '1h', '-1', '24'])('throws naming the variable for %s', (raw) => {
+    expect(() => integerEnv('HOUR', 3, { min: 0, max: 23 }, { HOUR: raw })).toThrow(
+      `HOUR must be an integer between 0 and 23, got "${raw}"`,
+    );
+  });
+
+  it('rejects a negative number by default and has no upper bound', () => {
+    expect(() => integerEnv('N', 1, {}, { N: '-5' })).toThrow(/must be an integer between 0/);
+    expect(integerEnv('N', 1, {}, { N: '9007199254740991' })).toBe(9007199254740991);
+  });
+
+  it('reads process.env by default', () => {
+    vi.stubEnv('KIT_TEST_BATCH', '12');
+    try {
+      expect(integerEnv('KIT_TEST_BATCH', 1)).toBe(12);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('requiredEnv', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns a set value', () => {
+    expect(requiredEnv('REDIS_URL', undefined, { REDIS_URL: 'redis://x' })).toBe('redis://x');
+  });
+
+  it('reports a missing value through the logger and exits with code 1', () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('exit');
+    });
+    const log = { fatal: vi.fn() };
+
+    expect(() => requiredEnv('REDIS_URL', log, {})).toThrow('exit');
+
+    expect(log.fatal).toHaveBeenCalledWith('REDIS_URL is required');
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it('writes to stderr when there is no logger, and treats an empty value as missing', () => {
+    vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('exit');
+    });
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() => requiredEnv('DATABASE_URL', undefined, { DATABASE_URL: '' })).toThrow('exit');
+
+    expect(stderr).toHaveBeenCalledWith('fatal: DATABASE_URL is required');
   });
 });
 

@@ -165,6 +165,31 @@ describe('UpdateProgressModal', () => {
     expect(ws.closed).toBe(true);
   });
 
+  // The parent re-renders with a fresh callback while the socket is open (its
+  // closure may hold newer state); the terminal frame must reach that one, and
+  // the swap must not reconnect.
+  it('reports the outcome to the latest onDone without reconnecting', () => {
+    const staleOnDone = vi.fn();
+    const latestOnDone = vi.fn();
+    const props = {
+      open: true,
+      onOpenChange: () => {},
+      wsUrl: '/api/v1/depot/progress/ws',
+      title: 'Обновление',
+    };
+    const view = render(<UpdateProgressModal {...props} onDone={staleOnDone} />);
+    const ws = latestSocket();
+    act(() => ws.emitOpen());
+    act(() => ws.emitMessage({ backfill_complete: true }));
+
+    view.rerender(<UpdateProgressModal {...props} onDone={latestOnDone} />);
+    act(() => ws.emitMessage({ done: true, final: 'done' }));
+
+    expect(latestOnDone).toHaveBeenCalledWith('done', undefined);
+    expect(staleOnDone).not.toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
   it('calls onOpenChange(false) when the close button is clicked', () => {
     const onOpenChange = vi.fn();
     render(

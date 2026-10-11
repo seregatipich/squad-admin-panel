@@ -35,7 +35,7 @@ export function loadEncryptionKey(base64: string): Buffer {
   return raw;
 }
 
-export function encrypt(key: Buffer, plaintext: string | Buffer, keyVersion = 1): EncryptedBlob {
+export function encrypt(key: Buffer, plaintext: string | Buffer): EncryptedBlob {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(ALGO, key, iv, { authTagLength: AUTH_TAG_BYTES });
   const pt = typeof plaintext === 'string' ? Buffer.from(plaintext, 'utf-8') : plaintext;
@@ -43,7 +43,7 @@ export function encrypt(key: Buffer, plaintext: string | Buffer, keyVersion = 1)
   const tag = cipher.getAuthTag();
   return {
     v: 1,
-    kv: keyVersion,
+    kv: 1,
     iv: iv.toString('base64'),
     tag: tag.toString('base64'),
     ct: ct.toString('base64'),

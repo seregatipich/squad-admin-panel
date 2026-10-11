@@ -33,7 +33,7 @@
 #                     ghcr.io/seregatipich/squad-panel-<image>@sha256:<digest>
 #   PANEL_IMAGE_REPO  default ghcr.io/seregatipich/squad-panel
 #   BACKUP_DIR        pre-migration dumps (default ~/backups); the newest
-#                     KEEP_BACKUPS (default 5) are kept
+#                     5 are kept
 #   HEALTH_TIMEOUT    seconds to wait for recreated services (default 180)
 #   MIGRATE_LOCK_TIMEOUT_MS
 #                     lock_timeout of the migrator in milliseconds (default 10000, 0
@@ -44,7 +44,8 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-$HOME/apps/squad-admin-panel}"
 PANEL_IMAGE_REPO="${PANEL_IMAGE_REPO:-ghcr.io/seregatipich/squad-panel}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
-KEEP_BACKUPS="${KEEP_BACKUPS:-5}"
+# How many pre-migration dumps to keep.
+KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 MIGRATE_LOCK_TIMEOUT_MS="${MIGRATE_LOCK_TIMEOUT_MS:-10000}"
 COMPOSE_FILE="docker/compose.stand.yml"
@@ -302,7 +303,7 @@ if changed MIGRATIONS_SHA; then
   echo "==> Backup written to $backup"
   # The timestamp leads the name, so glob order is age order.
   set -- "$BACKUP_DIR"/panel-*.dump
-  while (($# > KEEP_BACKUPS)); do
+  while (($# > KEPT_BACKUPS)); do
     rm -f -- "$1"
     shift
   done

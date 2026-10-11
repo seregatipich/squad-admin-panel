@@ -143,7 +143,7 @@ export default function MessageTemplatesPage() {
     setMsg(null);
   }
 
-  async function submitDraft(e: React.FormEvent) {
+  async function submitDraft(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!draft.title.trim()) {
       setMsg({ kind: 'err', text: 'Укажите название шаблона.' });

@@ -34,22 +34,16 @@ export const gameVotes = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    serverStartedKey: uniqueIndex('game_votes_server_started_key').on(
-      table.serverId,
-      table.startedAt,
-    ),
-    startedIdx: index('game_votes_started_idx').on(table.startedAt.desc()),
-    initiatorIdx: index('game_votes_initiator_idx')
+  (table) => [
+    uniqueIndex('game_votes_server_started_key').on(table.serverId, table.startedAt),
+    index('game_votes_started_idx').on(table.startedAt.desc()),
+    index('game_votes_initiator_idx')
       .on(table.initiatorPlayerId)
       .where(sql`initiator_player_id IS NOT NULL`),
-    typeIdx: index('game_votes_type_idx').on(table.voteType),
-    voteTypeCheck: check(
-      'game_votes_vote_type_enum',
-      sql`vote_type IN ('map_skip','map_change','admin')`,
-    ),
-    resultCheck: check('game_votes_result_enum', sql`result IN ('passed','failed','cancelled')`),
-  }),
+    index('game_votes_type_idx').on(table.voteType),
+    check('game_votes_vote_type_enum', sql`vote_type IN ('map_skip','map_change','admin')`),
+    check('game_votes_result_enum', sql`result IN ('passed','failed','cancelled')`),
+  ],
 );
 
 export type GameVoteRow = typeof gameVotes.$inferSelect;
@@ -67,11 +61,11 @@ export const gameVoteBallots = pgTable(
     choice: text('choice').notNull(),
     votedAt: timestamp('voted_at', { withTimezone: true, mode: 'date' }).notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.voteId, table.playerId] }),
-    playerIdx: index('game_vote_ballots_player_idx').on(table.playerId),
-    choiceCheck: check('game_vote_ballots_choice_enum', sql`choice IN ('yes','no')`),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.voteId, table.playerId] }),
+    index('game_vote_ballots_player_idx').on(table.playerId),
+    check('game_vote_ballots_choice_enum', sql`choice IN ('yes','no')`),
+  ],
 );
 
 export type GameVoteBallotRow = typeof gameVoteBallots.$inferSelect;

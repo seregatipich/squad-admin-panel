@@ -25,14 +25,14 @@ export const diagnosticEvents = pgTable(
     message: text('message').notNull(),
     payload: jsonb('payload').notNull().default({}),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.id, table.ts] }),
-    tsIdx: index('diagnostic_events_ts_idx').on(table.ts),
-    severityChk: check(
+  (table) => [
+    primaryKey({ columns: [table.id, table.ts] }),
+    index('diagnostic_events_ts_idx').on(table.ts),
+    check(
       'diagnostic_events_severity_chk',
       sql`severity IN ('debug','info','warn','error','fatal')`,
     ),
-  }),
+  ],
 );
 
 export type DiagnosticEventRow = typeof diagnosticEvents.$inferSelect;

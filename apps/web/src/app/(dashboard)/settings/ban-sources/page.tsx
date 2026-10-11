@@ -179,7 +179,7 @@ export default function BanSourcesPage() {
 
   const canManage = me?.can_manage_ban_sources ?? false;
 
-  async function createSource(event: React.FormEvent) {
+  async function createSource(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.name.trim() || !form.url.trim()) {
       setError('Укажите имя и URL источника.');

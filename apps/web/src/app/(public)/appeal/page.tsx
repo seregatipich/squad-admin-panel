@@ -99,7 +99,7 @@ export default function PublicAppealPage() {
     };
   }, []);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (identity.kind !== 'steam') return;
     setError(null);

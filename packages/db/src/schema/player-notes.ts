@@ -17,15 +17,12 @@ export const playerNotes = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
     deletedBy: uuid('deleted_by').references(() => players.id, { onDelete: 'set null' }),
   },
-  (table) => ({
-    playerCreatedIdx: index('player_notes_player_id_created_at_idx').on(
-      table.playerId,
-      table.createdAt,
-    ),
-    createdAtIdx: index('player_notes_created_at_idx').on(table.createdAt.desc(), table.id.desc()),
-    authorIdx: index('player_notes_author_id_idx').on(table.authorId),
-    bodyTrgmIdx: index('player_notes_body_trgm_idx').using('gin', sql`${table.body} gin_trgm_ops`),
-  }),
+  (table) => [
+    index('player_notes_player_id_created_at_idx').on(table.playerId, table.createdAt),
+    index('player_notes_created_at_idx').on(table.createdAt.desc(), table.id.desc()),
+    index('player_notes_author_id_idx').on(table.authorId),
+    index('player_notes_body_trgm_idx').using('gin', sql`${table.body} gin_trgm_ops`),
+  ],
 );
 
 export type PlayerNoteRow = typeof playerNotes.$inferSelect;

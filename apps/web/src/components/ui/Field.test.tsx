@@ -60,6 +60,32 @@ describe('TextInput', () => {
   });
 });
 
+// WCAG 1.4.11: the hairline `border-line` is ~1.3:1 on the page background; the
+// edge of a field uses the stronger `line-field` token (verified per theme in
+// ThemeCustomizer.contrast.test.ts).
+describe('рамка полей', () => {
+  it('рисует рамку TextInput, Textarea и Select токеном line-field, а не волосяной линией', () => {
+    render(
+      <>
+        <TextInput aria-label="Ник" />
+        <Textarea aria-label="Заметка" />
+        <Select aria-label="Сервер">
+          <option>EU</option>
+        </Select>
+      </>,
+    );
+
+    for (const control of [
+      screen.getByRole('textbox', { name: 'Ник' }),
+      screen.getByRole('textbox', { name: 'Заметка' }),
+      screen.getByRole('combobox', { name: 'Сервер' }),
+    ]) {
+      expect(control).toHaveClass('border-line-field');
+      expect(control).not.toHaveClass('border-line');
+    }
+  });
+});
+
 describe('Textarea', () => {
   it('принимает многострочный ввод', async () => {
     const user = userEvent.setup();

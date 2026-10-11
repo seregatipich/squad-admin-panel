@@ -36,9 +36,7 @@ export const serverLogSources = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    kindCheck: check('server_log_sources_kind_chk', sql`${table.kind} IN ('ssh')`),
-  }),
+  (table) => [check('server_log_sources_kind_chk', sql`${table.kind} IN ('ssh')`)],
 );
 
 export type ServerLogSourceRow = typeof serverLogSources.$inferSelect;

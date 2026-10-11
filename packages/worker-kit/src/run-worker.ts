@@ -12,10 +12,11 @@ import {
   startHeartbeat,
 } from '@squad/shared-config';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import Redis from 'ioredis';
+import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import postgres from 'postgres';
 import { isMainEntrypoint } from './entrypoint.js';
+import { createWorkerRedis } from './redis.js';
 
 /** Re-exported so a worker can pick its session-timeout profile without depending on `@squad/db`. */
 export {
@@ -149,7 +150,7 @@ export interface TickJob {
    * `'skip'` drops the call silently (default), `{ warn }` drops it and logs
    * the message at `warn` level, `'allow'` lets passes overlap.
    */
-  overlap?: 'skip' | 'allow' | { warn: string };
+  overlap?: 'skip' | 'allow' | { warn: string } | undefined;
   /**
    * What a rejection of the startup pass does: `'fatal'` (default) aborts the
    * worker with exit code 1, `'log'` logs `failureMessage` and carries on.
@@ -220,19 +221,10 @@ export interface WorkerRuntime {
 const defaultRuntime: WorkerRuntime = {
   env: process.env,
   exit: (code) => process.exit(code),
-  createRedis: (url, log) => {
-    const redis = new Redis(url, {
-      maxRetriesPerRequest: null,
-      // Workers on this client never issue blocking reads (XREADGROUP BLOCK);
-      // those workers run their own `main()` and a duplicated connection.
-      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
-      enableReadyCheck: true,
-      retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
-    });
-    redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-    redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
-    return redis;
-  },
+  // Workers on this client never issue blocking reads (XREADGROUP BLOCK); those workers run
+  // their own `main()` and a duplicated connection.
+  createRedis: (url, log) =>
+    createWorkerRedis(url, { commandTimeout: REDIS_COMMAND_TIMEOUT_MS, log }),
   createPostgres: (url, options) => postgres(url, options),
   createDatabase: (sql) => drizzle(sql, { schema }) as DatabaseClient,
 };

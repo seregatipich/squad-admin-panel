@@ -897,6 +897,83 @@
       "when": 1791716949147,
       "tag": "0142_server_pids_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1791737998265,
+      "tag": "0143_drop_name_history_last_seen_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1791738020000,
+      "tag": "0144_partition_defaults_events_player_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1791738035382,
+      "tag": "0145_enum_and_port_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1791738100000,
+      "tag": "0146_leaderboard_rank_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1791738101000,
+      "tag": "0147_combat_events_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1791738102000,
+      "tag": "0148_search_trgm_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1791738103000,
+      "tag": "0149_combat_events_server_damage_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1791738104000,
+      "tag": "0150_chat_messages_flagged_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1791738105000,
+      "tag": "0151_retention_prune_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1791738106000,
+      "tag": "0152_audit_log_drop_unread_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1791738107000,
+      "tag": "0153_autovacuum_churn_tables",
+      "breakpoints": true
     }
   ]
 }

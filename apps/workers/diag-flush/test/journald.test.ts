@@ -137,7 +137,7 @@ describe('handleJournaldLine', () => {
     expect(fields.message).toBe('panel peer connected');
     expect(fields.ts).toBe('2026-04-29T10:00:00Z');
     expect(fields.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(JSON.parse(fields.payload)).toEqual({ uid: 1000, pid: 4242, user: 'squad' });
+    expect(JSON.parse(fields.payload!)).toEqual({ uid: 1000, pid: 4242, user: 'squad' });
   });
 
   it('skips non-diag journald lines without calling XADD', async () => {
