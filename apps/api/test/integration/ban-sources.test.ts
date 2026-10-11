@@ -404,6 +404,62 @@ describeIfDb('ban-sources update / disable / sync', () => {
     });
   });
 
+  it('stores parser_config.allow_mass_revoke and audits the toggle', async () => {
+    const { body } = await createSource(managerCookie, { parser_config: { list_path: 'data' } });
+    const id = body.id as string;
+
+    const enabled = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/ban-sources/${id}`,
+      headers: { cookie: managerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ parser_config: { list_path: 'data', allow_mass_revoke: true } }),
+    });
+    expect(enabled.statusCode).toBe(200);
+    expect((enabled.json() as Record<string, unknown>).parser_config).toEqual({
+      list_path: 'data',
+      allow_mass_revoke: true,
+    });
+
+    const [stored] = await h.db
+      .select({ parserConfig: externalBanSources.parserConfig })
+      .from(externalBanSources)
+      .where(eq(externalBanSources.id, id));
+    expect(stored?.parserConfig).toEqual({ list_path: 'data', allow_mass_revoke: true });
+
+    const row = await assertAuditRow(h, {
+      action: 'ban_source.update',
+      resource: 'ban_source',
+      targetId: id,
+      statusCode: 200,
+    });
+    expect(row.beforeSnapshot).toMatchObject({ allow_mass_revoke: false });
+    expect(row.afterSnapshot).toMatchObject({ allow_mass_revoke: true });
+  });
+
+  it('rejects a non-boolean allow_mass_revoke on create and update with 400', async () => {
+    const created = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/ban-sources',
+      headers: { cookie: managerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        name: 'bad-mass-revoke',
+        url: 'https://example.com/bans.json',
+        format: 'json_generic',
+        parser_config: { allow_mass_revoke: 'yes' },
+      }),
+    });
+    expect(created.statusCode).toBe(400);
+
+    const { body } = await createSource(managerCookie, {});
+    const updated = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/ban-sources/${body.id as string}`,
+      headers: { cookie: managerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ parser_config: { allow_mass_revoke: 1 } }),
+    });
+    expect(updated.statusCode).toBe(400);
+  });
+
   it.each([
     ['non-string list_path', { list_path: 5 }],
     ['non-object fields', { fields: 'steam_id64' }],
