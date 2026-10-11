@@ -184,6 +184,7 @@ describeIfDbAndRedis('runStreamConsumer', () => {
     await redis.xadd(stream, '*', 'k', 'reborn');
     await waitFor(() => seen.includes('reborn'), 8000);
     await consumer.stop();
+    expect(seen).toEqual(['reborn']);
   }, 12_000);
 });
 
