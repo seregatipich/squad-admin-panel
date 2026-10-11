@@ -26,6 +26,7 @@ import { apiFetch } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { cachedApiGet } from '@/lib/read-cache';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   buildChatQuery,
@@ -81,7 +82,7 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
   }, [applied]);
 
   useEffect(() => {
-    apiFetch<{ items?: ServerOption[] }>('/api/v1/servers')
+    cachedApiGet<{ items?: ServerOption[] }>('/api/v1/servers')
       .then((body) => {
         if (body.items) setServers(body.items);
       })

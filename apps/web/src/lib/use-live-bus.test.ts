@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const onStateChange = vi.fn(() => () => {});
@@ -34,6 +34,38 @@ describe('useLiveSubscription', () => {
     expect(subscribe).not.toHaveBeenCalled();
     rerender({ enabled: true });
     expect(subscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useLiveSubscription handler identity', () => {
+  it('does not resubscribe when the handler changes, and calls the latest one', () => {
+    subscribe.mockClear();
+    const calls: string[] = [];
+    const { rerender } = renderHook(
+      ({ label }: { label: string }) =>
+        useLiveSubscription('combat.event', () => {
+          calls.push(label);
+        }),
+      { initialProps: { label: 'first' } },
+    );
+    rerender({ label: 'second' });
+    rerender({ label: 'third' });
+
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    const listener = (subscribe.mock.calls[0] as unknown as [(event: unknown) => void])[0];
+    act(() => listener({ type: 'chat.message' }));
+    act(() => listener({ type: 'combat.event' }));
+    expect(calls).toEqual(['third']);
+  });
+
+  it('resubscribes when the event type changes', () => {
+    subscribe.mockClear();
+    const { rerender } = renderHook(
+      ({ type }: { type: 'combat.event' | 'chat.message' }) => useLiveSubscription(type, () => {}),
+      { initialProps: { type: 'combat.event' as 'combat.event' | 'chat.message' } },
+    );
+    rerender({ type: 'chat.message' });
+    expect(subscribe).toHaveBeenCalledTimes(2);
   });
 });
 

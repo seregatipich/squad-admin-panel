@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PlayerActionCard, prefetchPlayerCard } from './PlayerActionCard';
+import { PlayerActionCard } from './PlayerActionCard';
+import { prefetchPlayerCard } from './player-card-prefetch';
 import type { RosterPlayer } from './roster-format';
 
 const PLAYER_ID = '019e2000-0000-7000-8000-0000000000aa';

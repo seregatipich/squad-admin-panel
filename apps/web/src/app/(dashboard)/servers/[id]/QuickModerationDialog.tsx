@@ -67,14 +67,7 @@ interface BulkResponse {
   }>;
 }
 
-/** Какие быстрые действия доступны обладателю этих `mod:*` ключей. */
-export function quickAbilities(permissions: readonly string[]) {
-  return {
-    warn: permissions.includes('mod:warn'),
-    kick: permissions.includes('mod:kick'),
-    ban: permissions.includes('mod:ban_temp') || permissions.includes('mod:ban_perm'),
-  };
-}
+export { quickAbilities } from './quick-abilities';
 
 /** Максимальная длина причины — как у `reason` в схеме API (UTF-16 единицы). */
 const REASON_MAX_LENGTH = 300;
