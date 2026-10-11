@@ -19,7 +19,7 @@ Use the sub-paths in Next.js client components to avoid a bundler error on `node
 | Constant | External dependency | Risk if out of sync |
 |---|---|---|
 | `BRIDGE_METHODS` | Go handler switch in `apps/bridge/internal/handlers/handlers.go` | Unknown methods silently fail with `invalid_args` or `forbidden` |
-| `BRIDGE_MAX_FRAME_BYTES` | Go constant in `apps/bridge/internal/framing/framing.go` | One side drops large frames the other accepted |
+| `BRIDGE_MAX_FRAME_BYTES` | Go constant in `MaxFrame` in `apps/bridge/internal/rpc/frame.go` | One side drops large frames the other accepted |
 | `ROLE_COLORS` | `roles_color_palette` SQL CHECK in `packages/db/drizzle/0009_panel_rbac.sql` | DB insert for new role fails at constraint |
 | `ALLOWED_CONFIG_FILES` | Bridge path allowlist in `apps/bridge/internal/handlers/handlers.go` | File write accepted by TS but rejected by Go, or vice versa |
 | `SERVER_IMAGE`, `DEPOT_INIT_IMAGE` | Bridge image allowlist in the same Go handler | `container_run` fails with `forbidden` |
@@ -31,7 +31,7 @@ These are not read by the package itself; they affect how callers use the export
 | Variable | Consumed by | Description |
 |---|---|---|
 | `RCON_HOST_DEFAULT` | `resolveRconHost()` callers (API, worker-rcon) | Default RCON host when `rcon_host` is NULL in DB credentials |
-| `BRIDGE_SOCKET_PATH` | `apps/api` Fastify plugin | Override for the default socket path constant |
+| `BRIDGE_SOCKET` | `apps/api` bridge plugin, `worker-log-ingest`, `worker-metrics-sampler` | Override for the default socket path constant (`PANEL_BRIDGE_SOCKET` in `worker-scheduler` and `worker-config-sync`) |
 
 See [`docs/operations/environment-variables.md`](../../operations/environment-variables.md) for the full environment variable table.
 

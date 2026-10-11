@@ -42,12 +42,6 @@ Hardcoded in `client.ts`:
 | `depotUpdate` | 3 600 s (1 hour) |
 | all others | `defaultTimeoutMs` (15 s) |
 
-## Environment variables (API layer)
+## Environment variables (callers)
 
-These are consumed by `apps/api`, not by the package itself, but affect how `BridgeClient` is wired:
-
-| Variable | Default | Description |
-|---|---|---|
-| `BRIDGE_SOCKET_PATH` | `/run/panel-host-bridge/bridge.sock` | Override the socket path in the API container |
-
-See [`docs/components/api/configuration.md`](../api/configuration.md) and [`docs/operations/environment-variables.md`](../../operations/environment-variables.md).
+The package reads none. Each caller passes its own `socketPath`: the api and some workers from `BRIDGE_SOCKET`, others from `PANEL_BRIDGE_SOCKET`; both default to `BRIDGE_SOCKET_DEFAULT`. See [`environment-variables.md`](../../operations/environment-variables.md) for the three socket variable names and [`docs/components/api/configuration.md`](../api/configuration.md).

@@ -52,8 +52,6 @@ The three `*.integration.test.ts` files use `describeIfDb`: they are skipped wit
 | `contract.test.ts` | 2 | Shared `workerContract`: `worker:heartbeat:ban-sync` appears with a TTL of at most 30 s, and the worker exits with code 0 after two SIGTERMs. Runs with `APP_ENCRYPTION_KEY` set to 32 bytes of `0x07`. |
 | `shutdown.regression.test.ts` | 1 | SIGTERM interrupts the blocking manual-queue read: after a job for an unknown source is read and acknowledged, the worker exits with code 0 in under 2 s instead of waiting out the 5 s block. |
 
-Total: 80 tests.
-
 ## Test data
 
 The pure tests use in-memory fakes for the database, Redis, fetch and diag dependencies. The integration tests create uniquely named `external_ban_sources` rows (and their bans) and delete them in `afterAll` / `afterEach`; `events.test.ts` deletes its event row. The spawned-worker tests delete the heartbeat key and the `bansync:manual` stream afterwards.

@@ -415,7 +415,14 @@ describe('runPool', () => {
 });
 
 describe('solveIssue session outcome', () => {
-  const issue: IssueInfo = { number: 7, title: 'Fix the thing', body: '', url: 'u' };
+  const issue: IssueInfo = {
+    number: 7,
+    title: 'Fix the thing',
+    body: '',
+    url: 'u',
+    author: 'octocat',
+    authorAssociation: 'OWNER',
+  };
 
   /** A stand-in client whose event stream yields `events`, then ends. */
   function contextStreaming(events: readonly Record<string, unknown>[]): SessionContext {
@@ -580,6 +587,8 @@ const solveTarget: IssueInfo = {
   title: 'Fix it',
   body: 'body',
   url: 'https://github.com/octo/repo/issues/7',
+  author: 'octocat',
+  authorAssociation: 'OWNER',
 };
 
 describe('solveIssue remote cleanup', () => {
