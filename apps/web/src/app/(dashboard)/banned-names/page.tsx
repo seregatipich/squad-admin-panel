@@ -98,19 +98,32 @@ export default function BannedNamesPage() {
     if (activeFilter) params.set('is_active', activeFilter);
     params.set('page', String(page));
     params.set('page_size', String(PAGE_SIZE));
+    let steppedBack = false;
     try {
       const body = await apiFetch<ListResponse>(`/api/v1/banned-names?${params.toString()}`);
       // Ответ на устаревший поиск или страницу не должен затирать свежий.
       if (requestId !== latestLoadRef.current) return;
+      // Удалили последнюю строку последней страницы: страницы больше нет, поэтому
+      // вместо «Правил пока нет» с «Стр. 2 из 1» возвращаемся на последнюю.
+      const lastPage = Math.max(1, Math.ceil(body.total / PAGE_SIZE));
+      if (page > lastPage) {
+        steppedBack = true;
+        setLoading(true);
+        setPage(lastPage);
+        return;
+      }
       setRows(body.items);
       setTotal(body.total);
       setCanMutate(body.can_mutate);
       setMsg((current) => (current?.kind === 'err' ? null : current));
     } catch (e) {
       if (requestId !== latestLoadRef.current) return;
+      // Строки прежнего запроса не должны стоять под сообщением об ошибке.
+      setRows([]);
+      setTotal(0);
       setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
-      if (requestId === latestLoadRef.current) setLoading(false);
+      if (requestId === latestLoadRef.current && !steppedBack) setLoading(false);
     }
   }, [search, matchTypeFilter, activeFilter, page]);
 
@@ -271,22 +284,24 @@ export default function BannedNamesPage() {
             <SkeletonTable rows={6} cols={canMutate ? 6 : 5} label="Загрузка правил" />
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            variant={filtersApplied ? 'filtered' : 'initial'}
-            title={filtersApplied ? 'Ничего не нашлось' : 'Правил пока нет'}
-            description={
-              filtersApplied
-                ? 'Ни одно правило не подходит под запрос и выбранные фильтры.'
-                : 'Чёрный список ников пуст: ни одно правило ещё не заведено.'
-            }
-            action={
-              filtersApplied ? (
-                <Button onClick={resetFilters}>Сбросить фильтр</Button>
-              ) : (
-                createButton
-              )
-            }
-          />
+          msg?.kind === 'err' ? null : (
+            <EmptyState
+              variant={filtersApplied ? 'filtered' : 'initial'}
+              title={filtersApplied ? 'Ничего не нашлось' : 'Правил пока нет'}
+              description={
+                filtersApplied
+                  ? 'Ни одно правило не подходит под запрос и выбранные фильтры.'
+                  : 'Чёрный список ников пуст: ни одно правило ещё не заведено.'
+              }
+              action={
+                filtersApplied ? (
+                  <Button onClick={resetFilters}>Сбросить фильтр</Button>
+                ) : (
+                  createButton
+                )
+              }
+            />
+          )
         ) : (
           <Table ariaLabel="Правила чёрного списка ников">
             <TableHead>
