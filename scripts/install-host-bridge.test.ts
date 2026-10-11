@@ -191,6 +191,17 @@ describe('install-host-bridge restart decision', () => {
   });
 });
 
+describe('install-host-bridge backup dump staging permissions', () => {
+  it('makes the dump staging directory owner-only on a first install and on every re-run', () => {
+    const fixture = installerFixture();
+    const expected = `chmod|0700|${path.join(fixture.repository, 'data/backup-dump')}`;
+    for (const result of [fixture.install(), fixture.install()]) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.commands.includes(expected), result.commands.join('\n'));
+    }
+  });
+});
+
 describe('install-host-bridge build output ownership', () => {
   function staleBinaryFixture(): InstallerFixture {
     const fixture = installerFixture();

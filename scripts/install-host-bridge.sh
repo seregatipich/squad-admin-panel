@@ -155,6 +155,11 @@ mkdir -p \
 
 chmod 0755 "${DATA_DIR}"
 chmod 0700 "${DATA_DIR}/postgres18"
+# The logical dumps staged here (users, password hashes, sessions, encrypted
+# secrets) are read only by root: the backup container, the bridge and
+# restore.sh. Re-applied on every run so an install that predates this mode
+# is tightened too.
+chmod 0700 "${DATA_DIR}/backup-dump"
 # Uploaded media (media_data bind mount); api and worker-media-publisher run
 # as root, so nobody else needs to read it.
 chmod 0750 "${DATA_DIR}/media"
