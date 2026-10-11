@@ -108,7 +108,10 @@ describe('runScheduledTaskTick', () => {
     const result = await runScheduledTaskTick(deps);
 
     expect(result).toEqual({ executed: 1, skippedDepotUpdate: 0, failed: 0 });
-    expect(deps.restartServer).toHaveBeenCalledWith(entry.serverId);
+    expect(deps.restartServer).toHaveBeenCalledWith(
+      entry.serverId,
+      scheduledTaskRequestId(entry.id, entry.scheduledAt as Date),
+    );
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
     expect(deps.setLastExecutedAt).toHaveBeenCalledWith(entry.id, entry.scheduledAt);
     expect(deps.recordRun).toHaveBeenCalledWith(
@@ -627,6 +630,49 @@ describe('runScheduledTaskTick failure isolation and retry limits (#1015, #1016)
     expect(vi.mocked(deps.sendRconCommand).mock.calls.map(([, id]) => id)).toEqual([
       requestId,
       requestId,
+    ]);
+  });
+
+  it('re-dispatches a restart whose cursor write failed under the same request id', async () => {
+    const entry = makeEntry({ taskType: 'restart' });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
+      setLastExecutedAt: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('connection reset'))
+        .mockResolvedValue(undefined),
+    });
+
+    await runScheduledTaskTick(deps);
+    await runScheduledTaskTick(deps);
+
+    const requestId = scheduledTaskRequestId(entry.id, new Date('2026-07-11T10:00:00.000Z'));
+    expect(vi.mocked(deps.restartServer).mock.calls).toEqual([
+      [entry.serverId, requestId],
+      [entry.serverId, requestId],
+    ]);
+  });
+
+  it('gives each cron occurrence of a restart task its own request id', async () => {
+    const entry = makeEntry({
+      taskType: 'restart',
+      scheduledAt: null,
+      recurrence: '0 * * * *',
+      createdAt: new Date('2026-07-11T08:30:00.000Z'),
+    });
+    const deps = makeDeps({
+      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
+      setLastExecutedAt: vi.fn().mockRejectedValue(new Error('cursor down')),
+    });
+
+    await runScheduledTaskTick({ ...deps, now: new Date('2026-07-11T10:00:05.000Z') });
+    await runScheduledTaskTick({ ...deps, now: new Date('2026-07-11T11:00:05.000Z') });
+
+    const ids = vi.mocked(deps.restartServer).mock.calls.map(([, id]) => id);
+    expect(ids).toEqual([
+      scheduledTaskRequestId(entry.id, new Date('2026-07-11T10:00:00.000Z')),
+      scheduledTaskRequestId(entry.id, new Date('2026-07-11T11:00:00.000Z')),
     ]);
   });
 });

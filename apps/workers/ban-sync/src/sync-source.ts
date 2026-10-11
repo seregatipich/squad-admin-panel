@@ -32,6 +32,10 @@ export const MASS_REVOKE_MIN_ROWS = 50;
  * changed timestamp format all look like that, and applying them would lift
  * every ban the source holds while recording the sync as `ok`.
  *
+ * An operator who knows the list really shrank opts the source out with
+ * `parser_config.allow_mass_revoke = true` (see {@link isMassRevokeAllowed});
+ * the guard then lets every plan through.
+ *
  * @throws Error describing the refused plan; the caller records it as a sync
  *   failure, so the source's failure streak and the AUTO-3 alert pick it up.
  */
@@ -39,7 +43,9 @@ function assertNoMassRevoke(
   existing: readonly ExistingBanRow[],
   incomingCount: number,
   plan: MergePlan,
+  allowMassRevoke: boolean,
 ): void {
+  if (allowMassRevoke) return;
   const activeCount = existing.filter((row) => row.revokedAt === null).length;
   const revokeCount = plan.toRevokeIds.length;
   if (incomingCount === 0 && activeCount > 0) {
@@ -52,6 +58,15 @@ function assertNoMassRevoke(
       `refusing to apply: the sync would revoke ${revokeCount} of ${activeCount} active bans`,
     );
   }
+}
+
+/**
+ * Whether the source's `parser_config` carries the operator's explicit
+ * `allow_mass_revoke: true` opt-out of the mass-revoke guard. Anything but the
+ * boolean `true` keeps the guard on.
+ */
+function isMassRevokeAllowed(parserConfig: Record<string, unknown>): boolean {
+  return parserConfig.allow_mass_revoke === true;
 }
 
 export interface SyncSourceInput {
@@ -157,7 +172,7 @@ export async function syncSource(
     const { records, skipped } = parseBanList(source.format, fetched.text, source.parserConfig);
     const existing = await deps.loadExistingBans(source.id);
     const plan = planMerge(existing, records);
-    assertNoMassRevoke(existing, records.length, plan);
+    assertNoMassRevoke(existing, records.length, plan, isMassRevokeAllowed(source.parserConfig));
     applied = await deps.applyMergePlan(source.id, plan);
     totalSkipped = skipped + plan.skippedDuplicateKeys;
   } catch (err) {

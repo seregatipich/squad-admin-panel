@@ -78,8 +78,13 @@ function requireStringFieldPaths(fields: Record<string, unknown>, ctx: z.Refinem
  * checked here so a bad value is rejected when the source is saved rather than
  * failing every sync; unknown keys pass through unchanged for compatibility
  * with configs already stored.
+ *
+ * `allow_mass_revoke` is read by the worker's mass-revoke guard
+ * (`assertNoMassRevoke`): `true` lets a sync lift most or all of the source's
+ * active bans, which the guard otherwise refuses as a likely broken feed.
  */
 const parserConfig = z.looseObject({
+  allow_mass_revoke: z.boolean().optional(),
   list_path: z.string().max(PARSER_PATH_MAX).optional(),
   fields: z.object({}).catchall(z.unknown()).superRefine(requireStringFieldPaths).optional(),
   csv: z
@@ -183,6 +188,15 @@ function toPublic(row: ExternalBanSourceRow, recordCount: number): PublicSource 
   };
 }
 
+/** `parser_config.allow_mass_revoke` of a stored config; anything but `true` is off. */
+function allowsMassRevoke(parserConfigValue: unknown): boolean {
+  return (
+    typeof parserConfigValue === 'object' &&
+    parserConfigValue !== null &&
+    (parserConfigValue as Record<string, unknown>).allow_mass_revoke === true
+  );
+}
+
 function auditSnapshot(source: PublicSource) {
   return {
     name: source.name,
@@ -194,6 +208,7 @@ function auditSnapshot(source: PublicSource) {
     enabled: source.enabled,
     poll_interval_minutes: source.poll_interval_minutes,
     has_auth_header: source.has_auth_header,
+    allow_mass_revoke: allowsMassRevoke(source.parser_config),
   };
 }
 

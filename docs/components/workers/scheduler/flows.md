@@ -14,8 +14,22 @@
    enqueue, the next tick's re-send is dropped by worker-rcon's done marker
    instead of changing the layer twice. One failing entry is reported as
    `rotation_schedule.entry_failed` / `seed_schedule.entry_failed` and never
-   stops the entries after it. A `restart` task has no such id: a failed cursor
-   write after a restart restarts the server again on the next tick.
+   stops the entries after it. A `restart` task goes through the host bridge,
+   which does not dedupe, so `restartServer` claims the occurrence first with
+   `SET scheduler:restart-claim:<scheduled-task request id> 1 EX 86400 NX`
+   (after the external/deleted-server checks): a failed cursor write after a
+   restart finds the claim on the next tick and does not restart the server
+   again. A restart that throws releases the claim so the retry can run; a
+   worker crash in the middle of a restart keeps it (the occurrence is never
+   restarted twice).
+   The scheduled SEED-4 seed call ("need seeders" notification before an
+   occurrence) is claimed per entry and occurrence with
+   `SET seed:call:scheduled:<entry id>:<occurrence ISO> ... EX 7200 NX`, so every
+   occurrence of a recurring entry notifies exactly once however many ticks fall
+   inside its lead-time window. It deliberately does not use the per-server
+   `seed:call:cooldown:<serverId>` key of the API's manual
+   `POST /servers/:id/seed-call`: a scheduled call neither blocks a manual one
+   nor is blocked by it. The claim is released when nothing was published yet.
 4. At the configured server-local hour, choose the weekday profile or default,
    replace only the ROT-2 managed segment, and write the application cursor and
    audit row. The read-modify-write of `LayerRotation.cfg` runs under the same
