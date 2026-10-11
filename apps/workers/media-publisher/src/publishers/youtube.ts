@@ -1,6 +1,8 @@
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { lenientOptional, parseResponseJson } from '@squad/shared-types';
+import { z } from 'zod';
 import { redactSecrets } from '../redact.js';
 import type { MediaPublisher, PublishOutcome } from '../tick.js';
 
@@ -24,6 +26,10 @@ const RESUMABLE_ENDPOINT =
  */
 const YOUTUBE_METADATA_TIMEOUT_MS = Number(process.env.YOUTUBE_METADATA_TIMEOUT_MS ?? 30_000);
 const YOUTUBE_UPLOAD_TIMEOUT_MS = Number(process.env.YOUTUBE_UPLOAD_TIMEOUT_MS ?? 30 * 60 * 1000);
+
+/** A token or video id of the wrong type reads as absent, like a missing one. */
+const accessTokenResponseSchema = z.object({ access_token: lenientOptional(z.string()) });
+const uploadedVideoSchema = z.object({ id: lenientOptional(z.string()) });
 
 /** Reasons Google returns when the daily allowance (or its per-second burst) is spent. */
 const QUOTA_REASONS = new Set(['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded']);
@@ -149,7 +155,11 @@ export function createYouTubePublisher(config: YouTubePublisherConfig): MediaPub
       if (!tokenRes.ok) {
         return { ok: false, retryable: false, error: 'youtube_auth_failed' };
       }
-      const tokenBody = (await tokenRes.json()) as { access_token?: string };
+      const tokenBody = await parseResponseJson(
+        accessTokenResponseSchema,
+        tokenRes,
+        'youtube token response',
+      );
       if (!tokenBody.access_token) {
         return { ok: false, retryable: false, error: 'youtube_auth_failed' };
       }
@@ -190,7 +200,11 @@ export function createYouTubePublisher(config: YouTubePublisherConfig): MediaPub
           const uploadedEnd = range ? Number(range.split('-')[1]) : Number.NaN;
           resumeFromByte = Number.isFinite(uploadedEnd) ? uploadedEnd + 1 : 0;
         } else if (statusRes.ok) {
-          const uploaded = (await statusRes.json()) as { id?: string };
+          const uploaded = await parseResponseJson(
+            uploadedVideoSchema,
+            statusRes,
+            'youtube upload status response',
+          );
           if (uploaded.id) {
             return {
               ok: true,
@@ -295,7 +309,11 @@ export function createYouTubePublisher(config: YouTubePublisherConfig): MediaPub
       );
       if (failure) return failure.retryable ? { ...failure, uploadSessionUrl: uploadUrl } : failure;
 
-      const uploaded = (await uploadRes.json()) as { id?: string };
+      const uploaded = await parseResponseJson(
+        uploadedVideoSchema,
+        uploadRes,
+        'youtube upload response',
+      );
       if (!uploaded.id) {
         return {
           ok: false,

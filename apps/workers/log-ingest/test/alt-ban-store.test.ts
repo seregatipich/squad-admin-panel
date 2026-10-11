@@ -321,6 +321,24 @@ describeIfDb('handleAltBanConnect', () => {
     );
   });
 
+  it.each([
+    ['a missing steam_id64', { eos_id: null, name: 'Alt', ip: null }],
+    [
+      'a non-string steam_id64',
+      { steam_id64: 76561198000000000, eos_id: null, name: 'Alt', ip: null },
+    ],
+    ['a payload that is not an object', 'connected'],
+  ])('ignores a player.connected event with %s', async (_name, payload) => {
+    await seedRule();
+    await seedLink('confirmed');
+    await seedBan();
+
+    const result = await handleAltBanConnect(db, makeRedis(), { ...connectEvent(), payload });
+
+    expect(result).toEqual({ outcome: 'ignored' });
+    expect(await db.select().from(events).where(eq(events.serverId, SERVER_ID))).toHaveLength(0);
+  });
+
   it('ignores a temporary ban that has already expired (#901)', async () => {
     await seedRule();
     await seedLink('confirmed');

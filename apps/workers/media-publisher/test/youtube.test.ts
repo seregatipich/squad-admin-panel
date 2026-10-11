@@ -52,7 +52,7 @@ function scriptedFetch(
   requests: { url: string; method: string; hasSignal: boolean }[];
 } {
   const requests: { url: string; method: string; hasSignal: boolean }[] = [];
-  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     requests.push({ url, method: init?.method ?? 'GET', hasSignal: init?.signal != null });
     if (url.startsWith('https://oauth2.googleapis.com/token')) {
@@ -270,6 +270,47 @@ describe('createYouTubePublisher — auth and transport failures', () => {
     expect(outcome).toMatchObject({ ok: false, retryable: true });
   });
 
+  it('fails permanently when the token response carries an access_token of the wrong type', async () => {
+    const { fetch: fetchImpl, requests } = scriptedFetch({
+      token: () => jsonResponse(200, { access_token: 12345 }),
+    });
+    const publisher = makePublisher(fetchImpl);
+
+    const outcome = await publisher(makeJob());
+
+    expect(outcome).toMatchObject({ ok: false, retryable: false, error: 'youtube_auth_failed' });
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([
+    ['a JSON null body', 'null'],
+    ['an HTML error page', '<html>502</html>'],
+  ])('retries when the token endpoint answers 200 with %s', async (_name, body) => {
+    const { fetch: fetchImpl } = scriptedFetch({ token: () => new Response(body) });
+    const publisher = makePublisher(fetchImpl);
+
+    const outcome = await publisher(makeJob());
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      retryable: true,
+      error: expect.stringContaining('youtube_transport_error'),
+    });
+  });
+
+  it('does not report success for an upload response whose video id is not a string', async () => {
+    const { fetch: fetchImpl } = scriptedFetch({ upload: () => jsonResponse(200, { id: 987 }) });
+    const publisher = makePublisher(fetchImpl);
+
+    const outcome = await publisher(makeJob());
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      retryable: true,
+      error: 'youtube_missing_video_id',
+    });
+  });
+
   it('retries on a transport failure', async () => {
     const publisher = makePublisher((async () => {
       throw new Error('ETIMEDOUT');
@@ -313,7 +354,7 @@ describe('createYouTubePublisher — secret hygiene', () => {
 describe('youtube publisher — request shape', () => {
   it('sends the media title and description as the video snippet', async () => {
     let initiateBody: unknown;
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://oauth2.googleapis.com/token')) {
         return jsonResponse(200, { access_token: ACCESS_TOKEN });
@@ -334,7 +375,7 @@ describe('youtube publisher — request shape', () => {
 
   it('falls back to the original filename when the media has no title', async () => {
     let initiateBody: unknown;
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://oauth2.googleapis.com/token')) {
         return jsonResponse(200, { access_token: ACCESS_TOKEN });
@@ -352,7 +393,7 @@ describe('youtube publisher — request shape', () => {
 
   it('strips angle brackets and cuts the title on code points, not UTF-16 units', async () => {
     let initiateBody: { snippet: { title: string; description: string } } | undefined;
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://oauth2.googleapis.com/token')) {
         return jsonResponse(200, { access_token: ACCESS_TOKEN });
@@ -410,7 +451,7 @@ describe('createYouTubePublisher — default readMedia streams instead of buffer
       writeFileSync(path.join(mediaDir, 'clip.mp4'), contents);
 
       let uploadInit: RequestInit | undefined;
-      const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
         if (url.startsWith('https://oauth2.googleapis.com/token')) {
           return jsonResponse(200, { access_token: ACCESS_TOKEN });
@@ -479,7 +520,7 @@ describe('createYouTubePublisher — resumable session recovery (#956)', () => {
 
   it('checks the session status instead of re-uploading, and reports the video as already-published when Google already finalized it', async () => {
     const requests: { url: string; method: string; headers: Record<string, string> }[] = [];
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       requests.push({
         url,
@@ -512,7 +553,7 @@ describe('createYouTubePublisher — resumable session recovery (#956)', () => {
   it('resumes from the byte offset Google reports (308 + Range) instead of re-uploading from zero', async () => {
     const already = 2;
     let uploadedBody: unknown;
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://oauth2.googleapis.com/token')) {
         return jsonResponse(200, { access_token: ACCESS_TOKEN });
@@ -552,7 +593,7 @@ describe('createYouTubePublisher — resumable session recovery (#956)', () => {
 
   it('opens a brand new session when the persisted one has expired (404/410)', async () => {
     const requests: { url: string; method: string }[] = [];
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       requests.push({ url, method: init?.method ?? 'GET' });
       if (url.startsWith('https://oauth2.googleapis.com/token')) {

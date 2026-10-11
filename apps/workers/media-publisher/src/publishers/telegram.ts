@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { lenientOptional, parseResponseJson } from '@squad/shared-types';
+import { z } from 'zod';
 import { redactSecrets } from '../redact.js';
 import type { MediaPublisher, PublishOutcome } from '../tick.js';
 
@@ -79,12 +81,15 @@ export function telegramMessageUrl(chatId: string, messageId: number): string | 
   return null;
 }
 
-interface TelegramResponse {
-  ok?: boolean;
-  description?: string;
-  result?: { message_id?: number };
-  parameters?: { retry_after?: number };
-}
+/** Fields of a Bot API answer the publisher reads; a malformed one reads as absent. */
+const telegramResponseSchema = z.object({
+  ok: lenientOptional(z.boolean()),
+  description: lenientOptional(z.string()),
+  result: lenientOptional(z.object({ message_id: lenientOptional(z.number()) })),
+  parameters: lenientOptional(z.object({ retry_after: lenientOptional(z.number()) })),
+});
+
+type TelegramResponse = z.infer<typeof telegramResponseSchema>;
 
 /**
  * Creates a Telegram publisher, or `null` when the bot credentials are absent.
@@ -152,9 +157,9 @@ export function createTelegramPublisher(config: TelegramPublisherConfig): MediaP
 
     let body: TelegramResponse = {};
     try {
-      body = (await response.json()) as TelegramResponse;
+      body = await parseResponseJson(telegramResponseSchema, response, 'telegram response');
     } catch {
-      // A non-JSON body is only actionable through its status code.
+      // A body that is not a JSON object is only actionable through its status code.
     }
 
     if (response.status === 429) {
