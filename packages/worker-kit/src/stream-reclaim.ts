@@ -28,7 +28,7 @@ export interface ReclaimOptions {
    * An entry whose delivery count has reached this value and whose handler fails again is
    * dead-lettered. Defaults to {@link DEFAULT_MAX_DELIVERIES}.
    */
-  maxDeliveries?: number;
+  maxDeliveries?: number | undefined;
   /** Pages walked per sweep; defaults to 20. */
   maxPages?: number;
   /** Dead-letter stream; defaults to `events:dlq`. */

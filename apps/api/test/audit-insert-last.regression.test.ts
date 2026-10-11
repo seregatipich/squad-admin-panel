@@ -12,7 +12,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');
 
 /** A call that appends to `audit_log`. */
 const AUDIT_WRITE =
-  /\b(?:writeAuditEntry|auditRequestInTransaction|writeRequestAudit|writeSystemAudit\w*|write\w*AuditEntry|appendWorkerAudit\w*)\s*\(|\.insert\(\s*auditLog\s*\)|INSERT\s+INTO\s+audit_log/;
+  /\b(?:writeAuditEntry|auditRequestInTransaction|writeRequestAudit|writeSystemAudit\w*|write\w*AuditEntry|appendWorkerAudit\w*|appendAuditEntr(?:y|ies))\s*\(|\.insert\(\s*auditLog\s*\)|INSERT\s+INTO\s+audit_log/;
 
 /** `<x>.transaction(async (tx) => {` or postgres.js `sql.begin(async (tx) => {`. */
 const TRANSACTION_CALLBACK = /\.(?:transaction|begin)\(\s*async\s*\(?\s*(\w+)[^)]*\)?\s*=>\s*\{/g;

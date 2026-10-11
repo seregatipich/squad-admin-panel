@@ -1,9 +1,10 @@
-import { createDecipheriv } from 'node:crypto';
 import { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
 import { createDatabaseClient } from '@squad/db';
 import { createDiag } from '@squad/diag';
 import {
   createProgressGate,
+  decryptString,
+  deserializeBlob,
   parseRconRefreshHint,
   RCON_REFRESH_CHANNEL,
   redisSinkStream,
@@ -14,7 +15,6 @@ import {
 import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
 import { createWorkerRedis, integerEnv, requiredEnv } from '@squad/worker-kit';
 import pino, { multistream } from 'pino';
-import { z } from 'zod';
 import { listLiveRconServers } from './live-servers.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
@@ -28,29 +28,6 @@ const RECONCILE_INTERVAL_MS = 15_000;
  * far more often, so a healthy loop never gets near it.
  */
 const POLL_STALE_AFTER_MS = tickStaleAfterMs(30_000);
-
-/**
- * The RCON password is stored in `server_credentials.rcon_password_encrypted`
- * as a JSON envelope encrypted with AES-256-GCM under APP_ENCRYPTION_KEY. This
- * mirrors the subset of `apps/api/src/lib/crypto.ts` the worker needs, without
- * coupling it to the API package.
- */
-const encryptedBlobSchema = z.object({
-  v: z.literal(1),
-  kv: z.number(),
-  iv: z.string().transform((value) => Buffer.from(value, 'base64')),
-  tag: z.string().transform((value) => Buffer.from(value, 'base64')),
-  ct: z.string().transform((value) => Buffer.from(value, 'base64')),
-});
-
-function decrypt(key: Buffer, rawBlob: Buffer): string {
-  const blob = encryptedBlobSchema.parse(JSON.parse(rawBlob.toString('utf-8')));
-  if (blob.iv.byteLength !== 12) throw new Error('invalid credentials iv length');
-  if (blob.tag.byteLength !== 16) throw new Error('invalid credentials tag length');
-  const decipher = createDecipheriv('aes-256-gcm', key, blob.iv, { authTagLength: 16 });
-  decipher.setAuthTag(blob.tag);
-  return Buffer.concat([decipher.update(blob.ct), decipher.final()]).toString('utf-8');
-}
 
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
@@ -87,7 +64,9 @@ async function main() {
     redis,
     log,
     diag,
-    chatFlagDetector: new ChatFlagDetector(db),
+    chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
+      log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
+    ),
     playerIds: new PlayerIdCache(),
     rosterIntervalMs: integerEnv('RCON_ROSTER_INTERVAL_MS', undefined, { min: 1 }),
     infoIntervalMs: integerEnv('RCON_INFO_INTERVAL_MS', undefined, { min: 1 }),
@@ -121,7 +100,7 @@ async function main() {
           tickrate: row.tickrate ?? undefined,
           seedLiveAt: row.seedLiveAt ?? undefined,
           seedHysteresis: row.seedHysteresis ?? undefined,
-          password: decrypt(key, Buffer.from(row.blob)),
+          password: decryptString(key, deserializeBlob(Buffer.from(row.blob))),
           refuseRestrictedAddresses: row.runtime === 'external',
           privateHostAllowlist,
         });

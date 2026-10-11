@@ -9,8 +9,8 @@ import {
   shouldRefreshGeoIpDb,
 } from '@squad/db';
 import { GEOIP_SETTINGS_SINGLETON_ID, geoipSettings } from '@squad/db/schema';
+import { decryptString, deserializeBlob } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
-import { decrypt, deserialize } from '../crypto.js';
 import { extractMmdbFromTarGz } from './archive.js';
 
 /** How often the settings row is re-read so a toggle or a new database applies without a restart. */
@@ -107,7 +107,7 @@ export class GeoIpProvider {
       if (!encryptionKey) return false;
       if (row.dbPath && !shouldRefreshGeoIpDb(row.lastRefreshedAt, now)) return false;
 
-      const licenseKey = decrypt(encryptionKey, deserialize(row.licenseKeyEncrypted));
+      const licenseKey = decryptString(encryptionKey, deserializeBlob(row.licenseKeyEncrypted));
       const result = await refreshGeoLite2Db({
         credentials: { accountId: row.accountId, licenseKey },
         fetchImpl: (url, init) => (this.options.fetchImpl ?? fetch)(url, init),

@@ -32,7 +32,7 @@ describe('ChatFlagDetector', () => {
     expect(results.filter((r) => r === 'rule-1')).toHaveLength(5);
   });
 
-  it('reloads again after the TTL and after invalidate()', async () => {
+  it('reloads again only after the TTL', async () => {
     const { db, select } = rulesDb(async () => []);
     const detector = new ChatFlagDetector(db, 0);
     await detector.detect('a');
@@ -44,9 +44,27 @@ describe('ChatFlagDetector', () => {
     await long.detect('a');
     await long.detect('b');
     expect(cached.select).toHaveBeenCalledTimes(1);
-    long.invalidate();
-    await long.detect('c');
-    expect(cached.select).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips a rule whose pattern_type is unknown and reports it instead of guessing word', async () => {
+    const { db } = rulesDb(async () => [
+      { id: 'rule-ok', pattern: 'badword', patternType: 'word' },
+      { id: 'rule-corrupt', pattern: 'sp[a-z]m', patternType: 'glob' },
+    ]);
+    const onInvalidRule = vi.fn();
+    const detector = new ChatFlagDetector(db, 0, onInvalidRule);
+
+    expect(await detector.detect('a sp[a-z]m line')).toBeNull();
+    expect(await detector.detect('a badword line')).toBe('rule-ok');
+    expect(onInvalidRule).toHaveBeenCalledWith('rule-corrupt', 'unknown pattern_type "glob"');
+  });
+
+  it('skips an unknown pattern_type silently when no report hook is given', async () => {
+    const { db } = rulesDb(async () => [
+      { id: 'rule-corrupt', pattern: 'spam', patternType: 'glob' },
+    ]);
+
+    expect(await new ChatFlagDetector(db).detect('spam')).toBeNull();
   });
 
   it('does not cache a failed reload: every waiter sees the error and the next call retries', async () => {

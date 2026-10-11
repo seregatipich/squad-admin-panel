@@ -3,6 +3,7 @@ import { isBannedNameAction, isBannedNameMatchType } from '@squad/shared-config/
 import { asc, eq } from 'drizzle-orm';
 import type {
   BannedNameMatch,
+  BannedNameRuleRow,
   CompiledBannedNameRuleSet,
   MatchBannedNicknameOptions,
 } from './matcher.js';
@@ -26,17 +27,15 @@ export class BannedNameRuleCache {
    * @param ttlMs - How long a loaded rule set is reused before reloading.
    * @param matchOptions - Hooks forwarded to every `matchBannedNickname` call,
    *   e.g. logging a regex rule that exceeded its time budget.
+   * @param onInvalidRule - Called with the rule id and the reason for each row
+   *   skipped because its `match_type` or `action` is not a known value.
    */
   constructor(
     private readonly db: DatabaseClient,
     private readonly ttlMs: number = DEFAULT_TTL_MS,
     private readonly matchOptions: MatchBannedNicknameOptions = {},
+    private readonly onInvalidRule?: (ruleId: string, reason: string) => void,
   ) {}
-
-  /** Forces the next `match` call to reload from the database. */
-  invalidate(): void {
-    this.loadedAt = 0;
-  }
 
   /**
    * Concurrent callers share one in-flight load. A failed reload keeps the
@@ -72,15 +71,28 @@ export class BannedNameRuleCache {
       .from(bannedNameRules)
       .where(eq(bannedNameRules.isActive, true))
       .orderBy(asc(bannedNameRules.createdAt), asc(bannedNameRules.id));
-    this.compiled = compileBannedNameRules(
-      rows.map((row) => ({
+    // The columns are CHECK-constrained, so an unknown value means a row written
+    // around the API. Guessing a type or action could kick the wrong players;
+    // the rule is skipped and reported instead.
+    const rules: BannedNameRuleRow[] = [];
+    for (const row of rows) {
+      if (!isBannedNameMatchType(row.matchType)) {
+        this.onInvalidRule?.(row.id, `unknown match_type "${row.matchType}"`);
+        continue;
+      }
+      if (!isBannedNameAction(row.action)) {
+        this.onInvalidRule?.(row.id, `unknown action "${row.action}"`);
+        continue;
+      }
+      rules.push({
         id: row.id,
         pattern: row.pattern,
-        matchType: isBannedNameMatchType(row.matchType) ? row.matchType : 'exact',
+        matchType: row.matchType,
         reason: row.reason,
-        action: isBannedNameAction(row.action) ? row.action : 'kick',
-      })),
-    );
+        action: row.action,
+      });
+    }
+    this.compiled = compileBannedNameRules(rules);
     this.loadedAt = Date.now();
   }
 

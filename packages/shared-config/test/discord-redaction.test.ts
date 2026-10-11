@@ -1,7 +1,6 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import {
-  containsDiscordWebhookUrl,
   createDiscordRedactingStream,
   redactDiscordSecrets,
   redactUrlCredentials,
@@ -33,11 +32,6 @@ describe('redactDiscordSecrets', () => {
 
   it('leaves unrelated strings untouched', () => {
     expect(redactDiscordSecrets('nothing secret here')).toBe('nothing secret here');
-  });
-
-  it('containsDiscordWebhookUrl detects the pattern', () => {
-    expect(containsDiscordWebhookUrl(WEBHOOK_URL)).toBe(true);
-    expect(containsDiscordWebhookUrl('https://example.com/foo')).toBe(false);
   });
 });
 

@@ -513,7 +513,10 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   private async callImpl<Result, Params = unknown>(
     method: BridgeRequest['method'],
     params?: Params,
-    opts: { onStream?: ((frame: BridgeStreamFrame) => void) | undefined; timeoutMs?: number } = {},
+    opts: {
+      onStream?: ((frame: BridgeStreamFrame) => void) | undefined;
+      timeoutMs?: number | undefined;
+    } = {},
   ): Promise<Result> {
     if (this.closed) throw new BridgeError('transport', 'client is closed');
     if (!this.socket) await this.connect();

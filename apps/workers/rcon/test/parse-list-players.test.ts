@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseListPlayers, parseListPlayersDetailed } from '../src/parse-list-players.js';
+import { parseListPlayersDetailed } from '../src/parse-list-players.js';
+
+const parseListPlayers = (raw: string) => parseListPlayersDetailed(raw).players;
 
 describe('ListPlayers parser', () => {
   it('returns an empty list for an empty server', () => {

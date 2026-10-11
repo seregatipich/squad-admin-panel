@@ -1,12 +1,10 @@
 import type { PluginRegistration, PluginRegistry } from './registry.js';
 
 /**
- * Plugins compiled into the automation worker for this pass. Empty for now —
- * no first-party automation plugin (AUTO-1 triggers, AUTO-3 alerts, ...) has
- * landed yet. Follow-up: a filesystem/dynamic loader that discovers
- * third-party plugin packages at startup (e.g. under a configured plugins
- * directory) is intentionally out of scope here; this pass only supports
- * registering plugins that are compiled directly into this array.
+ * Plugins compiled into the automation worker. The list is empty: no
+ * first-party automation plugin (AUTO-1 triggers, AUTO-3 alerts, ...) exists.
+ * The worker registers only plugins compiled into this array; it does not
+ * discover third-party plugin packages from the filesystem.
  */
 export const BUILTIN_PLUGINS: PluginRegistration[] = [];
 

@@ -6,7 +6,6 @@ import {
   buildA2SInfoRequest,
   parseA2SInfoResponse,
   probeA2S,
-  queryA2S,
 } from '../src/a2s.js';
 
 // ---------------------------------------------------------------------------
@@ -244,7 +243,7 @@ describe('parseA2SInfoResponse', () => {
   });
 });
 
-describe('queryA2S', () => {
+describe('probeA2S reply source', () => {
   it('ignores a reply that does not come from the queried host and port', async () => {
     const server = dgram.createSocket('udp4');
     const spoofer = dgram.createSocket('udp4');
@@ -260,8 +259,8 @@ describe('queryA2S', () => {
     });
 
     try {
-      const result = await queryA2S('127.0.0.1', port, 1000);
-      expect(result?.serverName).toBe('GENUINE');
+      const outcome = await probeA2S('127.0.0.1', port, { timeoutMs: 1000 });
+      expect(outcome).toMatchObject({ ok: true, info: { serverName: 'GENUINE' } });
     } finally {
       server.close();
       spoofer.close();

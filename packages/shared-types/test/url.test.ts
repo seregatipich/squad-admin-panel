@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seedCallSentPayload } from '../src/events.js';
 import { mediaLinkInput } from '../src/media.js';
-import { httpUrl, httpUrlSchema, isSafeHttpUrl } from '../src/url.js';
+import { httpUrlSchema, isSafeHttpUrl } from '../src/url.js';
 
 describe('httpUrlSchema', () => {
   const schema = httpUrlSchema(2000);
@@ -77,8 +77,8 @@ describe('isSafeHttpUrl', () => {
   });
 });
 
-describe('httpUrl', () => {
-  const schema = httpUrl(2000);
+describe('httpUrlSchema with a length bound', () => {
+  const schema = httpUrlSchema(2000);
 
   it('parses a valid https URL', () => {
     expect(schema.safeParse('https://example.com').success).toBe(true);
