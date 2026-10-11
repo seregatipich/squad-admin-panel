@@ -810,10 +810,15 @@ services:
       BACKUP_CHECK_WEEKDAY: ${BACKUP_CHECK_WEEKDAY:-7}
       BACKUP_CHECK_READ_DATA_SUBSET: ${BACKUP_CHECK_READ_DATA_SUBSET:-5%}
       POST_COMMANDS_SUCCESS: /usr/local/bin/backup-check
+      # The dumps hold users, password hashes, sessions and encrypted secrets:
+      # owner-only, also for a staging tree created by an older release.
       PRE_COMMANDS: |
+        umask 077
         mkdir -p /data/postgres /data/redis
+        chmod 0700 /data /data/postgres /data/redis
         PGPASSWORD=$${POSTGRES_PASSWORD} pg_dump -h postgres -U admin -d admin -Fc -f /data/postgres/admin.dump
         redis-cli -h redis --rdb /data/redis/dump.rdb
+        chmod 0600 /data/postgres/admin.dump /data/redis/dump.rdb
     volumes:
       - backup_repo:/backup
       - backup_dump:/data
