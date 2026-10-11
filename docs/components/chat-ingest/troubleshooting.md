@@ -26,7 +26,7 @@ docker compose logs worker-rcon --since 10m | grep 'rcon chat archive insert fai
 
 ## A sender with a Steam or EOS id is not matched even though a player with the same name exists
 
-By design. When the sender carries at least one platform id and no `players` row matches it, `resolvePlayerId` returns `null` and does not try the name; matching by name would file the line under whoever else wears the same normalised name (regression test: `resolvePlayerId name fallback (#1057)`). The name fallback applies only to senders with neither id.
+By design. When the sender carries at least one platform id and no `players` row matches it, `resolvePlayerId` returns `null` and does not try the name; matching by name would file the line under whoever else wears the same normalised name (regression test: `resolvePlayerId name fallback (#1057)`). A sender with neither id is not matched by name either; `handleChat` reports it through `onUnidentifiedSender` (worker-log-ingest logs `chat sender has no platform id; not archived`).
 
 ## `handleChat` rejects
 

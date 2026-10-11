@@ -4,7 +4,7 @@ TypeScript package (`@squad/chat-ingest`) holding everything downstream of "a ch
 
 ## Responsibilities
 
-- Resolve the chat sender to a `players.id` (`resolvePlayerId`), by EOS/Steam id when the sender carries one, otherwise by normalised name and name history.
+- Resolve the chat sender to a `players.id` (`resolvePlayerId`) by EOS/Steam id only; a sender without ids is never attributed by name.
 - Build the `chat.message` live frame (`buildChatFrame`) and publish it on the Redis `live-bus` channel.
 - Match the message against the enabled `chat_flag_rules` (`ChatFlagDetector`) and persist the line to `chat_messages` with the flag result (`recordChatMessage`).
 - Keep a worker-local sender cache (`PlayerIdCache`) so a repeat sender costs no identity queries.
@@ -12,7 +12,7 @@ TypeScript package (`@squad/chat-ingest`) holding everything downstream of "a ch
 ## What it does NOT do
 
 - **Does not parse chat lines.** Parsing lives in the producers (`apps/workers/rcon/src/chat.ts`, the log-ingest parser); this package starts at `ChatInput`.
-- **Does not own the schema.** `chat_messages`, `chat_flag_rules`, `players` and `player_name_history` belong to [`db`](../db/README.md).
+- **Does not own the schema.** `chat_messages`, `chat_flag_rules` and `players` belong to [`db`](../db/README.md).
 - **Does not own the pattern semantics.** Compiling and matching rules is `compileChatFlagRules` / `detectChatFlag` from [`shared-config`](../shared-config/README.md); this package only loads rows and caches the compiled set.
 - **Does not read environment variables, open connections, or create clients.** The caller passes the database client and the Redis publisher.
 - **Does not archive lines from unknown senders.** A sender that resolves to no player is published live but not stored (`chat_messages.player_id` is `NOT NULL`).

@@ -79,16 +79,22 @@ describeIfDb('handleChat', () => {
     expect(published.data.player_id).toBe(PLAYER_ID);
   });
 
-  it('resolves a legacy name-only sender through the players table', async () => {
+  it('never attributes a legacy name-only sender by name, even when a player wears it', async () => {
     const chat = parseChatLine(
       '[2026.04.23-11.32.00:000][10]LogChat: ChatMessage: PlainName : ChatSquad : move up',
     );
     if (!chat) throw new Error('fixture chat line failed to parse');
+    const onUnidentifiedSender = vi.fn();
 
-    const frame = await handleChat(db, makePublisher(), { serverId: SERVER_ID, chat });
-    expect(frame.data.player_id).toBe(NAMED_ID);
+    const frame = await handleChat(db, makePublisher(), {
+      serverId: SERVER_ID,
+      chat,
+      onUnidentifiedSender,
+    });
+    expect(frame.data.player_id).toBeNull();
     expect(frame.data.channel).toBe('ChatSquad');
     expect(frame.data.steam_id64).toBeNull();
+    expect(onUnidentifiedSender).toHaveBeenCalledTimes(1);
   });
 
   it('keeps player_id null for an unknown sender but still emits the message', async () => {
