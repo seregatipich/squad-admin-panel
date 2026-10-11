@@ -86,6 +86,18 @@ describe('matchProtectedTag', () => {
     expect(matchProtectedTag('=ALT=Player', '=ALT=')).toBe(true);
   });
 
+  it('matches a tag padded with zero-width characters or combining marks', () => {
+    expect(matchProtectedTag('[T\u200BST] Impostor', '[TST]')).toBe(true);
+    expect(matchProtectedTag('\uFEFF[TST] Impostor', '[TST]')).toBe(true);
+    expect(matchProtectedTag('[TS\u0301T] Impostor', '[TST]')).toBe(true);
+    expect(matchProtectedTag('A\u200DBC Player', 'ABC')).toBe(true);
+  });
+
+  it('matches a tag written in fullwidth letters or with a non-breaking space', () => {
+    expect(matchProtectedTag('［ＴＳＴ］ Impostor', '[TST]')).toBe(true);
+    expect(matchProtectedTag('\u00A0[TST] Impostor', '[TST]')).toBe(true);
+  });
+
   it('returns false for an empty tag', () => {
     expect(matchProtectedTag('[TST] Player', '')).toBe(false);
   });
@@ -237,6 +249,30 @@ describe('runClanGuardTick', () => {
     const result = await runClanGuardTick(deps);
     expect(result).toEqual({ skipped: false, warned: 0, kicked: 0, errors: 0 });
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
+  });
+
+  it('writes the warn ledger row before sending the command, so a failed write never re-warns', async () => {
+    const calls: string[] = [];
+    const deps = makeDeps({
+      recordModerationAction: vi.fn(async () => {
+        calls.push('ledger');
+      }),
+      sendRconCommand: vi.fn(async () => {
+        calls.push('rcon');
+      }),
+    });
+    await runClanGuardTick(deps);
+    expect(calls).toEqual(['ledger', 'rcon']);
+  });
+
+  it('sends nothing when the warn ledger write fails', async () => {
+    const deps = makeDeps({
+      recordModerationAction: vi.fn().mockRejectedValue(new Error('insert failed')),
+    });
+    const result = await runClanGuardTick(deps);
+    expect(result).toEqual({ skipped: false, warned: 0, kicked: 0, errors: 1 });
+    expect(deps.sendRconCommand).not.toHaveBeenCalled();
+    expect(deps.writeAuditEntry).not.toHaveBeenCalled();
   });
 
   it('an RCON failure on one player does not abort processing of the rest', async () => {

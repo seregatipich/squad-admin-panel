@@ -14,6 +14,13 @@ import type Redis from 'ioredis';
 /** Redis pub/sub channel the API's live-bus subscribes to for real-time fan-out. */
 const LIVE_BUS_CHANNEL = 'live-bus';
 
+/**
+ * `players.role_comment` the worker writes when it grants the reward role. It
+ * marks the assignment as automatic, so a later revocation never clears the
+ * same role when staff assigned it by hand with a comment or an expiry.
+ */
+export const SEED_REWARD_ROLE_COMMENT = 'seed-reward';
+
 const ROLLING_WINDOW_DAYS = 30;
 const SECONDS_PER_HOUR = 3600;
 
@@ -139,9 +146,12 @@ function rollingSeedRewardWindow(now: Date): { fromDay: string; toDay: string } 
  * Apply reward grants and revocations atomically and write their audit rows.
  *
  * The reward is granted only to qualifying players who hold no role, and
- * revoked only from players who still hold the reward role, so a manually
- * assigned role (Owner, staff, VIP, a time-bounded grant) is never replaced or
- * cleared (#8). A zero threshold would qualify every player in the table, so
+ * revoked only from players whose reward role is an automatic grant, so a
+ * manually assigned role (Owner, staff, VIP, a time-bounded grant) is never
+ * replaced or cleared (#8). A grant is automatic when it carries
+ * {@link SEED_REWARD_ROLE_COMMENT} or, for grants made before the marker
+ * existed, has neither a comment nor an expiry; staff who assign the reward
+ * role itself with a comment or an expiry therefore keep it. A zero threshold would qualify every player in the table, so
  * reconciliation is skipped (`configured: false`) until the threshold is
  * positive. A conditional update protects a concurrent manual ROLE-2
  * assignment from being overwritten after the reconciliation snapshot was read.
@@ -207,15 +217,20 @@ async function reconcileSeedRewardAssignments(
     for (const state of states) {
       const seedSeconds = Number(state.seedSeconds);
       const qualifies = seedSeconds >= thresholdSeconds;
+      const holdsAutoGrantedReward =
+        state.currentRoleId === rewardRoleId &&
+        state.roleExpiresAt === null &&
+        (state.roleComment === null || state.roleComment === SEED_REWARD_ROLE_COMMENT);
       const kind: SeedRewardChangeKind | null =
         qualifies && state.currentRoleId === null
           ? 'granted'
-          : !qualifies && state.currentRoleId === rewardRoleId
+          : !qualifies && holdsAutoGrantedReward
             ? 'revoked'
             : null;
       if (!kind) continue;
 
       const afterRoleId = kind === 'granted' ? rewardRoleId : null;
+      const afterRoleComment = kind === 'granted' ? SEED_REWARD_ROLE_COMMENT : null;
       const currentRolePredicate = state.currentRoleId
         ? eq(players.roleId, state.currentRoleId)
         : isNull(players.roleId);
@@ -224,7 +239,7 @@ async function reconcileSeedRewardAssignments(
         .set({
           roleId: afterRoleId,
           roleExpiresAt: null,
-          roleComment: null,
+          roleComment: afterRoleComment,
           updatedAt: now,
         })
         .where(and(eq(players.id, state.playerId), currentRolePredicate))
@@ -245,7 +260,11 @@ async function reconcileSeedRewardAssignments(
           role_expires_at: state.roleExpiresAt?.toISOString() ?? null,
           role_comment: state.roleComment,
         },
-        afterSnapshot: { role_id: afterRoleId, role_expires_at: null, role_comment: null },
+        afterSnapshot: {
+          role_id: afterRoleId,
+          role_expires_at: null,
+          role_comment: afterRoleComment,
+        },
         context: {
           reward_role_id: rewardRoleId,
           seed_seconds: seedSeconds,

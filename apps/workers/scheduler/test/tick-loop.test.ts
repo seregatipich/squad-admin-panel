@@ -94,3 +94,45 @@ describe('startTickLoop (regression #999)', () => {
     await expect(controller.waitForCurrentTick()).resolves.toBeUndefined();
   });
 });
+
+describe('startTickLoop overrun report', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('reports a tick that outlives overrunMs once, without starting a second tick', async () => {
+    const onOverrun = vi.fn();
+    const tick = vi.fn(() => new Promise<void>(() => undefined));
+    const loop = startTickLoop({
+      tick,
+      intervalMs: INTERVAL_MS,
+      onError: vi.fn(),
+      overrunMs: 60_000,
+      onOverrun,
+    });
+
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    expect(onOverrun).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onOverrun).toHaveBeenCalledTimes(1);
+    expect(onOverrun).toHaveBeenCalledWith(60_000);
+    await vi.advanceTimersByTimeAsync(10 * INTERVAL_MS);
+    expect(tick).toHaveBeenCalledTimes(1);
+    expect(onOverrun).toHaveBeenCalledTimes(1);
+    loop.stop();
+  });
+
+  it('does not report a tick that settles within overrunMs', async () => {
+    const onOverrun = vi.fn();
+    const loop = startTickLoop({
+      tick: vi.fn(async () => undefined),
+      intervalMs: INTERVAL_MS,
+      onError: vi.fn(),
+      overrunMs: 60_000,
+      onOverrun,
+    });
+
+    await vi.advanceTimersByTimeAsync(5 * INTERVAL_MS);
+    expect(onOverrun).not.toHaveBeenCalled();
+    loop.stop();
+  });
+});

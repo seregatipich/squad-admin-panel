@@ -17,6 +17,10 @@ pnpm --filter @squad/worker-event-partition exec vitest run test/partition.test.
 
 All tests live under `apps/workers/event-partition/test/`.
 
+### `utc-bounds.test.ts`
+
+Unit tests with a recording `Sql` stand-in and a pinned clock (23:30 UTC on a month end). They assert that every rotator (`ensureDiagPartitions`, `ensureMonthlyPartitions`, `ensurePlayerSessionPartitions`, `ensureDefaultBackedMonthlyPartitions`) sends its partition bounds as explicit `...T00:00:00Z` timestamps, so a non-UTC session `TimeZone` cannot shift them. No database needed.
+
 ### `partition.test.ts`
 
 Integration tests for `ensureMonthlyPartitions(sql)` against a real, migrated database (`DATABASE_URL` gated via `describe.skip` when unset — see `scripts/new-test-db.sh`).

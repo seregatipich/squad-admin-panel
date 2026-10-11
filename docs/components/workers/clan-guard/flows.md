@@ -18,6 +18,7 @@ A SIGTERM received before step 6 completes is remembered; shutdown runs after th
 `matchProtectedTag(rawName, tag)` trims and lower-cases both values, returns `false` for an empty tag, and only considers the **start** of the name (`Player [ABC]` never matches `[ABC]`):
 
 - Plain prefix: the name starts with the tag. If the tag's last character is a letter or digit, the next character in the name must not be a letter or digit (or the name must end there). So bare `ALT` matches `ALT Player`, `alt|Player`, `RU_Impostor` and `  RU`, but not `Altair`, `rush_pro`, `RU2Player` or `Русич` (for `РУ`). A tag stored with its own trailing symbol (`[ABC]`, `=ALT=`) is matched as a plain prefix.
+- Folding: before either rule, the name and the tag are compatibility-decomposed (NFKD), stripped of control and zero-width characters and combining marks, trimmed and lower-cased, so `[T\u200BST]`, `［ＴＳＴ］` and a name with a leading no-break space still match. Look-alike letters from another script (Cyrillic `А` for Latin `A`) are not unified.
 - Re-wrapped: the name starts with the tag wrapped in `[]`, `()`, `<>` or `{}`, so bare `TST` matches `[TST] Impostor`.
 
 `findImpostorMatch` walks the protected clans in load order, skips every clan whose member set contains the player, and returns the first clan/tag pair that matches.
@@ -30,7 +31,7 @@ A SIGTERM received before step 6 completes is remembered; shutdown runs after th
    1. Skip a player without `eos_id`.
    2. Run `findImpostorMatch` on the player's name; skip when there is no match.
    3. Look up the latest `warn` ledger row of this session (`findLastWarn`) and build the message.
-   4. **No warn yet:** enqueue `AdminWarn` with `[eos_id, message]`, insert the `warn` ledger row, insert the `clan.tag_protection.warn` audit row, `warned += 1`.
+   4. **No warn yet:** insert the `warn` ledger row, enqueue `AdminWarn` with `[eos_id, message]`, insert the `clan.tag_protection.warn` audit row, `warned += 1`.
    5. **Warn younger than the grace period** (`(now - warn.created_at) / 1000 < grace_period_seconds`): do nothing.
    6. **Grace period elapsed and the player's role has `panel_access`:** enqueue another `AdminWarn`, `warned += 1`. No ledger or audit row is written for the repeat.
    7. **Grace period elapsed otherwise:** enqueue `AdminKick`. If a `kick` ledger row already exists for this session, `kicked += 1` and stop; otherwise insert the `kick` ledger row and the `clan.tag_protection.kick` audit row, then `kicked += 1`.
@@ -41,7 +42,7 @@ Consequences worth knowing:
 
 - Commands are fire-and-forget: success means the entry was appended to `rcon:commands:<serverId>`, not that the server executed it. While the player stays connected the `AdminKick` is enqueued again on every tick (and `kicked` is incremented every time), but only the first one is recorded in the ledger and audit log.
 - The `AdminWarn` for a panel-access holder is repeated on every tick after the grace period, because the reference warn is the first one of the session.
-- The ledger and audit inserts happen after the RCON enqueue and are not transactional. If the ledger insert fails after a successful enqueue, the player is counted as an error and the next tick (finding no warn row) sends the first warn again.
+- The first warn writes its ledger row before the RCON enqueue, because that row is the "already warned" marker. If the ledger insert fails, nothing is sent and the player is counted as an error. If the enqueue fails after the ledger insert, the player is counted as an error and is not warned again: the grace period runs from the ledger row, so the next detection after it kicks (or re-warns a panel-access holder). The audit insert comes last and is not transactional with the other two.
 - A grace period of 0 turns the second detection into a kick.
 
 ## Failure handling

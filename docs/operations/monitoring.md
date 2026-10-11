@@ -51,7 +51,7 @@ Redis runs with `maxmemory 768mb` and `noeviction`, so once it is full every `XA
 
 ## Worker liveness
 
-Workers publish a heartbeat to Redis at `worker:heartbeat:{name}` with a 30-second TTL on every iteration. If a worker hangs or crashes, its key expires and the UI shows it as dead.
+Workers publish a heartbeat to Redis at `worker:heartbeat:{name}` with a 30-second TTL on every iteration. If a worker hangs or crashes, its key expires and the UI shows it as dead. A worker whose work loop is wedged (a tick that never settles) also stops beating: workers on `runWorker` stop publishing when no pass completed within `intervalMs × 3 + 10 min`, and `scheduler`, `ban-sync`, `automation`, `diag-flush`, `config-sync` and `metrics-sampler` do the same through `createProgressGate` (`packages/shared-config/src/heartbeat.ts`). `log-ingest`, `rcon` and `discord` still beat on a timer independent of their consumer loops.
 
 **API**: `GET /api/v1/health/workers` — returns `{items: HeartbeatPayload[], total}`, sorted by name; requires `host:view`. It reads the known heartbeat names with one `MGET` (no keyspace `SCAN`): every `MONITORED_WORKERS` entry (`packages/shared-config/src/heartbeat.ts`), `backup` and `stats`, and `rnsquadjs:<server id>` for every row in `servers`. A heartbeat published under any other name does not appear; `apps/api/test/health-routes.test.ts` fails when a worker directory is added without listing its name.
 
