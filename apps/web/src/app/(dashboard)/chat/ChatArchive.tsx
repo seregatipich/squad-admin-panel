@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BanNickButton } from '@/components/BannedNameRuleModal';
+import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import {
   Badge,
   type BadgeTone,
@@ -12,7 +13,6 @@ import {
   Checkbox,
   EmptyState,
   InlineBanner,
-  Modal,
   PageContainer,
   PageHeader,
   SearchField,
@@ -28,7 +28,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
-import { describeLoadError } from '@/lib/load-error';
+import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -77,6 +77,8 @@ interface ServerOption {
  */
 const NO_SERVERS: ServerOption[] = [];
 
+const chatRowKey = (row: ChatRow) => row.key;
+
 /** Delay between a live frame and the archive head refetch used while a player filter is active. */
 const HEAD_REFETCH_DELAY_MS = 1000;
 
@@ -98,19 +100,9 @@ export function ChatArchive() {
   const searchParams = useSearchParams();
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
 
-  const [pageRows, setPageRows] = useState<ChatRow[]>([]);
   const [liveRows, setLiveRows] = useState<ChatRow[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [liveEnabled, setLiveEnabled] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // Tracks the most recently started load()/loadMore() request; a response is
-  // applied only if it is still the current one, so a filter change (a new
-  // load()) can never be clobbered by a slower loadMore() (or an even older
-  // load()) that resolves after it — see finding #504.
-  const requestIdRef = useRef(0);
   // The filters a pending/in-flight head refetch is valid for; null while the
   // live feed is off. A refetch whose filters no longer match is discarded.
   const headRefetchFiltersRef = useRef<ChatFilters | null>(null);
@@ -142,55 +134,19 @@ export function ChatArchive() {
     [filters, pathname, router],
   );
 
-  const load = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-    setLoading(true);
-    setError(null);
-    setLiveRows([]);
-    // A superseded loadMore never clears its busy state (its response is
-    // dropped), and its cursor belongs to the previous filters.
-    setCursor(null);
-    setLoadingMore(false);
-    try {
-      const data = await apiFetch<ChatListResponse>(
-        `/api/v1/chat/messages?${buildApiQuery(filters)}`,
-      );
-      if (requestIdRef.current !== requestId) return;
-      setPageRows(data.items.map(apiItemToRow));
-      setCursor(data.next_cursor);
-    } catch (err) {
-      if (requestIdRef.current !== requestId) return;
-      setError(describeLoadError(err));
-      setPageRows([]);
-      setCursor(null);
-    } finally {
-      if (requestIdRef.current === requestId) setLoading(false);
-    }
-  }, [filters]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const loadMore = useCallback(async () => {
-    if (!cursor) return;
-    const requestId = ++requestIdRef.current;
-    setLoadingMore(true);
-    try {
-      const data = await apiFetch<ChatListResponse>(
-        `/api/v1/chat/messages?${buildApiQuery(filters, cursor)}`,
-      );
-      if (requestIdRef.current !== requestId) return;
-      setPageRows((prev) => [...prev, ...data.items.map(apiItemToRow)]);
-      setCursor(data.next_cursor);
-      setError(null);
-    } catch (err) {
-      if (requestIdRef.current !== requestId) return;
-      setError(describeLoadError(err));
-    } finally {
-      if (requestIdRef.current === requestId) setLoadingMore(false);
-    }
-  }, [cursor, filters]);
+  const fetchPage = useCallback(
+    (cursor: string | null) =>
+      apiFetch<ChatListResponse>(`/api/v1/chat/messages?${buildApiQuery(filters, cursor)}`).then(
+        (data) => ({ items: data.items.map(apiItemToRow), nextCursor: data.next_cursor }),
+      ),
+    [filters],
+  );
+  const list = useCursorList({
+    fetchPage,
+    getId: chatRowKey,
+    onRestart: () => setLiveRows([]),
+  });
+  const { items: pageRows, setItems: setPageRows, loading, error } = list;
 
   useEffect(() => {
     headRefetchFiltersRef.current = liveOn ? filters : null;
@@ -219,7 +175,7 @@ export function ChatArchive() {
         // The next live frame schedules another refetch; a failed one needs no banner.
       }
     }, HEAD_REFETCH_DELAY_MS);
-  }, [filters]);
+  }, [filters, setPageRows]);
 
   const onChat = useCallback(
     (event: Extract<LiveEvent, { type: 'chat.message' }>) => {
@@ -298,7 +254,7 @@ export function ChatArchive() {
               title="Не удалось загрузить чат"
               description={error}
               action={
-                <Button size="sm" onClick={() => void load()}>
+                <Button size="sm" onClick={list.loadFirstPage}>
                   Повторить
                 </Button>
               }
@@ -351,13 +307,12 @@ export function ChatArchive() {
                     </TableBody>
                   </Table>
 
-                  {cursor ? (
-                    <div className="flex justify-center border-t border-line p-3">
-                      <Button onClick={() => void loadMore()} loading={loadingMore}>
-                        Показать ещё
-                      </Button>
-                    </div>
-                  ) : null}
+                  <LoadMoreFooter
+                    bordered
+                    hasMore={list.nextCursor !== null}
+                    loadingMore={list.loadingMore}
+                    onLoadMore={list.requestMore}
+                  />
                 </>
               )}
             </Card>
@@ -365,20 +320,9 @@ export function ChatArchive() {
         </section>
       </div>
 
-      <Modal
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="Фильтры"
-        closeLabel="Закрыть фильтры"
-        size="sm"
-        footer={
-          <Button variant="primary" onClick={() => setDrawerOpen(false)}>
-            Готово
-          </Button>
-        }
-      >
+      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         {filterPanel}
-      </Modal>
+      </FilterDrawer>
     </PageContainer>
   );
 }

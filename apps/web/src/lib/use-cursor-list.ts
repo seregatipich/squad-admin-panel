@@ -199,6 +199,7 @@ export function useCursorList<T, P extends CursorPage<T> = CursorPage<T>>(
     loading,
     loadingMore,
     error,
+    setError,
     loadFirstPage,
     loadMore,
     requestMore,
