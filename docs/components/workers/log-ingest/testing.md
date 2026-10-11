@@ -105,9 +105,19 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 | `chat-dedupe.test.ts`, `report-parser.test.ts` | the claim keys of both producers, `parseReportFromChat` |
 | `alerts-wiring.test.ts` | `index.ts` starts both readers on connections of their own and claims every chat line and report |
 
-## Coverage gaps
+### Idempotency, replay and shutdown (no database needed unless noted)
 
-- `publish.ts` dedup logic is untested in isolation.
+| File | What it verifies |
+|---|---|
+| `connect-enforcement.test.ts` | the moderation handlers run for a new `player.connected` / `player.name_changed` and not for a replayed one; a failed `events` insert counts as new |
+| `alerts-retry.test.ts` | an alert write failure leaves the event retryable (no dedup key, rule cooldown released); a replay after success is a duplicate; overlapping evaluations raise once |
+| `alt-ban-cooldown.test.ts` | the evasion cooldown is released when the signal could not be raised |
+| `publish.test.ts` | the dedup key is set after the `XADD`, a failed `XADD` leaves none |
+| `stream-consumer-groups.test.ts` | group start position: `$` only for streams present at the first successful discovery |
+| `work-tracker.test.ts` | shutdown drain of tracked work with a timeout; `singleFlight` skips overlapping runs |
+| `report-store-atomic.test.ts` | a new report row and its event commit together (fake database with rollback) |
+| `vip-expiry-warn-claim.test.ts` | the pending rows are claimed before the warning and given back if it cannot be queued; `vip-expiry-warn.test.ts` (database) races two connects |
+| `match-store.test.ts` (database) | opening a match closes the server's older open matches; a replayed older `open` leaves the live one alone |
 
 ## Test data
 
