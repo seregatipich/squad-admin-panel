@@ -1,3 +1,4 @@
+import { createGracefulShutdownController } from '@squad/shared-config';
 import { loadConfig } from './config.js';
 import { buildServer } from './server.js';
 
@@ -5,15 +6,16 @@ async function main() {
   const config = loadConfig();
   const app = await buildServer(config);
 
-  const shutdown = async (signal: NodeJS.Signals) => {
-    app.log.info({ signal }, 'shutdown requested');
-    await app.close();
-    process.exit(0);
-  };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  const shutdown = createGracefulShutdownController({
+    cleanup: async (signal) => {
+      app.log.info({ signal }, 'shutdown requested');
+      await app.close();
+    },
+    onError: (err) => app.log.error({ err: err.message }, 'shutdown failed'),
+  });
 
   await app.listen({ host: config.API_HOST, port: config.API_PORT });
+  await shutdown.markReady();
 }
 
 main().catch((err) => {
