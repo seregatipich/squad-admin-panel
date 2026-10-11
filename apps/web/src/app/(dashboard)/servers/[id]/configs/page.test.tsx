@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { Suspense, useEffect, useRef } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
@@ -1214,7 +1214,7 @@ describe('ConfigsPage — полоса ошибки', () => {
 describe('ConfigsPage — blame', () => {
   function installBlame(truncated: boolean) {
     installTwoFiles();
-    const inner = globalThis.fetch as ReturnType<typeof vi.fn>;
+    const inner = globalThis.fetch as Mock<typeof fetch>;
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string, init?: RequestInit) => {

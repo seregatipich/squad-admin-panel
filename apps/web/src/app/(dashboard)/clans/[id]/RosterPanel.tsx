@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import {
   AlertDialog,
   Button,
@@ -16,11 +17,11 @@ import {
 } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { AddMemberModal } from './AddMemberModal';
 import { RosterTable } from './RosterTable';
 import {
   deriveCapabilities,
-  type MeResponse,
   PAGE_LIMIT,
   PRIORITY_LOCK_MS,
   type PriorityErrorBody,
@@ -30,14 +31,6 @@ import {
   type SortField,
   transferLeadershipMessage,
 } from './roster-model';
-
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `sm` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 /**
  * Ростер клана: состав, роли, слоты приоритета и действия над участниками.
@@ -66,13 +59,13 @@ export default function RosterPanel({
    */
   onViewerManageLevel?: (level: RosterResponse['viewer_manage_level']) => void;
 }) {
-  const [fetchedMe, setMe] = useState<MeResponse | null>(null);
-  const me = useMemo<MeResponse | null>(
-    () =>
-      typeof canManageClans === 'boolean'
-        ? { player_id: '', can_manage_clans: canManageClans }
-        : fetchedMe,
-    [canManageClans, fetchedMe],
+  // The parent usually knows the flag already; without it the panel asks for the session itself.
+  const { me: session } = useMe({ enabled: canManageClans === undefined });
+  const viewerCanManageClans =
+    typeof canManageClans === 'boolean' ? canManageClans : (session?.can_manage_clans ?? false);
+  const me = useMemo(
+    () => ({ player_id: '', can_manage_clans: viewerCanManageClans }),
+    [viewerCanManageClans],
   );
   const [roster, setRoster] = useState<RosterResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -111,14 +104,6 @@ export default function RosterPanel({
     lockTimeoutsRef.current.set(playerId, timeout);
   }, []);
 
-  const loadMe = useCallback(async () => {
-    try {
-      setMe(await apiFetch<MeResponse>('/api/v1/me'));
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
   const loadRoster = useCallback(async () => {
     const requestId = ++latestRosterRequestRef.current;
     try {
@@ -149,10 +134,6 @@ export default function RosterPanel({
       );
     }
   }, [clanId, q, sort, order, page]);
-
-  useEffect(() => {
-    if (canManageClans === undefined) void loadMe();
-  }, [loadMe, canManageClans]);
 
   useEffect(() => {
     void loadRoster();
@@ -322,12 +303,9 @@ export default function RosterPanel({
           }
           actions={
             <>
-              <a
-                href={`/api/v1/clans/${clanId}/roster/export?format=csv`}
-                className={DOWNLOAD_LINK_CLASS}
-              >
+              <DownloadLink href={`/api/v1/clans/${clanId}/roster/export?format=csv`} size="sm">
                 Экспорт CSV
-              </a>
+              </DownloadLink>
               {caps.canAdd ? (
                 <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}>
                   Добавить участника
@@ -444,8 +422,6 @@ export default function RosterPanel({
             : ''
         }
         confirmLabel="Удалить"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingRemove !== null && busyPlayerIds.has(pendingRemove.player_id)}
         onConfirm={() => void confirmRemove()}
       />
@@ -460,7 +436,6 @@ export default function RosterPanel({
             : ''
         }
         confirmLabel="Передать"
-        cancelLabel="Отмена"
         tone="default"
         busy={pendingTransfer !== null && busyPlayerIds.has(pendingTransfer.player_id)}
         onConfirm={() => void confirmTransfer()}

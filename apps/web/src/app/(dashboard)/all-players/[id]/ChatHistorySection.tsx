@@ -27,6 +27,7 @@ import { formatDateTimeRu } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useCachedResource } from '@/lib/use-polled-resource';
 import {
   buildChatQuery,
   CHAT_SCOPE_OPTIONS,
@@ -48,6 +49,8 @@ import {
 /** Pause after the last live message before the 30-day badge is recounted. */
 const LIVE_RECOUNT_DELAY_MS = 2000;
 
+const NO_SERVERS: ServerOption[] = [];
+
 interface ServerOption {
   id: string;
   display_name: string;
@@ -59,7 +62,8 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [monthlyCount, setMonthlyCount] = useState<number | null>(null);
-  const [servers, setServers] = useState<ServerOption[]>([]);
+  const servers =
+    useCachedResource<{ items?: ServerOption[] }>('/api/v1/servers').data?.items ?? NO_SERVERS;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,14 +83,6 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
   useEffect(() => {
     appliedRef.current = applied;
   }, [applied]);
-
-  useEffect(() => {
-    apiFetch<{ items?: ServerOption[] }>('/api/v1/servers')
-      .then((body) => {
-        if (body.items) setServers(body.items);
-      })
-      .catch(() => {});
-  }, []);
 
   const serverName = useCallback(
     (serverId: string) => servers.find((s) => s.id === serverId)?.display_name ?? serverId,

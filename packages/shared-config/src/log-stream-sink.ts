@@ -1,5 +1,5 @@
 import { Writable } from 'node:stream';
-import { redactDiscordSecrets } from './discord-redaction.js';
+import { redactDiscordSecrets, redactUrlCredentials } from './discord-redaction.js';
 import {
   encodeLogEntry,
   LOG_SOURCES,
@@ -136,7 +136,7 @@ export function redisSinkStream(opts: RedisSinkOptions): Writable {
     if (line.length === 0) return;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(redactDiscordSecrets(line));
+      parsed = JSON.parse(redactUrlCredentials(redactDiscordSecrets(line)));
     } catch {
       return;
     }

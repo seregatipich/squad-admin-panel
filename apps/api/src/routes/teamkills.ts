@@ -1,12 +1,16 @@
 import { sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { toIso } from '../lib/iso-date.js';
+import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 const SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
 const LIMIT_MAX = 200;
 const LIMIT_DEFAULT = 50;
 const RECENT_LIMIT_DEFAULT = 10;
+/** How long a teamkill ranking is served from Redis. */
+const SUMMARY_CACHE_TTL_SECONDS = 45;
 
 const summaryQuery = z.object({
   serverId: z.guid().optional(),
@@ -52,26 +56,9 @@ type TeamkillEventRow = Record<string, unknown> & {
   victim_name: string | null;
 };
 
-function combatGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.combatView) {
-    reply.code(403);
-    return { error: 'forbidden' };
-  }
-  return null;
-}
-
 function toNumber(value: number | string | bigint | null): number {
   if (value == null) return 0;
   return Number(value);
-}
-
-function toIso(value: Date | string | null): string | null {
-  if (value == null) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function toStringOrNull(value: bigint | string | null): string | null {
@@ -138,7 +125,7 @@ function serverFilter(serverId: string | undefined) {
  * (victim_player_id) / (player_id, created_at) paths instead of aggregating
  * every player and the whole moderation_actions history on each request.
  */
-async function loadSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: SummaryQuery) {
+async function computeSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: SummaryQuery) {
   const rows = await app.db.execute<TeamkillStatsRow>(sql`
     WITH offenders AS (
       SELECT
@@ -208,6 +195,20 @@ async function loadSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: Su
     ORDER BY ${sortSql(query.sort)} ${orderSql(query.order)}, o.last_tk_at DESC, o.player_id ASC
   `);
   return rows.map(normalizeStats);
+}
+
+/**
+ * {@link computeSummaryRows} behind a short Redis cache: the ranking counts
+ * every teamkill in `combat_events` (a grouped scan of the table's
+ * `is_teamkill` rows) and is shared by everyone looking at the same view.
+ */
+function loadSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: SummaryQuery) {
+  return readThroughJsonCache(
+    app,
+    `teamkills:summary:v1:${query.serverId ?? 'all'}:${query.sort}:${query.order}:${query.limit}`,
+    SUMMARY_CACHE_TTL_SECONDS,
+    () => computeSummaryRows(app, query),
+  );
 }
 
 async function loadPlayerStats(
@@ -304,11 +305,8 @@ const teamkillsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/moderation/teamkills',
-    { schema: { querystring: summaryQuery }, config: { audit: false } },
-    async (req, reply) => {
-      const denied = combatGuard(req, reply);
-      if (denied) return denied;
-
+    { schema: { querystring: summaryQuery }, config: { roleFlags: ['combatView'], audit: false } },
+    async (req) => {
       return {
         generated_at: new Date().toISOString(),
         rows: await loadSummaryRows(app, req.query),
@@ -320,17 +318,11 @@ const teamkillsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/teamkills',
     {
       schema: { params: playerParams, querystring: playerQuery },
-      config: { audit: false },
+      config: { roleFlags: ['combatView'], audit: false },
     },
     async (req, reply) => {
-      const denied = combatGuard(req, reply);
-      if (denied) return denied;
-
       const stats = await loadPlayerStats(app, req.params.playerId, req.query);
-      if (!stats) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!stats) return reply.code(404).send({ error: 'player_not_found' });
       return {
         stats,
         recent: await loadRecentEvents(app, req.params.playerId, req.query),

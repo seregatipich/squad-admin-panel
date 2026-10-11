@@ -42,6 +42,7 @@ const targetA: Target = {
   serverId: 'srv-aaa',
   host: '127.0.0.1',
   port: 29100,
+  queryPort: 27165,
   password: 'pw',
 };
 
@@ -49,6 +50,7 @@ const targetB: Target = {
   serverId: 'srv-bbb',
   host: '127.0.0.1',
   port: 29101,
+  queryPort: 27165,
   password: 'pw',
 };
 
@@ -57,7 +59,7 @@ function fakeRconServer(opts: { acceptAuth: boolean }): Promise<{ server: Server
     const server = createServer((sock: Socket) => {
       const stream = new RconPacketStream();
       sock.on('data', (chunk) => {
-        const packets = stream.push(chunk);
+        const packets = stream.push(chunk as Buffer);
         for (const p of packets) {
           if (p.type === SERVERDATA_AUTH) {
             const replyId = opts.acceptAuth ? p.id : -1;
@@ -153,7 +155,9 @@ describe('RconSupervisor diag emits', () => {
       log: makeLogger(),
     });
     await supervisor.reconcile([targetA]);
+    expect(supervisor.size()).toBe(1);
     await supervisor.reconcile([]);
+    expect(supervisor.size()).toBe(0);
     await supervisor.stop();
   });
 });
@@ -173,6 +177,7 @@ describe('RconSupervisor connect lifecycle diag emits', () => {
       serverId: 'srv-live',
       host: '127.0.0.1',
       port,
+      queryPort: 27165,
       password: 'pw',
     };
 
@@ -213,6 +218,7 @@ describe('RconSupervisor connect lifecycle diag emits', () => {
       serverId: 'srv-bad-auth',
       host: '127.0.0.1',
       port,
+      queryPort: 27165,
       password: 'wrong',
     };
 
@@ -261,6 +267,7 @@ describe('RconSupervisor external-server address guard (#30, finding #333)', () 
         serverId: 'srv-external-loopback',
         host: '127.0.0.1',
         port,
+        queryPort: 27165,
         password: 'pw',
         refuseRestrictedAddresses: true,
       },

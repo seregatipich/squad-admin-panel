@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
+import { json } from '@/test-support';
 import { PresenceChart } from './PresenceChart';
 
 function daily(range: number, totalSeconds: number) {
@@ -13,10 +13,6 @@ function daily(range: number, totalSeconds: number) {
     live: { online: false, since: null },
     series: [],
   };
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
 }
 
 afterEach(() => {

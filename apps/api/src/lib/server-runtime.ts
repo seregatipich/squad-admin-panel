@@ -1,6 +1,7 @@
 import { servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { UUID_RE } from './uuid.js';
 
 /**
  * Error body every container-bound route answers with (HTTP 409) when the
@@ -37,7 +38,7 @@ export function rejectExternalServer(reply: FastifyReply): typeof EXTERNAL_SERVE
 export function containerOnlyPreHandler(app: Pick<FastifyInstance, 'db'>) {
   return async function containerOnly(req: FastifyRequest, reply: FastifyReply): Promise<void> {
     const id = (req.params as { id?: unknown } | undefined)?.id;
-    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return;
+    if (typeof id !== 'string' || !UUID_RE.test(id)) return;
     let runtime: string | undefined;
     try {
       const row = await app.db.query.servers.findFirst({

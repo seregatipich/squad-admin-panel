@@ -154,12 +154,11 @@ Keys are `eos:<eosId>` and `steam:<steamId64>`; `remember` stores the player und
 ### `ChatFlagDetector`
 
 ```ts
-new ChatFlagDetector(db: DatabaseClient, ttlMs?: number)   // ttlMs default 5_000
+new ChatFlagDetector(db: DatabaseClient, ttlMs?: number, onInvalidRule?: (ruleId: string, reason: string) => void)   // ttlMs default 5_000
 detector.detect(message: string): Promise<string | null>   // id of first matching enabled rule
-detector.invalidate(): void                                // force a reload on the next detect()
 ```
 
-Rules are loaded lazily, compiled with `compileChatFlagRules`, and cached for `ttlMs`. See [flows.md](flows.md#flag-rule-cache-reload). `detect` rejects when the rule set cannot be reloaded. A stored `pattern_type` that is not a known type is compiled as `'word'`.
+Rules are loaded lazily, compiled with `compileChatFlagRules`, and cached for `ttlMs`. See [flows.md](flows.md#flag-rule-cache-reload). `detect` rejects when the rule set cannot be reloaded. A row whose `pattern_type` is not a known type is skipped and reported through `onInvalidRule`; it is never guessed to be a word pattern.
 
 ### `buildChatFrame(playerId, serverId, chat, source = 'log')`
 

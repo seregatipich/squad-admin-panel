@@ -13,7 +13,7 @@ const restoreParams = z.object({
 
 // `confirm` stays optional in the schema so a missing token keeps answering
 // the explicit `confirm_required` error below.
-const restoreBody = z.object({ confirm: z.string().optional() }).optional();
+const restoreBody = z.object({ confirm: z.string().max(64).optional() }).optional();
 
 /**
  * Backup/restore surface for the restic mechanism delivered by INFRA-8 (#14).
@@ -44,8 +44,7 @@ const hostBackupRoutes: FastifyPluginAsync = async (base) => {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         req.log.error({ err: message }, 'backup_snapshots failed');
-        reply.code(502);
-        return { error: 'backup_list_failed', detail: message };
+        return reply.code(502).send({ error: 'backup_list_failed', detail: message });
       }
     },
   );
@@ -82,8 +81,7 @@ const hostBackupRoutes: FastifyPluginAsync = async (base) => {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         req.log.error({ err: message }, 'backup_run failed');
-        reply.code(502);
-        return { error: 'backup_run_failed', detail: message };
+        return reply.code(502).send({ error: 'backup_run_failed', detail: message });
       }
     },
   );
@@ -136,8 +134,7 @@ const hostBackupRoutes: FastifyPluginAsync = async (base) => {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         req.log.error({ err: message, snapshotId: id }, 'backup_restore failed');
-        reply.code(502);
-        return { error: 'backup_restore_failed', detail: message };
+        return reply.code(502).send({ error: 'backup_restore_failed', detail: message });
       }
     },
   );

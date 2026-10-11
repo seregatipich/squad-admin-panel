@@ -299,17 +299,19 @@ export async function runMapVoteTick(deps: MapVoteTickDeps): Promise<MapVoteTick
       else if (outcome === 'no_candidates') noCandidates++;
     }
 
-    await deps.diag.emit({
-      component: 'worker-scheduler',
-      kind: 'map_vote.run_ok',
-      severity: 'info',
-      message: `applied ${applied} map-vote pick${applied === 1 ? '' : 's'}`,
-      payload: {
-        applied,
-        skipped_depot_update: skippedDepotUpdate,
-        no_candidates: noCandidates,
-      },
-    });
+    if (applied > 0 || skippedDepotUpdate > 0 || noCandidates > 0) {
+      await deps.diag.emit({
+        component: 'worker-scheduler',
+        kind: 'map_vote.run_ok',
+        severity: 'info',
+        message: `applied ${applied} map-vote pick${applied === 1 ? '' : 's'}`,
+        payload: {
+          applied,
+          skipped_depot_update: skippedDepotUpdate,
+          no_candidates: noCandidates,
+        },
+      });
+    }
     return { applied, skippedDepotUpdate, noCandidates };
   } catch (error) {
     await deps.diag.emit({

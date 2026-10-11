@@ -16,16 +16,3 @@ export function excerpt(body: string, maxChars: number = EXCERPT_MAX): string {
   if (chars.length <= maxChars) return chars.join('');
   return `${chars.slice(0, maxChars).join('').trimEnd()}…`;
 }
-
-export function formatReportDate(iso: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}

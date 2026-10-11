@@ -4,10 +4,10 @@
 
 Ensures Postgres tables that are partitioned by time always have a partition ready for incoming writes. Runs as an hourly cron replacement for `pg_partman`'s `run_maintenance`. Manages six partitioned tables:
 
-- `events` — monthly partitions with **24-month retention**. Worker keeps the current + next month partitions present and drops every partition whose name sorts before the `date_trunc('month', now()) - 24 months` cutoff. Initial partitions also come from `packages/db/drizzle/0000_init.sql`.
+- `events` — monthly partitions with **24-month retention**. Worker keeps the current month and three months ahead present (`MONTHS_AHEAD`), backed by an `events_default` DEFAULT partition (migration `0143`), and drops every partition whose name sorts before the `date_trunc('month', now()) - 24 months` cutoff. Initial partitions also come from `packages/db/drizzle/0000_init.sql`.
 - `diagnostic_events` — daily partitions with **24h retention**. Worker actively keeps `[-1, 0, +1, +2]` days from today present and drops every partition whose name sorts before yesterday (i.e. its entire range is more than 24h in the past).
-- `player_sessions` — monthly partitions, current + next month kept present (`ensurePlayerSessionPartitions`), nothing dropped.
-- `chat_messages`, `bonus_transactions`, `combat_events` — monthly partitions with a DEFAULT catch-all, current + next month kept present (`ensureDefaultBackedMonthlyPartitions`), rows already parked in DEFAULT for a new month moved into it, nothing dropped. Their migrations created only a fixed window of months; without this rotation chat, bonus-ledger and VIP-grant inserts fail from the first day past it (issue #6).
+- `player_sessions` — monthly partitions, current month + three ahead kept present (`ensurePlayerSessionPartitions`), with a `player_sessions_default` DEFAULT partition (migration `0143`), nothing dropped.
+- `chat_messages`, `bonus_transactions`, `combat_events` — monthly partitions with a DEFAULT catch-all, current month + three ahead kept present (`ensureDefaultBackedMonthlyPartitions`), rows already parked in DEFAULT for a new month moved into it, nothing dropped. Their migrations created only a fixed window of months; without this rotation chat, bonus-ledger and VIP-grant inserts fail from the first day past it (issue #6).
 
 It also applies the retention of the unpartitioned journal tables (`pruneJournalTables`, `src/retention.ts`, issue #77), in batches of 5 000 rows:
 
@@ -31,7 +31,7 @@ Every rotation is fully implemented and idempotent (`CREATE TABLE IF NOT EXISTS`
 - Does not detach/archive dropped partitions before dropping them — a dropped partition's data is gone, not moved to cold storage.
 - Does not retain `diagnostic_events` data beyond ~48h (yesterday + today + 2 future days exist; any older child is dropped on the next hourly tick).
 - Does not retain `events` data beyond 24 months.
-- Does not keep `processed_events` markers older than the `events` retention cutoff: `pruneProcessedEvents` deletes them on every tick (#62).
+- Does not touch `processed_events`: the table is no longer written (#62) and its prune was removed; it is dropped in a later release.
 - Does not apply any retention to `player_sessions`, `chat_messages`, `bonus_transactions` or `combat_events`.
 
 ## Code location

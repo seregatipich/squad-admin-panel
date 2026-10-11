@@ -7,11 +7,11 @@ import {
 } from '@squad/db/schema';
 import { isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { enforceModerationAction } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -22,7 +22,7 @@ const localBanParams = z.object({
 const localBanBody = z.object({
   server_id: z.guid(),
   reason: z.string().trim().min(1).max(300),
-  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').default('0'),
+  ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').default('0'),
 });
 
 const registryQuery = z.object({
@@ -32,19 +32,6 @@ const registryQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).default(0),
 });
-
-function localBanGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
-  if (!req.user?.permissions.squadPermissions.has('ban')) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'ban' };
-  }
-  return null;
-}
 
 interface PlayerBanRow {
   id: string;
@@ -109,18 +96,12 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['ban_source:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const [player] = await app.db
         .select({ steamId64: players.steamId64, eosId: players.eosId })
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
       const eosId = player.eosId;
@@ -129,9 +110,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       if (steamId64 !== null) conditions.push(eq(externalBans.steamId64, steamId64));
       if (eosId !== null) conditions.push(eq(externalBans.eosId, eosId));
 
-      if (conditions.length === 0) {
-        return { sources: [], active_source_count: 0, total: 0 };
-      }
+      if (conditions.length === 0) return { sources: [], active_source_count: 0, total: 0 };
 
       const rows = (await app.db
         .select({
@@ -193,9 +172,9 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           nickname: row.nickname,
           reason: row.reason,
           admin_name: row.adminName,
-          issued_at: row.issuedAt ? row.issuedAt.toISOString() : null,
-          expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
-          revoked_at: row.revokedAt ? row.revokedAt.toISOString() : null,
+          issued_at: row.issuedAt?.toISOString() ?? null,
+          expires_at: row.expiresAt?.toISOString() ?? null,
+          revoked_at: row.revokedAt?.toISOString() ?? null,
           is_active: active,
           is_permanent: row.expiresAt === null,
         });
@@ -231,12 +210,12 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/external-bans/:externalBanId/local-ban',
     {
       schema: { params: localBanParams, body: localBanBody },
-      config: { audit: { action: 'external_ban.local_ban', resource: 'player' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'external_ban.local_ban', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = localBanGuard(req, reply);
-      if (denied) return denied;
-
       const [player] = await app.db
         .select({
           steamId64: players.steamId64,
@@ -246,10 +225,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const [externalBan] = await app.db
         .select({
@@ -272,12 +248,10 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         ((steamId64 !== null && externalBan.steamId64 === steamId64) ||
           (player.eosId !== null && externalBan.eosId === player.eosId));
       if (!externalBan || !belongsToPlayer) {
-        reply.code(404);
-        return { error: 'external_ban_not_found' };
+        return reply.code(404).send({ error: 'external_ban_not_found' });
       }
       if (!isActiveBan(externalBan.expiresAt, externalBan.revokedAt)) {
-        reply.code(409);
-        return { error: 'external_ban_inactive' };
+        return reply.code(409).send({ error: 'external_ban_inactive' });
       }
 
       const [server] = await app.db
@@ -285,14 +259,10 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       if (!player.eosId && !steamId64) {
-        reply.code(400);
-        return { error: 'target_identity_missing' };
+        return reply.code(400).send({ error: 'target_identity_missing' });
       }
 
       // A second AdminBan for the same external record on the same server
@@ -313,13 +283,9 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (alreadyBanned) {
-        reply.code(409);
-        return { error: 'already_banned_locally' };
-      }
+      if (alreadyBanned) return reply.code(409).send({ error: 'already_banned_locally' });
 
-      // biome-ignore lint/style/noNonNullAssertion: localBanGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
       const actorPlayerId = actor.playerId;
       const result = await enforceModerationAction(app, {
         serverId: server.id,
@@ -383,10 +349,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: registryQuery },
       config: { permissions: ['ban_source:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { q, permanent_only, source_id, limit, offset } = req.query;
 
       const conditions: SQL[] = [];
@@ -404,88 +367,93 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       }
       const whereClause =
         conditions.length > 0 ? sql`WHERE ${sql.join(conditions, sql` AND `)}` : sql``;
+      const andConditions =
+        conditions.length > 0 ? sql`AND ${sql.join(conditions, sql` AND `)}` : sql``;
 
-      // One identity per (steam_id64, eos_id) pair, joined to the panel player.
-      const registry = sql`
-        WITH filtered AS (
-          SELECT eb.id, eb.source_id, ebs.name AS source_name, ebs.trust_level, ebs.discord_url,
-                 eb.steam_id64, eb.eos_id, eb.nickname, eb.reason, eb.admin_name,
-                 eb.issued_at, eb.expires_at, eb.revoked_at, eb.imported_at
-          FROM external_bans eb
-          INNER JOIN external_ban_sources ebs ON ebs.id = eb.source_id
-          ${whereClause}
-        ),
-        grouped AS (
-          SELECT
-            coalesce(steam_id64, '') AS identity_steam_key,
-            coalesce(eos_id, '') AS identity_eos_key,
-            max(steam_id64) AS steam_id64,
-            max(eos_id) AS eos_id,
-            max(imported_at) AS last_imported_at,
-            json_agg(
-              json_build_object(
-                'id', id,
-                'source_id', source_id,
-                'source_name', source_name,
-                'trust_level', trust_level,
-                'discord_url', discord_url,
-                'nickname', nickname,
-                'reason', reason,
-                'admin_name', admin_name,
-                'issued_at', issued_at,
-                'expires_at', expires_at,
-                'revoked_at', revoked_at
-              ) ORDER BY issued_at DESC NULLS LAST
-            ) AS bans
-          FROM filtered
-          GROUP BY identity_steam_key, identity_eos_key
-        )
-      `;
-
+      // An identity is one (steam_id64, eos_id) pair; a missing half is keyed
+      // as ''. The identities are aggregated and paged on the key and the
+      // newest import alone, so the wide per-ban JSON is built for the page's
+      // rows only, not for every ban in the registry.
       const rows = await app.db.execute<RegistryRow>(sql`
-        ${registry},
+        WITH identities AS (
+          SELECT coalesce(eb.steam_id64, '') AS steam_key,
+                 coalesce(eb.eos_id, '') AS eos_key,
+                 max(eb.imported_at) AS last_imported_at
+          FROM external_bans eb
+          ${whereClause}
+          GROUP BY 1, 2
+        ),
         page AS (
-          SELECT g.*, count(*) OVER () AS total_count
-          FROM grouped g
-          ORDER BY g.last_imported_at DESC
+          SELECT i.*, count(*) OVER () AS total_count
+          FROM identities i
+          ORDER BY i.last_imported_at DESC, i.steam_key, i.eos_key
           LIMIT ${limit} OFFSET ${offset}
         )
+        -- The page's bans come through the steam_id64/eos_id indexes (the OR is
+        -- the index probe, the coalesce equalities the exact identity), with the
+        -- same filters as the identity pass so a search shows the matching bans.
         -- The panel player is looked up only for the page's identities, one
         -- row per identity (steam match preferred), through the players
         -- steam_id64/eos_id unique indexes: the steam id is cast on the
         -- external_bans side, never on the indexed players column.
         SELECT
-          pg.steam_id64,
-          pg.eos_id,
-          pg.bans,
+          nullif(pg.steam_key, '') AS steam_id64,
+          nullif(pg.eos_key, '') AS eos_id,
+          b.bans,
           p.id AS player_id,
           p.canonical_name AS panel_nickname,
           pg.total_count
         FROM page pg
+        CROSS JOIN LATERAL (
+          SELECT json_agg(
+            json_build_object(
+              'id', eb.id,
+              'source_id', eb.source_id,
+              'source_name', ebs.name,
+              'trust_level', ebs.trust_level,
+              'discord_url', ebs.discord_url,
+              'nickname', eb.nickname,
+              'reason', eb.reason,
+              'admin_name', eb.admin_name,
+              'issued_at', eb.issued_at,
+              'expires_at', eb.expires_at,
+              'revoked_at', eb.revoked_at
+            ) ORDER BY eb.issued_at DESC NULLS LAST
+          ) AS bans
+          FROM external_bans eb
+          INNER JOIN external_ban_sources ebs ON ebs.id = eb.source_id
+          WHERE (eb.steam_id64 = pg.steam_key OR eb.eos_id = pg.eos_key)
+            AND coalesce(eb.steam_id64, '') = pg.steam_key
+            AND coalesce(eb.eos_id, '') = pg.eos_key
+            ${andConditions}
+        ) b
         LEFT JOIN LATERAL (
           SELECT m.id, m.canonical_name
           FROM (
             SELECT sp.id, sp.canonical_name, 0 AS preference
             FROM players sp
-            WHERE pg.steam_id64 ~ '^[0-9]{1,18}$' AND sp.steam_id64 = pg.steam_id64::bigint
+            WHERE pg.steam_key ~ '^[0-9]{1,18}$' AND sp.steam_id64 = pg.steam_key::bigint
             UNION ALL
             SELECT ep.id, ep.canonical_name, 1 AS preference
             FROM players ep
-            WHERE pg.eos_id IS NOT NULL AND ep.eos_id = pg.eos_id
+            WHERE pg.eos_key <> '' AND ep.eos_id = pg.eos_key
           ) m
           ORDER BY m.preference
           LIMIT 1
         ) p ON true
-        ORDER BY pg.last_imported_at DESC
+        ORDER BY pg.last_imported_at DESC, pg.steam_key, pg.eos_key
       `);
 
       // count(*) OVER () only exists on returned rows; a page past the end has
-      // none, so the total then needs its own count.
+      // none, so the total then needs its own (key-only) count.
       let total = Number(rows[0]?.total_count ?? 0);
       if (rows.length === 0 && offset > 0) {
         const [counted] = await app.db.execute<{ total: number }>(sql`
-          ${registry}
-          SELECT count(*)::int AS total FROM grouped
+          SELECT count(*)::int AS total FROM (
+            SELECT 1 FROM external_bans eb
+            ${whereClause}
+            GROUP BY coalesce(eb.steam_id64, ''), coalesce(eb.eos_id, '')
+          ) identities
         `);
         total = Number(counted?.total ?? 0);
       }

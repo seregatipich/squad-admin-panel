@@ -1,4 +1,6 @@
+import { parseResponseJson } from '@squad/shared-types';
 import type { Logger } from 'pino';
+import { z } from 'zod';
 
 /**
  * The three Discord REST calls the panel-role → Discord-role sync needs
@@ -16,6 +18,11 @@ import type { Logger } from 'pino';
  * code `50013` (`Missing Permissions`).
  */
 export const DISCORD_API_BASE = 'https://discord.com/api/v10';
+
+const rateLimitBodySchema = z.object({ retry_after: z.number().finite() });
+
+/** `roles` entries other than snowflake strings are dropped by the caller, a missing list reads as empty. */
+const guildMemberSchema = z.object({ roles: z.array(z.unknown()).catch([]) });
 
 /** Hard ceiling on consecutive 429 retries for a single call. */
 const MAX_RATE_LIMIT_RETRIES = 5;
@@ -60,10 +67,8 @@ export async function readRetryAfterMs(res: Response): Promise<number> {
     if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
   }
   try {
-    const body = (await res.clone().json()) as { retry_after?: unknown };
-    if (typeof body.retry_after === 'number' && Number.isFinite(body.retry_after)) {
-      return Math.max(0, body.retry_after) * 1000;
-    }
+    const body = await parseResponseJson(rateLimitBodySchema, res.clone(), 'discord 429 body');
+    return Math.max(0, body.retry_after) * 1000;
   } catch {
     // no/invalid JSON body — fall through to the default wait
   }
@@ -281,9 +286,9 @@ export async function fetchGuildMemberRoles(
   }
 
   try {
-    const body = (await res.json()) as { roles?: unknown };
-    const roles = Array.isArray(body.roles) ? body.roles.filter((r) => typeof r === 'string') : [];
-    return { ok: true, roles: roles };
+    const member = await parseResponseJson(guildMemberSchema, res, 'discord guild member response');
+    const roles = member.roles.filter((role): role is string => typeof role === 'string');
+    return { ok: true, roles };
   } catch (err) {
     return {
       ok: false,

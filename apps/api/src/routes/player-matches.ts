@@ -3,7 +3,6 @@ import { desc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const RECENT_LIMIT = 10;
 const WINRATE_WINDOW = 30;
@@ -25,10 +24,7 @@ const playerMatchesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/match-summary',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const rows = await app.db
         .select({
           matchId: matches.id,
@@ -74,7 +70,7 @@ const playerMatchesRoutes: FastifyPluginAsync = async (app) => {
         winner: row.winner,
         is_seed: row.isSeed,
         started_at: row.startedAt.toISOString(),
-        ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+        ended_at: row.endedAt?.toISOString() ?? null,
         duration_seconds: row.durationSeconds,
         team: row.team,
         play_seconds: row.playSeconds,

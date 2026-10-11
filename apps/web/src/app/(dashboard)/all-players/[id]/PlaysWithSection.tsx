@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
   ButtonLink,
@@ -18,9 +17,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
-import { type CoplayPartner, coplayUrl, parseCoplayPartners } from './coplay';
+import { useSectionResource } from '@/lib/use-section-resource';
+import { coplayUrl, parseCoplayPartners } from './coplay';
 import { fmtDuration } from './presence';
 
 /**
@@ -29,45 +27,12 @@ import { fmtDuration } from './presence';
  * (#453), validates the body (#456) and retries through the load effect (#451).
  */
 export function PlaysWithSection({ playerId }: { playerId: string }) {
-  const [partners, setPartners] = useState<CoplayPartner[] | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    // The previous player's partners must not stay on screen while the next load runs.
-    setPartners(null);
-    setHidden(false);
-    setError(null);
-    apiResult<unknown>(coplayUrl(playerId), { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) {
-          if (response.error.status === 401 || response.error.status === 403) {
-            if (!cancelled) setHidden(true);
-            return null;
-          }
-          throw response.error;
-        }
-        const parsed = parseCoplayPartners(response.data);
-        if (!parsed) throw new Error('Некорректный ответ сервера');
-        return parsed;
-      })
-      .then((body) => {
-        if (!cancelled && body) setPartners(body);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeLoadError(err));
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
+  const {
+    data: partners,
+    hidden,
+    errorMessage,
+    refresh,
+  } = useSectionResource(coplayUrl(playerId), { parse: parseCoplayPartners });
 
   if (hidden) return null;
 
@@ -82,18 +47,18 @@ export function PlaysWithSection({ playerId }: { playerId: string }) {
         }
       />
       <CardBody padding={partners && partners.length > 0 ? 'none' : 'md'}>
-        {error ? (
+        {errorMessage ? (
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить напарников"
-            description={error}
+            description={errorMessage}
             action={
-              <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
           />
-        ) : partners === null ? (
+        ) : partners === undefined ? (
           <Skeleton variant="row" count={3} label="Загрузка напарников" />
         ) : partners.length === 0 ? (
           <EmptyState

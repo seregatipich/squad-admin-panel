@@ -4,6 +4,7 @@ import {
   ALLTIME_PERIOD_START,
   backfillMonths,
   recomputeLeaderboardPeriod,
+  recomputeLeaderboardPeriods,
 } from '../src/leaderboard/aggregate.js';
 import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
@@ -599,7 +600,7 @@ describeIfDb('top-N query uses the metric index', () => {
           EXPLAIN SELECT player_id, online_seconds
           FROM player_stat_periods
           WHERE period_type = 'day' AND period_start = '2026-07-05' AND server_id = ${SERVER_1}
-          ORDER BY online_seconds DESC
+          ORDER BY online_seconds DESC NULLS LAST, player_id ASC
           LIMIT 100
         `;
         planText = plan.map((line) => line['QUERY PLAN']).join('\n');
@@ -609,8 +610,11 @@ describeIfDb('top-N query uses the metric index', () => {
         if (!(error instanceof Rollback)) throw error;
       });
 
+    // The leaderboard page query (routes/leaderboards.ts) orders by the metric
+    // and the player id: migration 0146 makes that an index walk with no sort.
     expect(planText).toMatch(/player_stat_periods_online_idx/);
     expect(planText).not.toMatch(/Seq Scan on player_stat_periods/);
+    expect(planText).not.toMatch(/^\s*(->\s+)?(Incremental )?Sort\s/m);
   }, 30_000);
 });
 
@@ -825,5 +829,95 @@ describeIfDb('recomputeLeaderboardPeriod rewrites only what changed (#1140)', ()
     expect(written).toBe(2);
     const rows = await statRows('day', '2026-07-05');
     expect(rows.map((row) => row.player_id)).toEqual([PLAYER_A, PLAYER_A]);
+  });
+});
+
+describeIfDb('recomputeLeaderboardPeriods', () => {
+  async function seedWeekOfPresence() {
+    // 2026-07-05 is a Sunday: its ISO week starts on 2026-06-29.
+    await seedPresence(PLAYER_A, SERVER_1, '2026-07-05', 3600);
+    await seedPresence(PLAYER_A, SERVER_1, '2026-07-01', 1800);
+    await seedPresence(PLAYER_B, SERVER_1, '2026-07-05', 900);
+  }
+
+  it('recomputes every listed period and returns the sum of their row counts', async () => {
+    await seedWeekOfPresence();
+
+    const total = await recomputeLeaderboardPeriods(sql, [
+      { periodType: 'day', periodStart: '2026-07-05' },
+      { periodType: 'week', periodStart: '2026-06-29' },
+      { periodType: 'month', periodStart: '2026-07-01' },
+    ]);
+
+    // Two players x (one per-server row + one rollup) in each of the three periods.
+    expect(total).toBe(12);
+    expect((await statRows('day', '2026-07-05')).length).toBe(4);
+    expect((await statRows('week', '2026-06-29')).length).toBe(4);
+    expect((await statRows('month', '2026-07-01')).length).toBe(4);
+    const weekA = (await statRows('week', '2026-06-29')).find(
+      (row) => row.player_id === PLAYER_A && row.server_id === null,
+    );
+    expect(weekA?.online_seconds).toBe(5400);
+  });
+
+  it('mixes derived periods with a season carrying an explicit day range', async () => {
+    await seedWeekOfPresence();
+
+    await recomputeLeaderboardPeriods(sql, [
+      { periodType: 'week', periodStart: '2026-06-29' },
+      {
+        periodType: 'season',
+        periodStart: '2026-07-03',
+        range: { fromDay: '2026-07-03', toDay: '2026-07-06' },
+      },
+    ]);
+
+    const rollup = (rows: Awaited<ReturnType<typeof statRows>>) =>
+      rows.find((row) => row.player_id === PLAYER_A && row.server_id === null)?.online_seconds;
+    expect(rollup(await statRows('week', '2026-06-29'))).toBe(5400);
+    expect(rollup(await statRows('season', '2026-07-03'))).toBe(3600);
+  });
+
+  it('returns 0 and writes nothing for an empty list', async () => {
+    await seedWeekOfPresence();
+
+    expect(await recomputeLeaderboardPeriods(sql, [])).toBe(0);
+
+    expect(await statRows('day', '2026-07-05')).toEqual([]);
+  });
+
+  it('counts a period without data as zero rows', async () => {
+    expect(
+      await recomputeLeaderboardPeriods(sql, [{ periodType: 'day', periodStart: '2031-01-01' }]),
+    ).toBe(0);
+  });
+
+  it('keeps the periods committed before a failing one and runs none after it', async () => {
+    await seedWeekOfPresence();
+
+    await expect(
+      recomputeLeaderboardPeriods(sql, [
+        { periodType: 'day', periodStart: '2026-07-05' },
+        { periodType: 'fortnight' as never, periodStart: '2026-07-05' },
+        { periodType: 'month', periodStart: '2026-07-01' },
+      ]),
+    ).rejects.toThrow();
+
+    expect((await statRows('day', '2026-07-05')).length).toBe(4);
+    expect(await statRows('month', '2026-07-01')).toEqual([]);
+  });
+
+  it('is idempotent across repeated runs of the same list', async () => {
+    await seedWeekOfPresence();
+    const periods = [
+      { periodType: 'day' as const, periodStart: '2026-07-05' },
+      { periodType: 'alltime' as const, periodStart: ALLTIME_PERIOD_START },
+    ];
+
+    const first = await recomputeLeaderboardPeriods(sql, periods);
+    const second = await recomputeLeaderboardPeriods(sql, periods);
+
+    expect(second).toBe(first);
+    expect((await statRows('alltime', ALLTIME_PERIOD_START)).length).toBe(4);
   });
 });

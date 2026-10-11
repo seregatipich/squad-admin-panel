@@ -32,7 +32,7 @@ export default fp(async (app) => {
         if (wasDown) {
           const downForS = lastDownAt ? Math.round((Date.now() - lastDownAt) / 1000) : 0;
           app.log.info({ src: 'bridge', rttMs, downForS }, `recovered after ${downForS}s`);
-          app.liveBus?.publish({
+          app.liveBus.publish({
             type: 'bridge.connection',
             ts: new Date().toISOString(),
             data: { state: 'up', down_for_s: downForS },
@@ -48,7 +48,7 @@ export default fp(async (app) => {
         if (wasUp) {
           lastDownAt = Date.now();
           app.log.warn({ src: 'bridge', err: message }, `down: ${message}`);
-          app.liveBus?.publish({
+          app.liveBus.publish({
             type: 'bridge.connection',
             ts: new Date().toISOString(),
             data: { state: 'down', down_for_s: 0 },

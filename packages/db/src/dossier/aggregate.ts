@@ -8,10 +8,11 @@ import type { CombatEventType } from '../schema/combat-events.js';
  * Two update paths keep the three aggregate tables (`player_weapon_stats`,
  * `player_vehicle_stats`, `player_vehicle_kills`) current:
  *
- * 1. **Incremental** — {@link applyCombatEventToDossier} UPSERTs the aggregates
- *    for a single `combat_events` row. A log-ingest writer calls it in the SAME
- *    transaction as the `combat_events` insert so a kill is reflected in the
- *    dossier within seconds. Because the aggregates live in their own tables,
+ * 1. **Incremental** — {@link applyCombatEventToDossier} (one event) and
+ *    {@link applyCombatEventsToDossier} (a batch, one upsert per distinct
+ *    aggregate row) UPSERT the aggregates for `combat_events` rows. A log-ingest
+ *    writer calls them in the SAME transaction as the `combat_events` insert so
+ *    a kill is reflected in the dossier within seconds. Because the aggregates live in their own tables,
  *    dropping a 24-month-old `combat_events` partition never touches them — this
  *    is how the dossier keeps multi-year history.
  * 2. **Reconcile** — {@link reconcileDossierAggregates} recomputes the expected
@@ -80,12 +81,10 @@ async function upsertWeaponKill(
   sql: SqlRunner,
   playerId: string,
   weapon: string,
-  isTeamkill: boolean,
-  isSuicide: boolean,
+  killInc: number,
+  teamkillInc: number,
   occurredAt: Date,
 ): Promise<void> {
-  const killInc = isTeamkill || isSuicide ? 0 : 1;
-  const teamkillInc = isTeamkill ? 1 : 0;
   // Bind timestamps as ISO strings cast with ::timestamptz: postgres.js accepts a
   // raw Date, but the drizzle `execute(sql`…`)` path cannot serialize one.
   await sql`
@@ -103,15 +102,16 @@ async function upsertWeaponDamage(
   sql: SqlRunner,
   playerId: string,
   weapon: string,
+  shots: number,
   damage: number | null,
   occurredAt: Date,
 ): Promise<void> {
   await sql`
     INSERT INTO player_weapon_stats
       (player_id, weapon, kills, teamkills, shots_events, damage, last_used_at)
-    VALUES (${playerId}, ${weapon}, 0, 0, 1, ${damage}, ${occurredAt.toISOString()}::timestamptz)
+    VALUES (${playerId}, ${weapon}, 0, 0, ${shots}, ${damage}, ${occurredAt.toISOString()}::timestamptz)
     ON CONFLICT (player_id, weapon) DO UPDATE SET
-      shots_events = player_weapon_stats.shots_events + 1,
+      shots_events = player_weapon_stats.shots_events + ${shots},
       damage = CASE
         WHEN EXCLUDED.damage IS NULL THEN player_weapon_stats.damage
         ELSE COALESCE(player_weapon_stats.damage, 0) + EXCLUDED.damage
@@ -124,12 +124,13 @@ async function upsertVehicleKill(
   sql: SqlRunner,
   playerId: string,
   vehicleAssetId: string,
+  kills: number,
 ): Promise<void> {
   await sql`
     INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills, damage)
-    VALUES (${playerId}, ${vehicleAssetId}, 1, NULL)
+    VALUES (${playerId}, ${vehicleAssetId}, ${kills}, NULL)
     ON CONFLICT (player_id, vehicle_asset_id) DO UPDATE SET
-      kills = player_vehicle_stats.kills + 1
+      kills = player_vehicle_stats.kills + ${kills}
   `;
 }
 
@@ -155,23 +156,56 @@ async function upsertVehicleDestroyed(
   playerId: string,
   victimVehicleAssetId: string,
   weapon: string,
+  destroyed: number,
 ): Promise<void> {
   await sql`
     INSERT INTO player_vehicle_kills
       (player_id, victim_vehicle_asset_id, weapon, destroyed_count)
-    VALUES (${playerId}, ${victimVehicleAssetId}, ${weapon}, 1)
+    VALUES (${playerId}, ${victimVehicleAssetId}, ${weapon}, ${destroyed})
     ON CONFLICT (player_id, victim_vehicle_asset_id, weapon) DO UPDATE SET
-      destroyed_count = player_vehicle_kills.destroyed_count + 1
+      destroyed_count = player_vehicle_kills.destroyed_count + ${destroyed}
   `;
+}
+
+/** Summed deltas of one weapon row of one player across a batch of events. */
+interface WeaponDelta {
+  playerId: string;
+  weapon: string;
+  kills: number;
+  teamkills: number;
+  shots: number;
+  /** Sum of the non-null damages, or null when no event carried one. */
+  damage: number | null;
+  lastUsedAt: Date;
+}
+
+/** Summed deltas of one (player, vehicle) row of `player_vehicle_stats`. */
+interface VehicleDelta {
+  playerId: string;
+  vehicleAssetId: string;
+  kills: number;
+  /** An event dealt damage with this vehicle, so the row exists even if no damage value was logged. */
+  damaged: boolean;
+  /** Sum of the non-null damages, or null when no event carried one. */
+  damage: number | null;
+}
+
+/** Summed destroyed counts of one (player, victim vehicle, weapon) row. */
+interface VehicleKillDelta {
+  playerId: string;
+  victimVehicleAssetId: string;
+  weapon: string;
+  destroyed: number;
+}
+
+function addDamage(total: number | null, damage: number | null): number | null {
+  if (damage === null) return total;
+  return (total ?? 0) + damage;
 }
 
 /**
  * Incrementally folds a single combat event into the dossier aggregates.
- *
- * Idempotency is the caller's responsibility: invoke this exactly once per
- * `combat_events` insert (i.e. only when the insert actually happened, inside the
- * same transaction), otherwise counters double-count. Events that cannot map to a
- * player (`attackerPlayerId` null) or carry no weapon/vehicle are ignored.
+ * Shorthand for {@link applyCombatEventsToDossier} with one event.
  *
  * @param exec - a postgres.js or drizzle connection/transaction; pass the
  *   transaction that inserts the event so the fold is atomic with it.
@@ -181,33 +215,143 @@ export async function applyCombatEventToDossier(
   exec: DossierExecutor,
   event: DossierCombatEvent,
 ): Promise<void> {
+  await applyCombatEventsToDossier(exec, [event]);
+}
+
+/**
+ * Incrementally folds a batch of combat events into the dossier aggregates
+ * with one upsert per distinct aggregate row instead of one or two per event:
+ * the events are summed per (player, weapon), (player, vehicle) and
+ * (player, victim vehicle, weapon) first. The result equals applying the
+ * events one by one with {@link applyCombatEventToDossier}.
+ *
+ * Idempotency is the caller's responsibility: pass exactly the events whose
+ * `combat_events` rows were inserted (not replays), inside the same
+ * transaction, otherwise counters double-count. Events that cannot map to a
+ * player (`attackerPlayerId` null) or carry no weapon/vehicle are ignored. The
+ * rows are written in key order, so concurrent batches touching the same rows
+ * lock them in the same order and cannot deadlock.
+ *
+ * @param exec - a postgres.js or drizzle connection/transaction; pass the
+ *   transaction that inserts the events so the fold is atomic with them.
+ * @param batch - the combat events, projected to {@link DossierCombatEvent}.
+ */
+export async function applyCombatEventsToDossier(
+  exec: DossierExecutor,
+  batch: readonly DossierCombatEvent[],
+): Promise<void> {
+  const weapons = new Map<string, WeaponDelta>();
+  const vehicles = new Map<string, VehicleDelta>();
+  const vehicleKills = new Map<string, VehicleKillDelta>();
+
+  const weaponRow = (playerId: string, weapon: string, occurredAt: Date): WeaponDelta => {
+    const key = `${playerId}\u0000${weapon}`;
+    const row = weapons.get(key) ?? {
+      playerId,
+      weapon,
+      kills: 0,
+      teamkills: 0,
+      shots: 0,
+      damage: null,
+      lastUsedAt: occurredAt,
+    };
+    if (occurredAt > row.lastUsedAt) row.lastUsedAt = occurredAt;
+    weapons.set(key, row);
+    return row;
+  };
+  const vehicleRow = (playerId: string, vehicleAssetId: string): VehicleDelta => {
+    const key = `${playerId}\u0000${vehicleAssetId}`;
+    const row = vehicles.get(key) ?? {
+      playerId,
+      vehicleAssetId,
+      kills: 0,
+      damaged: false,
+      damage: null,
+    };
+    vehicles.set(key, row);
+    return row;
+  };
+
+  for (const event of batch) {
+    const { attackerPlayerId, weapon, attackerVehicle, victimVehicle, occurredAt } = event;
+    if (!attackerPlayerId || !weapon) continue;
+
+    if (event.eventType === 'death') {
+      // Same test as the SQL recomputations (`attacker_player_id IS DISTINCT FROM
+      // victim_player_id`), so the incremental and rebuilt aggregates agree.
+      const isSuicide = event.victimPlayerId === attackerPlayerId;
+      const row = weaponRow(attackerPlayerId, weapon, occurredAt);
+      if (event.isTeamkill) row.teamkills += 1;
+      else if (!isSuicide) row.kills += 1;
+      if (attackerVehicle && !event.isTeamkill && !isSuicide) {
+        vehicleRow(attackerPlayerId, attackerVehicle).kills += 1;
+      }
+      continue;
+    }
+
+    if (event.eventType === 'damage') {
+      const row = weaponRow(attackerPlayerId, weapon, occurredAt);
+      row.shots += 1;
+      row.damage = addDamage(row.damage, event.damage);
+      if (attackerVehicle) {
+        const vehicle = vehicleRow(attackerPlayerId, attackerVehicle);
+        vehicle.damaged = true;
+        vehicle.damage = addDamage(vehicle.damage, event.damage);
+      }
+      continue;
+    }
+
+    if (event.eventType === 'vehicle_destroyed' && victimVehicle) {
+      const key = `${attackerPlayerId}\u0000${victimVehicle}\u0000${weapon}`;
+      const row = vehicleKills.get(key) ?? {
+        playerId: attackerPlayerId,
+        victimVehicleAssetId: victimVehicle,
+        weapon,
+        destroyed: 0,
+      };
+      row.destroyed += 1;
+      vehicleKills.set(key, row);
+    }
+  }
+
   const sql = toSqlRunner(exec);
-  const { attackerPlayerId, weapon, attackerVehicle, victimVehicle, occurredAt } = event;
+  const byKey = <T>(rows: Map<string, T>) =>
+    [...rows.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => row);
 
-  if (event.eventType === 'death') {
-    if (!attackerPlayerId || !weapon) return;
-    // Same test as the SQL recomputations (`attacker_player_id IS DISTINCT FROM
-    // victim_player_id`), so the incremental and rebuilt aggregates agree.
-    const isSuicide = event.victimPlayerId === attackerPlayerId;
-    await upsertWeaponKill(sql, attackerPlayerId, weapon, event.isTeamkill, isSuicide, occurredAt);
-    if (attackerVehicle && !event.isTeamkill && !isSuicide) {
-      await upsertVehicleKill(sql, attackerPlayerId, attackerVehicle);
+  for (const row of byKey(weapons)) {
+    if (row.shots > 0) {
+      await upsertWeaponDamage(
+        sql,
+        row.playerId,
+        row.weapon,
+        row.shots,
+        row.damage,
+        row.lastUsedAt,
+      );
     }
-    return;
-  }
-
-  if (event.eventType === 'damage') {
-    if (!attackerPlayerId || !weapon) return;
-    await upsertWeaponDamage(sql, attackerPlayerId, weapon, event.damage, occurredAt);
-    if (attackerVehicle) {
-      await upsertVehicleDamage(sql, attackerPlayerId, attackerVehicle, event.damage);
+    if (row.kills > 0 || row.teamkills > 0 || row.shots === 0) {
+      await upsertWeaponKill(
+        sql,
+        row.playerId,
+        row.weapon,
+        row.kills,
+        row.teamkills,
+        row.lastUsedAt,
+      );
     }
-    return;
   }
-
-  if (event.eventType === 'vehicle_destroyed') {
-    if (!attackerPlayerId || !victimVehicle || !weapon) return;
-    await upsertVehicleDestroyed(sql, attackerPlayerId, victimVehicle, weapon);
+  for (const row of byKey(vehicles)) {
+    if (row.kills > 0) await upsertVehicleKill(sql, row.playerId, row.vehicleAssetId, row.kills);
+    if (row.damaged) await upsertVehicleDamage(sql, row.playerId, row.vehicleAssetId, row.damage);
+  }
+  for (const row of byKey(vehicleKills)) {
+    await upsertVehicleDestroyed(
+      sql,
+      row.playerId,
+      row.victimVehicleAssetId,
+      row.weapon,
+      row.destroyed,
+    );
   }
 }
 

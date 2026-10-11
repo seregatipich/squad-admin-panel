@@ -4,8 +4,10 @@
 
 | Table | Operation | Notes |
 |---|---|---|
-| `player_stat_periods` | upsert and delete per period | Identity is the constraint `player_stat_periods_identity` on `(player_id, server_id, period_type, period_start)` with `NULLS NOT DISTINCT`. `server_id = NULL` is the per-player rollup row across servers. |
+| `player_stat_periods` | upsert and delete per period | Identity is the constraint `player_stat_periods_identity` on `(player_id, server_id, period_type, period_start)` with `NULLS NOT DISTINCT`. `server_id = NULL` is the per-player rollup row across servers. The table has no primary key on purpose: one would force `server_id` NOT NULL and rewrite the table (see [migrations](../../../operations/migrations.md#typescript-schema-versus-the-database)). |
 | `player_bonus_accruals` | `DELETE` everything, then `INSERT ... SELECT` | One row per player with `accrued_30d` and `computed_at`; both statements run in one transaction. |
+
+One board-ordering index exists per leaderboard metric (`player_stat_periods_<metric>_idx` on `(period_type, period_start, server_id, <metric> DESC, player_id)`). The API reads a page with `ORDER BY server_id, <metric> DESC, player_id LIMIT n` (mirrored for `order=asc`), which walks the index without a sort; keep `player_id` last, and spell the metric ordering `NULLS LAST` / `NULLS FIRST` as the index was built, or Postgres falls back to sorting the whole board. `packages/db/test/player-stat-periods-rank-indexes.migration.test.ts` guards the plan shape.
 
 ## `player_stat_periods` recompute
 

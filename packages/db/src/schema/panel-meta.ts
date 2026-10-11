@@ -32,9 +32,7 @@ export const panelMeta = pgTable(
     whitelistApplicationDefaultDays: integer('whitelist_application_default_days'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('panel_meta_singleton', sql`${table.id} = 1`),
-  }),
+  (table) => [check('panel_meta_singleton', sql`${table.id} = 1`)],
 );
 
 export type PanelMetaRow = typeof panelMeta.$inferSelect;

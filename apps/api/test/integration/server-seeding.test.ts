@@ -113,90 +113,6 @@ async function asRoleWithSquadPermissions(keys: string[]): Promise<string> {
   return loginAsOwner(h);
 }
 
-describeIfDb('GET /api/v1/servers/:id/seeding', () => {
-  it('rejects an unauthenticated request', async () => {
-    const resp = await h.app.inject({ method: 'GET', url: `/api/v1/servers/${SERVER_ID}/seeding` });
-    expect(resp.statusCode).toBe(401);
-  });
-
-  it('returns state=unknown with nulls when no seeding redis key is set', async () => {
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${SERVER_ID}/seeding`,
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    expect(resp.json()).toEqual({
-      state: 'unknown',
-      current_players: null,
-      live_at: null,
-      progress_pct: null,
-      started_at: null,
-    });
-  });
-
-  it('returns the parsed state once the redis key is set', async () => {
-    await h.redis.set(
-      `seeding:state:${SERVER_ID}`,
-      JSON.stringify({
-        state: 'seeding',
-        started_at: '2026-07-14T09:00:00.000Z',
-        current_players: 40,
-        live_at: 60,
-        progress_pct: 66,
-        layer: 'Yehorivka RAAS v11',
-        updated_at: '2026-07-14T09:05:00.000Z',
-      }),
-    );
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${SERVER_ID}/seeding`,
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    expect(resp.json()).toEqual({
-      state: 'seeding',
-      current_players: 40,
-      live_at: 60,
-      progress_pct: 66,
-      started_at: '2026-07-14T09:00:00.000Z',
-    });
-  });
-
-  // #332: the Redis value is untrusted input — a shape that doesn't match
-  // the schema (e.g. `state` outside the seeding/live union) must degrade to
-  // state=unknown instead of leaking an arbitrary value into the response.
-  it('returns state=unknown for a value with an out-of-union state', async () => {
-    await h.redis.set(`seeding:state:${SERVER_ID}`, JSON.stringify({ state: 'corrupted' }));
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${SERVER_ID}/seeding`,
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    expect(resp.json()).toEqual({
-      state: 'unknown',
-      current_players: null,
-      live_at: null,
-      progress_pct: null,
-      started_at: null,
-    });
-  });
-
-  it('404s for a deleted/unknown server', async () => {
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${uuidv7()}/seeding`,
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(404);
-  });
-});
-
 describeIfDb('PUT /api/v1/servers/:id/seeding-settings', () => {
   it('rejects an unauthenticated request', async () => {
     const resp = await h.app.inject({
@@ -216,7 +132,7 @@ describeIfDb('PUT /api/v1/servers/:id/seeding-settings', () => {
       payload: { seed_live_at: 70 },
     });
     expect(resp.statusCode).toBe(403);
-    expect(resp.json()).toEqual({ error: 'forbidden', required_squad_permission: 'manageserver' });
+    expect(resp.json()).toEqual({ error: 'forbidden', required: 'manageserver' });
   });
 
   it('succeeds for a user with the manageserver squad permission', async () => {

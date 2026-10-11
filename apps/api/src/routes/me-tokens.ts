@@ -5,9 +5,12 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { mintApiToken, validateScopesSubset } from '../lib/api-tokens.js';
+import { requestUser } from '../lib/request-user.js';
 
 const NAME_MIN = 1;
 const NAME_MAX = 100;
+/** Longest permission key in the catalogue is 27 characters. */
+const SCOPE_MAX = 64;
 const MAX_ACTIVE_TOKENS_PER_USER = 25;
 /**
  * Revoked tokens are kept for the audit FK, so a create/revoke loop grows the
@@ -30,23 +33,23 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   fast.get('/api/v1/me/tokens', { config: { audit: false } }, async (req, reply) => {
-    if (!req.user || !req.session) {
-      reply.code(401);
-      return { error: 'unauthenticated' };
-    }
+    if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
     const [activeRows, revokedRows] = await Promise.all([
       app.db
         .select(tokenListColumns)
         .from(playerApiTokens)
         .where(
-          and(eq(playerApiTokens.playerId, req.user.playerId), isNull(playerApiTokens.revokedAt)),
+          and(
+            eq(playerApiTokens.playerId, requestUser(req).playerId),
+            isNull(playerApiTokens.revokedAt),
+          ),
         ),
       app.db
         .select(tokenListColumns)
         .from(playerApiTokens)
         .where(
           and(
-            eq(playerApiTokens.playerId, req.user.playerId),
+            eq(playerApiTokens.playerId, requestUser(req).playerId),
             isNotNull(playerApiTokens.revokedAt),
           ),
         )
@@ -60,9 +63,9 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       id: r.id,
       name: r.name,
       scopes: r.scopes,
-      last_used_at: r.lastUsedAt ? r.lastUsedAt.toISOString() : null,
+      last_used_at: r.lastUsedAt?.toISOString() ?? null,
       created_at: r.createdAt.toISOString(),
-      revoked_at: r.revokedAt ? r.revokedAt.toISOString() : null,
+      revoked_at: r.revokedAt?.toISOString() ?? null,
     }));
   });
 
@@ -72,18 +75,21 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       schema: {
         body: z.object({
           name: z.string().trim().min(NAME_MIN).max(NAME_MAX),
-          scopes: z.array(z.string()).max(PERMISSION_KEYS.length),
+          scopes: z.array(z.string().max(SCOPE_MAX)).max(PERMISSION_KEYS.length),
         }),
       },
-      config: { audit: { action: 'user.api_token.create', resource: 'api_token' } },
+      config: {
+        audit: { action: 'user.api_token.create', resource: 'api_token' },
+        rateLimit: { max: 10, timeWindow: '1 minute' },
+      },
     },
     async (req, reply) => {
-      if (!req.user || !req.session) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
       const dedupedScopes = Array.from(new Set(req.body.scopes));
-      const validation = validateScopesSubset(dedupedScopes, req.user.permissions.permissions);
+      const validation = validateScopesSubset(
+        dedupedScopes,
+        requestUser(req).permissions.permissions,
+      );
       if (!validation.ok) {
         reply.code(422);
         return {
@@ -93,7 +99,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         };
       }
       const minted = mintApiToken();
-      const playerId = req.user.playerId;
+      const playerId = requestUser(req).playerId;
       // Count and insert under a per-player advisory lock, so parallel
       // creates cannot each see 24 active tokens and all insert.
       const inserted = await app.db.transaction(async (tx) => {
@@ -122,14 +128,12 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
           });
       });
       if (inserted === null) {
-        reply.code(409);
-        return { error: 'too_many_active_tokens', limit: MAX_ACTIVE_TOKENS_PER_USER };
+        return reply
+          .code(409)
+          .send({ error: 'too_many_active_tokens', limit: MAX_ACTIVE_TOKENS_PER_USER });
       }
       const row = inserted[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       return {
         id: row.id,
@@ -148,28 +152,20 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'user.api_token.revoke', resource: 'api_token' } },
     },
     async (req, reply) => {
-      if (!req.user || !req.session) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
       const target = await app.db
         .select({ id: playerApiTokens.id, revokedAt: playerApiTokens.revokedAt })
         .from(playerApiTokens)
         .where(
           and(
             eq(playerApiTokens.id, req.params.id),
-            eq(playerApiTokens.playerId, req.user.playerId),
+            eq(playerApiTokens.playerId, requestUser(req).playerId),
           ),
         )
         .limit(1);
       const row = target[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'token_not_found' };
-      }
-      if (row.revokedAt) {
-        return { ok: true, already_revoked: true };
-      }
+      if (!row) return reply.code(404).send({ error: 'token_not_found' });
+      if (row.revokedAt) return { ok: true, already_revoked: true };
       await app.db
         .update(playerApiTokens)
         .set({ revokedAt: new Date() })

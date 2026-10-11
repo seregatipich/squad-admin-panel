@@ -1,4 +1,5 @@
 import { type DatabaseClient, matches } from '@squad/db';
+import { parseRconStatusCache, rconStatusKey } from '@squad/shared-types';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -10,8 +11,6 @@ import {
 } from '../parser/match.js';
 
 export const DEFAULT_SEED_ONLINE_THRESHOLD = 20;
-
-const rconStatusKey = (serverId: string) => `rcon:status:${serverId}`;
 
 export interface MatchRedis {
   get(key: string): Promise<string | null>;
@@ -153,7 +152,7 @@ export async function closeServerDown(
  * @param params.endedAt - the end recorded for them (the new match's start, the earliest proof they ended)
  * @returns how many stale matches were closed
  */
-export async function closeStaleMatches(
+async function closeStaleMatches(
   db: DatabaseClient,
   params: { serverId: string; before: string; endedAt: string },
 ): Promise<{ closed: number }> {
@@ -176,16 +175,6 @@ export async function closeStaleMatches(
   return { closed: rows.length };
 }
 
-function parseOnlineCount(statusValue: string | null): number | null {
-  if (!statusValue) return null;
-  try {
-    const doc = JSON.parse(statusValue) as Record<string, unknown>;
-    return typeof doc.player_count === 'number' ? doc.player_count : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function handleMatchCommand(
   db: DatabaseClient,
   redis: MatchRedis | null,
@@ -203,7 +192,7 @@ export async function handleMatchCommand(
       serverId: command.serverId,
       startedAt: command.startedAt,
       layer: command.layer,
-      onlineCount: parseOnlineCount(statusValue),
+      onlineCount: parseRconStatusCache(statusValue)?.player_count ?? null,
       seedThreshold: options.seedThreshold,
     });
     return;

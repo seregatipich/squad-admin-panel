@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 /**
  * Boots `src/index.ts` with every loop mocked so the process-level wiring can
@@ -30,19 +30,21 @@ function makeFakeRedis(label: string): FakeRedis {
 }
 
 vi.mock('ioredis', () => ({
-  default: vi.fn(() => makeFakeRedis('main')),
+  default: vi.fn(function Redis() {
+    return makeFakeRedis('main');
+  }),
 }));
 vi.mock('@squad/db', () => ({ createDatabaseClient: vi.fn(() => ({})) }));
 vi.mock('@squad/shared-config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@squad/shared-config')>()),
   startHeartbeat: vi.fn(() => vi.fn()),
+  loadEncryptionKey: vi.fn(() => Buffer.alloc(32)),
   createDiscordRedactingStream: vi.fn((inner) => inner),
 }));
 vi.mock('pino', () => {
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() };
   return { default: vi.fn(() => logger) };
 });
-vi.mock('../src/crypto.js', () => ({ loadEncryptionKey: vi.fn(() => Buffer.alloc(32)) }));
 vi.mock('../src/consume.js', () => ({
   DEFAULT_RECLAIM_MIN_IDLE_MS: 60_000,
   runNotifyLoop: vi.fn(),
@@ -53,7 +55,7 @@ vi.mock('../src/status-channel-loop.js', () => ({
   runStatusChannelLoop: vi.fn(),
 }));
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeEach(() => {
   vi.resetModules();

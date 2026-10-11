@@ -2,7 +2,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
-import { useApiResource, usePolledResource } from './use-polled-resource';
+import { clearReadCache } from './read-cache';
+import { useApiResource, useCachedResource, usePolledResource } from './use-polled-resource';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -513,6 +514,21 @@ describe('usePolledResource: setData', () => {
     expect(result.current.data).toEqual({ n: 10 });
   });
 
+  it('writes to the current key even from a setData captured before a key change', async () => {
+    const { result, rerender } = renderHook(
+      ({ key }: { key: string }) => usePolledResource(key, () => Promise.resolve(`${key}`)),
+      { initialProps: { key: 'a' } },
+    );
+    await flush();
+    const capturedSetData = result.current.setData;
+
+    rerender({ key: 'b' });
+    await flush();
+    act(() => capturedSetData('patched'));
+    expect(result.current.data).toBe('patched');
+    expect(result.current.loading).toBe(false);
+  });
+
   it('hands the updater undefined before the first answer', () => {
     const { fetcher } = controlledFetcher<string>();
     const { result } = renderHook(() => usePolledResource('k', fetcher));
@@ -564,5 +580,178 @@ describe('useApiResource', () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('useApiResource: parse', () => {
+  it('hands the validated body over and fails the load on a null verdict', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => Response.json({ n: 2 })),
+    );
+    const ok = renderHook(() =>
+      useApiResource<number>('/api/v1/n', { parse: (body) => (body as { n: number }).n }),
+    );
+    await flush();
+    expect(ok.result.current.data).toBe(2);
+
+    const bad = renderHook(() => useApiResource<number>('/api/v1/n', { parse: () => null }));
+    await flush();
+    expect(bad.result.current.data).toBeUndefined();
+    expect(bad.result.current.errorMessage).toBe('Некорректный ответ сервера');
+  });
+});
+
+describe('useCachedResource', () => {
+  it('shares one request between readers of the same path', async () => {
+    clearReadCache();
+    const mockFetch = vi.fn().mockImplementation(async () => Response.json({ v: 1 }));
+    vi.stubGlobal('fetch', mockFetch);
+    const first = renderHook(() => useCachedResource<{ v: number }>('/api/v1/shared'));
+    const second = renderHook(() => useCachedResource<{ v: number }>('/api/v1/shared'));
+    await flush();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(first.result.current.data).toEqual({ v: 1 });
+    expect(second.result.current.data).toEqual({ v: 1 });
+  });
+});
+
+describe('usePolledResource: reloadToken and refresh identity', () => {
+  it('refetches when the token changes after mount, not on mount or a key change', async () => {
+    const fetcher = vi.fn().mockResolvedValue('v');
+    const { rerender } = renderHook(
+      ({ key, token }: { key: string; token: number }) =>
+        usePolledResource(key, fetcher, { reloadToken: token }),
+      { initialProps: { key: 'a', token: 0 } },
+    );
+    await flush();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    rerender({ key: 'b', token: 0 });
+    await flush();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    rerender({ key: 'b', token: 1 });
+    await flush();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps one refresh that reloads the current key even when captured earlier', async () => {
+    const { result, rerender } = renderHook(
+      ({ key }: { key: string }) => usePolledResource(key, () => Promise.resolve(`${key}:v`)),
+      { initialProps: { key: 'a' } },
+    );
+    await flush();
+    const capturedRefresh = result.current.refresh;
+
+    rerender({ key: 'b' });
+    await flush();
+    expect(result.current.refresh).toBe(capturedRefresh);
+
+    await act(async () => capturedRefresh());
+    expect(result.current.data).toBe('b:v');
+  });
+});
+
+describe('usePolledResource: unchanged answers', () => {
+  it('keeps the data identity and skips the re-render when a poll returns the same JSON', async () => {
+    const fetcher = vi
+      .fn()
+      .mockImplementation(async () => ({ items: [{ id: 1, name: 'a' }], total: 1 }));
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return usePolledResource('k', fetcher, { intervalMs: 1000 });
+    });
+    await flush();
+    const firstData = result.current.data;
+    const rendersAfterLoad = renders;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(result.current.data).toBe(firstData);
+    expect(renders).toBe(rendersAfterLoad);
+  });
+
+  it('publishes a changed answer', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce({ total: 1 }).mockResolvedValue({ total: 2 });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    expect(result.current.data).toEqual({ total: 1 });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(result.current.data).toEqual({ total: 2 });
+  });
+
+  it('keeps the data identity but clears the error when an unchanged answer follows a failure', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({ total: 1 })
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue({ total: 1 });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    const firstData = result.current.data;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.error).not.toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.data).toBe(firstData);
+  });
+
+  it('overwrites a locally set value with the server answer even when it equals the old fetch', async () => {
+    const fetcher = vi.fn().mockResolvedValue({ status: 'running' });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+
+    act(() => result.current.setData({ status: 'stopped' }));
+    expect(result.current.data).toEqual({ status: 'stopped' });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.data).toEqual({ status: 'running' });
+  });
+
+  it('keeps the identity of unchanged entries when a poll changes only part of the answer', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({
+        items: [
+          { id: 'a', n: 1 },
+          { id: 'b', n: 1 },
+        ],
+      })
+      .mockResolvedValue({
+        items: [
+          { id: 'c', n: 1 },
+          { id: 'a', n: 1 },
+          { id: 'b', n: 2 },
+        ],
+      });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    const first = result.current.data as { items: { id: string }[] };
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const second = result.current.data as { items: { id: string; n: number }[] };
+    expect(second.items.map((item) => item.id)).toEqual(['c', 'a', 'b']);
+    expect(second.items[1]).toBe(first.items[0]);
+    expect(second.items[2]).not.toBe(first.items[1]);
   });
 });

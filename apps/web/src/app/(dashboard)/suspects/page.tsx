@@ -1,8 +1,11 @@
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/dal';
+import { pageTitle } from '@/lib/page-title';
 import { SuspectsBrowser } from './SuspectsBrowser';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = pageTitle('nav.suspects');
 
 /**
  * Watchlist page: players who currently carry an active suspicion mark

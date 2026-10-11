@@ -4,7 +4,9 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { splitUuidCursor } from '../lib/cursor.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 
 const BODY_MAX = 2000;
 const PAGE_SIZE_DEFAULT = 50;
@@ -53,7 +55,7 @@ function toDto(row: NoteRow): NoteDto {
     },
     body: row.body,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
+    updated_at: row.updatedAt?.toISOString() ?? null,
     edited: row.updatedAt != null,
   };
 }
@@ -67,17 +69,16 @@ function toDto(row: NoteRow): NoteDto {
  * The timestamp text is rendered by Postgres (see `cursorTs` in
  * `noteRowsQuery`) because a JS `Date` cannot hold microseconds.
  */
-const CURSOR_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)_([0-9a-f-]{36})$/i;
+const CURSOR_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 function encodeCursor(row: { cursorTs: string; id: string }): string {
   return `${row.cursorTs}_${row.id}`;
 }
 
 function parseCursor(raw: string): { createdAt: string; id: string } | null {
-  const match = CURSOR_RE.exec(raw);
-  if (!match?.[1] || !match[2]) return null;
-  if (Number.isNaN(Date.parse(match[1]))) return null;
-  return { createdAt: match[1], id: match[2] };
+  const parts = splitUuidCursor(raw);
+  if (!parts || !CURSOR_TS_RE.test(parts.head) || Number.isNaN(Date.parse(parts.head))) return null;
+  return { createdAt: parts.head, id: parts.id };
 }
 
 const playerNotesRoutes: FastifyPluginAsync = async (app) => {
@@ -108,15 +109,14 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       author_id: row.authorId,
       body: row.body,
       created_at: row.createdAt.toISOString(),
-      updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
-      deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+      updated_at: row.updatedAt?.toISOString() ?? null,
+      deleted_at: row.deletedAt?.toISOString() ?? null,
       deleted_by: row.deletedBy,
     };
   }
 
   function auditActorId(req: FastifyRequest): string {
-    // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:view permission gate
-    return req.user!.playerId;
+    return requestUser(req).playerId;
   }
 
   fast.get(
@@ -132,10 +132,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       let keyset: SQL | undefined;
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
-        if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         const cursorCreatedAt = sql`${parsed.createdAt}::timestamptz`;
         keyset = or(
           sql`${playerNotes.createdAt} < ${cursorCreatedAt}`,
@@ -182,10 +179,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (target.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (target.length === 0) return reply.code(404).send({ error: 'player_not_found' });
 
       const id = uuidv7();
       await app.db.transaction(async (tx) => {
@@ -206,10 +200,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
 
       const dtoRows = await noteRowsQuery().where(eq(playerNotes.id, id)).limit(1);
       const row = dtoRows[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       const dto = toDto(row);
 
       app.liveBus.publish({
@@ -218,8 +209,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
         data: { player_id: playerId, note: dto },
       });
 
-      reply.code(201);
-      return dto;
+      return reply.code(201).send(dto);
     },
   );
 
@@ -274,10 +264,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
 
       const dtoRows = await noteRowsQuery().where(eq(playerNotes.id, noteId)).limit(1);
       const row = dtoRows[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'update_failed' };
-      }
+      if (!row) return reply.code(500).send({ error: 'update_failed' });
       const dto = toDto(row);
       app.liveBus.publish({
         type: 'note.updated',
@@ -300,8 +287,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const noteId = req.params.noteId;
       const actorId = auditActorId(req);
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:view permission gate
-      const canDeleteOthers = req.user!.permissions.canEditRoles;
+      const canDeleteOthers = requestUser(req).permissions.canEditRoles;
       const outcome = await app.db.transaction(async (tx) => {
         const [existing] = await tx
           .select()

@@ -4,7 +4,8 @@ import { desc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { requestUser } from '../lib/request-user.js';
 import { uuidArrayParam } from '../lib/sql-params.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -18,6 +19,8 @@ const IP_HISTORY_CAP = 500;
  * seen first, so a cap hit drops the stalest players, never a fresh switch.
  */
 export const FEED_CANDIDATE_CAP = 500;
+/** How long the `/geo-anomalies` feed is served from Redis. */
+const FEED_CACHE_TTL_SECONDS = 120;
 
 interface GeoConfig {
   switchWindowHours: number;
@@ -47,7 +50,7 @@ function toObservations(rows: IpRow[]): GeoObservation[] {
  * IP visibility, and an API token needs the `player:view_ips` scope (#10).
  */
 function canViewIps(req: FastifyRequest): boolean {
-  return req.user?.permissions.permissions.has('player:view_ips') ?? false;
+  return requestUser(req).permissions.permissions.has('player:view_ips');
 }
 
 /**
@@ -119,10 +122,7 @@ const playerGeoAnomaliesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/geo-anomalies',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const config = await loadConfig();
       const rows = (await app.db
         .select({
@@ -145,82 +145,91 @@ const playerGeoAnomaliesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/geo-anomalies',
     { schema: { querystring: feedQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
-      const config = await loadConfig();
+    async (req) => {
       const includePoints = canViewIps(req);
-      const candidates = await app.db
-        .select({
-          playerId: playerIpHistory.playerId,
-          countryCount: sql<number>`COUNT(DISTINCT ${playerIpHistory.countryCode})::int`,
-        })
-        .from(playerIpHistory)
-        .where(isNotNull(playerIpHistory.countryCode))
-        .groupBy(playerIpHistory.playerId)
-        .having(sql`COUNT(DISTINCT ${playerIpHistory.countryCode}) > 1`)
-        .orderBy(desc(sql`MAX(${playerIpHistory.lastSeenAt})`), playerIpHistory.playerId)
-        .limit(FEED_CANDIDATE_CAP);
+      const limit = req.query.limit;
+      // The candidate pass groups all of player_ip_history (the DISTINCT-country
+      // count per player), and the feed is a dashboard poll; the IP-point
+      // visibility is part of the key because it changes the payload.
+      return readThroughJsonCache(
+        app,
+        `geo-anomalies:feed:v1:${limit}:${includePoints ? 'ips' : 'noips'}`,
+        FEED_CACHE_TTL_SECONDS,
+        async () => {
+          const config = await loadConfig();
+          const includePoints = canViewIps(req);
+          const candidates = await app.db
+            .select({
+              playerId: playerIpHistory.playerId,
+              countryCount: sql<number>`COUNT(DISTINCT ${playerIpHistory.countryCode})::int`,
+            })
+            .from(playerIpHistory)
+            .where(isNotNull(playerIpHistory.countryCode))
+            .groupBy(playerIpHistory.playerId)
+            .having(sql`COUNT(DISTINCT ${playerIpHistory.countryCode}) > 1`)
+            .orderBy(desc(sql`MAX(${playerIpHistory.lastSeenAt})`), playerIpHistory.playerId)
+            .limit(FEED_CANDIDATE_CAP);
 
-      // One windowed query for every candidate's newest IP_HISTORY_CAP rows,
-      // instead of one query per candidate (#40, #225).
-      const ranked = app.db
-        .select({
-          playerId: playerIpHistory.playerId,
-          ip: playerIpHistory.ip,
-          countryCode: playerIpHistory.countryCode,
-          countryName: playerIpHistory.countryName,
-          latitude: playerIpHistory.latitude,
-          longitude: playerIpHistory.longitude,
-          lastSeenAt: playerIpHistory.lastSeenAt,
-          rank: sql<number>`row_number() OVER (
-            PARTITION BY ${playerIpHistory.playerId}
-            ORDER BY ${playerIpHistory.lastSeenAt} DESC
-          )`.as('rank'),
-        })
-        .from(playerIpHistory)
-        .where(
-          sql`${playerIpHistory.playerId} = ANY(${uuidArrayParam(
-            candidates.map((candidate) => candidate.playerId),
-          )})`,
-        )
-        .as('ranked');
-      const historyRows =
-        candidates.length === 0
-          ? []
-          : await app.db
-              .select()
-              .from(ranked)
-              .where(lte(ranked.rank, IP_HISTORY_CAP))
-              .orderBy(ranked.playerId, desc(ranked.lastSeenAt));
-      const historyByPlayer = new Map<string, IpRow[]>();
-      for (const row of historyRows) {
-        const rows = historyByPlayer.get(row.playerId) ?? [];
-        rows.push(row);
-        historyByPlayer.set(row.playerId, rows);
-      }
+          // One windowed query for every candidate's newest IP_HISTORY_CAP rows,
+          // instead of one query per candidate (#40, #225).
+          const ranked = app.db
+            .select({
+              playerId: playerIpHistory.playerId,
+              ip: playerIpHistory.ip,
+              countryCode: playerIpHistory.countryCode,
+              countryName: playerIpHistory.countryName,
+              latitude: playerIpHistory.latitude,
+              longitude: playerIpHistory.longitude,
+              lastSeenAt: playerIpHistory.lastSeenAt,
+              rank: sql<number>`row_number() OVER (
+              PARTITION BY ${playerIpHistory.playerId}
+              ORDER BY ${playerIpHistory.lastSeenAt} DESC
+            )`.as('rank'),
+            })
+            .from(playerIpHistory)
+            .where(
+              sql`${playerIpHistory.playerId} = ANY(${uuidArrayParam(
+                candidates.map((candidate) => candidate.playerId),
+              )})`,
+            )
+            .as('ranked');
+          const historyRows =
+            candidates.length === 0
+              ? []
+              : await app.db
+                  .select()
+                  .from(ranked)
+                  .where(lte(ranked.rank, IP_HISTORY_CAP))
+                  .orderBy(ranked.playerId, desc(ranked.lastSeenAt));
+          const historyByPlayer = new Map<string, IpRow[]>();
+          for (const row of historyRows) {
+            const rows = historyByPlayer.get(row.playerId) ?? [];
+            rows.push(row);
+            historyByPlayer.set(row.playerId, rows);
+          }
 
-      const items: Array<{ player_id: string } & ReturnType<typeof serializeAnomalies>> = [];
-      for (const candidate of candidates) {
-        const rows = historyByPlayer.get(candidate.playerId) ?? [];
-        const serialized = serializeAnomalies(rows, config, includePoints);
-        if (!serialized.multi_country && !serialized.has_recent_switch) continue;
-        items.push({ player_id: candidate.playerId, ...serialized });
-      }
+          const items: Array<{ player_id: string } & ReturnType<typeof serializeAnomalies>> = [];
+          for (const candidate of candidates) {
+            const rows = historyByPlayer.get(candidate.playerId) ?? [];
+            const serialized = serializeAnomalies(rows, config, includePoints);
+            if (!serialized.multi_country && !serialized.has_recent_switch) continue;
+            items.push({ player_id: candidate.playerId, ...serialized });
+          }
 
-      items.sort((a, b) => {
-        if (a.has_recent_switch !== b.has_recent_switch) return a.has_recent_switch ? -1 : 1;
-        return b.distinct_country_count - a.distinct_country_count;
-      });
+          items.sort((a, b) => {
+            if (a.has_recent_switch !== b.has_recent_switch) return a.has_recent_switch ? -1 : 1;
+            return b.distinct_country_count - a.distinct_country_count;
+          });
 
-      // `total` counts anomalies among the inspected candidates; `truncated`
-      // says the candidate cap was hit, so older players may be missing.
-      return {
-        items: items.slice(0, req.query.limit),
-        total: items.length,
-        truncated: candidates.length === FEED_CANDIDATE_CAP,
-      };
+          // `total` counts anomalies among the inspected candidates; `truncated`
+          // says the candidate cap was hit, so older players may be missing.
+          return {
+            items: items.slice(0, limit),
+            total: items.length,
+            truncated: candidates.length === FEED_CANDIDATE_CAP,
+          };
+        },
+      );
     },
   );
 };

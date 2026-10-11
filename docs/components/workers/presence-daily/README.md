@@ -9,7 +9,7 @@ Every hour, rebuilds the daily rollups derived from `player_sessions` for the tw
 - Run one tick at startup and then every 60 minutes (fixed interval, not configurable).
 - `recomputeDailyPresence` over yesterday..today: rewrites `player_daily_presence` and refreshes `players.total_time_played_seconds` for the players with sessions touching the window.
 - `recomputeServerDailyStats` over the same window: rewrites `server_daily_stats`, the only writer of that table.
-- `recomputeCoplayWindow` over yesterday..today: rewrites the `player_coplay` daily buckets.
+- `recomputeCoplayWindow` over yesterday..today: reconciles the `player_coplay` daily buckets (unchanged buckets are left alone). Right after it, `pruneCoplayOutsideWindow` deletes the buckets older than the 90-day read window (`COPLAY_WINDOW_DAYS`), which no reader looks at.
 - `runEconomyAccrual`: for each day in the window, `accrueDailyBonuses` re-attributes `seed_seconds` in `player_daily_presence` and, when the economy is enabled, rewrites that day's `earn_online`, `earn_boost` and `earn_seed` rows in `bonus_transactions` and adjusts `players.bonus_balance`.
 - When `COPLAY_FULL_REBUILD=1` is set, run `recomputeCoplayForAllSessions` once before the first tick.
 - Publish `worker:heartbeat:presence-daily` (status `idle`) and diagnostic events.
@@ -18,7 +18,7 @@ Every hour, rebuilds the daily rollups derived from `player_sessions` for the tw
 
 - Does not record sessions; `worker-rcon` writes `player_sessions`.
 - Does not rebuild `player_stat_periods` or `player_bonus_accruals`; `worker-leaderboard-aggregator` does, from the tables written here.
-- Does not backfill `player_daily_presence` for history older than yesterday (`recomputeDailyPresenceForAllSessions` exists in `@squad/db` but this worker never calls it).
+- Does not backfill `player_daily_presence` for history older than yesterday (a rebuild of older days is `recomputeDailyPresence` from `@squad/db` over an explicit day range).
 - Does not talk to the host bridge.
 
 ## Code location

@@ -20,13 +20,14 @@ pnpm --filter @squad/steam-api typecheck
 
 In CI the package runs in the `packages` shard of `test:cov`;
 
-## Test file
+## Test files
 
-[`test/client.test.ts`](../../../packages/steam-api/test/client.test.ts) is the only file: 15 test cases (two `it.each` blocks over the three fetchers expand to 3 cases each).
+[`test/client.test.ts`](../../../packages/steam-api/test/client.test.ts) holds the cross-fetcher cases below: 15 test cases (two `it.each` blocks over the three fetchers expand to 3 cases each). Three more files cover one fetcher each in depth: [`test/profile.test.ts`](../../../packages/steam-api/test/profile.test.ts) (`fetchSteamProfile`: private-profile fields, legacy cache entries, empty `players[]`, non-200 responses, corrupt cached JSON), [`test/bans.test.ts`](../../../packages/steam-api/test/bans.test.ts) (`fetchSteamBans`: PascalCase payload parsing, partial cache hits, batching by `STEAM_BATCH_SIZE`, ids Steam does not answer for) and [`test/owned-games.test.ts`](../../../packages/steam-api/test/owned-games.test.ts) (`fetchSteamOwnedGames`: the `GetOwnedGames` request, ownership and playtime mapping, the 24-hour cache, a private library).
 
 | Group | Cases | Covers |
 |---|---:|---|
 | `fetchSteamProfiles` | 5 | No API key means no request; cached profile plus at most 100 cold ids per request; 101 cold ids split into 100 + 1; a failing second batch keeps the first batch's results (#1191); a 200 response with a non-JSON body resolves `null` instead of throwing |
+| `malformed Steam payloads` | 9 | A JSON `null` body or a `players`/`games` value that is not a list is a failed request that caches nothing; a wrong-typed cosmetic field (persona, ban count) degrades to its empty value; a cached profile that is not an object is refetched |
 | `fetchSteamBans cache validation (#1189)` | 2 | A malformed cached entry is refetched; a well-formed cached entry is used without calling Steam |
 | `fetchSteamOwnedGames cache validation (#1189)` | 1 | A malformed cached entry is refetched |
 | `Steam request deadline` | 6 | For each of the three fetchers: a fetch that never answers is aborted after `timeoutMs` (50 ms in the test) and the call resolves `null` in under 2 s; and the request always carries an `AbortSignal` with the default deadline |
@@ -43,5 +44,4 @@ In CI the package runs in the `packages` shard of `test:cov`;
 | Concern | Where it lives |
 |---|---|
 | Real calls to `api.steampowered.com` and a real Redis | Not tested anywhere in the package |
-| Further unit coverage of the fetchers (the `GetOwnedGames` URL and query parameters, ownership and playtime mapping, private-profile fields, legacy cache entries, empty `players[]`, non-200 responses, corrupt cached JSON) | Lives in the API test directory, which imports the package directly: [`apps/api/test/steam-profile.test.ts`](../../../apps/api/test/steam-profile.test.ts), [`steam-bans.test.ts`](../../../apps/api/test/steam-bans.test.ts), [`steam-owned-games.test.ts`](../../../apps/api/test/steam-owned-games.test.ts) |
 | Consumer behaviour: manual refresh route, background sweep | `apps/api/test/integration/steam-refresh.test.ts` (needs the API integration harness, see local-test-setup.md); `apps/workers/steam-refresh/test/tick.test.ts` |

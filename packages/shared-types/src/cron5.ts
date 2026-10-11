@@ -1,11 +1,10 @@
 /**
  * Hand-rolled standard 5-field cron matcher (`minute hour day-of-month month
  * day-of-week`), evaluated in UTC. No `cron-parser` dependency: this single
- * pure module is shared by the seed-schedule API validation
- * (`apps/api/src/routes/server-seed-schedule.ts`) and the scheduler worker
- * tick (`apps/workers/scheduler/src/seed-schedule-tick.ts`) so both agree on
- * identical semantics — see SEED-3 (#142). The web calendar that was the
- * third consumer is gone; the schedule itself is still applied by the tick.
+ * pure module is shared by the scheduled-task API validation
+ * (`apps/api/src/routes/server-scheduled-tasks.ts`) and the scheduler worker
+ * tick (`apps/workers/scheduler/src/scheduled-task-tick.ts`) so both agree on
+ * identical semantics.
  *
  * Supported syntax per field: `*`, a single integer, a comma-separated list
  * of integers, and a step (`star-slash-n` or `start-slash-n`). Ranges (`a-b`) and
@@ -178,9 +177,9 @@ function cron5DayMatches(expr: Cron5Expression, date: Date): boolean {
 /**
  * Finds the single most recent occurrence of `expression` in `[from, to]`
  * (inclusive, UTC), or `null` when none falls in that window. Used by the
- * scheduler ticks' `resolveDueOccurrence` (seed-schedule-tick.ts,
- * scheduled-task-tick.ts), which only ever need the latest missed occurrence
- * to fire the tick once and advance the cursor past it.
+ * scheduler ticks' `resolveCronDueOccurrence` (due-occurrence.ts), which only
+ * ever need the latest missed occurrence to fire the tick once and advance
+ * the cursor past it.
  *
  * Scans backward one calendar day at a time from `to`'s day toward `from`'s
  * day (bounded by {@link MAX_LOOKBACK_DAYS}), cheaply testing only the

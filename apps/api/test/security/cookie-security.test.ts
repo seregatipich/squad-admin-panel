@@ -9,7 +9,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import Redis from 'ioredis';
 import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createSession } from '../../src/lib/sessions.js';
+import { createSession, tokenIdFromToken } from '../../src/lib/sessions.js';
 import authPlugin, { SESSION_COOKIE } from '../../src/plugins/auth.js';
 import authRoutes from '../../src/routes/auth.js';
 import { createIsolatedSchema, makeFakeBridge, runMigrations } from '../integration/harness.js';
@@ -107,6 +107,12 @@ afterEach(async () => {
 describe('session cookie attributes', () => {
   it(`${SESSION_COOKIE} cookie set on session touch is HttpOnly + Secure + SameSite=Lax + Path=/`, async () => {
     const token = await seedPlayer(h.db, h.redis, 76561198987654321n);
+    // A touch is only due once the session has been idle for the throttle window.
+    await h.db
+      .update(schema.sessions)
+      .set({ lastActivityAt: new Date(Date.now() - 10 * 60_000) })
+      .where(eq(schema.sessions.id, tokenIdFromToken(token)));
+    await h.redis.del(`session:${tokenIdFromToken(token)}`);
     const res = await h.app.inject({
       method: 'GET',
       url: '/api/v1/me',

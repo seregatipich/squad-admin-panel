@@ -1,12 +1,11 @@
 import { players, servers } from '@squad/db/schema';
+import { parseRconRosterCache, parseRconStatusCache } from '@squad/shared-types';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 import type { StatusChannelDeps } from '../src/status-channel.js';
 import {
   buildStatusChannelName,
   countOnlineAdmins,
-  parseRosterCache,
-  parseStatusCache,
   renameStatusChannel,
   runStatusChannelTick,
   STATUS_CHANNEL_MAX_RENAMES_PER_WINDOW,
@@ -130,7 +129,7 @@ describe('buildStatusChannelName', () => {
 
 describe('countOnlineAdmins', () => {
   it('counts only roster players whose steam id has panel access', () => {
-    const roster = parseRosterCache(
+    const roster = parseRconRosterCache(
       JSON.stringify({
         server_id: SERVER_ID,
         polled_at: new Date().toISOString(),
@@ -146,19 +145,19 @@ describe('countOnlineAdmins', () => {
   });
 
   it('counts zero when the roster cache is missing or unparseable', () => {
-    expect(countOnlineAdmins(parseRosterCache(null), new Set(['76561197999992001']))).toBe(0);
-    expect(countOnlineAdmins(parseRosterCache('{not json'), new Set())).toBe(0);
+    expect(countOnlineAdmins(parseRconRosterCache(null), new Set(['76561197999992001']))).toBe(0);
+    expect(countOnlineAdmins(parseRconRosterCache('{not json'), new Set())).toBe(0);
   });
 });
 
-describe('parseStatusCache', () => {
+describe('parseRconStatusCache', () => {
   it('returns null for missing and malformed cache entries', () => {
-    expect(parseStatusCache(null)).toBeNull();
-    expect(parseStatusCache('{not json')).toBeNull();
+    expect(parseRconStatusCache(null)).toBeNull();
+    expect(parseRconStatusCache('{not json')).toBeNull();
   });
 
   it('reads the public_queue field worker-rcon writes alongside player_count', () => {
-    const parsed = parseStatusCache(
+    const parsed = parseRconStatusCache(
       JSON.stringify({ state: 'connected', player_count: 80, public_queue: 5 }),
     );
     expect(parsed).toMatchObject({ state: 'connected', player_count: 80, public_queue: 5 });
@@ -167,20 +166,20 @@ describe('parseStatusCache', () => {
 
 describe('cache shape validation', () => {
   it('rejects a status cache whose fields have the wrong type', () => {
-    expect(parseStatusCache(JSON.stringify({ state: 'connected', current_map: 5 }))).toBeNull();
-    expect(parseStatusCache('[]')).toBeNull();
+    expect(parseRconStatusCache(JSON.stringify({ state: 'connected', current_map: 5 }))).toBeNull();
+    expect(parseRconStatusCache('[]')).toBeNull();
   });
 
   it('accepts the nulls worker-rcon writes for unknown counters', () => {
     expect(
-      parseStatusCache(
+      parseRconStatusCache(
         JSON.stringify({ state: 'connected', player_count: null, public_queue: null }),
       ),
     ).toMatchObject({ player_count: null, public_queue: null });
   });
 
   it('rejects a roster cache whose players is not an array', () => {
-    expect(parseRosterCache(JSON.stringify({ players: 'nope' }))).toBeNull();
+    expect(parseRconRosterCache(JSON.stringify({ players: 'nope' }))).toBeNull();
   });
 });
 

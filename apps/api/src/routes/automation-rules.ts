@@ -15,10 +15,11 @@ import {
   runMatch,
 } from '@squad/shared-types';
 import { desc, eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
 const configObject = z.record(z.string(), z.unknown());
@@ -75,8 +76,6 @@ const createBody = z
     ),
   );
 
-const idParam = z.object({ id: z.guid() });
-
 const dryRunBody = z.object({
   sample: z
     .object({
@@ -131,22 +130,9 @@ function toRuleInput(row: AutomationRuleRow): AutomationRuleInput {
 }
 
 /**
- * `panel_access` gate for the read routes, which also declare
- * `config.permissions: ['trigger:view']` so an API token reaches them only when
- * delegated that scope (audit #101). This guard keeps a session whose role
- * lacks `panel_access` out even if it holds an explicit `trigger:view` row. The
- * auth hook has already answered 401 to an anonymous caller.
- */
-function denyRead(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.user?.permissions.panelAccess) return false;
-  reply.code(403).send({ error: 'forbidden' });
-  return true;
-}
-
-/**
  * Live-Squad rights an RCON command needs when a panel operator sends it by
- * hand (mirrors `requireChangemap`, `server-messaging.ts` and
- * `server-seeding.ts`). Squad rights have no catalogue key, so they are
+ * hand (mirrors `config.squadPermissions` on the map and
+ * messaging routes). Squad rights have no catalogue key, so they are
  * reported as `squad:<key>` in a 403's `required` list.
  */
 const RCON_COMMAND_REQUIREMENTS: Record<
@@ -222,8 +208,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/automation-rules',
     { config: { audit: false, permissions: ['trigger:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       const rows = await app.db
         .select()
         .from(automationRules)
@@ -243,13 +228,9 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const required = missingActionRights(req, req.body.action_type, req.body.action);
-      if (required.length > 0) {
-        reply.code(403);
-        return { error: 'forbidden', required };
-      }
+      if (required.length > 0) return reply.code(403).send({ error: 'forbidden', required });
       if (!(await serverExists(req.body.server_id))) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
       const id = uuidv7();
       let row: AutomationRuleRow | undefined;
@@ -265,21 +246,16 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
             actionType: req.body.action_type,
             action: req.body.action,
             enabled: req.body.enabled,
-            createdBy: req.user?.playerId ?? null,
+            createdBy: requestUser(req).playerId,
           })
           .returning();
       } catch (err) {
         if (!isForeignKeyViolation(err)) throw err;
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       req.auditSnapshots = { before: null, after: serializeRule(row), targetId: row.id };
-      reply.code(201);
-      return serializeRule(row);
+      return reply.code(201).send(serializeRule(row));
     },
   );
 
@@ -307,23 +283,22 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .from(automationRules)
         .where(eq(automationRules.id, req.params.id))
         .limit(1);
-      if (!current) {
-        reply.code(404);
-        return { error: 'automation_rule_not_found' };
-      }
+      if (!current) return reply.code(404).send({ error: 'automation_rule_not_found' });
 
       if (req.body.condition !== undefined) {
         const parsed = parseAutomationCondition(current.conditionType, req.body.condition);
         if (!parsed.success) {
-          reply.code(400);
-          return { error: 'invalid_condition', detail: parsed.error.issues[0]?.message };
+          return reply
+            .code(400)
+            .send({ error: 'invalid_condition', detail: parsed.error.issues[0]?.message });
         }
       }
       if (req.body.action !== undefined) {
         const parsed = parseAutomationAction(current.actionType, req.body.action);
         if (!parsed.success) {
-          reply.code(400);
-          return { error: 'invalid_action', detail: parsed.error.issues[0]?.message };
+          return reply
+            .code(400)
+            .send({ error: 'invalid_action', detail: parsed.error.issues[0]?.message });
         }
       }
       const required = missingActionRights(
@@ -331,13 +306,9 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         current.actionType,
         req.body.action ?? current.action,
       );
-      if (required.length > 0) {
-        reply.code(403);
-        return { error: 'forbidden', required };
-      }
+      if (required.length > 0) return reply.code(403).send({ error: 'forbidden', required });
       if (req.body.server_id !== undefined && !(await serverExists(req.body.server_id))) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
 
       const updates: Partial<typeof automationRules.$inferInsert> = { updatedAt: new Date() };
@@ -355,13 +326,9 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (!isForeignKeyViolation(err)) throw err;
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
-      if (!row) {
-        reply.code(404);
-        return { error: 'automation_rule_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'automation_rule_not_found' });
       req.auditSnapshots = { before: serializeRule(current), after: serializeRule(row) };
       return serializeRule(row);
     },
@@ -381,10 +348,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .delete(automationRules)
         .where(eq(automationRules.id, req.params.id))
         .returning();
-      if (!deleted) {
-        reply.code(404);
-        return { error: 'automation_rule_not_found' };
-      }
+      if (!deleted) return reply.code(404).send({ error: 'automation_rule_not_found' });
       req.auditSnapshots = { before: serializeRule(deleted), after: null };
       return { ok: true };
     },
@@ -405,10 +369,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .from(automationRules)
         .where(eq(automationRules.id, req.params.id))
         .limit(1);
-      if (!row) {
-        reply.code(404);
-        return { error: 'automation_rule_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'automation_rule_not_found' });
 
       const sample = req.body.sample;
       const player = sample.player
@@ -478,8 +439,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/automation-runs',
     { schema: { querystring: runsQuery }, config: { audit: false, permissions: ['trigger:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async (req) => {
       const conditions = req.query.rule_id
         ? eq(automationRuns.ruleId, req.query.rule_id)
         : undefined;

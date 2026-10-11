@@ -1,5 +1,5 @@
 import { HOST_METRICS_STREAM } from '@squad/shared-config';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -12,6 +12,45 @@ const queryBoolean = z
   .transform((v) => v === 'true' || v === '1');
 
 const hostMetricsSample = z.array(z.number());
+
+/** Parsed host metrics samples: timestamps (ms) and the packed sample arrays, index-aligned. */
+interface HostMetricsHistory {
+  ts: number[];
+  v: number[][];
+}
+
+/** Longest a parsed history window is reused (see the cache in the route plugin). */
+const HISTORY_CACHE_MS = 15_000;
+/** Distinct `seconds` windows kept parsed at once. */
+const HISTORY_CACHE_MAX_ENTRIES = 16;
+
+/** Reads the host metrics samples of the last `seconds` seconds and parses them. */
+async function readHostMetricsHistory(
+  redis: Pick<FastifyInstance['redis'], 'xrange'>,
+  seconds: number,
+): Promise<HostMetricsHistory> {
+  const minId = `${Date.now() - seconds * 1000}-0`;
+  const items = (await redis.xrange(HOST_METRICS_STREAM, minId, '+')) as Array<[string, string[]]>;
+  const ts: number[] = [];
+  const v: number[][] = [];
+  for (const [id, fields] of items) {
+    const idMs = Number.parseInt(id.split('-')[0] ?? '0', 10);
+    const obj: Record<string, string> = {};
+    for (let i = 0; i < fields.length; i += 2) obj[fields[i] ?? ''] = fields[i + 1] ?? '';
+    if (!obj.v) continue;
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(obj.v);
+    } catch {
+      continue;
+    }
+    const sample = hostMetricsSample.safeParse(decoded);
+    if (!sample.success) continue;
+    v.push(sample.data);
+    ts.push(idMs);
+  }
+  return { ts, v };
+}
 
 /** `error` of `GET /api/v1/host/bridge-status` when the bridge ping fails. */
 export const BRIDGE_UNREACHABLE = 'bridge_unreachable';
@@ -85,6 +124,16 @@ const hostRoutes: FastifyPluginAsync = async (base) => {
       }
     },
   );
+  // The history is up to 5,760 stream entries (24 h) that each request used to
+  // read and JSON.parse. The sampler appends one entry per tick, so a parsed
+  // window stays valid until a new entry lands; the age cap keeps the window's
+  // start from drifting more than HISTORY_CACHE_MS. Keyed by the requested
+  // window, capped in size, and shared by concurrent requests.
+  const historyCache = new Map<
+    number,
+    { lastId: string | null; cachedAt: number; result: Promise<HostMetricsHistory> }
+  >();
+
   app.get(
     '/api/v1/host/metrics/history',
     {
@@ -97,29 +146,31 @@ const hostRoutes: FastifyPluginAsync = async (base) => {
     },
     async (req) => {
       const { seconds } = req.query;
-      const minId = `${Date.now() - seconds * 1000}-0`;
-      const items = (await app.redis.xrange(HOST_METRICS_STREAM, minId, '+')) as Array<
-        [string, string[]]
-      >;
-      const ts: number[] = [];
-      const v: number[][] = [];
-      for (const [id, fields] of items) {
-        const idMs = Number.parseInt(id.split('-')[0] ?? '0', 10);
-        const obj: Record<string, string> = {};
-        for (let i = 0; i < fields.length; i += 2) obj[fields[i] ?? ''] = fields[i + 1] ?? '';
-        if (!obj.v) continue;
-        let decoded: unknown;
-        try {
-          decoded = JSON.parse(obj.v);
-        } catch {
-          continue;
-        }
-        const sample = hostMetricsSample.safeParse(decoded);
-        if (!sample.success) continue;
-        v.push(sample.data);
-        ts.push(idMs);
+      const [latest] = (await app.redis.xrevrange(
+        HOST_METRICS_STREAM,
+        '+',
+        '-',
+        'COUNT',
+        1,
+      )) as Array<[string, string[]]>;
+      const lastId = latest?.[0] ?? null;
+      const cached = historyCache.get(seconds);
+      if (cached && cached.lastId === lastId && Date.now() - cached.cachedAt < HISTORY_CACHE_MS) {
+        return cached.result;
       }
-      return { ts, v };
+      const result = readHostMetricsHistory(app.redis, seconds);
+      historyCache.delete(seconds);
+      if (historyCache.size >= HISTORY_CACHE_MAX_ENTRIES) {
+        const oldest = historyCache.keys().next().value;
+        if (oldest !== undefined) historyCache.delete(oldest);
+      }
+      const entry = { lastId, cachedAt: Date.now(), result };
+      historyCache.set(seconds, entry);
+      // A failed read must not be served again for the rest of the window.
+      result.catch(() => {
+        if (historyCache.get(seconds) === entry) historyCache.delete(seconds);
+      });
+      return result;
     },
   );
 };

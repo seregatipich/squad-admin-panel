@@ -14,7 +14,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { insertUploadedMedia, softDeleteMedia } from '../lib/media-files.js';
 import {
   MediaMagicByteMismatchError,
@@ -22,9 +22,7 @@ import {
   resolveMediaPath,
   storeMediaUpload,
 } from '../lib/media-storage.js';
-import { panelGuard } from '../lib/panel-guard.js';
-
-const idParams = z.object({ id: z.guid() });
+import { requestUser } from '../lib/request-user.js';
 
 function isUploadMimeType(value: string): value is MediaUploadMimeType {
   return (MEDIA_UPLOAD_MIME_TYPES as readonly string[]).includes(value);
@@ -53,7 +51,7 @@ export function serializeMediaFile(row: MediaFileRow): MediaFileResponse {
     title: row.title,
     description: row.description,
     created_at: row.createdAt.toISOString(),
-    deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+    deleted_at: row.deletedAt?.toISOString() ?? null,
   };
 }
 
@@ -111,29 +109,18 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
 
-      if (!req.isMultipart()) {
-        reply.code(400);
-        return { error: 'expected_multipart' };
-      }
+      if (!req.isMultipart()) return reply.code(400).send({ error: 'expected_multipart' });
 
       const filePart = await req.file();
-      if (!filePart) {
-        reply.code(400);
-        return { error: 'missing_file' };
-      }
+      if (!filePart) return reply.code(400).send({ error: 'missing_file' });
 
       if (!isUploadMimeType(filePart.mimetype)) {
         filePart.file.resume();
-        reply.code(415);
-        return { error: 'unsupported_media_type', mime_type: filePart.mimetype };
+        return reply
+          .code(415)
+          .send({ error: 'unsupported_media_type', mime_type: filePart.mimetype });
       }
       const mimeType = filePart.mimetype;
 
@@ -143,8 +130,9 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!metadataParse.success) {
         filePart.file.resume();
-        reply.code(400);
-        return { error: 'invalid_metadata', issues: metadataParse.error.issues };
+        return reply
+          .code(400)
+          .send({ error: 'invalid_metadata', issues: metadataParse.error.issues });
       }
 
       const id = uuidv7();
@@ -158,12 +146,10 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (err instanceof MediaMagicByteMismatchError) {
-          reply.code(400);
-          return { error: 'magic_byte_mismatch' };
+          return reply.code(400).send({ error: 'magic_byte_mismatch' });
         }
         if (err instanceof MediaSizeLimitExceededError) {
-          reply.code(413);
-          return { error: 'file_too_large' };
+          return reply.code(413).send({ error: 'file_too_large' });
         }
         throw err;
       }
@@ -194,8 +180,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
         context: { deduped },
       };
 
-      reply.code(201);
-      return serializeMediaFile(row);
+      return reply.code(201).send(serializeMediaFile(row));
     },
   );
 
@@ -209,13 +194,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
 
       const { external_url, title, description } = req.body;
       const id = uuidv7();
@@ -240,49 +219,34 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
 
       req.auditSnapshots = { targetId: id, after: serializeMediaFile(row) };
 
-      reply.code(201);
-      return serializeMediaFile(row);
+      return reply.code(201).send(serializeMediaFile(row));
     },
   );
 
   fast.get(
     '/api/v1/media/:id',
-    { schema: { params: idParams }, config: { permissions: ['player:view'], audit: false } },
+    { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const row = await loadActiveMediaFile(app.db, req.params.id);
-      if (!row) {
-        reply.code(404);
-        return { error: 'media_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'media_not_found' });
       return serializeMediaFile(row);
     },
   );
 
   fast.get(
     '/api/v1/media/:id/stream',
-    { schema: { params: idParams }, config: { permissions: ['player:view'], audit: false } },
+    { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const row = await loadActiveMediaFile(app.db, req.params.id);
-      if (!row) {
-        reply.code(404);
-        return { error: 'media_not_found' };
-      }
-      if (!row.storagePath) {
-        reply.code(400);
-        return { error: 'not_a_stored_file' };
-      }
+      if (!row) return reply.code(404).send({ error: 'media_not_found' });
+      if (!row.storagePath) return reply.code(400).send({ error: 'not_a_stored_file' });
 
       const absolutePath = resolveMediaPath(app.config.MEDIA_STORAGE_DIR, row.storagePath);
       let fileStat: Awaited<ReturnType<typeof stat>>;
       try {
         fileStat = await stat(absolutePath);
       } catch {
-        reply.code(404);
-        return { error: 'file_missing' };
+        return reply.code(404).send({ error: 'file_missing' });
       }
       const totalSize = fileStat.size;
 
@@ -298,8 +262,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       const range = parseRangeHeader(rangeHeader, totalSize);
       if (range === 'invalid') {
         reply.header('Content-Range', `bytes */${totalSize}`);
-        reply.code(416);
-        return { error: 'invalid_range' };
+        return reply.code(416).send({ error: 'invalid_range' });
       }
 
       reply.header('Content-Type', row.mimeType);
@@ -314,28 +277,18 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
   fast.delete(
     '/api/v1/media/:id',
     {
-      schema: { params: idParams },
+      schema: { params: idParam },
       config: { audit: { action: 'media.delete', resource: 'media_file' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
 
       const row = await loadActiveMediaFile(app.db, req.params.id);
-      if (!row) {
-        reply.code(404);
-        return { error: 'media_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'media_not_found' });
 
       const isOwnFile = row.uploaderPlayerId === actorId;
-      if (!isOwnFile && !req.user?.permissions.canManageMedia) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_media' };
+      if (!isOwnFile && !requestUser(req).permissions.canManageMedia) {
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
       }
 
       await softDeleteMedia(app.db, app.config.MEDIA_STORAGE_DIR, row);

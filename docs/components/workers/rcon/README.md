@@ -26,7 +26,7 @@ The dial target is `resolveRconHost(server_credentials.rcon_host)`: `NULL` (pane
 
 - Does not accept arbitrary inbound RCON commands from the panel. The queue is limited to the P0 command allow-list; all other RCON commands remain unsupported here.
 - Does not manage container lifecycle or server start/stop.
-- Does not decrypt credentials itself; decryption uses an inline AES-256-GCM routine seeded from `APP_ENCRYPTION_KEY`.
+- Does not decrypt credentials itself; decryption uses `decryptString`/`deserializeBlob` from `@squad/shared-config`, keyed by `APP_ENCRYPTION_KEY`.
 
 ## Code location
 
@@ -71,6 +71,7 @@ apps/workers/rcon/
 - `@squad/diag` — `createDiag({ redis, log })` for per-target lifecycle + targets-changed emits to `diag:queue`
 - `@squad/shared-config` — `startHeartbeat`, `resolveRconHost`, `redisSinkStream`
 - `@squad/shared-types` — `EventEnvelope`, `STREAM_NAME`, RCON command queue contract
+- `@squad/worker-kit` — `BoundedChain`, the bounded per-server chat ingestion queue
 - `ioredis` — Redis client
 - `pino` — structured logging with multistream (stdout + `panel:logs` Redis sink)
 

@@ -120,35 +120,35 @@ describeIfDb('a denied attempt on a migrated route is audited once, with its act
     const mark = await auditMark();
     const res = await h.app.inject({
       method: 'POST',
-      url: `/api/v1/servers/${uuidv7()}/seed-schedule`,
+      url: `/api/v1/servers/${uuidv7()}/rotation-schedule`,
       headers: { cookie: viewerCookie },
-      payload: { starts_at: new Date().toISOString(), seed_layer: 'Anything' },
+      payload: { scheduled_at: new Date().toISOString(), layer: 'Anything' },
     });
     expect(res.statusCode).toBe(403);
 
-    const rows = await rowsSince(mark, 'server.seed_schedule.create');
+    const rows = await rowsSince(mark, 'server.rotation_schedule.create');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       actorKind: 'steam',
       actorPlayerId: viewerPlayerId,
-      targetType: 'seed_schedule',
+      targetType: 'rotation_schedule',
       statusCode: 403,
       beforeSnapshot: null,
       afterSnapshot: null,
     });
   });
 
-  it('records the 403 of a catalogue-key guard (coplay settings need player:view_ips)', async () => {
+  it('records the 403 of a catalogue-key guard (alt-detection settings need player:manage_alt_detection)', async () => {
     const mark = await auditMark();
     const res = await h.app.inject({
       method: 'PUT',
-      url: '/api/v1/settings/coplay',
+      url: '/api/v1/settings/alt-detection',
       headers: { cookie: viewerCookie },
-      payload: { min_shared_sessions: 3 },
+      payload: { weight_shared_ip: 3 },
     });
     expect(res.statusCode).toBe(403);
 
-    const rows = await rowsSince(mark, 'coplay.settings.update');
+    const rows = await rowsSince(mark, 'alt_detection.settings.update');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ actorPlayerId: viewerPlayerId, statusCode: 403 });
   });
@@ -160,13 +160,13 @@ describeIfDb('a rejected attempt on a migrated route is audited once', () => {
     const unknownServer = uuidv7();
     const res = await h.app.inject({
       method: 'POST',
-      url: `/api/v1/servers/${unknownServer}/seed-schedule`,
+      url: `/api/v1/servers/${unknownServer}/rotation-schedule`,
       headers: { cookie: ownerCookie },
-      payload: { starts_at: new Date().toISOString(), seed_layer: 'Anything' },
+      payload: { scheduled_at: new Date().toISOString(), layer: 'Anything' },
     });
     expect(res.statusCode).toBe(404);
 
-    const rows = await rowsSince(mark, 'server.seed_schedule.create');
+    const rows = await rowsSince(mark, 'server.rotation_schedule.create');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       targetId: unknownServer,
@@ -180,36 +180,36 @@ describeIfDb('a successful mutation keeps its before/after snapshots in one row'
   it('audits a settings update with the singleton before and after', async () => {
     const beforeFirst = await auditMark();
     const first = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/coplay',
+      method: 'PATCH',
+      url: '/api/v1/settings/clan-guard',
       headers: { cookie: ownerCookie },
-      payload: { min_shared_sessions: 7 },
+      payload: { grace_period_seconds: 7 },
     });
     expect(first.statusCode).toBe(200);
     // Let the first request's row land, so the mark below separates the two.
-    await rowsSince(beforeFirst, 'coplay.settings.update');
+    await rowsSince(beforeFirst, SENTINEL_ACTION);
 
     const mark = await auditMark();
     const res = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/coplay',
+      method: 'PATCH',
+      url: '/api/v1/settings/clan-guard',
       headers: { cookie: ownerCookie },
-      payload: { min_shared_sessions: 9 },
+      payload: { grace_period_seconds: 9 },
     });
     expect(res.statusCode).toBe(200);
 
-    const rows = await rowsSince(mark, 'coplay.settings.update');
+    const rows = await rowsSince(mark, SENTINEL_ACTION);
     // The sentinel of rowsSince writes the same action: the case's own row is first.
     const own = rows[0];
     expect(own).toMatchObject({
       actorPlayerId: h.seed.ownerPlayerId,
-      targetType: 'coplay_settings',
+      targetType: 'clan_guard_settings',
       targetId: '1',
       statusCode: 200,
     });
-    expect(own?.beforeSnapshot).toMatchObject({ min_shared_sessions: 7 });
-    expect(own?.afterSnapshot).toMatchObject({ min_shared_sessions: 9 });
-    expect(own?.context).toMatchObject({ method: 'PUT', url: '/api/v1/settings/coplay' });
+    expect(own?.beforeSnapshot).toMatchObject({ grace_period_seconds: 7 });
+    expect(own?.afterSnapshot).toMatchObject({ grace_period_seconds: 9 });
+    expect(own?.context).toMatchObject({ method: 'PATCH', url: '/api/v1/settings/clan-guard' });
   });
 });
 

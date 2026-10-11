@@ -1,9 +1,10 @@
-import { createDecipheriv } from 'node:crypto';
 import { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
 import { createDatabaseClient } from '@squad/db';
 import { createDiag } from '@squad/diag';
 import {
   createProgressGate,
+  decryptString,
+  deserializeBlob,
   parseRconRefreshHint,
   RCON_REFRESH_CHANNEL,
   redisSinkStream,
@@ -12,10 +13,8 @@ import {
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
-import Redis from 'ioredis';
+import { createWorkerRedis, integerEnv, requiredEnv } from '@squad/worker-kit';
 import pino, { multistream } from 'pino';
-import { z } from 'zod';
-import { positiveIntEnv } from './env.js';
 import { listLiveRconServers } from './live-servers.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
@@ -30,47 +29,12 @@ const RECONCILE_INTERVAL_MS = 15_000;
  */
 const POLL_STALE_AFTER_MS = tickStaleAfterMs(30_000);
 
-const requiredEnv = (name: string): string => {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-};
-
-/**
- * The RCON password is stored in `server_credentials.rcon_password_encrypted`
- * as a JSON envelope encrypted with AES-256-GCM under APP_ENCRYPTION_KEY. This
- * mirrors the subset of `apps/api/src/lib/crypto.ts` the worker needs, without
- * coupling it to the API package.
- */
-const encryptedBlobSchema = z.object({
-  v: z.literal(1),
-  kv: z.number(),
-  iv: z.string().transform((value) => Buffer.from(value, 'base64')),
-  tag: z.string().transform((value) => Buffer.from(value, 'base64')),
-  ct: z.string().transform((value) => Buffer.from(value, 'base64')),
-});
-
-function decrypt(key: Buffer, rawBlob: Buffer): string {
-  const blob = encryptedBlobSchema.parse(JSON.parse(rawBlob.toString('utf-8')));
-  if (blob.iv.byteLength !== 12) throw new Error('invalid credentials iv length');
-  if (blob.tag.byteLength !== 16) throw new Error('invalid credentials tag length');
-  const decipher = createDecipheriv('aes-256-gcm', key, blob.iv, { authTagLength: 16 });
-  decipher.setAuthTag(blob.tag);
-  return Buffer.concat([decipher.update(blob.ct), decipher.final()]).toString('utf-8');
-}
-
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
     commandTimeout: 15_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
   const log = pino(
     { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-rcon' } },
@@ -100,10 +64,12 @@ async function main() {
     redis,
     log,
     diag,
-    chatFlagDetector: new ChatFlagDetector(db),
+    chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
+      log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
+    ),
     playerIds: new PlayerIdCache(),
-    rosterIntervalMs: positiveIntEnv(process.env.RCON_ROSTER_INTERVAL_MS),
-    infoIntervalMs: positiveIntEnv(process.env.RCON_INFO_INTERVAL_MS),
+    rosterIntervalMs: integerEnv('RCON_ROSTER_INTERVAL_MS', undefined, { min: 1 }),
+    infoIntervalMs: integerEnv('RCON_INFO_INTERVAL_MS', undefined, { min: 1 }),
   });
 
   // Refresh hints (log-ingest saw a join, a leave, a new match) get their own
@@ -134,7 +100,7 @@ async function main() {
           tickrate: row.tickrate ?? undefined,
           seedLiveAt: row.seedLiveAt ?? undefined,
           seedHysteresis: row.seedHysteresis ?? undefined,
-          password: decrypt(key, Buffer.from(row.blob)),
+          password: decryptString(key, deserializeBlob(Buffer.from(row.blob))),
           refuseRestrictedAddresses: row.runtime === 'external',
           privateHostAllowlist,
         });
@@ -172,8 +138,12 @@ async function main() {
     clearTimeout(forceExit);
     process.exit(0);
   };
-  process.on('SIGINT', (sig) => void shutdown(sig));
-  process.on('SIGTERM', (sig) => void shutdown(sig));
+  // shutdown() catches every failure it can hit, so it never rejects; the listener is
+  // passed as is because the tests await it.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
+  process.on('SIGINT', shutdown);
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
+  process.on('SIGTERM', shutdown);
 
   await reconcile();
   // Passes never overlap: supervisors are stopped and replaced during a pass, so

@@ -1,7 +1,16 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
-import { Button, EmptyState, Modal, SearchField, Select, Skeleton } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { useId, useState } from 'react';
+import {
+  Button,
+  EmptyState,
+  InlineBanner,
+  Modal,
+  SearchField,
+  Select,
+  Skeleton,
+} from '@/components/ui';
+import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { SEARCH_MIN_CHARS, type SearchCandidate } from './roster-model';
 
 /**
@@ -23,41 +32,20 @@ export function AddMemberModal({
   allowDeputy: boolean;
 }) {
   const [term, setTerm] = useState('');
-  const [results, setResults] = useState<SearchCandidate[]>([]);
-  const [searching, setSearching] = useState(false);
   const [role, setRole] = useState('member');
   const addRoleId = useId();
 
-  // SearchField already debounces onCommit (see its own `delay` prop); a
-  // second timer here only doubled the wait before a request and added a
-  // second place for a stale response to race a newer one. The effect runs
-  // straight off the committed `term`, with a `cancelled` guard so an older
-  // request never overwrites a newer one's results.
-  useEffect(() => {
-    const trimmed = term.trim();
-    if (trimmed.length < SEARCH_MIN_CHARS) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items: SearchCandidate[] }>(
-          `/api/v1/players/search?q=${encodeURIComponent(trimmed)}`,
-        );
-        if (!cancelled) setResults(body.items);
-      } catch {
-        /* ignore */
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [term]);
+  // SearchField already debounces onCommit (see its own `delay` prop), so the
+  // committed `term` is the resource key; a stale answer never reaches state.
+  const trimmed = term.trim();
+  const search = useApiResource<{ items: SearchCandidate[] }>(
+    trimmed.length < SEARCH_MIN_CHARS
+      ? null
+      : `/api/v1/players/search?q=${encodeURIComponent(trimmed)}`,
+  );
+  const results = search.data?.items ?? [];
+  const searching = search.loading;
+  const searchError = search.error ? describeLoadError(search.error) : null;
 
   return (
     <Modal
@@ -96,7 +84,17 @@ export function AddMemberModal({
 
         <div className="max-h-72 space-y-1 overflow-y-auto">
           {searching ? <Skeleton variant="block" count={2} label="Ищем игроков" /> : null}
-          {!searching && term.trim().length >= SEARCH_MIN_CHARS && results.length === 0 ? (
+          {searchError ? (
+            <InlineBanner
+              tone="crit"
+              title="Не удалось выполнить поиск"
+              description={searchError}
+            />
+          ) : null}
+          {!searching &&
+          !searchError &&
+          term.trim().length >= SEARCH_MIN_CHARS &&
+          results.length === 0 ? (
             <EmptyState
               variant="filtered"
               title="Ничего не нашлось"

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isPermissionKey, type PermissionKey } from '@squad/shared-config';
 import { v7 as uuidv7 } from 'uuid';
+import { UUID_RE } from './uuid.js';
 
 export const API_TOKEN_PREFIX = 'sqp_';
 export const API_TOKEN_TOUCH_THROTTLE_SECONDS = 60;
@@ -29,7 +30,7 @@ export function looksLikeApiToken(value: string): boolean {
   if (sep === -1) return false;
   const uuid = rest.slice(0, sep);
   const random = rest.slice(sep + 1);
-  return /^[0-9a-f-]{36}$/i.test(uuid) && random.length >= 16;
+  return UUID_RE.test(uuid) && random.length >= 16;
 }
 
 export interface ScopeValidationResult {

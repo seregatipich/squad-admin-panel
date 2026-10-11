@@ -20,13 +20,15 @@ const IDLE_PROGRESS: UploadProgress = {
 };
 
 /**
- * Выбор файла — это `<label>` вокруг настоящего `<input type="file">`, а не
- * кнопка: диалог файлов открывает сам браузер, и подменить его кнопкой значит
- * потерять клавиатурный путь. Поэтому размеры кнопки (§6) выписаны здесь
- * вручную — примитив `Button` рендерит `<button>` и сюда не подходит.
+ * Вся зона загрузки — это `<label>` вокруг настоящего `<input type="file">`, а
+ * не кнопка: диалог файлов открывает сам браузер, и подменить его кнопкой значит
+ * потерять клавиатурный путь. Сам input скрыт только визуально (`sr-only`), а не
+ * `display: none`: иначе он не получает фокус, и кольцо фокуса рисует метка
+ * через `has-[:focus-visible]`. Размеры «кнопки» (§6) выписаны вручную —
+ * примитив `Button` рендерит `<button>` и сюда не подходит.
  */
-const FILE_LABEL_CLASS =
-  'mt-4 inline-flex h-8 cursor-pointer items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg transition-colors duration-150 hover:brightness-110';
+const FILE_BUTTON_CLASS =
+  'mt-4 inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg transition-colors duration-150 group-hover:brightness-110';
 
 /**
  * Public, session-less upload page for a one-time link (VIDEO-3, #159). The
@@ -112,7 +114,7 @@ export function UploadClient({ token }: { token: string }) {
   );
 
   const onDrop = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
+    (event: React.DragEvent<HTMLLabelElement>) => {
       event.preventDefault();
       setDragging(false);
       const file = event.dataTransfer?.files?.[0];
@@ -128,11 +130,10 @@ export function UploadClient({ token }: { token: string }) {
         subtitle="Эта ссылка одноразовая и действует ограниченное время. Вход в панель не требуется."
       />
 
-      {/* A labelled region rather than a bare div: drag-and-drop is inherently
-          pointer-only, so the region is announced and the keyboard path is the
-          real file input it wraps. */}
-      <section
-        aria-label="Зона загрузки файла"
+      {/* The whole zone is the label of the real file input: clicking it or
+          pressing Space on the focused (visually hidden) input opens the picker,
+          and drag-and-drop is a pointer-only extra on top of that. */}
+      <label
         data-testid="upload-dropzone"
         data-dragging={dragging ? 'true' : 'false'}
         onDragOver={(event) => {
@@ -141,27 +142,27 @@ export function UploadClient({ token }: { token: string }) {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`rounded-card border border-dashed p-8 text-center transition-colors duration-150 ${
+        className={`group block cursor-pointer rounded-card border border-dashed p-8 text-center transition-colors duration-150 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
           dragging ? 'border-accent bg-accent-dim' : 'border-line bg-surface'
         }`}
       >
-        <p className="text-[13px] text-ink">Перетащите файл сюда или выберите его вручную.</p>
-        <p className="mt-1 text-xs text-ink-3">Поддерживаются MP4, WebM, PNG и JPEG.</p>
-        <label className={FILE_LABEL_CLASS}>
-          Выбрать файл
-          <input
-            data-testid="upload-input"
-            type="file"
-            className="hidden"
-            accept={ACCEPTED_UPLOAD_TYPES.join(',')}
-            disabled={phase === 'uploading' || phase === 'done'}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) startUpload(file);
-            }}
-          />
-        </label>
-      </section>
+        <span className="block text-[13px] text-ink">
+          Перетащите файл сюда или выберите его вручную.
+        </span>
+        <span className="mt-1 block text-xs text-ink-3">Поддерживаются MP4, WebM, PNG и JPEG.</span>
+        <span className={FILE_BUTTON_CLASS}>Выбрать файл</span>
+        <input
+          data-testid="upload-input"
+          type="file"
+          className="sr-only"
+          accept={ACCEPTED_UPLOAD_TYPES.join(',')}
+          disabled={phase === 'uploading' || phase === 'done'}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) startUpload(file);
+          }}
+        />
+      </label>
 
       {phase === 'uploading' && (
         <div className="space-y-2">

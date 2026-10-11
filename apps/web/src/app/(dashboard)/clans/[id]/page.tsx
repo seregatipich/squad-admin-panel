@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
 import {
   Badge,
   Button,
@@ -22,10 +23,11 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
-import { formatMatchDuration } from '@/lib/format';
+import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import type { MeResponse, ServerOption } from '../helpers';
+import type { ServerOption } from '../helpers';
 import { priorityBadge } from '../helpers';
 import { PRIORITY_TONE } from '../priority-tone';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
@@ -33,6 +35,7 @@ import ClanStatsPanel from './ClanStatsPanel';
 import PublicPageCard from './PublicPageCard';
 import RosterPanel from './RosterPanel';
 import type { RosterResponse } from './roster-model';
+import { SessionClock } from './SessionClock';
 import TagProtectionCard from './TagProtectionCard';
 
 interface ClanDetail {
@@ -117,18 +120,6 @@ const ROLE_LABELS: Record<string, string> = {
   member: 'Участник',
 };
 
-function formatMatchStart(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 /**
  * Победа и поражение подкрашиваются, но никогда не остаются одним лишь цветом:
  * рядом стоит колонка «Победитель», которая называет исход словом (§5).
@@ -155,18 +146,6 @@ function winnerLabel(match: Pick<ClanMatch, 'winner' | 'ended_at'>): string {
   return '—';
 }
 
-function formatSessionDuration(startedAt: string, nowMs: number): string {
-  const startedMs = new Date(startedAt).getTime();
-  if (Number.isNaN(startedMs)) return '—';
-  const totalSeconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
 export default function ClanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: clanId } = use(params);
   const clanIdValid = CLAN_ID_RE.test(clanId);
@@ -179,7 +158,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
     { intervalMs: ONLINE_POLL_MS, pauseWhenHidden: true },
   );
   const [err, setErr] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [matchRows, setMatchRows] = useState<ClanMatch[]>([]);
   const [matchCursor, setMatchCursor] = useState<string | null>(null);
   const [matchServerFilter, setMatchServerFilter] = useState<string>('');
@@ -199,7 +177,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const allServers = serversBody?.items ?? NO_SERVERS;
   // null until /me answers; RosterPanel waits for it instead of fetching /me itself.
   // A failed read leaves the settings panel hidden.
-  const { data: me, loading: meLoading } = useApiResource<MeResponse>('/api/v1/me');
+  const { me, loading: meLoading } = useMe();
   const canManageClans = meLoading ? null : (me?.can_manage_clans ?? false);
   // The filter lists every known server (not only those seen on the loaded
   // history pages, finding #523); servers found in matches but no longer
@@ -290,15 +268,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
 
   const onlineCount = online?.servers.reduce((sum, group) => sum + group.members.length, 0) ?? 0;
 
-  useEffect(() => {
-    // Секундный тик нужен только строке «В сессии» — без единого участника
-    // онлайн таймер лишь перерисовывает всё дерево страницы впустую.
-    if (onlineCount === 0) return;
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [onlineCount]);
-  // Стабильная ссылка между секундными тиками `nowMs`: новая — только после
-  // перезагрузки клана.
+  // Стабильная ссылка: новая — только после перезагрузки клана.
   const settingsInitial = useMemo<ClanSettingsInitial | null>(
     () =>
       clan
@@ -429,7 +399,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                           </Link>
                         </Td>
                         <Td numeric className="font-mono text-good">
-                          {formatSessionDuration(member.session_started_at, nowMs)}
+                          <SessionClock startedAt={member.session_started_at} />
                         </Td>
                       </TableRow>
                     ))}
@@ -569,16 +539,12 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                   </TableBody>
                 </Table>
 
-                {matchCursor ? (
-                  <div className="flex justify-center border-t border-line p-3">
-                    <Button
-                      onClick={() => void loadMatches(matchCursor, matchServerFilter, false)}
-                      loading={matchesLoading}
-                    >
-                      Показать ещё
-                    </Button>
-                  </div>
-                ) : null}
+                <LoadMoreFooter
+                  bordered
+                  hasMore={matchCursor !== null}
+                  loadingMore={matchesLoading}
+                  onLoadMore={() => void loadMatches(matchCursor, matchServerFilter, false)}
+                />
               </>
             )}
           </Card>
@@ -601,7 +567,7 @@ function MatchHistoryRow({
   return (
     <>
       <TableRow interactive>
-        <Td className="whitespace-nowrap text-ink-2">{formatMatchStart(match.started_at)}</Td>
+        <Td className="whitespace-nowrap text-ink-2">{formatDateTimeRu(match.started_at)}</Td>
         <Td>
           <div className="flex items-center gap-2">
             <Link

@@ -23,6 +23,7 @@ const envelope = buildBansyncEnvelope('bansync.completed', {
 
 function makeRedis() {
   return {
+    exists: vi.fn(async () => 0),
     set: vi.fn(async () => 'OK' as const),
     xadd: vi.fn(async () => '1-0'),
     publish: vi.fn(async () => 1),

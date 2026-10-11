@@ -12,12 +12,14 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
+import { idParam } from '../lib/id-param.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 import {
   buildRolePermissionContext,
   invalidateAllPermissionCaches,
   invalidatePermissionCacheForRole,
 } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { roleEtag } from '../lib/role-etag.js';
 import {
   capabilitiesBeyondActor,
@@ -27,9 +29,9 @@ import {
   roleCeilingError,
 } from '../lib/role-guards.js';
 import { checkGrantsWithinActor, checkRoleWithinActor } from '../lib/role-hierarchy.js';
-import { revokeAllForPlayer } from '../lib/sessions.js';
+import { revokeAllForPlayers } from '../lib/sessions.js';
 
-const colorSchema = z.string().refine(isRoleColor, { message: 'invalid color' });
+const colorSchema = z.string().max(16).refine(isRoleColor, { message: 'invalid color' });
 /** Role names become Admins.cfg group names verbatim, so they must not alter its syntax (#11). */
 const roleNameSchema = z
   .string()
@@ -42,7 +44,9 @@ const roleNameSchema = z
  * unique violation.
  */
 const squadPermissionsArraySchema = z
-  .array(z.string().refine(isSquadPermissionKey, { message: 'unknown squad permission key' }))
+  .array(
+    z.string().max(64).refine(isSquadPermissionKey, { message: 'unknown squad permission key' }),
+  )
   .max(SQUAD_PERMISSIONS.length)
   .transform((keys) => [...new Set(keys)]);
 
@@ -90,8 +94,6 @@ const updateBody = z.object({
    */
   expected_etag: z.string().min(1).max(64).optional(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 /** A role as the roles routes return it. */
 interface RoleWithCount {
@@ -270,9 +272,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
 
   // A role that loses panel_access must not leave its members' live sessions behind.
   async function revokeMemberSessions(playerIds: string[]): Promise<void> {
-    for (const playerId of playerIds) {
-      await revokeAllForPlayer(app.db, app.redis, playerId, app.liveBus);
-    }
+    await revokeAllForPlayers(app.db, app.redis, playerIds, app.liveBus);
   }
 
   fast.get('/api/v1/roles', { config: { permissions: ['role:view'], audit: false } }, async () => {
@@ -284,10 +284,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['role:view'], audit: false } },
     async (req, reply) => {
       const [found] = await listRolesWithCounts(app.db, req.params.id);
-      if (!found) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
+      if (!found) return reply.code(404).send({ error: 'role_not_found' });
       reply.header('etag', `"${found.etag}"`);
       return found;
     },
@@ -301,10 +298,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const dep = ensureFlagDependency(req.body);
-      if (dep) {
-        reply.code(400);
-        return { error: dep };
-      }
+      if (dep) return reply.code(400).send({ error: dep });
       const requested: RoleGrant = {
         panelAccess: req.body.panel_access,
         canViewIps: req.body.can_view_ips,
@@ -322,11 +316,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         squadPermissions: req.body.squad_permissions,
         permissionKeys: [],
       };
-      const beyond = capabilitiesBeyondActor(roleCapabilities(requested), req.user?.permissions);
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      const beyond = capabilitiesBeyondActor(
+        roleCapabilities(requested),
+        requestUser(req).permissions,
+      );
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
       const id = uuidv7();
       const proposed = buildRolePermissionContext(
         id,
@@ -352,10 +346,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         [],
       );
       const hierarchyRefusal = checkGrantsWithinActor(req.user, proposed);
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       try {
         await app.db.transaction(async (tx) => {
           await tx.insert(roles).values({
@@ -389,16 +380,13 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           // as the DB write; the relay publishes it only after commit.
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.create',
-            actor_player_id: req.user?.playerId ?? null,
+            actor_player_id: requestUser(req).playerId,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });
         });
       } catch (err) {
-        if (isRoleNameTaken(err)) {
-          reply.code(409);
-          return { error: 'role_name_taken' };
-        }
+        if (isRoleNameTaken(err)) return reply.code(409).send({ error: 'role_name_taken' });
         throw err;
       }
       reply.code(201);
@@ -416,25 +404,20 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
-      if (target.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: guarded by length check above
-      const roleRow = target[0]!;
+      const [roleRow] = target;
+      if (!roleRow) return reply.code(404).send({ error: 'role_not_found' });
       if (roleRow.isSystemRole && roleRow.name === 'Owner') {
-        reply.code(400);
-        return { error: 'owner_role_immutable' };
+        return reply.code(400).send({ error: 'owner_role_immutable' });
       }
-      if (req.user && !req.user.permissions.isOwner && req.user.permissions.roleId === roleRow.id) {
-        reply.code(403);
-        return { error: 'cannot_edit_own_role' };
+      if (
+        req.user &&
+        !requestUser(req).permissions.isOwner &&
+        requestUser(req).permissions.roleId === roleRow.id
+      ) {
+        return reply.code(403).send({ error: 'cannot_edit_own_role' });
       }
       const currentRefusal = await checkRoleWithinActor(app.db, req.user, roleRow.id);
-      if (currentRefusal) {
-        reply.code(403);
-        return currentRefusal;
-      }
+      if (currentRefusal) return reply.code(403).send(currentRefusal);
       const currentSquad = await app.db
         .select({ key: roleSquadPermissions.squadPermissionKey })
         .from(roleSquadPermissions)
@@ -483,17 +466,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         can_manage_infrastructure:
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
       });
-      if (dep) {
-        reply.code(400);
-        return { error: dep };
-      }
+      if (dep) return reply.code(400).send({ error: dep });
       // Privilege ceiling (#1237): whatever this edit newly grants must already
       // be held by the editor; capabilities the role had before are untouched.
       const beforeGrant = await loadRoleGrant(app.db, req.params.id);
-      if (!beforeGrant) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
+      if (!beforeGrant) return reply.code(404).send({ error: 'role_not_found' });
       const afterGrant: RoleGrant = {
         panelAccess: merged.panel_access,
         canViewIps: merged.can_view_ips,
@@ -514,17 +491,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       const newlyGranted = [...roleCapabilities(afterGrant)].filter(
         (capability) => !alreadyGranted.has(capability),
       );
-      const beyond = capabilitiesBeyondActor(newlyGranted, req.user?.permissions);
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      const beyond = capabilitiesBeyondActor(newlyGranted, requestUser(req).permissions);
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
       // Also covers derived keys the flag-level ceiling above cannot name.
       const proposedRefusal = checkGrantsWithinActor(req.user, proposed);
-      if (proposedRefusal) {
-        reply.code(403);
-        return proposedRefusal;
-      }
+      if (proposedRefusal) return reply.code(403).send(proposedRefusal);
       const before = await loadRoleSnapshot(app.db, req.params.id);
       const memberIds = await listMemberIds(req.params.id);
       try {
@@ -585,7 +556,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           if (affectsAdminsCfg) {
             await publishAdminsCfgSyncForAllServers(tx, {
               reason: 'role.update',
-              actor_player_id: req.user?.playerId ?? null,
+              actor_player_id: requestUser(req).playerId,
               enqueued_at: new Date().toISOString(),
               request_id: req.id,
             });
@@ -593,13 +564,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (err instanceof RoleChangedError) {
-          reply.code(409);
-          return { error: 'role_changed', role: await loadRoleSnapshot(app.db, req.params.id) };
+          return reply
+            .code(409)
+            .send({ error: 'role_changed', role: await loadRoleSnapshot(app.db, req.params.id) });
         }
-        if (isRoleNameTaken(err)) {
-          reply.code(409);
-          return { error: 'role_name_taken' };
-        }
+        if (isRoleNameTaken(err)) return reply.code(409).send({ error: 'role_name_taken' });
         throw err;
       }
       await invalidatePermissionCacheForRole(app.db, req.params.id);
@@ -624,23 +593,15 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
-      if (target.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: guarded by length check above
-      const deleteTarget = target[0]!;
+      const [deleteTarget] = target;
+      if (!deleteTarget) return reply.code(404).send({ error: 'role_not_found' });
       if (deleteTarget.isSystemRole && deleteTarget.name === 'Owner') {
-        reply.code(400);
-        return { error: 'owner_role_immutable' };
+        return reply.code(400).send({ error: 'owner_role_immutable' });
       }
       // Deleting a role strips it from every holder, so a role above the
       // actor is as off-limits here as it is to editing.
       const hierarchyRefusal = await checkRoleWithinActor(app.db, req.user, deleteTarget.id);
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       // A VIP tier maps to an RBAC role via vip_tiers.role_id (ON DELETE
       // RESTRICT, migration 0035). Reject before any cache churn or delete work
       // so a referenced role returns a clean 409 rather than a raw FK-violation
@@ -651,8 +612,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(vipTiers.roleId, req.params.id))
         .limit(1);
       if (referencingTier.length > 0) {
-        reply.code(409);
-        return { error: 'role_referenced_by_vip_tier' };
+        return reply.code(409).send({ error: 'role_referenced_by_vip_tier' });
       }
       const before = await loadRoleSnapshot(app.db, req.params.id);
       const memberIds = await listMemberIds(req.params.id);
@@ -665,7 +625,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           await tx.delete(roles).where(eq(roles.id, req.params.id));
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.delete',
-            actor_player_id: req.user?.playerId ?? null,
+            actor_player_id: requestUser(req).playerId,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });
@@ -677,8 +637,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23503' ||
           (err as { cause?: { code?: string } }).cause?.code === '23503'
         ) {
-          reply.code(409);
-          return { error: 'role_in_use' };
+          return reply.code(409).send({ error: 'role_in_use' });
         }
         throw err;
       }

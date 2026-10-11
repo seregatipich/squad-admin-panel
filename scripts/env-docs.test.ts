@@ -2,6 +2,8 @@
  * Every environment variable the production code reads must be documented somewhere under
  * `docs/` (or in `.env.example`/README), so a new `process.env.X` cannot ship without telling
  * the operator it exists. Test-only and tooling variables are listed in {@link NOT_OPERATOR_FACING}.
+ * The reverse holds too: a variable in an `environment-variables.md` or component `configuration.md`
+ * table must be read by code, a compose file or a script, so a removed setting cannot stay documented.
  */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -87,6 +89,40 @@ function variablesRead(): Map<string, string> {
   return found;
 }
 
+/** Directories whose files may consume a variable: code, compose files, Dockerfiles and scripts. */
+const CONSUMER_ROOTS = ['apps', 'packages', 'docker', 'scripts'];
+const CONSUMER_FILE =
+  /\.(ts|tsx|mjs|go|sh|ya?ml)$|(?:^|\/)(?:Dockerfile[\w.]*|[\w.]*\.Dockerfile|Caddyfile[\w.]*)$/;
+const NOT_CONSUMER_DIRECTORIES = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
+const TEST_FILE = /\.(test|spec)\.[cm]?tsx?$|_test\.go$|(?:^|\/)test-[\w-]+\.sh$/;
+
+/** Every file that may read a variable, test files excluded: a test alone does not make a variable real. */
+function consumerSources(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (NOT_CONSUMER_DIRECTORIES.has(entry.name)) return [];
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      return entry.name === 'test' || entry.name === 'e2e' ? [] : consumerSources(path);
+    }
+    if (!CONSUMER_FILE.test(path) || TEST_FILE.test(path)) return [];
+    const source = readFileSync(path, 'utf8');
+    return [
+      /\.(ts|tsx|mjs|go)$/.test(path) ? withoutComments(source) : source.replace(/^\s*#.*$/gm, ''),
+    ];
+  });
+}
+
+/** Variable names in the first column of every markdown table row, for example `| `A` / `B` | ...`. */
+function documentedVariables(file: string): string[] {
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.startsWith('| `'))
+    .flatMap((line) => {
+      const firstCell = line.split('|')[1] ?? '';
+      return [...firstCell.matchAll(/`([A-Z][A-Z0-9_]{2,})`/g)].map((match) => match[1] as string);
+    });
+}
+
 describe('environment variable documentation', () => {
   it('documents every variable the code reads', () => {
     const documentation = [
@@ -121,5 +157,29 @@ describe('environment variable documentation', () => {
       .filter((name) => !new RegExp(`\\b${name}\\b`).test(table));
 
     assert.deepEqual(listed, []);
+  });
+
+  it('documents only variables that something reads', () => {
+    const documentationFiles = [
+      join(ROOT, 'docs/operations/environment-variables.md'),
+      ...markdownFiles(join(ROOT, 'docs/components')).filter((file) =>
+        file.endsWith('configuration.md'),
+      ),
+    ];
+    const sources = CONSUMER_ROOTS.flatMap((root) => consumerSources(join(ROOT, root))).join('\n');
+    assert.ok(sources.length > 100_000, 'the scan found almost no source, it is broken');
+
+    const unread = documentationFiles.flatMap((file) =>
+      documentedVariables(file)
+        .filter((name) => !NOT_OPERATOR_FACING.has(name))
+        .filter((name) => !new RegExp(`\\b${name}\\b`).test(sources))
+        .map((name) => `${name} (documented in ${relative(ROOT, file)})`),
+    );
+
+    assert.deepEqual(
+      unread,
+      [],
+      'remove the row, or fix the name: a documented variable that no code, compose file or script reads has no effect',
+    );
   });
 });

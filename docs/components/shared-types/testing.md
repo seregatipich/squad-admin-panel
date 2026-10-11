@@ -5,6 +5,7 @@
 | File | Tier | What it covers |
 |---|---|---|
 | `packages/shared-types/test/events.test.ts` | Unit | `eventEnvelope` schema, `playerConnectedPayload`, `rconPlayersPolledPayload`, `validatePayload` dispatch |
+| `packages/shared-types/test/json-boundary.test.ts` | Unit | `parseJson`, `parseResponseJson`, `JsonBoundaryError`, `lenientOptional` |
 
 ## Running tests
 
@@ -33,8 +34,9 @@ Four `describe` blocks:
 - Rejects `steam_id64` shorter than 17 digits.
 - Allows `eos_id: null` (Steam-only join without EOS).
 
-**`rcon.players_polled payload schema`** (1 case):
+**`rcon.players_polled payload schema`** (4 cases):
 - Accepts an empty player list (server running, no players connected).
+- Accepts the count-only shape current producers send; rejects a payload with neither `player_count` nor `players`, and a negative or fractional `player_count`.
 
 **`validatePayload dispatcher`** (2 cases):
 - Returns `ok: true` for an event type with no registered schema (forward-compat).

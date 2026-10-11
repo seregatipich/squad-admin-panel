@@ -16,6 +16,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { useMediaQuery } from '@/lib/use-media-query';
 import {
   type CombatApiRow,
   type CombatPlayer,
@@ -27,6 +28,9 @@ import {
   type SortDir,
   shortServerLabel,
 } from './helpers';
+
+/** Tailwind's `md` breakpoint: from here up the events are a table, below it a card list. */
+const DESKTOP_QUERY = '(min-width: 768px)';
 
 /**
  * Тип боевого события. Оттенки различают соседние категории и ничего не
@@ -96,6 +100,7 @@ export function CombatTable({
   damageSort: SortDir;
   onToggleDamageSort: () => void;
 }) {
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   if (loading && rows.length === 0) {
     return (
       <Card padding="sm">
@@ -127,97 +132,95 @@ export function CombatTable({
     );
   }
 
-  return (
-    <>
-      <Card padding="none" className="hidden overflow-hidden md:block">
-        <Table ariaLabel="Боевые события" className="min-w-[720px]">
-          <TableHead>
-            <tr>
-              <Th>Время</Th>
-              {showServer ? <Th>Сервер</Th> : null}
-              <Th>Кто</Th>
-              <Th>Кого</Th>
-              <Th>Оружие</Th>
-              {damageVisible ? (
-                <SortableTh
-                  sortKey="damage"
-                  activeKey="damage"
-                  direction={damageSort}
-                  onSort={onToggleDamageSort}
-                  label="Урон"
-                  directionText={DAMAGE_DIRECTION_TEXT}
-                  align="right"
-                />
+  // One layout, not both hidden by CSS: this table holds up to hundreds of
+  // rows and a live feed prepends to it.
+  return isDesktop ? (
+    <Card padding="none" className="overflow-hidden">
+      <Table ariaLabel="Боевые события" className="min-w-[720px]">
+        <TableHead>
+          <tr>
+            <Th>Время</Th>
+            {showServer ? <Th>Сервер</Th> : null}
+            <Th>Кто</Th>
+            <Th>Кого</Th>
+            <Th>Оружие</Th>
+            {damageVisible ? (
+              <SortableTh
+                sortKey="damage"
+                activeKey="damage"
+                direction={damageSort}
+                onSort={onToggleDamageSort}
+                label="Урон"
+                directionText={DAMAGE_DIRECTION_TEXT}
+                align="right"
+              />
+            ) : null}
+            <Th>TK</Th>
+          </tr>
+        </TableHead>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.id} interactive>
+              <Td className="whitespace-nowrap text-xs text-ink-3">
+                <span title={row.occurredAt}>{formatEventTime(row.occurredAt)}</span>
+              </Td>
+              {showServer ? (
+                <Td className="whitespace-nowrap text-xs text-ink-2">
+                  {shortServerLabel(serverNames, row.serverId)}
+                </Td>
               ) : null}
-              <Th>TK</Th>
-            </tr>
-          </TableHead>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.id} interactive>
-                <Td className="whitespace-nowrap text-xs text-ink-3">
-                  <span title={row.occurredAt}>{formatEventTime(row.occurredAt)}</span>
-                </Td>
-                {showServer ? (
-                  <Td className="whitespace-nowrap text-xs text-ink-2">
-                    {shortServerLabel(serverNames, row.serverId)}
-                  </Td>
-                ) : null}
-                <Td className="whitespace-nowrap">
-                  <PlayerLink player={row.attacker} />
-                </Td>
-                <Td className="whitespace-nowrap">
-                  <PlayerLink player={row.victim} />
-                </Td>
-                <Td>
-                  <span className="flex items-center gap-2">
-                    <EventTypeBadge eventType={row.eventType} />
-                    <span className="text-xs">{row.weapon ?? '—'}</span>
-                  </span>
-                </Td>
-                {damageVisible ? (
-                  <Td numeric className="whitespace-nowrap text-xs">
-                    {formatDamage(row.damage)}
-                  </Td>
-                ) : null}
-                <Td>
-                  {row.isTeamkill ? <TeamkillBadge /> : <span className="text-ink-4">—</span>}
-                </Td>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
-
-      <ul className="space-y-2 md:hidden">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <Card padding="sm">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <EventTypeBadge eventType={row.eventType} />
-                <span className="text-2xs tabular-nums text-ink-3" title={row.occurredAt}>
-                  {formatEventTime(row.occurredAt)}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Td className="whitespace-nowrap">
                 <PlayerLink player={row.attacker} />
-                <span aria-hidden="true" className="text-ink-3">
-                  →
-                </span>
+              </Td>
+              <Td className="whitespace-nowrap">
                 <PlayerLink player={row.victim} />
-                {row.isTeamkill ? <TeamkillBadge /> : null}
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
-                <span>{row.weapon ?? '—'}</span>
-                {showServer ? <span>{shortServerLabel(serverNames, row.serverId)}</span> : null}
-                {damageVisible ? (
-                  <span className="tabular-nums">Урон: {formatDamage(row.damage)}</span>
-                ) : null}
-              </div>
-            </Card>
-          </li>
-        ))}
-      </ul>
-    </>
+              </Td>
+              <Td>
+                <span className="flex items-center gap-2">
+                  <EventTypeBadge eventType={row.eventType} />
+                  <span className="text-xs">{row.weapon ?? '—'}</span>
+                </span>
+              </Td>
+              {damageVisible ? (
+                <Td numeric className="whitespace-nowrap text-xs">
+                  {formatDamage(row.damage)}
+                </Td>
+              ) : null}
+              <Td>{row.isTeamkill ? <TeamkillBadge /> : <span className="text-ink-4">—</span>}</Td>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
+  ) : (
+    <ul className="space-y-2">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <Card padding="sm">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <EventTypeBadge eventType={row.eventType} />
+              <span className="text-2xs tabular-nums text-ink-3" title={row.occurredAt}>
+                {formatEventTime(row.occurredAt)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <PlayerLink player={row.attacker} />
+              <span aria-hidden="true" className="text-ink-3">
+                →
+              </span>
+              <PlayerLink player={row.victim} />
+              {row.isTeamkill ? <TeamkillBadge /> : null}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
+              <span>{row.weapon ?? '—'}</span>
+              {showServer ? <span>{shortServerLabel(serverNames, row.serverId)}</span> : null}
+              {damageVisible ? (
+                <span className="tabular-nums">Урон: {formatDamage(row.damage)}</span>
+              ) : null}
+            </div>
+          </Card>
+        </li>
+      ))}
+    </ul>
   );
 }

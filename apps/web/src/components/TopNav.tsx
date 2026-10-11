@@ -1,20 +1,31 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
-import { ThemeCustomizer } from '@/components/ThemeCustomizer';
-import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
+import { IconButton } from '@/components/ui/Button';
+import { KeyIcon, LogoutIcon, PaletteIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
-import { useTranslator } from '@/i18n/LocaleProvider';
-import type { Translator } from '@/i18n/translate';
-import { apiResult } from '@/lib/api';
+import { t } from '@/i18n/translate';
 import { openCommandPalette } from '@/lib/commandPalette';
 import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } from '@/lib/nav';
 import { fitNavEntries } from '@/lib/nav-overflow';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useApiResource } from '@/lib/use-polled-resource';
+
+// The customizer (preset tables, modal) is not needed to paint the page:
+// `/theme-init.js` already replays the saved theme before the first paint, so
+// the component loads after hydration and the button is inert until then.
+const ThemeCustomizer = dynamic(
+  () => import('@/components/ThemeCustomizer').then((mod) => mod.ThemeCustomizer),
+  {
+    ssr: false,
+    loading: () => <IconButton icon={<PaletteIcon />} label="Оформление панели" disabled />,
+  },
+);
 
 /** Filters an item's own gates, and — for a menu column — its children's too. */
 function visibleFor(item: NavItem, permissions: string[], economyEnabled: boolean): NavItem | null {
@@ -44,44 +55,30 @@ const PENDING_REPORTS_DEBOUNCE_MS = 400;
  * count.
  */
 function usePendingReportsCount(): number {
-  const [count, setCount] = useState(0);
-  const requestRef = useRef<AbortController | null>(null);
+  // A failed refresh keeps the last count instead of claiming an empty queue.
+  const { data, refresh } = useApiResource<{ total?: number }>(
+    '/api/v1/reports?status=pending&page=1&page_size=1',
+  );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const refresh = useCallback(() => {
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
-    apiResult<{ total?: number }>('/api/v1/reports?status=pending&page=1&page_size=1', {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        // A failed refresh keeps the last count instead of claiming an empty queue.
-        if (res.ok) setCount(res.data.total ?? 0);
-      })
-      .catch(() => {});
-  }, []);
 
   const scheduleRefresh = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       debounceRef.current = null;
-      refresh();
+      void refresh();
     }, PENDING_REPORTS_DEBOUNCE_MS);
   }, [refresh]);
 
-  useEffect(() => {
-    refresh();
-    return () => {
+  useEffect(
+    () => () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      requestRef.current?.abort();
-    };
-  }, [refresh]);
+    },
+    [],
+  );
   useLiveSubscription('report.created', scheduleRefresh);
   useLiveSubscription('report.updated', scheduleRefresh);
 
-  return count;
+  return data?.total ?? 0;
 }
 
 /** Whether any page inside `group` carries the pending-reports badge. */
@@ -106,23 +103,22 @@ function PendingBadge({ count, label }: { count: number; label: string }) {
 interface ItemContext {
   pathname: string;
   pendingReports: number;
-  t: Translator;
 }
 
 function toMenuLink(item: NavItem, ctx: ItemContext): MenuItem {
-  const label = item.labelKey ? ctx.t(item.labelKey) : item.label;
+  const label = item.labelKey ? t(item.labelKey) : item.label;
   return {
     kind: 'link',
     href: item.href ?? '#',
     label,
-    hint: item.hintKey ? ctx.t(item.hintKey) : undefined,
+    hint: item.hintKey ? t(item.hintKey) : undefined,
     icon: navPageIcon(item.href),
     active: isNavHrefActive(ctx.pathname, item.href),
     badge:
       item.showsPendingReports && ctx.pendingReports > 0 ? (
         <PendingBadge
           count={ctx.pendingReports}
-          label={ctx.t('nav.pendingReports', { count: ctx.pendingReports })}
+          label={t('nav.pendingReports', { count: ctx.pendingReports })}
         />
       ) : undefined,
   };
@@ -134,7 +130,7 @@ function toMenuItems(items: NavItem[], ctx: ItemContext): MenuItem[] {
     item.children
       ? {
           kind: 'group' as const,
-          label: item.labelKey ? ctx.t(item.labelKey) : item.label,
+          label: item.labelKey ? t(item.labelKey) : item.label,
           items: item.children.map((child) => toMenuLink(child, ctx)),
         }
       : toMenuLink(item, ctx),
@@ -272,11 +268,10 @@ export function TopNav({
 }) {
   const pathname = usePathname() ?? '';
   const pendingReports = usePendingReportsCount();
-  const t = useTranslator();
   const [open, setOpen] = useState<string | null>(null);
   const [lastPath, setLastPath] = useState(pathname);
   const activeGroup = activeNavGroupLabel(pathname, groups);
-  const ctx: ItemContext = { pathname, pendingReports, t };
+  const ctx: ItemContext = { pathname, pendingReports };
 
   // Navigating closes whatever menu was open. Adjusted during render rather
   // than in an effect, so the menu never paints once on the new page.
@@ -411,6 +406,7 @@ export function TopNav({
           <button
             type="button"
             onClick={openCommandPalette}
+            aria-label={t('nav.search')}
             className="flex h-10 w-[300px] items-center gap-2.5 rounded-ctl border border-line-2 bg-bg px-3 text-sm text-ink-3 transition-colors duration-150 hover:border-accent/60 max-xl:w-[220px] max-lg:w-10 max-lg:justify-center max-lg:px-0"
           >
             <SearchIcon className="size-4" />
@@ -421,7 +417,7 @@ export function TopNav({
           </button>
 
           <ThemeCustomizer />
-          <UserMenu displayName={displayName} t={t} />
+          <UserMenu displayName={displayName} />
         </div>
       </div>
     </nav>
@@ -446,7 +442,7 @@ function avatarColor(name: string): string {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
 }
 
-function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
+function UserMenu({ displayName }: { displayName: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -455,7 +451,8 @@ function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
       open={open}
       onOpenChange={setOpen}
       trigger={{
-        ariaLabel: t('nav.userMenu'),
+        // The visible text is the user's name; WCAG 2.5.3 wants it inside the accessible name.
+        ariaLabel: `${t('nav.userMenu')}: ${displayName}`,
         label: (
           <span className="flex items-center gap-2">
             <span

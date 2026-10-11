@@ -1,9 +1,9 @@
-import { bonusTransactions, economySettings, playerDailyPresence, servers } from '@squad/db/schema';
+import { bonusTransactions, playerDailyPresence, servers } from '@squad/db/schema';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { loadEconomySettings } from '../lib/economy-settings.js';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_WINDOW_DAYS = 30;
@@ -47,20 +47,12 @@ const playerSeedContributionRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: seedContributionQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const { days } = req.query;
       const { fromDay, toDay } = resolveWindow(days);
 
-      const [settingsRow] = await app.db
-        .select({ kSeed: economySettings.kSeed })
-        .from(economySettings)
-        .where(eq(economySettings.id, 1))
-        .limit(1);
-      const kSeed = settingsRow?.kSeed ?? DEFAULT_K_SEED;
+      const kSeed = (await loadEconomySettings(app.db))?.kSeed ?? DEFAULT_K_SEED;
 
       const byServerRows = await app.db
         .select({

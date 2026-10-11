@@ -1,6 +1,5 @@
-import type { DatabaseClient } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient } from '@squad/db';
 import {
-  auditLog,
   clanGuardSettings,
   clanMembers,
   clans,
@@ -9,14 +8,9 @@ import {
   players,
   roles,
 } from '@squad/db/schema';
-import {
-  type RconOperatorCommandName,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
+import { enqueueRconCommand } from '@squad/shared-types';
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
-import { v7 as uuidv7 } from 'uuid';
 import type {
   ClanGuardSettings,
   ClanGuardTickDeps,
@@ -24,12 +18,10 @@ import type {
   OnlinePlayer,
   ProtectedClan,
   RecordModerationActionInput,
-  SendRconCommandInput,
   WriteClanGuardAuditInput,
 } from './tick.js';
 
 const SINGLETON_ID = 1;
-const RCON_STREAM_MAXLEN = 500;
 const CLAN_TAG_PROTECTION_ACTION_TYPE = 'clan_tag_protection';
 const CLAN_GUARD_AUDIT_ACTION_TYPES = {
   warn: 'clan.tag_protection.warn',
@@ -171,50 +163,13 @@ async function writeClanGuardAuditEntry(
   db: DatabaseClient,
   input: WriteClanGuardAuditInput,
 ): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: 'system',
-    actorPlayerId: null,
-    actorTokenId: null,
-    actorSystemLabel: CLAN_GUARD_SYSTEM_LABEL,
-    actorIp: null,
+  await appendAuditEntry(db, {
+    actor: { kind: 'system', label: CLAN_GUARD_SYSTEM_LABEL },
     actionType: CLAN_GUARD_AUDIT_ACTION_TYPES[input.phase],
     targetType: 'player',
     targetId: input.playerId,
-    beforeSnapshot: null,
-    afterSnapshot: null,
     context: { server_id: input.serverId, clan_id: input.clanId, message: input.message },
-    statusCode: null,
-    durationMs: null,
-    rowHash: Buffer.from([]),
   });
-}
-
-/**
- * Enqueues an operator RCON command directly onto the worker-rcon Redis
- * stream, fire-and-forget (no result wait) — mirrors the payload shape of
- * `sendRconCommandViaWorker` (apps/api/src/lib/rcon-worker-command.ts), which
- * this worker cannot import from the API package.
- */
-async function sendRconCommand(
-  redis: Pick<Redis, 'xadd'>,
-  input: SendRconCommandInput,
-): Promise<void> {
-  const request = rconCommandRequestSchema.parse({
-    request_id: uuidv7(),
-    command: input.command as RconOperatorCommandName,
-    args: input.args,
-    actor_player_id: null,
-    enqueued_at: new Date().toISOString(),
-  });
-  await redis.xadd(
-    rconCommandStream(input.serverId),
-    'MAXLEN',
-    '~',
-    String(RCON_STREAM_MAXLEN),
-    '*',
-    'request',
-    JSON.stringify(request),
-  );
 }
 
 export function createClanGuardDeps(
@@ -229,7 +184,11 @@ export function createClanGuardDeps(
       findLastWarn(db, playerId, serverId, connectedAt),
     hasRecordedKick: (playerId, serverId, connectedAt) =>
       hasRecordedKick(db, playerId, serverId, connectedAt),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input) =>
+      enqueueRconCommand(redis, input.serverId, {
+        command: input.command,
+        args: input.args,
+      }),
     recordModerationAction: (input) => recordModerationAction(db, input),
     writeAuditEntry: (input) => writeClanGuardAuditEntry(db, input),
   };

@@ -81,7 +81,9 @@ describe('connection failure', () => {
   });
 
   it('connect() is a no-op when already connected', async () => {
+    let connectionCount = 0;
     server.on('connection', (conn) => {
+      connectionCount++;
       conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
@@ -95,7 +97,8 @@ describe('connection failure', () => {
     await client.connect();
     await client.connect();
     await client.connect();
-    await client.ping();
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    expect(connectionCount).toBe(1);
     await client.close();
   });
 });
@@ -134,8 +137,8 @@ describe('close before connect emits no disconnected event', () => {
     await client.connect();
     const sock = (client as unknown as { socket?: import('node:net').Socket }).socket;
     // synthesise an "error" event before any successful ping — wasConnected is still false
+    // The client's error handler runs synchronously inside emit(), so nothing is pending afterwards.
     sock?.emit('error', new Error('pre-connected-error'));
-    await new Promise((r) => setTimeout(r, 20));
     expect(reasons).not.toContain('socket-error');
     await client.close();
   });
@@ -162,8 +165,15 @@ describe('handleFrame edge cases', () => {
         });
       });
     });
-    const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const logs: string[] = [];
+    const client = new BridgeClient({ socketPath, onLog: (message) => logs.push(message) });
+    const rpcErrors: unknown[] = [];
+    client.on('rpc-error', (error) => rpcErrors.push(error));
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    expect((client as unknown as { pending: Map<string, unknown> }).pending.size).toBe(0);
+    expect(rpcErrors).toEqual([]);
+    expect(logs).not.toContain('malformed bridge frame');
+    expect(logs).not.toContain('bridge socket closed');
     await client.close();
   });
 
@@ -184,7 +194,12 @@ describe('handleFrame edge cases', () => {
       });
     });
     const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const rtts: string[] = [];
+    client.on('rtt', (_rttMs, method) => rtts.push(method));
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    // Only the real call's response is accounted; the orphan frame must not be.
+    expect(rtts).toEqual(['ping']);
+    expect((client as unknown as { pending: Map<string, unknown> }).pending.size).toBe(0);
     await client.close();
   });
 
@@ -203,8 +218,10 @@ describe('handleFrame edge cases', () => {
         });
       });
     });
-    const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const logs: string[] = [];
+    const client = new BridgeClient({ socketPath, onLog: (message) => logs.push(message) });
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    expect(logs).toContain('bridge frame invalid JSON');
     await client.close();
   });
 
@@ -236,7 +253,10 @@ describe('handleFrame edge cases', () => {
       });
     });
     const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const connected: unknown[] = [];
+    client.on('connected', (info) => connected.push(info));
+    expect(await client.ping()).toBe('plain-string');
+    expect(connected).toEqual([]);
     await client.close();
   });
 
@@ -335,10 +355,10 @@ describe('socket.write callback error path', () => {
     const onLog = vi.fn();
     (client as unknown as { onLog: (m: string, meta?: unknown) => void }).onLog = onLog;
     const atomicWritePromise = client.fileAtomicWrite({ path: '/x', content: 'y' }).catch((e) => e);
-    await new Promise((r) => setTimeout(r, 30));
     const pending = (
       client as unknown as { pending: Map<string, { reject: (e: unknown) => void }> }
     ).pending;
+    await vi.waitFor(() => expect(pending.size).toBe(1));
     for (const [, p] of pending) {
       p.reject('plain-string-rejection');
     }
@@ -509,6 +529,8 @@ describe('all wrapper methods dispatch the correct method id', () => {
     ['container_rm', (c) => c.containerRm({ name: 'squad-x' })],
     ['container_inspect', (c) => c.containerInspect({ name: 'squad-x' })],
     ['container_stats', (c) => c.containerStats({ name: 'squad-x' })],
+    ['container_inspect_batch', (c) => c.containerInspectBatch({ names: ['squad-x'] })],
+    ['container_stats_batch', (c) => c.containerStatsBatch({ names: ['squad-x'] })],
     ['squad_log_retention_sweep', (c) => c.squadLogRetentionSweep()],
     ['host_agent_restart', (c) => c.hostAgentRestart()],
   ];
@@ -538,7 +560,8 @@ describe('close() while a call is pending', () => {
     });
     const client = new BridgeClient({ socketPath, defaultTimeoutMs: 60_000 });
     const inFlight = client.fileAtomicWrite({ path: '/x', content: 'y' }).catch((err) => err);
-    await new Promise((r) => setTimeout(r, 50));
+    const pending = (client as unknown as { pending: Map<string, unknown> }).pending;
+    await vi.waitFor(() => expect(pending.size).toBe(1));
     await client.close();
     const err = await inFlight;
     expect((err as { code?: string }).code).toBe('transport');
@@ -563,7 +586,6 @@ describe('socket "error" after a successful connect emits disconnected("socket-e
     const reasons: string[] = [];
     client.on('disconnected', (r) => reasons.push(r));
     await client.ping();
-    await new Promise((r) => setTimeout(r, 10));
     // Synthesise an "error" event on the server-facing connection. The
     // client's socket is the symmetric peer so it raises 'error' too via
     // 'close' — but to definitively trip the 'error' branch we emit on
@@ -571,8 +593,7 @@ describe('socket "error" after a successful connect emits disconnected("socket-e
     const clientSock = (client as unknown as { socket?: Socket }).socket;
     expect(clientSock).toBeDefined();
     clientSock?.emit('error', new Error('synthetic-rst'));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(reasons).toContain('socket-error');
+    await vi.waitFor(() => expect(reasons).toContain('socket-error'));
     connSeen?.destroy();
     await client.close();
   });
@@ -597,8 +618,7 @@ describe('socket "close" after a successful connect emits disconnected("socket-c
     client.on('disconnected', (r) => reasons.push(r));
     await client.ping();
     connSeen?.end();
-    await new Promise((r) => setTimeout(r, 30));
-    expect(reasons).toContain('socket-closed');
+    await vi.waitFor(() => expect(reasons).toContain('socket-closed'));
     await client.close();
   });
 });
@@ -620,8 +640,16 @@ describe('pause / resume (stream backpressure)', () => {
     await vi.waitFor(() => expect(requestId).not.toBe(''));
 
     client.pause();
-    sendFrame(conn as Socket, { id: requestId, stream: 'stdout', data: 'while-paused' });
-    await new Promise((r) => setTimeout(r, 100));
+    // The frame is in the kernel buffer (the write callback fired) but a paused
+    // client socket does not read it, whatever time passes.
+    await new Promise<void>((resolve) =>
+      (conn as Socket).write(
+        encodeFrame({ id: requestId, stream: 'stdout', data: 'while-paused' }),
+        () => resolve(),
+      ),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((client as unknown as { socket: Socket }).socket.isPaused()).toBe(true);
     expect(frames).toEqual([]);
 
     client.resume();
@@ -629,5 +657,85 @@ describe('pause / resume (stream backpressure)', () => {
     sendFrame(conn as Socket, { id: requestId, ok: true, result: { bytes_sent: 12 } });
     await expect(done).resolves.toEqual({ bytes_sent: 12 });
     await client.close();
+  });
+});
+
+// containerLogsFollow has no timeout, so its pending entry carries no timer:
+// every path that settles a pending call must also work without one.
+describe('a call without a timeout (containerLogsFollow)', () => {
+  const follow = (client: BridgeClient, onStream: () => void = () => undefined) =>
+    client.containerLogsFollow({ name: 'squad-test' }, onStream).catch((err) => err);
+
+  it('is rejected with "client closed" when the client closes', async () => {
+    server.on('connection', () => {});
+    const client = new BridgeClient({ socketPath });
+    const inFlight = follow(client);
+    await new Promise((r) => setTimeout(r, 50));
+    await client.close();
+    expect(await inFlight).toMatchObject({ code: 'transport', message: 'client closed' });
+  });
+
+  it('is rejected with "socket closed" when the bridge drops the connection', async () => {
+    server.on('connection', (conn) => {
+      conn.once('data', () => conn.destroy());
+    });
+    const client = new BridgeClient({ socketPath });
+    try {
+      expect(await follow(client)).toMatchObject({ code: 'transport', message: 'socket closed' });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('is rejected when the bridge sends an oversized frame header', async () => {
+    server.on('connection', (conn) => {
+      conn.once('data', () => {
+        const header = Buffer.alloc(4);
+        header.writeUInt32BE(0xffffffff, 0);
+        conn.write(header);
+      });
+    });
+    const client = new BridgeClient({ socketPath });
+    try {
+      expect(await follow(client)).toMatchObject({ code: 'transport' });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('is rejected as internal when its stream callback throws', async () => {
+    server.on('connection', (conn) => {
+      conn.once('data', (chunk: Buffer) => {
+        sendFrame(conn, { id: readReq(chunk).id, stream: 'stdout', data: 'aGk=' });
+      });
+    });
+    const client = new BridgeClient({ socketPath });
+    try {
+      const err = await follow(client, () => {
+        throw new Error('callback exploded');
+      });
+      expect(err).toMatchObject({ code: 'internal' });
+      expect((err as Error).message).toContain('stream callback failed: callback exploded');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('is rejected when the request cannot be written to the socket', async () => {
+    server.on('connection', () => {});
+    const client = new BridgeClient({ socketPath });
+    try {
+      await client.connect();
+      const internal = client as unknown as {
+        socket: { write: (data: Buffer, cb: (err?: Error) => void) => boolean };
+      };
+      internal.socket.write = (_data, cb) => {
+        cb(new Error('broken pipe'));
+        return false;
+      };
+      expect(await follow(client)).toMatchObject({ code: 'transport', message: 'broken pipe' });
+    } finally {
+      await client.close();
+    }
   });
 });

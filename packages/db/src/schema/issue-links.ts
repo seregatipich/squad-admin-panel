@@ -45,18 +45,14 @@ export const issueLinks = pgTable(
     createdBy: uuid('created_by').references(() => players.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    entityTypeCheck: check(
+  (table) => [
+    check(
       'issue_links_entity_type_check',
       sql`${table.entityType} IN ('player','server','moderation_action','media_file')`,
     ),
-    issueEntityKey: uniqueIndex('issue_links_issue_entity_key').on(
-      table.issueId,
-      table.entityType,
-      table.entityId,
-    ),
-    entityIdx: index('issue_links_entity_idx').on(table.entityType, table.entityId),
-  }),
+    uniqueIndex('issue_links_issue_entity_key').on(table.issueId, table.entityType, table.entityId),
+    index('issue_links_entity_idx').on(table.entityType, table.entityId),
+  ],
 );
 
 export type IssueLinkRow = typeof issueLinks.$inferSelect;

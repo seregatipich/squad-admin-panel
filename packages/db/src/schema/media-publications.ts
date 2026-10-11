@@ -77,22 +77,19 @@ export const mediaPublications = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    destinationCheck: check(
+  (table) => [
+    check(
       'media_publications_destination_check',
       sql`${table.destination} IN ('youtube','telegram')`,
     ),
-    statusCheck: check(
+    check(
       'media_publications_status_check',
       sql`${table.status} IN ('queued','uploading','published','failed')`,
     ),
-    attemptsNonneg: check('media_publications_attempts_nonneg', sql`${table.attempts} >= 0`),
-    mediaDestinationKey: uniqueIndex('media_publications_media_destination_key').on(
-      table.mediaId,
-      table.destination,
-    ),
-    dueIdx: index('media_publications_due_idx').on(table.status, table.nextAttemptAt),
-  }),
+    check('media_publications_attempts_nonneg', sql`${table.attempts} >= 0`),
+    uniqueIndex('media_publications_media_destination_key').on(table.mediaId, table.destination),
+    index('media_publications_due_idx').on(table.status, table.nextAttemptAt),
+  ],
 );
 
 export type MediaPublicationRow = typeof mediaPublications.$inferSelect;

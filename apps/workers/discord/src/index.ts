@@ -4,6 +4,7 @@ import {
   allProgressing,
   createDiscordRedactingStream,
   createProgressGate,
+  loadEncryptionKey,
   type ProgressGate,
   startHeartbeat,
   tickStaleAfterMs,
@@ -11,7 +12,6 @@ import {
 import Redis from 'ioredis';
 import pino from 'pino';
 import { DEFAULT_RECLAIM_MIN_IDLE_MS, runNotifyLoop } from './consume.js';
-import { loadEncryptionKey } from './crypto.js';
 import { positiveIntEnv } from './env.js';
 import { runRoleSyncLoop } from './role-sync-consume.js';
 import type { DeliveryResult, SenderDeps } from './sender.js';
@@ -53,9 +53,8 @@ const log = pino(
  *
  * `DATABASE_URL` and `APP_ENCRYPTION_KEY` are required to actually decrypt
  * webhook URLs and deliver anything; without either, the worker stays idle
- * (heartbeat only) rather than crash-looping, mirroring the `worker-stats`
- * degraded-idle guard — this keeps the existing `contract.test.ts` (which
- * only sets `REDIS_URL`) green.
+ * (heartbeat only) rather than crash-looping — this keeps the existing
+ * `contract.test.ts` (which only sets `REDIS_URL`) green.
  */
 async function main() {
   const redisUrl = process.env.REDIS_URL;

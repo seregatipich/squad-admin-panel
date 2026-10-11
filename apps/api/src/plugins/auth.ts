@@ -8,8 +8,8 @@ import {
   hashApiToken,
   looksLikeApiToken,
 } from '../lib/api-tokens.js';
-import { loadAuthContext, narrowToTokenScopes } from '../lib/rbac.js';
-import { invalidateSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
+import { loadAuthContext, narrowToTokenScopes, toSnakeCase } from '../lib/rbac.js';
+import { refreshSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
 
 export const SESSION_COOKIE = '__Host-sid';
 
@@ -32,6 +32,7 @@ export const HOST_COOKIE_ATTRIBUTES = {
 export default fp(async (app) => {
   const ttlSeconds = app.config.SESSION_TTL_SECONDS;
   const throttleSeconds = app.config.SESSION_TOUCH_THROTTLE_SECONDS;
+  const absoluteTtlSeconds = app.config.SESSION_ABSOLUTE_TTL_SECONDS;
 
   app.addHook('onRequest', async (req, reply) => {
     const cookieToken = req.cookies[SESSION_COOKIE];
@@ -39,7 +40,7 @@ export default fp(async (app) => {
       // The session itself is resolved on every request, so revoking it (Redis
       // entry and row deleted) takes effect at once; only the player's identity
       // and role come from the 30 s auth cache (`loadAuthContext`).
-      const session = await resolveSession(app.db, app.redis, cookieToken);
+      const session = await resolveSession(app.db, app.redis, cookieToken, absoluteTtlSeconds);
       const auth = session ? await loadAuthContext(app.db, session.playerId) : null;
       if (session && auth) {
         const { player, permissions } = auth;
@@ -55,15 +56,18 @@ export default fp(async (app) => {
           sessionId: session.id,
           redis: app.redis,
           now: new Date(),
+          lastActivityAt: session.lastActivityAt,
           ttlSeconds,
           throttleSeconds,
-          updateDb: async (expiresAt, lastActivity) => {
+          updateDb: async (expiresAt, lastActivityAt) => {
             await app.db
               .update(sessionsTable)
-              .set({ expiresAt, lastActivityAt: lastActivity })
+              .set({ expiresAt, lastActivityAt })
               .where(eq(sessionsTable.id, session.id));
-            // The cached entry still carries the pre-touch deadline (#52).
-            await invalidateSessionCache(app.redis, session.id);
+            // The cached entry still carries the pre-touch deadline (#52):
+            // rewrite it rather than delete it, so the next request does not
+            // fall through to Postgres.
+            await refreshSessionCache(app.redis, { ...session, expiresAt, lastActivityAt });
           },
         });
         if (touched) {
@@ -134,7 +138,7 @@ export default fp(async (app) => {
     if (
       req.session &&
       !req.user?.permissions.panelAccess &&
-      req.routeOptions?.config?.selfService !== true
+      req.routeOptions.config.selfService !== true
     ) {
       req.user = undefined;
       req.session = undefined;
@@ -147,31 +151,32 @@ export default fp(async (app) => {
     // Before this hook was inverted, a route with neither `public` nor
     // `permissions` was silently served to anonymous callers (`/api/docs*`,
     // `GET /api/v1/host/bridge-status`, and others) — see #230 for the audit.
-    if (req.routeOptions?.config?.public === true) return;
+    if (req.routeOptions.config.public === true) return;
     if (!req.user) {
       reply.code(401).send({ error: 'unauthenticated' });
       return;
     }
-    const required = req.routeOptions?.config?.permissions ?? [];
+    const required = req.routeOptions.config.permissions ?? [];
     for (const perm of required) {
       if (!req.user.permissions.permissions.has(perm)) {
         reply.code(403).send({ error: 'forbidden', required });
         return;
       }
     }
-    for (const flag of req.routeOptions?.config?.roleFlags ?? []) {
+    for (const flag of req.routeOptions.config.roleFlags ?? []) {
       if (!req.user.permissions[flag]) {
         reply.code(403).send({ error: 'forbidden', required: toSnakeCase(flag) });
         return;
       }
     }
+    for (const permission of req.routeOptions.config.squadPermissions ?? []) {
+      if (!req.user.permissions.squadPermissions.has(permission)) {
+        reply.code(403).send({ error: 'forbidden', required: permission });
+        return;
+      }
+    }
   });
 });
-
-/** `canManageClans` → `can_manage_clans`: the spelling of role flags in the API. */
-function toSnakeCase(flag: string): string {
-  return flag.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-}
 
 async function touchApiTokenLastUsed(app: FastifyInstance, tokenId: string): Promise<void> {
   const lockKey = `api-token-touch:${tokenId}`;

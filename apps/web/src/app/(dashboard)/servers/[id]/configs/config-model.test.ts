@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
+import { apiError } from '@/test-support';
 import {
   decodeFile,
   describeConfigError,
@@ -7,10 +8,6 @@ import {
   mixedEolNotice,
   writeBlockedReason,
 } from './config-model';
-
-function apiError(status: number, body: unknown): ApiError {
-  return new ApiError('/api/v1/servers/s/configs/Server.cfg', status, JSON.stringify(body));
-}
 
 describe('describeConfigError', () => {
   it('names the missing permission instead of showing the raw 403 body', () => {
@@ -36,19 +33,19 @@ describe('describeConfigError', () => {
   });
 
   it('explains a body over the request size limit', () => {
-    const text = describeConfigError(apiError(413, { code: 'FST_ERR_CTP_BODY_TOO_LARGE' }));
+    const text = describeConfigError(apiError(413, { error: 'payload_too_large' }));
     expect(text).toContain('Файл слишком большой');
   });
 
   it('explains a failed request validation', () => {
     const text = describeConfigError(
-      apiError(400, { statusCode: 400, code: 'FST_ERR_VALIDATION', message: 'body/content' }),
+      apiError(400, { error: 'validation_failed', message: 'body/content' }),
     );
     expect(text).toContain('Запрос отклонён проверкой данных');
   });
 
   it('keeps server errors free of the response body', () => {
-    const text = describeConfigError(apiError(500, { error: 'internal_error', requestId: 'r1' }));
+    const text = describeConfigError(apiError(500, { error: 'internal_error', request_id: 'r1' }));
     expect(text).toBe('Ошибка сервера (HTTP 500). Повторите позже.');
   });
 

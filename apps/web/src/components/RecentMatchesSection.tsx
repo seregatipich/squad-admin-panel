@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
 
 import {
   Badge,
@@ -24,10 +23,10 @@ import {
 } from '@/components/ui';
 import { apiFetch, describeHttpError } from '@/lib/api';
 import { formatMatchDuration, serverLabel } from '@/lib/format';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import {
   allMatchesHref,
   type MatchOutcome,
-  type MatchSummary,
   outcomeLabel,
   parseMatchSummary,
   winratePercent,
@@ -43,32 +42,17 @@ function outcomeTone(outcome: MatchOutcome): BadgeTone {
 }
 
 export function RecentMatchesSection({ playerId }: { playerId: string }) {
-  const [summary, setSummary] = useState<MatchSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    apiFetch<unknown>(`/api/v1/players/${playerId}/match-summary`)
-      .then((body) => {
-        const parsed = parseMatchSummary(body);
-        if (!parsed) throw new Error('Неверный формат ответа');
-        if (!cancelled) setSummary(parsed);
-      })
-      .catch((e) => {
-        if (!cancelled) setError(describeHttpError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
+  const path = `/api/v1/players/${playerId}/match-summary`;
+  const {
+    data: summary,
+    loading,
+    error,
+    refresh,
+  } = usePolledResource(path, async (signal) => {
+    const parsed = parseMatchSummary(await apiFetch<unknown>(path, { signal }));
+    if (!parsed) throw new Error('Неверный формат ответа');
+    return parsed;
+  });
 
   const percent = summary ? winratePercent(summary.winrate) : null;
   const hasRows = Boolean(summary && summary.recent.length > 0);
@@ -93,9 +77,9 @@ export function RecentMatchesSection({ playerId }: { playerId: string }) {
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить матчи"
-            description={error}
+            description={describeHttpError(error)}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
@@ -127,7 +111,7 @@ export function RecentMatchesSection({ playerId }: { playerId: string }) {
                       className="whitespace-nowrap font-mono text-accent"
                       title="Открыть матч"
                     >
-                      {formatAbsolute(match.started_at, 'ru-RU') ?? match.started_at}
+                      {formatAbsolute(match.started_at) ?? match.started_at}
                     </Link>
                   </Td>
                   <Td>

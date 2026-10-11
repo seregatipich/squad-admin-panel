@@ -15,6 +15,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { combatGuard } from '../lib/combat-guard.js';
+import { toIso } from '../lib/iso-date.js';
 
 const CACHE_PREFIX = 'dossier:';
 const CACHE_TTL_SECONDS = 60;
@@ -39,11 +40,6 @@ function toNumber(value: string | null): number | null {
 }
 
 /** Raw SQL aggregates bypass drizzle's column mapping: normalise Date-or-text timestamps. */
-function toIso(value: Date | string | null): string | null {
-  if (value === null) return null;
-  return (value instanceof Date ? value : new Date(value)).toISOString();
-}
-
 /**
  * DOSSIER-5 (#192): one consolidated read-only dossier payload per player.
  *
@@ -96,10 +92,7 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (known.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (known.length === 0) return reply.code(404).send({ error: 'player_not_found' });
 
       const cacheKey = `${CACHE_PREFIX}${playerId}:${from?.toISOString() ?? ''}:${
         to?.toISOString() ?? ''

@@ -22,3 +22,54 @@ export function positiveIntEnv(
   }
   return value;
 }
+
+/**
+ * Reads an integer setting from the environment, failing fast on anything that is not one.
+ *
+ * @param name - Environment variable name, used in the error message.
+ * @param fallback - Value returned when the variable is unset or blank; `undefined` lets a
+ *   caller keep a default that lives elsewhere.
+ * @param bounds - Inclusive limits; `min` defaults to 0 (so negative numbers are rejected)
+ *   and `max` to `Number.MAX_SAFE_INTEGER`.
+ * @param env - Environment to read from; defaults to `process.env`.
+ * @returns The parsed integer, or `fallback` when the variable is not set.
+ * @throws Error when the variable is set to something other than a whole number within the
+ *   bounds, so a typo fails startup instead of becoming `NaN` or a silent default.
+ */
+export function integerEnv<Fallback extends number | undefined>(
+  name: string,
+  fallback: Fallback,
+  bounds: { min?: number; max?: number } = {},
+  env: NodeJS.ProcessEnv = process.env,
+): number | Fallback {
+  const { min = 0, max = Number.MAX_SAFE_INTEGER } = bounds;
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}, got "${raw}"`);
+  }
+  return value;
+}
+
+/**
+ * Reads a mandatory setting from the environment. A missing or empty value is reported and ends
+ * the process with exit code 1, the way a worker without its database or Redis URL cannot start.
+ *
+ * @param name - Environment variable name.
+ * @param log - Where the failure is reported as `fatal`; without it the message goes to stderr,
+ *   for workers that have no logger yet.
+ * @param env - Environment to read from; defaults to `process.env`.
+ * @returns The non-empty value.
+ */
+export function requiredEnv(
+  name: string,
+  log?: { fatal: (message: string) => void },
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const value = env[name];
+  if (value) return value;
+  if (log) log.fatal(`${name} is required`);
+  else console.error(`fatal: ${name} is required`);
+  return process.exit(1);
+}

@@ -8,14 +8,9 @@ export const CHAT_FLAG_PATTERN_MAX = 200;
 export const CHAT_FLAG_MAX_REPEAT = 100;
 
 const PATTERN_TYPE_SET: ReadonlySet<string> = new Set(CHAT_FLAG_PATTERN_TYPES);
-const LOCALE_SET: ReadonlySet<string> = new Set(CHAT_FLAG_LOCALES);
 
 export function isChatFlagPatternType(x: string): x is ChatFlagPatternType {
   return PATTERN_TYPE_SET.has(x);
-}
-
-export function isChatFlagLocale(x: string): x is ChatFlagLocale {
-  return LOCALE_SET.has(x);
 }
 
 export type ChatFlagValidation = { ok: true } | { ok: false; error: string };
@@ -156,6 +151,10 @@ function hasAmbiguousAlternation(frame: GroupFrame): boolean {
  *   may match the same character (`\w*\w*\w*`, `.*x.*y.*`, `a+a+a+`): each
  *   one multiplies the backtracking work on a failing match (polynomial blow-up).
  * - `repeat_too_large` — a `{n,m}` bound above {@link CHAT_FLAG_MAX_REPEAT}.
+ * - `backreference` — a numeric (`\1`-`\9`) or named (`\k<name>`) backreference.
+ *   Matching one is not regular, so no static bound holds: `(a+)\1+$` and
+ *   `(\w+)\s\1\s\1` backtrack for over 100 ms on a few hundred characters
+ *   without tripping any of the shapes above.
  *
  * It intentionally over-rejects some safe patterns (for example `(a|b)+`,
  * which `[ab]+` expresses safely); chat-flag rules rarely need more.
@@ -198,6 +197,10 @@ function detectDangerousRegex(pattern: string): string | null {
     const ch = pattern[i] as string;
     let error: string | null = null;
     if (ch === '\\') {
+      const escaped = pattern[i + 1] ?? '';
+      if (/[1-9]/.test(escaped) || (escaped === 'k' && pattern[i + 2] === '<')) {
+        return 'backreference';
+      }
       i += 2;
       error = consumeAtom('wide', null);
     } else if (ch === '[') {
@@ -274,8 +277,8 @@ export function compileChatFlagRule(rule: ChatFlagRuleInput): CompiledChatFlagRu
         'iu',
       );
       return { id: rule.id, test: (message) => boundary.test(message) };
-      /* v8 ignore next 3 -- escaped word patterns never produce an invalid RegExp; defensive */
     } catch {
+      /* v8 ignore next -- @preserve escaped word patterns never produce an invalid RegExp; defensive */
       return null;
     }
   }

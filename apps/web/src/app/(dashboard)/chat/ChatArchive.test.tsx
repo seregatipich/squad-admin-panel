@@ -14,6 +14,7 @@ vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
 
 import type { ChatMessage } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { deferred } from '@/test-support';
 import { ChatArchive } from './ChatArchive';
 
 const MESSAGES_RESPONSE = {
@@ -56,17 +57,10 @@ function mockFetch(opts: { canBan: boolean }) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   currentSearchParams = stableSearchParams;
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
   it('hides the «Забанить ник» button without the ban squad permission', async () => {
@@ -308,6 +302,19 @@ function emitChatFrame(message: ChatMessage) {
   act(() => handler({ type: 'chat.message', data: message }));
 }
 
+/**
+ * Fakes only the timers after the first load, so the head refetch delay is a
+ * clock advance; testing-library's async helpers wait on a real `setTimeout`
+ * and must not be used until `vi.useRealTimers()`.
+ */
+function fakeTimersAndAdvance() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  return (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+}
+
 function archiveCalls(fetchMock: ReturnType<typeof chatFetch>) {
   return fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/chat/messages'));
 }
@@ -340,6 +347,7 @@ describe('ChatArchive — живой поток и поиск по игроку'
     render(<ChatArchive />);
     await screen.findByText('page one');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
+    const advance = fakeTimersAndAdvance();
 
     // The frame carries a nickname that does not contain «Rambo»: the old
     // client-side match dropped it, the archive (past names) still returns it.
@@ -348,9 +356,8 @@ describe('ChatArchive — живой поток и поиск по игроку'
     emitChatFrame(liveFrame({ id: 'live-2', player_name: 'SomethingElse' }));
     expect(screen.queryByText('live hello')).not.toBeInTheDocument();
 
-    expect(
-      await screen.findByText('renamed player message', undefined, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    await advance(1000);
+    expect(screen.getByText('renamed player message')).toBeInTheDocument();
     expect(screen.getAllByText('page one')).toHaveLength(1);
     // Two frames inside the delay produce one refetch: the initial load plus the head.
     expect(archiveCalls(fetchMock)).toHaveLength(2);
@@ -364,9 +371,10 @@ describe('ChatArchive — живой поток и поиск по игроку'
     render(<ChatArchive />);
     await screen.findByText('page one');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
+    const advance = fakeTimersAndAdvance();
 
     emitChatFrame(liveFrame({ channel: 'ChatAll' }));
-    await new Promise((resolve) => setTimeout(resolve, 1300));
+    await advance(1300);
 
     expect(archiveCalls(fetchMock)).toHaveLength(1);
   });

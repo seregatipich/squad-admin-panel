@@ -14,7 +14,7 @@ fail() {
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
-mkdir -p "$fixture/bin" "$fixture/scripts" "$fixture/apps/web/.vitest-reports"
+mkdir -p "$fixture/bin" "$fixture/scripts" "$fixture/apps/web/.vitest/blob"
 cp "$repo_root/scripts/ci-merge-coverage.sh" "$fixture/scripts/"
 
 # gh: `api` lists the artifacts in $PUBLISHED; `run download --name N --dir D` drops a blob into D.
@@ -44,8 +44,8 @@ run_case() { # <own-index> <count> -> sets status; PUBLISHED and MERGE_FAIL come
   : >"$fixture/gh.log"
   : >"$fixture/pnpm.log"
   : >"$fixture/out"
-  rm -f "$fixture"/apps/web/.vitest-reports/*
-  echo '{}' >"$fixture/apps/web/.vitest-reports/blob-$1-$2.json"
+  rm -f "$fixture"/apps/web/.vitest/blob/*
+  echo '{}' >"$fixture/apps/web/.vitest/blob/blob-$1-$2.json"
   STUB_DIR="$fixture" BLOB_COUNT=$2 PATH="$fixture/bin:$PATH" GITHUB_RUN_ID=1 GITHUB_REPOSITORY=o/r \
     GITHUB_OUTPUT="$fixture/out" bash "$fixture/scripts/ci-merge-coverage.sh" web "$2" >"$fixture/stdout" 2>&1
   status=$?
@@ -54,9 +54,9 @@ run_case() { # <own-index> <count> -> sets status; PUBLISHED and MERGE_FAIL come
 # --- The last shard: its sibling's blob is published, so it downloads it and merges in apps/web. ---
 PUBLISHED='vitest-blob-web-1 vitest-blob-web-2 vitest-api-other' run_case 2 2
 [ "$status" -eq 0 ] || fail "last shard exited $status ($(cat "$fixture/stdout"))"
-grep -Fq "run download 1 --repo o/r --name vitest-blob-web-1 --dir $fixture/apps/web/.vitest-reports" "$fixture/gh.log" ||
+grep -Fq "run download 1 --repo o/r --name vitest-blob-web-1 --dir $fixture/apps/web/.vitest/blob" "$fixture/gh.log" ||
   fail "last shard did not download the sibling blob: $(cat "$fixture/gh.log")"
-[ -f "$fixture/apps/web/.vitest-reports/blob-1-2.json" ] || fail 'the sibling blob is not next to the own one'
+[ -f "$fixture/apps/web/.vitest/blob/blob-1-2.json" ] || fail 'the sibling blob is not next to the own one'
 grep -Fxq "$fixture/apps/web: exec vitest run --merge-reports --coverage" "$fixture/pnpm.log" ||
   fail "last shard did not merge in apps/web: $(cat "$fixture/pnpm.log")"
 grep -Fxq 'merged=true' "$fixture/out" || fail 'last shard did not report merged=true'

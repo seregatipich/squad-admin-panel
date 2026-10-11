@@ -1,7 +1,8 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
+  applyCombatEventsToDossier,
   applyCombatEventToDossier,
   type DossierCombatEvent,
   type DossierSql,
@@ -234,6 +235,103 @@ describeIfDb('applyCombatEventToDossier — incremental UPSERT', () => {
   });
 });
 
+describeIfDb('applyCombatEventsToDossier — a batch equals the events applied one by one', () => {
+  /** A mixed firefight: damage with and without a value, kills, a teamkill, a suicide, vehicle work. */
+  function firefight(attackerPlayerId: string): DossierCombatEvent[] {
+    const at = (offsetMs: number) => new Date(monthStart.getTime() + offsetMs);
+    return [
+      death({ attackerPlayerId, eventType: 'damage', damage: 40, occurredAt: at(1000) }),
+      death({ attackerPlayerId, eventType: 'damage', damage: 60.5, occurredAt: at(3000) }),
+      death({ attackerPlayerId, eventType: 'damage', damage: null, occurredAt: at(2000) }),
+      death({ attackerPlayerId, eventType: 'damage', damage: null, weapon: 'BP_M4' }),
+      death({ attackerPlayerId, occurredAt: at(4000) }),
+      death({ attackerPlayerId, isTeamkill: true, occurredAt: at(5000) }),
+      death({ attackerPlayerId, victimPlayerId: attackerPlayerId, weapon: 'BP_Grenade' }),
+      death({ attackerPlayerId, attackerVehicle: 'BTR82A', occurredAt: at(6000) }),
+      death({
+        attackerPlayerId,
+        eventType: 'damage',
+        damage: 30,
+        attackerVehicle: 'BTR82A',
+        weapon: 'BP_BTR_Gun',
+      }),
+      death({
+        attackerPlayerId,
+        eventType: 'damage',
+        damage: null,
+        attackerVehicle: 'UH60',
+        weapon: 'BP_BTR_Gun',
+      }),
+      death({
+        attackerPlayerId,
+        eventType: 'vehicle_destroyed',
+        victimVehicle: 'BMP2',
+        weapon: 'BP_ATGM',
+      }),
+      death({
+        attackerPlayerId,
+        eventType: 'vehicle_destroyed',
+        victimVehicle: 'BMP2',
+        weapon: 'BP_ATGM',
+      }),
+      death({ attackerPlayerId, eventType: 'wound' }),
+      death({ attackerPlayerId: null, eventType: 'damage', damage: 5 }),
+    ];
+  }
+
+  async function aggregatesOf(playerId: string) {
+    const weapons = await sql`
+      SELECT weapon, kills, teamkills, shots_events, damage::text AS damage, last_used_at
+      FROM player_weapon_stats WHERE player_id = ${playerId} ORDER BY weapon`;
+    const vehicles = await sql`
+      SELECT vehicle_asset_id, kills, damage::text AS damage
+      FROM player_vehicle_stats WHERE player_id = ${playerId} ORDER BY vehicle_asset_id`;
+    const destroyed = await sql`
+      SELECT victim_vehicle_asset_id, weapon, destroyed_count
+      FROM player_vehicle_kills WHERE player_id = ${playerId} ORDER BY victim_vehicle_asset_id, weapon`;
+    return { weapons: [...weapons], vehicles: [...vehicles], destroyed: [...destroyed] };
+  }
+
+  it('produces the same aggregate rows as one-by-one application', async () => {
+    for (const event of firefight(ATTACKER)) await applyCombatEventToDossier(sql, event);
+    await applyCombatEventsToDossier(sql, firefight(EOS_ONLY));
+
+    const single = await aggregatesOf(ATTACKER);
+    const batched = await aggregatesOf(EOS_ONLY);
+
+    expect(batched).toEqual(single);
+    // Guard against a vacuous comparison: the firefight really wrote rows.
+    expect(single.weapons.length).toBeGreaterThanOrEqual(4);
+    expect(single.vehicles).toHaveLength(2);
+    expect(single.destroyed).toEqual([
+      { victim_vehicle_asset_id: 'BMP2', weapon: 'BP_ATGM', destroyed_count: 2 },
+    ]);
+  });
+
+  it('adds a second batch on top of the first, like repeated single events', async () => {
+    await applyCombatEventsToDossier(sql, firefight(EOS_ONLY));
+    await applyCombatEventsToDossier(sql, firefight(EOS_ONLY));
+    for (const event of firefight(ATTACKER)) await applyCombatEventToDossier(sql, event);
+    for (const event of firefight(ATTACKER)) await applyCombatEventToDossier(sql, event);
+
+    expect(await aggregatesOf(EOS_ONLY)).toEqual(await aggregatesOf(ATTACKER));
+  });
+
+  it('does nothing for an empty batch', async () => {
+    await applyCombatEventsToDossier(sql, []);
+    const { n } = defined(
+      (await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM player_weapon_stats`)[0],
+    );
+    expect(n).toBe(0);
+  });
+
+  it('works through the drizzle executor too', async () => {
+    await applyCombatEventsToDossier(drz, firefight(EOS_ONLY));
+    for (const event of firefight(ATTACKER)) await applyCombatEventToDossier(sql, event);
+    expect(await aggregatesOf(EOS_ONLY)).toEqual(await aggregatesOf(ATTACKER));
+  });
+});
+
 // A suicide (own grenade, own vehicle wreck) reaches combat_events as a death
 // whose attacker and victim are the same player; the match roster never
 // counts it as a kill, and neither may the dossier.
@@ -349,7 +447,23 @@ describeIfDb('reconcileDossierAggregates', () => {
     const repairing = reconcileDossierAggregates(sql, { repair: true }).then((result) => {
       repaired = result.repaired;
     });
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // Positive evidence that the repair is parked behind the ingest's row lock, read from
+    // another connection: a not-granted lock request on the table it wants.
+    const observer = postgres(DATABASE_URL as string, { max: 1, onnotice: () => undefined });
+    try {
+      await vi.waitFor(
+        async () => {
+          const [waiting] = await observer<{ n: number }[]>`
+            SELECT count(*)::int AS n
+            FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+            WHERE NOT l.granted AND c.relname = 'player_weapon_stats'`;
+          expect(waiting?.n).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+    } finally {
+      await observer.end();
+    }
     expect(repaired).toBe(false);
 
     releaseIngest();

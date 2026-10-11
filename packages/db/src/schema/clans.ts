@@ -40,17 +40,12 @@ export const clans = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    nameActiveKey: uniqueIndex('clans_name_active_key')
-      .on(table.name)
-      .where(sql`deleted_at IS NULL`),
-    isPublicIdx: index('clans_is_public_idx').on(table.isPublic).where(sql`deleted_at IS NULL`),
-    nameLengthCheck: check(
-      'clans_name_length',
-      sql`char_length(name) >= 1 AND char_length(name) <= 32`,
-    ),
-    prioritySlotsCheck: check('clans_max_priority_slots_nonneg', sql`max_priority_slots >= 0`),
-  }),
+  (table) => [
+    uniqueIndex('clans_name_active_key').on(table.name).where(sql`deleted_at IS NULL`),
+    index('clans_is_public_idx').on(table.isPublic).where(sql`deleted_at IS NULL`),
+    check('clans_name_length', sql`char_length(name) >= 1 AND char_length(name) <= 32`),
+    check('clans_max_priority_slots_nonneg', sql`max_priority_slots >= 0`),
+  ],
 );
 
 export const clanMembers = pgTable(
@@ -66,12 +61,12 @@ export const clanMembers = pgTable(
     hasPriority: boolean('has_priority').notNull().default(false),
     joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.clanId, table.playerId] }),
-    playerUniqueIdx: uniqueIndex('clan_members_player_unique_idx').on(table.playerId),
-    clanRoleIdx: index('clan_members_clan_role_idx').on(table.clanId, table.memberRole),
-    roleCheck: check('clan_members_role_enum', sql`member_role IN ('leader','deputy','member')`),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.clanId, table.playerId] }),
+    uniqueIndex('clan_members_player_unique_idx').on(table.playerId),
+    index('clan_members_clan_role_idx').on(table.clanId, table.memberRole),
+    check('clan_members_role_enum', sql`member_role IN ('leader','deputy','member')`),
+  ],
 );
 
 export type ClanRow = typeof clans.$inferSelect;

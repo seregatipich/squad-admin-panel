@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
  * `docker system prune -a -f --filter label!=panel.preserve=true`, which
  * deletes every unused tagged image without that label. The rnsquadjs
  * sidecar starts with `--pull never`, the restic sidecar is only up during a
- * backup, and scripts/rollback-tk104.sh relies on the previous release's
- * api/web/worker images staying loaded — so every panel-built image must
- * carry the label in its final stage.
+ * backup, and the deploy keeps the previous release's api/web/worker images
+ * loaded for scripts/rollback-stand.sh (#151) — so every panel-built image
+ * must carry the label in its final stage, and the bridge must keep
+ * filtering on it.
  */
 
 const REPO_ROOT = resolve(__dirname, '../..');
@@ -41,5 +42,15 @@ describe.each(PANEL_IMAGES)('%s', (path) => {
     const stage = finalStage(readFileSync(resolve(REPO_ROOT, path), 'utf-8'));
     const labels = stage.filter((line) => /^LABEL\s/i.test(line)).join(' ');
     expect(labels).toMatch(/(^|\s)panel\.preserve=true(\s|$)/);
+  });
+});
+
+describe('bridge docker prune', () => {
+  it('spares images labelled panel.preserve=true', () => {
+    const runner = readFileSync(
+      resolve(REPO_ROOT, 'apps/bridge/internal/runner/docker.go'),
+      'utf-8',
+    );
+    expect(runner).toContain('"--filter", "label!=panel.preserve=true"');
   });
 });

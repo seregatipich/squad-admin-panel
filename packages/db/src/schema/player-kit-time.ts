@@ -28,10 +28,10 @@ export const playerKitTime = pgTable(
     seconds: bigint('seconds', { mode: 'number' }).notNull().default(0),
     lastPlayedAt: timestamp('last_played_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.playerId, table.kit, table.serverId] }),
-    secondsChk: check('player_kit_time_seconds_chk', sql`seconds >= 0`),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.kit, table.serverId] }),
+    check('player_kit_time_seconds_chk', sql`seconds >= 0`),
+  ],
 );
 
 export type PlayerKitTimeRow = typeof playerKitTime.$inferSelect;

@@ -34,28 +34,22 @@ export const externalBanSources = pgTable(
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    formatChk: check(
+  (table) => [
+    check(
       'external_ban_sources_format_chk',
       sql`${table.format} IN ('squad_bans_cfg','battlemetrics_json','json_generic','csv')`,
     ),
-    trustLevelChk: check(
+    check(
       'external_ban_sources_trust_level_chk',
       sql`${table.trustLevel} IN ('trusted','normal','low')`,
     ),
-    onMatchChk: check(
-      'external_ban_sources_on_match_chk',
-      sql`${table.onMatch} IN ('none','alert','kick')`,
-    ),
-    lastSyncStatusChk: check(
+    check('external_ban_sources_on_match_chk', sql`${table.onMatch} IN ('none','alert','kick')`),
+    check(
       'external_ban_sources_last_sync_status_chk',
       sql`${table.lastSyncStatus} IS NULL OR ${table.lastSyncStatus} IN ('ok','error')`,
     ),
-    pollIntervalChk: check(
-      'external_ban_sources_poll_interval_chk',
-      sql`${table.pollIntervalMinutes} >= 15`,
-    ),
-  }),
+    check('external_ban_sources_poll_interval_chk', sql`${table.pollIntervalMinutes} >= 15`),
+  ],
 );
 
 export const externalBans = pgTable(
@@ -78,25 +72,27 @@ export const externalBans = pgTable(
       .notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    identityChk: check(
+  (table) => [
+    check(
       'external_bans_identity_chk',
       sql`${table.steamId64} IS NOT NULL OR ${table.eosId} IS NOT NULL`,
     ),
-    dedupKey: uniqueIndex('external_bans_dedup_key').on(
+    uniqueIndex('external_bans_dedup_key').on(
       table.sourceId,
       sql`coalesce(${table.steamId64}, '')`,
       sql`coalesce(${table.eosId}, '')`,
       sql`coalesce(${table.issuedAt}, 'epoch'::timestamptz)`,
     ),
-    steamIdIdx: index('external_bans_steam_id64_idx')
-      .on(table.steamId64)
-      .where(sql`steam_id64 IS NOT NULL`),
-    eosIdIdx: index('external_bans_eos_id_idx').on(table.eosId).where(sql`eos_id IS NOT NULL`),
-    activeSourceIdx: index('external_bans_active_source_idx')
-      .on(table.sourceId)
-      .where(sql`revoked_at IS NULL`),
-  }),
+    index('external_bans_steam_id64_idx').on(table.steamId64).where(sql`steam_id64 IS NOT NULL`),
+    index('external_bans_eos_id_idx').on(table.eosId).where(sql`eos_id IS NOT NULL`),
+    index('external_bans_active_source_idx').on(table.sourceId).where(sql`revoked_at IS NULL`),
+    // The registry search (`GET /api/v1/external-bans?q=`) is an ILIKE '%q%' over
+    // these four columns (migration 0148).
+    index('external_bans_nickname_trgm_idx').using('gin', sql`${table.nickname} gin_trgm_ops`),
+    index('external_bans_reason_trgm_idx').using('gin', sql`${table.reason} gin_trgm_ops`),
+    index('external_bans_steam_id64_trgm_idx').using('gin', sql`${table.steamId64} gin_trgm_ops`),
+    index('external_bans_eos_id_trgm_idx').using('gin', sql`${table.eosId} gin_trgm_ops`),
+  ],
 );
 
 export type ExternalBanSourceRow = typeof externalBanSources.$inferSelect;

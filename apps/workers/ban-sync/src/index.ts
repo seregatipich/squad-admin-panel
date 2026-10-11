@@ -10,9 +10,9 @@ import {
   startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
+import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import Redis from 'ioredis';
 import pino from 'pino';
 import postgres from 'postgres';
 import { positiveIntEnv } from './env.js';
@@ -28,15 +28,6 @@ const log = pino({
 
 const TICK_INTERVAL_MS = positiveIntEnv('BAN_SYNC_INTERVAL_MS', 60_000);
 const MANUAL_BLOCK_MS = 5_000;
-
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    log.fatal(`${name} is required`);
-    process.exit(1);
-  }
-  return value;
-}
 
 async function loadSourceById(db: DatabaseClient, sourceId: string): Promise<DueSource | null> {
   const rows = await db
@@ -60,9 +51,9 @@ async function loadSourceById(db: DatabaseClient, sourceId: string): Promise<Due
 }
 
 async function main() {
-  const databaseUrl = requiredEnv('DATABASE_URL');
-  const redisUrl = requiredEnv('REDIS_URL');
-  const encryptionKey = requiredEnv('APP_ENCRYPTION_KEY');
+  const databaseUrl = requiredEnv('DATABASE_URL', log);
+  const redisUrl = requiredEnv('REDIS_URL', log);
+  const encryptionKey = requiredEnv('APP_ENCRYPTION_KEY', log);
 
   const sql = postgres(databaseUrl, {
     max: 4,
@@ -70,16 +61,12 @@ async function main() {
     connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
   });
   const db: DatabaseClient = drizzle(sql, { schema });
-  const redis = new Redis(redisUrl, {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(redisUrl, {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
     commandTimeout: 15_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
+    log,
   });
-  redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-  redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
   // The manual-queue read holds its connection for up to MANUAL_BLOCK_MS, so it
   // gets one of its own: heartbeat and diag writes never queue behind it, and
   // shutdown can end the read by closing that connection instead of waiting

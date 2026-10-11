@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertDialog, Button, Card, CardBody, CardHeader, InlineBanner } from '@/components/ui';
-import { ApiError, apiFetch, apiSend, nullOnHttpError } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
-import type { SingleRole } from './player-detail';
+import { ApiError, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
+import { describeLoadError } from '@/lib/load-error';
+import { invalidateReadCache } from '@/lib/read-cache';
+import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
+import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
 
 interface WhitelistSettings {
   whitelist_role_id: string | null;
@@ -46,38 +49,22 @@ export function WhitelistQuickAction({
   roleRefreshKey: number;
   onRoleChanged: () => void;
 }) {
-  const [settings, setSettings] = useState<WhitelistSettings | null>(null);
-  const [current, setCurrent] = useState<SingleRole | null>(null);
+  const settingsRead = useApiResource<WhitelistSettings>('/api/v1/whitelist/settings');
+  // Shared with PanelAccessSection, which shows the same role.
+  const roleRead = useCachedResource<{ role: SingleRole | null }>(playerRolePath(playerId), {
+    ttlMs: PLAYER_ROLE_TTL_MS,
+    reloadToken: roleRefreshKey,
+  });
+  const roleForbidden = roleRead.error instanceof ApiError && roleRead.error.status === 403;
+  // An error status on the settings read only means "no whitelist role to show".
+  const settingsFailed = settingsRead.error !== null && !(settingsRead.error instanceof ApiError);
+  const loadErr = settingsFailed || (roleRead.error !== null && !roleForbidden);
+  const settings = settingsRead.data ?? null;
+  const current = roleForbidden ? null : (roleRead.data?.role ?? null);
+  const reload = () => Promise.all([settingsRead.refresh(), roleRead.refresh()]);
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [loadErr, setLoadErr] = useState(false);
-  const [roleForbidden, setRoleForbidden] = useState(false);
-
-  const reload = useCallback(async () => {
-    try {
-      const [loadedSettings, loadedRole] = await Promise.all([
-        apiFetch<WhitelistSettings>('/api/v1/whitelist/settings').catch(nullOnHttpError),
-        apiFetch<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`).catch(
-          (e: unknown) => {
-            if (e instanceof ApiError && e.status === 403) return 'forbidden' as const;
-            throw e;
-          },
-        ),
-      ]);
-      if (loadedSettings) setSettings(loadedSettings);
-      setRoleForbidden(loadedRole === 'forbidden');
-      setCurrent(loadedRole === 'forbidden' ? null : loadedRole.role);
-      setLoadErr(false);
-    } catch {
-      setLoadErr(true);
-    }
-  }, [playerId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: roleRefreshKey is a deliberate re-check trigger, not read in the effect body — bumped by PanelAccessSection so both sections agree on the role (#477)
-  useEffect(() => {
-    void reload();
-  }, [reload, roleRefreshKey]);
 
   if (loadErr) {
     return (
@@ -131,13 +118,10 @@ export function WhitelistQuickAction({
         }
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
-        const body = e.jsonBody<{ error?: string }>() ?? {};
-        setMsg({
-          kind: 'err',
-          text: (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? describeHttpStatus(e.status),
-        });
+        setMsg({ kind: 'err', text: describeKnownError(e, WHITELIST_ERROR_TEXT) });
         return;
       }
+      invalidateReadCache(playerRolePath(playerId));
       await reload();
       onRoleChanged();
       setMsg({ kind: 'ok', text: isWhitelisted ? 'Убран из whitelist.' : 'Добавлен в whitelist.' });
@@ -182,8 +166,6 @@ export function WhitelistQuickAction({
           title="Добавить в whitelist"
           body={`Роль «${otherRole.name}» будет заменена ролью whitelist «${settings.whitelist_role_name ?? 'whitelist'}», вместе с доступом, который она давала.`}
           confirmLabel="Заменить роль"
-          cancelLabel="Отмена"
-          tone="destructive"
           busy={busy}
           onConfirm={async () => {
             await toggle();

@@ -14,12 +14,13 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { deletionBackupRows, restoreConfigsFromArchive } from '../lib/server-restore.js';
 import { isExternalRuntime, rejectExternalServer } from '../lib/server-runtime.js';
 
-const idParam = z.object({ id: z.guid() });
 const idAndFilename = z.object({
   id: z.guid(),
   filename: z.string().regex(/^[A-Za-z0-9_-]+\.cfg$/),
@@ -90,10 +91,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const deletedByPlayer = row.deletedByPlayerId
         ? await app.db.query.players.findFirst({
             where: eq(players.id, row.deletedByPlayerId),
@@ -169,10 +167,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const archive = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
-      if (!archive) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!archive) return reply.code(404).send({ error: 'not_found' });
       const rows = await app.db
         .select({
           id: configVersions.id,
@@ -191,10 +186,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(desc(configVersions.createdAt))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       return {
         id: row.id,
         filename: req.params.filename,
@@ -217,7 +209,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: idParam, body: restoreBody },
     },
     async (req, reply) => {
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const restoreT0 = Date.now();
       await req.diag.emit({
         component: 'api',
@@ -231,10 +223,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const archive = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
-      if (!archive) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!archive) return reply.code(404).send({ error: 'not_found' });
       // An external archive has no config backup and its ports describe a
       // remote host: "restoring" it would mint a container row pointing at
       // nothing. Re-attach it through POST /api/v1/servers/external instead.
@@ -250,18 +239,12 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const existingActive = await app.db.query.servers.findFirst({
         where: and(eq(servers.slug, slug), isNull(servers.deletedAt)),
       });
-      if (existingActive) {
-        reply.code(409);
-        return { error: 'slug_in_use' };
-      }
+      if (existingActive) return reply.code(409).send({ error: 'slug_in_use' });
 
       const archiveSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, archive.id),
       });
-      if (!archiveSettings) {
-        reply.code(409);
-        return { error: 'archive_settings_missing' };
-      }
+      if (!archiveSettings) return reply.code(409).send({ error: 'archive_settings_missing' });
 
       const newId = uuidv7();
       const displayName = req.body.display_name ?? `${archive.displayName} (restored)`;
@@ -271,8 +254,9 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const rconPort = req.body.rcon_port ?? archiveSettings.rconPort;
       const restoredPorts = [gamePort, queryPort, beaconPort, rconPort];
       if (new Set(restoredPorts).size !== restoredPorts.length) {
-        reply.code(409);
-        return { error: 'duplicate_ports', message: 'All four server ports must be distinct.' };
+        return reply
+          .code(409)
+          .send({ error: 'duplicate_ports', message: 'All four server ports must be distinct.' });
       }
       // The archived server's ports may have been reused since it was deleted
       // (archived rows are excluded from this very check), so re-check them
@@ -330,8 +314,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (uniqueViolationConstraint(err) === 'servers_slug_active_key') {
-          reply.code(409);
-          return { error: 'slug_in_use' };
+          return reply.code(409).send({ error: 'slug_in_use' });
         }
         throw err;
       }
@@ -392,10 +375,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const target = await app.db.query.servers.findFirst({
         where: eq(servers.id, req.params.id),
       });
-      if (!target || target.deletedAt) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!target || target.deletedAt) return reply.code(404).send({ error: 'not_found' });
       // An external server's configs live on its remote host: overlaying an
       // archive would write local files it never reads and record
       // config_versions that describe nothing (same rule as server-configs.ts).
@@ -403,18 +383,15 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const archive = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.body.from_archive_id), isNotNull(servers.deletedAt)),
       });
-      if (!archive) {
-        reply.code(404);
-        return { error: 'archive_not_found' };
-      }
+      if (!archive) return reply.code(404).send({ error: 'archive_not_found' });
       const result = await restoreConfigsFromArchive(
         {
           db: app.db,
           bridge: app.bridge,
           log: req.log,
-          actorPlayerId: req.user?.playerId ?? null,
-          actorIp: req.ip ?? null,
-          actorLabel: req.user ? `player:${req.user.playerId}` : 'system',
+          actorPlayerId: requestUser(req).playerId,
+          actorIp: req.ip,
+          actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
         },
         req.params.id,
         archive.id,

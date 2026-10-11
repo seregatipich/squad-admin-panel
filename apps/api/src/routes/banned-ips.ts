@@ -5,11 +5,11 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.uuid() });
 
 const listQuery = z.object({
   search: z.string().trim().max(256).optional(),
@@ -52,7 +52,7 @@ function serializeRule(row: RuleRow) {
     author_name: row.author_name,
     created_at: row.created_at.toISOString(),
     hit_count: row.hit_count,
-    last_hit_at: row.last_hit_at ? row.last_hit_at.toISOString() : null,
+    last_hit_at: row.last_hit_at?.toISOString() ?? null,
   };
 }
 
@@ -68,7 +68,7 @@ function snapshot(row: typeof bannedIpRules.$inferSelect) {
 }
 
 function hasBanPermission(req: FastifyRequest): boolean {
-  return req.user?.permissions.squadPermissions.has('ban') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('ban');
 }
 
 function toRuleRow(row: typeof bannedIpRules.$inferSelect, authorName: string | null): RuleRow {
@@ -110,12 +110,10 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/banned-ips',
     { schema: { querystring: listQuery }, config: { audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { search, is_active, page, page_size } = req.query;
       const conditions: SQL[] = [];
-      if (search) conditions.push(ilike(bannedIpRules.pattern, `%${escapeLike(search)}%`));
+      if (search) conditions.push(ilike(bannedIpRules.pattern, containsPattern(search)));
       if (is_active !== undefined)
         conditions.push(eq(bannedIpRules.isActive, is_active === 'true'));
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -148,20 +146,18 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-ips',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'banned_ip.create', resource: 'banned_ip' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_ip.create', resource: 'banned_ip' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const pattern = req.body.pattern;
       if (!parseIpPattern(pattern)) {
-        reply.code(422);
-        return { error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' };
+        return reply
+          .code(422)
+          .send({ error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' });
       }
       const id = uuidv7();
       let inserted: typeof bannedIpRules.$inferSelect | undefined;
@@ -178,19 +174,10 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         inserted = result[0];
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
-          reply.code(409);
-          return { error: 'rule_already_exists' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
         throw err;
       }
-      if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule(toRuleRow(inserted, user.canonicalName));
@@ -201,29 +188,24 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-ips/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'banned_ip.update', resource: 'banned_ip' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_ip.update', resource: 'banned_ip' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const [existing] = await app.db
         .select()
         .from(bannedIpRules)
         .where(eq(bannedIpRules.id, req.params.id))
         .limit(1);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       const updates: Partial<typeof bannedIpRules.$inferInsert> = {};
       if (req.body.pattern !== undefined) {
         if (!parseIpPattern(req.body.pattern)) {
-          reply.code(422);
-          return { error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' };
+          return reply
+            .code(422)
+            .send({ error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' });
         }
         updates.pattern = req.body.pattern;
       }
@@ -240,20 +222,11 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
             .returning();
           updated = result[0];
         } catch (err) {
-          if (
-            (err as { code?: string }).code === '23505' ||
-            (err as { cause?: { code?: string } }).cause?.code === '23505'
-          ) {
-            reply.code(409);
-            return { error: 'rule_already_exists' };
-          }
+          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
           throw err;
         }
       }
-      if (!updated) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
-      }
+      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
         ? await app.db
@@ -270,24 +243,18 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-ips/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'banned_ip.delete', resource: 'banned_ip' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_ip.delete', resource: 'banned_ip' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const [existing] = await app.db
         .select()
         .from(bannedIpRules)
         .where(eq(bannedIpRules.id, req.params.id))
         .limit(1);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: null };
       await app.db.delete(bannedIpRules).where(eq(bannedIpRules.id, req.params.id));
       return { ok: true };

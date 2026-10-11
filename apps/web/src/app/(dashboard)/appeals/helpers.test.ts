@@ -3,15 +3,11 @@ import {
   type AppealStatus,
   allowedTransitions,
   appealNumberLabel,
-  buildApiQuery,
-  buildQueryString,
   formatDateTime,
   isTerminal,
-  PAGE_SIZE,
   parseFilters,
   STATUS_FILTERS,
   STATUS_LABELS,
-  totalPages,
 } from './helpers';
 
 function params(map: Record<string, string>) {
@@ -36,39 +32,6 @@ describe('parseFilters', () => {
       page: 1,
     });
     expect(parseFilters(params({ page: 'abc' }))).toEqual({ status: '', page: 1 });
-  });
-});
-
-describe('buildQueryString', () => {
-  it('omits defaults', () => {
-    expect(buildQueryString({ status: '', page: 1 })).toBe('');
-  });
-
-  it('includes a status and a page beyond the first', () => {
-    expect(buildQueryString({ status: 'approved', page: 2 })).toBe('status=approved&page=2');
-  });
-});
-
-describe('buildApiQuery', () => {
-  it('always sends page and page_size', () => {
-    expect(buildApiQuery({ status: '', page: 1 })).toBe(`page=1&page_size=${PAGE_SIZE}`);
-  });
-
-  it('adds the status filter when set', () => {
-    expect(buildApiQuery({ status: 'pending', page: 2 }, 50)).toBe(
-      'status=pending&page=2&page_size=50',
-    );
-  });
-});
-
-describe('totalPages', () => {
-  it('returns 1 for an empty queue', () => {
-    expect(totalPages(0)).toBe(1);
-  });
-
-  it('rounds up partial pages', () => {
-    expect(totalPages(21, 20)).toBe(2);
-    expect(totalPages(40, 20)).toBe(2);
   });
 });
 

@@ -1,5 +1,4 @@
 import { configVersions, players } from '@squad/db/schema';
-import { createPatch } from 'diff';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -7,6 +6,7 @@ import { z } from 'zod';
 import { BLAME_MAX_VERSIONS, type BlameVersion, computeBlame } from '../../lib/blame.js';
 import { maskConfigSecrets } from '../../lib/config-secrets.js';
 import { canViewIps } from '../../lib/ip-visibility.js';
+import { requestUser } from '../../lib/request-user.js';
 import {
   DIFF_TIMEOUT_MS,
   fileWriteForbidden,
@@ -22,9 +22,16 @@ const versionParams = z.object({
   name: z.string().min(1).max(64),
   vid: z.guid(),
 });
-const diffQuery = z.object({ from: z.guid(), to: z.guid() });
 
-/** Config version history, single version, diff, blame and restore. */
+/**
+ * How long a "too large to diff" verdict is remembered. Versions never change,
+ * so the verdict only varies with how busy the process was when the diff ran
+ * out of its time budget; a short TTL stops every retry of a huge pair from
+ * burning that budget on the event loop again (the Myers diff is synchronous).
+ */
+const DIFF_TOO_LARGE_TTL_SECONDS = 15 * 60;
+
+/** Config version history, single version, blame and restore. */
 const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -40,8 +47,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       const rows = await app.db
         .select({
@@ -91,8 +97,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       const row = await app.db.query.configVersions.findFirst({
         where: and(
@@ -101,10 +106,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
           eq(configVersions.filename, req.params.name),
         ),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'version_not_found' });
       // #10: rows written before masking still hold plaintext secrets.
       return {
         id: row.id,
@@ -117,50 +119,6 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  // --------- diff between two versions ---------------------------------
-  fast.get(
-    '/api/v1/servers/:id/configs/:name/diff',
-    {
-      config: { permissions: ['config:view'], audit: false },
-      schema: { params: nameParams, querystring: diffQuery },
-    },
-    async (req, reply) => {
-      if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
-      }
-      const rows = await app.db
-        .select({ id: configVersions.id, content: configVersions.content })
-        .from(configVersions)
-        .where(
-          and(
-            eq(configVersions.serverId, req.params.id),
-            eq(configVersions.filename, req.params.name),
-            inArray(configVersions.id, [req.query.from, req.query.to]),
-          ),
-        );
-      const fromRow = rows.find((r) => r.id === req.query.from);
-      const toRow = rows.find((r) => r.id === req.query.to);
-      if (!fromRow || !toRow) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
-      const patch = createPatch(
-        req.params.name,
-        maskConfigSecrets(req.params.name, fromRow.content),
-        maskConfigSecrets(req.params.name, toRow.content),
-        fromRow.id.slice(0, 8),
-        toRow.id.slice(0, 8),
-        { timeout: DIFF_TIMEOUT_MS },
-      );
-      if (patch === undefined) {
-        reply.code(422);
-        return { error: 'diff_too_large' };
-      }
-      return { patch, from: fromRow.id, to: toRow.id };
-    },
-  );
-
   // --------- blame: tip content with per-line attribution --------------
   fast.get(
     '/api/v1/servers/:id/configs/:name/blame',
@@ -170,8 +128,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       const tip = await app.db
         .select({ id: configVersions.id })
@@ -194,6 +151,10 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       const cached = await app.redis.get(cacheKey);
       if (cached) {
         return JSON.parse(cached);
+      }
+      const tooLargeKey = `config-blame-too-large:v1:${tipId}`;
+      if (await app.redis.exists(tooLargeKey)) {
+        return reply.code(422).send({ error: 'diff_too_large' });
       }
       const rows = await app.db
         .select({
@@ -225,8 +186,8 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       }));
       const lines = computeBlame(vs, { timeoutMs: DIFF_TIMEOUT_MS });
       if (!lines) {
-        reply.code(422);
-        return { error: 'diff_too_large' };
+        await app.redis.set(tooLargeKey, '1', 'EX', DIFF_TOO_LARGE_TTL_SECONDS);
+        return reply.code(422).send({ error: 'diff_too_large' });
       }
       const playerIds = Array.from(
         new Set(lines.map((l) => l.author_player_id).filter((v): v is string => !!v)),
@@ -258,14 +219,12 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       // SRV-6 (#45): License.cfg history rows are masked; restoring one would
       // write `LicenseKey=********` over the real key on disk.
       if (req.params.name === 'License.cfg') {
-        reply.code(400);
-        return { error: 'panel_managed_file' };
+        return reply.code(400).send({ error: 'panel_managed_file' });
       }
       const forbidden = fileWriteForbidden(req, reply, req.params.name);
       if (forbidden) return forbidden;
@@ -276,10 +235,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
           eq(configVersions.filename, req.params.name),
         ),
       });
-      if (!target) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!target) return reply.code(404).send({ error: 'version_not_found' });
       const message = req.body?.message ?? `restore from version ${target.id.slice(0, 8)}`;
       return writeVersion(
         app,
@@ -287,8 +243,8 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         req.params.name,
         target.content,
         message,
-        req.user?.playerId ?? null,
-        req.ip ?? null,
+        requestUser(req).playerId,
+        req.ip,
       );
     },
   );

@@ -10,7 +10,7 @@ import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
 export interface RunSamplerOpts {
-  bridge: Pick<BridgeClient, 'hostMetrics' | 'containerStats'>;
+  bridge: Pick<BridgeClient, 'hostMetrics' | 'containerStatsBatch'>;
   redis: Pick<Redis, 'xadd' | 'expire' | 'scan' | 'mget'>;
   log: Logger;
   intervalMs?: number;
@@ -69,8 +69,19 @@ export async function getRunningServerIds(redis: Pick<Redis, 'scan' | 'mget'>): 
   return ids;
 }
 
+/** Largest name list one `container_stats_batch` call accepts (bridge `runner.MaxBatchContainers`). */
+const STATS_BATCH_SIZE = 64;
+
+/**
+ * Samples every server's container and appends the result to its
+ * `container:metrics:<id>` stream. The containers are sampled with one bridge
+ * call (one `docker stats` fork) per {@link STATS_BATCH_SIZE} servers instead
+ * of one per server: docker needs about two seconds per call however many
+ * containers it covers, so a pass over N servers no longer outlasts the
+ * sampling cadence. A failed batch or stream write is logged and skipped.
+ */
 export async function collectContainerMetrics(
-  bridge: Pick<BridgeClient, 'containerStats'>,
+  bridge: Pick<BridgeClient, 'containerStatsBatch'>,
   redis: Pick<Redis, 'xadd' | 'expire' | 'mget'>,
   serverIds: string[],
   log: Logger,
@@ -81,36 +92,53 @@ export async function collectContainerMetrics(
   const statuses = await redis
     .mget(...serverIds.map((serverId) => `${RCON_STATUS_PREFIX}${serverId}`))
     .catch(() => serverIds.map(() => null));
-
-  for (const [index, serverId] of serverIds.entries()) {
-    try {
-      const stats = await bridge.containerStats({ name: `squad-${serverId}` });
-      if (!stats.found) continue;
-
+  const tickrateByServerId = new Map(
+    serverIds.map((serverId, index) => {
       const tickrateRt = parseRconStatus(statuses[index] ?? null)?.tickrate_rt;
-      const tickrate = typeof tickrateRt === 'number' ? tickrateRt : undefined;
+      return [serverId, typeof tickrateRt === 'number' ? tickrateRt : undefined];
+    }),
+  );
 
-      const streamKey = `container:metrics:${serverId}`;
-      await redis.xadd(
-        streamKey,
-        'MAXLEN',
-        '~',
-        String(CONTAINER_METRICS_MAXLEN),
-        '*',
-        'v',
-        JSON.stringify({
-          cpu_percent: stats.cpu_percent,
-          mem_bytes: stats.mem_used_bytes,
-          mem_percent: stats.mem_percent,
-          pids: stats.pids,
-          timestamp: stats.sampled_at,
-          tickrate,
-        }),
-      );
-      await redis.expire(streamKey, CONTAINER_METRICS_TTL_SECONDS);
+  for (let offset = 0; offset < serverIds.length; offset += STATS_BATCH_SIZE) {
+    const batchIds = serverIds.slice(offset, offset + STATS_BATCH_SIZE);
+    let stats: Awaited<ReturnType<typeof bridge.containerStatsBatch>>['stats'];
+    try {
+      ({ stats } = await bridge.containerStatsBatch({
+        names: batchIds.map((serverId) => `squad-${serverId}`),
+      }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      log.debug({ err: msg, serverId }, 'container metrics sample failed');
+      log.debug({ err: msg, servers: batchIds.length }, 'container metrics batch failed');
+      continue;
+    }
+
+    for (const sample of stats) {
+      if (!sample.found) continue;
+      const serverId = sample.name.slice('squad-'.length);
+      try {
+        const streamKey = `container:metrics:${serverId}`;
+        await redis.xadd(
+          streamKey,
+          'MAXLEN',
+          '~',
+          String(CONTAINER_METRICS_MAXLEN),
+          '*',
+          'v',
+          JSON.stringify({
+            cpu_percent: sample.cpu_percent,
+            mem_bytes: sample.mem_used_bytes,
+            mem_limit_bytes: sample.mem_limit_bytes,
+            mem_percent: sample.mem_percent,
+            pids: sample.pids,
+            timestamp: sample.sampled_at,
+            tickrate: tickrateByServerId.get(serverId),
+          }),
+        );
+        await redis.expire(streamKey, CONTAINER_METRICS_TTL_SECONDS);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        log.debug({ err: msg, serverId }, 'container metrics sample failed');
+      }
     }
   }
 }

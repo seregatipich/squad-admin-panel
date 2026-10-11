@@ -5,26 +5,39 @@
 | Tier | Location | Status |
 |---|---|---|
 | Property | `apps/web/test/property/` | Active. `@fast-check/vitest` fuzz tests for pure utility modules. |
-| Unit | `apps/web/src/lib/*.test.ts`, `apps/web/test/*.test.ts`, `apps/web/src/app/**/*.test.tsx` | Active. Vitest unit tests for `api`, `dal`, `format`, `host-health`, `live-bus`, `use-live-bus`, `ws-backoff`, middleware, and page component validation. |
+| Unit | `apps/web/src/lib/*.test.ts`, `apps/web/test/*.test.ts`, `apps/web/src/app/**/*.test.tsx` | Active. Vitest unit tests for `api`, `dal`, `format`, `host-health`, `live-bus`, `use-live-bus`, `ws-backoff`, the proxy, and page component validation. |
 | E2E | `apps/web/e2e/` | Active. 7 critical-page specs + live-refresh + server-detail + server-logs-resilience suites. Run with `pnpm --filter @squad/web test:e2e` against a live stack. |
 | E2E (mocked) | `apps/web/e2e/mocked/` | Active. Browser flows against a mocked API: no live panel, Postgres or Redis. Run with `pnpm --filter @squad/web test:e2e:mocked`. |
 
 ## Unit tests
 
-### `src/lib/api.test.ts` (9 tests)
+### `src/lib/api.test.ts`
 Tests `apiFetch<T>`: URL construction from `API_URL` env var (default `http://api:3000`), `accept: application/json` header, `cache: no-store`, `cookie` header forwarding, `content-type` header injection for body requests, and error throwing with `"API <path> <status>: <text>"` on non-ok responses. Mocks `globalThis.fetch`.
 
-### `src/lib/dal.test.ts` (8 tests)
+### `src/lib/dal.test.ts`
 Tests the server-side DAL: `SESSION_COOKIE` constant equals `__Host-sid`, `getSession` returns a `Me` object when session cookie is present, returns `null` on missing cookie and on `apiFetch` failure, and `requireSession` returns `Me` or throws with `NEXT_REDIRECT:/login`. Mocks `server-only`, `next/headers`, `next/navigation`, `./api`, and `react.cache`.
 
-### `src/lib/live-bus.test.ts` (8 tests)
+### `src/lib/live-bus.test.ts`
 Tests the SSR no-op stub returned by `getLiveBus()` when `window` is undefined: `state()` returns `'closed'`, `bridgeState()` returns `'unknown'`, `subscribe`/`onStateChange`/`onBridgeChange` each return a callable unsubscribe, `retain` returns a callable release, and `forceReconnect` does not throw.
 
-### `src/lib/use-live-bus.test.ts` (3 tests)
+### `src/lib/use-live-bus.test.ts`
 Validates that `useLiveSubscription`, `useLiveBusState`, and `useBridgeState` are exported as functions without invoking them outside a React render context.
 
-### `test/proxy.test.ts` (10 tests)
-Tests the Next.js middleware using a mocked `next/server` and fake `NextRequest` objects. Covers: unauthenticated redirect from the protected prefixes (verifying `307` status and `?next=<path>`), authenticated and public pass-through, the per-request nonce `Content-Security-Policy` on the response and the forwarded request, and the catch-all `config.matcher` (pages in, API/health/build assets/prefetches out).
+### `src/proxy.test.ts`
+Tests the Next.js proxy (`src/proxy.ts`, the middleware slot) using a mocked `next/server` and fake `NextRequest` objects. Covers: unauthenticated redirect from the protected prefixes (verifying `307` status and `?next=<path>`), authenticated and public pass-through, the per-request nonce `Content-Security-Policy` on the response and the forwarded request, and the catch-all `config.matcher` (pages in, API/health/build assets/prefetches out).
+
+## Shared test setup
+
+`vitest.config.ts` runs `src/test-setup.ts` before every test file. A file runs in plain `node` unless it opts into a DOM with `// @vitest-environment happy-dom` (`jsdom` only where happy-dom behaves differently). The setup adapts to that, so a node file does not pay for loading testing-library, jest-dom and react-dom:
+
+| Setup step | node file | DOM file |
+|---|---|---|
+| `afterEach(() => invalidateReadCache())` | yes | yes |
+| jest-dom matchers, `configure({ asyncUtilTimeout: 5000 })` | no (dynamic import behind `typeof document !== 'undefined'`) | yes |
+| `<dialog>` polyfill | no (`HTMLDialogElement` does not exist) | yes |
+| unstubbed-`fetch` guard | no | happy-dom only |
+
+Adding the pragma to a node file switches it to the DOM column with no other change. `src/test-setup-node.test.ts` (node) and `src/test-setup.test.ts` (happy-dom) pin both columns. A node file that needs jest-dom matchers must not rely on the setup: give it a DOM pragma.
 
 ## Property-based tests
 
@@ -97,12 +110,12 @@ The `seedOwner` helper in `helpers.ts` creates test isolation without Steam OAut
 
 ## What is covered
 
-- `apiFetch` URL/header/error behaviour (unit, 9 tests).
-- DAL `getSession` + `requireSession` happy and error paths (unit, 8 tests).
-- Next.js middleware redirect logic for all 5 protected path prefixes (unit, 10 tests).
-- `getLiveBus` SSR stub interface (unit, 8 tests).
-- `useLiveSubscription`, `useLiveBusState`, `useBridgeState` export presence (unit, 3 tests).
-- All 7 highest-leverage pages verified against the live stack (E2E, 19 tests).
+- `apiFetch` URL/header/error behaviour (unit).
+- DAL `getSession` + `requireSession` happy and error paths (unit).
+- Next.js middleware redirect logic for the protected path prefixes (unit).
+- `getLiveBus` SSR stub interface (unit).
+- `useLiveSubscription`, `useLiveBusState`, `useBridgeState` export presence (unit).
+- All 7 highest-leverage pages verified against the live stack (E2E).
 - Pre-existing breakage repaired: `auth.spec.ts`, `live-refresh.spec.ts`, `server-detail-live.spec.ts`, `server-logs-resilience.spec.ts` were broken by the RBAC migration that removed the `users` table and `org_id` columns.
 
 ## What is not yet covered

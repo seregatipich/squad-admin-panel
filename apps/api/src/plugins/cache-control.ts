@@ -2,10 +2,10 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
 /** Request headers that carry a caller's credentials, so every response varies on them. */
-export const CREDENTIAL_VARY = ['Cookie', 'Authorization'] as const;
+const CREDENTIAL_VARY = ['Cookie', 'Authorization'] as const;
 
 /** The default for any response that may depend on who is asking. */
-export const PRIVATE_NO_STORE = 'private, no-store';
+const PRIVATE_NO_STORE = 'private, no-store';
 
 /**
  * Adds {@link CREDENTIAL_VARY} to the reply's `Vary` header, keeping what a
@@ -28,7 +28,7 @@ function addCredentialVary(reply: FastifyReply): void {
 
 /** Whether a response is (or may be) specific to the caller who asked for it. */
 function isCallerSpecific(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.routeOptions?.config?.public !== true) return true;
+  if (req.routeOptions.config.public !== true) return true;
   // A public route may still read a session (the Steam self-service portals)
   // or set one (the login callback): such a response is the caller's alone.
   return (

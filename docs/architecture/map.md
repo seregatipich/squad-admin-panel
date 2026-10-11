@@ -47,7 +47,7 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 16)
 
 ## Privilege boundary
 
-`apps/bridge` is the only privileged component. Everything else calls it through `packages/bridge-client`. The RPC set is a closed allowlist (27 methods) kept in lockstep across three files: `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`. Arguments (paths, images, mounts, config file names) are allowlisted in `apps/bridge/internal/validate/`; the bridge builds `docker run` from structured parameters and never accepts raw flags. Access control is the socket itself: socket activation plus a `SO_PEERCRED` primary-GID check, which is why bridge-consuming containers run as `user: "<uid>:${PANEL_GID}"` and cannot use `group_add`. Details: [components/bridge](../components/bridge/README.md), [components/bridge-client](../components/bridge-client/README.md).
+`apps/bridge` is the only privileged component. Everything else calls it through `packages/bridge-client`. The RPC set is a closed allowlist (`BRIDGE_METHODS`, listed in [shared-config/data-model.md](../components/shared-config/data-model.md#bridge-method-allowlist)) kept in lockstep across three files: `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`. Arguments (paths, images, mounts, config file names) are allowlisted in `apps/bridge/internal/validate/`; the bridge builds `docker run` from structured parameters and never accepts raw flags. Access control is the socket itself: socket activation plus a `SO_PEERCRED` primary-GID check, which is why bridge-consuming containers run as `user: "<uid>:${PANEL_GID}"` and cannot use `group_add`. Details: [components/bridge](../components/bridge/README.md), [components/bridge-client](../components/bridge-client/README.md).
 
 ## API (`apps/api`)
 
@@ -67,17 +67,17 @@ Independent deployables that share types, not code. Each `src/index.ts` hand-rol
 | Group | Workers |
 |---|---|
 | Game server I/O | `rcon` (RCON supervisor, rosters, A2S, squad history), `log-ingest` (log parser, retention), `config-sync` (writes managed `Admins.cfg` segments through the bridge) |
-| Data lifecycle | `event-partition`, `audit-archiver`, `diag-flush` (`diag:queue` to `diagnostic_events`), `metrics-sampler`, `backup` (idle placeholder; real backups run in the `restic` compose service) |
+| Data lifecycle | `event-partition`, `audit-archiver`, `diag-flush` (`diag:queue` to `diagnostic_events`), `metrics-sampler` (backups run in the `restic` compose service, not in a worker) |
 | Aggregation | `stats` (dossier reconcile guard, no compose service), `leaderboard-aggregator`, `presence-daily`, `seed-reward` |
 | Access and moderation | `role-expirer`, `clan-guard`, `clan-priority-expirer`, `ban-sync` |
-| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (plugin and event-hook host) |
-| Scheduling | `scheduler` (seed, rotation, scheduled tasks, map vote, season finalize ticks) |
+| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (event-driven trigger rules) |
+| Scheduling | `scheduler` (rotation, scheduled tasks, map vote, season finalize ticks) |
 
 Docs: [components/workers](../components/workers/README.md).
 
 ## Messaging
 
-Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent twice over (a Redis `SET NX` dedup key plus a `processed_events` insert) and `XACK` only after the side effect commits; consumer groups are named `<service>:v<n>`. Browser updates go through one WebSocket fed by Redis pub/sub. The RNSquadJS sidecar (`docker/rnsquadjs/plugins/panelBridge`) is a second, per-server log pipeline running beside `log-ingest`; its cutover state and open phases are in [the migration spec](../superpowers/specs/2026-04-24-rnsquadjs-migration-design.md) and [decisions.md](decisions.md). Flow detail: [data-flow.md](data-flow.md).
+Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent through a per-group Redis `dedup:<group>:<event_id>` key (checked before the side effect, set after it) and `XACK` only after the side effect commits; consumer groups are named `<service>:v<n>`. Browser updates go through one WebSocket fed by Redis pub/sub. The RNSquadJS sidecar (`docker/rnsquadjs/plugins/panelBridge`) is a second, per-server log pipeline running beside `log-ingest`; its design is in [decisions.md](decisions.md). Flow detail: [data-flow.md](data-flow.md).
 
 ## Database (`packages/db`)
 

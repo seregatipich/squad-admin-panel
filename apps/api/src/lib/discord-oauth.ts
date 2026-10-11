@@ -1,18 +1,29 @@
 /**
  * Discord OAuth2 authorization-code helpers for the account-link flow
- * (DISCORD-4, issue #151). Deliberately dependency-free: the repository talks
- * to Discord over raw `fetch` (see `apps/workers/discord/src/sender.ts`), so
- * this module only shapes the two HTTP calls the callback needs.
+ * (DISCORD-4, issue #151). The repository talks to Discord over raw `fetch`
+ * (see `apps/workers/discord/src/sender.ts`), so this module only shapes the
+ * two HTTP calls the callback needs and validates what Discord answers with.
  *
  * Endpoints and the credential-passing scheme follow the current Discord
  * documentation (https://docs.discord.com/developers/topics/oauth2): the token
  * exchange is a form-encoded POST authenticated with **HTTP Basic**, never with
  * the client secret in the body.
  */
+import { parseResponseJson } from '@squad/shared-types';
+import { z } from 'zod';
 
 const AUTHORIZE_ENDPOINT = 'https://discord.com/oauth2/authorize';
 const TOKEN_ENDPOINT = 'https://discord.com/api/oauth2/token';
 const CURRENT_USER_ENDPOINT = 'https://discord.com/api/users/@me';
+
+const tokenResponseSchema = z.object({ access_token: z.string().min(1) });
+
+/** `username` and `global_name` are cosmetic: a malformed value degrades instead of failing the link. */
+const currentUserSchema = z.object({
+  id: z.string().min(1),
+  username: z.string().catch(''),
+  global_name: z.string().nullable().catch(null),
+});
 
 /** Only the identity is requested — no guilds, no email. */
 const DISCORD_OAUTH_SCOPE = 'identify';
@@ -83,8 +94,9 @@ export function buildAuthorizeUrl(input: BuildAuthorizeUrlInput): string {
  * `if (!deps.apiKey) return null` guard so an unconfigured panel degrades
  * instead of emitting a doomed request.
  *
- * @throws when Discord answers non-2xx, omits `access_token`, or does not
- *   answer within `deps.timeoutMs`.
+ * @throws when Discord answers non-2xx, answers with a body that is not JSON or
+ *   carries no `access_token` ({@link JsonBoundaryError}), or does not answer
+ *   within `deps.timeoutMs`.
  */
 export async function exchangeCode(code: string, deps: ExchangeCodeDeps): Promise<string | null> {
   if (!deps.clientId || !deps.clientSecret) return null;
@@ -105,18 +117,16 @@ export async function exchangeCode(code: string, deps: ExchangeCodeDeps): Promis
     signal: AbortSignal.timeout(deps.timeoutMs ?? DISCORD_HTTP_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`discord token exchange HTTP ${res.status}`);
-  const json = (await res.json()) as { access_token?: unknown };
-  if (typeof json.access_token !== 'string' || json.access_token.length === 0) {
-    throw new Error('discord token response missing access_token');
-  }
-  return json.access_token;
+  const token = await parseResponseJson(tokenResponseSchema, res, 'discord token response');
+  return token.access_token;
 }
 
 /**
  * Reads the authorizing user's identity with the freshly issued access token.
  *
- * @throws when Discord answers non-2xx, the payload carries no usable `id`,
- *   or Discord does not answer within `deps.timeoutMs`.
+ * @throws when Discord answers non-2xx, the payload is not JSON or carries no
+ *   usable `id` ({@link JsonBoundaryError}), or Discord does not answer within
+ *   `deps.timeoutMs`.
  */
 export async function fetchDiscordUser(
   accessToken: string,
@@ -128,19 +138,7 @@ export async function fetchDiscordUser(
     signal: AbortSignal.timeout(deps.timeoutMs ?? DISCORD_HTTP_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`discord users/@me HTTP ${res.status}`);
-  const json = (await res.json()) as {
-    id?: unknown;
-    username?: unknown;
-    global_name?: unknown;
-  };
-  if (typeof json.id !== 'string' || json.id.length === 0) {
-    throw new Error('discord users/@me response missing id');
-  }
-  return {
-    id: json.id,
-    username: typeof json.username === 'string' ? json.username : '',
-    global_name: typeof json.global_name === 'string' ? json.global_name : null,
-  };
+  return parseResponseJson(currentUserSchema, res, 'discord users/@me response');
 }
 
 /**

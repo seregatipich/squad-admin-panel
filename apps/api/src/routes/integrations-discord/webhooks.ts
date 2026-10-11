@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { decryptString, deserialize, encrypt, serialize } from '../../lib/crypto.js';
 import { isDiscordWebhookUrl, maskWebhookUrl } from '../../lib/discord.js';
+import { idParam } from '../../lib/id-param.js';
 import { eventTypeSchema, INTEGRATION_PERMISSION } from '../../lib/integrations-discord/common.js';
 import { storedTemplate } from '../../lib/integrations-discord/templates.js';
 import { hasPgErrorCode, PG_FOREIGN_KEY_VIOLATION } from '../../lib/pg-errors.js';
@@ -16,6 +17,7 @@ const channelLabelSchema = z.string().trim().max(100);
 const webhookUrlSchema = z
   .string()
   .trim()
+  .max(512)
   .refine(isDiscordWebhookUrl, { message: 'invalid discord webhook url' });
 
 const createWebhookBody = z.object({
@@ -35,8 +37,6 @@ const updateWebhookBody = z.object({
   mention_everyone: z.boolean().optional(),
   server_id: z.guid().nullable().optional(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 /** Cyrillic-safe placeholder values for POST /webhooks/:id/test — exercises markdown escaping the same way real player names would. */
 const TEST_SEND_SAMPLE_CONTEXT: Record<string, string> = {
@@ -135,16 +135,14 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_FOREIGN_KEY_VIOLATION)) {
-          reply.code(400);
-          return { error: 'unknown_server_id' };
+          return reply.code(400).send({ error: 'unknown_server_id' });
         }
         throw err;
       }
       if (!created) throw new Error('discord_webhooks insert returned no row');
       const after = webhookView(created, app.encryptionKey);
       req.auditSnapshots = { after, targetId: id };
-      reply.code(201);
-      return after;
+      return reply.code(201).send(after);
     },
   );
 
@@ -163,10 +161,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         .from(discordWebhooks)
         .where(eq(discordWebhooks.id, req.params.id))
         .limit(1);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'webhook_not_found' });
       const before = webhookView(existing, app.encryptionKey);
       req.auditSnapshots = { before };
 
@@ -190,15 +185,11 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_FOREIGN_KEY_VIOLATION)) {
-          reply.code(400);
-          return { error: 'unknown_server_id' };
+          return reply.code(400).send({ error: 'unknown_server_id' });
         }
         throw err;
       }
-      if (!updated) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
-      }
+      if (!updated) return reply.code(404).send({ error: 'webhook_not_found' });
       const after = webhookView(updated, app.encryptionKey);
       req.auditSnapshots = { before, after };
       return after;
@@ -219,10 +210,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         .delete(discordWebhooks)
         .where(eq(discordWebhooks.id, req.params.id))
         .returning();
-      if (!deleted) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
-      }
+      if (!deleted) return reply.code(404).send({ error: 'webhook_not_found' });
       req.auditSnapshots = { before: webhookView(deleted, app.encryptionKey) };
       return { ok: true };
     },
@@ -243,10 +231,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         .from(discordWebhooks)
         .where(eq(discordWebhooks.id, req.params.id))
         .limit(1);
-      if (!webhook) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
-      }
+      if (!webhook) return reply.code(404).send({ error: 'webhook_not_found' });
 
       const [templateRow] = await app.db
         .select()
@@ -256,10 +241,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
       const template = templateRow
         ? storedTemplate(templateRow)
         : defaultDiscordTemplate(webhook.eventType)?.template;
-      if (!template) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (!template) return reply.code(404).send({ error: 'template_not_found' });
 
       const embed = renderDiscordTemplate(template, TEST_SEND_SAMPLE_CONTEXT);
       const payload: Record<string, unknown> = { embeds: [embed] };
@@ -269,10 +251,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const url = decryptWebhookUrl(webhook, app.encryptionKey);
-      if (url === null) {
-        reply.code(409);
-        return { error: 'webhook_url_unreadable' };
-      }
+      if (url === null) return reply.code(409).send({ error: 'webhook_url_unreadable' });
 
       let outcome: 'ok' | 'discord_error' | 'unreachable';
       let discordStatus: number | null = null;
@@ -297,13 +276,9 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
 
       req.auditSnapshots = { after: { outcome, discord_status: discordStatus } };
 
-      if (outcome === 'unreachable') {
-        reply.code(502);
-        return { error: 'unreachable' };
-      }
+      if (outcome === 'unreachable') return reply.code(502).send({ error: 'unreachable' });
       if (outcome === 'discord_error') {
-        reply.code(502);
-        return { error: 'discord_error', status: discordStatus };
+        return reply.code(502).send({ error: 'discord_error', status: discordStatus });
       }
       return { ok: true };
     },

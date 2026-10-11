@@ -3,18 +3,20 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { UUID_RE } from '../lib/uuid.js';
 import { MAX_WINDOW_DAYS, resolveWindow } from './analytics.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_SECONDS = 3600;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** How long a computed statistics payload is served from Redis. */
+const STATISTICS_CACHE_TTL_SECONDS = 60;
 
 const statisticsQuery = z.object({
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
   /** CSV of server UUIDs; omitted or empty means "every server". */
-  servers: z.string().optional(),
+  servers: z.string().max(4096).optional(),
   format: z.enum(['json', 'csv']).default('json'),
 });
 
@@ -278,16 +280,20 @@ const statisticsRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: statisticsQuery },
     },
     async (req, reply) => {
-      const guard = panelGuard(req, reply);
-      if (guard) return guard;
-
       const { from, to } = resolveWindow(req.query.from, req.query.to);
       const days = dayKeysInWindow(from, to);
       const requested = parseServerFilter(req.query.servers);
       const fromDay = days[0] ?? utcDayKey(from);
       const toDay = days[days.length - 1] ?? fromDay;
 
-      const payload = await computeStatistics(app, { fromDay, toDay, days, requested });
+      // Whole-day windows share one entry per (days, servers); the hour-of-day
+      // sweep behind it is the costly part.
+      const payload = await readThroughJsonCache(
+        app,
+        `statistics:v1:${fromDay}:${toDay}:${[...requested].sort().join(',') || 'all'}`,
+        STATISTICS_CACHE_TTL_SECONDS,
+        () => computeStatistics(app, { fromDay, toDay, days, requested }),
+      );
       const body: StatisticsPayload = {
         from: from.toISOString(),
         to: to.toISOString(),

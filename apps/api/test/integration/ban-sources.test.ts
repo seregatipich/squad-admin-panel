@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches, loadUserPermissions } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -580,23 +581,27 @@ describeIfDb('ban-source URLs cannot target internal addresses', () => {
 // path only; the declarative hook records every outcome.
 describeIfDb('ban-sources audit covers denied and rejected attempts', () => {
   it('records a 403 create by a user without can_manage_ban_sources', async () => {
+    const since = await auditLogMark(h.db);
     const res = await createSource(viewerCookie);
     expect(res.statusCode).toBe(403);
     const row = await assertAuditRow(h, {
       action: 'ban_source.create',
       resource: 'ban_source',
       statusCode: 403,
+      since,
     });
     expect(row.statusCode).toBe(403);
   });
 
   it('records a 422 kick_requires_trusted_source create', async () => {
+    const since = await auditLogMark(h.db);
     const res = await createSource(managerCookie, { trust_level: 'normal', on_match: 'kick' });
     expect(res.statusCode).toBe(422);
     const row = await assertAuditRow(h, {
       action: 'ban_source.create',
       resource: 'ban_source',
       statusCode: 422,
+      since,
     });
     expect(row.statusCode).toBe(422);
   });

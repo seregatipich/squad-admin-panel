@@ -57,7 +57,7 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/auth/discord/login` | signed in | — |
 | GET | `/api/v1/auth/discord/callback` | signed in | — |
 | DELETE | `/api/v1/players/me/discord/link` | signed in | `integration.discord.unlink` on `player_discord_link` |
-| DELETE | `/api/v1/players/:playerId/discord/link` | signed in | `integration.discord.unlink` on `player_discord_link` |
+| DELETE | `/api/v1/players/:playerId/discord/link` | role flag `canAssignRoles` | `integration.discord.unlink` on `player_discord_link` |
 | GET | `/api/v1/players/:playerId/discord` | `player:view` | — |
 
 ## auth-steam
@@ -106,19 +106,19 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/ban-sources` | `ban_source:view` | — |
 | GET | `/api/v1/ban-sources/options` | `ban_source:view` | — |
 | GET | `/api/v1/ban-sources/:id` | `ban_source:view` | — |
-| POST | `/api/v1/ban-sources` | signed in | `ban_source.create` on `ban_source` |
-| PUT | `/api/v1/ban-sources/:id` | signed in | `ban_source.update` on `ban_source` |
-| DELETE | `/api/v1/ban-sources/:id` | signed in | `ban_source.delete` on `ban_source` |
-| POST | `/api/v1/ban-sources/:id/sync` | signed in | `ban_source.sync` on `ban_source` |
+| POST | `/api/v1/ban-sources` | role flag `canManageBanSources` | `ban_source.create` on `ban_source` |
+| PUT | `/api/v1/ban-sources/:id` | role flag `canManageBanSources` | `ban_source.update` on `ban_source` |
+| DELETE | `/api/v1/ban-sources/:id` | role flag `canManageBanSources` | `ban_source.delete` on `ban_source` |
+| POST | `/api/v1/ban-sources/:id/sync` | role flag `canManageBanSources` | `ban_source.sync` on `ban_source` |
 
 ## banned-ips
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/banned-ips` | signed in | — |
-| POST | `/api/v1/banned-ips` | signed in | `banned_ip.create` on `banned_ip` |
-| PATCH | `/api/v1/banned-ips/:id` | signed in | `banned_ip.update` on `banned_ip` |
-| DELETE | `/api/v1/banned-ips/:id` | signed in | `banned_ip.delete` on `banned_ip` |
+| POST | `/api/v1/banned-ips` | squad permission `ban` | `banned_ip.create` on `banned_ip` |
+| PATCH | `/api/v1/banned-ips/:id` | squad permission `ban` | `banned_ip.update` on `banned_ip` |
+| DELETE | `/api/v1/banned-ips/:id` | squad permission `ban` | `banned_ip.delete` on `banned_ip` |
 
 ## banned-names
 
@@ -126,9 +126,9 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/banned-names` | `player:view` | — |
 | GET | `/api/v1/banned-names/check` | `player:view` | — |
-| POST | `/api/v1/banned-names` | signed in | `banned_name.create` on `banned_name` |
-| PATCH | `/api/v1/banned-names/:id` | signed in | `banned_name.update` on `banned_name` |
-| DELETE | `/api/v1/banned-names/:id` | signed in | `banned_name.delete` on `banned_name` |
+| POST | `/api/v1/banned-names` | squad permission `ban` | `banned_name.create` on `banned_name` |
+| PATCH | `/api/v1/banned-names/:id` | squad permission `ban` | `banned_name.update` on `banned_name` |
+| DELETE | `/api/v1/banned-names/:id` | squad permission `ban` | `banned_name.delete` on `banned_name` |
 
 ## chat
 
@@ -164,8 +164,8 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/combat-events` | signed in | — |
-| GET | `/api/v1/combat-events/export` | signed in | — |
+| GET | `/api/v1/combat-events` | role flag `combatView` | — |
+| GET | `/api/v1/combat-events/export` | role flag `combatView` | — |
 
 ## depot
 
@@ -188,9 +188,9 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/players/:playerId/bonus-balance` | `player:view` | — |
 | GET | `/api/v1/players/:playerId/bonus-transactions` | `player:view` | — |
 | GET | `/api/v1/players/:playerId/bonus-transactions/count` | `player:view` | — |
-| POST | `/api/v1/players/:playerId/bonus-adjustments` | signed in | `player.bonus.adjust` on `player` |
+| POST | `/api/v1/players/:playerId/bonus-adjustments` | role flag `canManageEconomy` | `player.bonus.adjust` on `player` |
 | GET | `/api/v1/bonus-shop/tiers` | `player:view` | — |
-| POST | `/api/v1/players/:playerId/bonus-purchases` | signed in | `player.bonus.purchase` on `player` |
+| POST | `/api/v1/players/:playerId/bonus-purchases` | role flag `canManageEconomy`, `canAssignRoles` | `player.bonus.purchase` on `player` |
 
 ## events
 
@@ -206,7 +206,7 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/external-bans` | `ban_source:view` | — |
-| POST | `/api/v1/players/:playerId/external-bans/:externalBanId/local-ban` | signed in | `external_ban.local_ban` on `player` |
+| POST | `/api/v1/players/:playerId/external-bans/:externalBanId/local-ban` | squad permission `ban` | `external_ban.local_ban` on `player` |
 | GET | `/api/v1/external-bans` | `ban_source:view` | — |
 
 ## host-actions
@@ -370,11 +370,11 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/media/:id/publications` | signed in | `media.publish` on `media_file` |
+| POST | `/api/v1/media/:id/publications` | role flag `canManageMedia` | `media.publish` on `media_file` |
 | GET | `/api/v1/media/:id/publications` | `player:view` | — |
-| DELETE | `/api/v1/media/:id/publications/:destination` | signed in | `media.publish.delete` on `media_file` |
+| DELETE | `/api/v1/media/:id/publications/:destination` | role flag `canManageMedia` | `media.publish.delete` on `media_file` |
 | GET | `/api/v1/integrations/media-publishing` | `player:view` | — |
-| PATCH | `/api/v1/integrations/media-publishing` | signed in | `media.publish.settings.update` on `media_publish_settings` |
+| PATCH | `/api/v1/integrations/media-publishing` | role flag `canManageMedia` | `media.publish.settings.update` on `media_publish_settings` |
 
 ## media-upload-tokens
 
@@ -407,7 +407,7 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/moderation-actions` | `player:view` | — |
 | POST | `/api/v1/players/:playerId/moderation-actions` | signed in | `moderation.action` on `player` |
-| POST | `/api/v1/moderation-actions/:id/revert` | `mod:unban` | `moderation.revert` on `player` |
+| POST | `/api/v1/moderation-actions/:id/revert` | `mod:unban`; squad permission `ban` | `moderation.revert` on `player` |
 
 ## moderation-bulk
 
@@ -422,12 +422,6 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/notes` | `player:view` | — |
 | GET | `/api/v1/notes/authors` | `player:view` | — |
 | GET | `/api/v1/notes/export` | `player:view` | — |
-
-## permissions
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/permissions` | `role:view` | — |
 
 ## player-alt-candidates
 
@@ -558,22 +552,21 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/public/stats` | public | — |
-| GET | `/api/v1/public/stats.csv` | public | — |
 
 ## report-actions
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/reports/:id/actions` | signed in | `report.action` on `report` |
+| POST | `/api/v1/reports/:id/actions` | role flag `canHandleReports` | `report.action` on `report` |
 | GET | `/api/v1/reports/:id/actions` | `player:view` | — |
-| POST | `/api/v1/reports/:id/notify-reporter` | signed in | `report.notify_reporter` on `report` |
-| POST | `/api/v1/reports/bulk-resolve` | signed in | `report.bulk_resolve` on `player` |
+| POST | `/api/v1/reports/:id/notify-reporter` | role flag `canHandleReports` | `report.notify_reporter` on `report` |
+| POST | `/api/v1/reports/bulk-resolve` | role flag `canHandleReports` | `report.bulk_resolve` on `player` |
 
 ## report-analytics
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/analytics/reports` | signed in | — |
+| GET | `/api/v1/analytics/reports` | role flag `canHandleReports` | — |
 
 ## reports
 
@@ -582,7 +575,7 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/reports` | `player:view` | — |
 | GET | `/api/v1/reports/:id` | `player:view` | — |
 | POST | `/api/v1/reports` | `player:view` | `report.create` on `report` |
-| PATCH | `/api/v1/reports/:id` | signed in | `report.update` on `report` |
+| PATCH | `/api/v1/reports/:id` | role flag `canHandleReports` | `report.update` on `report` |
 
 ## role-assignments
 
@@ -617,8 +610,8 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/seasons` | `events:view` | — |
-| POST | `/api/v1/seasons` | signed in | `season.create` on `season` |
-| PATCH | `/api/v1/seasons/:id` | signed in | `season.update` on `season` |
+| POST | `/api/v1/seasons` | role flag `canEditRoles` | `season.create` on `season` |
+| PATCH | `/api/v1/seasons/:id` | role flag `canEditRoles` | `season.update` on `season` |
 
 ## server-archive
 
@@ -630,12 +623,6 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/servers/archive/:id/restore` | `server:install` | `server.restore` on `server` |
 | POST | `/api/v1/servers/:id/restore-configs` | `config:edit` | `server.restore_configs` on `server` |
 
-## server-chat-commands
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/chat-commands` | `server:view` | — |
-
 ## server-configs
 
 | Method | Path | Access | Audit |
@@ -645,11 +632,9 @@ audit hook writes after a mutating request.
 | PUT | `/api/v1/servers/:id/configs/:name` | `config:edit` | `server.config.write` on `server` |
 | GET | `/api/v1/servers/:id/configs/:name/history` | `config:view` | — |
 | GET | `/api/v1/servers/:id/configs/:name/versions/:vid` | `config:view` | — |
-| GET | `/api/v1/servers/:id/configs/:name/diff` | `config:view` | — |
 | GET | `/api/v1/servers/:id/configs/:name/blame` | `config:view` | — |
 | POST | `/api/v1/servers/:id/configs/:name/restore/:vid` | `config:rollback` | `server.config.restore` on `server` |
 | GET | `/api/v1/servers/:id/configs/drift` | `config:view` | — |
-| GET | `/api/v1/servers/:id/configs/:name/drift/diff` | `config:view` | — |
 | POST | `/api/v1/servers/:id/configs/:name/drift/accept` | `config:edit` | `server.config.drift_accept` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/drift/revert` | `config:rollback` | `server.config.drift_revert` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/reset-default` | `config:edit` | `server.config.reset_default` on `server` |
@@ -694,12 +679,12 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:serverId/map-vote` | `server:view` | — |
-| PUT | `/api/v1/servers/:serverId/map-vote/settings` | signed in | `server.map_vote.settings.write` on `server` |
-| PUT | `/api/v1/servers/:serverId/map-vote/candidates` | signed in | `server.map_vote.candidates.write` on `server` |
+| PUT | `/api/v1/servers/:serverId/map-vote/settings` | squad permission `changemap` | `server.map_vote.settings.write` on `server` |
+| PUT | `/api/v1/servers/:serverId/map-vote/candidates` | squad permission `changemap` | `server.map_vote.candidates.write` on `server` |
 | GET | `/api/v1/servers/:serverId/map-vote/preview` | `server:view` | — |
 | GET | `/api/v1/servers/:serverId/map-vote/versions` | `server:view` | — |
 | GET | `/api/v1/servers/:serverId/map-vote/versions/:versionId` | `server:view` | — |
-| POST | `/api/v1/servers/:serverId/map-vote/versions/:versionId/restore` | signed in | `server.map_vote.restore` on `server` |
+| POST | `/api/v1/servers/:serverId/map-vote/versions/:versionId/restore` | squad permission `changemap` | `server.map_vote.restore` on `server` |
 | GET | `/api/v1/servers/:serverId/map-vote/picks` | `server:view` | — |
 
 ## server-map
@@ -707,17 +692,17 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:serverId/map` | `server:view` | — |
-| POST | `/api/v1/servers/:serverId/map/next` | signed in | `server.map.set_next` on `server` |
-| POST | `/api/v1/servers/:serverId/map/change` | signed in | `server.map.change` on `server` |
-| POST | `/api/v1/servers/:serverId/map/end-match` | signed in | `server.map.end_match` on `server` |
+| POST | `/api/v1/servers/:serverId/map/next` | squad permission `changemap` | `server.map.set_next` on `server` |
+| POST | `/api/v1/servers/:serverId/map/change` | squad permission `changemap` | `server.map.change` on `server` |
+| POST | `/api/v1/servers/:serverId/map/end-match` | squad permission `changemap` | `server.map.end_match` on `server` |
 
 ## server-messaging
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/servers/:serverId/broadcast` | signed in | `server.broadcast` on `server` |
-| POST | `/api/v1/servers/:serverId/squads/:squadId/message` | signed in | `server.squad_message` on `server` |
-| POST | `/api/v1/servers/:serverId/players/:playerId/message` | signed in | `server.player_message` on `server` |
+| POST | `/api/v1/servers/:serverId/broadcast` | squad permission `chat` | `server.broadcast` on `server` |
+| POST | `/api/v1/servers/:serverId/squads/:squadId/message` | squad permission `chat` | `server.squad_message` on `server` |
+| POST | `/api/v1/servers/:serverId/players/:playerId/message` | squad permission `chat` | `server.player_message` on `server` |
 
 ## server-metrics
 
@@ -743,17 +728,17 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/rotation-schedule` | `server:view` | — |
-| POST | `/api/v1/servers/:id/rotation-schedule` | signed in | `server.rotation_schedule.create` on `rotation_schedule` |
-| PATCH | `/api/v1/servers/:id/rotation-schedule/:entryId` | signed in | `server.rotation_schedule.update` on `rotation_schedule` |
-| DELETE | `/api/v1/servers/:id/rotation-schedule/:entryId` | signed in | `server.rotation_schedule.delete` on `rotation_schedule` |
-| PUT | `/api/v1/servers/:id/rotation-profiles` | signed in | `server.rotation_profiles.replace` on `server` |
+| POST | `/api/v1/servers/:id/rotation-schedule` | squad permission `changemap` | `server.rotation_schedule.create` on `rotation_schedule` |
+| PATCH | `/api/v1/servers/:id/rotation-schedule/:entryId` | squad permission `changemap` | `server.rotation_schedule.update` on `rotation_schedule` |
+| DELETE | `/api/v1/servers/:id/rotation-schedule/:entryId` | squad permission `changemap` | `server.rotation_schedule.delete` on `rotation_schedule` |
+| PUT | `/api/v1/servers/:id/rotation-profiles` | squad permission `changemap` | `server.rotation_profiles.replace` on `server` |
 
 ## server-rotation
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/rotation` | `server:view` | — |
-| PUT | `/api/v1/servers/:id/rotation` | signed in | `server.rotation.write` on `server` |
+| PUT | `/api/v1/servers/:id/rotation` | squad permission `changemap` | `server.rotation.write` on `server` |
 
 ## server-scheduled-tasks
 
@@ -771,25 +756,12 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/seed-subscriptions` | `server:view` | — |
 | PUT | `/api/v1/servers/:id/seed-subscription` | `server:view` | `seed.subscription.update` on `server` |
-| GET | `/api/v1/servers/:id/seed-call` | `server:view` | — |
-| POST | `/api/v1/servers/:id/seed-call` | signed in | `seed.call_sent` on `server` |
-
-## server-seed-schedule
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/seed-schedule` | `server:view` | — |
-| GET | `/api/v1/servers/:id/seed-schedule/history` | `server:view` | — |
-| POST | `/api/v1/servers/:id/seed-schedule` | signed in | `server.seed_schedule.create` on `seed_schedule` |
-| PATCH | `/api/v1/servers/:id/seed-schedule/:entryId` | signed in | `server.seed_schedule.update` on `seed_schedule` |
-| DELETE | `/api/v1/servers/:id/seed-schedule/:entryId` | signed in | `server.seed_schedule.delete` on `seed_schedule` |
 
 ## server-seeding
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/servers/:id/seeding` | `server:view` | — |
-| PUT | `/api/v1/servers/:id/seeding-settings` | signed in | `server.seeding_settings_update` on `server` |
+| PUT | `/api/v1/servers/:id/seeding-settings` | squad permission `manageserver` | `server.seeding_settings_update` on `server` |
 
 ## server-settings
 
@@ -810,7 +782,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/servers` | `server:view` | — |
 | GET | `/api/v1/servers/:id` | `server:view` | — |
-| GET | `/api/v1/servers/:id/events` | `server:view` | — |
 | POST | `/api/v1/servers` | `server:install` | `server.create` on `server` |
 | POST | `/api/v1/servers/external` | `server:install` | `server.create_external` on `server` |
 | PUT | `/api/v1/servers/:id/external-connection` | `server:edit_settings` | `server.update_external_connection` on `server` |
@@ -833,18 +804,18 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/settings/banlist-publication` | signed in | — |
-| PUT | `/api/v1/settings/banlist-publication` | signed in | `settings.banlist_publication.update` on `banlist_publication_settings` |
+| GET | `/api/v1/settings/banlist-publication` | role flag `canManageBanSources` | — |
+| PUT | `/api/v1/settings/banlist-publication` | role flag `canManageBanSources` | `settings.banlist_publication.update` on `banlist_publication_settings` |
 
 ## settings-chat-flags
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/settings/chat-flag-rules` | signed in | — |
-| POST | `/api/v1/settings/chat-flag-rules` | signed in | `chat_flag_rule.create` on `chat_flag_rule` |
-| PATCH | `/api/v1/settings/chat-flag-rules/:id` | signed in | `chat_flag_rule.update` on `chat_flag_rule` |
-| DELETE | `/api/v1/settings/chat-flag-rules/:id` | signed in | `chat_flag_rule.delete` on `chat_flag_rule` |
-| POST | `/api/v1/settings/chat-flag-rules/reindex` | signed in | `chat_flag_rule.reindex` on `chat_flag_rule` |
+| POST | `/api/v1/settings/chat-flag-rules` | role flag `canEditRoles` | `chat_flag_rule.create` on `chat_flag_rule` |
+| PATCH | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.update` on `chat_flag_rule` |
+| DELETE | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.delete` on `chat_flag_rule` |
+| POST | `/api/v1/settings/chat-flag-rules/reindex` | role flag `canEditRoles` | `chat_flag_rule.reindex` on `chat_flag_rule` |
 
 ## settings-clan-guard
 
@@ -852,13 +823,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/settings/clan-guard` | role flag `panelAccess` | — |
 | PATCH | `/api/v1/settings/clan-guard` | role flag `canManageClans` | `clan_guard.settings.update` on `clan_guard_settings` |
-
-## settings-coplay
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/settings/coplay` | `player:view` | — |
-| PUT | `/api/v1/settings/coplay` | `player:view_ips` | `coplay.settings.update` on `coplay_settings` |
 
 ## settings-economy
 
@@ -890,8 +854,8 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/moderation/teamkills` | signed in | — |
-| GET | `/api/v1/players/:playerId/teamkills` | signed in | — |
+| GET | `/api/v1/moderation/teamkills` | role flag `combatView` | — |
+| GET | `/api/v1/players/:playerId/teamkills` | role flag `combatView` | — |
 
 ## users
 
@@ -903,7 +867,7 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/vehicle-catalog` | signed in | — |
+| GET | `/api/v1/vehicle-catalog` | role flag `combatView` | — |
 | PUT | `/api/v1/vehicle-catalog/:assetId` | `config:edit` | `vehicle_catalog.upsert` on `vehicle_catalog` |
 
 ## vip-subscriptions
@@ -918,16 +882,16 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/me/subscriptions` | self-service session | `me.subscription.create` on `player` |
 | DELETE | `/api/v1/me/subscriptions/:id` | self-service session | `me.subscription.cancel` on `vip_subscription` |
 | GET | `/api/v1/players/:playerId/subscriptions` | `player:view` | — |
-| POST | `/api/v1/players/:playerId/subscriptions` | signed in | `player.subscription.grant` on `player` |
+| POST | `/api/v1/players/:playerId/subscriptions` | role flag `canManageEconomy`, `canAssignRoles` | `player.subscription.grant` on `player` |
 
 ## vip-tiers
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/vip-tiers` | signed in | — |
-| POST | `/api/v1/vip-tiers` | signed in | `vip_tier.create` on `vip_tier` |
-| PUT | `/api/v1/vip-tiers/:id` | signed in | `vip_tier.update` on `vip_tier` |
-| DELETE | `/api/v1/vip-tiers/:id` | signed in | `vip_tier.delete` on `vip_tier` |
+| GET | `/api/v1/vip-tiers` | role flag `canEditRoles` | — |
+| POST | `/api/v1/vip-tiers` | role flag `canEditRoles` | `vip_tier.create` on `vip_tier` |
+| PUT | `/api/v1/vip-tiers/:id` | role flag `canEditRoles` | `vip_tier.update` on `vip_tier` |
+| DELETE | `/api/v1/vip-tiers/:id` | role flag `canEditRoles` | `vip_tier.delete` on `vip_tier` |
 
 ## vote-analytics
 

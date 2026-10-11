@@ -15,6 +15,8 @@ import type { FastifyInstance } from 'fastify';
 const SECTION = (label: string): string => `\n===== ${label} =====\n`;
 const LEVEL_3: Record<string, string> = { debug: 'DBG', info: 'INF', warn: 'WRN', error: 'ERR' };
 const AUDIT_CAP = 50_000;
+/** Game-server log tails collected at once while an export is being written. */
+const TAIL_CONCURRENCY = 3;
 
 interface ServerRef {
   id: string;
@@ -230,13 +232,20 @@ export async function* exportBundle(
     yield `[audit section truncated at ${AUDIT_CAP} rows; query Postgres directly for the full record]\n`;
   }
 
-  for (const s of servers) {
+  // Each tail of a running server waits out its whole deadline, so strictly one
+  // after another a bundle of N servers took N x 1.5 s. A sliding window keeps
+  // TAIL_CONCURRENCY tails running ahead of the section being written, and the
+  // sections still come out in server order.
+  const tailOf = (s: ServerRef): Promise<string> =>
+    tailContainerOneShot(app, `squad-${s.id}`).catch(
+      (err: unknown) => `[squad-${s.id}: ${(err as Error).message}]\n`,
+    );
+  const tails = servers.slice(0, TAIL_CONCURRENCY).map(tailOf);
+  for (const [index, s] of servers.entries()) {
     yield SECTION(`SQUAD GAME LOGS server "${s.display_name}" (${s.id})`);
-    try {
-      yield await tailContainerOneShot(app, `squad-${s.id}`);
-    } catch (err) {
-      yield `[squad-${s.id}: ${(err as Error).message}]\n`;
-    }
+    yield await (tails[index] as Promise<string>);
+    const next = servers[index + TAIL_CONCURRENCY];
+    if (next) tails.push(tailOf(next));
   }
 }
 

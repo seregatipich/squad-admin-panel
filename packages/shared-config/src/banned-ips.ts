@@ -11,6 +11,8 @@
  * vice versa (mixed-family numerics differ in width).
  */
 
+import { ipv6GroupsToBigInt, parseIpv6Groups } from '@squad/shared-types';
+
 export const BANNED_IP_PATTERN_MAX = 64;
 
 /** One parsed rule pattern: address range [network, network + size) in bigint space. */
@@ -43,31 +45,10 @@ function parseIpv4(text: string): bigint | null {
   return value;
 }
 
-/** Parses an IPv6 literal (RFC 4291, `::` compression allowed) into a 128-bit bigint. */
+/** Parses an IPv6 literal (RFC 4291, `::` compression allowed) into a 128-bit bigint; a dotted IPv4 tail is refused. */
 function parseIpv6(text: string): bigint | null {
-  const doubleColon = text.indexOf('::');
-  if (doubleColon !== text.lastIndexOf('::')) return null; // at most one ::
-  const [head = '', tail = ''] =
-    doubleColon === -1 ? [text, ''] : [text.slice(0, doubleColon), text.slice(doubleColon + 2)];
-  const headParts = head === '' ? [] : head.split(':');
-  const tailParts = tail === '' ? [] : tail.split(':');
-  if (
-    headParts
-      .concat(tailParts)
-      .some((part) => part === '' || part.length > 4 || !/^[0-9a-fA-F]+$/.test(part))
-  ) {
-    return null;
-  }
-  const groups = headParts.length + tailParts.length;
-  if (doubleColon === -1 && groups !== 8) return null;
-  if (doubleColon !== -1 && groups > 7) return null;
-  const zeros = 8 - groups;
-  const parts = [...headParts, ...Array<string>(zeros).fill('0'), ...tailParts];
-  let value = 0n;
-  for (const part of parts) {
-    value = (value << 16n) | BigInt(parseInt(part, 16));
-  }
-  return value;
+  const groups = parseIpv6Groups(text, () => null);
+  return groups === null ? null : ipv6GroupsToBigInt(groups);
 }
 
 /** Parses a bare IPv4 or IPv6 address; `null` when the text is neither. */

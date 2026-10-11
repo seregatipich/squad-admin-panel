@@ -71,7 +71,3 @@ export const DANGEROUS_SQUAD_PERMISSIONS: ReadonlySet<SquadPermissionKey> =
       (p) => 'dangerous' in p && (p as { dangerous?: boolean }).dangerous === true,
     ).map((p) => p.key),
   );
-
-export function isDangerousSquadPermission(key: SquadPermissionKey): boolean {
-  return DANGEROUS_SQUAD_PERMISSIONS.has(key);
-}

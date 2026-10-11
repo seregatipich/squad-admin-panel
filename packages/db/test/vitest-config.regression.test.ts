@@ -9,7 +9,7 @@ type TestConfig = {
   globalSetup?: string[];
   setupFiles?: string[];
   fileParallelism?: boolean;
-  poolOptions?: { forks?: { maxForks?: number } };
+  maxWorkers?: number;
   sequence?: { concurrent?: boolean };
   testTimeout?: number;
   hookTimeout?: number;
@@ -31,7 +31,7 @@ describe('vitest config invariants', () => {
   });
 
   it('bounds the worker slots, and so the clones, by VITEST_MAX_FORKS', () => {
-    expect(cfg?.poolOptions?.forks?.maxForks).toBe(Number(process.env.VITEST_MAX_FORKS) || 4);
+    expect(cfg?.maxWorkers).toBe(Number(process.env.VITEST_MAX_FORKS) || 4);
   });
 
   it('sequence.concurrent is false', () => {

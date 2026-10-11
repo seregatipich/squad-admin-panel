@@ -3,13 +3,12 @@
 import { useEffect, useState } from 'react';
 import { SteamLoginLink } from '@/components/SteamLoginLink';
 import { Card, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 import { apiSend } from '@/lib/api';
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [steamId, setSteamId] = useState<string | null>(null);
-  const t = useTranslator();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

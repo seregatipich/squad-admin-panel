@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Badge,
   Button,
@@ -20,7 +20,6 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { ACTIVITY_FILTERS, type ActivityFilter } from './shared';
 import type { AuditRow } from './types';
 
@@ -44,7 +43,7 @@ const ACTIVITY_FILTER_LABEL: Record<ActivityFilter, string> = {
   errors: 'Ошибки',
 };
 
-export function RecentActivity({
+export const RecentActivity = memo(function RecentActivity({
   rows,
   loading,
   error,
@@ -153,10 +152,9 @@ export function RecentActivity({
       )}
     </Card>
   );
-}
+});
 
 function ActivityRow({ ev }: { ev: AuditRow }) {
-  const locale = useIntlLocale();
   const severity = severityFromStatus(ev.status_code);
   const time = new Date(ev.created_at);
   const targetId = ev.target_id
@@ -170,7 +168,7 @@ function ActivityRow({ ev }: { ev: AuditRow }) {
   return (
     <TableRow>
       <Td className="whitespace-nowrap text-xs tabular-nums text-ink-3">
-        {formatClock(time, locale) ?? '—'}
+        {formatClock(time) ?? '—'}
       </Td>
       <Td className="text-xs text-ink-2">{ACTOR_KIND_LABEL[ev.actor_kind] ?? ev.actor_kind}</Td>
       <Td className="text-xs text-ink">{ev.action_type}</Td>

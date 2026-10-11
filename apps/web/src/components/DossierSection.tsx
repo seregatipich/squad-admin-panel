@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Button,
   Card,
@@ -11,7 +11,9 @@ import {
   Select,
   SkeletonTable,
 } from '@/components/ui';
-import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { describeHttpError } from '@/lib/api';
+import { useCachedResource } from '@/lib/use-polled-resource';
+import { useSectionResource } from '@/lib/use-section-resource';
 import { DossierKitsTab } from './DossierKitsTab';
 import { DossierSkillTab } from './DossierSkillTab';
 import { DossierVehiclesTab } from './DossierVehiclesTab';
@@ -64,61 +66,19 @@ export function DossierSection({
   title?: string;
   serverFilter?: boolean;
 }) {
-  const [data, setData] = useState<DossierResponse | null>(null);
-  const [servers, setServers] = useState<ServerOption[]>([]);
   const [serverId, setServerId] = useState<string>('all');
   const [monthsBack, setMonthsBack] = useState<number | null>(null);
   const [tab, setTab] = useState<DossierTab>('skill');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const serverSelectId = useId();
 
-  /**
-   * Загрузка досье. Возвращает отмену, которую вызывает эффект при смене
-   * параметров или размонтировании. «Повторить» увеличивает `attempt`, поэтому
-   * повторный запрос проходит через тот же эффект и отменяет предыдущий.
-   */
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    const query = buildDossierQuery({ serverId, monthsBack, now: new Date() });
-    apiFetch<DossierResponse>(`/api/v1/players/${playerId}/dossier${query}`)
-      .then((body) => {
-        if (!cancelled) setData(body);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setHidden(true);
-        else setError(describeHttpError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId, serverId, monthsBack]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the load on «Повторить».
-  useEffect(() => load(), [load, attempt]);
-
-  useEffect(() => {
-    if (!serverFilter) return;
-    let cancelled = false;
-    apiFetch<{ items?: ServerOption[] }>('/api/v1/servers')
-      .then((body) => {
-        if (!cancelled) setServers(body.items ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setServers([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [serverFilter]);
+  // One request per (server, period) selection; «Повторить» refetches it.
+  const query = buildDossierQuery({ serverId, monthsBack, now: new Date() });
+  const { data, hidden, error, refresh } = useSectionResource<DossierResponse>(
+    `/api/v1/players/${playerId}/dossier${query}`,
+  );
+  const servers =
+    useCachedResource<{ items?: ServerOption[] }>(serverFilter ? '/api/v1/servers' : null).data
+      ?.items ?? [];
 
   if (hidden) return null;
 
@@ -166,14 +126,14 @@ export function DossierSection({
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить досье"
-            description={error}
+            description={describeHttpError(error)}
             action={
-              <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
           />
-        ) : loading || data === null ? (
+        ) : !data ? (
           <SkeletonTable rows={5} cols={4} label="Загрузка досье" />
         ) : tab === 'skill' ? (
           <DossierSkillTab

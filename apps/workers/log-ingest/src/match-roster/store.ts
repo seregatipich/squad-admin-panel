@@ -1,5 +1,6 @@
 import { type DatabaseClient, matches, matchPlayers, playerSessions, players } from '@squad/db';
-import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { rconRosterKey, rconSquadsKey } from '@squad/shared-types';
+import { and, desc, eq, gt, gte, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { MatchCommand } from '../parser/match.js';
 import { applyMatchCombatStats, loadMatchCombatStats } from './combat.js';
 
@@ -159,7 +160,7 @@ async function readRosterSnapshot(
   serverId: string,
 ): Promise<[string | null, string | null]> {
   try {
-    const [roster, squads] = await redis.mget(`rcon:roster:${serverId}`, `rcon:squads:${serverId}`);
+    const [roster, squads] = await redis.mget(rconRosterKey(serverId), rconSquadsKey(serverId));
     return [roster ?? null, squads ?? null];
   } catch {
     // Team and squad decorate the roster; Redis being down must not cost the
@@ -209,7 +210,7 @@ async function loadTeamSquadByPlayer(
     .map((entry) => entry.eos_id)
     .filter((value): value is string => value !== null);
 
-  const conditions = [];
+  const conditions: SQL[] = [];
   if (steamIds.length > 0) conditions.push(inArray(players.steamId64, steamIds));
   if (eosIds.length > 0) conditions.push(inArray(players.eosId, eosIds));
   if (conditions.length === 0) return result;

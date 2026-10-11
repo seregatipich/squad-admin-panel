@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleExpiryDateField } from '@/components/RoleExpiryDateField';
 import { RoleName } from '@/components/RoleIcon';
@@ -17,7 +17,8 @@ import {
   Select,
   Textarea,
 } from '@/components/ui';
-import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { ApiError, apiSend } from '@/lib/api';
+import { invalidateReadCache } from '@/lib/read-cache';
 import {
   buildRoleAssignPayload,
   DEFAULT_VIP_EXPIRY_WINDOWS_DAYS,
@@ -25,7 +26,8 @@ import {
   isRoleExpirySoon,
   toRoleExpiryDateValue,
 } from '@/lib/role-expiry';
-import type { SingleRole } from './player-detail';
+import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
+import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
 
 const ROLE_ACTION_ERROR_TEXT: Record<string, string> = {
   owner_assignment_forbidden: 'Нельзя выдать роль Owner через UI.',
@@ -78,55 +80,28 @@ export function PanelAccessSection({
   roleRefreshKey: number;
   onRoleChanged: () => void;
 }) {
-  const [current, setCurrent] = useState<SingleRole | null>(null);
   const [editing, setEditing] = useState(false);
-  const [allRoles, setAllRoles] = useState<SingleRole[]>([]);
   const [picked, setPicked] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
-  const [loadErr, setLoadErr] = useState(false);
-  const [roleDenied, setRoleDenied] = useState(false);
-  const [rolesDenied, setRolesDenied] = useState(false);
   const commentHintId = useId();
 
-  const reload = useCallback(async () => {
-    try {
-      const [roleRes, rolesRes] = await Promise.all([
-        apiResult<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`),
-        // Only managers need the full role list; viewers don't query it.
-        canManage ? apiResult<SingleRole[]>('/api/v1/roles') : Promise.resolve(null),
-      ]);
-      if (roleRes.ok) {
-        setCurrent(roleRes.data.role);
-        setRoleDenied(false);
-      } else if (isAccessDenied(roleRes.error.status)) {
-        setCurrent(null);
-        setRoleDenied(true);
-      } else {
-        throw roleRes.error;
-      }
-      if (rolesRes?.ok) {
-        setAllRoles(rolesRes.data);
-        setRolesDenied(false);
-      } else if (rolesRes && isAccessDenied(rolesRes.error.status)) {
-        setAllRoles([]);
-        setRolesDenied(true);
-      } else if (rolesRes) {
-        throw rolesRes.error;
-      }
-      setLoadErr(false);
-    } catch {
-      setLoadErr(true);
-    }
-  }, [playerId, canManage]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: roleRefreshKey is a deliberate re-check trigger, not read in the effect body — bumped by WhitelistQuickAction so both sections agree on the role (#477)
-  useEffect(() => {
-    void reload();
-  }, [reload, roleRefreshKey]);
+  // Shared with WhitelistQuickAction, which shows the same role: one request
+  // serves both while the section is open. Only managers need the full role list.
+  const roleRead = useCachedResource<{ role: SingleRole | null }>(playerRolePath(playerId), {
+    ttlMs: PLAYER_ROLE_TTL_MS,
+    reloadToken: roleRefreshKey,
+  });
+  const rolesRead = useApiResource<SingleRole[]>(canManage ? '/api/v1/roles' : null);
+  const roleDenied = roleRead.error instanceof ApiError && isAccessDenied(roleRead.error.status);
+  const rolesDenied = rolesRead.error instanceof ApiError && isAccessDenied(rolesRead.error.status);
+  const loadErr = (roleRead.error && !roleDenied) || (rolesRead.error && !rolesDenied);
+  const current = roleDenied ? null : (roleRead.data?.role ?? null);
+  const allRoles = rolesDenied ? [] : (rolesRead.data ?? []);
+  const reload = () => Promise.all([roleRead.refresh(), rolesRead.refresh()]);
 
   useEffect(() => {
     if (!editing) return;
@@ -161,6 +136,7 @@ export function PanelAccessSection({
         }
         throw e;
       }
+      invalidateReadCache(playerRolePath(playerId));
       await reload();
       onRoleChanged();
       setEditing(false);
@@ -339,8 +315,6 @@ export function PanelAccessSection({
           title="Снять роль"
           body={`Роль «${current.name}» будет снята с этого игрока, вместе с доступом, который она давала. Роль можно выдать заново.`}
           confirmLabel="Снять роль"
-          cancelLabel="Отмена"
-          tone="destructive"
           busy={busy}
           onConfirm={async () => {
             await save(null);

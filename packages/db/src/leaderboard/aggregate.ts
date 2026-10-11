@@ -4,45 +4,9 @@ import type { StatPeriodType } from '../schema/player-stat-periods.js';
 const DAY_MS = 86_400_000;
 export const ALLTIME_PERIOD_START = '1970-01-01';
 
-export interface LeaderboardMetrics {
-  onlineSeconds: number;
-  seedingSeconds: number;
-  kills: number;
-  deaths: number;
-  teamkills: number;
-  revives: number;
-  matchesPlayed: number;
-}
-
 export function computeKdRatio(kills: number, deaths: number): number {
   if (deaths === 0) return kills;
   return kills / deaths;
-}
-
-export function rollupServers(
-  rows: LeaderboardMetrics[],
-): LeaderboardMetrics & { kdRatio: number } {
-  const total = rows.reduce<LeaderboardMetrics>(
-    (acc, row) => ({
-      onlineSeconds: acc.onlineSeconds + row.onlineSeconds,
-      seedingSeconds: acc.seedingSeconds + row.seedingSeconds,
-      kills: acc.kills + row.kills,
-      deaths: acc.deaths + row.deaths,
-      teamkills: acc.teamkills + row.teamkills,
-      revives: acc.revives + row.revives,
-      matchesPlayed: acc.matchesPlayed + row.matchesPlayed,
-    }),
-    {
-      onlineSeconds: 0,
-      seedingSeconds: 0,
-      kills: 0,
-      deaths: 0,
-      teamkills: 0,
-      revives: 0,
-      matchesPlayed: 0,
-    },
-  );
-  return { ...total, kdRatio: computeKdRatio(total.kills, total.deaths) };
 }
 
 function utcDayKey(at: Date): string {

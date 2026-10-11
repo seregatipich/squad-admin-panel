@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/ui/icons';
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
 
@@ -14,7 +14,9 @@ import { getLiveBus } from '@/lib/live-bus';
 // Behavior now:
 //   - On mount, fire-and-forget retain on the live bus (so the WS
 //     opens if it's going to). Do not visualise the WS state.
-//   - Probe `/api/v1/me` every 30 seconds. If two probes in a row fail
+//   - Probe `/api/v1/me` every 30 seconds, except on a hidden tab and while
+//     the live-bus socket is open (it already proves the panel is reachable).
+//     If two probes in a row fail
 //     (about a minute), render a small bottom-right toast that can be
 //     dismissed but does not block the UI.
 //   - A 401 means the session ended while the panel is reachable, so the
@@ -26,7 +28,6 @@ const HTTP_PROBE_INTERVAL_MS = 30_000;
 const FAIL_THRESHOLD = 2;
 
 export function ConnectionBanner() {
-  const t = useTranslator();
   const [hydrated, setHydrated] = useState(false);
   const [reachable, setReachable] = useState(true);
   const [dismissed, setDismissed] = useState(false);
@@ -68,7 +69,15 @@ export function ConnectionBanner() {
     if (!hydrated) return;
     let cancelled = false;
     const tick = async () => {
-      await probe();
+      if (document.hidden) {
+        // Nobody sees the toast on a hidden tab; the next tick probes again.
+      } else if (getLiveBus().state() === 'open') {
+        // An open live-bus socket proves the panel is reachable.
+        failCount.current = 0;
+        setReachable(true);
+      } else {
+        await probe();
+      }
       // The component may have unmounted while the probe was in flight.
       if (cancelled) return;
       probeTimer.current = setTimeout(tick, HTTP_PROBE_INTERVAL_MS);

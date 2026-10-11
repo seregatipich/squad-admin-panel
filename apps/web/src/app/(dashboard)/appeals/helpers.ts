@@ -5,16 +5,14 @@
  */
 
 import { APPEAL_TRANSITIONS, type AppealStatus } from '@squad/shared-types';
+import type { ParamsLike } from '@/lib/list-filters';
+import { parseQueueFilters, type QueueFilters } from '@/lib/queue-filters';
 
 export type { AppealStatus };
 
-export const PAGE_SIZE = 20;
 export const NOTE_MAX = 2000;
 
-export interface AppealFilters {
-  status: '' | AppealStatus;
-  page: number;
-}
+export type AppealFilters = QueueFilters<AppealStatus>;
 
 export const STATUS_LABELS: Record<AppealStatus, string> = {
   pending: 'На рассмотрении',
@@ -31,46 +29,9 @@ export const STATUS_FILTERS: Array<{ value: '' | AppealStatus; label: string }> 
   { value: 'rejected', label: 'Отклонённые' },
 ];
 
-function isAppealStatus(value: string | null): value is AppealStatus {
-  return (
-    value === 'pending' || value === 'in_review' || value === 'approved' || value === 'rejected'
-  );
-}
-
-interface ParamsLike {
-  get(key: string): string | null;
-}
-
 /** Reads the queue filters out of the URL, discarding anything unrecognized. */
 export function parseFilters(params: ParamsLike): AppealFilters {
-  const statusRaw = params.get('status');
-  const pageRaw = Number.parseInt(params.get('page') ?? '1', 10);
-  return {
-    status: isAppealStatus(statusRaw) ? statusRaw : '',
-    page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1,
-  };
-}
-
-/** Serializes filters back into the browser URL, omitting defaults. */
-export function buildQueryString(filters: AppealFilters): string {
-  const params = new URLSearchParams();
-  if (filters.status) params.set('status', filters.status);
-  if (filters.page > 1) params.set('page', String(filters.page));
-  return params.toString();
-}
-
-/** Serializes filters into the `GET /api/v1/appeals` query string. */
-export function buildApiQuery(filters: AppealFilters, pageSize: number = PAGE_SIZE): string {
-  const params = new URLSearchParams();
-  if (filters.status) params.set('status', filters.status);
-  params.set('page', String(filters.page));
-  params.set('page_size', String(pageSize));
-  return params.toString();
-}
-
-export function totalPages(total: number, pageSize: number = PAGE_SIZE): number {
-  if (total <= 0) return 1;
-  return Math.ceil(total / pageSize);
+  return parseQueueFilters(params, Object.keys(STATUS_LABELS) as AppealStatus[]);
 }
 
 export function formatDateTime(iso: string | null): string {

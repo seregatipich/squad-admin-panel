@@ -6,12 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
 func runArgs(t *testing.T, mutate func(*ContainerRunSpec)) []string {
 	t.Helper()
-	f := &Fake{Stdout: []byte("id\n")}
+	f := &runnertest.Fake{Stdout: []byte("id\n")}
 	spec := validRunSpec()
 	mutate(&spec)
 	if _, err := NewDocker(f).Run(context.Background(), spec); err != nil {
@@ -96,7 +97,7 @@ func TestDockerRunRejectsOutOfPolicyLimits(t *testing.T) {
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := &Fake{}
+			f := &runnertest.Fake{}
 			spec := validRunSpec()
 			mutate(&spec)
 			if _, err := NewDocker(f).Run(context.Background(), spec); !errors.Is(err, validate.ErrForbidden) {

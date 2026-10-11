@@ -31,8 +31,8 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(POSSESS_VEHICLE);
     ingestor.ingest(TURRET_KILL);
     expect(combat).toHaveLength(1);
-    expect(combat[0].kind).toBe('combat_death');
-    expect(combat[0].attackerVehicle).toBe('BP_BRDM2_Woodland');
+    expect(combat[0]!.kind).toBe('combat_death');
+    expect(combat[0]!.attackerVehicle).toBe('BP_BRDM2_Woodland');
   });
 
   it('clears attacker_vehicle once the attacker dismounts (unpossess)', () => {
@@ -40,7 +40,7 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(POSSESS_VEHICLE);
     ingestor.ingest(UNPOSSESS);
     ingestor.ingest(TURRET_KILL);
-    expect(combat[0].attackerVehicle).toBeNull();
+    expect(combat[0]!.attackerVehicle).toBeNull();
   });
 
   it.each([
@@ -61,7 +61,7 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(POSSESS_VEHICLE);
     ingestor.ingest(resetLine);
     ingestor.ingest(TURRET_KILL);
-    expect(combat[0].attackerVehicle).toBeNull();
+    expect(combat[0]!.attackerVehicle).toBeNull();
   });
 
   it('emits a vehicle_destroyed command carrying the raw victim asset + attacker vehicle', () => {
@@ -69,11 +69,11 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(POSSESS_VEHICLE);
     ingestor.ingest(VEHICLE_KILL);
     expect(vehicle).toHaveLength(1);
-    expect(vehicle[0].kind).toBe('vehicle_destroyed');
-    expect(vehicle[0].serverId).toBe(SERVER_ID);
-    expect(vehicle[0].victimVehicle).toBe('BP_MBT_T72B3');
-    expect(vehicle[0].attacker?.eosId).toBe(ALICE_EOS);
-    expect(vehicle[0].attackerVehicle).toBe('BP_BRDM2_Woodland');
+    expect(vehicle[0]!.kind).toBe('vehicle_destroyed');
+    expect(vehicle[0]!.serverId).toBe(SERVER_ID);
+    expect(vehicle[0]!.victimVehicle).toBe('BP_MBT_T72B3');
+    expect(vehicle[0]!.attacker?.eosId).toBe(ALICE_EOS);
+    expect(vehicle[0]!.attackerVehicle).toBe('BP_BRDM2_Woodland');
   });
 
   it('emits vehicle damage without an attacker (deployable/environment) and no attacker vehicle', () => {
@@ -81,10 +81,10 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(VEHICLE_ENV_DAMAGE);
     expect(combat).toHaveLength(0);
     expect(vehicle).toHaveLength(1);
-    expect(vehicle[0].kind).toBe('vehicle_damage');
-    expect(vehicle[0].attacker).toBeNull();
-    expect(vehicle[0].attackerVehicle).toBeNull();
-    expect(vehicle[0].victimVehicle).toBe('BP_Logi_Truck');
+    expect(vehicle[0]!.kind).toBe('vehicle_damage');
+    expect(vehicle[0]!.attacker).toBeNull();
+    expect(vehicle[0]!.attackerVehicle).toBeNull();
+    expect(vehicle[0]!.victimVehicle).toBe('BP_Logi_Truck');
   });
 
   it('does not treat a possess line as a combat or vehicle event', () => {
@@ -99,6 +99,6 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(POSSESS_VEHICLE);
     const bobKill = `[2026.07.05-12.21.00:000][420]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimCarol KillingDamage=-100.000000 from AttackerBob (Online IDs: EOS: ${BOB_EOS}) caused by BP_AK74_C`;
     ingestor.ingest(bobKill);
-    expect(combat[0].attackerVehicle).toBeNull();
+    expect(combat[0]!.attackerVehicle).toBeNull();
   });
 });

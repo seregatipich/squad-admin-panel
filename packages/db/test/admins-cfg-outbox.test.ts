@@ -5,10 +5,13 @@ import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  ADMINS_CFG_SYNC_STREAM_MAX_LEN,
   enqueueAdminsCfgSyncForAllServers,
   getAdminsCfgSyncOutboxState,
   markAdminsCfgSyncApplied,
   markAdminsCfgSyncFailed,
+  type OutboxRelayRedis,
+  relayAdminsCfgSyncOutbox,
 } from '../src/admins-cfg-outbox.js';
 import * as schema from '../src/schema/index.js';
 import { ADMINS_CFG_RELOAD_OUTCOMES, adminsCfgSyncOutbox, servers } from '../src/schema/index.js';
@@ -186,6 +189,27 @@ describeIfDb('admins_cfg_sync_outbox application state', () => {
     await expect(markAdminsCfgSyncApplied(db, id, 'timeout')).rejects.toThrow(
       'invalid admins cfg sync applied outcome',
     );
+  });
+});
+
+describeIfDb('relayAdminsCfgSyncOutbox stream bound', () => {
+  it('publishes with an approximate MAXLEN so a stalled consumer cannot grow the stream without limit', async () => {
+    await db
+      .insert(adminsCfgSyncOutbox)
+      .values({ serverId, payload: { type: 'role.updated', server_id: serverId } });
+    const calls: (string | number)[][] = [];
+    const redis: OutboxRelayRedis = {
+      xadd: async (key, ...args) => {
+        calls.push([key, ...args]);
+        return '1-0';
+      },
+    };
+
+    await relayAdminsCfgSyncOutbox(db, redis, { streamPrefix: 'events:admins-cfg-sync:' });
+
+    const call = calls.find(([key]) => key === `events:admins-cfg-sync:${serverId}`);
+    expect(call?.slice(1, 5)).toEqual(['MAXLEN', '~', ADMINS_CFG_SYNC_STREAM_MAX_LEN, '*']);
+    expect(call?.[5]).toBe('event');
   });
 });
 

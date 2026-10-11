@@ -29,14 +29,10 @@ const forceStopRoutes: FastifyPluginAsync = async (app) => {
       const s = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!s) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!s) return reply.code(404).send({ error: 'not_found' });
 
       if (!STOPPABLE_STATUSES.has(s.status)) {
-        reply.code(409);
-        return { error: 'server_not_stoppable', status: s.status };
+        return reply.code(409).send({ error: 'server_not_stoppable', status: s.status });
       }
 
       // Same planned-stop fence as POST /stop (#285): the status reconciler
@@ -59,12 +55,9 @@ const forceStopRoutes: FastifyPluginAsync = async (app) => {
         .set({ status: 'stopped', updatedAt: new Date() })
         .where(and(eq(servers.id, s.id), eq(servers.status, s.status)))
         .returning({ id: servers.id });
-      if (updated.length === 0) {
-        reply.code(409);
-        return { error: 'server_status_changed' };
-      }
+      if (updated.length === 0) return reply.code(409).send({ error: 'server_status_changed' });
 
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: s.id, status: 'stopped', source: 'force_stop' },

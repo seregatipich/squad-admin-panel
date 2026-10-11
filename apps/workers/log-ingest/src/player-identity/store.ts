@@ -1,5 +1,5 @@
 import {
-  auditLog,
+  appendAuditEntry,
   type DatabaseClient,
   type GeoLookup,
   playerNameHistory,
@@ -42,14 +42,12 @@ async function writeSystemAudit(
   targetId: string,
   context: Record<string, unknown>,
 ): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: 'system',
-    actorSystemLabel: SYSTEM_LABEL,
+  await appendAuditEntry(db, {
+    actor: { kind: 'system', label: SYSTEM_LABEL },
     actionType: action,
     targetType: 'player',
     targetId,
-    context: context,
-    rowHash: Buffer.from([]),
+    context,
   });
 }
 

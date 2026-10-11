@@ -4,6 +4,7 @@
  * что общий случай обязан стоять после частного, иначе телефон определится
  * как десктоп.
  */
+
 const PLATFORMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Android/i, 'Android'],
   [/iPhone|iPad|iPod/i, 'iOS'],
@@ -104,11 +105,6 @@ export function formatPreviousNamesCount(count: number): string {
 /** Дата без времени: история ников читается по дням, а не по минутам. */
 export function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString('ru-RU');
-}
-
-/** Момент времени в локальном формате для колонок таблицы сессий. */
-export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU');
 }
 
 /**

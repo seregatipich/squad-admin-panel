@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -338,7 +339,7 @@ describe('audit plugin', () => {
     await h.app.inject({ method: 'GET', url: '/api/v1/me', headers: { cookie } });
     await h.app.inject({ method: 'GET', url: '/api/v1/host/info', headers: { cookie } });
     await h.app.inject({ method: 'GET', url: '/api/v1/host/metrics', headers: { cookie } });
-    await h.app.inject({ method: 'GET', url: '/api/v1/permissions', headers: { cookie } });
+    await h.app.inject({ method: 'GET', url: '/api/v1/settings/clan-guard', headers: { cookie } });
     await flushAuditHook(cookie);
     const after = withoutSentinel(await h.db.select().from(auditLog));
     expect(after.length).toBe(before.length);
@@ -362,6 +363,7 @@ describe('audit plugin', () => {
   it('writes an audit row even when an authenticated request returns 4xx', async () => {
     const cookie = await loginAsOwner(h);
     // An empty body fails validation: 400, no role is created.
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'POST',
       url: '/api/v1/roles',
@@ -369,7 +371,7 @@ describe('audit plugin', () => {
       payload: {},
     });
     expect(res.statusCode).toBe(400);
-    const row = await assertAuditRow(h, { action: 'role.create' });
+    const row = await assertAuditRow(h, { action: 'role.create', since });
     expect(row.statusCode).toBe(400);
     expect(row.actorKind).toBe('steam');
   });

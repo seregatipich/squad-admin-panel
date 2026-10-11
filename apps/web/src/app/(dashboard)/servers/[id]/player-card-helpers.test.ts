@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '@/lib/api';
+import { apiError } from '@/test-support';
 import {
   describeMarkError,
   describeUnbanError,
@@ -87,10 +87,6 @@ describe('pickActiveBan', () => {
     expect(pickActiveBan([ban('a', null)], 'srv-1')?.server_name).toBeNull();
   });
 });
-
-function apiError(status: number, body: unknown): ApiError {
-  return new ApiError('/api/v1/x', status, JSON.stringify(body));
-}
 
 describe('describeUnbanError', () => {
   it('translates the revert route codes', () => {

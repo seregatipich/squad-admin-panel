@@ -1,16 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   createSuiteGate,
   describeIfDb,
   describeIfDbAndRedis,
   describeIfRedis,
+  type SuiteDeclarer,
   type SuiteGateRuntime,
 } from './helpers/describe-if.js';
 
 function fakeRuntime(env: NodeJS.ProcessEnv): SuiteGateRuntime & {
-  run: ReturnType<typeof vi.fn>;
-  skip: ReturnType<typeof vi.fn>;
-  warn: ReturnType<typeof vi.fn>;
+  run: Mock<SuiteDeclarer>;
+  skip: Mock<SuiteDeclarer>;
+  warn: Mock<(message: string) => void>;
 } {
   return { env, run: vi.fn(), skip: vi.fn(), warn: vi.fn() };
 }

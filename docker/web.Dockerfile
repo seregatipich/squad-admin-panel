@@ -64,7 +64,12 @@ RUN --mount=type=cache,id=squad-web-turbo,target=/turbo-cache,sharing=locked \
     cp -a --parents apps/web/.next/static apps/web/public /out/ && \
     rm -rf /out/apps/web/.next/cache
 
-FROM base AS runtime
+# The runtime starts from the pinned Node image, not from `base`: it needs
+# neither corepack nor pnpm (the commands below start node directly), and
+# npm/npx carry most of the image's known vulnerabilities for a tool nothing
+# runs. Setuid binaries are of no use to an image that runs as `node` under
+# no-new-privileges.
+FROM node:26-bookworm-slim@sha256:3ffc19ea878019d9e9ae8971732ad4a03cda44f167107173174b60ed7c65bed3 AS runtime
 # Spared by the panel's docker prune (--filter label!=panel.preserve=true) so the
 # previous release stays loaded for scripts/rollback-stand.sh.
 LABEL panel.preserve=true
@@ -73,6 +78,8 @@ ENV PORT=3000
 # The standalone server binds to $HOSTNAME, which Docker would otherwise set to
 # the container id, unreachable from Caddy and the healthcheck.
 ENV HOSTNAME=0.0.0.0
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+  && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 # node:26-bookworm-slim ships a non-root `node` user (uid/gid 1000); the
 # publicly reachable Next.js server needs neither root nor the panel
 # bridge/PANEL_GID (only api does), so everything is copied owned by it. A
