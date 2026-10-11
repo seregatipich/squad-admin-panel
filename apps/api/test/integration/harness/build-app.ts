@@ -22,6 +22,7 @@ import Redis from 'ioredis';
 import postgres from 'postgres';
 import diagPlugin from '../../../src/lib/diag.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from '../../../src/lib/media-storage.js';
+import { addOpenApiDefaults } from '../../../src/lib/openapi-defaults.js';
 import auditPluginFactory from '../../../src/plugins/audit.js';
 import authPlugin from '../../../src/plugins/auth.js';
 import cacheControlPlugin from '../../../src/plugins/cache-control.js';
@@ -94,6 +95,8 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
   app.decorate('makeBridgeClient', () => bridge as unknown as BridgeClient);
 
   if (opts.withOpenApi) {
+    // Same order as server.ts: the defaults must be in place before swagger reads the schemas.
+    app.addHook('onRoute', addOpenApiDefaults);
     await app.register(swagger, {
       openapi: { info: { title: 'integration', version: '0.0.0' } },
       transform: jsonSchemaTransform,
