@@ -1,8 +1,9 @@
 import { CHAT_SCOPES, CHAT_SOURCES, chatMessages, players } from '@squad/db/schema';
-import { and, desc, eq, gte, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync } from 'fastify';
+import { and, desc, eq, gte, inArray, lte, ne, or, type SQL, sql } from 'drizzle-orm';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { canViewPlayerIds } from '../lib/ip-visibility.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -73,6 +74,24 @@ function decodeCursor(raw: string): { sentAt: Date; id: bigint } | null {
   }
 }
 
+/**
+ * `direct` rows are private player-to-player messages, so reading them takes
+ * `player:view` on top of the archive's `events:view` (#157). An explicit
+ * request for the scope without it is refused; an unscoped query silently
+ * leaves those rows out (see {@link chatRoutes}' `buildFilters`).
+ *
+ * @returns the 403 body to send, or `null` when the request may proceed.
+ */
+function directScopeGuard(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  query: CountQuery,
+): { error: string; required: string } | null {
+  if (canViewPlayerIds(req) || !asArray(query.scope).includes('direct')) return null;
+  reply.code(403);
+  return { error: 'forbidden', required: 'player:view' };
+}
+
 const chatRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -105,7 +124,11 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     return or(...alternatives);
   }
 
-  function buildFilters(query: CountQuery): SQL | undefined {
+  /**
+   * @param includeDirect - whether the caller may read `direct` rows; an
+   *   unscoped query without it excludes them.
+   */
+  function buildFilters(query: CountQuery, includeDirect: boolean): SQL | undefined {
     const clauses: SQL[] = [];
 
     if (query.playerId) clauses.push(eq(chatMessages.playerId, query.playerId));
@@ -115,6 +138,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
 
     const scopes = asArray(query.scope);
     if (scopes.length > 0) clauses.push(inArray(chatMessages.scope, scopes));
+    else if (!includeDirect) clauses.push(ne(chatMessages.scope, 'direct'));
 
     if (query.source) clauses.push(eq(chatMessages.source, query.source));
     if (query.flaggedOnly === 'true') clauses.push(eq(chatMessages.isFlagged, true));
@@ -141,11 +165,11 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: false, permissions: ['events:view'] },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
+      const denied = panelGuard(req, reply) ?? directScopeGuard(req, reply, req.query);
       if (denied) return denied;
 
       const query: ListQuery = req.query;
-      const where = buildFilters(query);
+      const where = buildFilters(query, canViewPlayerIds(req));
 
       const clauses: SQL[] = where ? [where] : [];
       if (query.cursor) {
@@ -208,10 +232,10 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: false, permissions: ['events:view'] },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
+      const denied = panelGuard(req, reply) ?? directScopeGuard(req, reply, req.query);
       if (denied) return denied;
 
-      const where = buildFilters(req.query);
+      const where = buildFilters(req.query, canViewPlayerIds(req));
 
       const countRows = await app.db
         .select({ total: sql<number>`count(*)::int` })
