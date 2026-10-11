@@ -25,8 +25,10 @@ export type AlertDialogProps = {
   /** Что именно произойдёт и что будет потеряно. */
   body: ReactNode;
   confirmLabel: string;
-  cancelLabel: string;
-  tone: AlertDialogTone;
+  /** По умолчанию «Отмена». */
+  cancelLabel?: string;
+  /** По умолчанию `destructive`: почти каждое подтверждение в панели удаляет или обрывает что-то. */
+  tone?: AlertDialogTone;
   onConfirm: () => void | Promise<void>;
   /** Действие выполняется: окно заперто до ответа сервера. */
   busy?: boolean;
@@ -61,8 +63,8 @@ export function AlertDialog({
   title,
   body,
   confirmLabel,
-  cancelLabel,
-  tone,
+  cancelLabel = 'Отмена',
+  tone = 'destructive',
   onConfirm,
   busy = false,
   challenge,

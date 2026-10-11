@@ -5,10 +5,11 @@ import { defineConfig } from 'vitest/config';
 // CI runner can lower it. Capped at eight because each pool slot owns one of
 // the eight Redis logical DBs 8..15, counted from the base DB of TEST_REDIS_URL
 // (see workerRedisDatabase in isolated-db.ts).
-const maxForks = Math.min(Number(process.env.VITEST_MAX_FORKS) || 4, 8);
+const maxWorkers = Math.min(Number(process.env.VITEST_MAX_FORKS) || 4, 8);
 
 export default defineConfig({
   test: {
+    clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**', 'test/e2e/**'],
     globalSetup: ['./test/integration/global-setup.ts'],
     setupFiles: ['./test/integration/worker-setup.ts'],
@@ -17,7 +18,7 @@ export default defineConfig({
     isolate: true,
     sequence: { concurrent: false, hooks: 'stack' },
     pool: 'forks',
-    poolOptions: { forks: { maxForks, minForks: 1 } },
+    maxWorkers,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],

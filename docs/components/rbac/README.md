@@ -30,7 +30,6 @@ Controls which Steam users can log into the panel and what they can do once insi
 | Role-color palette | [`packages/shared-config/src/role-colors.ts`](../../../packages/shared-config/src/role-colors.ts) |
 | Permission loading + cache | [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) |
 | First-login Owner trick | [`apps/api/src/lib/first-owner.ts`](../../../apps/api/src/lib/first-owner.ts) |
-| `GET /api/v1/permissions` | [`apps/api/src/routes/permissions.ts`](../../../apps/api/src/routes/permissions.ts) |
 | Roles CRUD | [`apps/api/src/routes/roles.ts`](../../../apps/api/src/routes/roles.ts) |
 | Users list | [`apps/api/src/routes/users.ts`](../../../apps/api/src/routes/users.ts) |
 | Player role assign/read | [`apps/api/src/routes/players.ts`](../../../apps/api/src/routes/players.ts) |

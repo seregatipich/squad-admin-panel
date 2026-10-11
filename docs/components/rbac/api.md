@@ -2,40 +2,6 @@
 
 All RBAC routes require an active session cookie (or Bearer token with the appropriate scope). Anonymous requests receive `401`. Missing permission receives `403`.
 
-## `GET /api/v1/permissions`
-
-Return the full permission registry as defined in `@squad/shared-config`.
-
-**Permission required:** `role:view`
-
-**Response 200**
-
-```json
-[
-  {
-    "key": "server:start",
-    "category": "servers",
-    "label": "Start сервера"
-  },
-  {
-    "key": "server:delete",
-    "category": "servers",
-    "label": "Удалить сервер с очисткой",
-    "dangerous": true
-  },
-  {
-    "key": "player:view_notes",
-    "category": "players",
-    "label": "Заметки про игрока",
-    "unimplemented": true
-  }
-]
-```
-
-Fields `dangerous` and `unimplemented` are present only when `true`; they are never `false`.
-
----
-
 ## Roles
 
 ### `GET /api/v1/roles`

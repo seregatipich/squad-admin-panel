@@ -1,6 +1,5 @@
-import { type DateRange, resolveDateRange as resolveDateRangeShared } from '@/lib/date-range';
-
-export type { DateRange };
+import { resolveDateRange } from '@/lib/date-range';
+import { type PeriodFilters, parsePeriod, setPeriodParams } from '@/lib/list-filters';
 
 export const PAGE_LIMIT = 100;
 
@@ -95,7 +94,7 @@ export function eventTypeMeta(eventType: string): EventTypeMeta {
   return { labelRu: eventType };
 }
 
-export interface CombatFilters {
+export interface CombatFilters extends PeriodFilters<DatePreset> {
   facet: CombatFacet;
   attackerQuery: string;
   attackerPlayerId: string;
@@ -103,9 +102,6 @@ export interface CombatFilters {
   victimPlayerId: string;
   weapon: string;
   serverIds: string[];
-  preset: DatePreset;
-  from: string;
-  to: string;
 }
 
 export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = [
@@ -121,14 +117,8 @@ export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = [
   { value: 'custom', label: 'Произвольно' },
 ];
 
-const PRESET_VALUES = new Set<DatePreset>(DATE_PRESETS.map((preset) => preset.value));
-
 function isFacet(value: string | null): value is CombatFacet {
   return value !== null && (COMBAT_FACETS as readonly string[]).includes(value);
-}
-
-function isPreset(value: string | null): value is DatePreset {
-  return value !== null && PRESET_VALUES.has(value as DatePreset);
 }
 
 interface ParamsLike {
@@ -173,7 +163,6 @@ function guidParam(params: ParamsLike, key: string): string {
  */
 export function parseFilters(params: ParamsLike): CombatFilters {
   const facetRaw = params.get('facet');
-  const presetRaw = params.get('preset');
   return {
     facet: isFacet(facetRaw) ? facetRaw : 'kills',
     attackerQuery: textParam(params, 'attacker'),
@@ -182,9 +171,7 @@ export function parseFilters(params: ParamsLike): CombatFilters {
     victimPlayerId: guidParam(params, 'victimPlayerId'),
     weapon: textParam(params, 'weapon'),
     serverIds: params.getAll('server').filter((id) => GUID_RE.test(id)),
-    preset: isPreset(presetRaw) ? presetRaw : 'all',
-    from: params.get('from')?.trim() ?? '',
-    to: params.get('to')?.trim() ?? '',
+    ...parsePeriod(params, DATE_PRESETS),
   };
 }
 
@@ -197,11 +184,7 @@ export function buildQueryString(filters: CombatFilters): string {
   if (filters.victimPlayerId) params.set('victimPlayerId', filters.victimPlayerId);
   if (filters.weapon) params.set('weapon', filters.weapon);
   for (const serverId of filters.serverIds) params.append('server', serverId);
-  if (filters.preset !== 'all') params.set('preset', filters.preset);
-  if (filters.preset === 'custom') {
-    if (filters.from) params.set('from', filters.from);
-    if (filters.to) params.set('to', filters.to);
-  }
+  setPeriodParams(params, filters);
   return params.toString();
 }
 
@@ -215,10 +198,6 @@ export function hasActiveFilters(filters: CombatFilters): boolean {
     filters.serverIds.length > 0 ||
     filters.preset !== 'all'
   );
-}
-
-export function resolveDateRange(filters: CombatFilters, now: Date = new Date()): DateRange {
-  return resolveDateRangeShared(filters, now);
 }
 
 export interface ApiQueryOptions {
@@ -352,12 +331,6 @@ export function sortRowsByDamage(rows: CombatApiRow[], dir: SortDir): CombatApiR
     if (rightDamage === null) return -1;
     return (leftDamage - rightDamage) * factor;
   });
-}
-
-export function appendPage(existing: CombatApiRow[], incoming: CombatApiRow[]): CombatApiRow[] {
-  const seen = new Set(existing.map((row) => row.id));
-  const additions = incoming.filter((row) => !seen.has(row.id));
-  return [...existing, ...additions];
 }
 
 export function shortServerLabel(serverNames: Map<string, string>, serverId: string): string {

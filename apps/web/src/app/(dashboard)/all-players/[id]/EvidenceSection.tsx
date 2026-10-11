@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Badge,
   Button,
@@ -14,10 +14,10 @@ import {
   Skeleton,
   TextInput,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, describeHttpError } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useSectionResource } from '@/lib/use-section-resource';
 import { MediaPublishControl } from './MediaPublishControl';
 import type { MediaPublication } from './media-publications';
 
@@ -93,51 +93,18 @@ export function EvidenceSection({
   /** Bump to reload the list; `0` (the default) never triggers a reload. */
   refreshKey?: number;
 }) {
-  const locale = useIntlLocale();
-  const [items, setItems] = useState<EvidenceItem[] | null>(null);
-  const [canManageMedia, setCanManageMedia] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, hidden, error, refresh } = useSectionResource<EvidenceListResponse>(
+    `/api/v1/players/${encodeURIComponent(playerId)}/media`,
+    { reloadToken: refreshKey },
+  );
+  const items: EvidenceItem[] | undefined = data?.items.map((item) => ({
+    ...item,
+    publications: item.publications ?? NO_PUBLICATIONS,
+  }));
+  const canManageMedia = data?.can_manage_media ?? false;
   const [minting, setMinting] = useState(false);
   const [mintError, setMintError] = useState<string | null>(null);
   const [mintedLink, setMintedLink] = useState<MintedUploadLink | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await apiResult<EvidenceListResponse>(
-        `/api/v1/players/${encodeURIComponent(playerId)}/media`,
-      );
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return;
-        }
-        throw res.error;
-      }
-      const body = res.data;
-      setItems(
-        body.items.map((item) => ({ ...item, publications: item.publications ?? NO_PUBLICATIONS })),
-      );
-      setCanManageMedia(body.can_manage_media ?? false);
-      setError(null);
-    } catch (err) {
-      setError(describeHttpError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [playerId]);
-
-  useEffect(() => {
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    if (refreshKey > 0) void load();
-  }, [refreshKey, load]);
 
   const onUploaded = useCallback(
     (event: Extract<LiveEvent, { type: 'media.uploaded' }>) => {
@@ -146,9 +113,9 @@ export function EvidenceSection({
       if (event.data.target_entity_type === 'player' && event.data.target_entity_id !== playerId) {
         return;
       }
-      void load();
+      void refresh();
     },
-    [load, playerId],
+    [refresh, playerId],
   );
   useLiveSubscription('media.uploaded', onUploaded);
 
@@ -200,7 +167,7 @@ export function EvidenceSection({
                 />
                 <p>
                   Ссылка показывается один раз, работает один раз и истекает{' '}
-                  <DateTime value={mintedLink.expires_at} locale={locale} />.
+                  <DateTime value={mintedLink.expires_at} />.
                 </p>
               </div>
             }
@@ -211,9 +178,9 @@ export function EvidenceSection({
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить доказательства"
-            description={error}
+            description={describeHttpError(error)}
             action={
-              <Button size="sm" onClick={() => void load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
@@ -231,11 +198,7 @@ export function EvidenceSection({
               <li key={link.id} className="rounded-ctl border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[13px] text-ink">{evidenceLabel(media)}</span>
-                  <DateTime
-                    value={link.created_at}
-                    locale={locale}
-                    className="text-xs text-ink-3"
-                  />
+                  <DateTime value={link.created_at} className="text-xs text-ink-3" />
                 </div>
                 {media.upload_token_id ? (
                   <span className="mt-1 inline-block">

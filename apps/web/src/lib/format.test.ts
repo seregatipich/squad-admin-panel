@@ -3,6 +3,8 @@ import {
   dateInputToIso,
   formatBytes,
   formatBytesPerSec,
+  formatDateOnly,
+  formatDateOrDash,
   formatDateTimeRu,
   formatMatchDuration,
   formatPercent,
@@ -149,6 +151,31 @@ describe('formatDateTimeRu', () => {
         minute: '2-digit',
       }),
     );
+  });
+});
+
+describe('formatDateOrDash', () => {
+  it('renders the fallback for a missing or unparsable value', () => {
+    expect(formatDateOrDash(null)).toBe('—');
+    expect(formatDateOrDash('not-a-date')).toBe('—');
+    expect(formatDateOrDash(undefined, 'никогда')).toBe('никогда');
+  });
+
+  it('formats a valid timestamp down to the second, in the viewer zone', () => {
+    const iso = '2026-07-09T10:05:07.000Z';
+    expect(formatDateOrDash(iso)).toBe(new Date(iso).toLocaleString('ru-RU'));
+  });
+});
+
+describe('formatDateOnly', () => {
+  it('renders the fallback for a missing or unparsable value', () => {
+    expect(formatDateOnly(null)).toBe('—');
+    expect(formatDateOnly('not-a-date')).toBe('—');
+  });
+
+  it('formats the day in the panel locale', () => {
+    // Local noon keeps the day stable in every time zone the test can run in.
+    expect(formatDateOnly(new Date(2026, 6, 20, 12).toISOString())).toBe('20.07.2026');
   });
 });
 

@@ -5,7 +5,6 @@ import {
   emptyTierForm,
   formatTierDuration,
   formatTierPrice,
-  formatUpdatedAt,
   settingsToForm,
   tierToForm,
   type VipTier,
@@ -367,22 +366,6 @@ describe('formatTierDuration', () => {
 
   it('renders null as unlimited', () => {
     expect(formatTierDuration(null)).toBe('бессрочно');
-  });
-});
-
-describe('formatUpdatedAt', () => {
-  it('returns a placeholder when never saved', () => {
-    expect(formatUpdatedAt(null)).toBe('ещё не сохранялись');
-  });
-
-  it('returns a placeholder for an invalid timestamp', () => {
-    expect(formatUpdatedAt('not-a-date')).toBe('ещё не сохранялись');
-  });
-
-  it('formats a valid ISO timestamp', () => {
-    expect(formatUpdatedAt('2026-07-05T00:00:00.000Z')).toBe(
-      new Date('2026-07-05T00:00:00.000Z').toLocaleString('ru-RU'),
-    );
   });
 });
 

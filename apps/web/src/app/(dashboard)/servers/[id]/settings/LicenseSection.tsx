@@ -119,8 +119,6 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
         title="Отвязать лицензию"
         body="Сохранённые ID и ключ лицензии будут стёрты из панели, License.cfg перестанет записываться. Чтобы привязать лицензию снова, ключ придётся ввести заново — панель его не покажет."
         confirmLabel="Отвязать"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={licenseBusy}
         onConfirm={async () => {
           await detachLicense();

@@ -27,6 +27,7 @@ import {
 } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import DiscordRoleMappingsSection from './DiscordRoleMappingsSection';
 import DiscordStatusChannelsSection from './DiscordStatusChannelsSection';
 import DiscordTemplatesSection from './DiscordTemplatesSection';
@@ -41,6 +42,7 @@ import {
 } from './discord-events';
 
 const POLL_MS = 60_000;
+const NO_WEBHOOKS: WebhookRow[] = [];
 
 interface IntegrationSettings {
   guild_id: string | null;
@@ -81,8 +83,27 @@ async function discordJson<T>(path: string, options?: Parameters<typeof apiFetch
 }
 
 export default function DiscordIntegrationPage() {
-  const [integration, setIntegration] = useState<IntegrationSettings | null>(null);
-  const [webhooks, setWebhooks] = useState<WebhookRow[]>([]);
+  // A 403 stops the poll and replaces the page with a notice. Background
+  // polls keep the last answer when one fails, so only a failure of the first
+  // load reaches the banner.
+  const discord = usePolledResource(
+    'discord-integration',
+    async (signal) => {
+      const [integration, webhooks] = await Promise.all([
+        apiFetch<IntegrationSettings>('/api/v1/integrations/discord', { signal }),
+        apiFetch<WebhookRow[]>('/api/v1/integrations/discord/webhooks', { signal }),
+      ]);
+      return { integration, webhooks };
+    },
+    {
+      intervalMs: POLL_MS,
+      stopPolling: (error) => error instanceof ApiError && error.status === 403,
+    },
+  );
+  const { setData } = discord;
+  const integration = discord.data?.integration ?? null;
+  const webhooks = discord.data?.webhooks ?? NO_WEBHOOKS;
+  const forbidden = discord.error instanceof ApiError && discord.error.status === 403;
   const [guildId, setGuildId] = useState('');
   const [enabled, setEnabled] = useState(false);
   const [botToken, setBotToken] = useState('');
@@ -102,48 +123,21 @@ export default function DiscordIntegrationPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestSendOutcome>>({});
-  const [banner, setBanner] = useState<Banner>(null);
-  const [forbidden, setForbidden] = useState(false);
+  const [actionBanner, setBanner] = useState<Banner>(null);
   const [pendingDelete, setPendingDelete] = useState<WebhookRow | null>(null);
 
+  const banner: Banner =
+    actionBanner ??
+    (discord.error && !discord.data && !forbidden
+      ? { kind: 'err', text: (toBannerError(discord.error) as Error).message }
+      : null);
+
+  // The poll syncs the form with the server unless the operator is editing it (#705).
   useEffect(() => {
-    let cancelled = false;
-    let loadedOnce = false;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    async function load() {
-      // A hidden tab has nobody to show the result to.
-      if (loadedOnce && document.visibilityState === 'hidden') return;
-      try {
-        const [settings, hooks] = await Promise.all([
-          apiFetch<IntegrationSettings>('/api/v1/integrations/discord'),
-          apiFetch<WebhookRow[]>('/api/v1/integrations/discord/webhooks'),
-        ]);
-        if (cancelled) return;
-        setIntegration(settings);
-        if (!formDirtyRef.current) {
-          setGuildId(settings.guild_id ?? '');
-          setEnabled(settings.enabled);
-        }
-        setWebhooks(hooks);
-        loadedOnce = true;
-      } catch (e) {
-        if (cancelled) return;
-        if (e instanceof ApiError && e.status === 403) {
-          setForbidden(true);
-          clearInterval(timer);
-          return;
-        }
-        // Background polls must not overwrite the result of the operator's own action.
-        if (!loadedOnce) setBanner({ kind: 'err', text: (toBannerError(e) as Error).message });
-      }
-    }
-    void load();
-    timer = setInterval(load, POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, []);
+    if (integration === null || formDirtyRef.current) return;
+    setGuildId(integration.guild_id ?? '');
+    setEnabled(integration.enabled);
+  }, [integration]);
 
   async function saveIntegration(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -159,7 +153,7 @@ export default function DiscordIntegrationPage() {
         method: 'PUT',
         json: payload,
       });
-      setIntegration(updated);
+      setData((prev) => prev && { ...prev, integration: updated });
       // The saved values are now the server's: let the poll sync the form again,
       // otherwise it would ignore a colleague's later change and the next Save
       // would overwrite it.
@@ -193,7 +187,7 @@ export default function DiscordIntegrationPage() {
           mention_everyone: newMention,
         },
       });
-      setWebhooks((prev) => [...prev, created]);
+      setData((prev) => prev && { ...prev, webhooks: [...prev.webhooks, created] });
       setNewUrl('');
       setNewLabel('');
       setNewMention(false);
@@ -213,7 +207,10 @@ export default function DiscordIntegrationPage() {
         `/api/v1/integrations/discord/webhooks/${row.id}`,
         { method: 'PUT', json: { enabled } },
       );
-      setWebhooks((prev) => prev.map((w) => (w.id === row.id ? updated : w)));
+      setData(
+        (prev) =>
+          prev && { ...prev, webhooks: prev.webhooks.map((w) => (w.id === row.id ? updated : w)) },
+      );
     } catch (err) {
       setBanner({ kind: 'err', text: (err as Error).message });
     } finally {
@@ -230,7 +227,7 @@ export default function DiscordIntegrationPage() {
       } catch (error) {
         throw toBannerError(error);
       }
-      setWebhooks((prev) => prev.filter((w) => w.id !== id));
+      setData((prev) => prev && { ...prev, webhooks: prev.webhooks.filter((w) => w.id !== id) });
       setBanner({ kind: 'ok', text: 'Вебхук удалён.' });
     } catch (err) {
       setBanner({ kind: 'err', text: (err as Error).message });
@@ -505,8 +502,6 @@ export default function DiscordIntegrationPage() {
             : ''
         }
         confirmLabel="Удалить вебхук"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && busyId === pendingDelete.id}
         onConfirm={() => {
           if (pendingDelete) void deleteWebhook(pendingDelete.id);

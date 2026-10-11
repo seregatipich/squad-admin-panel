@@ -1,6 +1,5 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import {
   Badge,
   Button,
@@ -19,55 +18,20 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
 import { serverLabel } from '@/lib/format';
-import { describeLoadError } from '@/lib/load-error';
+import { useSectionResource } from '@/lib/use-section-resource';
 import {
   buildSeedContributionUrl,
   formatSeedDuration,
   parseSeedContribution,
-  type SeedContributionResponse,
   sortServersBySeedSeconds,
 } from './seed-contribution';
 
 export function SeedContributionSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<SeedContributionResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    apiResult<unknown>(buildSeedContributionUrl(playerId))
-      .then((res) => {
-        if (res.ok) return res.data;
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return null;
-        }
-        throw res.error;
-      })
-      .then((body) => {
-        if (cancelled || !body) return;
-        const parsed = parseSeedContribution(body);
-        if (!parsed) throw new Error('invalid response shape');
-        setData(parsed);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
+  const { data, loading, hidden, errorMessage, refresh } = useSectionResource(
+    buildSeedContributionUrl(playerId),
+    { parse: parseSeedContribution },
+  );
 
   if (hidden) return null;
 
@@ -77,13 +41,13 @@ export function SeedContributionSection({ playerId }: { playerId: string }) {
     <Card padding="none" as="section">
       <CardHeader title="Сид-вклад" />
       <CardBody className="space-y-4">
-        {error ? (
+        {errorMessage ? (
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить сид-вклад"
-            description={error}
+            description={errorMessage}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

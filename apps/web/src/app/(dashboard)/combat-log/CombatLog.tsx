@@ -1,25 +1,19 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Button,
-  Card,
-  Checkbox,
-  InlineBanner,
-  Modal,
-  SegmentedControl,
-  Toolbar,
-} from '@/components/ui';
+import { DownloadLink } from '@/components/DownloadLink';
+import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
+import { Button, Card, Checkbox, InlineBanner, SegmentedControl, Toolbar } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import type { ServerOption } from '@/lib/list-filters';
 import type { LiveEvent } from '@/lib/live-bus';
-import { describeLoadError } from '@/lib/load-error';
+import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { FilterPanel, type ServerOption } from './CombatFilterPanel';
+import { useUrlFilters } from '@/lib/use-url-filters';
+import { FilterPanel } from './CombatFilterPanel';
 import { CombatTable } from './CombatTable';
 import {
-  appendPage,
   buildExportApiQuery,
   buildListApiQuery,
   buildQueryString,
@@ -47,20 +41,14 @@ interface ServersResponse {
 
 const NO_SERVERS: ServerOption[] = [];
 
+const combatRowId = (row: CombatApiRow) => row.id;
+
 /**
  * Минимальный промежуток между добавлениями живых строк в таблицу: в бою
  * события идут десятками в секунду, а каждое добавление пересортировывает
  * до LIVE_CAP строк.
  */
 const LIVE_FLUSH_MS = 1000;
-
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `md` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 /**
  * Боевой лог: список событий боя с фильтрами и живым дополнением сверху.
@@ -73,12 +61,8 @@ const DOWNLOAD_LINK_CLASS =
  * @param lockedServerId Ограничивает лог одним сервером и убирает его фильтр.
  */
 export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
-  const [rows, setRows] = useState<CombatApiRow[]>([]);
   /**
    * Live rows prepended via the `combat.event` live-bus subscription, kept in
    * their own array separate from the paginated `rows` history. Capping this
@@ -87,11 +71,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
    * expects to find — see COMBAT-529.
    */
   const [liveRows, setLiveRows] = useState<CombatApiRow[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [approxTotal, setApproxTotal] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const serversResource = useApiResource<ServersResponse>('/api/v1/servers', {
     enabled: !lockedServerId,
   });
@@ -99,16 +79,6 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [damageSort, setDamageSort] = useState<SortDir>('desc');
   const [liveEnabled, setLiveEnabled] = useState(false);
-  /**
-   * Номер последнего запроса первой страницы: «Повторить» ходит тем же путём,
-   * что и обычная загрузка, а ответ на отменённый запрос в список не попадает.
-   */
-  const listRequestRef = useRef(0);
-  // Set on a failed `loadMore`; the IntersectionObserver skips auto-retrying
-  // while it's set, otherwise the observer recreated by the busy-state toggle
-  // would fire again at once on a still-visible sentinel and loop forever.
-  // Cleared by a new first page or the visible «Показать ещё» button.
-  const loadMoreFailedRef = useRef(false);
   const pendingLiveRowsRef = useRef<CombatApiRow[]>([]);
 
   const damageVisible = showsDamageColumn(filters.facet);
@@ -125,100 +95,34 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     return map;
   }, [servers]);
 
-  const navigate = useCallback(
-    (partial: Partial<CombatFilters>) => {
-      const next: CombatFilters = { ...filters, ...partial };
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
-
-  const loadFirstPage = useCallback(() => {
-    listRequestRef.current += 1;
-    const requestId = listRequestRef.current;
-    const current = () => listRequestRef.current === requestId;
-    loadMoreFailedRef.current = false;
-    pendingLiveRowsRef.current = [];
-    setLoading(true);
-    setError(null);
-    setApproxTotal(null);
-    // Reset synchronously: a keyset cursor is bound to the filters it was
-    // issued for, and a stale in-flight loadMore no longer clears the busy
-    // state itself, so both would otherwise outlive the filter change.
-    setRows((prev) => (prev.length === 0 ? prev : []));
-    setLiveRows((prev) => (prev.length === 0 ? prev : []));
-    setNextCursor(null);
-    setLoadingMore(false);
-    apiFetch<Partial<CombatListResponse>>(
-      `/api/v1/combat-events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, lockedServerId, damageSort: serverDamageSort })}`,
-    )
-      .then((body) => {
-        if (!Array.isArray(body.rows)) throw new Error('Некорректный ответ сервера');
-        return body as CombatListResponse;
-      })
-      .then((data) => {
-        if (!current()) return;
-        setRows(data.rows);
-        setLiveRows([]);
-        setNextCursor(data.nextCursor);
-        setApproxTotal(data.approxTotal);
-      })
-      .catch((err: unknown) => {
-        if (!current()) return;
-        setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (current()) setLoading(false);
-      });
-  }, [filters, lockedServerId, serverDamageSort]);
-
-  useEffect(() => {
-    loadFirstPage();
-    return () => {
-      listRequestRef.current += 1;
-    };
-  }, [loadFirstPage]);
-
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
-    // Captured at the start: if the user changes filters while this request
-    // is in flight, loadFirstPage bumps listRequestRef and this stale
-    // response is dropped instead of appending rows (or a cursor) from the
-    // filter that was active when it was sent.
-    const requestId = listRequestRef.current;
-    const current = () => listRequestRef.current === requestId;
-    setLoadingMore(true);
-    try {
+  const fetchPage = useCallback(
+    async (cursor: string | null) => {
       const body = await apiFetch<Partial<CombatListResponse>>(
-        `/api/v1/combat-events?${buildListApiQuery(filters, { cursor: nextCursor, limit: PAGE_LIMIT, lockedServerId, damageSort: serverDamageSort })}`,
+        `/api/v1/combat-events?${buildListApiQuery(filters, { cursor, limit: PAGE_LIMIT, lockedServerId, damageSort: serverDamageSort })}`,
       );
       if (!Array.isArray(body.rows)) throw new Error('Некорректный ответ сервера');
-      if (!current()) return;
-      setRows((prev) => appendPage(prev, body.rows as CombatApiRow[]));
-      setNextCursor(body.nextCursor ?? null);
-      setError(null);
-      loadMoreFailedRef.current = false;
-    } catch (err) {
-      if (!current()) return;
-      setError(describeLoadError(err));
-      loadMoreFailedRef.current = true;
-    } finally {
-      if (current()) setLoadingMore(false);
-    }
-  }, [filters, nextCursor, loadingMore, lockedServerId, serverDamageSort]);
-
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !nextCursor) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (loadMoreFailedRef.current) return;
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [loadMore, nextCursor]);
+      return {
+        items: body.rows,
+        nextCursor: body.nextCursor ?? null,
+        approxTotal: body.approxTotal ?? null,
+      };
+    },
+    [filters, lockedServerId, serverDamageSort],
+  );
+  const list = useCursorList({
+    fetchPage,
+    getId: combatRowId,
+    onRestart: () => {
+      pendingLiveRowsRef.current = [];
+      setApproxTotal(null);
+      setLiveRows((prev) => (prev.length === 0 ? prev : []));
+    },
+    onFirstPage: (page) => {
+      setLiveRows([]);
+      setApproxTotal(page.approxTotal);
+    },
+  });
+  const { items: rows, loading, error } = list;
 
   // Live rows are buffered and flushed at most once per LIVE_FLUSH_MS (the
   // first row after a quiet period goes through at once). The handler reads
@@ -268,18 +172,6 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     [combinedRows, damageVisible, damageSort],
   );
 
-  // A failed page after the first keeps the rows already shown: retrying it
-  // must resume paging, not throw the list away.
-  const retry = () => {
-    if (rows.length > 0 && nextCursor) {
-      loadMoreFailedRef.current = false;
-      setError(null);
-      void loadMore();
-      return;
-    }
-    loadFirstPage();
-  };
-
   const exportHref = `/api/v1/combat-events/export?${buildExportApiQuery(filters, { lockedServerId })}`;
   const resetFilters = useCallback(() => navigate(defaultFilters()), [navigate]);
 
@@ -310,9 +202,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
         }
         actions={
           <>
-            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
-              Экспорт CSV
-            </a>
+            <DownloadLink href={exportHref}>Экспорт CSV</DownloadLink>
             <Button className="lg:hidden" onClick={() => setDrawerOpen(true)}>
               Фильтры
             </Button>
@@ -326,7 +216,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
           title="Не удалось загрузить боевой лог"
           description={error}
           action={
-            <Button size="sm" onClick={retry}>
+            <Button size="sm" onClick={list.retry}>
               Повторить
             </Button>
           }
@@ -368,38 +258,18 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
             onToggleDamageSort={() => setDamageSort((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
           />
 
-          <div ref={sentinelRef} />
+          <div ref={list.sentinelRef} />
 
-          {nextCursor ? (
-            <div className="flex justify-center">
-              <Button
-                onClick={() => {
-                  loadMoreFailedRef.current = false;
-                  void loadMore();
-                }}
-                loading={loadingMore}
-              >
-                Показать ещё
-              </Button>
-            </div>
-          ) : !loading && displayRows.length > 0 ? (
-            <p className="py-2 text-center text-xs text-ink-3">Больше событий нет</p>
-          ) : null}
+          <LoadMoreFooter
+            hasMore={list.nextCursor !== null}
+            loadingMore={list.loadingMore}
+            onLoadMore={list.requestMore}
+            endLabel={!loading && displayRows.length > 0 ? 'Больше событий нет' : undefined}
+          />
         </div>
       </div>
 
-      <Modal
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="Фильтры"
-        closeLabel="Закрыть фильтры"
-        size="sm"
-        footer={
-          <Button variant="primary" onClick={() => setDrawerOpen(false)}>
-            Готово
-          </Button>
-        }
-      >
+      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         <FilterPanel
           filters={filters}
           servers={servers}
@@ -407,7 +277,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
           onChange={navigate}
           onReset={resetFilters}
         />
-      </Modal>
+      </FilterDrawer>
     </div>
   );
 }

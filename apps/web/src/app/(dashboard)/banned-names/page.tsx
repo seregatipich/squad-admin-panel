@@ -14,6 +14,7 @@ import {
   BannedNameRuleModal,
 } from '@/components/BannedNameRuleModal';
 import { LocalTime } from '@/components/LocalTime';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   AlertDialog,
   Badge,
@@ -207,16 +208,7 @@ export default function BannedNamesPage() {
         />
       ) : null}
       {msg?.kind === 'err' ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={msg.text}
-          action={
-            <Button size="sm" onClick={() => void load()}>
-              Повторить
-            </Button>
-          }
-        />
+        <RequestErrorBanner message={msg.text} onRetry={() => void load()} />
       ) : null}
 
       <Toolbar
@@ -415,8 +407,6 @@ export default function BannedNamesPage() {
           </>
         }
         confirmLabel="Удалить правило"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && deletingId === pendingDelete.id}
         onConfirm={() => {
           if (pendingDelete) void remove(pendingDelete);

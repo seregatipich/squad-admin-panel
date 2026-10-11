@@ -24,7 +24,7 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock('ioredis', () => ({
-  default: vi.fn((_url: string, options: typeof harness.redisOptions) => {
+  default: vi.fn(function Redis(_url: string, options: typeof harness.redisOptions) {
     harness.redisOptions = options;
     return {
       on: vi.fn((event: string, handler: (...args: never[]) => void) => {
@@ -36,15 +36,15 @@ vi.mock('ioredis', () => ({
 }));
 
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(
-    (options: { onLog?: (message: string, meta?: Record<string, unknown>) => void }) => {
-      harness.bridgeOnLog = options.onLog;
-      return {
-        hostMetrics: vi.fn(),
-        close: harness.bridgeClose,
-      };
-    },
-  ),
+  BridgeClient: vi.fn(function BridgeClient(options: {
+    onLog?: (message: string, meta?: Record<string, unknown>) => void;
+  }) {
+    harness.bridgeOnLog = options.onLog;
+    return {
+      hostMetrics: vi.fn(),
+      close: harness.bridgeClose,
+    };
+  }),
 }));
 
 vi.mock('@squad/shared-config', async (importOriginal) => {

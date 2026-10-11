@@ -232,17 +232,6 @@ describeIfDb('GET /api/v1/public/stats', () => {
     expect(rows).toContain('summary,total_matches,4');
     expect(rows.filter((r) => r.startsWith('peak_by_hour,'))).toHaveLength(24);
   });
-
-  it('exports CSV from the dedicated /api/v1/public/stats.csv path', async () => {
-    const res = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/public/stats.csv?from=${WINDOW_FROM}&to=${WINDOW_TO}`,
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toContain('text/csv');
-    const rows = res.body.trim().split('\r\n');
-    expect(rows[0]).toBe('section,key,value');
-  });
 });
 
 describeIfDb('GET /api/v1/public/stats — anonymous load bounds (#30, finding #246)', () => {
@@ -269,10 +258,7 @@ describeIfDb('GET /api/v1/public/stats — anonymous load bounds (#30, finding #
     try {
       const second = await fetchPublicStats(`?from=${CACHE_FROM}&to=${CACHE_TO}`);
       expect((second.json() as PublicStatsBody).summary.total_matches).toBe(0);
-      const csv = await h.app.inject({
-        method: 'GET',
-        url: `/api/v1/public/stats.csv?from=${CACHE_FROM}&to=${CACHE_TO}`,
-      });
+      const csv = await fetchPublicStats(`?from=${CACHE_FROM}&to=${CACHE_TO}&format=csv`);
       expect(csv.body.trim().split('\r\n')).toContain('summary,total_matches,0');
 
       const keys = await h.redis.keys('public-stats:*');
@@ -307,7 +293,7 @@ describeIfDb('GET /api/v1/public/stats — anonymous load bounds (#30, finding #
     expect(await h.redis.keys('public-stats:*')).toHaveLength(1);
   });
 
-  it('applies a dedicated per-IP rate limit to both routes', async () => {
+  it('applies a dedicated per-IP rate limit', async () => {
     const app = Fastify();
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
@@ -316,15 +302,13 @@ describeIfDb('GET /api/v1/public/stats — anonymous load bounds (#30, finding #
     await app.register(rateLimit, { max: 1200, timeWindow: '1 minute' });
     await app.register(publicStatsRoutes);
     try {
-      for (const url of ['/api/v1/public/stats', '/api/v1/public/stats.csv']) {
-        const query = `?from=${CACHE_FROM}&to=${CACHE_TO}`;
-        for (let i = 0; i < PUBLIC_STATS_RATE_LIMIT; i += 1) {
-          const ok = await app.inject({ method: 'GET', url: `${url}${query}` });
-          expect(ok.statusCode).toBe(200);
-        }
-        const limited = await app.inject({ method: 'GET', url: `${url}${query}` });
-        expect(limited.statusCode).toBe(429);
+      const url = `/api/v1/public/stats?from=${CACHE_FROM}&to=${CACHE_TO}`;
+      for (let i = 0; i < PUBLIC_STATS_RATE_LIMIT; i += 1) {
+        const ok = await app.inject({ method: 'GET', url });
+        expect(ok.statusCode).toBe(200);
       }
+      const limited = await app.inject({ method: 'GET', url });
+      expect(limited.statusCode).toBe(429);
     } finally {
       await app.close();
     }

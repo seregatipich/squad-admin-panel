@@ -251,9 +251,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         inserted = result[0];
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          return reply.code(409).send({ error: 'rule_already_exists' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
         throw err;
       }
       if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
@@ -309,9 +307,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
             .returning();
           updated = result[0];
         } catch (err) {
-          if (isUniqueViolation(err)) {
-            return reply.code(409).send({ error: 'rule_already_exists' });
-          }
+          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
           throw err;
         }
       }

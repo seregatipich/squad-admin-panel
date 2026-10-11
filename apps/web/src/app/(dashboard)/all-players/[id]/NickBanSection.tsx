@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
 import { AlertDialog, Badge, Button, ButtonLink, InlineBanner } from '@/components/ui';
-import { apiResult, apiSend } from '@/lib/api';
+import { apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useSectionResource } from '@/lib/use-section-resource';
 import { buildCheckUrl, type NickBanCheckResponse, ruleHref } from './nick-ban';
 
 /**
@@ -13,9 +14,8 @@ import { buildCheckUrl, type NickBanCheckResponse, ruleHref } from './nick-ban';
  * (with a link to the rule and a «Разбанить ник» quick action) or a
  * «Забанить ник» button that opens the shared prefilled create modal.
  * Hidden only on 401/403 (viewers without panel access never see it); any
- * other failure keeps the block with «Повторить» (#450). Each check carries a
- * sequence number and only the latest one may update the block, so a slow
- * earlier answer cannot overwrite a newer re-check.
+ * other failure keeps the block with «Повторить» (#450). A newer re-check
+ * supersedes a slower earlier one, so a stale answer never overwrites it.
  */
 export function NickBanSection({
   nick,
@@ -25,41 +25,16 @@ export function NickBanSection({
   /** Bump this (e.g. after banning a historical nick) to force a re-check. */
   refreshKey?: number;
 }) {
-  const [check, setCheck] = useState<NickBanCheckResponse | null>(null);
-  const [hidden, setHidden] = useState(false);
+  const {
+    data: check,
+    hidden,
+    errorMessage: loadError,
+    refresh,
+  } = useSectionResource<NickBanCheckResponse>(buildCheckUrl(nick), { reloadToken: refreshKey });
   const [modalOpen, setModalOpen] = useState(false);
   const [unbanOpen, setUnbanOpen] = useState(false);
   const [unbanning, setUnbanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const latestRequest = useRef(0);
-
-  const load = useCallback(async () => {
-    const requestId = ++latestRequest.current;
-    const isCurrent = () => requestId === latestRequest.current;
-    setHidden(false);
-    try {
-      const res = await apiResult<NickBanCheckResponse>(buildCheckUrl(nick));
-      if (!isCurrent()) return;
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return;
-        }
-        throw res.error;
-      }
-      setCheck(res.data);
-      setLoadError(null);
-    } catch (err) {
-      if (isCurrent()) setLoadError(describeLoadError(err));
-    }
-  }, [nick]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a deliberate re-check trigger, not read in the effect body
-  useEffect(() => {
-    void load();
-  }, [load, refreshKey]);
-
   if (hidden) return null;
 
   if (loadError && !check) {
@@ -69,7 +44,7 @@ export function NickBanSection({
         title="Не удалось проверить ник"
         description={loadError}
         action={
-          <Button size="sm" onClick={() => void load()}>
+          <Button size="sm" onClick={() => void refresh()}>
             Повторить
           </Button>
         }
@@ -89,7 +64,7 @@ export function NickBanSection({
         json: { is_active: false },
       });
       setUnbanOpen(false);
-      await load();
+      await refresh();
     } catch (unbanError) {
       setError(describeLoadError(unbanError));
     } finally {
@@ -121,7 +96,7 @@ export function NickBanSection({
       {loadError ? (
         <p className="flex items-center gap-2 text-xs text-warn">
           Не удалось перепроверить ник: {loadError}
-          <Button size="sm" variant="plain" onClick={() => void load()}>
+          <Button size="sm" variant="plain" onClick={() => void refresh()}>
             Повторить
           </Button>
         </p>
@@ -133,7 +108,7 @@ export function NickBanSection({
         onClose={() => setModalOpen(false)}
         onSaved={() => {
           setModalOpen(false);
-          void load();
+          void refresh();
         }}
       />
 
@@ -149,7 +124,6 @@ export function NickBanSection({
             : ''
         }
         confirmLabel="Разбанить ник"
-        cancelLabel="Отмена"
         tone="default"
         busy={unbanning}
         onConfirm={unban}

@@ -20,24 +20,34 @@ vi.mock('@/lib/use-live-bus', () => ({
 
 import { EventsBrowser } from './EventsBrowser';
 
-function mockFetch() {
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+/** One events-list answer; `nextCursor` null on the last page. */
+const pageOf = (items: unknown[], nextCursor: string | null = null) =>
+  json({ items, next_cursor: nextCursor, limit: 50 });
+
+/**
+ * `fetch` mock serving the count (`count`, or a ready `Response`) and the
+ * servers with fixed answers, and handing every other `/api/v1/events…`
+ * request to `list`.
+ */
+function eventsFetch(
+  list: (url: string) => Response | Promise<Response>,
+  count: unknown = { total: 1 },
+) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.startsWith('/api/v1/events/count')) {
-      return Promise.resolve(new Response(JSON.stringify({ total: 0 }), { status: 200 }));
+      return Promise.resolve(count instanceof Response ? count : json(count));
     }
-    if (url.startsWith('/api/v1/events')) {
-      return Promise.resolve(
-        new Response(JSON.stringify({ items: [], next_cursor: null, limit: 50 }), {
-          status: 200,
-        }),
-      );
-    }
-    if (url.startsWith('/api/v1/servers')) {
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-    }
+    if (url.startsWith('/api/v1/events')) return Promise.resolve(list(url));
+    if (url.startsWith('/api/v1/servers')) return Promise.resolve(json({ items: [] }));
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
+}
+
+function mockFetch() {
+  return eventsFetch(() => pageOf([]), { total: 0 });
 }
 
 afterEach(() => {
@@ -120,23 +130,7 @@ function eventItem(id: string, kind = 'player.connected', serverId = 'srv-1') {
 /** Каждый запрос списка отдаёт следующую страницу из `pages` (последняя — навсегда). */
 function listFetch(pages: ReturnType<typeof eventItem>[][]) {
   let call = 0;
-  return vi.fn((input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    if (url.startsWith('/api/v1/events/count')) {
-      return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
-    }
-    if (url.startsWith('/api/v1/events')) {
-      const items = pages[Math.min(call, pages.length - 1)];
-      call += 1;
-      return Promise.resolve(
-        new Response(JSON.stringify({ items, next_cursor: null, limit: 50 }), { status: 200 }),
-      );
-    }
-    if (url.startsWith('/api/v1/servers')) {
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-    }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
-  });
+  return eventsFetch(() => pageOf(pages[Math.min(call++, pages.length - 1)] ?? []));
 }
 
 function listCalls(fetchMock: ReturnType<typeof listFetch>): number {
@@ -241,53 +235,17 @@ describe('EventsBrowser — живая лента', () => {
     let call = 0;
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === 'string' ? input : input.toString();
-        if (url.startsWith('/api/v1/events/count')) {
-          return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+      eventsFetch(() => {
+        call += 1;
+        if (call === 1) return pageOf([eventItem('evt00001')]);
+        if (call === 2) {
+          // The refresh triggered by the first live frame: stays in flight
+          // long enough for a second frame to arrive while it is pending.
+          return new Promise<Response>((resolve) => {
+            resolveFirst = () => resolve(pageOf([eventItem('evt00002'), eventItem('evt00001')]));
+          });
         }
-        if (url.startsWith('/api/v1/events')) {
-          call += 1;
-          if (call === 1) {
-            return Promise.resolve(
-              new Response(
-                JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
-                { status: 200 },
-              ),
-            );
-          }
-          if (call === 2) {
-            // The refresh triggered by the first live frame: stays in flight
-            // long enough for a second frame to arrive while it is pending.
-            return new Promise<Response>((resolve) => {
-              resolveFirst = () =>
-                resolve(
-                  new Response(
-                    JSON.stringify({
-                      items: [eventItem('evt00002'), eventItem('evt00001')],
-                      next_cursor: null,
-                      limit: 50,
-                    }),
-                    { status: 200 },
-                  ),
-                );
-            });
-          }
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                items: [eventItem('evt00003'), eventItem('evt00002'), eventItem('evt00001')],
-                next_cursor: null,
-                limit: 50,
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        if (url.startsWith('/api/v1/servers')) {
-          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-        }
-        return Promise.reject(new Error(`unexpected fetch: ${url}`));
+        return pageOf([eventItem('evt00003'), eventItem('evt00002'), eventItem('evt00001')]);
       }),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
@@ -348,6 +306,30 @@ describe('EventsBrowser — живая лента', () => {
       vi.useRealTimers();
     }
   });
+
+  it('bumps "Всего" by exactly the number of new events, not double (#555)', async () => {
+    const fetchMock = listFetch([
+      [eventItem('evt00001')],
+      [eventItem('evt00002'), eventItem('evt00001')],
+    ]);
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByText('Всего: 1');
+
+    await act(async () => {
+      liveHandlers.get('server.events.appended')?.({
+        type: 'server.events.appended',
+        ts: '2026-09-25T10:00:01.000Z',
+        data: { server_id: 'srv-1', kinds: ['player.connected'] },
+      });
+    });
+
+    await screen.findByText('evt00002');
+    // One event was added on top of the count already reported by
+    // /events/count (1) — never doubled by a StrictMode-style re-invoke of
+    // the setItems updater that used to carry this side effect.
+    expect(await screen.findByText('Всего: 2')).toBeInTheDocument();
+  });
 });
 
 /*
@@ -359,57 +341,22 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
     let resolveStaleLoadMore: (() => void) | undefined;
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === 'string' ? input : input.toString();
-        if (url.startsWith('/api/v1/events/count')) {
-          return Promise.resolve(new Response(JSON.stringify({ total: 2 }), { status: 200 }));
-        }
-        if (url.startsWith('/api/v1/events')) {
+      eventsFetch(
+        (url) => {
           if (url.includes('cursor=cursor-1')) {
             // The stale loadMore: held pending until the test resolves it,
             // after the filter has already changed.
             return new Promise<Response>((resolve) => {
-              resolveStaleLoadMore = () =>
-                resolve(
-                  new Response(
-                    JSON.stringify({
-                      items: [eventItem('evtstale')],
-                      next_cursor: null,
-                      limit: 50,
-                    }),
-                    { status: 200 },
-                  ),
-                );
+              resolveStaleLoadMore = () => resolve(pageOf([eventItem('evtstale')]));
             });
           }
           if (url.includes('kind=player.disconnected')) {
-            return Promise.resolve(
-              new Response(
-                JSON.stringify({
-                  items: [eventItem('evtfltrd', 'player.disconnected')],
-                  next_cursor: null,
-                  limit: 50,
-                }),
-                { status: 200 },
-              ),
-            );
+            return pageOf([eventItem('evtfltrd', 'player.disconnected')]);
           }
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                items: [eventItem('evt00001')],
-                next_cursor: 'cursor-1',
-                limit: 50,
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        if (url.startsWith('/api/v1/servers')) {
-          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-        }
-        return Promise.reject(new Error(`unexpected fetch: ${url}`));
-      }),
+          return pageOf([eventItem('evt00001')], 'cursor-1');
+        },
+        { total: 2 },
+      ),
     );
 
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
@@ -444,55 +391,21 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
 describe('EventsBrowser — EVENTS-1336 догонка более одной страницы', () => {
   it('запрашивает следующую страницу, если первая страница не пересекается с уже известными строками', async () => {
     let firstPageCalls = 0;
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+    const fetchMock = eventsFetch((url) => {
+      if (url.includes('cursor=page-2')) {
+        return pageOf([eventItem('evtnew51'), eventItem('evt00001')]);
       }
-      if (url.startsWith('/api/v1/events')) {
-        if (url.includes('cursor=page-2')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                items: [eventItem('evtnew51'), eventItem('evt00001')],
-                next_cursor: null,
-                limit: 50,
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        // No cursor: the initial mount request, then every refreshHead call
-        // (which always starts from the first page). The first one seeds a
-        // single known row; every one after that is the live catch-up,
-        // returning a page full of brand-new rows that doesn't overlap the
-        // known row yet, forcing a second (cursor=page-2) page.
-        firstPageCalls += 1;
-        if (firstPageCalls === 1) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
-              { status: 200 },
-            ),
-          );
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: Array.from({ length: 50 }, (_, i) =>
-                eventItem(`evtnew${String(i).padStart(2, '0')}`),
-              ),
-              next_cursor: 'page-2',
-              limit: 50,
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      if (url.startsWith('/api/v1/servers')) {
-        return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-      }
-      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+      // No cursor: the initial mount request, then every refreshHead call
+      // (which always starts from the first page). The first one seeds a
+      // single known row; every one after that is the live catch-up,
+      // returning a page full of brand-new rows that doesn't overlap the
+      // known row yet, forcing a second (cursor=page-2) page.
+      firstPageCalls += 1;
+      if (firstPageCalls === 1) return pageOf([eventItem('evt00001')]);
+      return pageOf(
+        Array.from({ length: 50 }, (_, i) => eventItem(`evtnew${String(i).padStart(2, '0')}`)),
+        'page-2',
+      );
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
@@ -541,27 +454,10 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
     let loadMoreCalls = 0;
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === 'string' ? input : input.toString();
-        if (url.startsWith('/api/v1/events/count')) {
-          return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
-        }
-        if (url.startsWith('/api/v1/events')) {
-          if (url.includes('cursor=')) {
-            loadMoreCalls += 1;
-            return Promise.resolve(new Response(null, { status: 500 }));
-          }
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({ items: [eventItem('evt00001')], next_cursor: 'cur1', limit: 50 }),
-              { status: 200 },
-            ),
-          );
-        }
-        if (url.startsWith('/api/v1/servers')) {
-          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-        }
-        return Promise.reject(new Error(`unexpected fetch: ${url}`));
+      eventsFetch((url) => {
+        if (!url.includes('cursor=')) return pageOf([eventItem('evt00001')], 'cur1');
+        loadMoreCalls += 1;
+        return new Response(null, { status: 500 });
       }),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
@@ -598,13 +494,7 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
 
 describe('EventsBrowser — счётчик событий', () => {
   function countFetch(count: { total: number | null; estimated?: boolean }) {
-    return vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify(count), { status: 200 }));
-      }
-      return mockFetch()(input);
-    });
+    return eventsFetch(() => pageOf([]), count);
   }
 
   it('показывает точное число, когда API посчитал события', async () => {
@@ -638,6 +528,16 @@ describe('EventsBrowser — счётчик событий', () => {
     await screen.findByText('Всего: 50000');
     expect(screen.queryByText(/попадут первые/)).not.toBeInTheDocument();
   });
+
+  it('shows an unknown state instead of zero when /events/count fails (#555)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      eventsFetch(() => pageOf([]), new Response('fail', { status: 500 })),
+    );
+    render(<EventsBrowser />);
+    expect(await screen.findByText('Всего: …')).toBeInTheDocument();
+    expect(screen.queryByText('Всего: 0')).not.toBeInTheDocument();
+  });
 });
 
 function listUrls(fetchMock: ReturnType<typeof vi.fn>): string[] {
@@ -649,22 +549,9 @@ function listUrls(fetchMock: ReturnType<typeof vi.fn>): string[] {
 describe('EventsBrowser — ошибка первой страницы', () => {
   function failingThenOkFetch() {
     let listCall = 0;
-    return vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
-      }
-      if (url.startsWith('/api/v1/events')) {
-        listCall += 1;
-        if (listCall === 1) return Promise.resolve(new Response(null, { status: 500 }));
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
-            { status: 200 },
-          ),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    return eventsFetch(() => {
+      listCall += 1;
+      return listCall === 1 ? new Response(null, { status: 500 }) : pageOf([eventItem('evt00001')]);
     });
   }
 
@@ -689,29 +576,15 @@ describe('EventsBrowser — ошибка первой страницы', () => {
 
 describe('EventsBrowser — смена фильтра во время подгрузки', () => {
   it('сбрасывает курсор и занятость подгрузки: следующая страница идёт с новым курсором', async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify({ total: 2 }), { status: 200 }));
-      }
-      if (url.startsWith('/api/v1/events')) {
+    const fetchMock = eventsFetch(
+      (url) => {
         if (url.includes('cursor=cursor-1')) return new Promise<Response>(() => {});
-        const filtered = url.includes('kind=player.disconnected');
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [
-                filtered ? eventItem('evtfltrd', 'player.disconnected') : eventItem('evt00001'),
-              ],
-              next_cursor: filtered ? 'cursor-2' : 'cursor-1',
-              limit: 50,
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-    });
+        return url.includes('kind=player.disconnected')
+          ? pageOf([eventItem('evtfltrd', 'player.disconnected')], 'cursor-2')
+          : pageOf([eventItem('evt00001')], 'cursor-1');
+      },
+      { total: 2 },
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
@@ -740,34 +613,16 @@ describe('EventsBrowser — смена фильтра во время подгр
 describe('EventsBrowser — живое обновление и смена фильтра', () => {
   it('не подмешивает строки старого фильтра, если отложенное обновление сработало после смены фильтра', async () => {
     let unfilteredCalls = 0;
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+    const fetchMock = eventsFetch((url) => {
+      if (url.includes('kind=player.disconnected')) {
+        return pageOf([eventItem('evtfltrd', 'player.disconnected')]);
       }
-      if (url.startsWith('/api/v1/events')) {
-        if (url.includes('kind=player.disconnected')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                items: [eventItem('evtfltrd', 'player.disconnected')],
-                next_cursor: null,
-                limit: 50,
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        unfilteredCalls += 1;
-        const items =
-          unfilteredCalls === 1
-            ? [eventItem('evt00001')]
-            : [eventItem(`evtold0${unfilteredCalls}`), eventItem('evt00001')];
-        return Promise.resolve(
-          new Response(JSON.stringify({ items, next_cursor: null, limit: 50 }), { status: 200 }),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+      unfilteredCalls += 1;
+      return pageOf(
+        unfilteredCalls === 1
+          ? [eventItem('evt00001')]
+          : [eventItem(`evtold0${unfilteredCalls}`), eventItem('evt00001')],
+      );
     });
     vi.stubGlobal('fetch', fetchMock);
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
@@ -811,36 +666,12 @@ describe('EventsBrowser — живое обновление и смена фил
   it('перечитывает начало списка, если кадр пришёл, пока грузилась первая страница', async () => {
     let listCall = 0;
     let resolveFirst: (() => void) | undefined;
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
-      }
-      if (url.startsWith('/api/v1/events')) {
-        listCall += 1;
-        if (listCall === 1) {
-          return new Promise<Response>((resolve) => {
-            resolveFirst = () =>
-              resolve(
-                new Response(
-                  JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
-                  { status: 200 },
-                ),
-              );
-          });
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [eventItem('evt00002'), eventItem('evt00001')],
-              next_cursor: null,
-              limit: 50,
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    const fetchMock = eventsFetch(() => {
+      listCall += 1;
+      if (listCall > 1) return pageOf([eventItem('evt00002'), eventItem('evt00001')]);
+      return new Promise<Response>((resolve) => {
+        resolveFirst = () => resolve(pageOf([eventItem('evt00001')]));
+      });
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
@@ -865,39 +696,17 @@ describe('EventsBrowser — живое обновление и смена фил
 
   it('заменяет список началом ленты, когда догонка не дошла до известных строк (без тихого разрыва)', async () => {
     let headCalls = 0;
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.startsWith('/api/v1/events/count')) {
-        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
-      }
-      if (url.startsWith('/api/v1/events')) {
-        const cursorMatch = /cursor=page-(\d+)/.exec(url);
-        if (!cursorMatch) {
-          headCalls += 1;
-          if (headCalls === 1) {
-            return Promise.resolve(
-              new Response(
-                JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
-                { status: 200 },
-              ),
-            );
-          }
-        }
-        const page = cursorMatch ? Number(cursorMatch[1]) : 1;
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: Array.from({ length: 50 }, (_, i) =>
-                eventItem(`pg${String(page).padStart(2, '0')}-${String(i).padStart(2, '0')}`),
-              ),
-              next_cursor: `page-${page + 1}`,
-              limit: 50,
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    const fetchMock = eventsFetch((url) => {
+      const cursorMatch = /cursor=page-(\d+)/.exec(url);
+      if (!cursorMatch) headCalls += 1;
+      if (!cursorMatch && headCalls === 1) return pageOf([eventItem('evt00001')]);
+      const page = cursorMatch ? Number(cursorMatch[1]) : 1;
+      return pageOf(
+        Array.from({ length: 50 }, (_, i) =>
+          eventItem(`pg${String(page).padStart(2, '0')}-${String(i).padStart(2, '0')}`),
+        ),
+        `page-${page + 1}`,
+      );
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
@@ -925,24 +734,11 @@ describe('EventsBrowser — конверт события', () => {
   it('показывает русское описание ошибки загрузки конверта', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === 'string' ? input : input.toString();
-        if (url.startsWith('/api/v1/events/count')) {
-          return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
-        }
-        if (/^\/api\/v1\/events\/[^?]+$/.test(url)) {
-          return Promise.resolve(new Response(null, { status: 500 }));
-        }
-        if (url.startsWith('/api/v1/events')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
-              { status: 200 },
-            ),
-          );
-        }
-        return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-      }),
+      eventsFetch((url) =>
+        /^\/api\/v1\/events\/[^?]+$/.test(url)
+          ? new Response(null, { status: 500 })
+          : pageOf([eventItem('evt00001')]),
+      ),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByText('evt00001');

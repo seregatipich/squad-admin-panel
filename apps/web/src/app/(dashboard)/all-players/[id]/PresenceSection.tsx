@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Badge,
   Button,
@@ -20,9 +20,9 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import { serverLabel } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { PresenceChart } from './PresenceChart';
 import { PrimetimeSection } from './PrimetimeSection';
 import {
@@ -52,44 +52,17 @@ const TABS = [
 
 /**
  * «Присутствие» card: daily chart, primetime, time totals and the week
- * calendar / per-server split. «Повторить» re-runs the load effect (#451).
+ * calendar / per-server split. «Повторить» refetches (#451).
  *
  * «Взвешенное время» is `bonus.value_seconds` from the API — playtime
  * weighted by its formula, not the economy balance that «Бонусы» shows — so
  * the tile says so and quotes the formula the server actually used (#452).
  */
 export function PresenceSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<PresenceResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, error, refresh } = useApiResource<PresenceResponse>(
+    `/api/v1/players/${encodeURIComponent(playerId)}/presence`,
+  );
   const [tab, setTab] = useState<Tab>('calendar');
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiFetch<PresenceResponse>(`/api/v1/players/${encodeURIComponent(playerId)}/presence`, {
-      signal: controller.signal,
-    })
-      .then((body) => {
-        if (!cancelled) setData(body);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeLoadError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
 
   const grid = useMemo(() => {
     if (!data) return null;
@@ -110,14 +83,14 @@ export function PresenceSection({ playerId }: { playerId: string }) {
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить присутствие"
-            description={error}
+            description={describeLoadError(error)}
             action={
-              <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
           />
-        ) : loading || !data ? (
+        ) : !data ? (
           <Skeleton variant="card" label="Загрузка присутствия" />
         ) : (
           <>

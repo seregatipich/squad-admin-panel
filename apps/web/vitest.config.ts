@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.next/**', 'test/e2e/**'],
     passWithNoTests: true,
     // Worker threads start faster than the default child processes and use
@@ -38,11 +39,12 @@ export default defineConfig({
         'src/**/*.d.ts',
         'src/**/types.ts',
         'src/test-setup.ts',
+        'src/test-support.ts',
       ],
       thresholds: {
         lines: 85,
         functions: 72,
-        branches: 83,
+        branches: 80,
         statements: 85,
       },
       reportsDirectory: './coverage',

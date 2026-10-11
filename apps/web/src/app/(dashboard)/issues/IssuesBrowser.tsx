@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -32,16 +32,16 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import type { IssueLabel, IssueState, IssueView } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { backToFirstPage, useUrlFilters } from '@/lib/use-url-filters';
 import {
   authorLabel,
   BODY_MAX,
   buildApiQuery,
   buildQueryString,
   describeIssueError,
-  formatDateTime,
-  type IssueFilters,
   issueMatchesFilters,
   PER_PAGE,
   parseFilters,
@@ -81,9 +81,7 @@ const PAGINATION_LABELS = {
 
 export function IssuesBrowser() {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString, backToFirstPage);
 
   const [issues, setIssues] = useState<IssueView[]>([]);
   const [total, setTotal] = useState(0);
@@ -94,19 +92,6 @@ export function IssuesBrowser() {
   const [assigneeName, setAssigneeName] = useState<string | null>(null);
   const idsRef = useRef<Set<string>>(new Set());
   const loadRequestId = useRef(0);
-
-  const navigate = useCallback(
-    (partial: Partial<IssueFilters>) => {
-      const next: IssueFilters = {
-        ...filters,
-        ...partial,
-        page: partial.page ?? 1,
-      };
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -404,7 +389,7 @@ export function IssuesBrowser() {
                     />
                   </Td>
                   <Td className="whitespace-nowrap text-xs text-ink-2">
-                    {formatDateTime(issue.updated_at)}
+                    {formatDateOrDash(issue.updated_at, '')}
                   </Td>
                 </TableRow>
               ))}

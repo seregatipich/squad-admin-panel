@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -23,11 +22,13 @@ import {
 import { apiFetch, describeHttpError } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   type BanStatusLike,
   banStatusBadge,
   buildApiQuery,
   buildQueryString,
+  type ExternalBansFilters,
   identityLabel,
   parseFilters,
   trustLevelLabel,
@@ -98,11 +99,24 @@ function banStatusTone(ban: BanStatusLike): BadgeTone {
   return ban.is_permanent ? 'crit' : 'warn';
 }
 
+/** `useUrlFilters` adjuster: changing what is searched goes back to the first page of the registry. */
+function resetOffsetOnFilterChange(
+  next: ExternalBansFilters,
+  partial: Partial<ExternalBansFilters>,
+) {
+  const changesQuery =
+    partial.q !== undefined ||
+    partial.permanentOnly !== undefined ||
+    partial.sourceId !== undefined;
+  return changesQuery ? { ...next, offset: 0 } : next;
+}
+
 export function ExternalBansBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(
+    parseFilters,
+    buildQueryString,
+    resetOffsetOnFilterChange,
+  );
 
   const [rows, setRows] = useState<RegistryRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -113,22 +127,6 @@ export function ExternalBansBrowser() {
 
   const sourcesResource = useApiResource<unknown>('/api/v1/ban-sources/options');
   const sources = isBanSourceOptionArray(sourcesResource.data) ? sourcesResource.data : NO_SOURCES;
-
-  const navigate = useCallback(
-    (partial: Partial<typeof filters>) => {
-      const next = { ...filters, ...partial };
-      if (
-        partial.q !== undefined ||
-        partial.permanentOnly !== undefined ||
-        partial.sourceId !== undefined
-      ) {
-        next.offset = 0;
-      }
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const load = useCallback(async () => {
     const requestId = ++loadRequestId.current;
