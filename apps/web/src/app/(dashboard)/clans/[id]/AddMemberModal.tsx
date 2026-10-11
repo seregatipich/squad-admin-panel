@@ -1,7 +1,16 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
-import { Button, EmptyState, Modal, SearchField, Select, Skeleton } from '@/components/ui';
+import {
+  Button,
+  EmptyState,
+  InlineBanner,
+  Modal,
+  SearchField,
+  Select,
+  Skeleton,
+} from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { SEARCH_MIN_CHARS, type SearchCandidate } from './roster-model';
 
 /**
@@ -25,6 +34,7 @@ export function AddMemberModal({
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<SearchCandidate[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [role, setRole] = useState('member');
   const addRoleId = useId();
 
@@ -38,18 +48,25 @@ export function AddMemberModal({
     if (trimmed.length < SEARCH_MIN_CHARS) {
       setResults([]);
       setSearching(false);
+      setSearchError(null);
       return;
     }
     let cancelled = false;
     setSearching(true);
+    setSearchError(null);
     void (async () => {
       try {
         const body = await apiFetch<{ items: SearchCandidate[] }>(
           `/api/v1/players/search?q=${encodeURIComponent(trimmed)}`,
         );
         if (!cancelled) setResults(body.items);
-      } catch {
-        /* ignore */
+      } catch (e) {
+        // Results of the previous term would otherwise stay on screen as if
+        // they answered this one.
+        if (!cancelled) {
+          setResults([]);
+          setSearchError(describeLoadError(e));
+        }
       } finally {
         if (!cancelled) setSearching(false);
       }
@@ -96,7 +113,17 @@ export function AddMemberModal({
 
         <div className="max-h-72 space-y-1 overflow-y-auto">
           {searching ? <Skeleton variant="block" count={2} label="Ищем игроков" /> : null}
-          {!searching && term.trim().length >= SEARCH_MIN_CHARS && results.length === 0 ? (
+          {searchError ? (
+            <InlineBanner
+              tone="crit"
+              title="Не удалось выполнить поиск"
+              description={searchError}
+            />
+          ) : null}
+          {!searching &&
+          !searchError &&
+          term.trim().length >= SEARCH_MIN_CHARS &&
+          results.length === 0 ? (
             <EmptyState
               variant="filtered"
               title="Ничего не нашлось"
