@@ -10,7 +10,7 @@
 
 ## `steam_api_error` (HTTP 502) from the manual refresh
 
-**Cause**: at least one of the three fetchers returned `null`. The API logs `steam refresh aborted: Steam Web API did not answer` with a boolean per result (`profile`, `bans`, `ownedGames`). A `null` means a non-2xx response, a network error, a timeout (10 s), a non-JSON body, or, for the profile, that Steam returned no player for the id.
+**Cause**: at least one of the three fetchers returned `null`. The API logs `steam refresh aborted: Steam Web API did not answer` with a boolean per result (`profile`, `bans`, `ownedGames`). A `null` means a non-2xx response, a network error, a timeout (10 s), a non-JSON body or one of the wrong shape, or, for the profile, that Steam returned no player for the id.
 
 **Diagnostic**:
 ```bash
