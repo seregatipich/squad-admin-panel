@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
-import { describeConfigError, writeBlockedReason } from './config-model';
+import {
+  decodeFile,
+  describeConfigError,
+  encodeFile,
+  mixedEolNotice,
+  writeBlockedReason,
+} from './config-model';
 
 function apiError(status: number, body: unknown): ApiError {
   return new ApiError('/api/v1/servers/s/configs/Server.cfg', status, JSON.stringify(body));
@@ -81,5 +87,73 @@ describe('writeBlockedReason', () => {
       permission,
     );
     expect(writeBlockedReason(['config:edit', permission], name, 'edit')).toBeNull();
+  });
+});
+
+describe('decodeFile / encodeFile', () => {
+  const BOM = '\uFEFF';
+
+  it.each([
+    ['LF', 'a=1\nb=2\n', 'LF', false],
+    ['CRLF', 'a=1\r\nb=2\r\n', 'CRLF', false],
+    ['a file without line breaks', 'a=1', 'LF', false],
+    ['an empty file', '', 'LF', false],
+  ] as const)('round-trips %s byte for byte', (_name, raw, eol, mixed) => {
+    const { text, format } = decodeFile(raw);
+    expect(format).toEqual({ hasBom: false, eol, mixed });
+    expect(text).toBe(raw);
+    expect(encodeFile(text, format)).toBe(raw);
+  });
+
+  it('strips the BOM from the editor text and puts it back on save', () => {
+    const raw = `${BOM}[Server]\r\nName=x\r\n`;
+    const { text, format } = decodeFile(raw);
+    expect(format).toEqual({ hasBom: true, eol: 'CRLF', mixed: false });
+    expect(text).toBe('[Server]\r\nName=x\r\n');
+    expect(encodeFile(text, format)).toBe(raw);
+  });
+
+  it('treats a BOM-only file as an empty editor text', () => {
+    const { text, format } = decodeFile(BOM);
+    expect(text).toBe('');
+    expect(format).toEqual({ hasBom: true, eol: 'LF', mixed: false });
+    expect(encodeFile(text, format)).toBe(BOM);
+  });
+
+  it('keeps an edit to one line and nothing else', () => {
+    const raw = `${BOM}a=1\r\nb=2\r\nc=3\r\n`;
+    const { text, format } = decodeFile(raw);
+    expect(encodeFile(text.replace('b=2', 'b=22'), format)).toBe(`${BOM}a=1\r\nb=22\r\nc=3\r\n`);
+  });
+
+  it('applies the original EOL to text that Monaco returned with another one', () => {
+    const { format } = decodeFile('a\r\nb\r\n');
+    expect(encodeFile('a\nb\nc', format)).toBe('a\r\nb\r\nc');
+  });
+
+  it('flags mixed endings and normalizes to the majority style', () => {
+    const crlfMajority = decodeFile('a\r\nb\r\nc\nd');
+    expect(crlfMajority.format).toEqual({ hasBom: false, eol: 'CRLF', mixed: true });
+    expect(crlfMajority.text).toBe('a\r\nb\r\nc\r\nd');
+
+    const lfMajority = decodeFile('a\nb\r\nc\nd');
+    expect(lfMajority.format).toEqual({ hasBom: false, eol: 'LF', mixed: true });
+    expect(lfMajority.text).toBe('a\nb\nc\nd');
+  });
+
+  it('picks LF when CRLF is exactly half of the line breaks', () => {
+    expect(decodeFile('a\r\nb\nc').format.eol).toBe('LF');
+  });
+
+  it('counts a lone CR as a different line terminator', () => {
+    const { text, format } = decodeFile('a\rb\nc');
+    expect(format.mixed).toBe(true);
+    expect(text).toBe('a\nb\nc');
+  });
+
+  it('keeps a BOM on a mixed file and names the target style in the notice', () => {
+    const { format } = decodeFile(`${BOM}a\r\nb\r\nc\n`);
+    expect(format).toEqual({ hasBom: true, eol: 'CRLF', mixed: true });
+    expect(mixedEolNotice(format.eol).description).toContain('приведены к CRLF');
   });
 });
