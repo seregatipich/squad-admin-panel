@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { players, roles } from '@squad/db/schema';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
-import { AUDIT_EXACT_COUNT_CAP } from '../../src/routes/audit.js';
+import { AUDIT_EXACT_COUNT_CAP, AUDIT_TOTAL_CACHE_KEY } from '../../src/routes/audit.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
@@ -38,7 +38,7 @@ async function exactCount(): Promise<number> {
 
 async function allIdsNewestFirst(): Promise<string[]> {
   const rows = (await h.db.execute(
-    sql`SELECT id::text AS id FROM audit_log ORDER BY id DESC`,
+    sql`SELECT id::text AS id FROM audit_log ORDER BY audit_log.id DESC`,
   )) as unknown as Array<{ id: string }>;
   return rows.map((r) => r.id);
 }
@@ -56,6 +56,11 @@ async function list(query: string): Promise<AuditListBody> {
 beforeAll(async () => {
   h = await buildIntegrationApp({ seedOwner: { steamId64: 76561198000000613n } });
   cookie = await loginAsOwner(h);
+});
+
+beforeEach(async () => {
+  // The total is cached for 30 s; every test starts from a cold cache.
+  await h.redis.del(AUDIT_TOTAL_CACHE_KEY);
 });
 
 afterAll(async () => {
@@ -118,6 +123,48 @@ describe('GET /api/v1/audit — actor_ip visibility', () => {
   });
 });
 
+describe('GET /api/v1/audit — cached total', () => {
+  it('serves the total from Redis within the TTL without recounting', async () => {
+    const first = await list('page_size=1');
+    expect(first.total).toBe(await exactCount());
+
+    await appendAuditRows(3);
+    const second = await list('page_size=1');
+    expect(second.total).toBe(first.total);
+    expect(second.total).toBeLessThan(await exactCount());
+    // The page itself is never cached: the newest row is already there.
+    expect(second.items[0]?.id).toBe((await allIdsNewestFirst())[0]);
+
+    const ttl = await h.redis.ttl(AUDIT_TOTAL_CACHE_KEY);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(30);
+  });
+
+  it('recounts once the cached entry has expired', async () => {
+    await list('page_size=1');
+    await appendAuditRows(2);
+    await h.redis.del(AUDIT_TOTAL_CACHE_KEY);
+
+    expect((await list('page_size=1')).total).toBe(await exactCount());
+  });
+
+  it('shares one total across pages and cursors instead of caching per query', async () => {
+    const firstPage = await list('page=1&page_size=2');
+    const secondPage = await list('page=2&page_size=2');
+    const byCursor = await list(`page_size=2&cursor=${firstPage.next_cursor}`);
+
+    expect(secondPage.total).toBe(firstPage.total);
+    expect(byCursor.total).toBe(firstPage.total);
+    expect(secondPage.items.map((r) => r.id)).not.toEqual(firstPage.items.map((r) => r.id));
+  });
+
+  it('ignores a corrupt cache entry and counts again', async () => {
+    await h.redis.set(AUDIT_TOTAL_CACHE_KEY, 'not json', 'EX', 30);
+
+    expect((await list('page_size=1')).total).toBe(await exactCount());
+  });
+});
+
 describe('GET /api/v1/audit — total and keyset pagination', () => {
   it('counts a small log exactly and pages it by cursor without gaps or repeats', async () => {
     await appendAuditRows(7);
@@ -175,10 +222,24 @@ describe('GET /api/v1/audit — total and keyset pagination', () => {
     expect(beforeAnalyze.total).toBeGreaterThan(AUDIT_EXACT_COUNT_CAP);
 
     await h.db.execute(sql`ANALYZE audit_log`);
+    await h.redis.del(AUDIT_TOTAL_CACHE_KEY);
     const actual = await exactCount();
     const analysed = await list('page_size=1');
     expect(analysed.total_is_estimate).toBe(true);
     // ANALYZE samples every page of a table this small, so reltuples is near exact.
     expect(Math.abs(analysed.total - actual)).toBeLessThanOrEqual(actual * 0.05);
+  });
+});
+
+// Last: it grows the log past the exact-count cap for good.
+describe('GET /api/v1/audit — cached estimate', () => {
+  it('keeps the estimate flag with the cached total', async () => {
+    await appendAuditRows(AUDIT_EXACT_COUNT_CAP + 5 - (await exactCount()));
+    const counted = await list('page_size=1');
+    expect(counted.total_is_estimate).toBe(true);
+
+    const cached = await list('page_size=1');
+    expect(cached.total_is_estimate).toBe(true);
+    expect(cached.total).toBe(counted.total);
   });
 });
