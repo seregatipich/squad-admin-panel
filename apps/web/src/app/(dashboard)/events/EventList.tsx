@@ -39,6 +39,7 @@ function kindBadgeTone(kind: string): BadgeTone {
 export function EventList({
   items,
   loading,
+  failed,
   filtersApplied,
   showServer,
   onSelect,
@@ -46,6 +47,8 @@ export function EventList({
 }: {
   items: EventListItem[];
   loading: boolean;
+  /** The list request failed: an empty list then means "unknown", not "no events". */
+  failed: boolean;
   filtersApplied: boolean;
   showServer: boolean;
   onSelect: (event: EventListItem) => void;
@@ -58,6 +61,7 @@ export function EventList({
       </div>
     );
   }
+  if (!loading && items.length === 0 && failed) return null;
   if (!loading && items.length === 0) {
     return (
       <EmptyState
