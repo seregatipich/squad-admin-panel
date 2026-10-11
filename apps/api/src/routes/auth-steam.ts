@@ -109,6 +109,12 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
       if (!returnTo || !returnTo.startsWith(expectedReturnPrefix)) {
         return reply.code(400).send({ error: 'return_to_mismatch' });
       }
+      // `openid.return_to` is covered by Steam's signature, `n` is not: bind
+      // the signed value to the nonce this browser started the login with.
+      const signedNonces = new URL(returnTo).searchParams.getAll('n');
+      if (signedNonces.length !== 1 || signedNonces[0] !== queryNonce) {
+        return reply.code(400).send({ error: 'return_to_mismatch' });
+      }
 
       let steamId64: bigint;
       let responseNonce: string;
