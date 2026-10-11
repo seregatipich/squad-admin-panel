@@ -23,7 +23,7 @@ describe('PluginRegistry', () => {
     const handler = noopHandler();
     registry.register({ manifest: manifest(), handler });
 
-    expect(registry.has('test-plugin')).toBe(true);
+    expect(registry.list().map((manifest) => manifest.id)).toContain('test-plugin');
     expect(registry.getSubscribers('player.connected')).toHaveLength(1);
     expect(registry.getSubscribers('player.connected')[0]?.handler).toBe(handler);
   });

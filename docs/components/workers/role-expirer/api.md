@@ -21,10 +21,7 @@ and written by the API; this worker only reacts to the stored dates.
 | `src/renewal.ts` | `createSubscriptionRenewalDeps(db, redis, { batchSize? })` | `batchSize` defaults to 500. |
 | `src/renewal.ts` | `findDueSubscriptions`, `chargeRenewal`, `expireSubscription`, `notifySubscriptionExpired` | The renewal queries and writes. |
 | `@squad/worker-kit` | `positiveIntEnv(name, fallback)` | Interval parsing; an invalid non-empty value throws at startup. |
-| [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) | `writeSystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | Shared audit insert and live-bus publish. |
-
-`src/index.ts` re-exports `guardAgainstOverlap` from `@squad/worker-kit` for the
-overlap regression test.
+| [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) | `SystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | The audit entry shape and the live-bus publish; audit rows are written with `appendAuditEntry` from `@squad/db`. |
 
 ## Redis surfaces
 

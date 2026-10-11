@@ -185,10 +185,6 @@ export class VoteAssembler {
 
   constructor(private readonly serverId: string) {}
 
-  hasOpenVote(): boolean {
-    return this.open !== null;
-  }
-
   onVoteStart(start: ParsedVoteStart): VoteRecordCommand[] {
     const commands: VoteRecordCommand[] = [];
     if (this.open) {

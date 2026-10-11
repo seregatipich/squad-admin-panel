@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
+import { auditLogMark } from './helpers/audit-since.js';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -419,22 +420,26 @@ describe('RBAC — squad-permission "ban" gate', () => {
   // Audit #116 — denied and rejected mutations reach audit_log too.
   it('audits a 403 create by a user without ban and a 422 invalid regex', async () => {
     const noBanCookie = await asRole({ squadBan: false });
+    const deniedSince = await auditLogMark(h.db);
     const denied = await createRule(noBanCookie, { pattern: 'nope', match_type: 'exact' });
     expect(denied.statusCode).toBe(403);
     const deniedRow = await assertAuditRow(h, {
       action: 'banned_name.create',
       resource: 'banned_name',
       statusCode: 403,
+      since: deniedSince,
     });
     expect(deniedRow.statusCode).toBe(403);
 
     const banCookie = await asRole({ squadBan: true });
+    const invalidSince = await auditLogMark(h.db);
     const invalid = await createRule(banCookie, { pattern: '(unclosed', match_type: 'regex' });
     expect(invalid.statusCode).toBe(422);
     const invalidRow = await assertAuditRow(h, {
       action: 'banned_name.create',
       resource: 'banned_name',
       statusCode: 422,
+      since: invalidSince,
     });
     expect(invalidRow.statusCode).toBe(422);
   });

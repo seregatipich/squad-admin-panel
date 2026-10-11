@@ -4,6 +4,7 @@ import {
   allProgressing,
   createDiscordRedactingStream,
   createProgressGate,
+  loadEncryptionKey,
   type ProgressGate,
   startHeartbeat,
   tickStaleAfterMs,
@@ -11,7 +12,6 @@ import {
 import Redis from 'ioredis';
 import pino from 'pino';
 import { DEFAULT_RECLAIM_MIN_IDLE_MS, runNotifyLoop } from './consume.js';
-import { loadEncryptionKey } from './crypto.js';
 import { positiveIntEnv } from './env.js';
 import { runRoleSyncLoop } from './role-sync-consume.js';
 import type { DeliveryResult, SenderDeps } from './sender.js';

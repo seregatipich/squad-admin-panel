@@ -85,6 +85,7 @@ const playerSummariesSchema = z.object({
     .optional(),
 });
 
+/** What the profile cache stores: a malformed field falls back to its empty value instead of dropping the profile. */
 const cachedProfileSchema = z.object({
   persona: z.string().catch(''),
   avatarUrl: z.string().catch(''),
@@ -142,52 +143,27 @@ function uniqueIds(steamIds: readonly bigint[]): string[] {
   return [...new Set(steamIds.map(String))];
 }
 
-function parseProfile(value: string): SteamProfile | null {
+/** What the bans cache stores; an entry that does not match is refetched. */
+const cachedBanSchema = z.object({
+  steamId64: z.string(),
+  communityBanned: z.boolean(),
+  vacBanned: z.boolean(),
+  vacBanCount: z.number(),
+  gameBanCount: z.number(),
+  daysSinceLastBan: z.number().nullable(),
+  economyBan: z.string().nullable(),
+});
+
+/** What the owned-games cache stores; an entry that does not match is refetched. */
+const cachedOwnedGamesSchema = z.object({
+  ownsSquad: z.boolean().nullable(),
+  playtimeMinutes: z.number().nullable(),
+});
+
+/** Parses a cached JSON value with `schema`; `null` when it is not JSON or does not match. */
+function parseCached<T>(schema: z.ZodType<T>, value: string): T | null {
   try {
-    return parseJson(cachedProfileSchema, value, 'steam profile cache entry');
-  } catch {
-    return null;
-  }
-}
-
-/** Validates a value parsed from the bans cache actually has the SteamBanInfo shape. */
-function isSteamBanInfo(value: unknown): value is SteamBanInfo {
-  if (typeof value !== 'object' || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.steamId64 === 'string' &&
-    typeof v.communityBanned === 'boolean' &&
-    typeof v.vacBanned === 'boolean' &&
-    typeof v.vacBanCount === 'number' &&
-    typeof v.gameBanCount === 'number' &&
-    (v.daysSinceLastBan === null || typeof v.daysSinceLastBan === 'number') &&
-    (v.economyBan === null || typeof v.economyBan === 'string')
-  );
-}
-
-function parseCachedBan(value: string): SteamBanInfo | null {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return isSteamBanInfo(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Validates a value parsed from the owned-games cache actually has the SteamOwnedGames shape. */
-function isSteamOwnedGames(value: unknown): value is SteamOwnedGames {
-  if (typeof value !== 'object' || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    (v.ownsSquad === null || typeof v.ownsSquad === 'boolean') &&
-    (v.playtimeMinutes === null || typeof v.playtimeMinutes === 'number')
-  );
-}
-
-function parseCachedOwnedGames(value: string): SteamOwnedGames | null {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return isSteamOwnedGames(parsed) ? parsed : null;
+    return parseJson(schema, value, 'steam cache entry');
   } catch {
     return null;
   }
@@ -209,7 +185,7 @@ export async function fetchSteamProfiles(
   for (const [index, id] of ids.entries()) {
     const cached = cachedProfiles[index];
     if (cached) {
-      const profile = parseProfile(cached);
+      const profile = parseCached(cachedProfileSchema, cached);
       if (profile) {
         result.set(id, profile);
         continue;
@@ -305,7 +281,7 @@ export async function fetchSteamBans(
     : await Promise.all(ids.map((id) => deps.redis.get(`${BANS_CACHE_PREFIX}${id}`)));
   for (const [index, id] of ids.entries()) {
     const cached = cachedBans[index];
-    const info = cached ? parseCachedBan(cached) : null;
+    const info = cached ? parseCached(cachedBanSchema, cached) : null;
     if (info) {
       result.set(id, info);
       continue;
@@ -372,7 +348,7 @@ export async function fetchSteamOwnedGames(
   const key = `${OWNED_GAMES_CACHE_PREFIX}${steamId64}`;
   const cached = deps.bypassCache ? null : await deps.redis.get(key);
   if (cached) {
-    const info = parseCachedOwnedGames(cached);
+    const info = parseCached(cachedOwnedGamesSchema, cached);
     if (info) return info;
   }
 

@@ -6,8 +6,8 @@ import {
   playerDiscordLinks,
   players,
 } from '@squad/db/schema';
+import { decryptString, deserializeBlob } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
-import { decryptString, deserialize } from './crypto.js';
 import {
   addGuildMemberRole,
   type DiscordFailure,
@@ -48,7 +48,10 @@ export async function loadDiscordBotContext(
   const row = rows[0];
   if (!row || !row.enabled) return null;
   if (!row.guildId || row.botTokenEncrypted == null) return null;
-  const botToken = decryptString(encryptionKey, deserialize(Buffer.from(row.botTokenEncrypted)));
+  const botToken = decryptString(
+    encryptionKey,
+    deserializeBlob(Buffer.from(row.botTokenEncrypted)),
+  );
   return { guildId: row.guildId, botToken };
 }
 

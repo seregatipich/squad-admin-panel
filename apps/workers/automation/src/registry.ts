@@ -53,9 +53,4 @@ export class PluginRegistry {
   list(): PluginManifest[] {
     return [...this.plugins.values()].map((entry) => entry.manifest);
   }
-
-  /** Returns whether a plugin with the given id is registered. */
-  has(id: string): boolean {
-    return this.plugins.has(id);
-  }
 }

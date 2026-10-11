@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  enqueueRconCommand,
   RCON_COMMAND_GROUP,
   RCON_COMMAND_RESULT_PREFIX,
+  RCON_COMMAND_STREAM_MAXLEN,
   RCON_COMMAND_STREAM_PREFIX,
   RCON_OPERATOR_COMMANDS,
   rconCommandDoneKey,
@@ -108,5 +110,69 @@ describe('rcon command contract', () => {
     expect(rconCommandRequestSchema.safeParse({ ...base, args: Array(9).fill('a') }).success).toBe(
       false,
     );
+  });
+});
+
+describe('enqueueRconCommand', () => {
+  const xadd = vi.fn().mockResolvedValue('1-0');
+
+  it('writes the validated request to the server stream with the capped XADD form', async () => {
+    xadd.mockClear();
+
+    await enqueueRconCommand(
+      { xadd },
+      'srv-1',
+      { command: 'AdminKick', args: ['76561198000000001', 'Banned'], actorPlayerId: 'player-1' },
+      'req-fixed',
+    );
+
+    expect(xadd).toHaveBeenCalledTimes(1);
+    const [stream, maxlen, approximate, cap, id, field, payload] = xadd.mock.calls[0] ?? [];
+    expect([stream, maxlen, approximate, cap, id, field]).toEqual([
+      'rcon:commands:srv-1',
+      'MAXLEN',
+      '~',
+      String(RCON_COMMAND_STREAM_MAXLEN),
+      '*',
+      'request',
+    ]);
+    expect(RCON_COMMAND_STREAM_MAXLEN).toBe(500);
+    expect(JSON.parse(payload)).toEqual({
+      request_id: 'req-fixed',
+      command: 'AdminKick',
+      args: ['76561198000000001', 'Banned'],
+      actor_player_id: 'player-1',
+      enqueued_at: expect.any(String),
+    });
+    expect(rconCommandRequestSchema.safeParse(JSON.parse(payload)).success).toBe(true);
+  });
+
+  it('attributes an automated command to nobody and generates a request id', async () => {
+    xadd.mockClear();
+
+    await enqueueRconCommand({ xadd }, 'srv-1', { command: 'AdminReloadServerConfig', args: [] });
+
+    const request = JSON.parse(xadd.mock.calls[0]?.[6]);
+    expect(request.actor_player_id).toBeNull();
+    expect(request.request_id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it('refuses arguments that exceed the schema bounds without touching Redis', async () => {
+    xadd.mockClear();
+
+    await expect(
+      enqueueRconCommand({ xadd }, 'srv-1', { command: 'AdminWarn', args: ['x'.repeat(1025)] }),
+    ).rejects.toThrow();
+    expect(xadd).not.toHaveBeenCalled();
+  });
+
+  it('propagates a Redis failure to the caller', async () => {
+    xadd.mockRejectedValueOnce(new Error('redis down'));
+
+    await expect(
+      enqueueRconCommand({ xadd }, 'srv-1', { command: 'AdminEndMatch', args: [] }),
+    ).rejects.toThrow('redis down');
   });
 });
