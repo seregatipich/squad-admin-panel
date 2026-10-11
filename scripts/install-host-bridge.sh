@@ -112,7 +112,11 @@ install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.socket"  "$UNI
 # tmpfiles snippet — creates the /run/panel-host-bridge runtime directory at
 # boot (root:panel 0750) so that Docker bind-mounts of the directory pick up
 # the live socket inode on every restart. Bind-mounting the socket file
-# directly froze consumers on the original inode.
+# directly froze consumers on the original inode. It also creates the
+# RNSquadJS sidecar config root /run/squad-panel/rnsquadjs (root:panel 0770,
+# writable by an api in the panel group). Running --create here applies the
+# snippet now, re-asserting owner and mode of directories that already exist,
+# so a re-run fixes a host without waiting for a reboot.
 install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.tmpfiles.conf" \
   /etc/tmpfiles.d/panel-host-bridge.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/panel-host-bridge.conf
