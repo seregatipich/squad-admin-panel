@@ -223,7 +223,7 @@ describe('AccountPage', () => {
 
     const banner = await screen.findByRole('alert');
     expect(banner).toHaveTextContent('Не удалось выполнить запрос');
-    expect(banner).toHaveTextContent('HTTP 503');
+    expect(banner).toHaveTextContent('Сервер вернул ошибку (код 503)');
 
     // Второй заход отвечает нормально — полоса ошибки должна уйти.
     fetchMock.mockImplementation((input: RequestInfo | URL) => {

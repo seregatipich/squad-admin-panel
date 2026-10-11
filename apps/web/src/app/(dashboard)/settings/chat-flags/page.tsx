@@ -24,7 +24,7 @@ import {
   TextInput,
   Th,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import {
   CHAT_FLAG_LOCALES,
   CHAT_FLAG_PATTERN_TYPES,
@@ -37,6 +37,7 @@ import {
   type ReindexSummary,
   summarizeReindex,
 } from '@/lib/chatFlags';
+import { describeLoadError } from '@/lib/load-error';
 
 interface DraftForm {
   pattern: string;
@@ -50,6 +51,15 @@ const EMPTY_DRAFT: DraftForm = {
   patternType: 'word',
   locale: 'all',
   enabled: true,
+};
+
+/** Russian text for the machine codes the chat-flag rules API answers with. */
+const CHAT_FLAG_ERROR_TEXT: Record<string, string> = {
+  rule_already_exists: 'Такое правило уже существует.',
+  rule_not_found: 'Правило не найдено — возможно, его уже удалили.',
+  reindex_in_progress: 'Переиндексация уже выполняется — дождитесь её завершения.',
+  forbidden: 'Недостаточно прав.',
+  unauthenticated: 'Сессия истекла, войдите заново.',
 };
 
 /** Приводит сырой ввод поля «Дней назад» к целому числу в диапазоне 1..365. */
@@ -84,7 +94,7 @@ export default function ChatFlagsPage() {
       await loadRules();
       setMsg(null);
     } catch (e) {
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setLoading(false);
     }
@@ -137,29 +147,29 @@ export default function ChatFlagsPage() {
     } catch (e) {
       if (e instanceof ApiError) {
         const body = e.jsonBody<Record<string, unknown>>() ?? {};
-        let text = `HTTP ${e.status}: ${body.error ?? 'ошибка'}`;
+        let text = CHAT_FLAG_ERROR_TEXT[String(body.error)] ?? describeLoadError(e);
         if (e.status === 422) text = `Недопустимый паттерн: ${body.detail ?? 'ошибка валидации'}`;
         else if (e.status === 409) text = 'Такое правило уже существует.';
         setMsg({ kind: 'err', text });
         return;
       }
-      setMsg({ kind: 'err', text: (e as Error).message });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setBusy(false);
     }
   }
 
-  async function toggleEnabled(rule: ChatFlagRule) {
+  async function setRuleEnabled(rule: ChatFlagRule, enabled: boolean) {
     setBusy(true);
     setMsg(null);
     try {
       await apiSend(`/api/v1/settings/chat-flag-rules/${rule.id}`, {
         method: 'PATCH',
-        json: { enabled: !rule.enabled },
+        json: { enabled },
       });
       await loadRules();
     } catch (e) {
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setBusy(false);
     }
@@ -176,7 +186,7 @@ export default function ChatFlagsPage() {
       setMsg({ kind: 'ok', text: 'Правило удалено.' });
     } catch (e) {
       setPendingDelete(null);
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setBusy(false);
     }
@@ -195,7 +205,7 @@ export default function ChatFlagsPage() {
       const text =
         e instanceof ApiError && e.status === 409
           ? 'Переиндексация уже выполняется — дождитесь её завершения.'
-          : describeHttpError(e);
+          : describeLoadError(e);
       setMsg({ kind: 'err', text });
     } finally {
       setBusy(false);
@@ -345,7 +355,11 @@ export default function ChatFlagsPage() {
                   {canEdit ? (
                     <Td align="right" className="whitespace-nowrap">
                       <span className="inline-flex items-center gap-2">
-                        <Button size="sm" disabled={busy} onClick={() => void toggleEnabled(rule)}>
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void setRuleEnabled(rule, !rule.enabled)}
+                        >
                           {rule.enabled ? 'Выключить' : 'Включить'}
                         </Button>
                         <Button size="sm" disabled={busy} onClick={() => startEdit(rule)}>

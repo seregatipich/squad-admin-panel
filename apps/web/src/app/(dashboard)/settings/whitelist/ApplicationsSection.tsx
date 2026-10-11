@@ -83,6 +83,19 @@ const DECISION_ERROR_TEXT: Record<string, string> = {
     'выдать другую роль или заменить текущую роль заявителя может только пользователь с правом управления ролями',
 };
 
+/**
+ * Parses the «Срок по умолчанию» field: empty means no expiry (`null`), a plain
+ * positive integer is the day count, anything else (`1.9`, `1e2`, `0`) is
+ * invalid (`undefined`) rather than silently truncated.
+ */
+function parseDefaultDays(raw: string): number | null | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === '') return null;
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const days = Number.parseInt(trimmed, 10);
+  return days >= 1 ? days : undefined;
+}
+
 function formatDate(iso: string | null): string {
   if (!iso) return '—';
   const date = new Date(iso);
@@ -132,6 +145,9 @@ export function ApplicationsSection({
 
   // Bumped by every list request: a slow answer for a previous tab or page is dropped.
   const listGeneration = useRef(0);
+  // Set once the portal form took the server values: a later reload must not
+  // overwrite what the operator has typed since.
+  const settingsFormInitialised = useRef(false);
 
   const loadList = useCallback(async (status: StatusFilter, requestedPage: number) => {
     listGeneration.current += 1;
@@ -163,8 +179,11 @@ export function ApplicationsSection({
         apiResult<RoleOption[]>('/api/v1/roles'),
       ]);
       setSettings(loaded);
-      setEnabled(loaded.enabled);
-      setDefaultDays(loaded.default_days == null ? '' : String(loaded.default_days));
+      if (!settingsFormInitialised.current) {
+        settingsFormInitialised.current = true;
+        setEnabled(loaded.enabled);
+        setDefaultDays(loaded.default_days == null ? '' : String(loaded.default_days));
+      }
       if (rolesRes.ok) setRoleOptions(rolesRes.data);
     } catch (e) {
       setError(`Не удалось загрузить заявки: ${describeLoadError(e)}`);
@@ -181,16 +200,18 @@ export function ApplicationsSection({
     void loadList(statusFilter, page);
   }, [loadList, statusFilter, page]);
 
+  // Retries only what is missing: the settings request is repeated when it never
+  // succeeded, so a retry never touches a form the operator already filled in.
   function retry() {
     setError(null);
-    void loadSettings();
+    if (settings == null) void loadSettings();
     void loadList(statusFilter, page);
   }
 
   async function saveSettings() {
     if (!canEdit) return;
-    const parsedDays = defaultDays.trim() === '' ? null : Number.parseInt(defaultDays, 10);
-    if (parsedDays != null && (Number.isNaN(parsedDays) || parsedDays < 1)) {
+    const parsedDays = parseDefaultDays(defaultDays);
+    if (parsedDays === undefined) {
       setError('Срок по умолчанию должен быть положительным числом дней или пустым.');
       return;
     }
@@ -231,9 +252,9 @@ export function ApplicationsSection({
       const payload: Record<string, unknown> = { status };
       if (status === 'approved') {
         // The role select defaults to the requested role; mirror that displayed
-        // choice into the payload. A blank pick sends nothing, and the API then
-        // falls back to the applicant's requested role, or to the configured
-        // whitelist role when none was requested.
+        // choice into the payload. The blank option is «по заявке»: it sends
+        // nothing, and the API grants the applicant's requested role, or the
+        // configured whitelist role when none was requested.
         const requestedRoleId = items.find((a) => a.id === id)?.requested_role_id ?? '';
         const roleId = rolePick[id] ?? requestedRoleId;
         if (canManageRoles && roleId) payload.role_id = roleId;
@@ -268,7 +289,7 @@ export function ApplicationsSection({
   const settingsUnchanged =
     settings != null &&
     enabled === settings.enabled &&
-    (defaultDays.trim() === '' ? null : Number.parseInt(defaultDays, 10)) === settings.default_days;
+    parseDefaultDays(defaultDays) === settings.default_days;
 
   return (
     <Card padding="none">
@@ -387,7 +408,7 @@ export function ApplicationsSection({
                 {app.status !== 'pending' ? (
                   <div className="text-xs text-ink-3">
                     {app.status === 'approved'
-                      ? `Одобрено${app.granted_role_name ? ` (${app.granted_role_name})` : ''}, до ${formatDate(app.granted_until)}`
+                      ? `Одобрено${app.granted_role_name ? ` (${app.granted_role_name})` : ''}, ${app.granted_until ? `до ${formatDate(app.granted_until)}` : 'бессрочно'}`
                       : 'Отклонено'}
                     {app.reviewer_name ? ` · ${app.reviewer_name}` : ''}
                     {app.review_note ? ` · «${app.review_note}»` : ''}
@@ -403,7 +424,7 @@ export function ApplicationsSection({
                           value={rolePick[app.id] ?? app.requested_role_id ?? ''}
                           onChange={(e) => setRolePick((m) => ({ ...m, [app.id]: e.target.value }))}
                         >
-                          <option value="">— роль whitelist —</option>
+                          <option value="">— по заявке (иначе роль whitelist) —</option>
                           {assignableRoles.map((r) => (
                             <option key={r.id} value={r.id}>
                               {r.name}

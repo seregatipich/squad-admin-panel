@@ -34,6 +34,7 @@ import {
   WarningIcon,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -212,7 +213,7 @@ export default function GroupsPage() {
           : prev,
       );
     } catch (err) {
-      setGlobalErr(`Ошибка сети: ${(err as Error).message}`);
+      setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
       await refresh();
     } finally {
       setSavingByRole((p) => ({ ...p, [role.id]: false }));

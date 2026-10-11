@@ -143,14 +143,26 @@ function mockFetch(
     test?: () => Promise<Response>;
     onDelete?: (url: string) => Promise<Response>;
     settingsStatus?: number;
+    /** Current integration settings the GET answers with; defaults to the blank ones. */
+    settings?: () => Record<string, unknown>;
+    /** Answers `PUT /api/v1/integrations/discord`. */
+    saveSettings?: (body: Record<string, unknown>) => Response;
     previewFields?: Array<{ name: string; value: string; inline: boolean }>;
   } = {},
 ) {
   return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
+    if (url.endsWith('/api/v1/integrations/discord') && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return Promise.resolve(
+        overrides.saveSettings
+          ? overrides.saveSettings(body)
+          : new Response(JSON.stringify({ ...INTEGRATION_SETTINGS, ...body }), { status: 200 }),
+      );
+    }
     if (url.endsWith('/api/v1/integrations/discord') && init?.method === undefined) {
       return Promise.resolve(
-        new Response(JSON.stringify(INTEGRATION_SETTINGS), {
+        new Response(JSON.stringify(overrides.settings?.() ?? INTEGRATION_SETTINGS), {
           status: overrides.settingsStatus ?? 200,
         }),
       );
@@ -215,6 +227,36 @@ describe('Тест button', () => {
     fireEvent.click(button);
 
     await waitFor(() => expect(screen.getByText('Отправлено')).toBeInTheDocument());
+  });
+
+  it('reports a 2xx answer that is not JSON as an error, not as a successful send', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        test: () => Promise.resolve(new Response('<html>proxy</html>', { status: 200 })),
+      }),
+    );
+    render(<DiscordIntegrationPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Тест' }));
+
+    expect(await screen.findByText(/отправка не подтверждена/)).toBeInTheDocument();
+    expect(screen.queryByText('Отправлено')).not.toBeInTheDocument();
+  });
+
+  it('sends the desired state when toggling a webhook', async () => {
+    const fetchMock = mockFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<DiscordIntegrationPage />);
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Включить вебхук «Выдан бан»' }));
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(
+        (call) => call[1]?.method === 'PUT' && String(call[0]).includes('/webhooks/wh-1'),
+      );
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: false });
+    });
   });
 
   it('shows the specific discord_error message on a 502', async () => {
@@ -325,6 +367,47 @@ describe('фоновый опрос не затирает несохранённ
       });
 
       expect(enabledCheckbox).toBeChecked();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('синхронизация формы после сохранения', () => {
+  it('lets the poll sync the form again after a successful save', async () => {
+    vi.useFakeTimers();
+    try {
+      let server: Record<string, unknown> = { ...INTEGRATION_SETTINGS };
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          settings: () => server,
+          saveSettings: (body) => {
+            server = { ...server, guild_id: body.guild_id, enabled: body.enabled };
+            return new Response(JSON.stringify(server), { status: 200 });
+          },
+        }),
+      );
+      render(<DiscordIntegrationPage />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const guildIdInput = screen.getByLabelText('Guild ID');
+
+      fireEvent.change(guildIdInput, { target: { value: '111' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText('Настройки интеграции сохранены.')).toBeInTheDocument();
+
+      // A colleague changes the Guild ID; the next poll must show it.
+      server = { ...server, guild_id: '222' };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+
+      expect(screen.getByLabelText('Guild ID')).toHaveValue('222');
     } finally {
       vi.useRealTimers();
     }

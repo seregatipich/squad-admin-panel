@@ -16,7 +16,13 @@ const RULE = {
   created_at: '2026-07-20T10:00:00.000Z',
 };
 
-function mockFetch(opts: { canMutate?: boolean; reindexStatus?: number } = {}) {
+function mockFetch(
+  opts: {
+    canMutate?: boolean;
+    reindexStatus?: number;
+    patchReply?: { status: number; body: unknown };
+  } = {},
+) {
   const canMutate = opts.canMutate ?? true;
   const reindexStatus = opts.reindexStatus ?? 200;
   const calls: { url: string; init?: RequestInit }[] = [];
@@ -34,6 +40,10 @@ function mockFetch(opts: { canMutate?: boolean; reindexStatus?: number } = {}) {
           ? { days: 7, scanned: 0, flagged: 0, changed: 0 }
           : { error: 'reindex_in_progress' };
       return Promise.resolve(new Response(JSON.stringify(body), { status: reindexStatus }));
+    }
+    if (url.includes('/api/v1/settings/chat-flag-rules/') && init?.method === 'PATCH') {
+      const reply = opts.patchReply ?? { status: 200, body: RULE };
+      return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status }));
     }
     if (url.includes('/api/v1/settings/chat-flag-rules/') && init?.method === 'DELETE') {
       return Promise.resolve(new Response(null, { status: 204 }));
@@ -164,6 +174,59 @@ describe('ChatFlagsPage', () => {
       fireEvent.change(input, { target: { value: '' } });
       fireEvent.blur(input);
       expect(input.value).toBe('1');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'sends the desired state when toggling a rule',
+    async () => {
+      const { fn, calls } = mockFetch();
+      vi.stubGlobal('fetch', fn);
+      render(<ChatFlagsPage />);
+      await screen.findByText('мудак');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Выключить' }));
+
+      await waitFor(() => {
+        const patch = calls.find((c) => c.init?.method === 'PATCH');
+        expect(JSON.parse(String(patch?.init?.body))).toEqual({ enabled: false });
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text, not a raw HTTP status, when toggling a rule fails',
+    async () => {
+      const { fn } = mockFetch({ patchReply: { status: 500, body: { error: 'update_failed' } } });
+      vi.stubGlobal('fetch', fn);
+      render(<ChatFlagsPage />);
+      await screen.findByText('мудак');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Выключить' }));
+
+      expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 500/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'maps a known API error code to Russian when saving a rule fails',
+    async () => {
+      const { fn } = mockFetch({
+        patchReply: { status: 404, body: { error: 'rule_not_found' } },
+      });
+      vi.stubGlobal('fetch', fn);
+      render(<ChatFlagsPage />);
+      await screen.findByText('мудак');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+      expect(await screen.findByText(/Правило не найдено/)).toBeInTheDocument();
+      expect(screen.queryByText(/rule_not_found|HTTP 404/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

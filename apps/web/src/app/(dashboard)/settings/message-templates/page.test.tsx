@@ -17,14 +17,26 @@ const TEMPLATE = {
   updated_at: '2026-07-20T10:00:00.000Z',
 };
 
-function mockFetch(opts: { permissions?: string[]; templates?: unknown[] } = {}) {
+function mockFetch(
+  opts: {
+    permissions?: string[];
+    templates?: unknown[];
+    /** Makes every list GET after the first one answer 500. */
+    failReload?: boolean;
+  } = {},
+) {
   const permissions = opts.permissions ?? ['message_template:manage'];
   const calls: { url: string; init?: RequestInit }[] = [];
+  let listReads = 0;
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
     if (url.startsWith('/api/v1/message-templates')) {
       if (init?.method) return Promise.resolve(new Response('{}', { status: 200 }));
+      listReads += 1;
+      if (opts.failReload && listReads > 1) {
+        return Promise.resolve(new Response('{}', { status: 500 }));
+      }
       return Promise.resolve(
         new Response(JSON.stringify(opts.templates ?? [TEMPLATE]), { status: 200 }),
       );
@@ -235,7 +247,52 @@ describe('MessageTemplatesPage', () => {
       );
       render(<MessageTemplatesPage />);
 
-      expect(await screen.findByText('HTTP 500')).toBeInTheDocument();
+      expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+      expect(screen.queryByText('HTTP 500')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'clears the draft once the create succeeded even when the list reload fails',
+    async () => {
+      const { calls } = mockFetch({ failReload: true });
+      render(<MessageTemplatesPage />);
+
+      fireEvent.change(await screen.findByLabelText('Название'), { target: { value: 'Новый' } });
+      fireEvent.change(screen.getByLabelText(/^Текст/), { target: { value: 'Привет {player}' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+
+      expect(await screen.findByText(/Шаблон создан, но список не обновился/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Название')).toHaveValue('');
+      expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text, not a raw HTTP status and code, when saving a template fails',
+    async () => {
+      const { fn } = mockFetch();
+      const base = fn.getMockImplementation() as (
+        input: RequestInfo | URL,
+        init?: RequestInit,
+      ) => Promise<Response>;
+      fn.mockImplementation((input, init) =>
+        init?.method === 'POST'
+          ? Promise.resolve(
+              new Response(JSON.stringify({ error: 'insert_failed' }), { status: 500 }),
+            )
+          : base(input, init),
+      );
+      render(<MessageTemplatesPage />);
+
+      fireEvent.change(await screen.findByLabelText('Название'), { target: { value: 'Новый' } });
+      fireEvent.change(screen.getByLabelText(/^Текст/), { target: { value: 'Привет' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+
+      expect(await screen.findByText('Шаблон не удалось сохранить.')).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 500|insert_failed/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

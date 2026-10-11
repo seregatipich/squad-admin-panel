@@ -203,6 +203,33 @@ describe('MarkTypesPage', () => {
     );
 
     it(
+      'keeps the saved order and reports a stale list when the reload after a reorder fails',
+      async () => {
+        vi.stubGlobal(
+          'fetch',
+          mockEditableFetch({
+            typesAfterFirstLoad: () => Promise.resolve(new Response('{}', { status: 500 })),
+          }),
+        );
+        render(<MarkTypesPage />);
+        await screen.findByText('ghost_peek');
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Ниже' })[0] as HTMLElement);
+
+        expect(
+          await screen.findByText(/Порядок сохранён\. Список не удалось обновить/),
+        ).toBeInTheDocument();
+        const slugs = screen
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => row.textContent ?? '');
+        expect(slugs[0]).toContain('aim_assist');
+        expect(slugs[1]).toContain('ghost_peek');
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
       'ignores a second drop while the order is being saved (#716)',
       async () => {
         let release: (r: Response) => void = () => {};

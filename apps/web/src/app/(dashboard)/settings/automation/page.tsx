@@ -29,7 +29,8 @@ import {
   Th,
   TrashIcon,
 } from '@/components/ui';
-import { apiFetch, apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { sampleFor as sampleForCondition } from './helpers';
 
 interface AutomationRule {
@@ -105,6 +106,27 @@ const RUN_STATUS: Record<
   skipped: { tone: 'warn', label: 'Пропущено' },
   failed: { tone: 'crit', label: 'Ошибка' },
 };
+
+/** Russian text for the machine codes the automation-rules API answers with. */
+const AUTOMATION_ERROR_TEXT: Record<string, string> = {
+  automation_rule_not_found: 'правило не найдено — возможно, его уже удалили',
+  server_not_found: 'сервер не найден',
+  invalid_condition: 'условие правила заполнено некорректно',
+  invalid_action: 'действие правила заполнено некорректно',
+  insert_failed: 'правило не удалось сохранить',
+  forbidden: 'недостаточно прав',
+};
+
+/** Russian reason for a failed automation call: a known API code, else the HTTP status. */
+function describeAutomationError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && AUTOMATION_ERROR_TEXT[code]) return AUTOMATION_ERROR_TEXT[code];
+    // A schema rejection carries an English validator message; do not show it.
+    if (error.status === 400) return 'введённые значения не прошли проверку';
+  }
+  return describeLoadError(error);
+}
 
 function runStatus(status: string) {
   return RUN_STATUS[status] ?? { tone: 'neutral' as const, label: status };
@@ -235,31 +257,28 @@ export default function AutomationPage() {
         },
         discardBody: true,
       });
-      if (!res.ok) {
-        const body = res.error.jsonBody<Record<string, unknown>>() ?? {};
-        throw new Error(String(body.message ?? body.error ?? res.error.status));
-      }
+      if (!res.ok) throw res.error;
       setForm({ ...EMPTY_FORM });
       await refresh();
     } catch (err) {
-      setError(`Не удалось создать правило: ${(err as Error).message}`);
+      setError(`Не удалось создать правило: ${describeAutomationError(err)}`);
     } finally {
       setCreating(false);
     }
   }
 
-  async function toggleEnabled(rule: AutomationRule) {
+  async function setRuleEnabled(rule: AutomationRule, enabled: boolean) {
     if (!canManage) return;
     setBusyId(rule.id);
     setError(null);
     try {
       await apiSend(`/api/v1/automation-rules/${rule.id}`, {
         method: 'PUT',
-        json: { enabled: !rule.enabled },
+        json: { enabled },
       });
       await refresh();
     } catch (err) {
-      setError(`Не удалось изменить статус: ${describeHttpError(err)}`);
+      setError(`Не удалось изменить статус: ${describeAutomationError(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -282,7 +301,7 @@ export default function AutomationPage() {
       );
       await refresh();
     } catch (err) {
-      setError(`Не удалось протестировать: ${describeHttpError(err)}`);
+      setError(`Не удалось протестировать: ${describeAutomationError(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -296,7 +315,7 @@ export default function AutomationPage() {
       await apiSend(`/api/v1/automation-rules/${rule.id}`, { method: 'DELETE' });
       await refresh();
     } catch (err) {
-      setError(`Не удалось удалить: ${describeHttpError(err)}`);
+      setError(`Не удалось удалить: ${describeAutomationError(err)}`);
     } finally {
       setBusyId(null);
       setPendingDelete(null);
@@ -563,7 +582,7 @@ export default function AutomationPage() {
                           label={`Включить правило ${rule.name}`}
                           checked={rule.enabled}
                           disabled={!canManage || busyId === rule.id}
-                          onChange={() => void toggleEnabled(rule)}
+                          onChange={(next) => void setRuleEnabled(rule, next)}
                         />
                         {canManage ? (
                           <IconButton
