@@ -1,5 +1,6 @@
 'use client';
 import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_TTL_SECONDS } from '@squad/shared-config/heartbeat';
+import { memo } from 'react';
 import {
   Card,
   CardBody,
@@ -137,7 +138,7 @@ export function buildConnectionRows(
   return rows;
 }
 
-export function ConnectionsHealth({
+export const ConnectionsHealth = memo(function ConnectionsHealth({
   rows,
   healthyCount,
   totalCount,
@@ -192,7 +193,7 @@ export function ConnectionsHealth({
       </CardBody>
     </Card>
   );
-}
+});
 
 function ConnectionGroup({
   label,

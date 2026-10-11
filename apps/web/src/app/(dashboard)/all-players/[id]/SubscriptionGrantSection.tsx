@@ -20,7 +20,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError, nullOnHttpError } from '@/lib/api';
+import { apiResult, describeHttpError } from '@/lib/api';
+import { useMe } from '@/lib/me-context';
 import { purchaseErrorText, type ShopTier } from './bonus-history';
 
 /** `vip_subscriptions.status` — the closed set the API writes. */
@@ -83,7 +84,9 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
   const [tiers, setTiers] = useState<ShopTier[]>([]);
   const [selected, setSelected] = useState('');
   const [hidden, setHidden] = useState(false);
-  const [canGrant, setCanGrant] = useState(false);
+  const { me } = useMe();
+  const canGrant =
+    (me?.can_manage_economy ?? false) && (me?.permissions?.includes('user:manage_roles') ?? false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -124,15 +127,6 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
 
   useEffect(() => {
     void load();
-    apiFetch<{ can_manage_economy?: boolean; permissions?: string[] }>('/api/v1/me')
-      .catch(nullOnHttpError)
-      .then((body) => {
-        setCanGrant(
-          (body?.can_manage_economy ?? false) &&
-            (body?.permissions?.includes('user:manage_roles') ?? false),
-        );
-      })
-      .catch(() => {});
   }, [load]);
 
   async function grant(): Promise<void> {
