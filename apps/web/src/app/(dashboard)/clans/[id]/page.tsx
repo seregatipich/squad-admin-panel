@@ -30,6 +30,7 @@ import { priorityBadge } from '../helpers';
 import { PRIORITY_TONE } from '../priority-tone';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
 import ClanStatsPanel from './ClanStatsPanel';
+import PublicPageCard from './PublicPageCard';
 import RosterPanel from './RosterPanel';
 import type { RosterResponse } from './roster-model';
 import TagProtectionCard from './TagProtectionCard';
@@ -447,6 +448,14 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           clanId={clanId}
           initialProtected={clan.is_tag_protected}
           canToggle={canManageClans === true || viewerManageLevel !== null}
+        />
+      ) : null}
+
+      {clan && canManageClans === false && viewerManageLevel !== null ? (
+        <PublicPageCard
+          clanId={clanId}
+          initialPublic={clan.is_public}
+          onSaved={() => void loadClan()}
         />
       ) : null}
 

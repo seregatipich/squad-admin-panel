@@ -428,6 +428,45 @@ describe('ClanDetailPage — защита тега для главы и заме
   });
 });
 
+describe('ClanDetailPage — публичная страница клана для главы и заместителя', () => {
+  it.each(['full', 'deputy'] as const)(
+    'даёт переключатель видимости вьюеру с правом %s без can_manage_clans',
+    async (level) => {
+      await renderDetail(
+        detailFetch({ [`/api/v1/clans/${CLAN.id}/members`]: () => json(rosterBody(level)) }),
+      );
+
+      expect(
+        await screen.findByRole('switch', { name: 'Публичная страница клана' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Настройки клана' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('не показывает карточку рядовому участнику', async () => {
+    await renderDetail(detailFetch());
+
+    await screen.findByText('Защита выключена');
+    expect(
+      screen.queryByRole('switch', { name: 'Публичная страница клана' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('не дублирует переключатель для can_manage_clans: он уже в настройках клана', async () => {
+    await renderDetail(
+      detailFetch(
+        { [`/api/v1/clans/${CLAN.id}/members`]: () => json(rosterBody('full')) },
+        { canManageClans: true },
+      ),
+    );
+
+    expect(await screen.findByRole('switch', { name: 'Публичный клан' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('switch', { name: 'Публичная страница клана' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('ClanDetailPage — match server filter (#523)', () => {
   it('offers every known server even when loaded matches come from one server', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
