@@ -2,23 +2,32 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Modal, TextInput } from '@/components/ui';
-import { ApiError, apiFetch } from '@/lib/api';
-import { NETWORK_ERROR_TEXT, type PlayerSearchItem } from './members-shared';
+import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+import type { PlayerSearchItem } from './members-shared';
 
 /** Bounds of `/api/v1/players/search`'s `q` parameter (server `searchQuery`). */
 const PLAYER_SEARCH_MIN_LENGTH = 3;
 const PLAYER_SEARCH_MAX_LENGTH = 64;
 
+/**
+ * Player search that assigns the role to the picked player.
+ *
+ * @param onClose Called when the operator dismisses the window.
+ * @param onAdd Assigns the role; the buttons stay locked until the returned
+ *   promise settles, so a double click cannot send the assignment twice.
+ */
 export function AddMemberModal({
   onClose,
   onAdd,
 }: {
   onClose: () => void;
-  onAdd: (p: PlayerSearchItem) => void;
+  onAdd: (p: PlayerSearchItem) => void | Promise<void>;
 }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<PlayerSearchItem[]>([]);
   const [searchErr, setSearchErr] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
   const trimmed = q.trim();
   const queryTooShort = trimmed.length < PLAYER_SEARCH_MIN_LENGTH;
 
@@ -39,9 +48,7 @@ export function AddMemberModal({
       } catch (e) {
         if (controller.signal.aborted) return;
         setResults([]);
-        setSearchErr(
-          `Не удалось выполнить поиск: ${e instanceof ApiError ? e.status : NETWORK_ERROR_TEXT}`,
-        );
+        setSearchErr(`Не удалось выполнить поиск: ${describeLoadError(e)}`);
       }
     }, 250);
     return () => {
@@ -49,6 +56,15 @@ export function AddMemberModal({
       controller.abort();
     };
   }, [trimmed, queryTooShort]);
+
+  async function add(player: PlayerSearchItem) {
+    setAddingId(player.id);
+    try {
+      await onAdd(player);
+    } finally {
+      setAddingId(null);
+    }
+  }
 
   return (
     <Modal open onClose={onClose} title="Добавить игрока" closeLabel="Закрыть">
@@ -76,7 +92,13 @@ export function AddMemberModal({
                 <span className="truncate text-[13px]">{r.canonical_name}</span>
                 <span className="font-mono text-2xs text-ink-3">{r.steam_id64 ?? '—'}</span>
               </div>
-              <Button size="sm" variant="primary" onClick={() => onAdd(r)}>
+              <Button
+                size="sm"
+                variant="primary"
+                loading={addingId === r.id}
+                disabled={addingId !== null}
+                onClick={() => void add(r)}
+              >
                 Назначить
               </Button>
             </li>

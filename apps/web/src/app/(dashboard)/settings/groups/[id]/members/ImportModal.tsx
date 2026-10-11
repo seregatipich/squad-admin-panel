@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, InlineBanner, Modal, Textarea } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
+import { describeHttpStatus } from '@/lib/load-error';
 import { ACTION_ERROR_LABELS, NETWORK_ERROR_TEXT } from './members-shared';
 
 interface ImportRowError {
@@ -54,9 +55,7 @@ export function ImportModal({
         setErrors(body.errors);
         return;
       }
-      setTopError(
-        body.error ? (ACTION_ERROR_LABELS[body.error] ?? body.error) : `HTTP ${e.status}`,
-      );
+      setTopError((body.error && ACTION_ERROR_LABELS[body.error]) || describeHttpStatus(e.status));
     } finally {
       setBusy(false);
     }
@@ -110,7 +109,7 @@ export function ImportModal({
                   {errors.map((e) => (
                     <li key={`${e.line}-${e.steam_id64}`}>
                       Строка {e.line} («{e.steam_id64}»):{' '}
-                      {IMPORT_REASON_LABELS[e.reason] ?? e.reason}
+                      {IMPORT_REASON_LABELS[e.reason] ?? 'не удалось разобрать строку'}
                     </li>
                   ))}
                 </ul>
