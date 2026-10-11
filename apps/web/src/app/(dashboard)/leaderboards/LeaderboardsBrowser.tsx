@@ -30,7 +30,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
   buildApiQuery,
@@ -39,6 +39,7 @@ import {
   canNavigatePeriod,
   currentPeriodStart,
   defaultSeasonPeriodStart,
+  describeLeaderboardError,
   findSeason,
   formatCount,
   formatMetricValue,
@@ -133,16 +134,7 @@ export function LeaderboardsBrowser() {
       })
       .catch((err: unknown) => {
         if (current()) {
-          if (err instanceof ApiError) {
-            const apiError = err.jsonBody<{
-              error?: string | { code?: string; message?: string };
-            }>()?.error;
-            const message =
-              typeof apiError === 'string' ? apiError : (apiError?.message ?? apiError?.code);
-            setError(message ?? describeHttpError(err));
-          } else {
-            setError(describeHttpError(err));
-          }
+          setError(describeLeaderboardError(err));
           setData(null);
         }
       })
@@ -164,6 +156,9 @@ export function LeaderboardsBrowser() {
   // a transient fetch error, before `data` has ever been set.
   const combatAvailable = data?.combat_available ?? true;
   const economyAvailable = data?.economy_enabled ?? false;
+  // `available: false` is an answer, not a failure: the requested metric needs
+  // the economy, which is switched off, so the empty table must say so.
+  const metricUnavailable = data?.available === false;
   const columns = useMemo(
     () => visibleColumns(combatAvailable, economyAvailable),
     [combatAvailable, economyAvailable],
@@ -181,7 +176,10 @@ export function LeaderboardsBrowser() {
 
   return (
     <PageContainer>
-      <PageHeader title="Лидерборды" meta={<span>всего: {formatCount(totalRows)}</span>} />
+      <PageHeader
+        title="Лидерборды"
+        meta={<span>всего: {error && !data ? '—' : formatCount(totalRows)}</span>}
+      />
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <FilterRail
@@ -221,6 +219,8 @@ export function LeaderboardsBrowser() {
               filters={filters}
               filtersApplied={filtersApplied}
               loading={loading}
+              failed={error !== null}
+              metricUnavailable={metricUnavailable}
               onSort={(column) => {
                 const sort = nextSort(filters, column);
                 if (sort) navigate(sort);
@@ -404,6 +404,8 @@ function LeaderboardTable({
   filters,
   filtersApplied,
   loading,
+  failed,
+  metricUnavailable,
   onSort,
 }: {
   columns: ReturnType<typeof visibleColumns>;
@@ -411,6 +413,10 @@ function LeaderboardTable({
   filters: LeaderboardFilters;
   filtersApplied: boolean;
   loading: boolean;
+  /** The last request failed: an empty table then means «unknown», not «no data». */
+  failed: boolean;
+  /** The API answered `available: false` (the metric needs the disabled economy). */
+  metricUnavailable: boolean;
   onSort: (column: ColumnKey) => void;
 }) {
   if (loading && rows.length === 0) {
@@ -418,6 +424,19 @@ function LeaderboardTable({
       <div className="p-3">
         <SkeletonTable rows={10} cols={columns.length} label="Загрузка лидерборда" />
       </div>
+    );
+  }
+  if (!loading && rows.length === 0 && failed) {
+    return (
+      <p className="p-4 text-xs text-ink-3">Данные недоступны — см. сообщение об ошибке выше.</p>
+    );
+  }
+  if (!loading && rows.length === 0 && metricUnavailable) {
+    return (
+      <EmptyState
+        title="Метрика недоступна"
+        description="Бонусные очки и время буста считаются только при включённой экономике. Включите её в настройках, и данные появятся после следующего пересчёта."
+      />
     );
   }
   if (!loading && rows.length === 0) {

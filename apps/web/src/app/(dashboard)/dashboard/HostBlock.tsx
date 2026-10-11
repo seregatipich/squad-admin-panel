@@ -46,6 +46,7 @@ export function HostBlock({
   metricsError,
   health,
   diskBreakdown,
+  canManageHost,
   onDiskClick,
 }: {
   bridge: BridgeStatus | null;
@@ -55,6 +56,8 @@ export function HostBlock({
   metricsError: string | null;
   health: ReturnType<typeof computeHostHealth>;
   diskBreakdown: DiskBreakdown | null;
+  /** Whether the viewer holds `host:manage`; the prune and bridge-restart buttons are hidden otherwise. */
+  canManageHost: boolean;
   onDiskClick: () => void;
 }) {
   const [openMetric, setOpenMetric] = useState<MetricKey | null>(null);
@@ -117,14 +120,18 @@ export function HostBlock({
                 : 'Bridge недоступен'
             }
           />
-          <DockerPruneButton
-            disabled={!bridgeConnected}
-            disabledReason="Сначала восстановите соединение."
-          />
-          <RestartBridgeButton
-            disabled={!bridgeConnected}
-            disabledReason="Сначала восстановите соединение."
-          />
+          {canManageHost ? (
+            <>
+              <DockerPruneButton
+                disabled={!bridgeConnected}
+                disabledReason="Сначала восстановите соединение."
+              />
+              <RestartBridgeButton
+                disabled={!bridgeConnected}
+                disabledReason="Сначала восстановите соединение."
+              />
+            </>
+          ) : null}
         </div>
       </CardBody>
 
