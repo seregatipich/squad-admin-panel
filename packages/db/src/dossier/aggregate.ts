@@ -62,6 +62,11 @@ function toSqlRunner(exec: DossierExecutor): SqlRunner {
 export interface DossierCombatEvent {
   eventType: CombatEventType;
   attackerPlayerId: string | null;
+  /**
+   * The death's victim. A death whose victim is the attacker (a suicide: own
+   * grenade, own vehicle wreck) is never a kill, mirroring the match roster.
+   */
+  victimPlayerId: string | null;
   weapon: string | null;
   attackerVehicle: string | null;
   victimVehicle: string | null;
@@ -76,9 +81,10 @@ async function upsertWeaponKill(
   playerId: string,
   weapon: string,
   isTeamkill: boolean,
+  isSuicide: boolean,
   occurredAt: Date,
 ): Promise<void> {
-  const killInc = isTeamkill ? 0 : 1;
+  const killInc = isTeamkill || isSuicide ? 0 : 1;
   const teamkillInc = isTeamkill ? 1 : 0;
   // Bind timestamps as ISO strings cast with ::timestamptz: postgres.js accepts a
   // raw Date, but the drizzle `execute(sql`…`)` path cannot serialize one.
@@ -180,8 +186,11 @@ export async function applyCombatEventToDossier(
 
   if (event.eventType === 'death') {
     if (!attackerPlayerId || !weapon) return;
-    await upsertWeaponKill(sql, attackerPlayerId, weapon, event.isTeamkill, occurredAt);
-    if (attackerVehicle && !event.isTeamkill) {
+    // Same test as the SQL recomputations (`attacker_player_id IS DISTINCT FROM
+    // victim_player_id`), so the incremental and rebuilt aggregates agree.
+    const isSuicide = event.victimPlayerId === attackerPlayerId;
+    await upsertWeaponKill(sql, attackerPlayerId, weapon, event.isTeamkill, isSuicide, occurredAt);
+    if (attackerVehicle && !event.isTeamkill && !isSuicide) {
       await upsertVehicleKill(sql, attackerPlayerId, attackerVehicle);
     }
     return;
@@ -219,7 +228,8 @@ async function countWeaponDrift(sql: DossierSql): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
       SELECT attacker_player_id AS player_id, weapon,
-        COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill)::int AS kills,
+        COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill
+          AND attacker_player_id IS DISTINCT FROM victim_player_id)::int AS kills,
         COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill)::int AS teamkills,
         SUM(damage) FILTER (WHERE event_type = 'damage') AS damage,
         COUNT(*) FILTER (WHERE event_type = 'damage')::int AS shots_events,
@@ -251,7 +261,9 @@ async function countVehicleStatsDrift(sql: DossierSql): Promise<number> {
         SUM(damage) FILTER (WHERE event_type = 'damage') AS damage
       FROM combat_events
       WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
-        AND ((event_type = 'death' AND NOT is_teamkill) OR event_type = 'damage')
+        AND ((event_type = 'death' AND NOT is_teamkill
+              AND attacker_player_id IS DISTINCT FROM victim_player_id)
+             OR event_type = 'damage')
       GROUP BY attacker_player_id, attacker_vehicle
     )
     SELECT COUNT(*)::int AS n
@@ -305,7 +317,8 @@ async function countWeaponDriftWindowed(sql: DossierSql, windowHours: number): P
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
       SELECT attacker_player_id AS player_id, weapon,
-        COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill)::int AS kills,
+        COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill
+          AND attacker_player_id IS DISTINCT FROM victim_player_id)::int AS kills,
         COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill)::int AS teamkills,
         COUNT(*) FILTER (WHERE event_type = 'damage')::int AS shots_events
       FROM combat_events
@@ -336,7 +349,9 @@ async function countVehicleStatsDriftWindowed(
         COUNT(*) FILTER (WHERE event_type = 'death')::int AS kills
       FROM combat_events
       WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
-        AND ((event_type = 'death' AND NOT is_teamkill) OR event_type = 'damage')
+        AND ((event_type = 'death' AND NOT is_teamkill
+              AND attacker_player_id IS DISTINCT FROM victim_player_id)
+             OR event_type = 'damage')
         AND occurred_at >= now() - make_interval(hours => ${windowHours})
       GROUP BY attacker_player_id, attacker_vehicle
     )
@@ -388,7 +403,8 @@ async function rebuildFromEvents(sql: postgres.TransactionSql): Promise<void> {
     INSERT INTO player_weapon_stats
       (player_id, weapon, kills, teamkills, damage, shots_events, last_used_at)
     SELECT attacker_player_id, weapon,
-      COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill)::int,
+      COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill
+        AND attacker_player_id IS DISTINCT FROM victim_player_id)::int,
       COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill)::int,
       SUM(damage) FILTER (WHERE event_type = 'damage'),
       COUNT(*) FILTER (WHERE event_type = 'damage')::int,
@@ -406,7 +422,9 @@ async function rebuildFromEvents(sql: postgres.TransactionSql): Promise<void> {
       SUM(damage) FILTER (WHERE event_type = 'damage')
     FROM combat_events
     WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
-      AND ((event_type = 'death' AND NOT is_teamkill) OR event_type = 'damage')
+      AND ((event_type = 'death' AND NOT is_teamkill
+            AND attacker_player_id IS DISTINCT FROM victim_player_id)
+           OR event_type = 'damage')
     GROUP BY attacker_player_id, attacker_vehicle
   `;
   await sql`DELETE FROM player_vehicle_kills`;
