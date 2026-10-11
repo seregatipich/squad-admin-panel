@@ -21,7 +21,6 @@
 | `events` retention | 24 months (`EVENTS_RETENTION_MONTHS`) | `ensureMonthlyPartitions` in `index.ts` |
 | `events` create-buffer | current + next month | `ensureMonthlyPartitions` in `index.ts` |
 
-| `processed_events` retention | 24 months (`PROCESSED_EVENTS_RETENTION_MONTHS`, equal to the `events` window) | `pruneProcessedEvents` in `index.ts` |
 | `scheduled_task_runs` retention | 90 days (`SCHEDULED_TASK_RUNS_RETENTION_DAYS`) and at most 1 000 newest rows per task (`SCHEDULED_TASK_RUNS_MAX_PER_TASK`) | `pruneScheduledTaskRuns` in `index.ts` |
 
 The retention and buffer values are not exposed as env vars; change them in code if a tuning need arises.

@@ -15,10 +15,10 @@ export function formatBytesPerSec(bytes: number): string {
   return `${formatBytes(bytes)}/s`;
 }
 
-export function formatPercent(used: number, total: number, decimals = 1): string {
+export function formatPercent(used: number, total: number): string {
   if (!Number.isFinite(total) || total <= 0) return '—';
   const pct = (used / total) * 100;
-  return `${pct.toFixed(decimals)}%`;
+  return `${pct.toFixed(1)}%`;
 }
 
 export function ratio(used: number, total: number): number {

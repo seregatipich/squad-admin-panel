@@ -32,7 +32,7 @@ producer                                    consumers
                        ─Redis Stream──▶     events:global
 ```
 
-`worker-log-ingest` also persists each envelope to the partitioned `events` table. Its primary key `(event_id, occurred_at)` makes a replayed log line a no-op, and `processed_events` is no longer written by any producer (the `event-partition` worker only prunes the leftover rows). Consumer-group naming: `<service>:v<schema-version>` (for example `log-ingest:v1`). Bumping the version starts a fresh group that replays from the tail.
+`worker-log-ingest` also persists each envelope to the partitioned `events` table. Its primary key `(event_id, occurred_at)` makes a replayed log line a no-op, and `processed_events` is no longer written or pruned by anything (the table is kept only for rollback compatibility and dropped in a later release). Consumer-group naming: `<service>:v<schema-version>` (for example `log-ingest:v1`). Bumping the version starts a fresh group that replays from the tail.
 
 ### Idempotency
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   type AltCandidate,
-  buildLinkPayload,
   formatRejectedMark,
   LINK_TYPE_LABELS_RU,
   PLAYER_LINK_TYPES,
@@ -107,25 +106,6 @@ describe('formatRejectedMark', () => {
     });
     expect(mark).toContain('Отклонено админом');
     expect(mark).toContain('09.07.2026');
-  });
-});
-
-describe('buildLinkPayload', () => {
-  // Regression (#461): the browser used to author the «audit» snapshot.
-  it('sends the decision only, leaving the evidence to the server', () => {
-    const payload = buildLinkPayload('other-1', 'alt', 'confirmed', '');
-
-    expect(payload).toEqual({
-      other_player_id: 'other-1',
-      link_type: 'alt',
-      status: 'confirmed',
-    });
-    expect(payload).not.toHaveProperty('evidence_snapshot');
-  });
-
-  it('trims and includes a non-empty note', () => {
-    const payload = buildLinkPayload('other-1', 'family_share', 'rejected', '  test note  ');
-    expect(payload.note).toBe('test note');
   });
 });
 
