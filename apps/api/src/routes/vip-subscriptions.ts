@@ -17,6 +17,7 @@ import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -85,6 +86,8 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
    * Admin grant guard. Mirrors `purchaseGuard` in `economy.ts`: the operation
    * spends the ledger AND grants an RBAC role, so `can_manage_economy` alone
    * would let an economy manager route around the role-assignment permission.
+   * The route additionally runs the role-hierarchy check (`checkRoleAssignment`)
+   * once the tier's role is known.
    */
   function grantGuard(
     req: FastifyRequest,
@@ -491,6 +494,17 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
       }
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
+      // Same role-hierarchy rule as `PUT /api/v1/players/:playerId/role`: the
+      // tier's role (including its in-game Squad permissions, which reach
+      // Admins.cfg) must fit inside the actor's own grants.
+      const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
+        playerIds: [req.params.playerId],
+        newRoleId: tier.roleId,
+      });
+      if (hierarchyRefusal) {
+        reply.code(403);
+        return hierarchyRefusal;
+      }
 
       const outcome = await createSubscription({
         playerId: req.params.playerId,
