@@ -28,11 +28,19 @@ interface ConnectionRow {
   detail?: string;
 }
 
+/**
+ * Rows of the «Соединения» card.
+ *
+ * @param workersError Set when the workers list could not be fetched: the
+ *   worker rows are then left out, because «нет heartbeat» for every expected
+ *   worker would report a failed request as four failed workers.
+ */
 export function buildConnectionRows(
   ready: ReadyCheck | null,
   bridge: BridgeStatus | null,
   workers: Worker[],
   readyError: string | null,
+  workersError: string | null = null,
 ): ConnectionRow[] {
   const rows: ConnectionRow[] = [];
 
@@ -81,6 +89,8 @@ export function buildConnectionRows(
       : undefined,
     state: bridge?.connected ? 'good' : 'crit',
   });
+
+  if (workersError) return rows;
 
   const expected = ['rcon', 'log-ingest', 'audit-archiver', 'event-partition'];
   const byName = new Map(workers.map((w) => [w.name, w]));

@@ -21,6 +21,7 @@ import {
   UsersIcon,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { RelativeTime } from './RelativeTime';
 import type { ServerRow } from './types';
 
@@ -59,11 +60,14 @@ export function ServerCards({
   servers,
   loading,
   error,
+  canRestart,
   onRefresh,
 }: {
   servers: ServerRow[];
   loading: boolean;
   error: string | null;
+  /** Whether the viewer holds `server:restart`; the restart button is hidden otherwise. */
+  canRestart: boolean;
   onRefresh: () => void;
 }) {
   return (
@@ -125,7 +129,7 @@ export function ServerCards({
       ) : (
         <ul className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2" aria-label="Серверы">
           {servers.map((s) => (
-            <ServerCard key={s.id} server={s} onAction={onRefresh} />
+            <ServerCard key={s.id} server={s} canRestart={canRestart} onAction={onRefresh} />
           ))}
         </ul>
       )}
@@ -133,7 +137,15 @@ export function ServerCards({
   );
 }
 
-function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => void }) {
+function ServerCard({
+  server,
+  canRestart,
+  onAction,
+}: {
+  server: ServerRow;
+  canRestart: boolean;
+  onAction: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -171,12 +183,16 @@ function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => v
         discardBody: true,
       });
       if (!result.ok) {
-        setError(result.error.status === 403 ? 'нет прав' : `ошибка ${result.error.status}`);
+        setError(
+          result.error.status === 403
+            ? 'Нет прав на перезапуск сервера'
+            : describeLoadError(result.error),
+        );
       } else {
         onAction();
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(describeLoadError(e));
     } finally {
       setBusy(false);
       setConfirmOpen(false);
@@ -290,7 +306,7 @@ function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => v
               Сид: {seeding.current_players}/{seeding.live_at} ({seeding.progress_pct}%)
             </span>
           ) : null}
-          {server.crash_loop ? <span className="font-medium text-crit-ink">crash loop</span> : null}
+          {server.crash_loop ? <span className="font-medium text-crit-ink">цикл сбоев</span> : null}
           {server.runtime === 'external' ? <span>внешний</span> : null}
         </div>
 
@@ -303,15 +319,19 @@ function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => v
           <ButtonLink href={`/servers/${server.id}`} size="sm">
             Открыть
           </ButtonLink>
-          <Button
-            size="sm"
-            loading={busy}
-            onClick={() => setConfirmOpen(true)}
-            disabled={!isLive}
-            title={!isLive ? 'Доступно только для работающих серверов' : 'Перезапустить контейнер'}
-          >
-            Перезапуск
-          </Button>
+          {canRestart ? (
+            <Button
+              size="sm"
+              loading={busy}
+              onClick={() => setConfirmOpen(true)}
+              disabled={!isLive}
+              title={
+                !isLive ? 'Доступно только для работающих серверов' : 'Перезапустить контейнер'
+              }
+            >
+              Перезапуск
+            </Button>
+          ) : null}
         </div>
       </div>
 
