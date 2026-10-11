@@ -42,6 +42,7 @@ All `recommended` rules are enabled, plus:
 | `style/useTemplate` | error | String concatenation with `+` is replaced by template literals. |
 | `style/useImportType` | error | Type-only imports use `import type`. |
 | `suspicious/noExplicitAny` | error | `any` is forbidden. Use `unknown` + type guard, or a specific type. |
+| `suspicious/noEvolvingTypes` | error (off in test files) | `const x = []` and `let x = null` must carry an explicit type instead of evolving with later pushes or assignments. |
 | `style/noNonNullAssertion` | warn (off in test files) | `!` postfix operator. Prefer a null check; where the guarantee comes from elsewhere, add a `biome-ignore` with the reason. Warnings fail every Biome run (`--error-on-warnings`: the hook, the pre-push checklist and `ci`), so none may remain. |
 | `correctness/useExhaustiveDependencies` | warn | React hook dependency arrays must be exhaustive. |
 
@@ -53,7 +54,26 @@ The strict compiler config is defined in `packages/tsconfig.base.json`. Key rule
 
 - `noUncheckedIndexedAccess`: `arr[i]` returns `T | undefined`. Always check before use.
 - `noUnusedLocals` / `noUnusedParameters`: unused identifiers are compile errors.
+- `noImplicitOverride`: a method that overrides a base-class member needs `override` (also set in `apps/web/tsconfig.json`, which does not extend the base).
 - `verbatimModuleSyntax`: write `import type { Foo }` when Foo is only used as a type.
+- `exactOptionalPropertyTypes`: `false` in the base, `true` per package. An optional property (`x?: T`) then rejects an explicit `undefined`; write `x?: T | undefined` where callers pass a possibly-undefined value.
+
+Worker test code is type-checked as well: every worker has a `tsconfig.test.json` (see [testing.md](testing.md)).
+
+### `exactOptionalPropertyTypes` status
+
+Enabled (the package's `tsconfig.json` sets `"exactOptionalPropertyTypes": true`; test files are checked with it too): `@squad/db`, `@squad/diag`, `@squad/shared-types`, `@squad/shared-config`, `@squad/steam-api`, `@squad/chat-ingest`, `@squad/bridge-client`, `@squad/worker-kit` and every worker except the two below (the workers inherit it from `apps/workers/tsconfig.base.json`).
+
+Remaining debt, left at an explicit `false` — errors the flag would add (`tsc --exactOptionalPropertyTypes`, `src` and tests together):
+
+| Project | Errors | Where `false` lives |
+|---|---|---|
+| `@squad/api` | 109 | `apps/api/tsconfig.json` |
+| `@squad/web` | 75 | not set (`apps/web/tsconfig.json` does not extend the base) |
+| `@squad/worker-rcon` | 22 | `apps/workers/rcon/tsconfig.json`, `tsconfig.test.json` |
+| `@squad/worker-log-ingest` | 12 | `apps/workers/log-ingest/tsconfig.json`, `tsconfig.test.json` |
+
+Remove the `false` override and fix what the flag reports to retire an entry; widen the optional property to `x?: T | undefined` when a caller legitimately passes `undefined`, or build the object without the key.
 
 Type errors are blockers — treat them the same as failing tests.
 
