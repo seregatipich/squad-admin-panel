@@ -53,6 +53,13 @@ describe('formatAbsolute', () => {
     expect(formatAbsolute(MOMENT, 'en-US')).toBe('08/22/2026, 15:23:45');
   });
 
+  it('formats in an explicit time zone regardless of the environment zone', () => {
+    expect(formatAbsolute('2026-07-01T23:30:00.000Z', 'ru', 'UTC')).toBe('01.07.2026, 23:30:00');
+    expect(formatAbsolute('2026-07-01T23:30:00.000Z', 'ru', 'Asia/Tokyo')).toBe(
+      '02.07.2026, 08:30:00',
+    );
+  });
+
   it('returns null for an unparsable value', () => {
     expect(formatAbsolute('не дата', 'ru')).toBeNull();
     expect(formatAbsolute(Number.NaN, 'ru')).toBeNull();

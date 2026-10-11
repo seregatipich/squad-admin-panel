@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
   Button,
@@ -59,10 +60,6 @@ const NO_AUTHORS: Author[] = [];
 const BODY_TRUNCATE = 160;
 /** Rows `GET /api/v1/notes/export` stops at (`EXPORT_MAX` in the API route). */
 const EXPORT_MAX_ROWS = 10_000;
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU');
-}
 
 /** Parses a `YYYY-MM-DD` `<input type="date">` value into local midnight, or null if malformed. */
 function parseDateInput(value: string): Date | null {
@@ -387,7 +384,7 @@ export default function NotesFeedPage() {
                 return (
                   <TableRow key={note.id}>
                     <Td className="whitespace-nowrap align-top text-ink-3">
-                      {formatDate(note.created_at)}
+                      <LocalTime value={note.created_at} />
                       {note.edited ? <span className="ml-1 text-ink-4">(изм.)</span> : null}
                     </Td>
                     <Td className="whitespace-nowrap align-top">
