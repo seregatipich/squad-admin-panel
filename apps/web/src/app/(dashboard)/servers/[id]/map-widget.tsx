@@ -409,7 +409,6 @@ export const MapWidget = memo(function MapWidget({
           </>
         }
         confirmLabel="Сменить карту"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={submitPicker}
@@ -426,7 +425,6 @@ export const MapWidget = memo(function MapWidget({
           </>
         }
         confirmLabel="Завершить"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={submitEndMatch}

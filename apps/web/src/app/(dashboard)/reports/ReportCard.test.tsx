@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReportListItem } from '@/lib/live-bus';
+import { json } from '@/test-support';
 import { ReportCard } from './ReportCard';
 import { ReportGroupBlock } from './ReportGroupBlock';
 
@@ -62,10 +63,6 @@ function stubApi(routes: Record<string, Route>) {
     }),
   );
   return calls;
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
 }
 
 afterEach(() => {

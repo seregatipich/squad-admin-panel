@@ -16,7 +16,7 @@ export { AlertDialog } from './AlertDialog';
 export type { BadgeTone } from './Badge';
 export { Badge } from './Badge';
 
-export { Button, ButtonLink, IconButton } from './Button';
+export { Button, ButtonLink, buttonClassName, IconButton } from './Button';
 
 export { Card, CardBody, CardFooter, CardGrid, CardHeader, Collapsible } from './Card';
 export type { RelativeLabels } from './DateTime';

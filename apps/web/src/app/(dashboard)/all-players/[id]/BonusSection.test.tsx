@@ -1,16 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
+import { deferred } from '@/test-support';
 import { BonusSection } from './BonusSection';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 const PLAYER_ID = 'b1e2c3d4-0000-0000-0000-000000000002';
 

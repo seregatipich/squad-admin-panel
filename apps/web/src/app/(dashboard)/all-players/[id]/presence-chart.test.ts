@@ -4,7 +4,6 @@ import {
   type DailyPresencePoint,
   enumerateDays,
   liveElapsedLabel,
-  maxTotalSeconds,
   niceHourMax,
   yTickHours,
 } from './presence-chart';
@@ -74,24 +73,6 @@ describe('buildDailyBars', () => {
       '2026-07-02',
     );
     expect(bar).toMatchObject({ online_seconds: 0, seed_seconds: 7440, total_seconds: 7440 });
-  });
-});
-
-describe('maxTotalSeconds', () => {
-  it('returns the largest bar total', () => {
-    const bars = buildDailyBars(
-      [
-        point({ day: '2026-07-01', online_seconds: 3600 }),
-        point({ day: '2026-07-02', online_seconds: 10_800 }),
-      ],
-      '2026-07-01',
-      '2026-07-02',
-    );
-    expect(maxTotalSeconds(bars)).toBe(10_800);
-  });
-
-  it('returns 0 for an empty range', () => {
-    expect(maxTotalSeconds([])).toBe(0);
   });
 });
 

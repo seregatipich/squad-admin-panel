@@ -1,16 +1,18 @@
+import { COMMON_DATE_PRESETS, type CommonDatePreset } from '@/lib/date-range';
 import {
-  COMMON_DATE_PRESETS,
-  type DateRange,
-  resolveDateRange as resolveDateRangeShared,
-} from '@/lib/date-range';
-
-export type { DateRange };
+  type ParamsLike,
+  type PeriodFilters,
+  parsePeriod,
+  type ServerOption,
+  setDateRangeParams,
+  setPeriodParams,
+  splitCsv,
+} from '@/lib/list-filters';
 
 export const PAGE_LIMIT = 50;
 
 export type SortField = 'started_at' | 'duration_seconds' | 'layer';
 type OrderDir = 'asc' | 'desc';
-export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 export type MatchWinner = 'team1' | 'team2' | 'draw' | null;
 export type PillTone = 'winner' | 'loser' | 'neutral';
 
@@ -113,25 +115,14 @@ export interface MatchListScrollSnapshot {
   scrollY: number;
 }
 
-export interface ServerOption {
-  id: string;
-  display_name: string | null;
-  slug: string | null;
-}
-
-export interface MatchFilters {
+export interface MatchFilters extends PeriodFilters<CommonDatePreset> {
   layer: string;
   servers: string[];
-  preset: DatePreset;
-  from: string;
-  to: string;
   hideSeeding: boolean;
   sort: SortField;
   order: OrderDir;
   playerId: string;
 }
-
-export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = COMMON_DATE_PRESETS;
 
 export const SORT_COLUMNS: Array<{ value: SortField; label: string }> = [
   { value: 'started_at', label: 'Начало' },
@@ -139,25 +130,7 @@ export const SORT_COLUMNS: Array<{ value: SortField; label: string }> = [
   { value: 'layer', label: 'Слой' },
 ];
 
-const PRESET_VALUES = new Set<DatePreset>([
-  'today',
-  'yesterday',
-  'week',
-  'month',
-  '30days',
-  'all',
-  'custom',
-]);
-
 const SORT_VALUES = new Set<SortField>(['started_at', 'duration_seconds', 'layer']);
-
-interface ParamsLike {
-  get(key: string): string | null;
-}
-
-function isPreset(value: string | null): value is DatePreset {
-  return value !== null && PRESET_VALUES.has(value as DatePreset);
-}
 
 function isSortField(value: string | null): value is SortField {
   return value !== null && SORT_VALUES.has(value as SortField);
@@ -178,16 +151,10 @@ export function defaultFilters(): MatchFilters {
 }
 
 export function parseFilters(params: ParamsLike): MatchFilters {
-  const servers = (params.get('servers') ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean);
   return {
     layer: params.get('layer')?.trim() ?? '',
-    servers,
-    preset: isPreset(params.get('preset')) ? (params.get('preset') as DatePreset) : 'all',
-    from: params.get('from')?.trim() ?? '',
-    to: params.get('to')?.trim() ?? '',
+    servers: splitCsv(params.get('servers')),
+    ...parsePeriod(params, COMMON_DATE_PRESETS),
     hideSeeding: params.get('seeding') !== 'show',
     sort: isSortField(params.get('sort')) ? (params.get('sort') as SortField) : 'started_at',
     order: params.get('order') === 'asc' ? 'asc' : 'desc',
@@ -199,11 +166,7 @@ export function buildQueryString(filters: MatchFilters): string {
   const params = new URLSearchParams();
   if (filters.layer) params.set('layer', filters.layer);
   if (filters.servers.length > 0) params.set('servers', filters.servers.join(','));
-  if (filters.preset !== 'all') params.set('preset', filters.preset);
-  if (filters.preset === 'custom') {
-    if (filters.from) params.set('from', filters.from);
-    if (filters.to) params.set('to', filters.to);
-  }
+  setPeriodParams(params, filters);
   if (!filters.hideSeeding) params.set('seeding', 'show');
   if (filters.sort !== 'started_at') params.set('sort', filters.sort);
   if (filters.order !== 'desc') params.set('order', filters.order);
@@ -211,16 +174,10 @@ export function buildQueryString(filters: MatchFilters): string {
   return params.toString();
 }
 
-export function resolveDateRange(filters: MatchFilters, now: Date = new Date()): DateRange {
-  return resolveDateRangeShared(filters, now);
-}
-
 function appendFilterParams(params: URLSearchParams, filters: MatchFilters, now: Date): void {
   if (filters.layer) params.set('layer', filters.layer);
   for (const id of filters.servers) params.append('serverIds', id);
-  const range = resolveDateRange(filters, now);
-  if (range.dateFrom) params.set('dateFrom', range.dateFrom.toISOString());
-  if (range.dateTo) params.set('dateTo', range.dateTo.toISOString());
+  setDateRangeParams(params, filters, now);
   params.set('hideSeeding', filters.hideSeeding ? 'true' : 'false');
   if (filters.playerId) params.set('playerId', filters.playerId);
 }
@@ -426,17 +383,8 @@ export function shortServerName(match: Pick<MatchListItem, 'server_slug' | 'serv
   return '—';
 }
 
-export function serverOptionsFromMatches(items: MatchListItem[]): ServerOption[] {
-  const seen = new Map<string, ServerOption>();
-  for (const item of items) {
-    if (seen.has(item.server_id)) continue;
-    seen.set(item.server_id, {
-      id: item.server_id,
-      display_name: item.server_name,
-      slug: item.server_slug,
-    });
-  }
-  return Array.from(seen.values());
+export function matchServer(match: MatchListItem): ServerOption {
+  return { id: match.server_id, display_name: match.server_name, slug: match.server_slug };
 }
 
 export function formatDuration(seconds: number | null): string {
@@ -574,19 +522,4 @@ export function winnerLabel(match: Pick<MatchListItem, 'winner' | 'ended_at'>): 
   if (match.winner === 'team2') return 'Команда 2';
   if (match.winner === 'draw') return 'Ничья';
   return '—';
-}
-
-export function mergeMatchPage(fresh: MatchListItem[], existing: MatchListItem[]): MatchListItem[] {
-  const freshIds = new Set(fresh.map((match) => match.id));
-  const tail = existing.filter((match) => !freshIds.has(match.id));
-  return [...fresh, ...tail];
-}
-
-export function appendMatchPage(
-  existing: MatchListItem[],
-  incoming: MatchListItem[],
-): MatchListItem[] {
-  const existingIds = new Set(existing.map((match) => match.id));
-  const additions = incoming.filter((match) => !existingIds.has(match.id));
-  return [...existing, ...additions];
 }

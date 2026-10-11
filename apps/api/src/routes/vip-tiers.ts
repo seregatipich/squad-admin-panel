@@ -142,9 +142,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           isActive: body.is_active,
         });
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          return reply.code(409).send({ error: 'vip_tier_name_taken' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'vip_tier_name_taken' });
         throw err;
       }
 
@@ -195,9 +193,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       try {
         await app.db.update(vipTiers).set(updates).where(eq(vipTiers.id, req.params.id));
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          return reply.code(409).send({ error: 'vip_tier_name_taken' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'vip_tier_name_taken' });
         throw err;
       }
 

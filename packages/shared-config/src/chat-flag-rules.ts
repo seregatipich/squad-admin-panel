@@ -277,8 +277,8 @@ export function compileChatFlagRule(rule: ChatFlagRuleInput): CompiledChatFlagRu
         'iu',
       );
       return { id: rule.id, test: (message) => boundary.test(message) };
-      /* v8 ignore next 3 -- escaped word patterns never produce an invalid RegExp; defensive */
     } catch {
+      /* v8 ignore next -- @preserve escaped word patterns never produce an invalid RegExp; defensive */
       return null;
     }
   }

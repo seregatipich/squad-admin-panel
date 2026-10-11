@@ -13,7 +13,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { GeoAnomaliesSection } from './GeoAnomaliesSection';
 import { countryCodeLabel } from './geo';
 import type { CountryLocation, IpHistory } from './player-detail';
@@ -55,7 +54,6 @@ export function LocationSection({
   ipsVisible: boolean;
   geoConfigured: boolean;
 }) {
-  const locale = useIntlLocale();
   if (!ipsVisible) {
     return (
       <Card as="section" padding="none">
@@ -111,7 +109,7 @@ export function LocationSection({
                 </span>
               )}
               <span className="font-mono text-ink-2">{current.ip}</span>
-              <DateTime value={current.last_seen_at} locale={locale} className="text-ink-3" />
+              <DateTime value={current.last_seen_at} className="text-ink-3" />
               <span className="font-mono tabular-nums text-ink-3">
                 ×{current.observation_count}
               </span>
@@ -148,7 +146,7 @@ export function LocationSection({
                     <Td className="font-mono">{ip.ip}</Td>
                     <Td numeric>{ip.observation_count}</Td>
                     <Td className="text-xs text-ink-3">
-                      <DateTime value={ip.last_seen_at} locale={locale} />
+                      <DateTime value={ip.last_seen_at} />
                     </Td>
                   </TableRow>
                 ))}

@@ -243,9 +243,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
           return row;
         });
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          return reply.code(409).send({ error: 'cidr_already_ignored' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'cidr_already_ignored' });
         throw err;
       }
       if (!inserted) return reply.code(500).send({ error: 'insert_failed' });

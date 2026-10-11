@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
  * and the format changed with the viewer's machine and ICU version — so no
  * screenshot or test could pin it down.
  *
- * The panel formats through `<DateTime>` / `formatAbsolute` with the tag from
- * `useIntlLocale()`. This test fails the build if a bare call comes back.
+ * The panel formats through `<DateTime>` / `formatAbsolute` with the
+ * `INTL_LOCALE` tag. This test fails the build if a bare call comes back.
  */
 const BARE_LOCALE_CALL = /\.toLocale(?:String|DateString|TimeString)\(\s*\)/;
 

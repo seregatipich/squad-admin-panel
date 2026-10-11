@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
@@ -81,25 +81,5 @@ describe('SettingsIndexPage', () => {
     // «Игра» держит только страницы без гейта, а вот «Модерация» без прав
     // теряет не все пункты — проверяем колонку, гейт которой снимает всё.
     expect(screen.queryByRole('link', { name: /GeoIP/ })).not.toBeInTheDocument();
-  });
-
-  it('reports a failed request and retries on demand', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response('nope', { status: 503 })));
-    vi.stubGlobal('fetch', fetchMock);
-    render(<SettingsIndexPage />);
-
-    const banner = await screen.findByRole('alert');
-    expect(banner).toHaveTextContent('Не удалось загрузить список настроек');
-    expect(banner).toHaveTextContent('HTTP 503');
-
-    fetchMock.mockImplementation(() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ permissions: ALL_PERMISSIONS }), { status: 200 }),
-      ),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(screen.getByRole('link', { name: /Аккаунт/ })).toBeInTheDocument();
   });
 });

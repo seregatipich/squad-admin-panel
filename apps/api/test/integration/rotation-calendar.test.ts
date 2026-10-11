@@ -1,12 +1,4 @@
-import {
-  events,
-  matches,
-  players,
-  roles,
-  rotationSchedule,
-  seedSchedule,
-  servers,
-} from '@squad/db/schema';
+import { events, matches, players, roles, rotationSchedule, servers } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,7 +16,6 @@ const OWNER_STEAM_ID = testSteamId(147000 + (process.pid % 100000));
 const SERVER_ID = uuidv7();
 const MATCH_ID = uuidv7();
 const EVENT_ID = uuidv7();
-const SEED_ID = uuidv7();
 const KNOWN_LAYER = 'Yehorivka RAAS v11';
 
 let h: IntegrationHarness;
@@ -58,12 +49,6 @@ beforeAll(async () => {
     occurredAt: new Date('2026-07-13T10:00:00Z'),
     kind: 'match.started',
     payload: { layer: KNOWN_LAYER },
-  });
-  await h.db.insert(seedSchedule).values({
-    id: SEED_ID,
-    serverId: SERVER_ID,
-    startsAt: new Date('2026-07-14T10:00:00Z'),
-    seedLayer: 'Sumari Seed v1',
   });
 });
 
@@ -106,24 +91,28 @@ describe('ROT-4 rotation calendar API', () => {
     });
   });
 
-  it('creates a scheduled layer with a seed-overlap warning and audit row', async () => {
+  it('creates a scheduled layer with a depot-update warning and audit row', async () => {
     const cookie = await loginAsOwner(h);
-    const response = await h.app.inject({
-      method: 'POST',
-      url: `/api/v1/servers/${SERVER_ID}/rotation-schedule`,
-      headers: { cookie },
-      payload: {
-        scheduled_at: '2026-07-14T10:00:00.000Z',
-        layer: KNOWN_LAYER,
-        mode: 'set_next',
-      },
-    });
+    await h.redis.set('depot:updating', '1');
+    let response: Awaited<ReturnType<typeof h.app.inject>>;
+    try {
+      response = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${SERVER_ID}/rotation-schedule`,
+        headers: { cookie },
+        payload: {
+          scheduled_at: '2026-07-14T10:00:00.000Z',
+          layer: KNOWN_LAYER,
+          mode: 'set_next',
+        },
+      });
+    } finally {
+      await h.redis.del('depot:updating');
+    }
 
     expect(response.statusCode).toBe(201);
     const body = response.json<{ id: string; warnings: Array<{ type: string }> }>();
-    expect(body.warnings).toEqual(
-      expect.arrayContaining([expect.objectContaining({ type: 'seed_schedule_overlap' })]),
-    );
+    expect(body.warnings).toEqual([expect.objectContaining({ type: 'depot_update_window' })]);
     // #316: writeAuditEntry used to run before reply.code(201), recording
     // statusCode 200 in the immutable hash chain for a route that actually
     // replied 201.
@@ -228,7 +217,7 @@ describe('ROT-4 rotation calendar API', () => {
   });
 
   // Regression (#43 finding 313): the read loaded every schedule row ever
-  // written and re-queried seed_schedule plus depot:updating once per row.
+  // written and re-queried depot:updating once per row.
   it('limits entries to the range and loads warning inputs once per request', async () => {
     const serverId = uuidv7();
     await h.db.insert(servers).values({
@@ -236,12 +225,6 @@ describe('ROT-4 rotation calendar API', () => {
       displayName: 'Rotation Calendar Range Server',
       slug: `rotation-calendar-range-${serverId}`,
       timezone: 'UTC',
-    });
-    await h.db.insert(seedSchedule).values({
-      id: uuidv7(),
-      serverId,
-      startsAt: new Date('2026-08-10T10:30:00Z'),
-      seedLayer: 'Sumari Seed v1',
     });
     const pendingId = uuidv7();
     const pendingLaterId = uuidv7();
@@ -275,6 +258,7 @@ describe('ROT-4 rotation calendar API', () => {
       },
     ]);
     const cookie = await loginAsOwner(h);
+    await h.redis.set('depot:updating', '1');
     const redisGet = vi.spyOn(h.app.redis, 'get');
     try {
       const response = await h.app.inject({
@@ -294,15 +278,16 @@ describe('ROT-4 rotation calendar API', () => {
         pendingLaterId,
       ]);
       expect(body.warnings[pendingId]).toEqual([
-        expect.objectContaining({ type: 'seed_schedule_overlap' }),
+        expect.objectContaining({ type: 'depot_update_window' }),
       ]);
       expect(body.warnings[pendingLaterId]).toEqual([
-        expect.objectContaining({ type: 'seed_schedule_overlap' }),
+        expect.objectContaining({ type: 'depot_update_window' }),
       ]);
       expect(body.warnings[executedId]).toBeUndefined();
       expect(redisGet.mock.calls.filter(([key]) => key === 'depot:updating')).toHaveLength(1);
     } finally {
       redisGet.mockRestore();
+      await h.redis.del('depot:updating');
     }
   });
 

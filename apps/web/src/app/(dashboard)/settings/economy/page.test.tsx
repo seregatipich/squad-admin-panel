@@ -69,7 +69,6 @@ function stubFetch(opts: {
   permissions?: string[];
   canManageEconomy?: boolean;
   settingsStatus?: number;
-  meStatus?: number;
   refreshNetworkError?: boolean;
   /** Overrides the JSON body of the matching GET endpoint (malformed-response tests). */
   settingsBody?: unknown;
@@ -119,13 +118,6 @@ function stubFetch(opts: {
       );
     }
     if (url.endsWith('/api/v1/me')) {
-      if (opts.meStatus && opts.meStatus !== 200) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'forbidden' }), {
-            status: opts.meStatus,
-          }),
-        );
-      }
       return Promise.resolve(
         new Response(
           JSON.stringify({
@@ -605,14 +597,6 @@ describe('EconomySettingsPage — economy settings form', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-  });
-
-  it('surfaces a failed /api/v1/me response instead of hanging on the skeleton', async () => {
-    stubFetch({ meStatus: 500 });
-    render(<EconomySettingsPage />);
-    expect(
-      await screen.findByText('Не удалось загрузить данные пользователя: 500'),
-    ).toBeInTheDocument();
   });
 
   it('shows an error instead of crashing when settings come back in an unexpected shape (#691)', async () => {

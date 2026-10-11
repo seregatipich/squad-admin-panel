@@ -11,10 +11,11 @@ import { partitionApiTests } from './vitest.test-sets.js';
 // idle machine, and this run is meant for a developer's busy laptop.
 export default defineConfig({
   test: {
+    clearMocks: false,
     include: partitionApiTests().unit,
     testTimeout: 30_000,
     isolate: true,
     pool: 'forks',
-    poolOptions: { forks: { maxForks: 4, minForks: 1 } },
+    maxWorkers: 4,
   },
 });

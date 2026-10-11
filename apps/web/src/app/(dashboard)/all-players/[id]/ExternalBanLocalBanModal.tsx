@@ -11,7 +11,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiResult, describeHttpError } from '@/lib/api';
-import { cachedApiGet } from '@/lib/read-cache';
+import { useCachedResource } from '@/lib/use-polled-resource';
 
 interface ServerSummary {
   id: string;
@@ -82,43 +82,30 @@ export function ExternalBanLocalBanModal({
   const serverFieldId = useId();
   const reasonFieldId = useId();
   const lengthFieldId = useId();
-  const [servers, setServers] = useState<ServerSummary[]>([]);
   const [serverId, setServerId] = useState('');
   const [reason, setReason] = useState('');
   const [banLength, setBanLength] = useState('0');
-  const [loadingServers, setLoadingServers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setError] = useState<string | null>(null);
+  const serversRead = useCachedResource<ServersResponse>(target ? '/api/v1/servers' : null);
+  // No server is preselected (#442): AdminBan is destructive, and the
+  // docstring's "requires an explicit server choice" only holds if the
+  // operator has to pick one — the confirm button stays disabled via
+  // `!serverId` until they do.
+  const servers = serversRead.data?.items ?? [];
+  const loadingServers = serversRead.loading;
+  const error =
+    submitError ??
+    (serversRead.error
+      ? `Не удалось загрузить серверы: ${describeHttpError(serversRead.error)}`
+      : null);
 
   useEffect(() => {
     if (!target) return;
-    let cancelled = false;
     setReason(`${target.sourceName}: ${target.reason ?? 'внешний бан'}`.slice(0, 300));
     setBanLength('0');
     setServerId('');
-    setServers([]);
     setError(null);
-    setLoadingServers(true);
-
-    cachedApiGet<ServersResponse>('/api/v1/servers')
-      .then((body) => {
-        if (cancelled) return;
-        // No server is preselected (#442): AdminBan is destructive, and the
-        // docstring's "requires an explicit server choice" only holds if the
-        // operator has to pick one — the confirm button stays disabled via
-        // `!serverId` until they do.
-        setServers(body.items);
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(`Не удалось загрузить серверы: ${describeHttpError(cause)}`);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingServers(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [target]);
 
   if (!target) return null;

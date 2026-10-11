@@ -13,15 +13,8 @@ vi.mock('@/lib/use-live-bus', () => ({
   }),
 }));
 
+import { deferred } from '@/test-support';
 import { ChatHistorySection } from './ChatHistorySection';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 const PLAYER_ID = 'b1e2c3d4-0000-0000-0000-000000000001';
 

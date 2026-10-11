@@ -21,7 +21,6 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -67,12 +66,10 @@ const EMPTY_ITEMS: AuditEntry[] = [];
  */
 const AuditRow = memo(function AuditRow({
   entry,
-  locale,
   open,
   onToggle,
 }: {
   entry: AuditEntry;
-  locale: string;
   open: boolean;
   onToggle: (id: string) => void;
 }) {
@@ -81,7 +78,7 @@ const AuditRow = memo(function AuditRow({
     <>
       <TableRow interactive>
         <Td className="whitespace-nowrap text-xs text-ink-3">
-          <DateTime value={entry.created_at} locale={locale} />
+          <DateTime value={entry.created_at} />
         </Td>
         <Td className="font-mono text-xs">
           {entry.actor_kind === 'steam' ? (
@@ -145,7 +142,6 @@ const AuditRow = memo(function AuditRow({
 });
 
 export default function AuditPage() {
-  const locale = useIntlLocale();
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const toggleExpanded = useCallback(
@@ -301,7 +297,6 @@ export default function AuditPage() {
                 <AuditRow
                   key={entry.id}
                   entry={entry}
-                  locale={locale}
                   open={expanded === entry.id}
                   onToggle={toggleExpanded}
                 />
