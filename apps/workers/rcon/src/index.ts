@@ -77,7 +77,9 @@ async function main() {
     redis,
     log,
     diag,
-    chatFlagDetector: new ChatFlagDetector(db),
+    chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
+      log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
+    ),
     playerIds: new PlayerIdCache(),
     rosterIntervalMs: positiveIntEnv(process.env.RCON_ROSTER_INTERVAL_MS),
     infoIntervalMs: positiveIntEnv(process.env.RCON_INFO_INTERVAL_MS),

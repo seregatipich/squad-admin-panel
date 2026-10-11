@@ -158,13 +158,23 @@ async function main() {
   const seedThreshold =
     Number(process.env.MATCH_SEED_ONLINE_THRESHOLD) || DEFAULT_SEED_ONLINE_THRESHOLD;
 
-  const chatFlagDetector = new ChatFlagDetector(db);
+  const chatFlagDetector = new ChatFlagDetector(db, undefined, (ruleId, reason) =>
+    log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
+  );
   // Shared by chat archiving and chat commands so a sender is resolved once.
   const playerIds = new PlayerIdCache();
-  const bannedNameCache = new BannedNameRuleCache(db, undefined, {
-    onRegexTimeout: (ruleId) =>
-      log.warn({ ruleId }, 'banned-name regex rule exceeded its time budget; treated as no match'),
-  });
+  const bannedNameCache = new BannedNameRuleCache(
+    db,
+    undefined,
+    {
+      onRegexTimeout: (ruleId) =>
+        log.warn(
+          { ruleId },
+          'banned-name regex rule exceeded its time budget; treated as no match',
+        ),
+    },
+    (ruleId, reason) => log.warn({ ruleId, reason }, 'banned-name rule skipped: invalid row'),
+  );
   const bannedIpCache = new BannedIpRuleCache(db, undefined, (ruleId) =>
     log.warn({ ruleId }, 'banned-ip rule skipped: pattern does not parse'),
   );
@@ -198,37 +208,33 @@ async function main() {
       serverId,
       beaconPort,
       onParseError: (report) => {
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'parser_error',
-            severity: 'warn',
-            serverId,
-            message: report.errorMessage,
-            payload: {
-              lineSample: report.lineSample,
-              regex: report.regex,
-              errorMessage: report.errorMessage,
-            },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'parser_error',
+          severity: 'warn',
+          serverId,
+          message: report.errorMessage,
+          payload: {
+            lineSample: report.lineSample,
+            regex: report.regex,
+            errorMessage: report.errorMessage,
+          },
+        });
       },
       onSquadFatal: (report) => {
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'squad.log.fatal',
-            severity: 'fatal',
-            serverId,
-            message: report.message.slice(0, 200),
-            payload: {
-              ts: report.ts,
-              file: report.file,
-              line: report.line,
-              raw: report.raw.slice(0, 500),
-            },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'squad.log.fatal',
+          severity: 'fatal',
+          serverId,
+          message: report.message.slice(0, 200),
+          payload: {
+            ts: report.ts,
+            file: report.file,
+            line: report.line,
+            raw: report.raw.slice(0, 500),
+          },
+        });
       },
       onReport: (report) => {
         // The same report can also arrive over worker-rcon's chat feed
@@ -414,21 +420,19 @@ async function main() {
         onStatus: (status) => {
           lastStatus = status;
           writeStatus();
-          diag
-            .emit({
-              component: 'worker-log-ingest',
-              kind: status.state === 'connected' ? 'tail.started' : 'tail.stopped',
-              severity: status.state === 'error' ? 'warn' : 'info',
-              serverId,
-              message: `ssh tail ${status.state} for ${src.username}@${src.host}:${src.port}${status.error ? ` (${status.error})` : ''}`,
-              payload: {
-                source: 'ssh',
-                host: src.host,
-                port: src.port,
-                ...(status.error ? { error: status.error } : {}),
-              },
-            })
-            .catch(() => undefined);
+          void diag.emit({
+            component: 'worker-log-ingest',
+            kind: status.state === 'connected' ? 'tail.started' : 'tail.stopped',
+            severity: status.state === 'error' ? 'warn' : 'info',
+            serverId,
+            message: `ssh tail ${status.state} for ${src.username}@${src.host}:${src.port}${status.error ? ` (${status.error})` : ''}`,
+            payload: {
+              source: 'ssh',
+              host: src.host,
+              port: src.port,
+              ...(status.error ? { error: status.error } : {}),
+            },
+          });
         },
         onHostKey: (fingerprint) => {
           // Trust on first use: pin the fingerprint so a later host-key change is refused.
@@ -463,35 +467,31 @@ async function main() {
       name: `squad-${serverId}`,
       onLine,
       onStarted: () => {
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'tail.started',
-            severity: 'info',
-            serverId,
-            message: `tail started for squad-${serverId}`,
-            payload: { container: `squad-${serverId}` },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'tail.started',
+          severity: 'info',
+          serverId,
+          message: `tail started for squad-${serverId}`,
+          payload: { container: `squad-${serverId}` },
+        });
       },
       onStopped: ({ reason, error }) => {
         // A stream that ended on its own (bridge restart, socket drop, Docker
         // restarting the container) must be re-dialled by the next reconcile.
         if (reason !== 'aborted') onDead();
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'tail.stopped',
-            severity: 'info',
-            serverId,
-            message: `tail stopped for squad-${serverId} (${reason})`,
-            payload: {
-              container: `squad-${serverId}`,
-              reason,
-              ...(error ? { error } : {}),
-            },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'tail.stopped',
+          severity: 'info',
+          serverId,
+          message: `tail stopped for squad-${serverId} (${reason})`,
+          payload: {
+            container: `squad-${serverId}`,
+            reason,
+            ...(error ? { error } : {}),
+          },
+        });
       },
     });
     return { abort };

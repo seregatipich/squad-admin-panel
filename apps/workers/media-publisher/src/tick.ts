@@ -111,8 +111,6 @@ const DEFAULT_BATCH_SIZE = 5;
 /** Exponential backoff for `attempts` consecutive failures, clamped to the ceiling. */
 export function computeBackoffMs(attempts: number): number {
   const exponent = Math.max(0, attempts - 1);
-  // Clamp the exponent so a huge attempt count never computes an enormous power.
-  if (exponent > 40) return MEDIA_PUBLISH_BACKOFF_MAX_MS;
   return Math.min(MEDIA_PUBLISH_BACKOFF_BASE_MS * 2 ** exponent, MEDIA_PUBLISH_BACKOFF_MAX_MS);
 }
 
@@ -146,15 +144,13 @@ export async function runMediaPublisherTick(
       // A throwing mark*/release/diag call (say the pool closing during a
       // deploy) must not abandon the rest of the claimed batch. The row stays
       // 'uploading' and is reclaimed once its lease expires.
-      await deps.diag
-        .emit({
-          component: 'worker-media-publisher',
-          kind: 'media_publish.job_error',
-          severity: 'error',
-          message: `publication bookkeeping failed: ${(err as Error).message}`,
-          payload: { publication_id: job.id, destination: job.destination },
-        })
-        .catch(() => undefined);
+      await deps.diag.emit({
+        component: 'worker-media-publisher',
+        kind: 'media_publish.job_error',
+        severity: 'error',
+        message: `publication bookkeeping failed: ${(err as Error).message}`,
+        payload: { publication_id: job.id, destination: job.destination },
+      });
     }
   }
 

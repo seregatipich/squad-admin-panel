@@ -31,30 +31,26 @@ export async function runLogRetentionSweep({
     const fields = retentionCounterFields(result);
     const severity = result.error_count > 0 ? 'warn' : 'info';
     log[severity](fields, 'log retention sweep completed');
-    await diag
-      .emit({
-        component: 'worker-log-ingest',
-        kind: 'log.retention.sweep',
-        severity,
-        message: `log retention sweep completed: deleted=${result.deleted_count}, archived=${result.archived_count}, bytes=${result.deleted_bytes}, errors=${result.error_count}`,
-        payload: {
-          ...fields,
-          errors: result.errors,
-        },
-      })
-      .catch(() => undefined);
+    await diag.emit({
+      component: 'worker-log-ingest',
+      kind: 'log.retention.sweep',
+      severity,
+      message: `log retention sweep completed: deleted=${result.deleted_count}, archived=${result.archived_count}, bytes=${result.deleted_bytes}, errors=${result.error_count}`,
+      payload: {
+        ...fields,
+        errors: result.errors,
+      },
+    });
   } catch (err) {
     const message = errorMessage(err);
     log.error({ err: message }, 'log retention sweep failed');
-    await diag
-      .emit({
-        component: 'worker-log-ingest',
-        kind: 'log.retention.sweep_failed',
-        severity: 'error',
-        message: `log retention sweep failed: ${message}`,
-        payload: { error: message },
-      })
-      .catch(() => undefined);
+    await diag.emit({
+      component: 'worker-log-ingest',
+      kind: 'log.retention.sweep_failed',
+      severity: 'error',
+      message: `log retention sweep failed: ${message}`,
+      payload: { error: message },
+    });
   }
 }
 

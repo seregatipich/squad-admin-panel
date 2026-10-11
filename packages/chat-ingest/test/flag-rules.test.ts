@@ -46,6 +46,27 @@ describe('ChatFlagDetector', () => {
     expect(cached.select).toHaveBeenCalledTimes(1);
   });
 
+  it('skips a rule whose pattern_type is unknown and reports it instead of guessing word', async () => {
+    const { db } = rulesDb(async () => [
+      { id: 'rule-ok', pattern: 'badword', patternType: 'word' },
+      { id: 'rule-corrupt', pattern: 'sp[a-z]m', patternType: 'glob' },
+    ]);
+    const onInvalidRule = vi.fn();
+    const detector = new ChatFlagDetector(db, 0, onInvalidRule);
+
+    expect(await detector.detect('a sp[a-z]m line')).toBeNull();
+    expect(await detector.detect('a badword line')).toBe('rule-ok');
+    expect(onInvalidRule).toHaveBeenCalledWith('rule-corrupt', 'unknown pattern_type "glob"');
+  });
+
+  it('skips an unknown pattern_type silently when no report hook is given', async () => {
+    const { db } = rulesDb(async () => [
+      { id: 'rule-corrupt', pattern: 'spam', patternType: 'glob' },
+    ]);
+
+    expect(await new ChatFlagDetector(db).detect('spam')).toBeNull();
+  });
+
   it('does not cache a failed reload: every waiter sees the error and the next call retries', async () => {
     let fail = true;
     const { db, select } = rulesDb(async () => {
