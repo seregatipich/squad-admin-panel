@@ -33,6 +33,7 @@ import { runRotationScheduleTick } from './rotation-schedule-tick.js';
 import { runScheduledTaskTick } from './scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from './season-finalize-tick.js';
 import { runSeedScheduleTick } from './seed-schedule-tick.js';
+import { createSubTickRunner } from './sub-ticks.js';
 import { startTickLoop } from './tick-loop.js';
 
 const log = pino({
@@ -79,6 +80,9 @@ async function main() {
   const db = drizzle(sql, { schema }) as DatabaseClient;
   const redis = new Redis(requiredEnv('REDIS_URL'), {
     maxRetriesPerRequest: null,
+    // Fails a command during a Redis blip instead of hanging a sub-tick. The scheduler
+    // issues no blocking reads.
+    commandTimeout: 5_000,
     enableReadyCheck: true,
     retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
@@ -119,9 +123,16 @@ async function main() {
     await pruneScheduledTaskRuns(db, new Date(nowMs - RUN_RETENTION_MS));
   }
 
+  const runSubTicks = createSubTickRunner({
+    failed: (name, err) => log.error({ err: err.message, tick: name }, 'scheduler tick failed'),
+    skipped: (name) =>
+      log.warn({ tick: name }, 'scheduler tick skipped: its previous run is still going'),
+  });
+
   /**
-   * Runs every scheduler tick concurrently. A tick that throws is logged under
-   * its own name and does not hide the others' results or stall the heartbeat.
+   * Runs every scheduler tick concurrently. A tick that throws or outruns its
+   * deadline is logged under its own name and does not hide the others' results
+   * or stall the heartbeat; see `createSubTickRunner`.
    */
   async function tick(): Promise<void> {
     const ticks = {
@@ -137,18 +148,7 @@ async function main() {
       mapVote: () => runMapVoteTick({ ...mapVoteDeps, diag }),
       seasonFinalize: () => runSeasonFinalizeTick({ ...seasonFinalizeDeps, diag }),
     };
-    const names = Object.keys(ticks) as (keyof typeof ticks)[];
-    const settled = await Promise.allSettled(names.map((name) => ticks[name]()));
-    const results: Record<string, unknown> = {};
-    settled.forEach((outcome, index) => {
-      const name = names[index] as string;
-      if (outcome.status === 'fulfilled') {
-        results[name] = outcome.value;
-        return;
-      }
-      const err = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-      log.error({ err, tick: name }, 'scheduler tick failed');
-    });
+    const results = await runSubTicks(ticks);
     lastTickAt = new Date().toISOString();
     tickProgress.markProgress();
     log.info({ results }, 'scheduler tick');

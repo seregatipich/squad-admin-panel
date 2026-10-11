@@ -78,7 +78,7 @@ timeout):
 
 | Client | `commandTimeout` | Reason |
 | --- | --- | --- |
-| `runWorker` default client, `metrics-sampler`, `config-sync` main | 5 s | No blocking reads; same as the API. `config-sync` reads its streams with `XREADGROUP ... BLOCK 5000` on a `duplicate()` (`duplicateForBlockingRead`) whose timeout is the block window plus 10 s: ioredis applies `commandTimeout` client-side, so the same read on the 5 s client timed out on every idle pass. |
+| `runWorker` default client, `metrics-sampler`, `scheduler`, `config-sync` main | 5 s | No blocking reads; same as the API. `config-sync` reads its streams with `XREADGROUP ... BLOCK 5000` on a `duplicate()` (`duplicateForBlockingRead`) whose timeout is the block window plus 10 s: ioredis applies `commandTimeout` client-side, so the same read on the 5 s client timed out on every idle pass. |
 | `automation`, `diag-flush`, `rcon`, `log-ingest`, `ban-sync`, `discord` main client and the connections they `duplicate()` | 15 s | These issue `XREADGROUP ... BLOCK` (at most 5 s). The timeout must stay above the longest block window, and `duplicate()` inherits it; raise it first if a block window grows. |
 | `config-sync` outbox relay client | 5 s (`ADMINS_CFG_RELAY_XADD_TIMEOUT_MS`) | Already set before this change. |
 
