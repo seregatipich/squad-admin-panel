@@ -260,8 +260,10 @@ describe('collectContainerMetrics', () => {
     })),
   });
 
-  const writtenValue = (call: XaddCall) =>
-    JSON.parse(call.entries.find(([k]) => k === 'v')?.[1] ?? '');
+  const writtenValue = (call: XaddCall | undefined) => {
+    if (!call) throw new Error('expected an XADD call');
+    return JSON.parse(call.entries.find(([k]) => k === 'v')?.[1] ?? '');
+  };
 
   it('samples all servers with ONE batched bridge call and writes each stream', async () => {
     const redis = makeRedis();

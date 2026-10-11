@@ -15,7 +15,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('CombatBatcher', () => {
   it('flushes once maxWaitMs after the first line, with everything that arrived meanwhile', async () => {
-    const flush = vi.fn(async () => undefined);
+    const flush = vi.fn(async (_lines: CombatLine[]) => undefined);
     const batcher = new CombatBatcher({
       flush,
       onDrop: vi.fn(),
@@ -31,11 +31,11 @@ describe('CombatBatcher', () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(flush).toHaveBeenCalledTimes(1);
-    expect(ticks(flush.mock.calls[0]?.[0] as CombatLine[])).toEqual([1, 2]);
+    expect(ticks(flush.mock.calls[0]?.[0] ?? [])).toEqual([1, 2]);
   });
 
   it('flushes at once when maxBatch lines are waiting', async () => {
-    const flush = vi.fn(async () => undefined);
+    const flush = vi.fn(async (_lines: CombatLine[]) => undefined);
     const batcher = new CombatBatcher({
       flush,
       onDrop: vi.fn(),
@@ -51,7 +51,7 @@ describe('CombatBatcher', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(flush).toHaveBeenCalledTimes(1);
-    expect(ticks(flush.mock.calls[0]?.[0] as CombatLine[])).toEqual([1, 2, 3]);
+    expect(ticks(flush.mock.calls[0]?.[0] ?? [])).toEqual([1, 2, 3]);
   });
 
   it('writes batches one at a time, in arrival order', async () => {
@@ -108,7 +108,7 @@ describe('CombatBatcher', () => {
 
   it('drops lines beyond maxQueued, reports each drop and does not queue them', async () => {
     const onDrop = vi.fn();
-    const flush = vi.fn(async () => undefined);
+    const flush = vi.fn(async (_lines: CombatLine[]) => undefined);
     const batcher = new CombatBatcher({
       flush,
       onDrop,
@@ -122,7 +122,7 @@ describe('CombatBatcher', () => {
 
     expect(onDrop).toHaveBeenCalledTimes(2);
     expect(onDrop).toHaveBeenCalledWith(3);
-    expect(ticks(flush.mock.calls[0]?.[0] as CombatLine[])).toEqual([1, 2, 3]);
+    expect(ticks(flush.mock.calls[0]?.[0] ?? [])).toEqual([1, 2, 3]);
     expect(batcher.queuedLines).toBe(0);
   });
 
