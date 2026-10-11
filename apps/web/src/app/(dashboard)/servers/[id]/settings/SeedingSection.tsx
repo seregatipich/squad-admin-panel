@@ -5,6 +5,7 @@ import {
 } from '@squad/shared-types';
 import { useEffect, useState } from 'react';
 import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
 
@@ -29,9 +30,10 @@ export function SeedingSection({
   onSaved,
 }: SeedingSectionProps) {
   const [canManageServer, setCanManageServer] = useState(false);
+  // Raw text of the inputs: an emptied field must be reported, not sent as 0.
   const [seedingDraft, setSeedingDraft] = useState<{
-    seed_live_at?: number;
-    seed_hysteresis?: number;
+    seed_live_at?: string;
+    seed_hysteresis?: string;
   }>({});
   const [seedingBusy, setSeedingBusy] = useState(false);
   const [seedingErr, setSeedingErr] = useState<string | null>(null);
@@ -53,6 +55,29 @@ export function SeedingSection({
   }, []);
 
   async function saveSeedingSettings() {
+    const payload: { seed_live_at?: number; seed_hysteresis?: number } = {};
+    if (seedingDraft.seed_live_at !== undefined) {
+      const parsed = parseWholeNumber(seedingDraft.seed_live_at, 'Порог live', 1, 200);
+      if (!parsed.ok) {
+        setSeedingErr(parsed.message);
+        return;
+      }
+      payload.seed_live_at = parsed.value;
+    }
+    if (seedingDraft.seed_hysteresis !== undefined) {
+      const parsed = parseWholeNumber(seedingDraft.seed_hysteresis, 'Гистерезис', 0, 50);
+      if (!parsed.ok) {
+        setSeedingErr(parsed.message);
+        return;
+      }
+      payload.seed_hysteresis = parsed.value;
+    }
+    // Same rule as the API (worker-rcon drops back to seeding only below
+    // live_at - hysteresis); checking here saves a round trip.
+    if ((payload.seed_hysteresis ?? seedHysteresis) >= (payload.seed_live_at ?? seedLiveAt)) {
+      setSeedingErr('Гистерезис должен быть меньше порога live.');
+      return;
+    }
     setSeedingBusy(true);
     setSeedingErr(null);
     try {
@@ -61,7 +86,7 @@ export function SeedingSection({
           `/api/v1/servers/${serverId}/seeding-settings`,
           seedingSettingsResponse,
           'пороги сидинга',
-          { method: 'PUT', json: seedingDraft },
+          { method: 'PUT', json: payload },
         ),
       );
       setSeedingDraft({});
@@ -91,11 +116,11 @@ export function SeedingSection({
               <TextInput
                 type="number"
                 aria-label="Порог live (игроков)"
-                value={seedingDraft.seed_live_at ?? seedLiveAt}
+                value={seedingDraft.seed_live_at ?? String(seedLiveAt)}
                 onChange={(e) => {
                   setSeedingDraft((prev) => ({
                     ...prev,
-                    seed_live_at: Number(e.target.value),
+                    seed_live_at: e.target.value,
                   }));
                   clearSeedingSaved();
                 }}
@@ -113,11 +138,11 @@ export function SeedingSection({
               <TextInput
                 type="number"
                 aria-label="Гистерезис (игроков)"
-                value={seedingDraft.seed_hysteresis ?? seedHysteresis}
+                value={seedingDraft.seed_hysteresis ?? String(seedHysteresis)}
                 onChange={(e) => {
                   setSeedingDraft((prev) => ({
                     ...prev,
-                    seed_hysteresis: Number(e.target.value),
+                    seed_hysteresis: e.target.value,
                   }));
                   clearSeedingSaved();
                 }}

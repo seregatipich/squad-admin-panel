@@ -14,12 +14,14 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiResult, describeHttpError } from '@/lib/api';
+import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
 
+/** `ssh_port` is the raw input text: an emptied field is reported, not sent as 0. */
 interface LogSourceDraft {
   ssh_host: string;
-  ssh_port: number;
+  ssh_port: string;
   ssh_user: string;
   log_path: string;
   enabled: boolean;
@@ -27,7 +29,7 @@ interface LogSourceDraft {
 
 const LOG_SOURCE_DEFAULTS: LogSourceDraft = {
   ssh_host: '',
-  ssh_port: 22,
+  ssh_port: '22',
   ssh_user: 'squad',
   log_path: '/opt/squad1/SquadGame/Saved/Logs/SquadGame.log',
   enabled: true,
@@ -69,7 +71,7 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
         if (data.configured) {
           setLogSourceDraft({
             ssh_host: data.ssh_host ?? '',
-            ssh_port: data.ssh_port ?? 22,
+            ssh_port: String(data.ssh_port ?? 22),
             ssh_user: data.ssh_user ?? 'squad',
             log_path: data.log_path ?? LOG_SOURCE_DEFAULTS.log_path,
             enabled: data.enabled ?? true,
@@ -88,6 +90,11 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
   }, [serverId]);
 
   async function saveLogSource(regenerateKey = false) {
+    const sshPort = parseWholeNumber(logSourceDraft.ssh_port, 'Порт SSH', 1, 65_535);
+    if (!sshPort.ok) {
+      setLogSourceErr(sshPort.message);
+      return;
+    }
     setLogSourceBusy(true);
     setLogSourceErr(null);
     try {
@@ -98,7 +105,7 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
           'источник логов',
           {
             method: 'PUT',
-            json: { ...logSourceDraft, regenerate_key: regenerateKey },
+            json: { ...logSourceDraft, ssh_port: sshPort.value, regenerate_key: regenerateKey },
           },
         ),
       );
@@ -183,7 +190,7 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
                 type="number"
                 aria-label="Порт SSH"
                 value={logSourceDraft.ssh_port}
-                onChange={(e) => setLogSourceField('ssh_port', Number(e.target.value))}
+                onChange={(e) => setLogSourceField('ssh_port', e.target.value)}
                 min={1}
                 max={65535}
               />
