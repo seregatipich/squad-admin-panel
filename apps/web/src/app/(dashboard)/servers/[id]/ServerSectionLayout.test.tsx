@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => pathnameMock(),
 }));
 
-import ServerSectionLayout from './layout';
+import ServerSectionLayout from './ServerSectionLayout';
 
 const SERVER_ID = 'srv-1';
 

@@ -80,6 +80,6 @@ describe('PublicClansPage', () => {
 
   it('is rendered per request and titled for the public directory', () => {
     expect(dynamic).toBe('force-dynamic');
-    expect(metadata.title).toBe('Публичные кланы — Squad Admin Panel');
+    expect(metadata.title).toBe('Публичные кланы');
   });
 });

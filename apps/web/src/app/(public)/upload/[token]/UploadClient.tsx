@@ -114,7 +114,7 @@ export function UploadClient({ token }: { token: string }) {
   );
 
   const onDrop = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
+    (event: React.DragEvent<HTMLLabelElement>) => {
       event.preventDefault();
       setDragging(false);
       const file = event.dataTransfer?.files?.[0];

@@ -1,7 +1,10 @@
 import { requireSession } from '@/lib/dal';
+import { pageTitle } from '@/lib/page-title';
 import { MeBrowser } from './MeBrowser';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = pageTitle('title.me');
 
 /**
  * VIPSUB-5 (#171) self-service VIP page. Lives in the `(me)` route group, whose
