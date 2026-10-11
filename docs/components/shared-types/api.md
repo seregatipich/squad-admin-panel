@@ -56,7 +56,7 @@ Returns `dedup:{group}:{eventId}`.
 | `playerDisconnectedPayload` | `player.disconnected` | `PlayerDisconnectedPayload` |
 | `rconPlayersPolledPayload` | `rcon.players_polled` | `RconPlayersPolledPayload` |
 | `matchStateChangedPayload` | `match.started`, `match.ended` | `MatchStateChangedPayload` |
-| `serverLifecyclePayload` | `server.ready`, `server.starting`, `server.running`, `server.stopping`, `server.stopped`, `server.crashed` | `ServerLifecyclePayload` |
+| `serverLifecyclePayload` | `server.ready`, `server.stopped`, `server.crashed` | `ServerLifecyclePayload` |
 
 #### `playerConnectedPayload`
 

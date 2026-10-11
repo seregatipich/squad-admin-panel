@@ -205,8 +205,8 @@ describe('rcon.players_polled payload schema', () => {
 });
 
 describe('validatePayload dispatcher', () => {
-  it('returns ok for unknown type (forward compat)', () => {
-    const res = validatePayload('server.updated', { some: 'thing' });
+  it('returns ok for a type without a registered payload schema (forward compat)', () => {
+    const res = validatePayload('rcon.connected', { some: 'thing' });
     expect(res.ok).toBe(true);
   });
 
@@ -247,14 +247,7 @@ describe('validatePayload dispatcher', () => {
 
   it('handles every entry in PAYLOAD_SCHEMAS dispatch table', () => {
     const lifecycleOk = { pid: 1, reason: null, exit_code: null };
-    const lifecycleTypes = [
-      'server.ready',
-      'server.starting',
-      'server.running',
-      'server.stopping',
-      'server.stopped',
-      'server.crashed',
-    ] as const;
+    const lifecycleTypes = ['server.ready', 'server.stopped', 'server.crashed'] as const;
     for (const t of lifecycleTypes) {
       expect(validatePayload(t, lifecycleOk).ok).toBe(true);
     }

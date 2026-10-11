@@ -23,28 +23,16 @@ Validated with `eventEnvelope` (Zod, `z.strictObject`).
 
 | Type | Producer | Consumer |
 |---|---|---|
-| `server.starting` | `api` | UI mirror |
-| `server.running` | `api` (status-reconciler) | UI mirror |
-| `server.stopping` | `api` | UI mirror |
 | `server.stopped` | `worker-log-ingest` / `api` | API state updater |
 | `server.crashed` | `worker-log-ingest` | API state updater (plus metric) |
-| `server.restarted` | `api` | UI mirror |
 | `server.ready` | `worker-log-ingest` | API |
-| `server.installed` | `api` install flow | UI mirror |
-| `server.updated` | `api` (post `depot_update`) | UI mirror |
-| `server.install.started` | `api` install WS | UI |
-| `server.install.progress` | `api` install WS | UI |
-| `server.install.failed` | `api` install WS | UI |
-| `server.install.completed` | `api` install WS | UI |
 | `player.connected` | `worker-log-ingest` | worker-discord, worker-automation |
 | `player.disconnected` | `worker-log-ingest` | worker-discord, worker-automation |
-| `player.name_changed` | `worker-log-ingest` / `worker-rcon` | worker-discord, worker-automation |
 | `match.started` / `match.ended` | `worker-log-ingest` | worker-discord, worker-automation |
 | `rcon.connected` / `rcon.disconnected` | `worker-rcon` | UI health card |
 | `rcon.admin_command` | `worker-log-ingest` | Events journal (admin command seen in SquadGame.log) |
 | `rcon.players_polled` | `worker-rcon` | none (events journal only) |
 | `squad.created` / `squad.leader_changed` / `squad.disbanded` | `worker-rcon` (squad history; also inserted into `events`) | events journal, per-player lookups by `actor_id` |
-| `bridge.connected` / `bridge.disconnected` | `api` (bridge plugin) | UI health card |
 
 `EVENT_TYPES` in [`events.ts`](../../../packages/shared-types/src/events.ts) is the authoritative tuple.
 
