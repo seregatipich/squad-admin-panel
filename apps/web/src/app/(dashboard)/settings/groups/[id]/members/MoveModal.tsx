@@ -16,6 +16,16 @@ export function MoveModal({
   onMove: (targetRoleId: string) => void | Promise<void>;
 }) {
   const [target, setTarget] = useState('');
+  const [moving, setMoving] = useState(false);
+
+  async function move() {
+    setMoving(true);
+    try {
+      await onMove(target);
+    } finally {
+      setMoving(false);
+    }
+  }
 
   return (
     <Modal
@@ -29,7 +39,8 @@ export function MoveModal({
           <Button onClick={onClose}>Отмена</Button>
           <Button
             variant="primary"
-            onClick={() => target && void onMove(target)}
+            onClick={() => target && void move()}
+            loading={moving}
             disabled={target === ''}
           >
             Переместить

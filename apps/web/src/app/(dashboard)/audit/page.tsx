@@ -22,7 +22,8 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface AuditEntry {
@@ -74,7 +75,7 @@ export default function AuditPage() {
     try {
       setVerifyResult(await apiFetch<VerifyChainResult>('/api/v1/audit/verify-chain'));
     } catch (e) {
-      setVerifyErr(describeHttpError(e));
+      setVerifyErr(describeLoadError(e));
     } finally {
       setVerifying(false);
     }
@@ -89,7 +90,9 @@ export default function AuditPage() {
   });
   const items = audit.data?.items ?? EMPTY_ITEMS;
   const loaded = !audit.loading;
-  const err = audit.errorMessage;
+  // With no data yet the error banner above stands alone: a failed first load
+  // must not read as an empty journal.
+  const err = audit.error ? describeLoadError(audit.error) : null;
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -175,7 +178,7 @@ export default function AuditPage() {
           <div className="p-4">
             <SkeletonTable rows={8} cols={6} label="Журнал загружается" />
           </div>
-        ) : rows.length === 0 ? (
+        ) : audit.data === undefined ? null : rows.length === 0 ? (
           items.length ? (
             <EmptyState
               variant="filtered"

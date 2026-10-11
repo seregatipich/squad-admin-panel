@@ -35,7 +35,15 @@ const EVENT = {
   delivered: true,
 };
 
-function mockFetch(opts: { permissions?: string[]; rules?: unknown[]; events?: unknown[] } = {}): {
+function mockFetch(
+  opts: {
+    permissions?: string[];
+    rules?: unknown[];
+    events?: unknown[];
+    /** Answers every rule mutation with this status and JSON body instead of 200. */
+    mutationReply?: { status: number; body: unknown };
+  } = {},
+): {
   calls: { url: string; init?: RequestInit }[];
   fn: ReturnType<typeof vi.fn>;
 } {
@@ -46,7 +54,10 @@ function mockFetch(opts: { permissions?: string[]; rules?: unknown[]; events?: u
     calls.push({ url, init });
     if (url.startsWith('/api/v1/alert-rules')) {
       if (init?.method === 'DELETE' || init?.method === 'PUT' || init?.method === 'POST') {
-        return Promise.resolve(new Response('{}', { status: 200 }));
+        const reply = opts.mutationReply;
+        return Promise.resolve(
+          new Response(reply ? JSON.stringify(reply.body) : '{}', { status: reply?.status ?? 200 }),
+        );
       }
       return Promise.resolve(new Response(JSON.stringify(opts.rules ?? [RULE]), { status: 200 }));
     }
@@ -290,6 +301,119 @@ describe('AlertsPage', () => {
       render(<AlertsPage />);
 
       expect(await screen.findByText('Не удалось загрузить оповещения')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'sends the desired state when enabling a disabled rule',
+    async () => {
+      const { calls } = mockFetch({ rules: [{ ...RULE, enabled: false }] });
+      render(<AlertsPage />);
+
+      fireEvent.click(
+        await screen.findByRole('switch', { name: 'Включить правило Падение боевого' }),
+      );
+
+      await waitFor(() => {
+        const puts = calls.filter((call) => call.init?.method === 'PUT');
+        expect(JSON.parse(String(puts[0]?.init?.body))).toEqual({ enabled: true });
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'lets a cleared numeric field be retyped instead of snapping to 1',
+    async () => {
+      mockFetch();
+      render(<AlertsPage />);
+      fireEvent.change(await screen.findByLabelText('Тип'), {
+        target: { value: 'unusual_activity' },
+      });
+
+      const threshold = screen.getByLabelText('Порог подключений');
+      fireEvent.change(threshold, { target: { value: '' } });
+      expect(threshold).toHaveValue(null);
+      fireEvent.change(threshold, { target: { value: '2' } });
+      fireEvent.change(threshold, { target: { value: '20' } });
+
+      expect(threshold).toHaveValue(20);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'refuses to create an unusual_activity rule with a cleared or fractional window',
+    async () => {
+      const { calls } = mockFetch();
+      render(<AlertsPage />);
+      fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Всплеск' } });
+      fireEvent.change(screen.getByLabelText('Тип'), { target: { value: 'unusual_activity' } });
+
+      fireEvent.change(screen.getByLabelText('Окно, мин'), { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
+      expect(await screen.findByText(/Окно должно быть целым числом минут/)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Окно, мин'), { target: { value: '2.5' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
+      expect(await screen.findByText(/Окно должно быть целым числом минут/)).toBeInTheDocument();
+      expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(0);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'sends the typed numbers in the unusual_activity config',
+    async () => {
+      const { calls } = mockFetch();
+      render(<AlertsPage />);
+      fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Всплеск' } });
+      fireEvent.change(screen.getByLabelText('Тип'), { target: { value: 'unusual_activity' } });
+      fireEvent.change(screen.getByLabelText('Порог подключений'), { target: { value: '20' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
+
+      await waitFor(() => {
+        const post = calls.find((call) => call.init?.method === 'POST');
+        expect(JSON.parse(String(post?.init?.body)).config).toEqual({
+          windowMinutes: 5,
+          connectThreshold: 20,
+        });
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text, not the raw API message or code, when creating a rule fails',
+    async () => {
+      mockFetch({
+        mutationReply: {
+          status: 400,
+          body: { error: 'invalid_config', message: 'body/config bad' },
+        },
+      });
+      render(<AlertsPage />);
+      fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
+
+      expect(await screen.findByText(/параметры правила не прошли проверку/)).toBeInTheDocument();
+      expect(screen.queryByText(/body\/config bad|invalid_config/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'falls back to the HTTP status in Russian for an unknown error code',
+    async () => {
+      mockFetch({ mutationReply: { status: 500, body: { error: 'db_exploded' } } });
+      render(<AlertsPage />);
+      fireEvent.click(
+        await screen.findByRole('switch', { name: 'Включить правило Падение боевого' }),
+      );
+
+      expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 500|db_exploded/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

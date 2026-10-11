@@ -29,7 +29,8 @@ import {
   Th,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 interface AlertRule {
   id: string;
@@ -120,23 +121,72 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU');
 }
 
+/** Russian text for the machine codes the alert-rules API answers with. */
+const ALERT_ERROR_TEXT: Record<string, string> = {
+  system_rule_immutable: 'системное правило нельзя изменить или удалить',
+  alert_rule_not_found: 'правило не найдено — возможно, его уже удалили',
+  invalid_config: 'параметры правила не прошли проверку',
+  forbidden: 'недостаточно прав',
+  unauthenticated: 'сессия истекла, войдите заново',
+  insert_failed: 'правило не удалось сохранить',
+};
+
+/** Russian reason for a failed alert-rule call: a known API code, else the HTTP status. */
+function describeAlertError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && ALERT_ERROR_TEXT[code]) return ALERT_ERROR_TEXT[code];
+  }
+  return describeLoadError(error);
+}
+
+/**
+ * The add-rule form. The numeric fields stay raw text while the operator types
+ * (a cleared field must not snap to a default) and are parsed on submit.
+ */
 const EMPTY_FORM = {
   name: '',
   type: 'server_crashed',
   channels: ['email'] as string[],
-  windowMinutes: 5,
-  connectThreshold: 20,
+  windowMinutes: '5',
+  connectThreshold: '20',
   eventKind: '',
-  threshold: 0,
+  threshold: '0',
 };
+
+/** Parses a whole number of at least `min`; `null` for empty, fractional or malformed text. */
+function parseWholeNumber(raw: string, min: number): number | null {
+  if (!/^\d+$/.test(raw.trim())) return null;
+  const value = Number(raw);
+  return value >= min ? value : null;
+}
+
+/** Why the numeric fields of the selected rule type cannot be submitted, or `null` when they can. */
+function validateNumericFields(form: typeof EMPTY_FORM): string | null {
+  if (form.type === 'unusual_activity') {
+    if (parseWholeNumber(form.windowMinutes, 1) === null) {
+      return 'Окно должно быть целым числом минут, не меньше 1.';
+    }
+    if (parseWholeNumber(form.connectThreshold, 1) === null) {
+      return 'Порог подключений должен быть целым числом, не меньше 1.';
+    }
+  }
+  if (form.type === 'custom' && parseWholeNumber(form.threshold, 0) === null) {
+    return 'Порог должен быть целым неотрицательным числом.';
+  }
+  return null;
+}
 
 function buildConfig(form: typeof EMPTY_FORM): Record<string, unknown> {
   if (form.type === 'unusual_activity') {
-    return { windowMinutes: form.windowMinutes, connectThreshold: form.connectThreshold };
+    return {
+      windowMinutes: Number(form.windowMinutes),
+      connectThreshold: Number(form.connectThreshold),
+    };
   }
   if (form.type === 'custom') {
     const config: Record<string, unknown> = { eventKind: form.eventKind.trim() };
-    if (form.threshold > 0) config.threshold = form.threshold;
+    if (Number(form.threshold) > 0) config.threshold = Number(form.threshold);
     return config;
   }
   return {};
@@ -207,6 +257,11 @@ export default function AlertsPage() {
       setError('Для своего правила укажите тип события (eventKind).');
       return;
     }
+    const numericError = validateNumericFields(form);
+    if (numericError) {
+      setError(numericError);
+      return;
+    }
     setCreating(true);
     setError(null);
     try {
@@ -223,29 +278,24 @@ export default function AlertsPage() {
       setForm({ ...EMPTY_FORM });
       await refresh();
     } catch (err) {
-      let reason = (err as Error).message;
-      if (err instanceof ApiError) {
-        const body = err.jsonBody<Record<string, unknown>>() ?? {};
-        reason = String(body.message ?? body.error ?? err.status);
-      }
-      setError(`Не удалось создать правило: ${reason}`);
+      setError(`Не удалось создать правило: ${describeAlertError(err)}`);
     } finally {
       setCreating(false);
     }
   }
 
-  async function toggleEnabled(rule: AlertRule) {
+  async function setRuleEnabled(rule: AlertRule, enabled: boolean) {
     if (!canManage) return;
     setBusyId(rule.id);
     setError(null);
     try {
       await apiSend(`/api/v1/alert-rules/${rule.id}`, {
         method: 'PUT',
-        json: { enabled: !rule.enabled },
+        json: { enabled },
       });
       await refresh();
     } catch (err) {
-      setError(`Не удалось изменить статус: ${describeHttpError(err)}`);
+      setError(`Не удалось изменить статус: ${describeAlertError(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -259,7 +309,7 @@ export default function AlertsPage() {
       await apiSend(`/api/v1/alert-rules/${rule.id}`, { method: 'DELETE' });
       await refresh();
     } catch (err) {
-      setError(`Не удалось удалить: ${describeHttpError(err)}`);
+      setError(`Не удалось удалить: ${describeAlertError(err)}`);
     } finally {
       setBusyId(null);
       setPendingDelete(null);
@@ -351,7 +401,7 @@ export default function AlertsPage() {
                           onChange={(event) =>
                             setForm((prev) => ({
                               ...prev,
-                              windowMinutes: Number(event.target.value) || 1,
+                              windowMinutes: event.target.value,
                             }))
                           }
                         />
@@ -364,7 +414,7 @@ export default function AlertsPage() {
                           onChange={(event) =>
                             setForm((prev) => ({
                               ...prev,
-                              connectThreshold: Number(event.target.value) || 1,
+                              connectThreshold: event.target.value,
                             }))
                           }
                         />
@@ -391,7 +441,7 @@ export default function AlertsPage() {
                           onChange={(event) =>
                             setForm((prev) => ({
                               ...prev,
-                              threshold: Number(event.target.value) || 0,
+                              threshold: event.target.value,
                             }))
                           }
                         />
@@ -458,7 +508,7 @@ export default function AlertsPage() {
                           label={`Включить правило ${rule.name}`}
                           checked={rule.enabled}
                           disabled={!canManage || isSystemRule(rule) || busyId === rule.id}
-                          onChange={() => void toggleEnabled(rule)}
+                          onChange={(next) => void setRuleEnabled(rule, next)}
                         />
                         {isSystemRule(rule) ? (
                           <Badge size="sm">Системное</Badge>

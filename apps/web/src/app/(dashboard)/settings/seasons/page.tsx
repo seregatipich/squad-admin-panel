@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertDialog,
   Badge,
   Button,
   Card,
@@ -23,6 +24,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 /** Mirrors the `Season` payload of `GET /api/v1/seasons` (LEAD-7, #178). */
 export interface Season {
@@ -114,6 +116,7 @@ export default function SeasonsSettingsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [pendingClose, setPendingClose] = useState<Season | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -126,11 +129,11 @@ export default function SeasonsSettingsPage() {
           setHidden(true);
           return;
         }
-        throw new Error(`Ошибка ${res.error.status}`);
+        throw res.error;
       }
       setSeasons(res.data.items);
     } catch (err) {
-      setError((err as Error).message);
+      setError(describeLoadError(err));
     } finally {
       setLoading(false);
     }
@@ -227,6 +230,7 @@ export default function SeasonsSettingsPage() {
       setError(NETWORK_ERROR_MESSAGE);
     } finally {
       setClosingId(null);
+      setPendingClose(null);
     }
   }
 
@@ -286,7 +290,7 @@ export default function SeasonsSettingsPage() {
                           <Button
                             size="sm"
                             disabled={closingId !== null}
-                            onClick={() => void closeSeason(season)}
+                            onClick={() => setPendingClose(season)}
                           >
                             Закрыть
                           </Button>
@@ -304,6 +308,24 @@ export default function SeasonsSettingsPage() {
           </Table>
         )}
       </Card>
+
+      <AlertDialog
+        open={pendingClose !== null}
+        onClose={() => setPendingClose(null)}
+        title="Закрыть сезон"
+        body={
+          pendingClose
+            ? `Сезон «${pendingClose.name}» будет закрыт, и вернуть его в работу из панели нельзя.`
+            : ''
+        }
+        confirmLabel="Закрыть сезон"
+        cancelLabel="Отмена"
+        tone="destructive"
+        busy={closingId !== null}
+        onConfirm={() => {
+          if (pendingClose) void closeSeason(pendingClose);
+        }}
+      />
 
       {canManage ? (
         <Card padding="none" as="section">

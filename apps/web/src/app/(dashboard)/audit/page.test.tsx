@@ -88,7 +88,9 @@ describe('AuditPage — verify chain', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Проверить цепочку' }));
 
     await waitFor(() =>
-      expect(screen.getByText(/Проверка цепочки не удалась: HTTP 500/)).toBeInTheDocument(),
+      expect(
+        screen.getByText(/Проверка цепочки не удалась: Сервер вернул ошибку \(код 500\)/),
+      ).toBeInTheDocument(),
     );
   });
 

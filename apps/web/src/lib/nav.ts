@@ -152,6 +152,8 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             href: '/matches',
             labelKey: 'nav.matches',
             hintKey: 'nav.hint.matches',
+            // The page reads GET /api/v1/matches, which needs events:view.
+            permission: 'events:view',
           },
         ],
       },
@@ -351,11 +353,15 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             href: '/settings/alerts',
             labelKey: 'nav.alerts',
             hintKey: 'nav.hint.alerts',
+            // The page reads GET /api/v1/alert-rules, which needs trigger:view.
+            permission: 'trigger:view',
           },
           {
             href: '/settings/automation',
             labelKey: 'nav.automation',
             hintKey: 'nav.hint.automation',
+            // The page reads GET /api/v1/automation-rules, which needs trigger:view.
+            permission: 'trigger:view',
           },
           {
             href: '/settings/integrations/discord',
