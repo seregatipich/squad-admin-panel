@@ -6,8 +6,9 @@
 #        bash scripts/ci-test-shard.sh web <index> <count>
 #        bash scripts/ci-test-shard.sh packages [<index> <count>]
 #
-# The package list stays the `--filter` list of the root `test:cov` script, the
-# one scripts/test-cov-complete.sh keeps complete.
+# The package list is every workspace package whose `test` script runs vitest
+# (scripts/vitest-packages.mjs), the same list the root `test:cov` script uses, so a
+# new package is picked up without editing any list.
 #
 # `api` and `web` are the two slowest suites, so each is split by test file with
 # vitest's `--shard=<index>/<count>`. One shard sees only part of the suite, so
@@ -31,14 +32,14 @@
 # so the pool here starts the longest suites first and the short ones fill the
 # remaining slots instead of stretching the tail.
 #
-# Refreshing WEIGHTS: every run logs "<pkg> passed in <N>s" per package and ends
-# with a `pkg=seconds` line for each passed one. Paste the lines of a recent CI
-# run's `test-packages` jobs into the table below.
+# Weights come from scripts/vitest-packages.mjs --weights (a start-up cost plus the
+# size of the package's test source), so there is no table to keep current. Every run
+# still logs "<pkg> passed in <N>s" per package, which shows when the estimate drifts.
 #
 # Environment:
 #   PNPM_WORKSPACE_CONCURRENCY  packages run in parallel in the `packages` slice (default 4)
 #   CI_TEST_SHARD_DRY_RUN=1     print the selected packages (in run order) instead of running them
-#   CI_TEST_SHARD_WEIGHTS       space-separated `pkg=seconds` entries replacing the WEIGHTS table
+#   CI_TEST_SHARD_WEIGHTS       space-separated `pkg=seconds` entries replacing the computed weights
 #                               (used by the tests; also handy to try a new measurement)
 #
 # Exit 0 = the slice passed (or was printed); 2 = usage error, or a package list
@@ -48,41 +49,12 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
-# Seconds each `packages` suite took on CI run 37316978136 (ubuntu-24.04, four
-# suites in parallel per slice). Only the relative sizes matter; a stale entry
-# merely unbalances the slices, never drops a package.
-WEIGHTS=(
-  @squad/db=88
-  @squad/worker-rcon=58
-  @squad/worker-log-ingest=46
-  @squad/worker-role-expirer=35
-  @squad/worker-event-partition=35
-  @squad/worker-automation=32
-  @squad/worker-config-sync=30
-  @squad/worker-discord=28
-  @squad/worker-seed-reward=26
-  @squad/worker-clan-guard=24
-  @squad/worker-ban-sync=22
-  @squad/shared-config=19
-  @squad/worker-media-publisher=17
-  @squad/worker-scheduler=16
-  @squad/shared-types=16
-  @squad/worker-kit=15
-  @squad/worker-stats=12
-  @squad/bridge-client=12
-  @squad/worker-clan-priority-expirer=10
-  @squad/worker-audit-archiver=10
-  @squad/worker-steam-refresh=9
-  @squad/worker-metrics-sampler=9
-  @squad/worker-diag-flush=8
-  @squad/chat-ingest=7
-  @squad/diag=6
-  @squad/worker-presence-daily=5
-  @squad/worker-backup=5
-  @squad/steam-api=4
-  panel-bridge=4
-  @squad/worker-leaderboard-aggregator=4
-)
+# Estimated cost per package (name, weight), computed from the workspace. A package
+# the estimate misjudges merely unbalances the slices, never drops a package.
+WEIGHTS=()
+while IFS=$'\t' read -r name weight; do
+  WEIGHTS+=("$name=$weight")
+done < <(node scripts/vitest-packages.mjs --weights)
 
 usage() {
   echo "usage: ci-test-shard.sh api <index> <count> | web <index> <count> | packages [<index> <count>]" >&2
@@ -90,12 +62,10 @@ usage() {
 }
 
 slice=${1:-}
-cov_line=$(node -e "process.stdout.write(require('./package.json').scripts['test:cov'] ?? '')")
-
 all=()
 while IFS= read -r name; do
   [ -n "$name" ] && all+=("$name")
-done < <(printf '%s\n' "$cov_line" | grep -oE -- '--filter [^ ]+' | cut -d' ' -f2)
+done < <(node scripts/vitest-packages.mjs)
 
 contains() {
   local needle=$1 item
@@ -105,7 +75,7 @@ contains() {
 }
 
 if ! contains @squad/api "${all[@]}" || ! contains @squad/web "${all[@]}"; then
-  echo "ci-test-shard: test:cov no longer lists @squad/api and @squad/web" >&2
+  echo "ci-test-shard: the workspace no longer has the @squad/api and @squad/web vitest suites" >&2
   exit 2
 fi
 
@@ -226,7 +196,7 @@ printf '%s\n' "${ordered[@]}" | xargs -P "$concurrency" -n 1 bash -c '
     echo "$1" >> "$CI_TEST_SHARD_FAILURES"
   fi' _
 
-echo "ci-test-shard: measured seconds, ready for the WEIGHTS table:"
+echo "ci-test-shard: measured seconds per package:"
 LC_ALL=C sort -t= -k2,2nr -k1,1 "$durations" | sed 's/^/  /'
 
 if [ -s "$failures" ]; then

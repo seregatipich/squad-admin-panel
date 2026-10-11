@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-ci-test-shard.sh — the CI test slices together run exactly the `test:cov`
-# package list: no package is dropped, none runs twice, the sharded suites hand
+# test-ci-test-shard.sh — the CI test slices together run exactly the workspace's
+# vitest packages (scripts/vitest-packages.mjs, the list `test:cov` also uses): no package is dropped, none runs twice, the sharded suites hand
 # vitest the arguments the ci gate's blob merge depends on, a failing package
 # fails the slice without hiding the others, and bad arguments fail instead of
 # silently running nothing. `pnpm` is replaced by a logging stub, so no test
@@ -32,11 +32,10 @@ expect_usage_error() {
   [ "$status" -eq 2 ] || fail "'ci-test-shard.sh $*' exited $status instead of 2"
 }
 
-expected=$(cd "$repo_root" && node -e "process.stdout.write(require('./package.json').scripts['test:cov'] ?? '')" |
-  grep -oE -- '--filter [^ ]+' | cut -d' ' -f2 | sort)
-[ -n "$expected" ] || fail 'test:cov lists no packages'
+expected=$(cd "$repo_root" && node scripts/vitest-packages.mjs | sort)
+[ -n "$expected" ] || fail 'the workspace has no vitest packages'
 
-# --- The slices cover test:cov exactly. ---
+# --- The slices cover the workspace's vitest packages exactly. ---
 api=$(dry api 1 4) || fail 'api slice exited non-zero'
 web=$(dry web 2 2) || fail 'web slice exited non-zero'
 packages=$(dry packages) || fail 'packages slice exited non-zero'
@@ -48,14 +47,16 @@ if printf '%s\n' "$packages" | grep -Eqx '@squad/(api|web)'; then
 fi
 
 combined=$(printf '%s\n%s\n%s\n' "$api" "$web" "$packages" | sort)
-[ "$combined" = "$expected" ] || fail "slices do not add up to test:cov:
+[ "$combined" = "$expected" ] || fail "slices do not add up to the vitest packages:
 $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$combined"))"
 [ "$(printf '%s\n' "$combined" | uniq -d)" = '' ] || fail 'a package appears in two slices'
 
 # The longest suites start first, so the short ones fill the pool around them
 # instead of stretching the tail.
-[ "$(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')" = '@squad/db @squad/worker-rcon @squad/worker-log-ingest ' ] ||
-  fail "packages slice does not start with db, rcon and log-ingest: $(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')"
+heaviest=$(cd "$repo_root" && node scripts/vitest-packages.mjs --weights | grep -Ev '^@squad/(api|web)'"$(printf '\t')" |
+  sort -t "$(printf '\t')" -k2,2nr -k1,1 | head -n 3 | cut -f1 | tr '\n' ' ')
+[ "$(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')" = "$heaviest" ] ||
+  fail "packages slice does not start with its three heaviest suites ($heaviest): $(printf '%s\n' "$packages" | head -n 3 | tr '\n' ' ')"
 
 # --- A sharded packages slice: the shards partition the packages slice. ---
 shard_count=3
@@ -70,18 +71,16 @@ done
 $(diff <(printf '%s\n' "$packages" | sort) <(printf '%s' "$sharded" | sort))"
 [ "$(printf '%s' "$sharded" | sort | uniq -d)" = '' ] || fail 'a package appears in two packages shards'
 for i in 1 2 3; do
-  [ "$(dry packages "$i" $shard_count | head -n 1)" = "$(printf '%s\n' @squad/db @squad/worker-rcon @squad/worker-log-ingest | sed -n "${i}p")" ] ||
+  [ "$(dry packages "$i" $shard_count | head -n 1)" = "$(printf '%s\n' $heaviest | sed -n "${i}p")" ] ||
     fail "packages shard $i/$shard_count does not start with its own long suite"
 done
 [ "$(dry packages 1 1)" = "$packages" ] || fail 'packages 1 1 differs from the unsharded slice'
 
-# --- The WEIGHTS table: current, and the shards it produces are balanced. ---
-weights=$(sed -n '/^WEIGHTS=($/,/^)$/p' "$shard_script" | sed '1d;$d' | tr -d ' ')
-[ -n "$weights" ] || fail 'ci-test-shard.sh has no WEIGHTS table'
-printf '%s\n' "$weights" | grep -Evq '^[^=]+=[0-9]+$' && fail 'a WEIGHTS entry is not <package>=<seconds>'
-[ "$(printf '%s\n' "$weights" | cut -d= -f1 | sort | uniq -d)" = '' ] || fail 'a package has two WEIGHTS entries'
-unknown=$(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$weights" | cut -d= -f1 | sort))
-[ -z "$unknown" ] || fail "WEIGHTS names packages test:cov no longer lists: $unknown"
+# --- The computed weights: current, and the shards they produce are balanced. ---
+weights=$(cd "$repo_root" && node scripts/vitest-packages.mjs --weights | tr '\t' '=')
+[ -n "$weights" ] || fail 'vitest-packages.mjs --weights printed nothing'
+printf '%s\n' "$weights" | grep -Evq '^[^=]+=[0-9]+$' && fail 'a weight is not <package>=<number>'
+[ "$(printf '%s\n' "$weights" | cut -d= -f1 | sort)" = "$expected" ] || fail 'weights do not name every vitest package once'
 
 # Longest-processing-time-first leaves the heaviest and the lightest shard at
 # most one package's weight apart, however the table is refreshed.
@@ -100,10 +99,19 @@ spread=$(printf '%s' "$loads" | sort -n | awk 'NR == 1 { low = $1 } { high = $1 
 # p-a..p-e carry weights 10/7/6/5/4 and p-f none, so it weighs their median (6).
 # Heaviest first, each package goes to the least-loaded shard (the lowest index
 # on a tie): p-a -> 1, p-b -> 2, p-c -> 2, p-f -> 1, p-d -> 2, p-e -> 1.
-mkdir -p "$fixture/weighted/scripts"
-cp "$shard_script" "$fixture/weighted/scripts/ci-test-shard.sh"
-printf '%s\n' '{"scripts":{"test:cov":"pnpm --filter @squad/api --filter @squad/web --filter p-f --filter p-e --filter p-d --filter p-c --filter p-b --filter p-a exec vitest run --coverage"}}' \
-  >"$fixture/weighted/package.json"
+fixture_workspace() {
+  local root=$1 name
+  shift
+  mkdir -p "$root/scripts"
+  cp "$shard_script" "$root/scripts/ci-test-shard.sh"
+  cp "$repo_root/scripts/vitest-packages.mjs" "$root/scripts/vitest-packages.mjs"
+  printf '%s\n' 'packages:' "  - 'pkgs/*'" >"$root/pnpm-workspace.yaml"
+  for name in "$@"; do
+    mkdir -p "$root/pkgs/${name//\//_}"
+    printf '{"name":"%s","scripts":{"test":"vitest run"}}\n' "$name" >"$root/pkgs/${name//\//_}/package.json"
+  done
+}
+fixture_workspace "$fixture/weighted" @squad/api @squad/web p-f p-e p-d p-c p-b p-a
 weighted() {
   CI_TEST_SHARD_DRY_RUN=1 CI_TEST_SHARD_WEIGHTS='p-a=10 p-b=7 p-c=6 p-d=5 p-e=4' \
     bash "$fixture/weighted/scripts/ci-test-shard.sh" packages "$@"
@@ -137,13 +145,15 @@ expect_usage_error api 1 4x
 expect_usage_error web 1 2 3
 expect_usage_error packages extra
 
-# --- A test:cov list without the sharded suites is refused. ---
-mkdir -p "$fixture/repo/scripts"
-cp "$shard_script" "$fixture/repo/scripts/ci-test-shard.sh"
-printf '%s\n' '{"scripts":{"test:cov":"pnpm --filter @squad/web --filter @squad/db exec vitest run --coverage"}}' \
-  >"$fixture/repo/package.json"
+# --- A workspace without the sharded suites is refused. ---
+fixture_workspace "$fixture/repo" @squad/web @squad/db
 CI_TEST_SHARD_DRY_RUN=1 bash "$fixture/repo/scripts/ci-test-shard.sh" packages >/dev/null 2>&1
-[ $? -eq 2 ] || fail 'a test:cov list without @squad/api does not exit 2'
+[ $? -eq 2 ] || fail 'a workspace without @squad/api does not exit 2'
+
+# --- A package that does not run vitest is not selected. ---
+mkdir -p "$fixture/weighted/pkgs/not-vitest"
+printf '%s\n' '{"name":"not-vitest","scripts":{"test":"node --test"}}' >"$fixture/weighted/pkgs/not-vitest/package.json"
+[ "$(weighted | grep -c '^not-vitest$')" -eq 0 ] || fail 'a package without a vitest test script was selected'
 
 # --- The commands handed to pnpm. ---
 mkdir -p "$fixture/bin"
@@ -191,10 +201,10 @@ $(cat "$fixture/pnpm.log")"
   fail 'packages slice ran a package with unexpected arguments'
 
 # Every passed package logs its duration and lands in the closing list that is
-# pasted into the WEIGHTS table.
+# .
 [ "$(grep -c '^ci-test-shard: .* passed in [0-9]*s$' "$fixture/out.log")" -eq "$(printf '%s\n' "$packages" | wc -l)" ] ||
   fail 'a passed package does not log its duration'
-grep -Fxq 'ci-test-shard: measured seconds, ready for the WEIGHTS table:' "$fixture/out.log" ||
+grep -Fxq 'ci-test-shard: measured seconds per package:' "$fixture/out.log" ||
   fail 'the run does not end with the measured-seconds list'
 [ "$(sed -n 's/^  \(.*\)=[0-9][0-9]*$/\1/p' "$fixture/out.log" | sort)" = "$(printf '%s\n' "$packages" | sort)" ] ||
   fail 'the measured-seconds list does not name every package once'
@@ -215,4 +225,4 @@ grep -Fxq '  - @squad/diag' "$fixture/out.log" || fail 'the failed package is no
 PNPM_WORKSPACE_CONCURRENCY=0 run_stubbed packages
 [ $? -eq 2 ] || fail 'a zero PNPM_WORKSPACE_CONCURRENCY does not exit 2'
 
-echo "test-ci-test-shard: OK — api, web and $(printf '%s\n' "$packages" | wc -l | tr -d ' ') other packages cover test:cov exactly"
+echo "test-ci-test-shard: OK — api, web and $(printf '%s\n' "$packages" | wc -l | tr -d ' ') other packages cover the vitest packages exactly"
