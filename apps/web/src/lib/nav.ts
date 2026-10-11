@@ -170,6 +170,8 @@ export const NAV_GROUPS: NavGroup[] = [
             labelKey: 'nav.matches',
             hint: 'история игр',
             hintKey: 'nav.hint.matches',
+            // The page reads GET /api/v1/matches, which needs events:view.
+            permission: 'events:view',
           },
         ],
       },
@@ -434,6 +436,8 @@ export const NAV_GROUPS: NavGroup[] = [
             labelKey: 'nav.alerts',
             hint: 'пороги и каналы',
             hintKey: 'nav.hint.alerts',
+            // The page reads GET /api/v1/alert-rules, which needs trigger:view.
+            permission: 'trigger:view',
           },
           {
             href: '/settings/automation',
@@ -441,6 +445,8 @@ export const NAV_GROUPS: NavGroup[] = [
             labelKey: 'nav.automation',
             hint: 'правила и триггеры',
             hintKey: 'nav.hint.automation',
+            // The page reads GET /api/v1/automation-rules, which needs trigger:view.
+            permission: 'trigger:view',
           },
           {
             href: '/settings/integrations/discord',
