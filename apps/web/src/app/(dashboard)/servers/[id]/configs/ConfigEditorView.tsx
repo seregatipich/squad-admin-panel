@@ -1,7 +1,12 @@
 'use client';
 import type { OnMount } from '@monaco-editor/react';
-import { Button, TextInput } from '@/components/ui';
+import { useCallback, useEffect, useRef } from 'react';
+import { Button, InlineBanner, TextInput } from '@/components/ui';
+import { type Eol, mixedEolNotice } from './config-model';
 import { MonacoEditor } from './monaco';
+
+type EditorInstance = Parameters<OnMount>[0];
+type MonacoInstance = Parameters<OnMount>[1];
 
 /**
  * Просмотр и правка одного файла конфигурации.
@@ -19,9 +24,21 @@ import { MonacoEditor } from './monaco';
  *   «Изменить» остаётся, но заблокирована, а причина показана рядом.
  * @param locked Файл неизменяем в принципе (managed-сегмент): кнопки
  *   «Изменить» нет вообще, потому что нажимать её было бы не на что.
+ * @param content Текст для редактора: без BOM, с единым переводом строки `eol`
+ *   (см. `decodeFile` в config-model).
+ * @param eol Перевод строки файла; модель Monaco приводится к нему, иначе
+ *   редактор вставлял бы свой (на Windows CRLF) и сохранение меняло бы файл.
+ * @param mixedEol Файл смешивал переводы строк: сохранение приведёт их к `eol`,
+ *   поэтому «Сохранить» заперта, пока оператор не подтвердит это.
+ * @param mixedEolAcknowledged Оператор подтвердил приведение переводов строк.
+ * @param onAcknowledgeMixedEol Подтвердить приведение переводов строк к `eol`.
  */
 export function EditorView(props: {
   content: string;
+  eol: Eol;
+  mixedEol: boolean;
+  mixedEolAcknowledged: boolean;
+  onAcknowledgeMixedEol: () => void;
   onChange: (v: string) => void;
   commitMessage: string;
   setCommitMessage: (v: string) => void;
@@ -36,9 +53,51 @@ export function EditorView(props: {
   onMount?: OnMount;
 }) {
   const readOnly = props.locked || !props.editing || props.saving;
+  const editorRef = useRef<EditorInstance | null>(null);
+  const monacoRef = useRef<MonacoInstance | null>(null);
+  const { eol, onMount } = props;
+
+  const applyEol = useCallback(() => {
+    const model = editorRef.current?.getModel();
+    const monaco = monacoRef.current;
+    if (!model || !monaco) return;
+    model.setEOL(
+      eol === 'CRLF' ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF,
+    );
+  }, [eol]);
+
+  const handleMount = useCallback<OnMount>(
+    (editor, monaco) => {
+      editorRef.current = editor;
+      monacoRef.current = monaco;
+      applyEol();
+      onMount?.(editor, monaco);
+    },
+    [applyEol, onMount],
+  );
+
+  useEffect(() => {
+    applyEol();
+  }, [applyEol]);
+
+  const notice = props.mixedEol ? mixedEolNotice(props.eol) : null;
 
   return (
     <>
+      {notice && !props.locked ? (
+        <InlineBanner
+          tone="warn"
+          title={notice.title}
+          description={notice.description}
+          action={
+            props.mixedEolAcknowledged ? null : (
+              <Button size="sm" onClick={props.onAcknowledgeMixedEol}>
+                Привести к {props.eol}
+              </Button>
+            )
+          }
+        />
+      ) : null}
       {props.editing && !props.locked ? (
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <TextInput
@@ -56,7 +115,7 @@ export function EditorView(props: {
             variant="primary"
             onClick={props.onSave}
             loading={props.saving}
-            disabled={!props.dirty}
+            disabled={!props.dirty || (props.mixedEol && !props.mixedEolAcknowledged)}
           >
             Сохранить
           </Button>
@@ -69,7 +128,7 @@ export function EditorView(props: {
           theme="vs-dark"
           value={props.content}
           onChange={(v) => props.onChange(v ?? '')}
-          onMount={props.onMount}
+          onMount={handleMount}
           options={{
             minimap: { enabled: false },
             fontSize: 13,

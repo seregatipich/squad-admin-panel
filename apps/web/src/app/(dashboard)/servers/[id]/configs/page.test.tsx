@@ -745,6 +745,158 @@ describe('ConfigsPage — CRLF round-trip', () => {
   });
 });
 
+describe('ConfigsPage — BOM и переводы строк при сохранении', () => {
+  const BOM = '﻿';
+  const BOM_CRLF_CONTENT = `${BOM}[SquadName]\r\nServerName="X"\r\nMaxPlayers=80\r\n`;
+  /** Что отдаёт Monaco: BOM отбрасывается, переводы строк — единые. */
+  const EDITOR_TEXT = '[SquadName]\r\nServerName="X"\r\nMaxPlayers=80\r\n';
+
+  function sentBody(calls: FetchCall[]): { content: string; base_sha256?: string } {
+    const put = calls.find((c) => c.method === 'PUT');
+    expect(put).toBeDefined();
+    return JSON.parse(put?.body ?? '{}') as { content: string; base_sha256?: string };
+  }
+
+  it('отдаёт редактору текст без BOM и выравнивает EOL модели по файлу', async () => {
+    installFetch({ fileName: 'Server.cfg', content: BOM_CRLF_CONTENT, behavior: 'hot_reload' });
+    await renderPage();
+    await openFile('Server.cfg');
+
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', EDITOR_TEXT);
+    expect(editorCapture.eol).toBe('CRLF');
+  });
+
+  it('правка одной строки сохраняет BOM и CRLF, остальные байты не меняются', async () => {
+    const calls = installFetch({
+      fileName: 'Server.cfg',
+      content: BOM_CRLF_CONTENT,
+      behavior: 'hot_reload',
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.(EDITOR_TEXT.replace('80', '100'));
+    });
+    await clickButton('Сохранить');
+
+    expect(sentBody(calls).content).toBe(BOM_CRLF_CONTENT.replace('80', '100'));
+  });
+
+  it('не считает файл изменённым, пока Monaco возвращает прежний текст', async () => {
+    const calls = installFetch({
+      fileName: 'Server.cfg',
+      content: BOM_CRLF_CONTENT,
+      behavior: 'hot_reload',
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.(`${EDITOR_TEXT}x`);
+    });
+    expect(screen.getByText('изменено')).toBeInTheDocument();
+    await act(async () => {
+      editorCapture.onChange?.(EDITOR_TEXT);
+    });
+
+    expect(screen.queryByText('изменено')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('отправляет базовый sha файла с диска вместе с сохранёнными байтами', async () => {
+    const calls = installFetch({
+      fileName: 'Server.cfg',
+      content: BOM_CRLF_CONTENT,
+      behavior: 'hot_reload',
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.(`${EDITOR_TEXT}Extra=1\r\n`);
+    });
+    await clickButton('Сохранить');
+
+    const sent = sentBody(calls);
+    expect(sent.base_sha256).toBe('abc');
+    expect(sent.content).toBe(`${BOM_CRLF_CONTENT}Extra=1\r\n`);
+  });
+
+  it('LF-файл без BOM остаётся LF, а модель получает EOL = LF', async () => {
+    const calls = installFetch({
+      fileName: 'Server.cfg',
+      content: PLAIN_CONFIG_CONTENT,
+      behavior: 'hot_reload',
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.(`${PLAIN_CONFIG_CONTENT}Extra=1\n`);
+    });
+    await clickButton('Сохранить');
+
+    expect(editorCapture.eol).toBe('LF');
+    expect(sentBody(calls).content).toBe(`${PLAIN_CONFIG_CONTENT}Extra=1\n`);
+  });
+
+  describe('смешанные переводы строк', () => {
+    const MIXED = 'a=1\r\nb=2\r\nc=3\nd=4\r\n';
+    const MIXED_EDITOR_TEXT = 'a=1\r\nb=2\r\nc=3\r\nd=4\r\n';
+
+    it('предупреждает о приведении и не даёт сохранить без подтверждения', async () => {
+      const calls = installFetch({
+        fileName: 'Server.cfg',
+        content: MIXED,
+        behavior: 'hot_reload',
+      });
+      await renderPage();
+      await openFile('Server.cfg');
+      await startEditing();
+
+      expect(screen.getByText('В файле смешанные переводы строк')).toBeInTheDocument();
+      expect(screen.getByText(/при сохранении они будут приведены к CRLF/i)).toBeInTheDocument();
+      expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', MIXED_EDITOR_TEXT);
+
+      await act(async () => {
+        editorCapture.onChange?.(`${MIXED_EDITOR_TEXT}e=5\r\n`);
+      });
+      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+      expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    });
+
+    it('после подтверждения сохраняет файл с доминирующим CRLF', async () => {
+      const calls = installFetch({
+        fileName: 'Server.cfg',
+        content: MIXED,
+        behavior: 'hot_reload',
+      });
+      await renderPage();
+      await openFile('Server.cfg');
+      await startEditing();
+      await act(async () => {
+        editorCapture.onChange?.(`${MIXED_EDITOR_TEXT}e=5\r\n`);
+      });
+      await clickButton('Привести к CRLF');
+      await clickButton('Сохранить');
+
+      expect(sentBody(calls).content).toBe(`${MIXED_EDITOR_TEXT}e=5\r\n`);
+      expect(screen.queryByText('В файле смешанные переводы строк')).not.toBeInTheDocument();
+    });
+
+    it('не показывает предупреждение для файла с единым EOL', async () => {
+      installFetch({ fileName: 'Server.cfg', content: BOM_CRLF_CONTENT, behavior: 'hot_reload' });
+      await renderPage();
+      await openFile('Server.cfg');
+      await startEditing();
+
+      expect(screen.queryByText('В файле смешанные переводы строк')).not.toBeInTheDocument();
+    });
+  });
+});
+
 describe('ConfigsPage — config drift (CFG-2 #64)', () => {
   const DRIFT_ITEM: DriftItemFixture = {
     name: 'MOTD.cfg',
@@ -1505,6 +1657,33 @@ describe('ConfigsPage — конфликт сохранения (stale_base)', (
     await clickButton('Сохранить');
     expect(putBodies(calls()).map((b) => b.base_sha256)).toEqual(['base-sha', 'disk-sha']);
     expect(putBodies(calls())[1]?.content).toBe('my edit\n');
+  });
+
+  it('перезапись версии с диска, у которой BOM и CRLF, сохраняет и BOM, и CRLF', async () => {
+    const disk: ScriptedDisk = { 'Server.cfg': { content: 'my base\n', sha256: 'base-sha' } };
+    let attempt = 0;
+    const calls = installScriptedFetch({
+      disk,
+      onPut: () => {
+        attempt += 1;
+        if (attempt === 1) {
+          disk['Server.cfg'] = { content: '﻿a=1\r\nb=2\r\n', sha256: 'disk-sha' };
+          return Promise.resolve(new Response(JSON.stringify(STALE), { status: 409 }));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ unchanged: false, sha256: 'saved' }), { status: 200 }),
+        );
+      },
+    });
+    await renderPage();
+    await editAndSave('my edit\n');
+    await screen.findByTestId('external-change-banner');
+
+    await clickButton('Перезаписать своими правками');
+    await confirmDialog('Перезаписать осознанно');
+    await clickButton('Сохранить');
+
+    expect(putBodies(calls)[1]?.content).toBe('﻿my edit\r\n');
   });
 });
 
