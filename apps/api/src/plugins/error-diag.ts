@@ -120,7 +120,7 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
             },
           })
           .catch(() => undefined);
-        reply.code(status).send({ error: 'internal_error', request_id: req.requestId });
+        reply.code(status).send({ error: 'internal_error', request_id: req.requestId ?? req.id });
         return;
       }
       reply.code(status).send(clientErrorBody(err, status));
