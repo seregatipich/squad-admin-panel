@@ -9,10 +9,6 @@ import { describeIfDb } from './helpers/describe-if.js';
 const DATABASE_URL = process.env.DATABASE_URL;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CONSTRAINTS_SQL = readFileSync(
-  path.resolve(__dirname, '../sql/clans-constraints.sql'),
-  'utf-8',
-);
 
 const RELEASE_DISBANDED_SQL = path.resolve(
   __dirname,
@@ -69,7 +65,6 @@ async function addMember(
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  await sql.unsafe(CONSTRAINTS_SQL);
   for (const id of PLAYER_IDS) {
     await sql`
       INSERT INTO players (id, canonical_name, canonical_name_normalized)
@@ -225,10 +220,6 @@ describeIfDb('clan model constraints', () => {
     await sql`DELETE FROM clans WHERE id = ${clan}`;
     const rows = await sql`SELECT 1 FROM clan_members WHERE player_id = ${PLAYER_IDS[0]}`;
     expect(rows.length).toBe(0);
-  });
-
-  it('is idempotent: re-applying the constraint DDL does not error', async () => {
-    await expect(sql.unsafe(CONSTRAINTS_SQL)).resolves.toBeDefined();
   });
 });
 

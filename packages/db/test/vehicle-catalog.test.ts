@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { VEHICLE_CATALOG_SEED } from '../src/schema/vehicle-catalog.js';
@@ -9,19 +6,6 @@ import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const COMBAT_SQL = readFileSync(path.resolve(__dirname, '../sql/combat-events.sql'), 'utf-8');
-const CATALOG_SQL = readFileSync(path.resolve(__dirname, '../sql/vehicle-catalog.sql'), 'utf-8');
-const SEED_MIGRATION_SQL = readFileSync(
-  path.resolve(__dirname, '../drizzle/0032_geo_anomalies_and_vehicles.sql'),
-  'utf-8',
-);
-// The production seed is the vehicle_catalog INSERT inside migration 0032.
-const SEED_INSERT_SQL = SEED_MIGRATION_SQL.split('--> statement-breakpoint').find((statement) =>
-  statement.includes('INSERT INTO vehicle_catalog'),
-);
-
-const SCHEMA = 'vehicle_catalog_dbtest';
 const SERVER_ID = '000000e1-0000-4000-8000-0000000000e1';
 
 let sql: ReturnType<typeof postgres>;
@@ -29,39 +13,17 @@ let sql: ReturnType<typeof postgres>;
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  await sql.unsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
-  await sql.unsafe(`CREATE SCHEMA ${SCHEMA}`);
-  await sql.unsafe(`SET search_path TO ${SCHEMA}, public`);
-  // Keep every FK target inside the throwaway schema. Falling back to
-  // public.servers/public.players makes DROP SCHEMA take locks on shared tables
-  // while worker suites mutate them in another process, which can deadlock the
-  // pre-push and coverage runs.
-  await sql.unsafe(`
-    CREATE TABLE servers (
-      id uuid PRIMARY KEY,
-      display_name text NOT NULL,
-      slug text NOT NULL
-    );
-    CREATE TABLE players (
-      id uuid PRIMARY KEY
-    );
-  `);
-  await sql.unsafe(COMBAT_SQL);
-  await sql.unsafe(CATALOG_SQL);
-
   await sql`
     INSERT INTO servers (id, display_name, slug) VALUES
       (${SERVER_ID}, 'vehicle-cat-srv', 'vehicle-cat-srv')
     ON CONFLICT (id) DO NOTHING
   `;
-
-  if (!SEED_INSERT_SQL) throw new Error('vehicle_catalog seed INSERT not found in migration 0032');
-  await sql.unsafe(SEED_INSERT_SQL);
 }, 60_000);
 
 afterAll(async () => {
   if (!sql) return;
-  await sql.unsafe(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+  await sql`DELETE FROM combat_events WHERE server_id = ${SERVER_ID}`;
+  await sql`DELETE FROM servers WHERE id = ${SERVER_ID}`;
   await sql.end({ timeout: 5 });
 });
 

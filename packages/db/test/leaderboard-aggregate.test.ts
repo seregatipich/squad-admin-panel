@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import {
@@ -12,12 +9,6 @@ import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const STAT_PERIODS_SQL = readFileSync(
-  path.resolve(__dirname, '../sql/player-stat-periods.sql'),
-  'utf-8',
-);
 
 const PLAYER_A = '0f00000a-0000-4000-8000-000000000001';
 const PLAYER_B = '0f00000b-0000-4000-8000-000000000002';
@@ -120,7 +111,6 @@ async function statRows(periodType: string, periodStart: string) {
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  await sql.unsafe(STAT_PERIODS_SQL);
   for (const [id, name] of [
     [PLAYER_A, 'Alpha'],
     [PLAYER_B, 'Bravo'],

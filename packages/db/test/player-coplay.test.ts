@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { recomputeCoplayForAllSessions, recomputeCoplayWindow } from '../src/coplay/aggregate.js';
@@ -8,10 +5,6 @@ import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SESSIONS_SQL = readFileSync(path.resolve(__dirname, '../sql/player-sessions.sql'), 'utf-8');
-const COPLAY_SQL = readFileSync(path.resolve(__dirname, '../sql/player-coplay.sql'), 'utf-8');
 
 // Fixed IDs chosen so PLAYER_A < PLAYER_B < PLAYER_C as uuids (canonical order).
 const PLAYER_A = '000000a1-0000-4000-8000-000000000000';
@@ -69,8 +62,6 @@ async function coplayRows(): Promise<CoplayRow[]> {
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  await sql.unsafe(SESSIONS_SQL);
-  await sql.unsafe(COPLAY_SQL);
   for (const [id, name] of [
     [PLAYER_A, 'Alpha'],
     [PLAYER_B, 'Bravo'],
