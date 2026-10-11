@@ -91,7 +91,10 @@ heartbeat, sends `SIGTERM` twice and requires a clean exit with code `0`.
 Workers that read the domain event streams as a consumer group (worker-discord, worker-automation)
 share `parseStreamEnvelope`, `ensureConsumerGroup`, `discoverEventStreams` and `LIVE_SERVER_STREAM`
 from the same package (`src/event-streams.ts`); the sidecar's `:shadow` stream is excluded in
-exactly one place.
+exactly one place. Their reclaim sweep (worker-log-ingest, worker-automation and both worker-discord
+loops) is `reclaimPendingEntries` from `src/stream-reclaim.ts`: it follows the `XAUTOCLAIM` cursor to
+the end and moves an entry whose handler keeps failing to the capped `events:dlq` stream after 10
+deliveries (see [data flow](../../architecture/data-flow.md#reclaim-and-retries)).
 
 ## Implemented workers
 
