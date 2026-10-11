@@ -69,7 +69,7 @@ export default function PublicWhitelistPage() {
     void refresh();
   }, [refresh]);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     if (!body.trim()) {
