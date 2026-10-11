@@ -6,7 +6,7 @@ import {
   players,
   servers,
 } from '@squad/db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -216,15 +216,21 @@ describeIfDb('handleVote', () => {
   });
 
   it('rolls the whole vote back when an event insert fails so a re-read can complete it', async () => {
-    // No events partition covers the year 2001, so the event insert fails after
-    // the game_votes row and ballots were written.
+    // No events partition covers the year 2001 and the DEFAULT partition (migration
+    // 0144) would park the row, so detach it: the event insert then fails after the
+    // game_votes row and ballots were written. Each test file owns its database clone.
     const startedAt = '2001-01-01T00:00:00.000Z';
     const command = makeCommand({
       startedAt,
       endedAt: '2001-01-01T00:00:40.000Z',
     });
 
-    await expect(handleVote(db, null, command)).rejects.toThrow();
+    await db.execute(sql`ALTER TABLE events DETACH PARTITION events_default`);
+    try {
+      await expect(handleVote(db, null, command)).rejects.toThrow();
+    } finally {
+      await db.execute(sql`ALTER TABLE events ATTACH PARTITION events_default DEFAULT`);
+    }
 
     const rows = await db
       .select({ id: gameVotes.id })
