@@ -190,16 +190,16 @@ function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => v
         aria-label={`Сервер ${server.display_name}`}
         className="block no-underline"
       >
-        <MapArt map={server.a2s_status?.map} className="h-28 w-full">
+        <MapArt map={server.a2s_status?.map} className="h-44 w-full">
           {/* Градиент для читаемости подписей поверх пейзажа. */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5">
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-white">
+              <p className="truncate text-lg font-semibold text-white">
                 {mapName ?? 'Карта не выбрана'}
               </p>
               {gamemode ? (
-                <p className="text-2xs font-medium uppercase tracking-[0.08em] text-white/70">
+                <p className="text-xs font-medium uppercase tracking-[0.08em] text-white/80">
                   {gamemode}
                 </p>
               ) : null}
@@ -269,7 +269,7 @@ function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => v
             >
               {Math.round(fillPct)}%
             </RingGauge>
-            <div className="text-2xs leading-relaxed text-ink-3">
+            <div className="text-xs leading-relaxed text-ink-3">
               <p>
                 Слоты: <span className="font-semibold text-ink-2">{players}</span> из {maxPlayers}
               </p>
@@ -283,7 +283,7 @@ function ServerCard({ server, onAction }: { server: ServerRow; onAction: () => v
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
           <StatusDot state={rcon.state} label={`RCON: ${rcon.label}`} size="sm" />
           {seeding ? (
             <span className="font-medium text-warn-ink">
