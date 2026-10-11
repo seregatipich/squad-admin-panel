@@ -256,6 +256,8 @@ Used exclusively by the soft-delete orchestrator after backing up `.cfg` files t
 { "output": "Rule added", "status": "done" }
 ```
 
+`remove` is idempotent: ufw's `Could not delete non-existent rule` (printed with exit 0 or 1 depending on the ufw version) is reported as success, so a retry after a lost reply does not turn a completed delete into a failure.
+
 ---
 
 ### `container_run`
@@ -407,7 +409,7 @@ Runs `docker rm -f`. If the container does not exist the call succeeds silently.
 
 **Params:** none.
 
-Spawns a transient `squad-panel/depot-init:latest` container that runs `steamcmd +app_update 403240 validate` against the `squad-depot` named volume.
+Spawns a transient `squad-panel/depot-init:latest` container (named `squad-depot-init-<UTC timestamp>-<8 hex>`) that runs `steamcmd +app_update 403240 validate` against the `squad-depot` named volume. Only one update runs at a time: a call made while another is in flight fails at once with `runtime_error` (`operation already in progress: depot_update cannot start while depot_update is running`).
 
 **Streaming frames:** stdout/stderr from the steamcmd session.
 
