@@ -233,6 +233,41 @@ describeIfDb('POST /api/v1/players/:playerId/steam-refresh', () => {
     expect(audit).toMatchObject({ actionType: 'player.steam_refresh', targetId: playerId });
   });
 
+  it('asks Steam for bans again instead of serving the cached ban list', async () => {
+    h.app.config.STEAM_API_KEY = 'test-key';
+    await h.redis.set(
+      `steam-bans:${PLAYER_STEAM}`,
+      JSON.stringify({
+        steamId64: String(PLAYER_STEAM),
+        communityBanned: false,
+        vacBanned: false,
+        vacBanCount: 0,
+        gameBanCount: 0,
+        daysSinceLastBan: 0,
+        economyBan: 'none',
+      }),
+      'EX',
+      3600,
+    );
+    const fetchMock = stubSteam({});
+
+    const response = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/players/${playerId}/steam-refresh`,
+      headers: { cookie: await loginAsOwner(h) },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      vac_banned: true,
+      vac_ban_count: 2,
+      game_ban_count: 1,
+    });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('GetPlayerBans'))).toBe(true);
+    const cached = JSON.parse((await h.redis.get(`steam-bans:${PLAYER_STEAM}`)) ?? '{}');
+    expect(cached).toMatchObject({ vacBanned: true, vacBanCount: 2 });
+  });
+
   it('records unknown ownership when the Steam profile hides the game list', async () => {
     h.app.config.STEAM_API_KEY = 'test-key';
     stubSteam({ ownedGames: { response: {} } });
