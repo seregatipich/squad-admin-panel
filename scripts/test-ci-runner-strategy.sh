@@ -270,10 +270,10 @@ check_sharded_slice() {
     fail "${job} does not run its shard of ${count} through ci-test-shard.sh"
   has_line "$block" "          name: vitest-blob-${package}-\${{ matrix.shard }}" ||
     fail "${job} does not upload its blob report under the name the gate downloads"
-  has_line "$block" "          path: ${dir}/.vitest-reports/blob-\${{ matrix.shard }}-${count}.json" ||
+  has_line "$block" "          path: ${dir}/.vitest/blob/blob-\${{ matrix.shard }}-${count}.json" ||
     fail "${job} does not upload the exact blob file ci-test-shard.sh writes"
   has_line "$block" '          include-hidden-files: true' ||
-    fail "${job} would drop the blob report: .vitest-reports is a hidden directory"
+    fail "${job} would drop the blob report: .vitest/blob is a hidden directory"
   has_line "$block" '          if-no-files-found: error' ||
     fail "${job} tolerates a missing blob report"
   if printf '%s\n' "$block" | grep -Eq 'run: pnpm turbo run build|run: pnpm --filter @squad/db migrate'; then
