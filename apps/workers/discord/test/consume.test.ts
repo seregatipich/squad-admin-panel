@@ -1,11 +1,6 @@
 import pino from 'pino';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MAX_DELIVERY_ATTEMPTS,
-  NOTIFY_CONSUMER_GROUP,
-  parseStreamEnvelope,
-  runNotifyLoop,
-} from '../src/consume.js';
+import { MAX_DELIVERY_ATTEMPTS, NOTIFY_CONSUMER_GROUP, runNotifyLoop } from '../src/consume.js';
 import { deliverEnvelope } from '../src/sender.js';
 
 vi.mock('../src/sender.js', async (importOriginal) => {
@@ -64,25 +59,6 @@ const ENVELOPE_JSON = JSON.stringify({
 
 beforeEach(() => {
   deliverEnvelopeMock.mockReset();
-});
-
-describe('parseStreamEnvelope', () => {
-  it('parses a valid envelope field', () => {
-    const parsed = parseStreamEnvelope(['envelope', ENVELOPE_JSON]);
-    expect(parsed?.event_id).toBe('11111111-1111-1111-1111-111111111111');
-  });
-
-  it('returns null for malformed JSON', () => {
-    expect(parseStreamEnvelope(['envelope', '{not json'])).toBeNull();
-  });
-
-  it('returns null when the envelope field is missing', () => {
-    expect(parseStreamEnvelope(['other', 'x'])).toBeNull();
-  });
-
-  it('returns null when the parsed JSON fails schema validation', () => {
-    expect(parseStreamEnvelope(['envelope', JSON.stringify({ foo: 'bar' })])).toBeNull();
-  });
 });
 
 /**

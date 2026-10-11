@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { EventEnvelope, PluginHandler } from '@squad/shared-types';
+import { ensureConsumerGroup } from '@squad/worker-kit';
 import Redis from 'ioredis';
 import pino from 'pino';
 import { afterEach, expect, it } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
-import { ensureConsumerGroup, runDispatchLoop } from '../src/dispatch.js';
+import { runDispatchLoop } from '../src/dispatch.js';
 import { PluginRegistry } from '../src/registry.js';
 
 // Derive the endpoint instead of hardcoding it: the self-hosted CI runner maps

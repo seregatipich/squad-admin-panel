@@ -2,10 +2,9 @@ import {
   DEDUP_KEY,
   DEDUP_TTL_SECONDS,
   type EventEnvelope,
-  eventEnvelope,
   hasPluginPermission,
-  STREAM_NAME,
 } from '@squad/shared-types';
+import { discoverEventStreams, ensureConsumerGroup, parseStreamEnvelope } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import type { PluginRegistration, PluginRegistry } from './registry.js';
@@ -23,25 +22,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms).unref?.();
   });
-}
-
-/**
- * Parses the `envelope` field out of a raw XREADGROUP field array (as
- * produced by `apps/workers/log-ingest/src/publish.ts`'s `['envelope', json]`
- * XADD) and validates it against the shared `eventEnvelope` schema.
- * Returns `null` for a malformed or missing field instead of throwing, so a
- * single bad entry never aborts the consumer loop.
- */
-export function parseStreamEnvelope(fields: string[]): EventEnvelope | null {
-  const idx = fields.indexOf('envelope');
-  const raw = idx >= 0 ? fields[idx + 1] : undefined;
-  if (!raw) return null;
-  try {
-    const parsed = eventEnvelope.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 type PluginOutcome =
@@ -183,53 +163,6 @@ const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
  * so events published before discovery are still delivered.
  */
 const DEFAULT_STREAM_REFRESH_MS = 30_000;
-
-/**
- * Creates the consumer group for `stream` if it doesn't already exist (idempotent).
- *
- * @param startId Where a newly created group starts reading: `'$'` (default)
- *   skips the entries already in the stream, `'0'` delivers all of them.
- */
-export async function ensureConsumerGroup(
-  redis: Redis,
-  stream: string,
-  group: string,
-  startId: '$' | '0' = '$',
-): Promise<void> {
-  await redis.xgroup('CREATE', stream, group, startId, 'MKSTREAM').catch((err: Error) => {
-    if (!String(err.message).includes('BUSYGROUP')) throw err;
-  });
-}
-
-/**
- * A live per-server stream is exactly `events:server:<id>`. The SCAN pattern
- * `events:server:*` also matches the RNSquadJS sidecar's shadow copy
- * `events:server:<id>:shadow`, which must never be consumed: it duplicates
- * events the live stream already carries under different `event_id`s (#16).
- */
-const LIVE_SERVER_STREAM = /^events:server:[^:]+$/;
-
-/**
- * Discovers every event stream plugins might care about: the shared
- * `events:global` stream plus every per-server `events:server:<id>` stream
- * currently present in Redis (discovered via `SCAN`, not a DB query, so the
- * automation worker has no database dependency). The dispatch loop calls it
- * every `streamRefreshMs`, so a newly started game server's stream is picked
- * up without a worker restart. Sidecar shadow streams are skipped (see
- * `LIVE_SERVER_STREAM`).
- */
-export async function discoverEventStreams(redis: Redis): Promise<string[]> {
-  const streams = new Set<string>([STREAM_NAME.eventsGlobal()]);
-  let cursor = '0';
-  do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', 'events:server:*', 'COUNT', 100);
-    for (const key of keys) {
-      if (LIVE_SERVER_STREAM.test(key)) streams.add(key);
-    }
-    cursor = next;
-  } while (cursor !== '0');
-  return [...streams];
-}
 
 /**
  * Processes one stream entry with at-least-once semantics (#841), in the same
