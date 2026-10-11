@@ -54,23 +54,17 @@ export const vipSubscriptions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    dueIdx: index('vip_subscriptions_due_idx').on(table.status, table.nextRenewalAt),
-    playerIdx: index('vip_subscriptions_player_idx').on(table.playerId),
+  (table) => [
+    index('vip_subscriptions_due_idx').on(table.status, table.nextRenewalAt),
+    index('vip_subscriptions_player_idx').on(table.playerId),
     /** One live subscription per player — a duplicate purchase answers 409. */
-    oneActiveIdx: uniqueIndex('vip_subscriptions_one_active_idx')
+    uniqueIndex('vip_subscriptions_one_active_idx')
       .on(table.playerId)
       .where(sql`status = 'active'`),
-    statusChk: check(
-      'vip_subscriptions_status_chk',
-      sql`${table.status} IN ('active','cancelled','expired')`,
-    ),
-    renewsEveryDaysChk: check(
-      'vip_subscriptions_renews_every_days_chk',
-      sql`${table.renewsEveryDays} > 0`,
-    ),
-    priceBonusesChk: check('vip_subscriptions_price_bonuses_chk', sql`${table.priceBonuses} >= 0`),
-  }),
+    check('vip_subscriptions_status_chk', sql`${table.status} IN ('active','cancelled','expired')`),
+    check('vip_subscriptions_renews_every_days_chk', sql`${table.renewsEveryDays} > 0`),
+    check('vip_subscriptions_price_bonuses_chk', sql`${table.priceBonuses} >= 0`),
+  ],
 );
 
 export type VipSubscriptionRow = typeof vipSubscriptions.$inferSelect;

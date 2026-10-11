@@ -15,13 +15,13 @@ export const alertRules = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    typeChk: check(
+  (table) => [
+    check(
       'alert_rules_type_chk',
       sql`${table.type} IN ('server_crashed','unusual_activity','admin_login_new_ip','custom','role_expiring')`,
     ),
-    enabledIdx: index('alert_rules_enabled_idx').on(table.enabled),
-  }),
+    index('alert_rules_enabled_idx').on(table.enabled),
+  ],
 );
 
 export const alertEvents = pgTable(
@@ -38,17 +38,11 @@ export const alertEvents = pgTable(
     severity: text('severity').notNull().default('warning'),
     delivered: boolean('delivered').notNull().default(false),
   },
-  (table) => ({
-    severityChk: check(
-      'alert_events_severity_chk',
-      sql`${table.severity} IN ('info','warning','critical')`,
-    ),
-    ruleTriggeredIdx: index('alert_events_rule_triggered_idx').on(
-      table.ruleId,
-      table.triggeredAt.desc(),
-    ),
-    triggeredIdx: index('alert_events_triggered_idx').on(table.triggeredAt.desc()),
-  }),
+  (table) => [
+    check('alert_events_severity_chk', sql`${table.severity} IN ('info','warning','critical')`),
+    index('alert_events_rule_triggered_idx').on(table.ruleId, table.triggeredAt.desc()),
+    index('alert_events_triggered_idx').on(table.triggeredAt.desc()),
+  ],
 );
 
 export type AlertRuleRow = typeof alertRules.$inferSelect;

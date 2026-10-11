@@ -85,16 +85,16 @@ export const discordMessageTemplates = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    eventTypeChk: check(
+  (table) => [
+    check(
       'discord_message_templates_event_type_chk',
       sql`${table.eventType} IN (${sql.raw(DISCORD_EVENT_TYPES.map((type) => `'${type}'`).join(','))})`,
     ),
-    localeChk: check(
+    check(
       'discord_message_templates_locale_chk',
       sql`${table.locale} IN (${sql.raw(DISCORD_TEMPLATE_LOCALE_VALUES.map((locale) => `'${locale}'`).join(','))})`,
     ),
-  }),
+  ],
 );
 
 export type DiscordMessageTemplateRow = typeof discordMessageTemplates.$inferSelect;

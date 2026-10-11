@@ -37,28 +37,25 @@ export const bonusTransactions = pgTable(
     actorPlayerId: uuid('actor_player_id').references(() => players.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.id, table.createdAt] }),
-    accrualIdempotencyIdx: uniqueIndex('bonus_transactions_accrual_idempotency_idx').on(
+  (table) => [
+    primaryKey({ columns: [table.id, table.createdAt] }),
+    uniqueIndex('bonus_transactions_accrual_idempotency_idx').on(
       table.playerId,
       table.type,
       table.referenceType,
       table.referenceId,
       table.createdAt,
     ),
-    playerCreatedIdx: index('bonus_transactions_player_created_idx').on(
-      table.playerId,
-      table.createdAt,
-    ),
-    createdAtBrinIdx: index('bonus_transactions_created_at_brin_idx')
+    index('bonus_transactions_player_created_idx').on(table.playerId, table.createdAt),
+    index('bonus_transactions_created_at_brin_idx')
       .using('brin', table.createdAt)
       .with({ pages_per_range: 32 }),
-    typeChk: check(
+    check(
       'bonus_transactions_type_chk',
       sql`type IN ('earn_online','earn_boost','earn_seed','spend','adjust')`,
     ),
-    amountNonzeroChk: check('bonus_transactions_amount_nonzero_chk', sql`amount <> 0`),
-  }),
+    check('bonus_transactions_amount_nonzero_chk', sql`amount <> 0`),
+  ],
 );
 
 export type BonusTransactionRow = typeof bonusTransactions.$inferSelect;

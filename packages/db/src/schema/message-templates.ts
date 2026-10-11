@@ -15,10 +15,10 @@ export const messageTemplates = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    sortOrderIdx: index('message_templates_sort_order_idx').on(table.sortOrder),
-    createdByIdx: index('message_templates_created_by_idx').on(table.createdBy),
-  }),
+  (table) => [
+    index('message_templates_sort_order_idx').on(table.sortOrder),
+    index('message_templates_created_by_idx').on(table.createdBy),
+  ],
 );
 
 export type MessageTemplateRow = typeof messageTemplates.$inferSelect;
