@@ -8,7 +8,7 @@
 | Unit | [`apps/api/test/*.test.ts`](../../../apps/api/test/) excluding `e2e/` and `security/` | Auth helpers, Zod schemas, blame walker, hash chain helpers, route schemas via `fastify.inject()` with a fake bridge. |
 | Integration | Same directory, marked by use of real Postgres/Redis (`TEST_DATABASE_URL` set) | Audit triggers, RBAC enforcement, WS frame splitting, install WS plumbing. |
 | Security | [`apps/api/test/security/*.test.ts`](../../../apps/api/test/security/) | Permission boundary matrix, SQL injection payloads, XSS smoke, cookie security attributes. |
-| E2E | [`apps/api/test/e2e/*.e2e.test.ts`](../../../apps/api/test/e2e/) | Live panel + real bridge + real Docker. Run via `pnpm --filter @squad/api test:e2e`. |
+| E2E | [`apps/api/test/e2e/*.e2e.test.ts`](../../../apps/api/test/e2e/) | Live panel + real bridge + real Docker. Run by hand via `pnpm --filter @squad/api test:e2e`; no workflow runs it and the files skip silently without `PANEL_TEST_COOKIE` (see [testing.md](../../development/testing.md#tier-3--end-to-end-e2e)). |
 
 ## How to run
 
