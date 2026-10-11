@@ -1,10 +1,11 @@
 import type { DatabaseClient } from '@squad/db';
-import { combatEvents, matches, matchPlayers, players, roles, servers } from '@squad/db/schema';
+import { combatEvents, matches, matchPlayers, players, roles } from '@squad/db/schema';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
+import { seedServer } from './helpers/seed.js';
 import {
   buildIntegrationApp,
   type IntegrationHarness,
@@ -46,16 +47,6 @@ async function seedPlayer(
     canonicalName: name,
     canonicalNameNormalized: name.toLowerCase(),
     roleId: opts.roleId ?? null,
-  });
-  return id;
-}
-
-async function seedServer(db: DatabaseClient, name: string): Promise<string> {
-  const id = uuidv7();
-  await db.insert(servers).values({
-    id,
-    displayName: name,
-    slug: `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${id}`,
   });
   return id;
 }
