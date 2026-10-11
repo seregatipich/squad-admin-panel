@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlayersListQuery, DEFAULT_SORT_STATE, nextSortState } from './helpers';
+import {
+  buildPlayersListQuery,
+  buildPlayersViewQuery,
+  DEFAULT_SORT_STATE,
+  nextSortState,
+  parsePlayersViewParams,
+} from './helpers';
 
 describe('nextSortState', () => {
   it('nextSortState flips the direction when the active column is clicked again', () => {
@@ -81,5 +87,50 @@ describe('buildPlayersListQuery', () => {
     expect(buildPlayersListQuery(DEFAULT_SORT_STATE, false, 1, tooLong)).toBe(
       'sort=last_seen&dir=desc',
     );
+  });
+});
+
+describe('players view in the address bar', () => {
+  it('round-trips a non-default view', () => {
+    const state = {
+      sort: { key: 'nickname', dir: 'desc' },
+      onlyNew: true,
+      onlyOnline: true,
+      page: 3,
+      q: 'Alpha',
+    } as const;
+    const query = buildPlayersViewQuery(state);
+    expect(parsePlayersViewParams(new URLSearchParams(query))).toEqual(state);
+  });
+
+  it('leaves the address bar clean for the default view', () => {
+    expect(
+      buildPlayersViewQuery({
+        sort: DEFAULT_SORT_STATE,
+        onlyNew: false,
+        onlyOnline: false,
+        page: 1,
+        q: '  ',
+      }),
+    ).toBe('');
+  });
+
+  it('falls back to defaults on unknown or malformed params', () => {
+    expect(
+      parsePlayersViewParams(new URLSearchParams('sort=bogus&dir=up&page=-4&new=yes')),
+    ).toEqual({
+      sort: DEFAULT_SORT_STATE,
+      onlyNew: false,
+      onlyOnline: false,
+      page: 1,
+      q: '',
+    });
+  });
+
+  it('uses the column default direction when only the sort key is given', () => {
+    expect(parsePlayersViewParams(new URLSearchParams('sort=nickname')).sort).toEqual({
+      key: 'nickname',
+      dir: 'asc',
+    });
   });
 });

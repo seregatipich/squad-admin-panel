@@ -182,6 +182,61 @@ describe('BannedNamesPage loading', () => {
   });
 });
 
+describe('BannedNamesPage paging', () => {
+  const rule = (index: number) => ({ ...RULE, id: `rule-${index}`, pattern: `Pattern${index}` });
+
+  // Regression: deleting the only row of the last page left «Правил пока нет»
+  // with «Стр. 2 из 1» instead of stepping back.
+  it('steps back to the last page when a delete empties the current one', async () => {
+    let deleted = false;
+    const listUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          deleted = true;
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        listUrls.push(url);
+        const page = new URL(url, 'http://test').searchParams.get('page');
+        const body =
+          page === '2'
+            ? { items: deleted ? [] : [rule(51)], total: deleted ? 50 : 51 }
+            : { items: [rule(1)], total: deleted ? 50 : 51 };
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ ...body, page: Number(page), page_size: 50, can_mutate: true }),
+            {
+              status: 200,
+            },
+          ),
+        );
+      }),
+    );
+    render(<BannedNamesPage />);
+
+    await screen.findByText('Pattern1');
+    fireEvent.click(screen.getByRole('button', { name: 'Вперёд' }));
+    await screen.findByText('Pattern51');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить правило' }));
+
+    await screen.findByText('Pattern1');
+    expect(screen.queryByText('Правил пока нет')).not.toBeInTheDocument();
+    expect(listUrls.at(-1)).toContain('page=1');
+  });
+
+  it('shows the error, not the empty state, when the list request fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('boom', { status: 500 })));
+    render(<BannedNamesPage />);
+
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('Правил пока нет')).not.toBeInTheDocument();
+  });
+});
+
 describe('live preview matching (all three types)', () => {
   it('exact: case-insensitive full match only', () => {
     expect(matchBannedName('AdolfHitler', 'exact', 'adolfhitler')).toBe(true);

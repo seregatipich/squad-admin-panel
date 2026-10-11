@@ -224,3 +224,109 @@ describe('UsersBrowser filters', () => {
     expect(urls.filter((url) => url.startsWith('/api/v1/roles'))).toHaveLength(1);
   });
 });
+
+describe('UsersBrowser permission and input handling', () => {
+  type Route = (url: string, init?: RequestInit) => Response | undefined;
+
+  function stubRoutes(permissions: string[], route: Route = () => undefined): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown, init?: RequestInit) => {
+        const url = String(input);
+        const custom = route(url, init);
+        if (custom) return Promise.resolve(custom);
+        if (url.startsWith('/api/v1/users')) {
+          return Promise.resolve(new Response(JSON.stringify([userRow()]), { status: 200 }));
+        }
+        if (url.startsWith('/api/v1/me')) {
+          return Promise.resolve(new Response(JSON.stringify({ permissions }), { status: 200 }));
+        }
+        if (url.startsWith('/api/v1/roles')) {
+          return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+        }
+        return Promise.resolve(new Response(null, { status: 404 }));
+      }),
+    );
+  }
+
+  // Regression: a pasted query longer than 64 characters made every list
+  // request a 400 (`q` is capped at 64 by the API).
+  it('caps a long search text at the API limit instead of sending a request that fails', async () => {
+    stubRoutes([]);
+    render(<UsersBrowser />);
+    await screen.findByText('Связанный');
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: `  ${'a'.repeat(100)}` } });
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(
+            ([url]) =>
+              String(url).includes(`q=${'a'.repeat(64)}&`) ||
+              String(url).endsWith(`q=${'a'.repeat(64)}`),
+          ),
+      ).toBe(true),
+    );
+    const longest = vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => new URL(String(url), 'http://test').searchParams.get('q') ?? '')
+      .reduce((max, q) => Math.max(max, q.length), 0);
+    expect(longest).toBe(64);
+  });
+
+  // Regression: a missing role:view left the role filter empty with no hint.
+  it('explains why the role filter is empty when the role list is forbidden', async () => {
+    stubRoutes([], (url) =>
+      url.startsWith('/api/v1/roles')
+        ? new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })
+        : undefined,
+    );
+    render(<UsersBrowser />);
+
+    expect(
+      await screen.findByText('Нет права просмотра ролей: фильтр по роли недоступен.'),
+    ).toBeInTheDocument();
+  });
+
+  // Regression: a 403 on the player search (needs player:view) was swallowed.
+  it('explains a forbidden player search in the assign dialog', async () => {
+    stubRoutes(['user:manage_roles'], (url) =>
+      url.startsWith('/api/v1/players?q=')
+        ? new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })
+        : undefined,
+    );
+    render(<UsersBrowser />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль игроку' }));
+    fireEvent.change(screen.getByPlaceholderText('ник или SteamID64'), {
+      target: { value: 'ab' },
+    });
+
+    expect(
+      await screen.findByText('Нет права просмотра игроков: поиск недоступен.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the table hidden and offers a retry when a filtered reload fails', async () => {
+    let usersCalls = 0;
+    stubRoutes([], (url) => {
+      if (!url.startsWith('/api/v1/users')) return undefined;
+      usersCalls += 1;
+      return usersCalls === 1 ? undefined : new Response(null, { status: 500 });
+    });
+    render(<UsersBrowser />);
+    await screen.findByText('Связанный');
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'abc' } });
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+
+    expect(
+      await screen.findByText(/Не удалось загрузить список пользователей/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Связанный')).not.toBeInTheDocument();
+    expect(screen.queryByText('Нет пользователей по фильтру')).not.toBeInTheDocument();
+  });
+});

@@ -10,7 +10,7 @@ import {
   StatTile,
   StatusDot,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import {
   CHART_AXIS,
   CHART_FRAME,
@@ -18,6 +18,7 @@ import {
   CHART_HOVER,
   CHART_HOVER_OPACITY,
 } from '@/lib/chart-tokens';
+import { describeLoadError } from '@/lib/load-error';
 import { fmtDuration, MODE_HEX } from './presence';
 import {
   buildDailyBars,
@@ -29,6 +30,7 @@ import {
   liveElapsedLabel,
   maxTotalSeconds,
   niceHourMax,
+  yTickHours,
 } from './presence-chart';
 
 const VIEW_W = 720;
@@ -36,7 +38,6 @@ const VIEW_H = 200;
 const PAD = { top: 12, right: 8, bottom: 22, left: 34 };
 const INNER_W = VIEW_W - PAD.left - PAD.right;
 const INNER_H = VIEW_H - PAD.top - PAD.bottom;
-const Y_TICKS = [0, 0.25, 0.5, 0.75, 1];
 
 const RANGE_ITEMS = DAILY_RANGES.map((preset) => ({
   value: String(preset),
@@ -72,7 +73,7 @@ export function PresenceChart({ playerId }: { playerId: string }) {
         if (!cancelled) setData(body);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
+        if (!cancelled) setError(describeLoadError(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -220,10 +221,10 @@ function DailyBarChart({ bars }: { bars: DailyBar[] }) {
         onPointerLeave={() => setSelected(null)}
       >
         <title>Онлайн по дням</title>
-        {Y_TICKS.map((frac) => {
-          const y = PAD.top + INNER_H - frac * INNER_H;
+        {yTickHours(hourMax).map((hour) => {
+          const y = PAD.top + INNER_H - (hour / hourMax) * INNER_H;
           return (
-            <g key={frac}>
+            <g key={hour}>
               <line
                 x1={PAD.left}
                 y1={y}
@@ -233,7 +234,7 @@ function DailyBarChart({ bars }: { bars: DailyBar[] }) {
                 strokeWidth="0.5"
               />
               <text x={PAD.left - 4} y={y + 3} textAnchor="end" fontSize="9" fill={CHART_AXIS}>
-                {Math.round(frac * hourMax)}ч
+                {hour}ч
               </text>
             </g>
           );

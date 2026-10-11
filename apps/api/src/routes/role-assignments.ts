@@ -18,13 +18,23 @@ import { z } from 'zod';
 /** Largest page `GET /api/v1/role-assignments` returns, and its default size. */
 export const ROLE_ASSIGNMENTS_LIMIT_MAX = 1000;
 
+/** Window `expiring_soon` uses when the caller does not send `within_days`. */
+const EXPIRING_SOON_DEFAULT_DAYS = 7;
+/** Largest `within_days` accepted. */
+const EXPIRING_SOON_MAX_DAYS = 365;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
 const listQuery = z.object({
   role_id: z.guid().optional(),
   // 'true' narrows the roster to time-limited grants that are still active
-  // and expire within the next EXPIRING_SOON_WINDOW_MS (permanent
-  // assignments have a null role_expires_at and are never "expiring soon";
-  // already-expired grants awaiting the expiry sweep are not either).
+  // and expire within the next `within_days` days (default
+  // EXPIRING_SOON_DEFAULT_DAYS); permanent assignments have a null
+  // role_expires_at and are never "expiring soon", and neither are
+  // already-expired grants awaiting the expiry sweep.
   expiring_soon: z.enum(['true', 'false']).optional(),
+  // Window for `expiring_soon`. The /vips page sends the largest configured
+  // VIP reminder window so the filter and the «истекает» badge agree.
+  within_days: z.coerce.number().int().min(1).max(EXPIRING_SOON_MAX_DAYS).optional(),
   limit: z.coerce
     .number()
     .int()
@@ -33,8 +43,6 @@ const listQuery = z.object({
     .default(ROLE_ASSIGNMENTS_LIMIT_MAX),
   offset: z.coerce.number().int().min(0).default(0),
 });
-
-const EXPIRING_SOON_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const roleAssignmentsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -50,7 +58,8 @@ const roleAssignmentsRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.role_id) conditions.push(eq(players.roleId, req.query.role_id));
       if (req.query.expiring_soon === 'true') {
         const now = new Date();
-        const soonThreshold = new Date(now.getTime() + EXPIRING_SOON_WINDOW_MS);
+        const windowDays = req.query.within_days ?? EXPIRING_SOON_DEFAULT_DAYS;
+        const soonThreshold = new Date(now.getTime() + windowDays * ONE_DAY_MS);
         conditions.push(isNotNull(players.roleExpiresAt));
         conditions.push(gt(players.roleExpiresAt, now));
         conditions.push(lte(players.roleExpiresAt, soonThreshold));
