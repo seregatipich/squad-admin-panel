@@ -26,8 +26,9 @@ export const STEAM_REFRESH_RATE_LIMIT_PER_MINUTE = 20;
  * with the background refresh worker: profile 1 h, bans 6 h, owned games 24 h.
  * That is deliberate: repeated clicks persist the cached snapshot instead of
  * burning the operator's daily Steam quota. The write is all-or-nothing — if
- * any of the three reads fails the route answers 502 and leaves the stored
- * snapshot untouched, so a partial outage never produces a half-updated row.
+ * any of the three reads fails, or `GetPlayerBans` omits the player, the route
+ * answers 502 and leaves the stored snapshot untouched, so a partial outage
+ * never produces a half-updated row or erases a recorded VAC status.
  *
  * Rate-limited per user ({@link STEAM_REFRESH_RATE_LIMIT_PER_MINUTE}): the
  * limit runs as a `preHandler`, after authentication, so it is keyed on the
@@ -79,12 +80,16 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
         fetchSteamBans([steamId64], deps),
         fetchSteamOwnedGames(steamId64, deps),
       ]);
-      if (!profile || !bans || !ownedGames) {
+      // A bans answer that omits this player is a failed read, not a clean
+      // record: persisting it would overwrite a real VAC status with "clean"
+      // (the steam-refresh worker treats the same gap as a failure).
+      const ban = bans?.get(String(steamId64));
+      if (!profile || !ban || !ownedGames) {
         req.log.warn(
           {
             steamId64: String(steamId64),
             profile: profile !== null,
-            bans: bans !== null,
+            bans: ban !== undefined,
             ownedGames: ownedGames !== null,
           },
           'steam refresh aborted: Steam Web API did not answer',
@@ -93,20 +98,18 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'steam_api_error' };
       }
 
-      const ban = bans.get(String(steamId64));
-      const vacBanCount = ban?.vacBanCount ?? 0;
-      const gameBanCount = ban?.gameBanCount ?? 0;
+      const vacBanCount = ban.vacBanCount;
+      const gameBanCount = ban.gameBanCount;
       // Steam reports DaysSinceLastBan = 0 for a spotless account, which is
       // indistinguishable from "banned today"; only keep it when a ban exists.
-      const daysSinceLastBan =
-        vacBanCount > 0 || gameBanCount > 0 ? (ban?.daysSinceLastBan ?? null) : null;
+      const daysSinceLastBan = vacBanCount > 0 || gameBanCount > 0 ? ban.daysSinceLastBan : null;
       const snapshot = {
         avatarUrl: profile.avatarUrl || null,
         personaName: profile.persona || null,
         profileVisibility: profile.visibility,
         steamAccountCreatedAt:
           profile.createdAt === null ? null : new Date(profile.createdAt * 1000),
-        vacBanned: ban?.vacBanned ?? false,
+        vacBanned: ban.vacBanned,
         vacBanCount,
         gameBanCount,
         daysSinceLastBan,
