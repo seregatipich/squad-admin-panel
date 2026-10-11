@@ -1,8 +1,8 @@
 /**
  * What a schedule edit must do to a row's `last_executed_at`, which the
- * scheduler worker uses as its cursor (`resolveDueOccurrence` in
- * `apps/workers/scheduler/src/scheduled-task-tick.ts` and
- * `seed-schedule-tick.ts`):
+ * scheduler worker uses as its cursor (`resolveCronDueOccurrence` in
+ * `apps/workers/scheduler/src/due-occurrence.ts` for scheduled tasks; the
+ * rotation-schedule tick treats the cursor the same way for its one-off rows):
  *
  * - a recurring row scans for occurrences after the cursor and fires the
  *   latest one it finds, however old;

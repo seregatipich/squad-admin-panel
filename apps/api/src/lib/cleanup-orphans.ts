@@ -9,8 +9,8 @@ import {
 import type { FastifyBaseLogger } from 'fastify';
 import { writeAuditEntry } from './audit.js';
 import { sidecarConfigDir, sidecarContainerName } from './rnsquadjs.js';
+import { UUID_RE } from './uuid.js';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SIDECAR_CONTAINER_PREFIX = 'rnsquadjs-';
 
 type OrphanKind = 'configs' | 'saved' | 'container' | 'sidecar_container' | 'sidecar_dir';

@@ -2,9 +2,10 @@
 
 import { unpackHostMetrics } from '@squad/shared-config/metrics-pack';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { Button, EmptyState, InlineBanner, Modal, Skeleton } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { describeHttpError } from '@/lib/api';
+import { useApiResource } from '@/lib/use-polled-resource';
 import type { MetricKey, MetricPoint } from './MetricHistoryChart';
 
 const Chart = dynamic(() => import('./MetricHistoryChart'), {
@@ -32,7 +33,7 @@ export type { MetricKey };
  * Окно — {@link Modal} на нативном `<dialog>`; состояния экрана отвечают на
  * все четыре вопроса §8: заглушка на время запроса, `EmptyState` при пустой
  * истории и `InlineBanner` с «Повторить» при отказе. Повтор перезапускает тот
- * же запрос через счётчик попыток, а не перемонтирование окна.
+ * же запрос, а не перемонтирует окно.
  */
 export function MetricHistoryModal(props: {
   open: boolean;
@@ -42,40 +43,24 @@ export function MetricHistoryModal(props: {
   diskTotalBytes: number;
 }) {
   const { open, onClose, metric, ramTotalBytes, diskTotalBytes } = props;
-  const [data, setData] = useState<MetricPoint[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` телом эффекта не читается — он и есть команда «выполнить запрос заново», которую даёт кнопка «Повторить»
-  useEffect(() => {
-    if (!open) return;
-    setData(null);
-    setError(null);
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const body = await apiFetch<HistoryResponse>('/api/v1/host/metrics/history?seconds=86400', {
-          signal: controller.signal,
-        });
-        const points: MetricPoint[] = body.ts.map((t, i) => {
-          const m = unpackHostMetrics(body.v[i] ?? []);
-          return {
-            ts: t,
-            cpu: m.cpu_percent,
-            ram_pct: ramTotalBytes > 0 ? (m.ram_used_bytes / ramTotalBytes) * 100 : 0,
-            disk_pct: diskTotalBytes > 0 ? (m.disk_used_bytes / diskTotalBytes) * 100 : 0,
-            rx: m.net_rx_bytes_per_sec,
-            tx: m.net_tx_bytes_per_sec,
-          };
-        });
-        setData(points);
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
-        setError(describeHttpError(e));
-      }
-    })();
-    return () => controller.abort();
-  }, [open, ramTotalBytes, diskTotalBytes, attempt]);
+  const history = useApiResource<HistoryResponse>(
+    open ? '/api/v1/host/metrics/history?seconds=86400' : null,
+  );
+  const data = useMemo<MetricPoint[] | null>(
+    () =>
+      history.data?.ts.map((t, i) => {
+        const m = unpackHostMetrics(history.data?.v[i] ?? []);
+        return {
+          ts: t,
+          cpu: m.cpu_percent,
+          ram_pct: ramTotalBytes > 0 ? (m.ram_used_bytes / ramTotalBytes) * 100 : 0,
+          disk_pct: diskTotalBytes > 0 ? (m.disk_used_bytes / diskTotalBytes) * 100 : 0,
+          rx: m.net_rx_bytes_per_sec,
+          tx: m.net_tx_bytes_per_sec,
+        };
+      }) ?? null,
+    [history.data, ramTotalBytes, diskTotalBytes],
+  );
 
   if (!open) return null;
 
@@ -87,13 +72,13 @@ export function MetricHistoryModal(props: {
       size="lg"
       closeLabel="Закрыть"
     >
-      {error ? (
+      {history.error ? (
         <InlineBanner
           tone="crit"
           title="Не удалось загрузить историю"
-          description={error}
+          description={describeHttpError(history.error)}
           action={
-            <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+            <Button variant="secondary" onClick={() => void history.refresh()}>
               Повторить
             </Button>
           }

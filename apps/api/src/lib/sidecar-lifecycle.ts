@@ -37,7 +37,7 @@ export async function removeSidecar(
   onError?: (err: unknown) => void,
 ): Promise<void> {
   await bridge.containerRm({ name: sidecarContainerName(serverId) }).catch((err: unknown) => {
-    if (MISSING_CONTAINER_RE.test((err as Error)?.message ?? '')) return;
+    if (MISSING_CONTAINER_RE.test((err as Error).message)) return;
     onError?.(err);
   });
 }

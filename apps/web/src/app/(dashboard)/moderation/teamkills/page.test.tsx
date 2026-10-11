@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatDateTimeRu } from '@/lib/format';
 
 const stableSearchParams = new URLSearchParams();
 const { mockUseSearchParams } = vi.hoisted(() => ({
@@ -14,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: mockUseSearchParams,
 }));
 
-import { formatTeamkillDate, TEAMKILL_SUMMARY_LIMIT } from './helpers';
+import { TEAMKILL_SUMMARY_LIMIT } from './helpers';
 import TeamkillsPage from './page';
 import { TeamkillsBrowser } from './TeamkillsBrowser';
 
@@ -88,7 +90,7 @@ describe('TeamkillsBrowser moderation column', () => {
       expect(screen.getByText('Модерация')).toBeInTheDocument();
       expect(
         screen.getByText(
-          `Предупреждение · ${formatTeamkillDate('2026-07-12T13:00:00.000Z')}, всего 3`,
+          `Предупреждение · ${formatDateTimeRu('2026-07-12T13:00:00.000Z')}, всего 3`,
         ),
       ).toBeInTheDocument();
     },

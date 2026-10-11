@@ -4,7 +4,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { loadEconomySettings } from '../lib/economy-settings.js';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_WINDOW_DAYS = 30;
@@ -48,10 +47,7 @@ const playerSeedContributionRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: seedContributionQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const { days } = req.query;
       const { fromDay, toDay } = resolveWindow(days);

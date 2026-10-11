@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js';
 import { publishDiscordRoleSync } from '../../lib/discord-role-sync.js';
 import { invalidatePermissionCache } from '../../lib/rbac.js';
+import { requestUser } from '../../lib/request-user.js';
 import { roleCeilingError, roleGrantBeyondActor } from '../../lib/role-guards.js';
 import { checkRoleAssignment } from '../../lib/role-hierarchy.js';
 import { roleIdParam } from '../../lib/role-members/common.js';
@@ -53,21 +54,14 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (role.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const r = role[0]!;
+      const [r] = role;
+      if (!r) return reply.code(404).send({ error: 'role_not_found' });
       const playerIds = [...new Set(req.body.player_ids)];
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: await membersOf(r.id, playerIds),
         newRoleId: null,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
 
       if (r.isSystemRole && r.name === 'Owner') {
         const totalRows = await app.db
@@ -79,10 +73,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(and(eq(players.roleId, r.id), inArray(players.id, playerIds)));
         const remaining = (totalRows[0]?.c ?? 0) - (affectedRows[0]?.c ?? 0);
-        if (remaining < 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
-        }
+        if (remaining < 1) return reply.code(409).send({ error: 'cannot_remove_last_owner' });
       }
 
       let removedIds: string[] = [];
@@ -95,7 +86,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         removedIds = updated.map((u) => u.id);
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.bulk_remove',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -125,16 +116,11 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (source.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const src = source[0]!;
+      const [src] = source;
+      if (!src) return reply.code(404).send({ error: 'role_not_found' });
 
       if (req.body.target_role_id === req.params.id) {
-        reply.code(400);
-        return { error: 'target_role_same_as_source' };
+        return reply.code(400).send({ error: 'target_role_same_as_source' });
       }
       const targetRows = await app.db
         .select({
@@ -146,31 +132,24 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.body.target_role_id))
         .limit(1);
-      if (targetRows.length === 0) {
-        reply.code(404);
-        return { error: 'target_role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const targetRole = targetRows[0]!;
+      const [targetRole] = targetRows;
+      if (!targetRole) return reply.code(404).send({ error: 'target_role_not_found' });
       if (targetRole.isSystemRole && targetRole.name === 'Owner') {
-        reply.code(403);
-        return { error: 'owner_assignment_forbidden' };
+        return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
-      const beyond = await roleGrantBeyondActor(app.db, targetRole.id, req.user?.permissions);
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      const beyond = await roleGrantBeyondActor(
+        app.db,
+        targetRole.id,
+        requestUser(req).permissions,
+      );
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
 
       const playerIds = [...new Set(req.body.player_ids)];
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: await membersOf(src.id, playerIds),
         newRoleId: targetRole.id,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       if (src.isSystemRole && src.name === 'Owner') {
         const totalRows = await app.db
           .select({ c: sql<number>`count(*)::int` })
@@ -181,10 +160,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(and(eq(players.roleId, src.id), inArray(players.id, playerIds)));
         const remaining = (totalRows[0]?.c ?? 0) - (affectedRows[0]?.c ?? 0);
-        if (remaining < 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
-        }
+        if (remaining < 1) return reply.code(409).send({ error: 'cannot_remove_last_owner' });
       }
 
       let movedIds: string[] = [];
@@ -197,7 +173,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         movedIds = updated.map((u) => u.id);
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.move',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

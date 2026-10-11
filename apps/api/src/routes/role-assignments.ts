@@ -101,7 +101,7 @@ const roleAssignmentsRoutes: FastifyPluginAsync = async (app) => {
         eos_id: r.eosId,
         canonical_name: r.canonicalName,
         role: { id: r.roleId, name: r.roleName, color: r.roleColor },
-        role_expires_at: r.roleExpiresAt ? r.roleExpiresAt.toISOString() : null,
+        role_expires_at: r.roleExpiresAt?.toISOString() ?? null,
         role_comment: r.roleComment,
         last_seen_at: r.lastSeenAt.toISOString(),
       }));

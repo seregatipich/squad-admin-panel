@@ -12,6 +12,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { altEvidenceSnapshot } from '../lib/alt-candidates.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 
 /**
  * Upper bound on the links `GET /players/:playerId/links` returns, newest
@@ -145,18 +146,13 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
       const { playerId } = req.params;
       const { other_player_id: otherPlayerId, link_type, status, note } = req.body;
 
-      if (otherPlayerId === playerId) {
-        reply.code(400);
-        return { error: 'self_link' };
-      }
+      if (otherPlayerId === playerId) return reply.code(400).send({ error: 'self_link' });
 
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:view_ips permission gate
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
       const summaries = await loadPlayerSummaries([playerId, otherPlayerId, actorId]);
       const other = summaries.get(otherPlayerId);
       if (!summaries.has(playerId) || !other) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const evidenceSnapshot = await altEvidenceSnapshot(
@@ -193,10 +189,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         await auditRequestInTransaction(tx, req, reply);
         return row;
       });
-      if (!inserted) {
-        reply.code(409);
-        return { error: 'link_exists' };
-      }
+      if (!inserted) return reply.code(409).send({ error: 'link_exists' });
 
       reply.code(201);
       return serializeLink(inserted, other, createdByOf(summaries, inserted.createdBy));
@@ -279,10 +272,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         await auditRequestInTransaction(tx, req, reply);
         return row;
       });
-      if (!updated) {
-        reply.code(404);
-        return { error: 'link_not_found' };
-      }
+      if (!updated) return reply.code(404).send({ error: 'link_not_found' });
 
       // PATCH has no "viewpoint" player (unlike POST/GET, which are scoped to
       // one side of the pair) — return both sides' summaries explicitly.

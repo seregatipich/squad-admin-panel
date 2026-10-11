@@ -3,8 +3,6 @@ import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type Redis from 'ioredis';
-import { z } from 'zod';
-import { eventVisibility, redactEventPayload } from '../../lib/ip-visibility.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
 import { containerName, serverIdParams } from '../../lib/servers/common.js';
 import {
@@ -218,10 +216,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       // #339: these four reads (two DB, two Redis) are independent of each
       // other — fetching them sequentially only adds latency.
       const [settingsRow, credsRow, rconRaw, a2sRaw] = await Promise.all([
@@ -319,7 +314,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       const license = {
         configured: credsRow?.licenseKeyEncrypted != null,
         license_id: credsRow?.licenseId ?? null,
-        updated_at: licenseUpdatedAt ? licenseUpdatedAt.toISOString() : null,
+        updated_at: licenseUpdatedAt?.toISOString() ?? null,
         restart_required:
           licenseUpdatedAt != null &&
           (!container?.running ||
@@ -375,65 +370,6 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         crash_loop,
         seeding,
       };
-    },
-  );
-
-  fast.get(
-    '/api/v1/servers/:id/events',
-    {
-      config: { permissions: ['server:view'], audit: false },
-      schema: {
-        params: serverIdParams,
-        querystring: z.object({
-          limit: z.coerce.number().int().min(1).max(500).default(100),
-        }),
-      },
-    },
-    async (req, reply) => {
-      const row = await app.db.query.servers.findFirst({
-        where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
-        columns: { id: true },
-      });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
-      const visibility = eventVisibility(req);
-      const stream = `events:server:${req.params.id}`;
-      const raw = (await app.redis.xrevrange(stream, '+', '-', 'COUNT', req.query.limit)) as Array<
-        [string, string[]]
-      >;
-      const items: Array<{
-        stream_id: string;
-        event_id: string;
-        type: string;
-        ts: string;
-        payload: unknown;
-      }> = [];
-      for (const [streamId, kv] of raw) {
-        const envIdx = kv.indexOf('envelope');
-        if (envIdx < 0 || envIdx + 1 >= kv.length) continue;
-        const rawEnv = kv[envIdx + 1];
-        if (!rawEnv) continue;
-        try {
-          const env = JSON.parse(rawEnv) as {
-            event_id: string;
-            type: string;
-            ts: string;
-            payload: unknown;
-          };
-          items.push({
-            stream_id: streamId,
-            event_id: env.event_id,
-            type: env.type,
-            ts: env.ts,
-            payload: redactEventPayload(env.type, env.payload, visibility),
-          });
-        } catch {
-          // ignore bad envelopes
-        }
-      }
-      return { items, total: items.length };
     },
   );
 };

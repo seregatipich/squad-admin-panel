@@ -17,7 +17,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { ApiError } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -36,7 +35,6 @@ interface ArchiveResponse {
 }
 
 export default function ArchivePage() {
-  const locale = useIntlLocale();
   const archive = useApiResource<ArchiveResponse>('/api/v1/servers/archive');
   const data = archive.data ?? null;
   const forbidden = archive.error instanceof ApiError && archive.error.status === 403;
@@ -116,7 +114,7 @@ export default function ArchivePage() {
                       </Td>
                       <Td className="font-mono text-xs">{row.slug}</Td>
                       <Td>
-                        <span title={formatAbsolute(row.deleted_at, locale) ?? ''}>
+                        <span title={formatAbsolute(row.deleted_at) ?? ''}>
                           {formatRelative(row.deleted_at)}
                         </span>
                       </Td>

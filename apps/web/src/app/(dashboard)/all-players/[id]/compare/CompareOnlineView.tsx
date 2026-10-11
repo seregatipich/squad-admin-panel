@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Badge,
   Button,
@@ -13,14 +13,15 @@ import {
   InlineBanner,
   Skeleton,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { ApiError, apiResult } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
+import { describeLoadError } from '@/lib/load-error';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import { type PickedPlayer, PlayerSearchSelect } from '../../../issues/PlayerSearchSelect';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import { SteamFriendCheck } from '../SteamFriendCheck';
 import {
   buildCompareWeekGrid,
-  type CompareOnlineResponse,
   cellStyle,
   cellTitle,
   nextWeekEndDay,
@@ -63,11 +64,10 @@ function dayRowLabel(dayKey: string): string {
 /**
  * Co-presence week grid of this player and a second one picked on the page.
  *
- * Every request goes through the effect, so the effect's cleanup aborts the
- * previous one whenever the pair, the week or the retry counter changes —
- * «Повторить» bumps that counter instead of calling the loader directly, so a
- * late answer can never overwrite the current selection (#471). The body is
- * validated and must be about the selected second player before it is drawn.
+ * The request path (pair and week) is the resource key, so a change aborts the
+ * previous request and a late answer can never overwrite the current selection
+ * (#471). The body is validated and must be about the selected second player
+ * before it is drawn.
  */
 export function CompareOnlineView({
   playerId,
@@ -83,67 +83,34 @@ export function CompareOnlineView({
   );
   const [pickError, setPickError] = useState<string | null>(null);
   const [endDay, setEndDay] = useState<string>(() => utcDayKey(Date.now()));
-  const [data, setData] = useState<CompareOnlineResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
   const otherId = other?.id ?? null;
-
-  const load = useCallback(() => {
-    if (!otherId) {
-      setData(null);
-      return;
+  const from = utcDayKey(weekStartMsForEndDay(endDay));
+  const params = new URLSearchParams({ other: otherId ?? '', from, to: endDay });
+  const comparePath = `/api/v1/players/${encodeURIComponent(playerId)}/compare-online?${params.toString()}`;
+  const {
+    data,
+    loading,
+    error: loadError,
+    refresh,
+  } = usePolledResource(otherId ? comparePath : null, async (signal) => {
+    const res = await apiResult<unknown>(comparePath, { signal });
+    if (!res.ok) {
+      if (res.error.status === 401 || res.error.status === 403) throw res.error;
+      throw new CompareLoadError(describeKnownError(res.error, COMPARE_ERROR_TEXT));
     }
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    const from = utcDayKey(weekStartMsForEndDay(endDay));
-    const params = new URLSearchParams({ other: otherId, from, to: endDay });
-    apiResult<unknown>(
-      `/api/v1/players/${encodeURIComponent(playerId)}/compare-online?${params.toString()}`,
-      { signal: controller.signal },
-    )
-      .then((res) => {
-        if (!res.ok) {
-          if (res.error.status === 401 || res.error.status === 403) {
-            setHidden(true);
-            return null;
-          }
-          const code = res.error.jsonBody<{ error?: string }>()?.error;
-          throw new CompareLoadError(
-            (code && COMPARE_ERROR_TEXT[code]) || describeHttpStatus(res.error.status),
-          );
-        }
-        const body = parseCompareOnlineResponse(res.data);
-        if (!body) throw new CompareLoadError('Некорректный ответ сервера');
-        if (body.players[1].id !== otherId) {
-          throw new CompareLoadError('Ответ относится к другому игроку');
-        }
-        return body;
-      })
-      .then((body) => {
-        if (!cancelled && body) setData(body);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(err instanceof CompareLoadError ? err.message : describeLoadError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId, otherId, endDay]);
-
-  // `retryCount` is not read by the loader: bumping it only re-runs the effect,
-  // so a retry is aborted by the same cleanup as any other request.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
+    const body = parseCompareOnlineResponse(res.data);
+    if (!body) throw new CompareLoadError('Некорректный ответ сервера');
+    if (body.players[1].id !== otherId) {
+      throw new CompareLoadError('Ответ относится к другому игроку');
+    }
+    return body;
+  });
+  // A 401/403 hides the whole block, like the other player-card sections.
+  const hidden = loadError instanceof ApiError;
+  const error =
+    loadError instanceof CompareLoadError
+      ? loadError.message
+      : loadError && describeLoadError(loadError);
 
   // Sync the picker label with the real canonical name once it's known — a
   // deep-linked `initialOther` id has no name until the first response.
@@ -226,7 +193,7 @@ export function CompareOnlineView({
             title="Не удалось сравнить онлайн"
             description={error}
             action={
-              <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

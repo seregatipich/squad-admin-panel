@@ -224,7 +224,7 @@ describeIfDb('POST /api/v1/servers/:serverId/map/next', () => {
     expect(resp.statusCode).toBe(403);
     expect(resp.json()).toMatchObject({
       error: 'forbidden',
-      required_squad_permission: 'changemap',
+      required: 'changemap',
     });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });

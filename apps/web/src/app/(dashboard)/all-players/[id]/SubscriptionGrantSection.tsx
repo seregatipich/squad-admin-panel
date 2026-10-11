@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -21,7 +21,10 @@ import {
   Th,
 } from '@/components/ui';
 import { apiResult, describeHttpError } from '@/lib/api';
-import { useMe } from '@/lib/me-context';
+import { formatDateOnly } from '@/lib/format';
+import { hasPermission, useMe } from '@/lib/me-context';
+import { useApiResource } from '@/lib/use-polled-resource';
+import { useSectionResource } from '@/lib/use-section-resource';
 import { purchaseErrorText, type ShopTier } from './bonus-history';
 
 /** `vip_subscriptions.status` — the closed set the API writes. */
@@ -56,13 +59,6 @@ function isSubscriptionStatus(status: string): status is SubscriptionStatus {
   return Object.hasOwn(STATUS_LABELS, status);
 }
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
-}
-
 /**
  * VIPSUB-5 (#171): grant or review a player's VIP subscription from the player
  * card. The list itself self-hides on 401/403 (both GET endpoints only require
@@ -80,54 +76,27 @@ function formatDate(value: string): string {
  */
 export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
   const tierSelectId = useId();
-  const [rows, setRows] = useState<Subscription[]>([]);
-  const [tiers, setTiers] = useState<ShopTier[]>([]);
-  const [selected, setSelected] = useState('');
-  const [hidden, setHidden] = useState(false);
+  const {
+    data: subscriptions,
+    loading,
+    hidden,
+    error: loadError,
+    refresh,
+  } = useSectionResource<{ rows: Subscription[] }>(`/api/v1/players/${playerId}/subscriptions`);
+  // Tariffs are only needed once the viewer may see the list at all.
+  const tiersResource = useApiResource<{ tiers: ShopTier[] }>('/api/v1/bonus-shop/tiers', {
+    enabled: subscriptions !== undefined,
+  });
+  const rows = subscriptions?.rows ?? [];
+  const tiers = (tiersResource.data?.tiers ?? []).filter((tier) => tier.price_bonuses != null);
+  const tiersError = tiersResource.error !== null;
+  const [chosenTier, setChosenTier] = useState('');
+  const selected = chosenTier || (tiers[0]?.id ?? '');
   const { me } = useMe();
-  const canGrant =
-    (me?.can_manage_economy ?? false) && (me?.permissions?.includes('user:manage_roles') ?? false);
-  const [loading, setLoading] = useState(true);
+  const canGrant = (me?.can_manage_economy ?? false) && hasPermission(me, 'user:manage_roles');
   const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [tiersError, setTiersError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await apiResult<{ rows: Subscription[] }>(
-        `/api/v1/players/${playerId}/subscriptions`,
-      );
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return;
-        }
-        throw res.error;
-      }
-      setRows(res.data.rows);
-
-      const tiersRes = await apiResult<{ tiers: ShopTier[] }>('/api/v1/bonus-shop/tiers');
-      setTiersError(!tiersRes.ok);
-      if (tiersRes.ok) {
-        const body = tiersRes.data;
-        const purchasable = body.tiers.filter((t) => t.price_bonuses != null);
-        setTiers(purchasable);
-        setSelected((prev) => prev || (purchasable[0]?.id ?? ''));
-      }
-    } catch (err) {
-      setLoadError(describeHttpError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [playerId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function grant(): Promise<void> {
     if (!selected) return;
@@ -157,7 +126,7 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
         return;
       }
       setNotice('Подписка выдана: первый период списан с баланса игрока.');
-      await load();
+      await refresh();
     } catch (err) {
       setError(describeHttpError(err));
     } finally {
@@ -185,9 +154,9 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить подписки"
-            description={loadError}
+            description={describeHttpError(loadError)}
             action={
-              <Button size="sm" onClick={() => void load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
@@ -225,7 +194,7 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
                   </Td>
                   <Td numeric>{row.price_bonuses} бон.</Td>
                   <Td numeric>{row.renews_every_days} дн.</Td>
-                  <Td numeric>{formatDate(row.next_renewal_at)}</Td>
+                  <Td numeric>{formatDateOnly(row.next_renewal_at)}</Td>
                 </TableRow>
               ))}
             </TableBody>
@@ -243,7 +212,7 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
               id={tierSelectId}
               size="sm"
               value={selected}
-              onChange={(e) => setSelected(e.target.value)}
+              onChange={(e) => setChosenTier(e.target.value)}
             >
               {tiers.map((tier) => (
                 <option key={tier.id} value={tier.id}>

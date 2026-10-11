@@ -4,6 +4,7 @@
 // for their own slice of the route table (see permission-matrix.routes.ts).
 import * as schema from '@squad/db/schema';
 import { playerApiTokens } from '@squad/db/schema';
+import { isSquadPermissionKey } from '@squad/shared-config';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import type { InjectOptions } from 'fastify';
 import postgres from 'postgres';
@@ -101,6 +102,12 @@ function expectLetThrough(
   allowHandlerForbidden = false,
 ): void {
   const detail = `${routeLabel} -> ${res.statusCode} ${res.body.slice(0, 200)}`;
+  if (res.statusCode === 403) {
+    // `config.squadPermissions` is checked after `permissions`: a 403 naming a Squad
+    // permission means the probe already passed the permission gate.
+    const { required } = JSON.parse(res.body) as { required?: unknown };
+    if (typeof required === 'string' && isSquadPermissionKey(required)) return;
+  }
   if (res.statusCode === 403 && allowHandlerForbidden) {
     expect(JSON.parse(res.body), detail).toEqual({ error: 'forbidden' });
     return;

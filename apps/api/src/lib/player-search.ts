@@ -5,17 +5,6 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 const PG_BIGINT_MAX = 9_223_372_036_854_775_807n;
 
 /**
- * Escapes the LIKE wildcards `%` and `_` (and the escape character itself)
- * so user input is matched literally inside a `%…%` pattern.
- *
- * @param value - Raw search text.
- * @returns The text with `\`, `%` and `_` backslash-escaped.
- */
-export function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-/**
  * Builds an exact SteamID64 match that can use the `steam_id64` btree index.
  *
  * Comparing `steam_id64::text = $1` casts the column and forces a scan of

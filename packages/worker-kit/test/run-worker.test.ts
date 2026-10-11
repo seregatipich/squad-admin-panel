@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import type { DatabaseClient } from '@squad/db';
+import { createDiag } from '@squad/diag';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import type postgres from 'postgres';
@@ -14,6 +15,12 @@ import {
   type WorkerRuntime,
   type WorkerSpec,
 } from '../src/index.js';
+
+// Passes through to the real createDiag; one test swaps in a Diag whose emit rejects.
+vi.mock('@squad/diag', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@squad/diag')>();
+  return { ...actual, createDiag: vi.fn(actual.createDiag) };
+});
 
 const SECOND = 1_000;
 
@@ -744,6 +751,30 @@ describe('tick timeout, stale heartbeat and shutdown drain', () => {
       'tick failed',
     );
     expect(h.diagKinds()).toContain('role_expirer.tick_timeout');
+    expect(h.exit).not.toHaveBeenCalled();
+  });
+
+  it('logs a failing tick_timeout diag emit instead of masking the timeout', async () => {
+    const h = makeHarness();
+    vi.mocked(createDiag).mockReturnValueOnce({
+      emit: vi.fn(async (event) => {
+        if (event.kind.endsWith('.tick_timeout')) throw new Error('diag stream down');
+      }),
+    });
+    const tick = hangingTick();
+    await startWorker(makeSpec(h, { ticks: [tick.job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(15 * SECOND);
+
+    expect(h.log.warn).toHaveBeenCalledWith(
+      { err: 'diag stream down' },
+      'tick_timeout diag failed',
+    );
+    expect(h.log.error).toHaveBeenCalledWith(
+      { err: expect.stringContaining('timed out after 5000 ms') },
+      'tick failed',
+    );
     expect(h.exit).not.toHaveBeenCalled();
   });
 

@@ -1,3 +1,5 @@
+import { INTL_LOCALE } from '@/i18n/config';
+
 /**
  * Тексты относительного времени. Примитив ничего не склоняет и не переводит
  * сам: «5 минут назад» и «5 minutes ago» отличаются не только словами, но и
@@ -106,14 +108,14 @@ function relativeFor(date: Date, now: number, labels: RelativeLabels): string {
  * локалей с таким порядком полей.
  *
  * @param value момент времени: ISO-строка, миллисекунды эпохи или `Date`.
- * @param locale локаль форматирования; обязательна — компонент её не угадывает.
+ * @param locale локаль форматирования; по умолчанию — единственная локаль панели.
  * @param timeZone IANA-пояс (например, `'UTC'`); без него — пояс среды, то есть
  *   браузера зрителя.
  * @returns отформатированная строка либо `null`, если дата невалидна.
  */
 export function formatAbsolute(
   value: string | number | Date,
-  locale: string,
+  locale: string = INTL_LOCALE,
   timeZone?: string,
 ): string | null {
   const date = toDate(value);
@@ -124,10 +126,13 @@ export function formatAbsolute(
  * Время суток в едином формате панели — ЧЧ:ММ:СС.
  *
  * @param value момент времени: ISO-строка, миллисекунды эпохи или `Date`.
- * @param locale локаль форматирования; обязательна — функция её не угадывает.
+ * @param locale локаль форматирования; по умолчанию — единственная локаль панели.
  * @returns отформатированную строку либо `null`, если дата невалидна.
  */
-export function formatClock(value: string | number | Date, locale: string): string | null {
+export function formatClock(
+  value: string | number | Date,
+  locale: string = INTL_LOCALE,
+): string | null {
   const date = toDate(value);
   return date === null
     ? null
@@ -156,8 +161,8 @@ export function formatRelative(
 
 type DateTimeBaseProps = {
   value: string | number | Date;
-  /** Локаль форматирования; обязательна — компонент её не угадывает. */
-  locale: string;
+  /** Локаль форматирования; по умолчанию — единственная локаль панели. */
+  locale?: string;
   /** Точка отсчёта для относительного режима; по умолчанию `Date.now()`. */
   now?: number;
   /** Что показать вместо невалидной даты. */
@@ -186,7 +191,7 @@ export type DateTimeProps = DateTimeBaseProps & DateTimeModeProps;
 export function DateTime(props: DateTimeProps) {
   const {
     value,
-    locale,
+    locale = INTL_LOCALE,
     mode = 'absolute',
     relativeLabels,
     now,

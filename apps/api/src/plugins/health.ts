@@ -12,13 +12,6 @@ const READY_CHECK_TIMEOUT_MS = 1_000;
  */
 const READY_CACHE_TTL_MS = 2_000;
 
-/**
- * Workers that publish a heartbeat but have no compose service, so they are
- * not in `MONITORED_WORKERS` (nothing alerts when they stop) yet still show on
- * `/api/v1/health/workers` while they run.
- */
-export const UNMONITORED_WORKER_HEARTBEATS = ['backup', 'stats'] as const;
-
 interface HealthPluginOptions {
   /** Per-check timeout for `/ready`; defaults to {@link READY_CHECK_TIMEOUT_MS}. */
   readyCheckTimeoutMs?: number;
@@ -143,11 +136,7 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
         .select({ id: servers.id })
         .from(servers)
         .where(isNull(servers.deletedAt));
-      const names = [
-        ...MONITORED_WORKERS,
-        ...UNMONITORED_WORKER_HEARTBEATS,
-        ...serverRows.map((row) => `rnsquadjs:${row.id}`),
-      ];
+      const names = [...MONITORED_WORKERS, ...serverRows.map((row) => `rnsquadjs:${row.id}`)];
       const values = await app.redis.mget(names.map(heartbeatKey));
 
       const now = Date.now();

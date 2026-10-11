@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
-import { escapeLike, steamId64Equals } from '../src/lib/player-search.js';
+import { steamId64Equals } from '../src/lib/player-search.js';
+import { escapeLike } from '../src/lib/sql-like.js';
 
 /** #40, finding #1328: search helpers shared by the player-name search routes. */
 const dialect = new PgDialect();

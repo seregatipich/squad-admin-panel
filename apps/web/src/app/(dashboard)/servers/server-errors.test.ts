@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '@/lib/api';
+import { apiError } from '@/test-support';
 import { describeServerApiError, serverErrorMessage } from './server-errors';
-
-function apiError(status: number, body: unknown): ApiError {
-  return new ApiError(
-    '/api/v1/servers/x',
-    status,
-    typeof body === 'string' ? body : JSON.stringify(body),
-  );
-}
 
 describe('describeServerApiError', () => {
   it('prefers the error code from the body over the status', () => {

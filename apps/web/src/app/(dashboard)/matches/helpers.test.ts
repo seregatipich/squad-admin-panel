@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import {
-  appendMatchPage,
   arrivedByHistoryTraversal,
   buildCountApiQuery,
   buildExportUrl,
@@ -20,15 +19,13 @@ import {
   isOpenMatch,
   type MatchFilters,
   type MatchListItem,
-  mergeMatchPage,
+  matchServer,
   nextSort,
   parseFilters,
   readMatchListScroll,
-  resolveDateRange,
   rosterRowClass,
   safeMatchBackHref,
   saveMatchListScroll,
-  serverOptionsFromMatches,
   shortServerName,
   shouldDelayMatchScrollRestore,
   sortMatchRosterEntries,
@@ -151,66 +148,6 @@ describe('buildQueryString round-trips filters', () => {
     const query = buildQueryString(filters);
     expect(query).not.toContain('from=');
     expect(query).not.toContain('to=');
-  });
-});
-
-describe('resolveDateRange', () => {
-  const now = new Date(2026, 6, 4, 15, 30, 0);
-
-  it('returns no bounds for all', () => {
-    expect(resolveDateRange({ ...defaultFilters(), preset: 'all' }, now)).toEqual({});
-  });
-
-  it('today starts at local midnight and ends at now', () => {
-    const range = resolveDateRange({ ...defaultFilters(), preset: 'today' }, now);
-    expect(range.dateFrom?.getHours()).toBe(0);
-    expect(range.dateFrom?.getDate()).toBe(4);
-    expect(range.dateTo).toEqual(now);
-  });
-
-  it('yesterday is the full previous day', () => {
-    const range = resolveDateRange({ ...defaultFilters(), preset: 'yesterday' }, now);
-    expect(range.dateFrom?.getDate()).toBe(3);
-    expect(range.dateFrom?.getHours()).toBe(0);
-    expect(range.dateTo?.getDate()).toBe(3);
-    expect(range.dateTo?.getHours()).toBe(23);
-  });
-
-  it('week spans the last seven local days', () => {
-    const range = resolveDateRange({ ...defaultFilters(), preset: 'week' }, now);
-    expect(range.dateFrom?.getDate()).toBe(28);
-    expect(range.dateFrom?.getMonth()).toBe(5);
-  });
-
-  it('month starts at the first of the current month', () => {
-    const range = resolveDateRange({ ...defaultFilters(), preset: 'month' }, now);
-    expect(range.dateFrom?.getDate()).toBe(1);
-    expect(range.dateFrom?.getMonth()).toBe(6);
-  });
-
-  it('30days is a rolling thirty-day window', () => {
-    const range = resolveDateRange({ ...defaultFilters(), preset: '30days' }, now);
-    expect(range.dateTo).toEqual(now);
-    expect((now.getTime() - (range.dateFrom?.getTime() ?? 0)) / (24 * 60 * 60 * 1000)).toBe(30);
-  });
-
-  it('custom parses from/to YYYY-MM-DD to day boundaries', () => {
-    const range = resolveDateRange(
-      { ...defaultFilters(), preset: 'custom', from: '2026-07-01', to: '2026-07-02' },
-      now,
-    );
-    expect(range.dateFrom?.getDate()).toBe(1);
-    expect(range.dateFrom?.getHours()).toBe(0);
-    expect(range.dateTo?.getDate()).toBe(2);
-    expect(range.dateTo?.getHours()).toBe(23);
-  });
-
-  it('custom ignores malformed dates', () => {
-    const range = resolveDateRange(
-      { ...defaultFilters(), preset: 'custom', from: 'nope', to: '' },
-      now,
-    );
-    expect(range).toEqual({});
   });
 });
 
@@ -568,35 +505,20 @@ describe('open match helpers', () => {
   });
 });
 
-describe('shortServerName and serverOptionsFromMatches', () => {
+describe('shortServerName and matchServer', () => {
   it('prefers slug then name', () => {
     expect(shortServerName({ server_slug: 'eu1', server_name: 'EU One' })).toBe('eu1');
     expect(shortServerName({ server_slug: null, server_name: 'EU One' })).toBe('EU One');
     expect(shortServerName({ server_slug: null, server_name: null })).toBe('—');
   });
 
-  it('derives a de-duplicated server option list', () => {
-    const options = serverOptionsFromMatches([
-      makeMatch({ id: 'm1', server_id: 's1', server_slug: 's1' }),
-      makeMatch({ id: 'm2', server_id: 's1', server_slug: 's1' }),
-      makeMatch({ id: 'm3', server_id: 's2', server_slug: 's2' }),
-    ]);
-    expect(options.map((option) => option.id)).toEqual(['s1', 's2']);
-  });
-});
-
-describe('mergeMatchPage and appendMatchPage', () => {
-  it('merge keeps the fresh head and dedupes the tail', () => {
-    const fresh = [makeMatch({ id: 'a' }), makeMatch({ id: 'b' })];
-    const existing = [makeMatch({ id: 'b' }), makeMatch({ id: 'c' })];
-    const merged = mergeMatchPage(fresh, existing);
-    expect(merged.map((match) => match.id)).toEqual(['a', 'b', 'c']);
-  });
-
-  it('append ignores ids already loaded', () => {
-    const existing = [makeMatch({ id: 'a' }), makeMatch({ id: 'b' })];
-    const incoming = [makeMatch({ id: 'b' }), makeMatch({ id: 'c' })];
-    const result = appendMatchPage(existing, incoming);
-    expect(result.map((match) => match.id)).toEqual(['a', 'b', 'c']);
+  it('names the server a match was played on', () => {
+    expect(
+      matchServer(makeMatch({ server_id: 's1', server_name: 'One', server_slug: 'one' })),
+    ).toEqual({
+      id: 's1',
+      display_name: 'One',
+      slug: 'one',
+    });
   });
 });

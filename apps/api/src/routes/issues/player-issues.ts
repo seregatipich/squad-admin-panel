@@ -3,7 +3,6 @@ import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { playerIdParam } from '../../lib/issues/schemas.js';
-import { panelGuard } from '../../lib/panel-guard.js';
 
 const PLAYER_CARD_ISSUES_LIMIT = 50;
 
@@ -19,10 +18,7 @@ const playerIssueRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/issues',
     { schema: { params: playerIdParam }, config: { permissions: ['issue:view'] } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const openForPlayer = and(
         eq(issueLinks.entityType, 'player'),
         eq(issueLinks.entityId, req.params.playerId),

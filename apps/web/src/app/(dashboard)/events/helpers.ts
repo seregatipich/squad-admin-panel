@@ -1,10 +1,14 @@
+import { COMMON_DATE_PRESETS, type CommonDatePreset, resolveDateRange } from '@/lib/date-range';
 import {
-  COMMON_DATE_PRESETS,
-  type DateRange,
-  resolveDateRange as resolveDateRangeShared,
-} from '@/lib/date-range';
-
-export type { DateRange };
+  GUID_RE,
+  type ParamsLike,
+  type PeriodFilters,
+  parsePeriod,
+  type ServerOption,
+  setDateRangeParams,
+  setPeriodParams,
+  splitCsv,
+} from '@/lib/list-filters';
 
 export const PAGE_LIMIT = 50;
 
@@ -17,11 +21,7 @@ export const PLAYER_QUERY_MAX_LENGTH = 128;
 /** API limit for one `kind` value (apps/api/src/routes/events.ts). */
 const KIND_MAX_LENGTH = 64;
 
-/** The API validates `serverId` and `ruleId` as guids and answers 400 for the whole list otherwise. */
-const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 type OrderDir = 'asc' | 'desc';
-export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 
 export interface EventListItem {
   event_id: string;
@@ -57,25 +57,14 @@ export interface EventListResponse {
   limit: number;
 }
 
-export interface ServerOption {
-  id: string;
-  display_name: string | null;
-  slug: string | null;
-}
-
-export interface EventFilters {
+export interface EventFilters extends PeriodFilters<CommonDatePreset> {
   servers: string[];
   kinds: string[];
   playerQuery: string;
   /** Filters events whose payload carries this `rule_id` (BANNAME-3 «Срабатывания» link). */
   ruleId: string;
-  preset: DatePreset;
-  from: string;
-  to: string;
   order: OrderDir;
 }
-
-export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = COMMON_DATE_PRESETS;
 
 /** Russian labels of every event type in `EVENT_TYPES`; the kind filter always offers these. */
 const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
@@ -112,31 +101,6 @@ const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
 
 const KIND_LABELS = new Map(KNOWN_EVENT_KINDS.map((entry) => [entry.value, entry.label]));
 
-const PRESET_VALUES = new Set<DatePreset>([
-  'today',
-  'yesterday',
-  'week',
-  'month',
-  '30days',
-  'all',
-  'custom',
-]);
-
-interface ParamsLike {
-  get(key: string): string | null;
-}
-
-function isPreset(value: string | null): value is DatePreset {
-  return value !== null && PRESET_VALUES.has(value as DatePreset);
-}
-
-function splitCsv(value: string | null): string[] {
-  return (value ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-}
-
 export function defaultFilters(): EventFilters {
   return {
     servers: [],
@@ -162,9 +126,7 @@ export function parseFilters(params: ParamsLike): EventFilters {
     kinds: splitCsv(params.get('kinds')).filter((kind) => kind.length <= KIND_MAX_LENGTH),
     playerQuery: (params.get('q')?.trim() ?? '').slice(0, PLAYER_QUERY_MAX_LENGTH),
     ruleId: GUID_RE.test(rule) ? rule : '',
-    preset: isPreset(params.get('preset')) ? (params.get('preset') as DatePreset) : 'all',
-    from: params.get('from')?.trim() ?? '',
-    to: params.get('to')?.trim() ?? '',
+    ...parsePeriod(params, COMMON_DATE_PRESETS),
     order: params.get('order') === 'asc' ? 'asc' : 'desc',
   };
 }
@@ -175,17 +137,9 @@ export function buildQueryString(filters: EventFilters): string {
   if (filters.kinds.length > 0) params.set('kinds', filters.kinds.join(','));
   if (filters.playerQuery) params.set('q', filters.playerQuery);
   if (filters.ruleId) params.set('rule', filters.ruleId);
-  if (filters.preset !== 'all') params.set('preset', filters.preset);
-  if (filters.preset === 'custom') {
-    if (filters.from) params.set('from', filters.from);
-    if (filters.to) params.set('to', filters.to);
-  }
+  setPeriodParams(params, filters);
   if (filters.order !== 'desc') params.set('order', filters.order);
   return params.toString();
-}
-
-export function resolveDateRange(filters: EventFilters, now: Date = new Date()): DateRange {
-  return resolveDateRangeShared(filters, now);
 }
 
 function appendFilterParams(
@@ -202,9 +156,7 @@ function appendFilterParams(
   for (const kind of filters.kinds) params.append('kind', kind);
   if (filters.playerQuery) params.set('playerQuery', filters.playerQuery);
   if (filters.ruleId) params.set('ruleId', filters.ruleId);
-  const range = resolveDateRange(filters, now);
-  if (range.dateFrom) params.set('dateFrom', range.dateFrom.toISOString());
-  if (range.dateTo) params.set('dateTo', range.dateTo.toISOString());
+  setDateRangeParams(params, filters, now);
 }
 
 export interface ApiQueryOptions {
@@ -252,17 +204,9 @@ export function shortServerName(
   return '—';
 }
 
-export function serverOptionsFromEvents(items: EventListItem[]): ServerOption[] {
-  const seen = new Map<string, ServerOption>();
-  for (const item of items) {
-    if (!item.server_id || seen.has(item.server_id)) continue;
-    seen.set(item.server_id, {
-      id: item.server_id,
-      display_name: item.server_name,
-      slug: item.server_slug,
-    });
-  }
-  return Array.from(seen.values());
+export function eventServer(event: EventListItem): ServerOption | null {
+  if (!event.server_id) return null;
+  return { id: event.server_id, display_name: event.server_name, slug: event.server_slug };
 }
 
 export function kindOptionsFromEvents(
@@ -305,21 +249,6 @@ export function kindTone(kind: string): string {
     return 'border-amber-900 bg-amber-950/40 text-amber-300';
   }
   return 'border-neutral-800 bg-neutral-900 text-neutral-300';
-}
-
-export function mergeEventPage(fresh: EventListItem[], existing: EventListItem[]): EventListItem[] {
-  const freshIds = new Set(fresh.map((event) => event.event_id));
-  const tail = existing.filter((event) => !freshIds.has(event.event_id));
-  return [...fresh, ...tail];
-}
-
-export function appendEventPage(
-  existing: EventListItem[],
-  incoming: EventListItem[],
-): EventListItem[] {
-  const existingIds = new Set(existing.map((event) => event.event_id));
-  const additions = incoming.filter((event) => !existingIds.has(event.event_id));
-  return [...existing, ...additions];
 }
 
 /** Payload of the `server.events.appended` live frame. */

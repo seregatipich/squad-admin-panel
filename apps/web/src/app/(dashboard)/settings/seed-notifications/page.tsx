@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Button,
   Card,
@@ -12,8 +12,9 @@ import {
   PageHeader,
   Skeleton,
 } from '@/components/ui';
-import { apiFetch, apiSend } from '@/lib/api';
+import { apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 type SeedChannel = 'email' | 'webpush';
 
@@ -34,36 +35,25 @@ const CHANNELS: ReadonlyArray<{ value: SeedChannel; label: string }> = [
   { value: 'email', label: 'Email' },
 ];
 
+const NO_SERVERS: ServerItem[] = [];
+const NO_SUBSCRIPTIONS: Subscription[] = [];
+
 export default function SeedNotificationsPage() {
-  const [servers, setServers] = useState<ServerItem[]>([]);
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [loading, setLoading] = useState(true);
+  const serversRead = useApiResource<{ items: ServerItem[] }>('/api/v1/servers');
+  const subscriptionsRead = useApiResource<{ subscriptions: Subscription[] }>(
+    '/api/v1/seed-subscriptions',
+  );
+  const { setData: setSubscriptionsBody } = subscriptionsRead;
+  const servers = serversRead.data?.items ?? NO_SERVERS;
+  const subscriptions = subscriptionsRead.data?.subscriptions ?? NO_SUBSCRIPTIONS;
+  const loading = serversRead.loading || subscriptionsRead.loading;
+  const loadError = serversRead.error ?? subscriptionsRead.error;
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? (loadError ? describeLoadError(loadError) : null);
   // True while the last list request failed: the empty server list is then unknown, not empty.
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [serverBody, subscriptionBody] = await Promise.all([
-        apiFetch<{ items: ServerItem[] }>('/api/v1/servers'),
-        apiFetch<{ subscriptions: Subscription[] }>('/api/v1/seed-subscriptions'),
-      ]);
-      setServers(serverBody.items);
-      setSubscriptions(subscriptionBody.subscriptions);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
-      setError(describeLoadError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const loadFailed = loadError !== null;
+  const load = () => Promise.all([serversRead.refresh(), subscriptionsRead.refresh()]);
 
   function isSubscribed(serverId: string, channel: SeedChannel): boolean {
     return subscriptions.some((item) => item.server_id === serverId && item.channel === channel);
@@ -78,10 +68,15 @@ export default function SeedNotificationsPage() {
         method: 'PUT',
         json: { channel, enabled },
       });
-      setSubscriptions((current) =>
-        enabled
-          ? [...current, { server_id: serverId, server_name: '', channel }]
-          : current.filter((item) => !(item.server_id === serverId && item.channel === channel)),
+      setSubscriptionsBody(
+        (current) =>
+          current && {
+            subscriptions: enabled
+              ? [...current.subscriptions, { server_id: serverId, server_name: '', channel }]
+              : current.subscriptions.filter(
+                  (item) => !(item.server_id === serverId && item.channel === channel),
+                ),
+          },
       );
     } catch (err) {
       setError(describeLoadError(err));

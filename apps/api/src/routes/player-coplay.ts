@@ -8,7 +8,6 @@ import { eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const DAY_MS = 86_400_000;
 const TOP_PARTNERS_LIMIT = 20;
@@ -53,10 +52,7 @@ const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: coplayQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const { limit, include } = req.query;
 

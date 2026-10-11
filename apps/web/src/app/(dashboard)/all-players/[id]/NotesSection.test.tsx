@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LiveEvent, PlayerNote } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { json } from '@/test-support';
 import { NotesSection } from './NotesSection';
 
 vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
@@ -28,10 +29,6 @@ function note(overrides: Partial<PlayerNote> = {}): PlayerNote {
 
 function page(items: PlayerNote[], total = items.length) {
   return { items, next_cursor: null, total };
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
 }
 
 function emit(event: LiveEvent) {

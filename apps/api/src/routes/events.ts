@@ -4,8 +4,10 @@ import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-or
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { asArray } from '../lib/as-array.js';
 import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
+import { timestampIdCursor, uuidCursorId } from '../lib/cursor.js';
 import {
   type EventVisibility,
   eventVisibility,
@@ -54,34 +56,8 @@ const eventIdParam = z.object({ eventId: z.guid() });
 type FilterInput = z.infer<typeof countQuery>;
 type OrderDir = z.infer<typeof orderSchema>;
 
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-interface Cursor {
-  occurredAt: Date;
-  eventId: string;
-}
-
-function encodeCursor(occurredAt: Date, eventId: string): string {
-  return Buffer.from(`${occurredAt.toISOString()}~${eventId}`, 'utf-8').toString('base64url');
-}
-
-function decodeCursor(raw: string): Cursor | null {
-  try {
-    const decoded = Buffer.from(raw, 'base64url').toString('utf-8');
-    const sep = decoded.lastIndexOf('~');
-    if (sep < 0) return null;
-    const occurredAt = new Date(decoded.slice(0, sep));
-    const eventId = decoded.slice(sep + 1);
-    if (Number.isNaN(occurredAt.getTime())) return null;
-    if (!z.guid().safeParse(eventId).success) return null;
-    return { occurredAt, eventId };
-  } catch {
-    return null;
-  }
-}
+const cursorCodec = timestampIdCursor(uuidCursorId);
+type Cursor = NonNullable<ReturnType<typeof cursorCodec.decode>>;
 
 // `events.actor_id` is free text (a player uuid, or a label such as a worker
 // name). Casting only well-formed uuids — instead of casting `players.id` to
@@ -258,11 +234,11 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
   }
 
   function keysetPredicate(order: OrderDir, cursor: Cursor): SQL {
-    const stamp = cursor.occurredAt.toISOString();
+    const stamp = cursor.at.toISOString();
     if (order === 'desc') {
-      return sql`(${events.occurredAt}, ${events.eventId}) < (${stamp}::timestamptz, ${cursor.eventId}::uuid)`;
+      return sql`(${events.occurredAt}, ${events.eventId}) < (${stamp}::timestamptz, ${cursor.id}::uuid)`;
     }
-    return sql`(${events.occurredAt}, ${events.eventId}) > (${stamp}::timestamptz, ${cursor.eventId}::uuid)`;
+    return sql`(${events.occurredAt}, ${events.eventId}) > (${stamp}::timestamptz, ${cursor.id}::uuid)`;
   }
 
   fast.get(
@@ -273,11 +249,8 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       const clauses = buildFilters(req.query);
 
       if (req.query.cursor) {
-        const cursor = decodeCursor(req.query.cursor);
-        if (!cursor) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        const cursor = cursorCodec.decode(req.query.cursor);
+        if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(keysetPredicate(order, cursor));
       }
 
@@ -294,7 +267,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
-      const nextCursor = hasMore && last ? encodeCursor(last.occurredAt, last.eventId) : null;
+      const nextCursor = hasMore && last ? cursorCodec.encode(last.occurredAt, last.eventId) : null;
 
       const visibility = eventVisibility(req);
       return {
@@ -411,10 +384,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const rows = await fullSelection().where(eq(events.eventId, req.params.eventId)).limit(1);
       const row = rows[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'event_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'event_not_found' });
       return serializeEnvelope(row, eventVisibility(req));
     },
   );

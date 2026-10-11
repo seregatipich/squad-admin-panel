@@ -1,7 +1,6 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -18,16 +17,11 @@ import {
 import { apiFetch } from '@/lib/api';
 import type { ReportListItem, ReportLiveView, ReportStatus } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
+import { buildQueueApiQuery, buildQueueQueryString, totalPages } from '@/lib/queue-filters';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
-import {
-  buildApiQuery,
-  buildQueryString,
-  groupPendingByTarget,
-  parseFilters,
-  STATUS_FILTERS,
-  totalPages,
-} from './helpers';
+import { backToFirstPage, useUrlFilters } from '@/lib/use-url-filters';
+import { groupPendingByTarget, parseFilters, STATUS_FILTERS } from './helpers';
 import { ReportCard } from './ReportCard';
 import { ReportGroupBlock } from './ReportGroupBlock';
 import type { ReportListResponse } from './report-types';
@@ -52,30 +46,17 @@ function upsertReport(list: ReportListItem[], incoming: ReportListItem): ReportL
 }
 
 export function ReportsBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = parseFilters(searchParams);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueueQueryString, backToFirstPage);
 
   const [reports, setReports] = useState<ReportListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { data: me } = useApiResource<{ can_handle_reports?: boolean }>('/api/v1/me');
-  const canHandle = me?.can_handle_reports ?? false;
+  const canHandle = useMe().me?.can_handle_reports ?? false;
   const [view, setView] = useState<'queue' | 'analytics'>('queue');
   const loadRequestId = useRef(0);
   const reportsRef = useRef(reports);
   reportsRef.current = reports;
-
-  const navigate = useCallback(
-    (partial: Partial<{ status: '' | ReportStatus; page: number }>) => {
-      const next = { ...filters, ...partial, page: partial.page ?? 1 };
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const { status: filterStatus, page: filterPage } = filters;
   // Only the newest request may write state: a slow answer for the previous
@@ -86,7 +67,7 @@ export function ReportsBrowser() {
     setError(null);
     try {
       const data = await apiFetch<ReportListResponse>(
-        `/api/v1/reports?${buildApiQuery({ status: filterStatus, page: filterPage })}`,
+        `/api/v1/reports?${buildQueueApiQuery({ status: filterStatus, page: filterPage })}`,
       );
       if (requestId !== loadRequestId.current) return;
       setReports(data.items);

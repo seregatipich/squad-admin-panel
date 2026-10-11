@@ -28,16 +28,3 @@ export function validateGracePeriod(raw: string): GracePeriodValidation {
   }
   return { ok: true, value: parsed, error: null };
 }
-
-export function formatUpdatedAt(iso: string | null): string {
-  if (!iso) return 'ещё не изменялось';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'ещё не изменялось';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}

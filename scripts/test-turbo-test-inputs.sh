@@ -20,7 +20,7 @@ fail() {
   exit 1
 }
 
-worker='@squad/worker-stats'
+worker='@squad/worker-scheduler'
 shared=apps/workers/_test-shared/contract.ts
 glob='$TURBO_ROOT$/apps/workers/_test-shared/**'
 [ -f "$shared" ] || fail "$shared does not exist"

@@ -55,6 +55,8 @@ async function buildApp() {
   bridge = { ping: vi.fn(async () => ({ version: 'test', hostname: 'h' })) };
   const f = Fastify({ loggerInstance: logger });
   f.decorate('bridge', bridge as never);
+  f.decorate('diag', { emit: vi.fn(async () => undefined) } as never);
+  f.decorate('liveBus', { publish: vi.fn() } as never);
   await f.register(bridgeHeartbeatPlugin);
   await f.ready();
   return f;

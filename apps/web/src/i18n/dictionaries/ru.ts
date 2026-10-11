@@ -7,7 +7,6 @@
  */
 export const ru = {
   'app.title': 'Squad Admin Panel',
-  'app.description': 'Опенсорсная self-hosted админ-панель для выделенных серверов Squad',
 
   'nav.group.servers': 'Серверы',
   'nav.group.audit': 'Аудит',
@@ -122,7 +121,6 @@ export const ru = {
   'nav.serverSwitcher': 'Переключатель серверов',
   'nav.addServer': 'Сервер',
   'nav.pendingReports': 'Жалоб в очереди: {count}',
-  'nav.lastPoll': 'Последний опрос: {when}',
 
   'login.heading': 'Squad Admin Panel',
   'login.error.logoutFailed':

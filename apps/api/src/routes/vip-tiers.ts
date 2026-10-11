@@ -1,15 +1,15 @@
 import { players, roles, type VipTierRow, vipSubscriptions, vipTiers } from '@squad/db/schema';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 
 const DEFAULT_DAYS_MAX = 3650;
 const SORT_ORDER_MAX = 100_000;
 const PRICE_BONUSES_MAX = 2_147_483_647;
-
-const idParam = z.object({ id: z.guid() });
 
 const createBody = z.object({
   name: z.string().trim().min(1).max(64),
@@ -61,26 +61,6 @@ function serialize(row: VipTierRow): VipTierView {
   };
 }
 
-/**
- * Guard for VIP-tier management. The catalog is administered from the
- * `/settings/economy` "VIP tiers" section behind the `can_edit_roles` gate,
- * because a tier composes RBAC roles (VIPSUB-3, issue #169).
- */
-function editRolesGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canEditRoles) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_edit_roles' };
-  }
-  return null;
-}
-
 const vipTiersRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -117,31 +97,28 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     return null;
   }
 
-  fast.get('/api/v1/vip-tiers', { config: { audit: false } }, async (req, reply) => {
-    const denied = editRolesGuard(req, reply);
-    if (denied) return denied;
-    const rows = await app.db
-      .select()
-      .from(vipTiers)
-      .orderBy(asc(vipTiers.sortOrder), asc(vipTiers.name));
-    return { rows: rows.map(serialize) };
-  });
+  fast.get(
+    '/api/v1/vip-tiers',
+    { config: { roleFlags: ['canEditRoles'], audit: false } },
+    async () => {
+      const rows = await app.db
+        .select()
+        .from(vipTiers)
+        .orderBy(asc(vipTiers.sortOrder), asc(vipTiers.name));
+      return { rows: rows.map(serialize) };
+    },
+  );
 
   fast.post(
     '/api/v1/vip-tiers',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'vip_tier.create', resource: 'vip_tier' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'vip_tier.create', resource: 'vip_tier' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-
       const body = req.body;
       const roleProblem = await tierRoleProblem(body.role_id);
       if (roleProblem) {
@@ -149,8 +126,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
         return { error: roleProblem.error };
       }
       if (body.price_bonuses != null && body.default_days == null) {
-        reply.code(422);
-        return { error: 'price_requires_days' };
+        return reply.code(422).send({ error: 'price_requires_days' });
       }
 
       const id = uuidv7();
@@ -166,26 +142,16 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           isActive: body.is_active,
         });
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
-          reply.code(409);
-          return { error: 'vip_tier_name_taken' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'vip_tier_name_taken' });
         throw err;
       }
 
       const after = await loadRow(id);
-      if (!after) {
-        reply.code(500);
-        return { error: 'persist_failed' };
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { targetId: id, before: null, after: serialize(after) };
 
-      reply.code(201);
-      return serialize(after);
+      return reply.code(201).send(serialize(after));
     },
   );
 
@@ -193,22 +159,14 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/vip-tiers/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'vip_tier.update', resource: 'vip_tier' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'vip_tier.update', resource: 'vip_tier' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-
       const before = await loadRow(req.params.id);
-      if (!before) {
-        reply.code(404);
-        return { error: 'vip_tier_not_found' };
-      }
+      if (!before) return reply.code(404).send({ error: 'vip_tier_not_found' });
 
       const body = req.body;
       const roleProblem = body.role_id !== undefined ? await tierRoleProblem(body.role_id) : null;
@@ -220,8 +178,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       const nextPrice = body.price_bonuses !== undefined ? body.price_bonuses : before.priceBonuses;
       const nextDays = body.default_days !== undefined ? body.default_days : before.defaultDays;
       if (nextPrice != null && nextDays == null) {
-        reply.code(422);
-        return { error: 'price_requires_days' };
+        return reply.code(422).send({ error: 'price_requires_days' });
       }
 
       const updates: Partial<typeof vipTiers.$inferInsert> = { updatedAt: new Date() };
@@ -236,21 +193,12 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       try {
         await app.db.update(vipTiers).set(updates).where(eq(vipTiers.id, req.params.id));
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
-          reply.code(409);
-          return { error: 'vip_tier_name_taken' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'vip_tier_name_taken' });
         throw err;
       }
 
       const after = await loadRow(req.params.id);
-      if (!after) {
-        reply.code(500);
-        return { error: 'persist_failed' };
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { before: serialize(before), after: serialize(after) };
 
@@ -262,22 +210,14 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/vip-tiers/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'vip_tier.delete', resource: 'vip_tier' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'vip_tier.delete', resource: 'vip_tier' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-
       const before = await loadRow(req.params.id);
-      if (!before) {
-        reply.code(404);
-        return { error: 'vip_tier_not_found' };
-      }
+      if (!before) return reply.code(404).send({ error: 'vip_tier_not_found' });
 
       // A tier grants its role via VIPSUB-1 (players.role_id + role_expires_at).
       // Refuse deletion while players still hold that role on a live grant, so
@@ -292,8 +232,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           ),
         );
       if ((activeCount[0]?.count ?? 0) > 0) {
-        reply.code(409);
-        return { error: 'vip_tier_has_active_assignments' };
+        return reply.code(409).send({ error: 'vip_tier_has_active_assignments' });
       }
 
       // vip_subscriptions.tier_id is ON DELETE RESTRICT: a tier anyone ever
@@ -304,10 +243,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
         .from(vipSubscriptions)
         .where(eq(vipSubscriptions.tierId, req.params.id))
         .limit(1);
-      if (subscription) {
-        reply.code(409);
-        return { error: 'vip_tier_has_subscriptions' };
-      }
+      if (subscription) return reply.code(409).send({ error: 'vip_tier_has_subscriptions' });
 
       try {
         await app.db.delete(vipTiers).where(eq(vipTiers.id, req.params.id));
@@ -317,8 +253,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23503' ||
           (err as { cause?: { code?: string } }).cause?.code === '23503'
         ) {
-          reply.code(409);
-          return { error: 'vip_tier_has_subscriptions' };
+          return reply.code(409).send({ error: 'vip_tier_has_subscriptions' });
         }
         throw err;
       }

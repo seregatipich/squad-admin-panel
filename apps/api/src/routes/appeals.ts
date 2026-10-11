@@ -5,7 +5,9 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import type { PlayerIdentity } from '../lib/moderation-enforce.js';
+import { requestUser } from '../lib/request-user.js';
 import { unbanPlayerOnServer } from './moderation-actions.js';
 
 const PAGE_SIZE_DEFAULT = 20;
@@ -18,8 +20,6 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
-
-const idParams = z.object({ id: z.guid() });
 
 const patchBody = z.object({
   status: z.enum(['in_review', 'approved', 'rejected']),
@@ -85,7 +85,7 @@ function serializeAppeal(row: AppealRow) {
     internal_note: row.internalNote,
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
-    decided_at: row.decidedAt ? row.decidedAt.toISOString() : null,
+    decided_at: row.decidedAt?.toISOString() ?? null,
     player: row.playerId
       ? {
           id: row.playerId,
@@ -172,13 +172,10 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/appeals/:id',
-    { schema: { params: idParams }, config: { permissions: ['mod:unban'], audit: false } },
+    { schema: { params: idParam }, config: { permissions: ['mod:unban'], audit: false } },
     async (req, reply) => {
       const row = await loadAppeal(req.params.id);
-      if (!row) {
-        reply.code(404);
-        return { error: 'appeal_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'appeal_not_found' });
       return serializeAppeal(row);
     },
   );
@@ -194,32 +191,24 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
   fast.patch(
     '/api/v1/appeals/:id',
     {
-      schema: { params: idParams, body: patchBody },
+      schema: { params: idParam, body: patchBody },
       config: {
         permissions: ['mod:unban'],
         audit: { action: 'appeal.status_change', resource: 'ban_appeal' },
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: the mod:unban gate guarantees req.user
-      const actor = req.user!;
+      const actor = requestUser(req);
 
       const existing = await loadAppeal(req.params.id);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'appeal_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'appeal_not_found' });
       const current = existing.status;
       if (!isAppealStatus(current)) throw new Error(`unknown ban_appeals.status: ${current}`);
 
       const allowed = APPEAL_TRANSITIONS[current];
-      if (allowed.length === 0) {
-        reply.code(409);
-        return { error: 'appeal_already_decided' };
-      }
+      if (allowed.length === 0) return reply.code(409).send({ error: 'appeal_already_decided' });
       if (!allowed.includes(req.body.status)) {
-        reply.code(400);
-        return { error: 'invalid_transition' };
+        return reply.code(400).send({ error: 'invalid_transition' });
       }
 
       const before = serializeAppeal(existing);
@@ -248,8 +237,9 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
           latestStatus !== undefined &&
           isAppealStatus(latestStatus) &&
           APPEAL_TRANSITIONS[latestStatus].length === 0;
-        reply.code(409);
-        return { error: terminal ? 'appeal_already_decided' : 'appeal_status_changed' };
+        return reply
+          .code(409)
+          .send({ error: terminal ? 'appeal_already_decided' : 'appeal_status_changed' });
       }
 
       let revert: RevertSummary | null = null;
@@ -258,7 +248,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
         const outcome = await revertAppellantBans(
           existing,
           { playerId: actor.playerId, canonicalName: actor.canonicalName },
-          req.ip ?? null,
+          req.ip,
           `Апелляция #${Number(existing.number)} одобрена`,
         );
         if (!outcome.ok) {

@@ -1,9 +1,4 @@
-import {
-  DEDUP_KEY,
-  DEDUP_TTL_SECONDS,
-  type EventEnvelope,
-  hasPluginPermission,
-} from '@squad/shared-types';
+import { DEDUP_KEY, DEDUP_TTL_SECONDS, type EventEnvelope } from '@squad/shared-types';
 import {
   discoverEventStreams,
   ensureConsumerGroup,
@@ -12,12 +7,9 @@ import {
 } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
-import type { PluginRegistration, PluginRegistry } from './registry.js';
 
 /** Consumer group name every automation-worker process shares when reading event streams. */
 export const DISPATCH_CONSUMER_GROUP = 'automation-dispatch:v1';
-/** Hard ceiling on how long a single plugin invocation may run before it is abandoned. */
-const DEFAULT_PLUGIN_TIMEOUT_MS = 5_000;
 /** How long a single XREADGROUP call blocks waiting for new entries. */
 const DEFAULT_BLOCK_MS = 1_000;
 /** Max entries read per stream per XREADGROUP call. */
@@ -29,124 +21,16 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-type PluginOutcome =
-  | { ok: true }
-  | { ok: false; reason: 'error'; error: unknown }
-  | { ok: false; reason: 'timeout' };
-
-/**
- * Runs `registration.handler.onEvent(envelope)` under a hard timeout: if the
- * handler throws synchronously, rejects asynchronously, or simply never
- * settles, this resolves with a `timeout`/`error` outcome after at most
- * `timeoutMs` so one broken plugin can never block or crash the dispatcher.
- * If the handler eventually settles after the timeout won the race, its
- * result is swallowed here (already-attached `.catch` prevents an unhandled
- * rejection).
- */
-async function invokeWithTimeout(
-  registration: PluginRegistration,
-  envelope: EventEnvelope,
-  timeoutMs: number,
-): Promise<PluginOutcome> {
-  const invocation: Promise<PluginOutcome> = Promise.resolve()
-    .then(async () => {
-      await registration.handler.onEvent(envelope);
-      return { ok: true } as const;
-    })
-    .catch((error: unknown) => ({ ok: false, reason: 'error', error }) as const);
-
-  const timeout: Promise<PluginOutcome> = new Promise((resolve) => {
-    setTimeout(() => resolve({ ok: false, reason: 'timeout' }), timeoutMs).unref?.();
-  });
-
-  return Promise.race([invocation, timeout]);
-}
-
 export interface DispatchDeps {
   redis: Redis;
-  registry: PluginRegistry;
   log: Logger;
-  pluginTimeoutMs?: number | undefined;
   /**
-   * Optional per-envelope hook run after plugin dispatch, inside the same
-   * dedup-guarded block (so a completed run is not repeated for the same
-   * event per consumer group). AUTO-1 (#72) wires the automation rule engine
-   * here. A rejection leaves the entry unacked and without a dedup key, so the
-   * reclaim sweep retries it — plugins then see the event again
-   * (at-least-once).
+   * Per-envelope hook run inside the dedup-guarded block (so a completed run
+   * is not repeated for the same event per consumer group). AUTO-1 (#72) wires
+   * the automation rule engine here. A rejection leaves the entry unacked and
+   * without a dedup key, so the reclaim sweep retries it (at-least-once).
    */
-  onEnvelope?: ((envelope: EventEnvelope) => Promise<void>) | undefined;
-}
-
-export interface DispatchResult {
-  delivered: number;
-  deniedPermission: number;
-  failed: number;
-  timedOut: number;
-}
-
-/**
- * Dispatches a single validated envelope to every plugin subscribed to its
- * event kind. Each plugin invocation is isolated from every other:
- *
- * - A plugin without the `events:read` permission never runs — it is
- *   counted as `deniedPermission` and a warning is logged.
- * - A plugin without `events:payload` still runs, but is handed a copy of
- *   the envelope with `payload` redacted to `null`.
- * - A plugin whose handler throws or hangs past `pluginTimeoutMs` is caught
- *   by `invokeWithTimeout`, logged, and counted — it never affects delivery
- *   to any other subscriber, and never rejects this function.
- */
-export async function dispatchEnvelope(
-  deps: DispatchDeps,
-  envelope: EventEnvelope,
-): Promise<DispatchResult> {
-  const { registry, log, pluginTimeoutMs = DEFAULT_PLUGIN_TIMEOUT_MS } = deps;
-  const subscribers = registry.getSubscribers(envelope.type);
-  const result: DispatchResult = { delivered: 0, deniedPermission: 0, failed: 0, timedOut: 0 };
-
-  await Promise.all(
-    subscribers.map(async (registration) => {
-      const pluginId = registration.manifest.id;
-      if (!hasPluginPermission(registration.manifest, 'events:read')) {
-        result.deniedPermission++;
-        log.warn(
-          { pluginId, eventId: envelope.event_id },
-          'plugin lacks events:read permission; dispatch skipped',
-        );
-        return;
-      }
-
-      const scoped: EventEnvelope = hasPluginPermission(registration.manifest, 'events:payload')
-        ? envelope
-        : { ...envelope, payload: null };
-
-      const outcome = await invokeWithTimeout(registration, scoped, pluginTimeoutMs);
-      if (outcome.ok) {
-        result.delivered++;
-        return;
-      }
-      if (outcome.reason === 'timeout') {
-        result.timedOut++;
-        log.error(
-          { pluginId, eventId: envelope.event_id, timeoutMs: pluginTimeoutMs },
-          'plugin handler timed out; skipped',
-        );
-        return;
-      }
-      result.failed++;
-      log.error(
-        {
-          pluginId,
-          eventId: envelope.event_id,
-          err: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
-        },
-        'plugin handler threw; skipped',
-      );
-    }),
-  );
-
-  return result;
+  onEnvelope: (envelope: EventEnvelope) => Promise<void>;
 }
 
 /**
@@ -176,8 +60,8 @@ const DEFAULT_STREAM_REFRESH_MS = 30_000;
  * 1. a malformed entry is acked and dropped;
  * 2. an entry whose dedup key already exists was fully handled by an earlier
  *    delivery, so it is only acked;
- * 3. otherwise the plugins and the `onEnvelope` hook run, and only then is
- *    the dedup key set and the entry acked.
+ * 3. otherwise the `onEnvelope` hook runs, and only then is the dedup key set
+ *    and the entry acked.
  *
  * Any rejection (an `onEnvelope` failure such as an unreachable database, or
  * a Redis error) propagates before the dedup key is written, so the entry
@@ -208,8 +92,7 @@ async function processEntry(
     return;
   }
 
-  await dispatchEnvelope(deps, envelope);
-  await deps.onEnvelope?.(envelope);
+  await deps.onEnvelope(envelope);
   await redis.set(dedupKey, '1', 'EX', DEDUP_TTL_SECONDS, 'NX');
   await redis.xack(stream, group, id);
 }
@@ -284,8 +167,8 @@ export interface RunDispatchLoopOpts extends DispatchDeps {
 /**
  * The automation worker's event-stream consumer: a consumer-group reader
  * (mirroring worker-discord's notify loop) that periodically discovers event
- * streams, reclaims stale pending entries, reads new envelopes, and dispatches
- * each to subscribed plugins via `dispatchEnvelope`.
+ * streams, reclaims stale pending entries, reads new envelopes, and hands each
+ * to the `onEnvelope` hook (the automation rule engine).
  *
  * Nothing inside an iteration rejects this function: a failing discovery keeps
  * the previous stream set, a failing group creation skips that stream until
@@ -309,13 +192,7 @@ export async function runDispatchLoop(opts: RunDispatchLoopOpts): Promise<void> 
     now = Date.now,
     log,
   } = opts;
-  const deps: DispatchDeps = {
-    redis,
-    registry: opts.registry,
-    log,
-    pluginTimeoutMs: opts.pluginTimeoutMs,
-    onEnvelope: opts.onEnvelope,
-  };
+  const deps: DispatchDeps = { redis, log, onEnvelope: opts.onEnvelope };
 
   // Streams whose group this loop has ensured. A stream first seen on a later
   // iteration was created after the loop started — typically by the XADD of a

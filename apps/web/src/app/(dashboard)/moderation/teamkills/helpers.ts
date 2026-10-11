@@ -1,3 +1,4 @@
+import { formatDateTimeRu } from '@/lib/format';
 import {
   isArrayOf,
   isFiniteNumber,
@@ -199,19 +200,6 @@ export function formatTeamkillCount(value: number): string {
   return countFmt.format(value);
 }
 
-export function formatTeamkillDate(value: string | null): string {
-  if (!value) return '—';
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return '—';
-  return at.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 interface ModerationStats {
   moderation_total: number;
   last_moderation_at: string | null;
@@ -225,7 +213,7 @@ interface ModerationStats {
  */
 export function formatLastModeration(row: ModerationStats): string {
   const type = row.last_moderation_type ? moderationActionLabel(row.last_moderation_type) : '—';
-  return `${type} · ${formatTeamkillDate(row.last_moderation_at)}`;
+  return `${type} · ${formatDateTimeRu(row.last_moderation_at)}`;
 }
 
 /**

@@ -32,8 +32,9 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import type { ClanSortField, MeResponse, ServerOption, SortOrder } from './helpers';
+import type { ClanSortField, ServerOption, SortOrder } from './helpers';
 import { clanErrorReason, priorityBadge } from './helpers';
 import { PRIORITY_TONE } from './priority-tone';
 
@@ -70,8 +71,7 @@ export default function ClansPage() {
   // create button hidden.
   const serversResource = useApiResource<{ items: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
-  const meResource = useApiResource<MeResponse>('/api/v1/me');
-  const canManageClans = meResource.data?.can_manage_clans ?? false;
+  const canManageClans = useMe().me?.can_manage_clans ?? false;
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<ClanSortField>('name');
