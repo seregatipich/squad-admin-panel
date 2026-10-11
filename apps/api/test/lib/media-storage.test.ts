@@ -87,3 +87,52 @@ describe('storeMediaUpload stream failure handling (#37)', () => {
     expect(await listFiles(baseDir)).toEqual(['ok.png']);
   });
 });
+
+describe('storeMediaUpload directory permissions (#157)', () => {
+  let baseDir: string;
+  let previousUmask: number;
+
+  beforeEach(async () => {
+    baseDir = await mkdtemp(path.join(tmpdir(), 'media-storage-'));
+    // The api container's umask; it strips group write from mkdir's mode.
+    previousUmask = process.umask(0o022);
+  });
+
+  afterEach(async () => {
+    process.umask(previousUmask);
+    await rm(baseDir, { recursive: true, force: true });
+  });
+
+  async function store(id: string, now: Date) {
+    async function* source(): AsyncGenerator<Buffer> {
+      yield PNG_HEADER;
+    }
+    return storeMediaUpload({ baseDir, id, mimeType: 'image/png', source: source(), now });
+  }
+
+  const modeOf = async (...segments: string[]) =>
+    (await stat(path.join(baseDir, ...segments))).mode & 0o7777;
+
+  it('creates the year and month directories group-writable so worker-media-publisher can delete published files', async () => {
+    await store('first', NOW);
+
+    expect(await modeOf('2026')).toBe(0o775);
+    expect(await modeOf('2026', '07')).toBe(0o775);
+  });
+
+  it('leaves the mode of an existing directory alone', async () => {
+    await mkdir(path.join(baseDir, '2026'), { mode: 0o750 });
+    await store('existing-year', NOW);
+
+    expect(await modeOf('2026')).toBe(0o750);
+    expect(await modeOf('2026', '07')).toBe(0o775);
+  });
+
+  it('creates a new month next to an existing one', async () => {
+    await store('july', NOW);
+    await store('august', new Date('2026-08-01T00:00:00Z'));
+
+    expect(await modeOf('2026', '08')).toBe(0o775);
+    expect(await listFiles(baseDir)).toEqual(expect.arrayContaining(['july.png', 'august.png']));
+  });
+});
