@@ -53,8 +53,8 @@ describe('log-ingest player-fixture isolation (#228, #257, #289)', () => {
     const collisions: string[] = [];
     for (let i = 0; i < perFile.length; i++) {
       for (let j = i + 1; j < perFile.length; j++) {
-        const [fileA, literalsA] = perFile[i];
-        const [fileB, literalsB] = perFile[j];
+        const [fileA, literalsA] = perFile[i]!;
+        const [fileB, literalsB] = perFile[j]!;
         for (const [nameA, valueA] of literalsA) {
           for (const [nameB, valueB] of literalsB) {
             if (valueA === valueB) {

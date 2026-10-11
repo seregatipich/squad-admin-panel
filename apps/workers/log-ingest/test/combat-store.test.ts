@@ -176,20 +176,20 @@ describeIfDb('handleCombat envelope writes', () => {
 
     const rows = await eventsOfKind('combat_death');
     expect(rows).toHaveLength(1);
-    const payload = rows[0].payload as Record<string, unknown>;
+    const payload = rows[0]!.payload as Record<string, unknown>;
     expect(payload.attacker_player_id).toBe(ALICE_ID);
     expect(payload.victim_player_id).toBe(BOB_ID);
     expect(payload.weapon).toBe('BP_AK74');
     expect(payload.damage).toBeCloseTo(100);
     expect(payload.is_teamkill).toBe(false);
-    expect(rows[0].actorId).toBe(ALICE_ID);
+    expect(rows[0]!.actorId).toBe(ALICE_ID);
   });
 
   it('writes a damage event with the numeric damage amount', async () => {
     await handleCombat(db, makeRedis(), command(DAMAGE_LINE));
     const rows = await eventsOfKind('combat_damage');
     expect(rows).toHaveLength(1);
-    const payload = rows[0].payload as Record<string, unknown>;
+    const payload = rows[0]!.payload as Record<string, unknown>;
     expect(payload.damage).toBeCloseTo(54.321);
     expect(payload.weapon).toBe('BP_Projectile_762x54');
   });
@@ -200,7 +200,7 @@ describeIfDb('handleCombat envelope writes', () => {
     expect(result.victimPlayerId).toBe(REVIVED_ID);
     const rows = await eventsOfKind('combat_revive');
     expect(rows).toHaveLength(1);
-    const payload = rows[0].payload as Record<string, unknown>;
+    const payload = rows[0]!.payload as Record<string, unknown>;
     expect(payload.medic_player_id).toBe(MEDIC_ID);
     expect(payload.revived_player_id).toBe(REVIVED_ID);
   });
@@ -209,7 +209,7 @@ describeIfDb('handleCombat envelope writes', () => {
     const redis = makeRedis();
     await handleCombat(db, redis, command(DEATH_LINE));
     expect(redis.publish).toHaveBeenCalledTimes(1);
-    const [channel, raw] = redis.publish.mock.calls[0];
+    const [channel, raw] = redis.publish.mock.calls[0]!;
     expect(channel).toBe(LIVE_BUS_CHANNEL);
     const frame = JSON.parse(raw as string);
     expect(frame.type).toBe('combat.event');
@@ -223,7 +223,7 @@ describeIfDb('handleCombat teamkill detection', () => {
     const result = await handleCombat(db, makeRedis(ROSTER_SAME_TEAM), command(DEATH_LINE));
     expect(result.isTeamkill).toBe(true);
     const rows = await eventsOfKind('combat_death');
-    expect((rows[0].payload as Record<string, unknown>).is_teamkill).toBe(true);
+    expect((rows[0]!.payload as Record<string, unknown>).is_teamkill).toBe(true);
   });
 
   it('does not flag an enemy kill', async () => {
@@ -243,15 +243,15 @@ describeIfDb('handleCombat player resolution edge cases', () => {
     expect(result.attackerPlayerId).not.toBeNull();
     const created = await db.select().from(players).where(eq(players.eosId, NEWCOMER_EOS));
     expect(created).toHaveLength(1);
-    expect(created[0].id).toBe(result.attackerPlayerId);
-    expect(created[0].steamId64).toBeNull();
+    expect(created[0]!.id).toBe(result.attackerPlayerId);
+    expect(created[0]!.steamId64).toBeNull();
   });
 
   it('records a suicide without a teamkill flag', async () => {
     const result = await handleCombat(db, makeRedis(ROSTER_SAME_TEAM), command(SUICIDE_LINE));
     expect(result.isTeamkill).toBe(false);
     const rows = await eventsOfKind('combat_death');
-    const payload = rows[0].payload as Record<string, unknown>;
+    const payload = rows[0]!.payload as Record<string, unknown>;
     expect(payload.is_suicide).toBe(true);
     expect(payload.is_teamkill).toBe(false);
   });
@@ -266,7 +266,7 @@ describeIfDb('handleCombat player resolution edge cases', () => {
     expect(result.victimPlayerId).toBe(BOB_ID);
     expect(result.isTeamkill).toBe(false);
     const rows = await eventsOfKind('combat_death');
-    const payload = rows[0].payload as Record<string, unknown>;
+    const payload = rows[0]!.payload as Record<string, unknown>;
     expect(payload.is_suicide).toBe(true);
     expect(payload.is_teamkill).toBe(false);
   });
@@ -276,7 +276,7 @@ describeIfDb('handleCombat player resolution edge cases', () => {
     expect(result.attackerPlayerId).toBeNull();
     const rows = await eventsOfKind('combat_damage');
     expect(rows).toHaveLength(1);
-    expect((rows[0].payload as Record<string, unknown>).attacker_player_id).toBeNull();
+    expect((rows[0]!.payload as Record<string, unknown>).attacker_player_id).toBeNull();
   });
 });
 
@@ -292,8 +292,8 @@ describeIfDb('handleCombat match association and dedup', () => {
     const result = await handleCombat(db, makeRedis(), command(DEATH_LINE));
     expect(result.matchId).toBe(matchId);
     const rows = await eventsOfKind('combat_death');
-    expect(rows[0].correlationId).toBe(matchId);
-    expect((rows[0].payload as Record<string, unknown>).match_id).toBe(matchId);
+    expect(rows[0]!.correlationId).toBe(matchId);
+    expect((rows[0]!.payload as Record<string, unknown>).match_id).toBe(matchId);
     // Issue #50 (#1073): the typed combat_events row carries the match too.
     const typed = (await db.execute(
       sql`SELECT match_uuid::text AS match_uuid FROM combat_events WHERE server_id = ${SERVER_ID}`,
@@ -324,10 +324,10 @@ describeIfDb('handleCombat dossier aggregation (DOSSIER-2)', () => {
 
     const ce = await combatEventsOfType('death');
     expect(ce).toHaveLength(1);
-    expect(ce[0].attackerPlayerId).toBe(ALICE_ID);
-    expect(ce[0].victimPlayerId).toBe(BOB_ID);
-    expect(ce[0].weapon).toBe('BP_AK74');
-    expect(ce[0].isTeamkill).toBe(false);
+    expect(ce[0]!.attackerPlayerId).toBe(ALICE_ID);
+    expect(ce[0]!.victimPlayerId).toBe(BOB_ID);
+    expect(ce[0]!.weapon).toBe('BP_AK74');
+    expect(ce[0]!.isTeamkill).toBe(false);
 
     const ws = await weaponStat(ALICE_ID, 'BP_AK74');
     expect(ws?.kills).toBe(1);

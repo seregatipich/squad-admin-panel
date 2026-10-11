@@ -38,7 +38,7 @@ function fakeDatabase(options: { failEventsInsert: () => boolean }) {
 
   /** Every lookup finds nothing: a first sighting of the line with unresolved players. */
   const select = () => {
-    const query = Promise.resolve([]) as Promise<unknown[]> & Record<string, unknown>;
+    const query = Promise.resolve<unknown[]>([]) as Promise<unknown[]> & Record<string, unknown>;
     for (const step of ['from', 'where', 'orderBy', 'limit']) query[step] = () => query;
     return query;
   };

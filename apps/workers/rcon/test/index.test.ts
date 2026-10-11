@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 vi.mock('ioredis', () => {
   const client = () => ({
@@ -51,7 +51,7 @@ vi.mock('pino', () => {
   return { default: pinoFn, multistream: vi.fn(() => ({})) };
 });
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   process.env.DATABASE_URL = 'postgres://localhost/test';

@@ -72,7 +72,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
   it('flags a message that matches an active rule and records the matched rule id', async () => {
     const detector = new ChatFlagDetector(db, 0);
     const message = 'that noobcannon spam again';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message) }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message)! }, detector);
 
     const state = await flagStateFor(message);
     expect(state.isFlagged).toBe(true);
@@ -82,7 +82,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
   it('leaves a clean message unflagged', async () => {
     const detector = new ChatFlagDetector(db, 0);
     const message = 'good game everyone well played';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message) }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message)! }, detector);
 
     const state = await flagStateFor(message);
     expect(state.isFlagged).toBe(false);
@@ -92,7 +92,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
   it('flags subsequent messages after a new rule is added, without recreating the detector', async () => {
     const detector = new ChatFlagDetector(db, 0);
     const before = 'zzqqword goes here first';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(before) }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(before)! }, detector);
     expect((await flagStateFor(before)).isFlagged).toBe(false);
 
     await db.insert(chatFlagRules).values({
@@ -104,7 +104,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
     });
 
     const after = 'zzqqword goes here second';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(after) }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(after)! }, detector);
     const state = await flagStateFor(after);
     expect(state.isFlagged).toBe(true);
     expect(state.ruleId).toBe(NEW_RULE_ID);

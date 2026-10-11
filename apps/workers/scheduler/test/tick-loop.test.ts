@@ -61,7 +61,7 @@ describe('startTickLoop (regression #999)', () => {
   });
 
   it('waitForCurrentTick resolves only after the in-flight tick settles', async () => {
-    let resolveTick: (() => void) | null = null;
+    let resolveTick = null as (() => void) | null;
     const controller = startTickLoop({
       tick: () =>
         new Promise<void>((resolve) => {

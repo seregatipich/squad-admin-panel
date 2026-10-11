@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
   bridgeClose: vi.fn().mockResolvedValue(undefined),
@@ -90,7 +90,7 @@ vi.mock('../src/sampler.js', () => ({
   runSampler: vi.fn(() => harness.stopSampler),
 }));
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   process.env.REDIS_URL = 'redis://localhost:6379/15';

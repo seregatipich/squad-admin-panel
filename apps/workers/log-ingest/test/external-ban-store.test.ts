@@ -35,8 +35,8 @@ function makeRedis() {
       return 'OK';
     }),
     del: vi.fn(async (key: string) => (keys.delete(key) ? 1 : 0)),
-    publish: vi.fn(async () => 1),
-    xadd: vi.fn(async () => 'stream-id'),
+    publish: vi.fn(async (_channel: string, _frame: string) => 1),
+    xadd: vi.fn(async (..._args: string[]) => 'stream-id'),
   };
   return redis as unknown as Redis & typeof redis;
 }
