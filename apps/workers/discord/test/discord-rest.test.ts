@@ -91,6 +91,30 @@ describe('addGuildMemberRole / removeGuildMemberRole', () => {
     expect(waits).toEqual([1000]);
   });
 
+  it.each([
+    ['a non-numeric retry_after', JSON.stringify({ retry_after: '5' })],
+    ['a JSON null body', 'null'],
+    ['an HTML body', '<html>429</html>'],
+  ])('falls back to the default wait for %s', async (_name, body) => {
+    const waits: number[] = [];
+    let first = true;
+    const deps = makeDeps(
+      async () => {
+        if (first) {
+          first = false;
+          return new Response(body, { status: 429 });
+        }
+        return new Response(null, { status: 204 });
+      },
+      async (ms) => {
+        waits.push(ms);
+      },
+    );
+
+    expect(await addGuildMemberRole(deps, USER_ID, ROLE_ID)).toEqual({ ok: true });
+    expect(waits).toEqual([1000]);
+  });
+
   it('reads the retry delay from the JSON body when the header is absent', async () => {
     const waits: number[] = [];
     let first = true;
@@ -163,6 +187,22 @@ describe('fetchGuildMemberRoles', () => {
     expect(res.ok === false && res.notAMember === false && res.failure.reason).toBe('http_error');
   });
 
+  it('reports a JSON null body as unreadable instead of throwing a TypeError', async () => {
+    const deps = makeDeps(async () => new Response('null', { status: 200 }));
+    const res = await fetchGuildMemberRoles(deps, USER_ID);
+    expect(res.ok === false && res.notAMember === false && res.failure.reason).toBe('http_error');
+    expect(res.ok === false && res.notAMember === false && res.failure.message).toContain(
+      'discord guild member response',
+    );
+  });
+
+  it('reads a member whose roles field is not a list as having no roles', async () => {
+    const deps = makeDeps(
+      async () => new Response(JSON.stringify({ roles: 'admin' }), { status: 200 }),
+    );
+    expect(await fetchGuildMemberRoles(deps, USER_ID)).toEqual({ ok: true, roles: [] });
+  });
+
   it('reports a network error instead of throwing', async () => {
     const deps = makeDeps(async () => {
       throw new Error('EAI_AGAIN');
@@ -177,7 +217,9 @@ describe('fetchGuildMemberRoles', () => {
   it('sends the bot authorization header', async () => {
     let auth: string | null = null;
     const deps = makeDeps(async (_input, init) => {
-      auth = new Headers((init?.headers ?? {}) as HeadersInit).get('authorization');
+      auth = new Headers((init?.headers ?? {}) as ConstructorParameters<typeof Headers>[0]).get(
+        'authorization',
+      );
       return new Response(JSON.stringify({ roles: [] }), { status: 200 });
     });
     await fetchGuildMemberRoles(deps, USER_ID);

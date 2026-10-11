@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildClanPriorityExpiryAuditEntry, runClanPriorityExpiryTick } from '../src/tick.js';
+import {
+  buildClanPriorityExpiryAuditEntry,
+  type ExpiredClan,
+  runClanPriorityExpiryTick,
+} from '../src/tick.js';
 
 describe('runClanPriorityExpiryTick', () => {
   it('is a no-op when there are no expired unprocessed clans', async () => {
     const deps = {
       findExpiredUnprocessedClans: vi.fn().mockResolvedValue([]),
-      expireClans: vi.fn(async (candidates: unknown[]) => ({ expired: candidates, enqueued: 0 })),
+      expireClans: vi.fn(async (candidates: ExpiredClan[]) => ({
+        expired: candidates,
+        enqueued: 0,
+      })),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
     };
 
@@ -33,7 +40,10 @@ describe('runClanPriorityExpiryTick', () => {
     const deps = {
       now,
       findExpiredUnprocessedClans: vi.fn().mockResolvedValue(expired),
-      expireClans: vi.fn(async (candidates: unknown[]) => ({ expired: candidates, enqueued: 3 })),
+      expireClans: vi.fn(async (candidates: ExpiredClan[]) => ({
+        expired: candidates,
+        enqueued: 3,
+      })),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
     };
 
@@ -54,7 +64,10 @@ describe('runClanPriorityExpiryTick', () => {
   it('does not re-fire for an already-processed clan (findExpiredUnprocessedClans excludes it)', async () => {
     const deps = {
       findExpiredUnprocessedClans: vi.fn().mockResolvedValue([]),
-      expireClans: vi.fn(async (candidates: unknown[]) => ({ expired: candidates, enqueued: 0 })),
+      expireClans: vi.fn(async (candidates: ExpiredClan[]) => ({
+        expired: candidates,
+        enqueued: 0,
+      })),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
     };
 
@@ -73,7 +86,10 @@ describe('runClanPriorityExpiryTick', () => {
           priorityExpiresAt: new Date('2026-07-14T09:00:00.000Z'),
         },
       ]),
-      expireClans: vi.fn(async (candidates: unknown[]) => ({ expired: candidates, enqueued: 1 })),
+      expireClans: vi.fn(async (candidates: ExpiredClan[]) => ({
+        expired: candidates,
+        enqueued: 1,
+      })),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
     };
     expect(Object.keys(deps)).not.toContain('clearHasPriority');
@@ -87,7 +103,10 @@ describe('runClanPriorityExpiryTick', () => {
     const boom = new Error('db unreachable');
     const deps = {
       findExpiredUnprocessedClans: vi.fn().mockRejectedValue(boom),
-      expireClans: vi.fn(async (candidates: unknown[]) => ({ expired: candidates, enqueued: 0 })),
+      expireClans: vi.fn(async (candidates: ExpiredClan[]) => ({
+        expired: candidates,
+        enqueued: 0,
+      })),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
     };
 

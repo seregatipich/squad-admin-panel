@@ -90,7 +90,7 @@ function makePollingRconServer(): Promise<{
 
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             writePacket(packet.id, '');
             writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -171,26 +171,27 @@ describe('RconSupervisor polling', () => {
       await supervisor.reconcile([liveTarget]);
 
       const deadline = Date.now() + 3000;
-      let squadsPayload: { squads: Array<{ name: string; team_id: number; size: number }> } | null =
-        null;
-      let statusPayload: {
+      type SquadsPayload = { squads: Array<{ name: string; team_id: number; size: number }> };
+      type StatusPayload = {
         state?: string;
         next_layer?: string;
         squad_count?: number;
         public_queue?: number;
         licensed_server?: boolean;
         password_protected?: boolean;
-      } | null = null;
+      };
+      let squadsPayload: SquadsPayload | null = null;
+      let statusPayload: StatusPayload | null = null;
 
       while (Date.now() < deadline && (!squadsPayload || !statusPayload?.squad_count)) {
         await sleep(25);
         for (const call of redis.set.mock.calls) {
           const [key, value] = call;
           if (key === 'rcon:squads:srv-poll' && typeof value === 'string') {
-            squadsPayload = JSON.parse(value) as typeof squadsPayload;
+            squadsPayload = JSON.parse(value) as SquadsPayload;
           }
           if (key === 'rcon:status:srv-poll' && typeof value === 'string') {
-            const parsed = JSON.parse(value) as typeof statusPayload;
+            const parsed = JSON.parse(value) as StatusPayload;
             if (parsed?.state === 'connected' && parsed.squad_count) statusPayload = parsed;
           }
         }
@@ -446,7 +447,7 @@ function makeSeedingRconServer(state: {
 
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             writePacket(packet.id, '');
             writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 const SERVER_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
@@ -98,7 +98,7 @@ vi.mock('../src/syncer.js', () => ({
   ),
 }));
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   relayOutboxMock.mockResolvedValueOnce({ relayed: 0 }).mockImplementation(

@@ -66,7 +66,7 @@ function clientErrorBody(err: FastifyError, status: number): { error: string; me
   return { error: ERROR_CODE_BY_STATUS[status] ?? 'bad_request', message: err.message };
 }
 
-export interface ErrorDiagOptions {
+interface ErrorDiagOptions {
   /**
    * Exit the process with code 1 after reporting an unhandled promise
    * rejection (default `true`). The test harness runs many app instances in

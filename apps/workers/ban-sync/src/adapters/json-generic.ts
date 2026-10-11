@@ -11,8 +11,8 @@ export interface FieldPaths {
 }
 
 export interface JsonGenericConfig {
-  list_path?: string;
-  fields?: FieldPaths;
+  list_path?: string | undefined;
+  fields?: FieldPaths | undefined;
 }
 
 const DEFAULT_FIELDS: Required<FieldPaths> = {

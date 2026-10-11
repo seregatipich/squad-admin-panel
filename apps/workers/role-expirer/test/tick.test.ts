@@ -22,7 +22,7 @@ describe('runRoleExpiryTick', () => {
       clearExpiredAssignments: vi.fn().mockResolvedValue({
         cleared: expired,
         enqueued: 2,
-        revokedSessionIds: new Map([[expired[0].playerId, ['sess-1', 'sess-2']]]),
+        revokedSessionIds: new Map([[expired[0]!.playerId, ['sess-1', 'sess-2']]]),
       }),
       notifySessionsRevoked: vi.fn().mockResolvedValue(undefined),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
@@ -37,7 +37,7 @@ describe('runRoleExpiryTick', () => {
       now,
       expect.objectContaining({ reason: 'player.role.expire', actor_player_id: null }),
     );
-    expect(deps.notifySessionsRevoked).toHaveBeenCalledWith(expired[0].playerId, [
+    expect(deps.notifySessionsRevoked).toHaveBeenCalledWith(expired[0]!.playerId, [
       'sess-1',
       'sess-2',
     ]);
@@ -114,8 +114,8 @@ describe('runRoleExpiryTick', () => {
         cleared: expired,
         enqueued: 1,
         revokedSessionIds: new Map([
-          [expired[0].playerId, ['sess-1']],
-          [expired[1].playerId, ['sess-2']],
+          [expired[0]!.playerId, ['sess-1']],
+          [expired[1]!.playerId, ['sess-2']],
         ]),
       }),
       notifySessionsRevoked: vi

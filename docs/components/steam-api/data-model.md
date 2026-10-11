@@ -28,7 +28,7 @@ Example values:
 - `bypassCache: true` skips the read (every id is cold) but still writes the fresh results.
 - Reads for a whole id list are issued together with `Promise.all`, so ioredis pipelines them rather than paying one round trip per id.
 - Cache entries are validated on read and a bad entry is treated as cold (refetched and overwritten):
-  - profiles: the value must be parseable JSON; missing fields are defaulted (`persona`/`avatarUrl` to `''`, numbers to `null`); a value that makes parsing throw (invalid JSON, or JSON `null`) is cold.
+  - profiles: the value must be a JSON object; missing or wrong-typed fields are defaulted (`persona`/`avatarUrl` to `''`, numbers to `null`); a value that is not JSON or not an object (JSON `null`) is cold.
   - bans: must match the full `SteamBanInfo` shape (type guard `isSteamBanInfo`).
   - owned games: must match the `SteamOwnedGames` shape (type guard `isSteamOwnedGames`).
 - A `SteamOwnedGames` of `{ ownsSquad: null, playtimeMinutes: null }` (private game list) is a successful result, cached for 1 h only (`OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS`).

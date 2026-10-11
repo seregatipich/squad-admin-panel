@@ -336,8 +336,9 @@ export type PayloadValidation<D> =
  * a schema, `data` is the parsed payload typed as that schema's output; types
  * without a schema (forward-compat) pass through as `unknown`.
  *
- * Not yet called by consumers: worker consumers still narrow `event.payload`
- * with assertions (see `docs/components/shared-types/flows.md`).
+ * Only the log-ingest alt-ban handler calls it; the other worker consumers
+ * still narrow `event.payload` with assertions (see
+ * `docs/components/shared-types/flows.md`).
  */
 export function validatePayload<T extends ValidatedEventType>(
   type: T,

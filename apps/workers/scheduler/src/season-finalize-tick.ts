@@ -17,7 +17,7 @@ export interface SeasonFinalizeAuditEntry {
 }
 
 export interface SeasonFinalizeTickDeps {
-  now?: Date;
+  now?: Date | undefined;
   loadActiveSeasons(): Promise<ActiveSeason[]>;
   /**
    * Recomputes the season's materialised leaderboard slice one last time, so

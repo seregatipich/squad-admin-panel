@@ -101,15 +101,15 @@ describeIfDb('chat message persistence', () => {
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
     const row = rows[0];
-    expect(row.playerId).toBe(IDENTIFIED_ID);
-    expect(row.serverId).toBe(SERVER_ID);
-    expect(row.scope).toBe('all');
-    expect(row.source).toBe('log');
-    expect(row.message).toBe('hello world');
-    expect(row.isFlagged).toBe(false);
-    expect(row.teamId).toBeNull();
-    expect(row.squadId).toBeNull();
-    expect(row.sentAt.toISOString()).toBe(chat.ts);
+    expect(row!.playerId).toBe(IDENTIFIED_ID);
+    expect(row!.serverId).toBe(SERVER_ID);
+    expect(row!.scope).toBe('all');
+    expect(row!.source).toBe('log');
+    expect(row!.message).toBe('hello world');
+    expect(row!.isFlagged).toBe(false);
+    expect(row!.teamId).toBeNull();
+    expect(row!.squadId).toBeNull();
+    expect(row!.sentAt.toISOString()).toBe(chat.ts);
   });
 
   it('maps each in-game channel to its persisted scope', async () => {
@@ -129,7 +129,7 @@ describeIfDb('chat message persistence', () => {
 
       const rows = await rowsForServer();
       expect(rows).toHaveLength(1);
-      expect(rows[0].scope).toBe(expectedScope);
+      expect(rows[0]!.scope).toBe(expectedScope);
     }
   });
 
@@ -145,9 +145,9 @@ describeIfDb('chat message persistence', () => {
 
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
-    expect(rows[0].playerId).toBe(EOS_ONLY_ID);
-    expect(rows[0].scope).toBe('team');
-    expect(rows[0].message).toBe('eos only speaking');
+    expect(rows[0]!.playerId).toBe(EOS_ONLY_ID);
+    expect(rows[0]!.scope).toBe('team');
+    expect(rows[0]!.message).toBe('eos only speaking');
   });
 
   it('does not persist an unresolved sender but still emits the live frame', async () => {
@@ -177,9 +177,9 @@ describeIfDb('chat message persistence', () => {
 
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
-    expect(rows[0].scope).toBe('broadcast');
-    expect(rows[0].source).toBe('panel');
-    expect(rows[0].playerId).toBe(ADMIN_ID);
+    expect(rows[0]!.scope).toBe('broadcast');
+    expect(rows[0]!.source).toBe('panel');
+    expect(rows[0]!.playerId).toBe(ADMIN_ID);
   });
 
   it('routes an inserted row into the current monthly child partition', async () => {

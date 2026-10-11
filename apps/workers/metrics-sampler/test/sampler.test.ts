@@ -72,10 +72,10 @@ describe('runSampler', () => {
     stop();
     expect(bridgeMetrics).toHaveBeenCalled();
     expect(redis.calls.length).toBeGreaterThanOrEqual(3);
-    expect(redis.calls[0].stream).toBe('host:metrics');
-    const vEntry = redis.calls[0].entries.find(([k]) => k === 'v');
+    expect(redis.calls[0]!.stream).toBe('host:metrics');
+    const vEntry = redis.calls[0]!.entries.find(([k]) => k === 'v');
     expect(vEntry).toBeDefined();
-    expect(JSON.parse(vEntry?.[1])).toEqual([5000, 100, 100, 10, 20, 50, 60, 70]);
+    expect(JSON.parse(vEntry?.[1]!)).toEqual([5000, 100, 100, 10, 20, 50, 60, 70]);
   });
 
   it('reports every finished pass, even a failed one, and nothing while a pass is wedged', async () => {
@@ -360,9 +360,9 @@ describe('collectContainerMetrics', () => {
     };
     await collectContainerMetrics(batchBridge() as never, redis as never, ['s1'], log);
     // args: [streamKey, 'MAXLEN', '~', '2880', '*', 'v', json]
-    expect(xaddArgs[0][1]).toBe('MAXLEN');
-    expect(xaddArgs[0][2]).toBe('~');
-    expect(xaddArgs[0][3]).toBe(String(CONTAINER_METRICS_MAXLEN));
+    expect(xaddArgs[0]![1]).toBe('MAXLEN');
+    expect(xaddArgs[0]![2]).toBe('~');
+    expect(xaddArgs[0]![3]).toBe(String(CONTAINER_METRICS_MAXLEN));
   });
 
   it('reads all tickrates with one MGET and renews each stream TTL', async () => {

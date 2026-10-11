@@ -5,6 +5,7 @@
 | File | Tier | What it covers |
 |---|---|---|
 | `packages/shared-types/test/events.test.ts` | Unit | `eventEnvelope` schema, `playerConnectedPayload`, `rconPlayersPolledPayload`, `validatePayload` dispatch |
+| `packages/shared-types/test/json-boundary.test.ts` | Unit | `parseJson`, `parseResponseJson`, `JsonBoundaryError`, `lenientOptional` |
 
 ## Running tests
 

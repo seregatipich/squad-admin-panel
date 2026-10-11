@@ -44,10 +44,14 @@ The Go bridge is the only non-TS code. Everything else — including scripts —
 - `strict: true`, `noImplicitAny`, `strictNullChecks`, `noImplicitReturns`
 - `noUnusedLocals`, `noUnusedParameters` — unused identifiers are compile errors.
 - `noUncheckedIndexedAccess` — array index access returns `T | undefined`.
+- `noImplicitOverride` — an overriding method needs the `override` keyword.
 - `verbatimModuleSyntax` — import type annotations must be explicit.
+- `exactOptionalPropertyTypes` — `false` in the base; enabled per package (see [code-style.md](code-style.md#typescript) for which ones and the remaining debt).
 - `module: ESNext`, `moduleResolution: Bundler`.
 
 Type errors are blockers. Do not use `// @ts-ignore` or `as unknown as T` casts except in generated code or test scaffolding where there is no alternative.
+
+JSON that crosses a process boundary (an external API response, a Redis value, a queue field) is not cast with `as T`: validate it with a zod schema through `parseJson` / `parseResponseJson` from `@squad/shared-types` (see [its API reference](../components/shared-types/api.md#json-boundaryts)).
 
 ## Package manager
 
