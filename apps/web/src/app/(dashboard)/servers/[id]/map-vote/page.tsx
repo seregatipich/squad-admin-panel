@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertDialog,
   Badge,
   Button,
   Card,
@@ -18,31 +19,39 @@ import {
   Switch,
   TextInput,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import {
   addCandidate,
   buildCandidatesPayload,
   buildSettingsPayload,
+  type CandidateDraft,
   type CatalogLayer,
   describeApiError,
-  type MapVoteCandidate,
   type MapVoteResponse,
   type MapVoteSettingsForm,
   type PickRow,
   type PreviewResponse,
   removeCandidateAt,
+  toCandidateDrafts,
   type VersionRow,
   validateCandidates,
   validateSettings,
 } from './helpers';
 import { PicksCard, PreviewCard, VersionsCard } from './MapVotePanels';
 
-/** Fetches an auxiliary block; a failed request yields `null` instead of failing the page. */
-async function fetchOptional<T>(url: string): Promise<T | null> {
+/** Auxiliary blocks of the page, each loaded independently of the main state. */
+type SectionName = 'preview' | 'picks' | 'layers' | 'versions';
+
+/**
+ * Fetches an auxiliary block. A failure does not fail the page, but it is
+ * reported as `failed` so the block shows an error instead of an empty state.
+ */
+async function fetchSection<T>(url: string): Promise<{ data: T | null; failed: boolean }> {
   try {
-    return await apiFetch<T>(url);
+    return { data: await apiFetch<T>(url), failed: false };
   } catch {
-    return null;
+    return { data: null, failed: true };
   }
 }
 
@@ -52,16 +61,22 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
   const [form, setForm] = useState<MapVoteSettingsForm>({
     enabled: false,
     selection: 'weighted_random',
-    layerCooldown: 3,
-    mapCooldown: 2,
+    layerCooldown: '3',
+    mapCooldown: '2',
     broadcastTemplate: '',
   });
-  const [candidates, setCandidates] = useState<MapVoteCandidate[]>([]);
+  const [candidates, setCandidates] = useState<CandidateDraft[]>([]);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [picks, setPicks] = useState<PickRow[]>([]);
   const [versions, setVersions] = useState<VersionRow[]>([]);
   const [canRestore, setCanRestore] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<string | null>(null);
+  /** Откат ждёт подтверждения, потому что заменит несохранённые правки. */
+  const [restoreConfirm, setRestoreConfirm] = useState<{
+    versionId: string;
+    dropUnknown: boolean;
+  } | null>(null);
+  const [failedSections, setFailedSections] = useState<ReadonlySet<SectionName>>(() => new Set());
   const [pool, setPool] = useState<CatalogLayer[]>([]);
   const [selectedLayer, setSelectedLayer] = useState('');
   const [confirmDeprecated, setConfirmDeprecated] = useState(false);
@@ -82,9 +97,13 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
   // there (#624).
   const lastLoadedFormRef = useRef<string | null>(null);
   const lastLoadedCandidatesRef = useRef<string | null>(null);
+  // `load` runs after mount, after every save and on retry; the responses can
+  // arrive out of order, and only the newest request may write to the page.
+  const loadSequenceRef = useRef(0);
 
   const load = useCallback(
     async (preserve: { settings?: boolean; candidates?: boolean } = {}) => {
+      const sequence = ++loadSequenceRef.current;
       setErr(null);
       try {
         const state = await apiFetch<MapVoteResponse>(`/api/v1/servers/${id}/map-vote`);
@@ -92,36 +111,45 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         // Вспомогательные блоки грузятся независимо: их сбой не должен
         // ронять форму, у которой состояние уже есть.
         const [previewBody, picksBody, layersBody, versionsBody] = await Promise.all([
-          fetchOptional<PreviewResponse>(`/api/v1/servers/${id}/map-vote/preview`),
-          fetchOptional<{ picks: PickRow[] }>(`/api/v1/servers/${id}/map-vote/picks?limit=20`),
-          fetchOptional<{ rows: CatalogLayer[] }>('/api/v1/layers'),
-          fetchOptional<{ can_restore: boolean; versions: VersionRow[] }>(
+          fetchSection<PreviewResponse>(`/api/v1/servers/${id}/map-vote/preview`),
+          fetchSection<{ picks: PickRow[] }>(`/api/v1/servers/${id}/map-vote/picks?limit=20`),
+          fetchSection<{ rows: CatalogLayer[] }>('/api/v1/layers'),
+          fetchSection<{ can_restore: boolean; versions: VersionRow[] }>(
             `/api/v1/servers/${id}/map-vote/versions?limit=20`,
           ),
         ]);
+        if (sequence !== loadSequenceRef.current) return;
 
         const loadedForm: MapVoteSettingsForm = {
           enabled: state.enabled,
           selection: state.selection,
-          layerCooldown: state.layer_cooldown,
-          mapCooldown: state.map_cooldown,
+          layerCooldown: String(state.layer_cooldown),
+          mapCooldown: String(state.map_cooldown),
           broadcastTemplate: state.broadcast_template ?? '',
         };
+        const loadedCandidates = toCandidateDrafts(state.candidates);
         lastLoadedFormRef.current = JSON.stringify(loadedForm);
-        lastLoadedCandidatesRef.current = JSON.stringify(state.candidates);
+        lastLoadedCandidatesRef.current = JSON.stringify(loadedCandidates);
         if (!preserve.settings) setForm(loadedForm);
-        if (!preserve.candidates) setCandidates(state.candidates);
+        if (!preserve.candidates) setCandidates(loadedCandidates);
         setStateLoaded(true);
-        setPreview(previewBody);
-        setPicks(picksBody?.picks ?? []);
-        setPool(layersBody?.rows ?? []);
-        setVersions(versionsBody?.versions ?? []);
-        setCanRestore(versionsBody?.can_restore ?? false);
+        setPreview(previewBody.data);
+        setPicks(picksBody.data?.picks ?? []);
+        setPool(layersBody.data?.rows ?? []);
+        setVersions(versionsBody.data?.versions ?? []);
+        setCanRestore(versionsBody.data?.can_restore ?? false);
         setCanEdit(state.can_edit);
+        const failed = new Set<SectionName>();
+        if (previewBody.failed) failed.add('preview');
+        if (picksBody.failed) failed.add('picks');
+        if (layersBody.failed) failed.add('layers');
+        if (versionsBody.failed) failed.add('versions');
+        setFailedSections(failed);
       } catch (e) {
-        setErr(describeHttpError(e));
+        if (sequence !== loadSequenceRef.current) return;
+        setErr(describeLoadError(e));
       } finally {
-        setLoading(false);
+        if (sequence === loadSequenceRef.current) setLoading(false);
       }
     },
     [id],
@@ -130,6 +158,19 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** Whether the settings or the candidate pool hold edits that were never saved. */
+  function dirtySections(): { settings: boolean; candidates: boolean } {
+    return {
+      settings: JSON.stringify(form) !== lastLoadedFormRef.current,
+      candidates: JSON.stringify(candidates) !== lastLoadedCandidatesRef.current,
+    };
+  }
+
+  /** Reloads the page state without throwing away what the operator is typing. */
+  function reloadKeepingEdits() {
+    void load(dirtySections());
+  }
 
   /**
    * Откат к сохранённой версии. Слой мог исчезнуть из каталога с момента
@@ -141,41 +182,67 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
     setErr(null);
     setMsg(null);
     try {
-      const res = await apiResult<{ count: number; dropped_layers?: string[] }>(
-        `/api/v1/servers/${id}/map-vote/versions/${versionId}/restore`,
-        { method: 'POST', json: { drop_unknown_layers: dropUnknown } },
-      );
+      const res = await apiResult<{
+        count: number;
+        dropped_layers?: string[];
+        auto_pick_disabled?: boolean;
+      }>(`/api/v1/servers/${id}/map-vote/versions/${versionId}/restore`, {
+        method: 'POST',
+        json: { drop_unknown_layers: dropUnknown },
+      });
       if (!res.ok && res.error.status === 409) {
-        const body = res.error.jsonBody<{ layers?: string[] }>() ?? {};
-        const missing = (body.layers ?? []).join(', ');
-        setErr(
-          `В этой версии есть слои, которых больше нет в каталоге: ${missing}. Нажмите «Откатить без них», чтобы восстановить остальное.`,
-        );
-        setPendingRestore(versionId);
+        const body = res.error.jsonBody<{ error?: string; layers?: string[] }>() ?? {};
+        if (body.error === 'unknown_layers_in_version') {
+          const missing = (body.layers ?? []).join(', ');
+          setErr(
+            `В этой версии есть слои, которых больше нет в каталоге: ${missing}. Нажмите «Откатить без них», чтобы восстановить остальное.`,
+          );
+          setPendingRestore(versionId);
+          return;
+        }
+      }
+      if (!res.ok) {
+        setErr(describeApiError(res.error));
         return;
       }
-      if (!res.ok) throw new Error(describeApiError(res.error));
       const body = res.data;
       const dropped = body.dropped_layers ?? [];
       setPendingRestore(null);
-      setMsg(
+      const summary =
         dropped.length > 0
           ? `Откат выполнен: ${body.count} слоёв, пропущено ${dropped.length}`
-          : `Откат выполнен: ${body.count} слоёв`,
+          : `Откат выполнен: ${body.count} слоёв`;
+      setMsg(
+        body.auto_pick_disabled
+          ? `${summary}. Автовыбор оставлен выключенным: в восстановленном пуле нет включённых кандидатов.`
+          : summary,
       );
       await load();
     } catch (e) {
-      setErr(describeHttpError(e));
+      setErr(describeLoadError(e));
     } finally {
       setSaving(false);
     }
+  }
+
+  /**
+   * Откат заменяет и правила, и пул: несохранённые правки в любой из секций
+   * пропали бы молча, поэтому при них сначала просим подтверждение.
+   */
+  function requestRestore(versionId: string, dropUnknown = false) {
+    const dirty = dirtySections();
+    if (dirty.settings || dirty.candidates) {
+      setRestoreConfirm({ versionId, dropUnknown });
+      return;
+    }
+    void restoreVersion(versionId, dropUnknown);
   }
 
   /** Enabled candidates last confirmed saved on the server, from `load`'s snapshot. */
   function savedEnabledCandidateCount(): number {
     if (!lastLoadedCandidatesRef.current) return 0;
     try {
-      return (JSON.parse(lastLoadedCandidatesRef.current) as MapVoteCandidate[]).filter(
+      return (JSON.parse(lastLoadedCandidatesRef.current) as CandidateDraft[]).filter(
         (candidate) => candidate.enabled,
       ).length;
     } catch {
@@ -202,14 +269,17 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         json: buildSettingsPayload(form),
         discardBody: true,
       });
-      if (!res.ok) throw new Error(describeApiError(res.error));
+      if (!res.ok) {
+        setErr(describeApiError(res.error));
+        return;
+      }
       setMsg('Настройки сохранены');
       // Candidates below may still be mid-edit and unsaved — reloading must
       // not silently discard them just because settings were saved (#624).
       const candidatesDirty = JSON.stringify(candidates) !== lastLoadedCandidatesRef.current;
       await load({ candidates: candidatesDirty });
     } catch (e) {
-      setErr(describeHttpError(e));
+      setErr(describeLoadError(e));
     } finally {
       setSaving(false);
     }
@@ -230,13 +300,16 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         json: buildCandidatesPayload(candidates, confirmDeprecated),
         discardBody: true,
       });
-      if (!res.ok) throw new Error(describeApiError(res.error));
+      if (!res.ok) {
+        setErr(describeApiError(res.error));
+        return;
+      }
       setMsg('Кандидаты сохранены');
       // Settings above may still be mid-edit and unsaved (#624).
       const settingsDirty = JSON.stringify(form) !== lastLoadedFormRef.current;
       await load({ settings: settingsDirty });
     } catch (e) {
-      setErr(describeHttpError(e));
+      setErr(describeLoadError(e));
     } finally {
       setSaving(false);
     }
@@ -249,7 +322,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
     setSelectedLayer('');
   }
 
-  function updateCandidate(index: number, patch: Partial<MapVoteCandidate>) {
+  function updateCandidate(index: number, patch: Partial<CandidateDraft>) {
     setCandidates((prev) => prev.map((c, i) => (i === index ? { ...c, ...patch } : c)));
   }
 
@@ -289,7 +362,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
           tone="crit"
           title={err}
           action={
-            <Button size="sm" onClick={() => void load()}>
+            <Button size="sm" onClick={reloadKeepingEdits}>
               Повторить
             </Button>
           }
@@ -349,9 +422,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
                   value={form.layerCooldown}
                   disabled={!canEdit}
                   aria-label="Кулдаун слоя (матчей)"
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, layerCooldown: Number(e.target.value) }))
-                  }
+                  onChange={(e) => setForm((f) => ({ ...f, layerCooldown: e.target.value }))}
                 />
               </div>
             }
@@ -366,7 +437,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
                   value={form.mapCooldown}
                   disabled={!canEdit}
                   aria-label="Кулдаун карты (матчей)"
-                  onChange={(e) => setForm((f) => ({ ...f, mapCooldown: Number(e.target.value) }))}
+                  onChange={(e) => setForm((f) => ({ ...f, mapCooldown: e.target.value }))}
                 />
               </div>
             }
@@ -431,7 +502,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
                     value={candidate.weight}
                     disabled={!canEdit}
                     aria-label={`Вес ${candidate.layer}`}
-                    onChange={(e) => updateCandidate(index, { weight: Number(e.target.value) })}
+                    onChange={(e) => updateCandidate(index, { weight: e.target.value })}
                   />
                 </div>
                 <Checkbox
@@ -455,6 +526,18 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         </ul>
         {canEdit ? (
           <CardBody className="space-y-3 border-t border-line">
+            {failedSections.has('layers') ? (
+              <InlineBanner
+                tone="warn"
+                title="Не удалось загрузить каталог слоёв"
+                description="Список для добавления пуст, пока каталог не загрузится."
+                action={
+                  <Button size="sm" onClick={reloadKeepingEdits}>
+                    Повторить
+                  </Button>
+                }
+              />
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-64">
                 <Select
@@ -488,16 +571,37 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         ) : null}
       </Card>
 
-      <PreviewCard preview={preview} />
+      <PreviewCard
+        preview={preview}
+        failed={failedSections.has('preview')}
+        onRetry={reloadKeepingEdits}
+      />
 
-      <PicksCard picks={picks} />
+      <PicksCard picks={picks} failed={failedSections.has('picks')} onRetry={reloadKeepingEdits} />
 
       <VersionsCard
         versions={versions}
         canRestore={canRestore}
         saving={saving}
         pendingRestore={pendingRestore}
-        onRestore={(versionId, dropUnknown) => void restoreVersion(versionId, dropUnknown)}
+        onRestore={requestRestore}
+        failed={failedSections.has('versions')}
+        onRetry={reloadKeepingEdits}
+      />
+
+      <AlertDialog
+        open={restoreConfirm !== null}
+        onClose={() => setRestoreConfirm(null)}
+        title="Откатить к сохранённой версии?"
+        body="В настройках или пуле кандидатов есть несохранённые правки — откат заменит их содержимым версии."
+        confirmLabel="Откатить"
+        cancelLabel="Отмена"
+        tone="destructive"
+        onConfirm={() => {
+          const request = restoreConfirm;
+          setRestoreConfirm(null);
+          if (request) void restoreVersion(request.versionId, request.dropUnknown);
+        }}
       />
     </PageContainer>
   );
