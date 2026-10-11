@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
@@ -50,6 +50,18 @@ beforeAll(async () => {
   app.setSerializerCompiler(serializerCompiler);
   // biome-ignore lint/suspicious/noExplicitAny: test fixture
   (app as any).decorate('redis', { xadd: async () => '0-0' });
+  // Stand-in for the auth plugin: chat frames reach only a socket holding
+  // `events:view`, the permission GET /api/v1/chat/messages requires.
+  app.addHook('onRequest', async (req: FastifyRequest) => {
+    req.user = {
+      playerId: 'chat-viewer',
+      permissions: {
+        permissions: new Set(['server:view', 'events:view']),
+        combatView: false,
+        canAssignRoles: false,
+      },
+    } as unknown as typeof req.user;
+  });
   await app.register(await import('@fastify/websocket').then((m) => m.default));
   await app.register(diagPlugin);
   await app.register(liveBusPlugin);

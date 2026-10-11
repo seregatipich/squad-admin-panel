@@ -1,12 +1,13 @@
 import { playerApiTokens } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
+import { canReceiveLiveEvent, type LiveViewer } from '../lib/live-event-access.js';
 import { loadUserPermissions, narrowToTokenScopes, type PermissionContext } from '../lib/rbac.js';
 import { ServerRingBuffer } from '../lib/server-ring-buffer.js';
 import { resolveSession } from '../lib/sessions.js';
 import { sendUnlessStalled, serialiseOnce, WS_MAX_BUFFERED_BYTES } from '../lib/ws-send.js';
 import { SESSION_COOKIE } from '../plugins/auth.js';
-import { LIVE_EVENT_AUDIENCE, type LiveEvent } from '../plugins/live-bus.js';
+import type { LiveEvent } from '../plugins/live-bus.js';
 
 const PING_INTERVAL_MS = 10_000;
 const PONG_TIMEOUT_MS = 30_000;
@@ -32,7 +33,7 @@ const MAX_EVENT_TYPE_LENGTH = 64;
 
 /**
  * How each modelled live event type reaches a socket. `broadcast` types go to
- * every connection (subject to the per-event access filters below); `opt_in`
+ * every connection allowed to see them (`canReceiveLiveEvent`); `opt_in`
  * types only to a socket that sent `{ type: 'subscribe', events: [...] }` for
  * them — the high-volume streams (chat, combat, roster snapshots) and types no
  * page consumes by default. Every union member must be listed, so a new event
@@ -130,17 +131,24 @@ type Revalidation =
  * - every `revalidateIntervalMs` the session (or API token) is re-resolved and
  *   the player's permissions reloaded. A vanished session/token closes with
  *   {@link WS_CLOSE_SESSION_REVOKED}, a lost `server:view` with
- *   {@link WS_CLOSE_FORBIDDEN}, and the `combatView` / `canAssignRoles`
- *   filters are refreshed from the fresh permissions — narrowed to the token's
- *   scopes for an API-token connection, exactly as the HTTP auth hook does.
+ *   {@link WS_CLOSE_FORBIDDEN}, and the per-event access filters are
+ *   refreshed from the fresh permissions — narrowed to the token's scopes for
+ *   an API-token connection, exactly as the HTTP auth hook does.
+ *
+ * Every frame, live or replayed, first passes `canReceiveLiveEvent`
+ * (`lib/live-event-access.ts`): a type whose REST route needs more than
+ * `server:view` (notes, reports, marks, issues, appeals, chat, votes, alerts,
+ * external-ban matches) reaches only a socket holding that permission, and
+ * combat, own-session and own-upload frames keep their narrower audiences.
  *
  * Delivery is per socket (#69): `broadcast` types in {@link EVENT_DELIVERY}
  * reach every connection, `opt_in` types (and unmodelled worker types) only a
  * socket that subscribed with `{ type: 'subscribe', events: [...] }` (undone
  * by `{ type: 'unsubscribe', events: [...] }`; each is acknowledged with a
  * `subscribed` / `unsubscribed` frame). Subscribing to `chat.message` or
- * `combat.event` replays the buffered tail of every server — the combat tail
- * only with `combatView` — so a page gets what it missed without every other
+ * `combat.event` replays the buffered tail of every server — through the
+ * same access filter, so the chat tail needs `events:view` and the combat tail
+ * `combat:view` — so a page gets what it missed without every other
  * connection paying for it.
  */
 const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
@@ -169,8 +177,10 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
       const connectionSessionId = req.session?.id ?? null;
       const connectionSessionToken = req.session ? req.cookies[SESSION_COOKIE] : undefined;
       const connectionApiTokenId = req.apiTokenId ?? null;
-      let canViewCombat = req.user?.permissions.combatView ?? false;
-      let canAssignRoles = req.user?.permissions.canAssignRoles ?? false;
+      const viewer: LiveViewer = {
+        playerId: connectionPlayerId,
+        permissions: req.user?.permissions ?? null,
+      };
       const subscribedEvents = new Set<string>();
 
       app.diag
@@ -286,8 +296,7 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
               closeSocket(result.code, result.reason);
               return;
             }
-            canViewCombat = result.permissions.combatView;
-            canAssignRoles = result.permissions.canAssignRoles;
+            viewer.permissions = result.permissions;
           })
           .catch((err: unknown) => {
             req.log.warn({ err: (err as Error).message }, 'live-bus: revalidation failed');
@@ -298,46 +307,12 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
       }, revalidateIntervalMs);
 
       const stopForwarding = app.liveBus.subscribe((event) => {
+        if (!canReceiveLiveEvent(event, viewer)) return;
         if (event.type === 'session.revoked') {
-          if (event.data.player_id !== connectionPlayerId) return;
           safeSend(event);
           if (connectionSessionId !== null && event.data.session_id === connectionSessionId) {
             closeSocket(WS_CLOSE_SESSION_REVOKED, 'session revoked');
           }
-          return;
-        }
-        if (
-          event.type === 'alert.triggered' &&
-          (event.data.event_kind === 'seed.call_sent' ||
-            event.data.event_kind === 'server.seeding_started') &&
-          typeof event.data.player_id === 'string' &&
-          event.data.player_id !== connectionPlayerId
-        ) {
-          return;
-        }
-        if (
-          event.type === 'alert.triggered' &&
-          (event.data.event_kind === 'role_expiring' ||
-            // VIPSUB-5 (#171): a failed subscription renewal names the player,
-            // so it goes to the same audience as an expiry reminder.
-            event.data.event_kind === 'subscription_expired') &&
-          !canAssignRoles
-        ) {
-          return;
-        }
-        // Delegated-upload notifications are private to the admin who minted
-        // the link; nobody else learns that an anonymous upload happened.
-        if (event.type === 'media.uploaded' && event.data.player_id !== connectionPlayerId) {
-          return;
-        }
-        // Every `combat.*` frame carries combat data (log-ingest also publishes
-        // `combat.vehicle`), so the gate also matches the prefix, not only the
-        // types the audience table lists.
-        if (
-          (LIVE_EVENT_AUDIENCE[event.type] === 'combat' ||
-            (event.type as string).startsWith('combat.')) &&
-          !canViewCombat
-        ) {
           return;
         }
         if (!isBroadcast(event.type) && !subscribedEvents.has(event.type)) return;
@@ -348,10 +323,11 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
         for (const type of events) {
           if (subscribedEvents.has(type)) continue;
           subscribedEvents.add(type);
-          if (type === 'chat.message') {
-            for (const buffered of chatBuffer.tail()) safeSend(buffered);
-          } else if (type === 'combat.event' && canViewCombat) {
-            for (const buffered of combatBuffer.tail()) safeSend(buffered);
+          let replay: LiveEvent[] = [];
+          if (type === 'chat.message') replay = chatBuffer.tail();
+          else if (type === 'combat.event') replay = combatBuffer.tail();
+          for (const buffered of replay) {
+            if (canReceiveLiveEvent(buffered, viewer)) safeSend(buffered);
           }
         }
         safeSend({ type: 'subscribed', events: [...subscribedEvents] });
