@@ -47,7 +47,7 @@ export function DossierVehiclesTab({
 
       {vehicles.length > 0 ? (
         <section className="space-y-2">
-          <h3 className="text-[13px] font-semibold text-ink">На технике</h3>
+          <h3 className="text-sm font-semibold text-ink">На технике</h3>
           <Table ariaLabel="Техника, на которой играл игрок">
             <TableHead sticky={false}>
               <tr>
@@ -82,7 +82,7 @@ export function DossierVehiclesTab({
 
       {vehicleKills.length > 0 ? (
         <section className="space-y-2">
-          <h3 className="text-[13px] font-semibold text-ink">Уничтожено</h3>
+          <h3 className="text-sm font-semibold text-ink">Уничтожено</h3>
           <Table ariaLabel="Техника, уничтоженная игроком">
             <TableHead sticky={false}>
               <tr>

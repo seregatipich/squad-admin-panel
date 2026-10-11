@@ -66,7 +66,7 @@ export function ReportGroupBlock({
        а не порядком классов здесь. */
     <section className="space-y-3 rounded-card border border-warn/40 bg-warn/10 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold text-ink">
+        <h2 className="text-sm font-semibold text-ink">
           {group.reports.length} жалоб на игрока {targetLabel}
         </h2>
         {canHandle ? (

@@ -73,7 +73,7 @@ export function AddMemberModal({
           {results.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3 py-2">
               <div className="flex min-w-0 flex-col">
-                <span className="truncate text-[13px]">{r.canonical_name}</span>
+                <span className="truncate text-sm">{r.canonical_name}</span>
                 <span className="font-mono text-2xs text-ink-3">{r.steam_id64 ?? '—'}</span>
               </div>
               <Button size="sm" variant="primary" onClick={() => onAdd(r)}>

@@ -139,7 +139,7 @@ export function CardHeader({
 
   const titleRow = (
     <>
-      <Heading className="truncate text-[13px] font-medium text-ink">{title}</Heading>
+      <Heading className="truncate text-sm font-medium text-ink">{title}</Heading>
       {count !== undefined && count !== null && count !== false && (
         <span className="shrink-0 font-mono text-xs tabular-nums text-ink-3">{count}</span>
       )}

@@ -167,7 +167,7 @@ export function AltsSection({ playerId }: { playerId: string }) {
           ) : (
             <>
               <section className="space-y-2">
-                <h3 className="text-[13px] font-semibold text-ink">
+                <h3 className="text-sm font-semibold text-ink">
                   Подтверждённые связи{confirmedLinks.length ? ` (${confirmedLinks.length})` : ''}
                 </h3>
                 {confirmedLinks.length === 0 ? (
@@ -199,7 +199,7 @@ export function AltsSection({ playerId }: { playerId: string }) {
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-[13px] font-semibold text-ink">
+                <h3 className="text-sm font-semibold text-ink">
                   Топ кандидатов{unresolved.length ? ` (${unresolved.length})` : ''}
                 </h3>
                 {candidateRows.length === 0 ? (

@@ -118,7 +118,7 @@ export function AlertDialog({
       }
     >
       <div className="space-y-3">
-        <div className="text-[13px] text-ink-2">{body}</div>
+        <div className="text-sm text-ink-2">{body}</div>
         {challenge && (
           <div className="space-y-1">
             <label htmlFor={inputId} className="block text-xs text-ink-2">
@@ -133,7 +133,7 @@ export function AlertDialog({
               autoComplete="off"
               spellCheck={false}
               aria-describedby={challenge.hint ? hintId : undefined}
-              className="h-8 w-full rounded-ctl border border-line bg-raised px-2.5 text-[13px] text-ink"
+              className="h-8 w-full rounded-ctl border border-line bg-raised px-2.5 text-sm text-ink"
             />
             {challenge.hint && (
               <p id={hintId} className="text-xs text-ink-3">

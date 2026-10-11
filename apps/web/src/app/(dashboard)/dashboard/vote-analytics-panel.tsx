@@ -95,7 +95,7 @@ export function VoteAnalyticsPanel({ servers }: { servers: AnalyticsServerOption
           </CardGrid>
 
           <figure className="space-y-2">
-            <figcaption className="text-[13px] font-semibold text-ink">
+            <figcaption className="text-sm font-semibold text-ink">
               Динамика голосований по дням
             </figcaption>
             {data.trend.length === 0 ? (
@@ -133,7 +133,7 @@ export function VoteAnalyticsPanel({ servers }: { servers: AnalyticsServerOption
           </figure>
 
           <figure className="space-y-2">
-            <figcaption className="text-[13px] font-semibold text-ink">
+            <figcaption className="text-sm font-semibold text-ink">
               Распределение по времени суток (UTC)
             </figcaption>
             <div
@@ -191,9 +191,7 @@ export function VoteAnalyticsPanel({ servers }: { servers: AnalyticsServerOption
 
           <div className="grid gap-6 lg:grid-cols-2">
             <figure className="space-y-2">
-              <figcaption className="text-[13px] font-semibold text-ink">
-                Топ инициаторов
-              </figcaption>
+              <figcaption className="text-sm font-semibold text-ink">Топ инициаторов</figcaption>
               {data.top_initiators.length === 0 ? (
                 <p className="text-xs text-ink-3">Нет данных.</p>
               ) : (
@@ -223,7 +221,7 @@ export function VoteAnalyticsPanel({ servers }: { servers: AnalyticsServerOption
             </figure>
 
             <figure className="space-y-2">
-              <figcaption className="text-[13px] font-semibold text-ink">
+              <figcaption className="text-sm font-semibold text-ink">
                 Серийные скиперы
                 {data.serial_skipper_window_days ? (
                   <span className="ml-1.5 font-normal text-ink-3">
@@ -271,7 +269,7 @@ function PassRateList({
 }) {
   return (
     <figure className="space-y-2">
-      <figcaption className="text-[13px] font-semibold text-ink">{title}</figcaption>
+      <figcaption className="text-sm font-semibold text-ink">{title}</figcaption>
       {rows.length === 0 ? (
         <p className="text-xs text-ink-3">Нет данных.</p>
       ) : (

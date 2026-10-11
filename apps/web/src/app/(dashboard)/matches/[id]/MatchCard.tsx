@@ -293,7 +293,7 @@ function Field({ label, value, title }: { label: string; value: string; title?: 
   return (
     <div className="flex flex-col gap-1">
       <dt className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</dt>
-      <dd className="text-[13px] text-ink" title={title ?? undefined}>
+      <dd className="text-sm text-ink" title={title ?? undefined}>
         {value}
       </dd>
     </div>

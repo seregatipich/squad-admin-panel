@@ -593,7 +593,7 @@ function RoleCard({
 
         <section className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-[13px] font-semibold text-ink">Squad permissions</h3>
+            <h3 className="text-sm font-semibold text-ink">Squad permissions</h3>
             {/* Фильтр работает по массиву из 21 элемента, поэтому это обычное
                 поле, а не `SearchField`: отложенная отправка нужна запросу в
                 базу, а здесь она была бы задержкой ради задержки. */}

@@ -261,7 +261,7 @@ export function ModerationHistorySection({
         ) : (
           <ul className="space-y-2">
             {actions.map((action) => (
-              <li key={action.id} className="rounded-ctl border border-line p-2 text-[13px]">
+              <li key={action.id} className="rounded-ctl border border-line p-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex flex-wrap items-center gap-2">
                     <Badge size="sm" tone={moderationActionTone(action.action_type)}>

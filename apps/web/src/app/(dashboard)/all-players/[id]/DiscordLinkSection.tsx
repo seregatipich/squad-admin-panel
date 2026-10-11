@@ -167,7 +167,7 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
         {data?.linked ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <div className="text-[13px] text-ink">{data.discord_username}</div>
+              <div className="text-sm text-ink">{data.discord_username}</div>
               <div className="text-xs text-ink-3">
                 Привязан {formatLinkedAt(data.linked_at, locale)}
               </div>
@@ -195,7 +195,7 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
 
         {data && !data.linked ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-[13px] text-ink-3">Discord не привязан.</div>
+            <div className="text-sm text-ink-3">Discord не привязан.</div>
             {isSelf ? (
               // Адрес обслуживает API, а не маршрут Next: `ButtonLink` увёл бы
               // переход в клиентскую навигацию, поэтому здесь обычный `<a>`

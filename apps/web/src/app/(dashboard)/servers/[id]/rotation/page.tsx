@@ -236,7 +236,7 @@ export default function RotationPage({ params }: { params: Promise<{ id: string 
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[13px] text-ink">{entry.layer}</span>
+                  <span className="font-mono text-sm text-ink">{entry.layer}</span>
                   {!entry.known ? <Badge tone="warn">Нет в каталоге слоёв</Badge> : null}
                   {entry.is_seed ? <Badge tone="accent">Seed</Badge> : null}
                 </div>

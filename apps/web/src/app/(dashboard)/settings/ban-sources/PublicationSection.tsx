@@ -191,7 +191,7 @@ export function PublicationSection() {
             {SCOPE_OPTIONS.map((option) => (
               <label
                 key={option.value}
-                className="flex min-h-7 cursor-pointer items-center gap-2 text-[13px] text-ink"
+                className="flex min-h-7 cursor-pointer items-center gap-2 text-sm text-ink"
               >
                 <input
                   type="radio"

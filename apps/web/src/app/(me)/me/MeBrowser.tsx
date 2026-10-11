@@ -206,7 +206,7 @@ export function MeBrowser({ displayName }: { displayName: string }) {
             <CardBody className="space-y-3">
               {current ? (
                 <div className="space-y-2">
-                  <p className="text-[13px] text-ink">
+                  <p className="text-sm text-ink">
                     {current.tier_name ?? 'Тариф'} — {current.price_bonuses} бонусов каждые{' '}
                     {current.renews_every_days} дн.
                   </p>

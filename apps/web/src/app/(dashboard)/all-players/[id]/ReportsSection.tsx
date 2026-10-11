@@ -126,7 +126,7 @@ export function ReportsSection({ playerId }: { playerId: string }) {
         ) : (
           <ul className="space-y-2">
             {items.map((report) => (
-              <li key={report.id} className="rounded-ctl border border-line p-2 text-[13px]">
+              <li key={report.id} className="rounded-ctl border border-line p-2 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge size="sm" tone={STATUS_TONE[report.status]}>
                     {REPORT_STATUS_LABELS[report.status]}

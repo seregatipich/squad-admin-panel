@@ -223,7 +223,7 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
                     </span>
                     <MarkTypeIcon icon={mark.mark_type.icon} className="mt-0.5 size-4" />
                     <div>
-                      <div className="text-[13px] font-medium text-ink">
+                      <div className="text-sm font-medium text-ink">
                         {mark.mark_type.label_ru}
                         <span className="ml-1 text-2xs font-normal text-ink-3">
                           {mark.mark_type.label_en}

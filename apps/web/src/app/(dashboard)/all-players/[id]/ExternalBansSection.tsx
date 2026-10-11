@@ -149,12 +149,12 @@ export function ExternalBansSection({
                         {group.source.discord_url ? (
                           <SafeExternalLink
                             href={group.source.discord_url}
-                            className="text-[13px] text-accent"
+                            className="text-sm text-accent"
                           >
                             {group.source.name}
                           </SafeExternalLink>
                         ) : (
-                          <span className="text-[13px] text-ink">{group.source.name}</span>
+                          <span className="text-sm text-ink">{group.source.name}</span>
                         )}
                         <Badge size="sm" tone={TRUST_TONE[group.source.trust_level] ?? 'neutral'}>
                           {trustLevelLabel(group.source.trust_level)}

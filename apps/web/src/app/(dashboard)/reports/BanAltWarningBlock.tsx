@@ -39,7 +39,7 @@ export function BanAltWarningBlock({
        а `warn` у полосы означает `role="alert"` — интерактивный список в
        живой области объявлялся бы целиком при каждом переключении. */
     <div className="space-y-3 rounded-card border border-warn/40 bg-warn/10 p-3">
-      <h3 className="text-[13px] font-semibold text-ink">У игрока есть связанные аккаунты</h3>
+      <h3 className="text-sm font-semibold text-ink">У игрока есть связанные аккаунты</h3>
       {warning.confirmed.length > 0 ? (
         <div className="space-y-1">
           <p className="text-xs text-ink-2">Подтверждённые связи</p>

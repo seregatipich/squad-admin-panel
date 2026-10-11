@@ -393,7 +393,7 @@ export function QuickModerationDialog({
                     <Checkbox
                       key={entry.value}
                       label={
-                        <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
+                        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                           <i
                             aria-hidden="true"
                             className={`size-2 shrink-0 rounded-[2px] ${checked ? tile.dot : 'bg-ink-4'}`}

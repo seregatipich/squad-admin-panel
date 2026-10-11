@@ -70,7 +70,7 @@ export function LocationSection({
           />
         ) : (
           <CardBody>
-            <ul className="space-y-1 text-[13px]">
+            <ul className="space-y-1 text-sm">
               {locations.map((loc) => (
                 <li key={loc.country_code} className="flex items-center gap-2">
                   <CountryCodeChip code={loc.country_code} />
@@ -100,7 +100,7 @@ export function LocationSection({
         ) : (
           <div className="space-y-1">
             <p className="text-2xs uppercase tracking-[0.06em] text-ink-3">Текущая</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <CountryCodeChip code={current.country_code} />
               {current.country_code ? (
                 <span className="font-medium">{locationLabel(current)}</span>

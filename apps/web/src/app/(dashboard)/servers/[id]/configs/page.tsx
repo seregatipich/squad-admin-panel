@@ -414,7 +414,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[13px] font-semibold text-ink">{selected}</span>
+                  <span className="font-mono text-sm font-semibold text-ink">{selected}</span>
                   {selectedFile ? (
                     <Badge
                       tone={BEHAVIOR_BADGE[selectedFile.behavior].tone}

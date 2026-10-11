@@ -226,7 +226,7 @@
   /* Pulse is reserved for the "live" state and runs very slowly. */
   --animate-pulse: pulse 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 
-  --text-2xs: 0.6875rem;
+  --text-2xs: 0.75rem;
   --text-2xs--line-height: 1.35;
 }
 
@@ -245,6 +245,7 @@
   }
 
   html {
+    font-size: 106.25%;
     color-scheme: dark;
     /* Kit icons in public/kits are black glyphs: invert them for the dark
        base so they read as white silhouettes. */
@@ -252,7 +253,7 @@
   }
 
   body {
-    @apply bg-bg text-ink font-sans text-[13px] leading-[1.45] antialiased;
+    @apply bg-bg text-ink font-sans text-[15px] leading-[1.5] antialiased;
     font-feature-settings: "cv11", "ss01";
   }
 

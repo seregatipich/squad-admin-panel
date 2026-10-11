@@ -121,7 +121,7 @@ export function LogConsole({
           не к чему прислониться, и он висел бы над консолью сам по себе. */}
       {title ? (
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+          <h2 className="text-sm font-semibold text-ink">{title}</h2>
           {live !== undefined ? (
             <StatusDot
               state={live ? 'good' : 'idle'}

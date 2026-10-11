@@ -5,7 +5,7 @@ import { evidenceLabel, isExternalLinkEvidence, isImageEvidence, isVideoEvidence
 export function ReportEvidenceBlock({ evidence }: { evidence: ReportEvidenceItem[] }) {
   return (
     <div className="space-y-2 border-t border-line pt-3">
-      <h3 className="text-[13px] font-semibold text-ink">Доказательства</h3>
+      <h3 className="text-sm font-semibold text-ink">Доказательства</h3>
       <div className="flex flex-wrap gap-3">
         {evidence.map((item) => (
           <div key={item.id} className="max-w-[220px] space-y-1">

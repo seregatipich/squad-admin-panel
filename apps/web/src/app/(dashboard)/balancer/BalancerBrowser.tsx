@@ -622,7 +622,7 @@ function Signal({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1">
       <dt className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</dt>
-      <dd className="text-[13px] tabular-nums text-ink">{value}</dd>
+      <dd className="text-sm tabular-nums text-ink">{value}</dd>
     </div>
   );
 }

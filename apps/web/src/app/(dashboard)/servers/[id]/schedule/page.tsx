@@ -369,7 +369,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-semibold text-ink">{task.name}</span>
+                  <span className="text-sm font-semibold text-ink">{task.name}</span>
                   <Badge>{TASK_TYPE_LABELS[task.task_type]}</Badge>
                   {!task.enabled ? <Badge tone="warn">Выключена</Badge> : null}
                 </div>

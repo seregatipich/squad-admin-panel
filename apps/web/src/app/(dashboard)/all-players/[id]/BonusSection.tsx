@@ -205,7 +205,7 @@ export function BonusSection({
       />
 
       <CardBody className="space-y-4">
-        <h3 className="text-[13px] font-semibold text-ink">История бонусов</h3>
+        <h3 className="text-sm font-semibold text-ink">История бонусов</h3>
 
         <Toolbar
           filters={

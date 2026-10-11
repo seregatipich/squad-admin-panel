@@ -23,7 +23,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
     <div className="min-h-screen bg-bg text-ink">
       <header className="flex h-[46px] items-center border-b border-line bg-surface px-6">
         <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-4">
-          <span className="text-[13px] font-semibold text-ink">Личный кабинет</span>
+          <span className="text-sm font-semibold text-ink">Личный кабинет</span>
           <div className="flex items-center gap-3">
             <span className="text-xs text-ink-3">{me.canonical_name}</span>
             <LogoutButton />

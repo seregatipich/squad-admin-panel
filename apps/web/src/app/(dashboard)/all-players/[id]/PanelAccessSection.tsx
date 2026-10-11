@@ -209,7 +209,7 @@ export function PanelAccessSection({
               ) : null}
             </div>
           ) : (
-            <p className="text-[13px] text-ink-3">Роль не выдана.</p>
+            <p className="text-sm text-ink-3">Роль не выдана.</p>
           )
         ) : (
           <div className="space-y-3">

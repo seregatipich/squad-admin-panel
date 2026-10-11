@@ -515,7 +515,7 @@ function VoteCard({ vote }: { vote: VoteListItem }) {
             <span className="text-xs text-ink-3">{formatDateTime(vote.started_at)}</span>
           </div>
 
-          <p className="text-[13px] text-ink-2">
+          <p className="text-sm text-ink-2">
             Инициатор:{' '}
             {vote.initiator_player_id ? (
               <Link
@@ -547,7 +547,7 @@ function VoteCard({ vote }: { vote: VoteListItem }) {
 
         <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
           <Badge tone={RESULT_BADGE_TONE[tone]}>{resultLabel(vote.result)}</Badge>
-          <span className="text-[13px] tabular-nums text-ink">
+          <span className="text-sm tabular-nums text-ink">
             {vote.votes_collected}
             <span className="text-ink-3">/{vote.votes_required}</span>
           </span>

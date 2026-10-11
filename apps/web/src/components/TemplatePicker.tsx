@@ -85,7 +85,7 @@ export function TemplatePicker({
                   <span className="text-sm font-medium text-ink">{template.title}</span>
                   <Badge size="sm">{CATEGORY_LABELS[template.category]}</Badge>
                 </span>
-                <span className="mt-1.5 line-clamp-3 block text-[13px] leading-snug text-ink-3">
+                <span className="mt-1.5 line-clamp-3 block text-sm leading-snug text-ink-3">
                   {preview}
                 </span>
               </button>

@@ -174,7 +174,7 @@ export function DiskBreakdownModal({
       ) : (
         <div className="space-y-6">
           <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
-            <div className="text-[13px]">
+            <div className="text-sm">
               Всего: <strong className="font-mono text-ink">{fmt(data.total_panel_bytes)}</strong>{' '}
               <span className="text-ink-3">·</span>{' '}
               <span className="font-mono">{data.panel_pct.toFixed(1)}%</span> диска{' '}
@@ -195,7 +195,7 @@ export function DiskBreakdownModal({
               return (
                 <div key={group.title}>
                   <div className="mb-2 flex items-baseline justify-between gap-3">
-                    <span className="text-[13px] font-semibold text-ink">{group.title}</span>
+                    <span className="text-sm font-semibold text-ink">{group.title}</span>
                     <span className="font-mono text-xs tabular-nums text-ink-3">
                       {fmt(groupTotal)}
                       {total > 0 ? (
@@ -209,7 +209,7 @@ export function DiskBreakdownModal({
                       return (
                         <li key={row.label} className="space-y-1">
                           <div className="flex items-center justify-between gap-3">
-                            <span className="truncate text-[13px] text-ink-2" title={row.label}>
+                            <span className="truncate text-sm text-ink-2" title={row.label}>
                               {row.label}
                             </span>
                             <span className="shrink-0 font-mono text-xs tabular-nums text-ink-3">
@@ -234,7 +234,7 @@ export function DiskBreakdownModal({
 
           {sortedSaved.length > 0 ? (
             <div>
-              <div className="mb-2 text-[13px] font-semibold text-ink">По серверам (Saved)</div>
+              <div className="mb-2 text-sm font-semibold text-ink">По серверам (Saved)</div>
               <div className="rounded-card border border-line">
                 <Table maxHeight="18rem" ariaLabel="Место, занятое каталогами Saved по серверам">
                   <TableHead>

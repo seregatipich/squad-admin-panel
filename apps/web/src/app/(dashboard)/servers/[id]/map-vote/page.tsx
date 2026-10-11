@@ -415,7 +415,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[13px] text-ink">{candidate.layer}</span>
+                  <span className="font-mono text-sm text-ink">{candidate.layer}</span>
                   {candidate.deprecated ? <Badge tone="warn">Устаревший</Badge> : null}
                 </div>
                 {candidate.map ? (

@@ -54,7 +54,7 @@ export function SeedNotificationToast() {
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-ink">{notification.message}</p>
+            <p className="text-sm font-semibold text-ink">{notification.message}</p>
             <p className="mt-1 text-xs text-ink-3">{notification.serverName}</p>
           </div>
           <IconButton

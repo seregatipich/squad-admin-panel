@@ -109,7 +109,7 @@ export function DossierSkillTab({
           description="Источник: RNSquadJS, отдельный от боевых агрегатов панели"
         />
         <CardBody>
-          <p className="text-[13px] text-ink-2">{RNSQUADJS_UNAVAILABLE}</p>
+          <p className="text-sm text-ink-2">{RNSQUADJS_UNAVAILABLE}</p>
         </CardBody>
       </Card>
     </div>

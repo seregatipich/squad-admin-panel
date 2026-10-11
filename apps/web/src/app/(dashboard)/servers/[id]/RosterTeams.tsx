@@ -112,7 +112,7 @@ export function TeamRoster({
           {/* Флаг рядом с названием фракции: «кто против кого» читается в
               шапке команды, без перехода к карточке сервера. */}
           {team.faction ? <FactionFlag faction={team.faction} className="h-3.5 w-6" /> : null}
-          <h3 id={headingId} className="truncate text-[13px] font-semibold text-ink">
+          <h3 id={headingId} className="truncate text-sm font-semibold text-ink">
             {title}
           </h3>
           {subtitle ? <span className="shrink-0 text-xs text-ink-3">{subtitle}</span> : null}
@@ -360,7 +360,7 @@ function SquadCard({
         data-squad-header
         className="flex items-center justify-between gap-2 bg-raised px-2 py-1.5 sm:px-3"
       >
-        <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ink-2">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink-2">
           <button
             type="button"
             className="flex shrink-0 items-center text-ink-3 transition-colors hover:text-ink"
@@ -596,7 +596,7 @@ function RosterRow({
             className="size-5 shrink-0 [filter:var(--kit-icon-filter)] sm:size-7"
           />
         ) : kit ? (
-          <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
+          <span className="shrink-0 text-sm text-ink-3" title={player.role ?? undefined}>
             {kit}
           </span>
         ) : null}
@@ -622,7 +622,7 @@ function RosterRow({
           </span>
         ) : null}
       </div>
-      <div className="whitespace-nowrap text-right font-mono tabular-nums text-[12px] text-ink-2 sm:text-[13px]">
+      <div className="whitespace-nowrap text-right font-mono tabular-nums text-[12px] text-ink-2 sm:text-sm">
         <TimeOnServer firstSeenAt={player.first_seen_at} />
       </div>
     </div>

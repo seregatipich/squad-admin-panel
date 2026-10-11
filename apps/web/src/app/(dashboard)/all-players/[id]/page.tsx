@@ -175,7 +175,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
               <span
                 data-testid="player-avatar"
                 aria-hidden="true"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-ctl border border-line bg-raised font-mono text-[13px] font-medium text-ink-2"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-ctl border border-line bg-raised font-mono text-sm font-medium text-ink-2"
               >
                 {initials(player.canonical_name)}
               </span>

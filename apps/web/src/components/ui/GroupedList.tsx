@@ -144,7 +144,7 @@ export function GroupedRow({
   const body = (
     <>
       <span className="flex min-w-0 flex-col gap-1">
-        <span className={cx('text-[13px]', danger ? 'text-crit' : 'text-ink')}>{label}</span>
+        <span className={cx('text-sm', danger ? 'text-crit' : 'text-ink')}>{label}</span>
         {description && <span className="text-xs text-ink-3">{description}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-2">

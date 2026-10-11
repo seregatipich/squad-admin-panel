@@ -60,7 +60,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1">
       <dt className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</dt>
-      <dd className="text-[13px] text-ink">{value}</dd>
+      <dd className="text-sm text-ink">{value}</dd>
     </div>
   );
 }
@@ -170,7 +170,7 @@ export default function AppealStatusPage() {
                 <div className="mb-1 text-2xs uppercase tracking-[0.06em] text-ink-3">
                   Ответ администрации
                 </div>
-                <p className="whitespace-pre-wrap text-[13px] text-ink">{appeal.decision_note}</p>
+                <p className="whitespace-pre-wrap text-sm text-ink">{appeal.decision_note}</p>
               </div>
             ) : (
               <p className="text-xs text-ink-3">

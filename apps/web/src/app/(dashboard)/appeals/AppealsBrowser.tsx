@@ -397,7 +397,7 @@ function AppealCard({
           <p className="text-xs text-ink-3">Активный бан не найден.</p>
         )}
 
-        <p className="whitespace-pre-wrap text-[13px] text-ink">{appeal.body}</p>
+        <p className="whitespace-pre-wrap text-sm text-ink">{appeal.body}</p>
 
         {appeal.internal_note ? (
           <p className="text-xs text-warn">Внутренняя заметка: {appeal.internal_note}</p>

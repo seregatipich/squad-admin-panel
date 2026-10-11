@@ -381,12 +381,12 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           />
           <GroupedRow
             label="Переключён на сайдкар"
-            control={<span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>}
+            control={<span className="text-sm text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>}
           />
           <GroupedRow
             label="Последнее изменение связи"
             control={
-              <span className="text-[13px] tabular-nums text-ink">
+              <span className="text-sm tabular-nums text-ink">
                 {sidecar.status
                   ? new Date(sidecar.status.last_change).toLocaleString('ru-RU')
                   : '—'}

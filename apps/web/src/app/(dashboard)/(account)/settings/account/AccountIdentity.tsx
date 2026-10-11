@@ -30,7 +30,7 @@ export function AccountIdentity({ names }: { names: AccountNames | null }) {
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <span className="truncate text-[13px] font-medium text-ink" title={current}>
+      <span className="truncate text-sm font-medium text-ink" title={current}>
         {current}
       </span>
       {previous.length > 0 && (
@@ -56,7 +56,7 @@ export function AccountIdentity({ names }: { names: AccountNames | null }) {
               key={entry.name}
               className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0"
             >
-              <span className="min-w-0 truncate text-[13px] text-ink">{entry.name}</span>
+              <span className="min-w-0 truncate text-sm text-ink">{entry.name}</span>
               <span className="shrink-0 text-2xs tabular-nums text-ink-3">
                 {formatDay(entry.first_seen_at)} — {formatDay(entry.last_seen_at)}
               </span>

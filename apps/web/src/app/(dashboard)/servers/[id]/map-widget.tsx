@@ -350,7 +350,7 @@ export function MapWidget({ serverId, canChangeMap }: { serverId: string; canCha
                       setPickerSelected(row);
                       setConfirmDeprecated(false);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-ctl border px-3 py-2 text-left text-[13px] transition-colors duration-150 ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-ctl border px-3 py-2 text-left text-sm transition-colors duration-150 ${
                       selected
                         ? 'border-accent bg-accent-dim text-ink'
                         : 'border-line bg-raised text-ink-2 hover:text-ink'

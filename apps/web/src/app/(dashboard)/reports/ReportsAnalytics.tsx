@@ -208,7 +208,7 @@ export function ReportsAnalytics() {
           </div>
 
           <div>
-            <h3 className="mb-2 text-[13px] font-semibold text-ink">Динамика жалоб</h3>
+            <h3 className="mb-2 text-sm font-semibold text-ink">Динамика жалоб</h3>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={data.trend}>
                 <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
@@ -240,7 +240,7 @@ export function ReportsAnalytics() {
               только у модератора. Название и условие приведены к данным. */}
           {data.by_handler.length > 0 ? (
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-ink">
+              <h3 className="mb-2 text-sm font-semibold text-ink">
                 Среднее время решения по модераторам (SLA)
               </h3>
               <ResponsiveContainer width="100%" height={200}>
@@ -265,7 +265,7 @@ export function ReportsAnalytics() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-ink">Топ целей</h3>
+              <h3 className="mb-2 text-sm font-semibold text-ink">Топ целей</h3>
               {data.top_targets.length === 0 ? (
                 <p className="text-xs text-ink-3">Нет данных.</p>
               ) : (
@@ -299,7 +299,7 @@ export function ReportsAnalytics() {
             </div>
 
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-ink">Топ репортёров</h3>
+              <h3 className="mb-2 text-sm font-semibold text-ink">Топ репортёров</h3>
               {data.top_reporters.length === 0 ? (
                 <p className="text-xs text-ink-3">Нет данных.</p>
               ) : (

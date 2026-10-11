@@ -145,7 +145,7 @@ export function UploadClient({ token }: { token: string }) {
           dragging ? 'border-accent bg-accent-dim' : 'border-line bg-surface'
         }`}
       >
-        <p className="text-[13px] text-ink">Перетащите файл сюда или выберите его вручную.</p>
+        <p className="text-sm text-ink">Перетащите файл сюда или выберите его вручную.</p>
         <p className="mt-1 text-xs text-ink-3">Поддерживаются MP4, WebM, PNG и JPEG.</p>
         <label className={FILE_LABEL_CLASS}>
           Выбрать файл

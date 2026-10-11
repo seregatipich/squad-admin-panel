@@ -267,7 +267,7 @@ export function CompareOnlineView({
               </div>
             </div>
 
-            <p className="rounded-ctl border border-line p-3 text-[13px] text-ink">
+            <p className="rounded-ctl border border-line p-3 text-sm text-ink">
               {summaryLabel(data.overlap.total_seconds, data.overlap.concurrent_count)}
               <span className="ml-2 text-xs text-ink-3">
                 ({fmtDuration(data.overlap.total_seconds)})

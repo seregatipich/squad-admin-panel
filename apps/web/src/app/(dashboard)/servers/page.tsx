@@ -476,19 +476,13 @@ function ServerListCard({
           <div className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-3 py-2">
             <span className="flex min-w-0 items-center gap-2">
               <FactionFlag faction={team1} className="h-4 w-7" />
-              <span
-                className="truncate text-[13px] font-medium text-ink-2"
-                title={team1 ?? undefined}
-              >
+              <span className="truncate text-sm font-medium text-ink-2" title={team1 ?? undefined}>
                 {team1 ?? '—'}
               </span>
             </span>
             <span className="shrink-0 font-mono text-xs font-semibold text-ink-4">VS</span>
             <span className="flex min-w-0 items-center gap-2">
-              <span
-                className="truncate text-[13px] font-medium text-ink-2"
-                title={team2 ?? undefined}
-              >
+              <span className="truncate text-sm font-medium text-ink-2" title={team2 ?? undefined}>
                 {team2 ?? '—'}
               </span>
               <FactionFlag faction={team2} className="h-4 w-7" />

@@ -45,7 +45,7 @@ export default async function PublicClansPage() {
               <div className="flex items-start justify-between gap-3">
                 {/* Заголовок оставлен настоящим `h2`: по списку кланов удобнее
                     всего идти именно навигацией по заголовкам. */}
-                <h2 className="text-[13px] font-semibold text-ink">{clan.name}</h2>
+                <h2 className="text-sm font-semibold text-ink">{clan.name}</h2>
                 <span className="shrink-0 text-2xs text-ink-3">{clan.tags.join(' · ')}</span>
               </div>
               {clan.description ? (

@@ -357,7 +357,7 @@ export function StatisticsBrowser() {
             />
             <Card as="section" padding="sm">
               <figure>
-                <figcaption className="text-[13px] font-semibold text-ink">Режимы</figcaption>
+                <figcaption className="text-sm font-semibold text-ink">Режимы</figcaption>
                 {data.matches.modes.length === 0 ? (
                   <EmptyState title="Нет данных." />
                 ) : (
@@ -500,7 +500,7 @@ const ChartCard = memo(function ChartCard({
     <Card as="section" padding="sm">
       <figure>
         <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[13px] font-semibold text-ink">{title}</span>
+          <span className="text-sm font-semibold text-ink">{title}</span>
           <span className="text-xs tabular-nums text-ink-3">
             Среднее {formatMetric(series.kpi.avg)} · Максимум {formatMetric(series.kpi.max)}
             {additive ? ` · Всего ${formatMetric(stackedTotal(series))}` : null}
@@ -546,7 +546,7 @@ function RankedBars({
   return (
     <Card as="section" padding="sm">
       <figure>
-        <figcaption className="text-[13px] font-semibold text-ink">{title}</figcaption>
+        <figcaption className="text-sm font-semibold text-ink">{title}</figcaption>
         {rows.length === 0 ? (
           <EmptyState title="Нет данных." />
         ) : (

@@ -110,7 +110,7 @@ function SourceStat({ label, value }: { label: string; value: React.ReactNode })
   return (
     <div className="flex flex-col gap-1">
       <span className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</span>
-      <span className="text-[13px]">{value}</span>
+      <span className="text-sm">{value}</span>
     </div>
   );
 }

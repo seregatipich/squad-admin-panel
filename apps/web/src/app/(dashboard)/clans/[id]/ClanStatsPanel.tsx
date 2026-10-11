@@ -307,7 +307,7 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
 
             <div className="space-y-2 rounded-card border border-line bg-raised/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-semibold text-ink">Праймтайм клана</h3>
+                <h3 className="text-sm font-semibold text-ink">Праймтайм клана</h3>
                 {data.primetime.range ? (
                   <span className="inline-flex items-center gap-2 rounded-sm border border-warn/30 bg-warn/10 px-2.5 py-1">
                     <span
@@ -355,7 +355,7 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-[13px] font-semibold text-ink">Топ по фрагам</h3>
+                <h3 className="text-sm font-semibold text-ink">Топ по фрагам</h3>
                 <span className="text-xs text-ink-3">
                   K/D клана:{' '}
                   <span className="tabular-nums text-ink-2">{data.combat.kd.toFixed(2)}</span>

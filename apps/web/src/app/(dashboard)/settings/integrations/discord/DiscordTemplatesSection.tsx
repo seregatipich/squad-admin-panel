@@ -342,7 +342,7 @@ export default function DiscordTemplatesSection() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="text-[13px] font-semibold text-ink">Поля</h3>
+                <h3 className="text-sm font-semibold text-ink">Поля</h3>
                 <Button
                   size="sm"
                   onClick={() =>
@@ -439,14 +439,14 @@ export default function DiscordTemplatesSection() {
           </div>
 
           <div className="space-y-2">
-            <h3 className="text-[13px] font-semibold text-ink">Предпросмотр</h3>
+            <h3 className="text-sm font-semibold text-ink">Предпросмотр</h3>
             {preview ? (
               <div className="space-y-2">
                 <div
                   className="rounded-card border border-l-4 border-line bg-raised p-3"
                   style={{ borderLeftColor: colorToHex(preview.embed.color) }}
                 >
-                  <p className="text-[13px] font-semibold text-ink">{preview.embed.title}</p>
+                  <p className="text-sm font-semibold text-ink">{preview.embed.title}</p>
                   <p className="mt-1 whitespace-pre-wrap text-xs text-ink-2">
                     {preview.embed.description}
                   </p>

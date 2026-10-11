@@ -154,7 +154,7 @@ function RecentEvent({ event, playerId }: { event: TeamkillPlayerEvent; playerId
   const other = event.role === 'attacker' ? event.victim : event.attacker;
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-[13px]">
+    <li className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Badge size="sm" tone={event.role === 'attacker' ? 'crit' : 'warn'}>

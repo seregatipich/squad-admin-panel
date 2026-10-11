@@ -82,7 +82,7 @@ export function HostBlock({
       />
 
       <CardBody className="space-y-1 border-b border-line">
-        <p className="truncate text-[13px] font-semibold text-ink">
+        <p className="truncate text-sm font-semibold text-ink">
           {info?.hostname ?? (
             <span className="font-normal text-ink-3">
               {bridgeDown ? 'Хост не опознан' : 'Нет данных'}

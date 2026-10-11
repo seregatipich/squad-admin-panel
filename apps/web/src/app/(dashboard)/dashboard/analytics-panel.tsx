@@ -109,7 +109,7 @@ export function AnalyticsPanel({ servers }: { servers: AnalyticsServerOption[] }
           </CardGrid>
 
           <figure className="space-y-2">
-            <figcaption className="text-[13px] font-semibold text-ink">
+            <figcaption className="text-sm font-semibold text-ink">
               Пик игроков по времени суток (UTC)
             </figcaption>
             <div
@@ -143,7 +143,7 @@ export function AnalyticsPanel({ servers }: { servers: AnalyticsServerOption[] }
           </figure>
 
           <figure className="space-y-2">
-            <figcaption className="text-[13px] font-semibold text-ink">
+            <figcaption className="text-sm font-semibold text-ink">
               Исходы матчей ({data.match_outcomes.total})
             </figcaption>
             {data.match_outcomes.total === 0 ? (
@@ -213,7 +213,7 @@ function RankedBars({
 }) {
   return (
     <figure className="space-y-2">
-      <figcaption className="text-[13px] font-semibold text-ink">{title}</figcaption>
+      <figcaption className="text-sm font-semibold text-ink">{title}</figcaption>
       {rows.length === 0 ? (
         <p className="text-xs text-ink-3">Нет данных.</p>
       ) : (

@@ -364,7 +364,7 @@ export function ApplicationsSection({
               <li key={app.id} className="space-y-2 rounded-card border border-line bg-raised p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[13px]">{app.steam_id64}</span>
+                    <span className="font-mono text-sm">{app.steam_id64}</span>
                     {app.verified ? (
                       <Badge tone="good" size="sm">
                         SteamID подтверждён входом через Steam
@@ -382,7 +382,7 @@ export function ApplicationsSection({
                   {app.requested_role_name ? ` · запрошена роль: ${app.requested_role_name}` : ''}
                   {app.contact ? ` · контакт: ${app.contact}` : ''}
                 </div>
-                <p className="whitespace-pre-wrap text-[13px]">{app.body}</p>
+                <p className="whitespace-pre-wrap text-sm">{app.body}</p>
 
                 {app.status !== 'pending' ? (
                   <div className="text-xs text-ink-3">

@@ -210,7 +210,7 @@ export function CommandPalette({
           aria-activedescendant={sections.length > 0 ? activeId : undefined}
           aria-autocomplete="list"
           autoComplete="off"
-          className="w-full border-b border-line bg-transparent px-4 py-3 text-[13px] text-ink focus-visible:outline-offset-[-2px]"
+          className="w-full border-b border-line bg-transparent px-4 py-3 text-sm text-ink focus-visible:outline-offset-[-2px]"
         />
         <div
           id={listId}
@@ -241,7 +241,7 @@ export function CommandPalette({
                       aria-selected={active}
                       onClick={() => select(result)}
                       onMouseEnter={() => setSelectedIndex(index)}
-                      className={`block w-full px-4 py-2 text-left text-[13px] transition-colors ${
+                      className={`block w-full px-4 py-2 text-left text-sm transition-colors ${
                         active ? 'bg-accent-dim text-ink' : 'text-ink-2 hover:bg-raised'
                       }`}
                     >

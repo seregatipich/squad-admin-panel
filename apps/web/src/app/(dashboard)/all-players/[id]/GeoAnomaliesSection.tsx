@@ -173,7 +173,7 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
   return (
     <div className="space-y-4 border-t border-line pt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-[13px] font-semibold text-ink">Гео-аномалии</h3>
+        <h3 className="text-sm font-semibold text-ink">Гео-аномалии</h3>
         {data.multi_country ? (
           <span title={`Более ${data.config.multi_country_threshold} стран в истории IP`}>
             <StatusBadge
@@ -214,7 +214,7 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
               .map((entry) => (
                 <li
                   key={`${entry.from_country_code}-${entry.to_country_code}-${entry.to_observed_at}`}
-                  className={`flex flex-wrap items-center gap-2 px-3 py-2 text-[13px] ${
+                  className={`flex flex-wrap items-center gap-2 px-3 py-2 text-sm ${
                     entry.within_window ? 'bg-crit/10' : ''
                   }`}
                 >

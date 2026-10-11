@@ -118,7 +118,7 @@ export function ReportCard({
 
       {/* Пара «кто на кого» — это и есть заголовок карточки: он даёт блоку имя
           в дереве заголовков и подчиняет себе «Доказательства» уровнем ниже. */}
-      <h2 className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">
+      <h2 className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
         <PlayerRef id={report.reporter_player_id} name={report.reporter_name} />
         {report.reporter_trusted ? <Badge tone="good">{REPORTER_TRUSTED_LABEL}</Badge> : null}
         {report.reporter_spam_flagged ? <Badge tone="crit">{REPORTER_SPAM_LABEL}</Badge> : null}
@@ -136,7 +136,7 @@ export function ReportCard({
         ) : null}
       </h2>
 
-      <p className="whitespace-pre-wrap text-[13px] text-ink-2">{report.body}</p>
+      <p className="whitespace-pre-wrap text-sm text-ink-2">{report.body}</p>
 
       {report.evidence.length > 0 ? <ReportEvidenceBlock evidence={report.evidence} /> : null}
 

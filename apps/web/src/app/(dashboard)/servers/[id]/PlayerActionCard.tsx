@@ -380,7 +380,7 @@ function PlayerNameMenu({
                   key={item.key}
                   type="button"
                   role="menuitem"
-                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[13px] text-ink-2 transition-colors hover:bg-raised"
+                  className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-sm text-ink-2 transition-colors hover:bg-raised"
                   onClick={() => void copy(item.key, item.text)}
                 >
                   {item.teleport ? (
@@ -1471,7 +1471,7 @@ function MarkCard({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex min-w-0 items-center gap-1.5 text-left text-[13px] font-medium"
+          className="inline-flex min-w-0 items-center gap-1.5 text-left text-sm font-medium"
           title={open ? 'Скрыть детали метки' : 'Показать комментарий и детали'}
         >
           <FlagIcon className="size-3.5 shrink-0" />

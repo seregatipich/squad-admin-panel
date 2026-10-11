@@ -45,7 +45,7 @@ export function EmptyState({
       )}
       {/* Не заголовок уровня h*: блок появляется в произвольном месте страницы
           и врезался бы в её структуру заголовков. */}
-      <p className="text-[13px] font-semibold">{title}</p>
+      <p className="text-sm font-semibold">{title}</p>
       {description && <p className="max-w-sm text-xs text-ink-3">{description}</p>}
       {action && <div className="pt-2">{action}</div>}
     </div>

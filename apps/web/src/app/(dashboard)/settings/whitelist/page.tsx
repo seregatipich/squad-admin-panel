@@ -249,7 +249,7 @@ export default function WhitelistSettingsPage() {
             <CardBody className="space-y-3">
               <div className="flex flex-wrap items-center gap-3">
                 {settings.whitelist_role_id ? (
-                  <span className="inline-flex items-center gap-2 text-[13px]">
+                  <span className="inline-flex items-center gap-2 text-sm">
                     <RoleColorDot
                       color={
                         roleOptions.find((r) => r.id === settings.whitelist_role_id)?.color ?? ''
@@ -348,7 +348,7 @@ export default function WhitelistSettingsPage() {
 
               {importResult ? (
                 <div className="space-y-3">
-                  <p className="text-[13px]">
+                  <p className="text-sm">
                     Импортировано {importResult.imported} из {importResult.total_rows}
                     {importResult.skipped.length > 0
                       ? `, пропущено ${importResult.skipped.length}`

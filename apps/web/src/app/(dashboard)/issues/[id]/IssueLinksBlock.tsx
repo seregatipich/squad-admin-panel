@@ -123,7 +123,7 @@ export function IssueLinksBlock({
       ) : (
         <ul className="divide-y divide-line">
           {ordered.map((link) => (
-            <li key={link.id} className="flex min-h-9 items-center gap-2 px-4 py-1.5 text-[13px]">
+            <li key={link.id} className="flex min-h-9 items-center gap-2 px-4 py-1.5 text-sm">
               <Badge size="sm">{entityTypeLabel(link.entity_type)}</Badge>
               {link.ref ? (
                 <Link

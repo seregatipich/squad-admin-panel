@@ -107,7 +107,7 @@ export function IssueLinksSection({ playerId }: { playerId: string }) {
       <CardBody>
         <ul className="divide-y divide-line rounded-ctl border border-line">
           {data.items.map((issue) => (
-            <li key={issue.id} className="flex items-center gap-2 px-3 py-2 text-[13px]">
+            <li key={issue.id} className="flex items-center gap-2 px-3 py-2 text-sm">
               <span className="font-mono text-xs text-ink-3">#{issue.number}</span>
               <Link href={`/issues/${issue.id}`} className="text-accent">
                 {issue.title}

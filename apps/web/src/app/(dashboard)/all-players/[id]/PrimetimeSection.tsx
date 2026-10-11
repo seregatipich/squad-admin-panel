@@ -103,7 +103,7 @@ export function PrimetimeSection({ playerId }: { playerId: string }) {
   return (
     <div className="space-y-3 rounded-ctl border border-line p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-ink">Праймтайм</h3>
+        <h3 className="text-sm font-semibold text-ink">Праймтайм</h3>
         <span className="text-xs text-ink-3">
           Часовой пояс: <span className="text-ink-2">{tzLabel}</span>
         </span>

@@ -103,7 +103,7 @@ export function ChatPanel({ playerId }: { playerId: string }) {
         <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Сообщения игрока">
           {items.map((m) => (
             <li key={m.id} className="rounded-ctl border border-line bg-raised px-2.5 py-1.5">
-              <p className="text-[13px] text-ink">{m.message}</p>
+              <p className="text-sm text-ink">{m.message}</p>
               <p className="mt-0.5 text-2xs text-ink-4">
                 {fmt(m.sentAt)} · {SCOPE_LABEL[m.scope] ?? m.scope}
                 {m.source === 'panel' ? ' · из панели' : ''}
@@ -162,7 +162,7 @@ export function CombatPanel({ playerId, kind }: { playerId: string; kind: Combat
                 key={row.id}
                 className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
               >
-                <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink">
+                <span className="flex min-w-0 items-center gap-2 text-sm text-ink">
                   {icon ? (
                     // biome-ignore lint/performance/noImgElement: static icon from public/
                     <img
@@ -229,7 +229,7 @@ export function JoinsPanel({ playerId }: { playerId: string }) {
                 key={s.id}
                 className="flex items-baseline justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
               >
-                <span className="min-w-0 truncate text-[13px] text-ink">
+                <span className="min-w-0 truncate text-sm text-ink">
                   {s.server_name ?? '—'}
                   {s.mode ? <span className="text-ink-3"> · {s.mode}</span> : null}
                 </span>

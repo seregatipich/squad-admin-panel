@@ -92,11 +92,11 @@ export function InlineBanner({
       role={TONE_ROLE[tone]}
       className={`flex items-start gap-3 rounded-card border p-3 ${TONE_SURFACE[tone]} ${className ?? ''}`}
     >
-      <span aria-hidden="true" className={`text-[13px] leading-5 ${TONE_MARK[tone]}`}>
+      <span aria-hidden="true" className={`text-sm leading-5 ${TONE_MARK[tone]}`}>
         {TONE_GLYPH[tone]}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium">{title}</p>
+        <p className="text-sm font-medium">{title}</p>
         {description && <div className="mt-1 text-xs text-ink-3">{description}</div>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

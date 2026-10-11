@@ -317,7 +317,7 @@ export function BulkModerationModal({
             </>
           ) : step === 'confirm' ? (
             <>
-              <p className="text-[13px] font-semibold text-ink">Подтвердите массовое действие</p>
+              <p className="text-sm font-semibold text-ink">Подтвердите массовое действие</p>
               <p className="text-xs text-ink-3">
                 {ACTION_LABEL[actionType]}
                 {actionType === 'ban' ? ` · ${describeBanLength(banLength)}` : ''} · {targetCount}{' '}
@@ -351,7 +351,7 @@ export function BulkModerationModal({
             </>
           ) : (
             <>
-              <p className="text-[13px] text-ink">
+              <p className="text-sm text-ink">
                 Применено: {result?.applied ?? 0} · Ошибок: {result?.failed ?? 0}
               </p>
               {result && result.failed > 0 ? (

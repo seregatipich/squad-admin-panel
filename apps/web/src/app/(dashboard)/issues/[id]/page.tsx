@@ -215,7 +215,7 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
               ))}
             </div>
           ) : null}
-          <p className="whitespace-pre-wrap break-words text-[13px] text-ink">{issue.body}</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">{issue.body}</p>
         </div>
       </Card>
 
@@ -367,9 +367,7 @@ function CommentFeed({
                 </Link>
                 <span className="text-ink-3">{formatDateTime(comment.created_at)}</span>
               </div>
-              <p className="whitespace-pre-wrap break-words text-[13px] text-ink-2">
-                {comment.body}
-              </p>
+              <p className="whitespace-pre-wrap break-words text-sm text-ink-2">{comment.body}</p>
             </li>
           ))}
         </ul>

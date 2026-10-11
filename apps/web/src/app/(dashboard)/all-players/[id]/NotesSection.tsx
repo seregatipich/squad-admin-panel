@@ -402,7 +402,7 @@ function NoteItem({
           </div>
         </div>
       ) : (
-        <p className="whitespace-pre-wrap break-words text-[13px] text-ink">{note.body}</p>
+        <p className="whitespace-pre-wrap break-words text-sm text-ink">{note.body}</p>
       )}
 
       {/* Заметка удаляется безвозвратно — тон критический (§5). */}

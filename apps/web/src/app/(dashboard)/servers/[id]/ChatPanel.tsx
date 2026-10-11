@@ -90,7 +90,7 @@ function ChatRow({ message, canBan }: { message: ChatMessage; canBan: boolean })
   const meta = channelMeta(message.channel);
   const href = playerHref(message);
   return (
-    <li className="flex items-baseline gap-2 text-[13px]">
+    <li className="flex items-baseline gap-2 text-sm">
       <span className="w-16 shrink-0 font-mono text-2xs text-ink-3">
         {formatChatTime(message.ts)}
       </span>

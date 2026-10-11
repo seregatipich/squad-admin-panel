@@ -92,7 +92,7 @@ export function PresenceChart({ playerId }: { playerId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h3 className="text-[13px] font-semibold text-ink">Онлайн по дням</h3>
+          <h3 className="text-sm font-semibold text-ink">Онлайн по дням</h3>
           <LiveBadge live={data?.live ?? null} />
         </div>
         <SegmentedControl

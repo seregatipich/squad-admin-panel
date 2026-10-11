@@ -230,7 +230,7 @@ export function EvidenceSection({
             {items.map(({ link, media, publications }) => (
               <li key={link.id} className="rounded-ctl border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[13px] text-ink">{evidenceLabel(media)}</span>
+                  <span className="text-sm text-ink">{evidenceLabel(media)}</span>
                   <DateTime
                     value={link.created_at}
                     locale={locale}
