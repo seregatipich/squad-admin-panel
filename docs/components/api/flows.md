@@ -419,7 +419,7 @@ every 5 s:
 
 `packages/bridge-client/src/client.ts` wraps the private dispatcher (`call`) so every RPC emits three structured log records via `onLog` — `rpc <method> start`, `rpc <method> <ms>ms ok`, `rpc <method> <ms>ms err: <message>`. The api wires `onLog` to `app.log` (`src: 'bridge'`) at the level the client passes — `debug` for start/ok, `warn` for an error — so failures land in `panel:logs` for the connector-logs UI without any per-method instrumentation, while successes (the 5 s heartbeat ping alone made ~35k lines a day) appear only when `LOG_LEVEL=debug`.
 
-The status GETs the dashboard polls every 4 s (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: `/api/v1/health/dependencies`, `/api/v1/health/workers`, `/api/v1/host/bridge-status`, `/api/v1/host/metrics`) get a `warn` route log level through an `onRoute` hook, so Fastify's `incoming request`/`request completed` info lines are not written for them; `request errored` and handler warnings still are, and a 5xx still emits the `http.5xx` diag event.
+The GETs the web client polls (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: the dashboard status cards, the server list and page, roster, metrics, map, config drift, online status, mark summary) get a `warn` route log level through an `onRoute` hook, so Fastify's `incoming request`/`request completed` info lines are not written for them; the `onResponse` hook `logQuietRouteFailure` writes one `request failed` warn line for a 4xx/5xx answer, `request errored` and handler warnings still are written, and a 5xx still emits the `http.5xx` diag event.
 
 ## Live log WebSocket
 
@@ -562,7 +562,8 @@ resolveSession(db, redis, token):
 ### touchSession (sliding TTL)
 
 ```
-touchSession({ sessionId, redis, now, ttlSeconds, throttleSeconds, updateDb }):
+touchSession({ sessionId, redis, now, lastActivityAt?, ttlSeconds, throttleSeconds, updateDb }):
+  if lastActivityAt and now - lastActivityAt < throttleSeconds → return false   ← no Redis round trip
   ok = Redis SET session-touch:{sessionId} 1 EX throttleSeconds NX
   if ok !== 'OK' → return false   ← within throttle window; skip DB write
   newExpiresAt = now + ttlSeconds * 1000
@@ -570,7 +571,7 @@ touchSession({ sessionId, redis, now, ttlSeconds, throttleSeconds, updateDb }):
   return true
 ```
 
-Callers supply `updateDb` so `touchSession` stays DB-agnostic and unit-testable without a real Postgres connection.
+Callers supply `updateDb` so `touchSession` stays DB-agnostic and unit-testable without a real Postgres connection. The auth hook passes the resolved session's `lastActivityAt`, so a request inside the throttle window costs no touch at all, and its `updateDb` writes the new deadline through to the `session:{id}` cache entry (`refreshSessionCache`, a `SET … XX`: it rewrites a live entry and never recreates one a revocation just deleted) instead of deleting it, so the next request is still served from Redis.
 
 ### revokeSession / revokeAllForPlayer
 
