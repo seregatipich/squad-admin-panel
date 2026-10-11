@@ -24,6 +24,7 @@ import diagPlugin from '../../../src/lib/diag.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from '../../../src/lib/media-storage.js';
 import auditPluginFactory from '../../../src/plugins/audit.js';
 import authPlugin from '../../../src/plugins/auth.js';
+import cacheControlPlugin from '../../../src/plugins/cache-control.js';
 import csrfPlugin from '../../../src/plugins/csrf.js';
 import errorDiagPlugin from '../../../src/plugins/error-diag.js';
 import healthPlugin from '../../../src/plugins/health.js';
@@ -101,6 +102,7 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
   await app.register(cookie, { secret: TEST_SESSION_SECRET });
   await app.register(websocketPlugin, { allowedOrigin: 'https://panel.test' });
   await app.register(multipart, { limits: { fileSize: MEDIA_MAX_UPLOAD_BYTES, files: 1 } });
+  await app.register(cacheControlPlugin);
   await app.register(requestContextPlugin);
   await app.register(diagPlugin);
   // Many harness apps share one vitest process: report unhandled rejections
