@@ -64,6 +64,13 @@
 | `COPLAY_FULL_REBUILD` | no | blank | worker-presence-daily | Set to `1` for a one-shot full co-play rebuild at startup. Administrative: run it with `docker compose run --rm -e COPLAY_FULL_REBUILD=1 worker-presence-daily`, not on the long-running service. | no |
 | `LOG_LEVEL` | no | `info` | api / workers | `pino` log level. | no |
 | `NODE_ENV` | no | `production` | api / web / workers | `production` disables pretty logs. Swagger UI is registered at `/api/docs` for API smoke checks. | no |
+| `API_HOST` | no | `0.0.0.0` | api | Address the API listens on inside its container; `API_PORT` is the port. | no |
+| `ALERT_SMTP_URL` / `ALERT_EMAIL_FROM` / `ALERT_EMAIL_TO` | no | — | worker-log-ingest | Email channel of the alert rules. All three must be set to enable it: an SMTP URL (`smtp://user:pass@host:587`), the sender address, and a comma-separated recipient list. With any of them unset the email channel reports "not configured". | `ALERT_SMTP_URL`: yes |
+| `ALERT_VAPID_PUBLIC_KEY` / `ALERT_VAPID_PRIVATE_KEY` | no | — | worker-log-ingest | VAPID key pair of the web-push channel of the alert rules. Both must be set to enable it. | private key: yes |
+| `MATCH_SEED_ONLINE_THRESHOLD` | no | `20` | worker-log-ingest | Player count below which a match counts as still seeding (`DEFAULT_SEED_ONLINE_THRESHOLD`); a non-numeric or zero value falls back to the default. | no |
+| `UPSTREAM_SHA` | no | `unknown` | rnsquadjs sidecar | Commit of the upstream RNSquadJS checkout, written to `/UPSTREAM_SHA` at image build and exported by `docker/rnsquadjs/entrypoint.sh`; the panelBridge heartbeat reports it. Set by the image, never by the operator. | no |
+| `AUDIT_CHAIN_BATCH_SIZE` | no | `5000` | `pnpm verify:audit-chain` | Rows per query when the audit-chain verifier walks `audit_log`; tests lower it to exercise the batch boundary. | no |
+| `SEED_DEMO_ALLOW_REMOTE` | no | — | `pnpm db:seed-demo` | Set to `1` to let the demo seeder run against a database host other than localhost/`postgres` (a disposable remote dev database). It always refuses `NODE_ENV=production`. | no |
 
 ## Production hardening
 
