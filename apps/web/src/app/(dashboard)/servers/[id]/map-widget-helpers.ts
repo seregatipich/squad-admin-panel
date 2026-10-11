@@ -1,3 +1,6 @@
+import { ApiError } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+
 /**
  * Pure helpers for the ROT-3 current/next-map widget (`MapWidget`). Kept
  * side-effect-free and framework-free so they're trivial to unit test.
@@ -40,4 +43,30 @@ export function filterLayers<T extends { name: string }>(rows: T[], query: strin
   const q = query.trim().toLowerCase();
   if (!q) return rows;
   return rows.filter((row) => row.name.toLowerCase().includes(q));
+}
+
+const MAP_ERROR_TEXT: Record<string, string> = {
+  unknown_layer: 'Такого слоя нет в каталоге.',
+  deprecated_layer_confirmation_required: 'Слой устаревший — подтвердите выбор галочкой.',
+  rcon_unavailable: 'RCON сервера недоступен. Проверьте, что сервер запущен.',
+  rcon_failed: 'Сервер не принял команду RCON.',
+  forbidden: 'Недостаточно прав для управления картой.',
+  unauthenticated: 'Сессия истекла. Войдите заново.',
+};
+
+/**
+ * Russian text for a failed map action, so an API code such as `unknown_layer`
+ * never reaches the operator.
+ *
+ * @param error Value thrown by `POST /api/v1/servers/:id/map/*`; an `ApiError`
+ *   carries the route's `{ error }` code in its body.
+ * @returns Message for the widget's error banner.
+ */
+export function describeMapError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.codeOrStatus();
+    const text = typeof code === 'string' ? MAP_ERROR_TEXT[code] : undefined;
+    if (text) return text;
+  }
+  return describeLoadError(error);
 }
