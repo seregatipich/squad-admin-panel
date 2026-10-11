@@ -1,6 +1,6 @@
 import { matches, moderationActions, playerReports, players, roles } from '@squad/db/schema';
 import { squadCrownsKey } from '@squad/shared-types';
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -49,7 +49,7 @@ const serverRosterRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { eosIds, steamIds } = collectRosterLookups(stored.players);
-      const matchClauses = [];
+      const matchClauses: SQL[] = [];
       if (eosIds.length > 0) matchClauses.push(inArray(players.eosId, eosIds));
       if (steamIds.length > 0) matchClauses.push(inArray(players.steamId64, steamIds));
 
