@@ -164,6 +164,21 @@ describe('chat-flag-rules mutations', () => {
     expect((res.json() as { error: string }).error).toBe('invalid_pattern');
   });
 
+  it('rejects a pattern beyond the input cap with 400 and a moderately long one with 422', async () => {
+    const cookie = await loginAsOwner(h);
+    const tooLarge = await post(cookie, '/api/v1/settings/chat-flag-rules', {
+      pattern: 'a'.repeat(1025),
+      pattern_type: 'word',
+    });
+    expect(tooLarge.statusCode).toBe(400);
+
+    const tooLong = await post(cookie, '/api/v1/settings/chat-flag-rules', {
+      pattern: 'a'.repeat(300),
+      pattern_type: 'word',
+    });
+    expect(tooLong.statusCode).toBe(422);
+  });
+
   it('rejects duplicate rules with 409', async () => {
     const cookie = await loginAsOwner(h);
     const first = await post(cookie, '/api/v1/settings/chat-flag-rules', {
