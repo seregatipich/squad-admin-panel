@@ -152,8 +152,9 @@ Single source of truth: [`apps/api/src/lib/server-configs/write.ts`](../../../ap
 PUT /api/v1/servers/:id/configs/:name   body={content, message?, base_sha256?}
   ↓ name ∈ ALLOWED_CONFIG_FILES (19, in @squad/shared-config)
   ↓ name != 'License.cfg' (panel-managed → 400 panel_managed_file, see above)
-  ↓ content ≤ 1 MiB (Fastify's default 1 MiB body limit applies first: Cyrillic text,
-  ↓   two bytes per character, is answered 413 from roughly half that many characters)
+  ↓ content ≤ 1 048 576 characters (the schema counts characters; the route's own
+  ↓   `bodyLimit` of 4.5 MiB = 4 UTF-8 bytes per character + 512 KiB envelope sits above it,
+  ↓   so a Cyrillic file at the cap gets the schema's 400, not Fastify's default-1-MiB 413)
   ↓
 writeVersion():
   Step 0 — lost-update guard (only when base_sha256 is given), inside the
