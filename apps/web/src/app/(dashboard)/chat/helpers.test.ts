@@ -261,6 +261,18 @@ describe('liveRowMatchesFilters', () => {
       false,
     );
   });
+
+  it('keeps a live row whose ids the API withheld (no player:view) usable', () => {
+    const redacted = liveMessageToRow(liveMessage({ steam_id64: null, eos_id: null }));
+    expect(redacted.steamId64).toBeNull();
+    expect(redacted.eosId).toBeNull();
+    expect(liveRowMatchesFilters(redacted, EMPTY_FILTERS)).toBe(true);
+    expect(liveRowMatchesFilters(redacted, filters({ playerQuery: 'bra' }))).toBe(true);
+    expect(liveRowMatchesFilters(redacted, filters({ playerQuery: '76561198000000001' }))).toBe(
+      false,
+    );
+    expect(playerHref(redacted)).toBe('/all-players/player-9');
+  });
 });
 
 describe('prependLiveRow', () => {

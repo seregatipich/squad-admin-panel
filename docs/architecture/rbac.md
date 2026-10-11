@@ -105,6 +105,8 @@ Steam and EOS ids are `player:view` data («Список игроков, ник,
 - `GET /api/v1/events`, the envelope's `actor` and the CSV `actor_id` column — a `player` actor's id (the EOS id of squad history) is `null`.
 - `GET /api/v1/chat/messages` and `/count` — the `direct` scope (private player-to-player messages) needs `player:view`: asking for it without the key answers `403 { error: 'forbidden', required: 'player:view' }`, and an unscoped query leaves `direct` rows out.
 
+- `GET /api/v1/chat/messages` rows carry only the panel player uuid and nickname (`player: { id, nickname }`), never a Steam or EOS id, for every caller. The live `chat.message` frame does carry `steam_id64`/`eos_id`, so `redactLiveEventForViewer` (`apps/api/src/lib/live-event-access.ts`, built on `redactPlayerIdFields`) nulls both for a socket without `player:view`, on live frames and on the replayed chat tail alike; a socket with `player:view` receives them as before. The check reads the socket's permissions, which are refreshed on every revalidation. There is no chat export route.
+
 The live `server.events.appended` frame carries only a server id and event kinds, so it needs no redaction.
 
 ### Panel reads narrowed to a catalogue scope (audit #89/#101/#114)
