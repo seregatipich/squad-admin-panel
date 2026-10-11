@@ -82,8 +82,7 @@ func (d *Dispatcher) squadLogRetentionSweep(req *rpc.Request) rpc.Response {
 	}
 
 	result := runSquadLogRetentionSweep(savedRoot, now, squadLogRetentionDays, archiveSet, backupDumpRoot)
-	body, _ := json.Marshal(result)
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, result)
 }
 
 func emptyJSONParams(raw json.RawMessage) bool {

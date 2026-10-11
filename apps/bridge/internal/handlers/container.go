@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -24,8 +23,7 @@ func (d *Dispatcher) listSquadContainers(ctx context.Context, req *rpc.Request) 
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, "sidecars: "+err.Error())
 	}
-	body, _ := json.Marshal(map[string][]string{"containers": names, "sidecars": sidecars})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string][]string{"containers": names, "sidecars": sidecars})
 }
 
 // --- container lifecycle ---
@@ -51,9 +49,9 @@ type containerRunParams struct {
 }
 
 func (d *Dispatcher) containerRun(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerRunParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerRunParams](req)
+	if bad != nil {
+		return *bad
 	}
 	id, err := d.Docker.Run(ctx, runner.ContainerRunSpec{
 		ServerID:            p.ServerID,
@@ -74,14 +72,9 @@ func (d *Dispatcher) containerRun(ctx context.Context, req *rpc.Request) rpc.Res
 		PidsLimit:           p.PidsLimit,
 	})
 	if err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(map[string]string{"container_id": id, "status": "started"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"container_id": id, "status": "started"})
 }
 
 type containerRunRnsquadjsParams struct {
@@ -90,23 +83,18 @@ type containerRunRnsquadjsParams struct {
 }
 
 func (d *Dispatcher) containerRunRnsquadjs(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerRunRnsquadjsParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerRunRnsquadjsParams](req)
+	if bad != nil {
+		return *bad
 	}
 	id, err := d.Docker.RunRNSquadJS(ctx, runner.RNSquadJSRunSpec{
 		ServerID: p.ServerID,
 		Env:      p.Env,
 	})
 	if err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(map[string]string{"container_id": id, "status": "started"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"container_id": id, "status": "started"})
 }
 
 type containerParams struct {
@@ -115,86 +103,61 @@ type containerParams struct {
 }
 
 func (d *Dispatcher) containerStart(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerParams](req)
+	if bad != nil {
+		return *bad
 	}
 	if err := d.Docker.Start(ctx, p.Name); err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(map[string]string{"status": "started"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"status": "started"})
 }
 
 func (d *Dispatcher) containerStop(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerParams](req)
+	if bad != nil {
+		return *bad
 	}
 	dur := time.Duration(p.TimeoutSec) * time.Second
 	if err := d.Docker.Stop(ctx, p.Name, dur); err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(map[string]string{"status": "stopped"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"status": "stopped"})
 }
 
 func (d *Dispatcher) containerRm(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerParams](req)
+	if bad != nil {
+		return *bad
 	}
 	if err := d.Docker.Rm(ctx, p.Name); err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(map[string]string{"status": "removed"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"status": "removed"})
 }
 
 func (d *Dispatcher) containerInspect(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerParams](req)
+	if bad != nil {
+		return *bad
 	}
 	res, err := d.Docker.Inspect(ctx, p.Name)
 	if err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(res)
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, res)
 }
 
 func (d *Dispatcher) containerStats(ctx context.Context, req *rpc.Request) rpc.Response {
-	var p containerParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerParams](req)
+	if bad != nil {
+		return *bad
 	}
 	res, err := d.Docker.Stats(ctx, p.Name)
 	if err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(res)
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, res)
 }
 
 // containerBatchParams is the container_inspect_batch / container_stats_batch
@@ -279,11 +242,7 @@ func (d *Dispatcher) containerLogsFollow(
 	newPipe := func(stream string) (push func([]byte), finish func()) {
 		var carry utf8Carry
 		frames := newFrameCoalescer(func(text []byte) {
-			raw, err := json.Marshal(string(text))
-			if err != nil {
-				return
-			}
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
+			onStream(textFrame(req.ID, stream, string(text)))
 		})
 		return func(chunk []byte) { frames.add(carry.push(chunk)) },
 			func() { frames.close(carry.flush()) }
@@ -307,18 +266,12 @@ func (d *Dispatcher) depotUpdate(
 	req *rpc.Request,
 	onStream func(rpc.StreamFrame),
 ) rpc.Response {
-	push := func(stream string) func([]byte) {
-		return func(chunk []byte) {
-			raw, _ := json.Marshal(string(chunk))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
-		}
-	}
+	push := textStream(req.ID, onStream)
 	exit, err := d.Docker.DepotUpdate(ctx, push("stdout"), push("stderr"))
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, err.Error())
 	}
-	body, _ := json.Marshal(map[string]int{"exit_code": exit})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]int{"exit_code": exit})
 }
 
 // dockerPrune runs `docker system prune -af` and streams progress.
@@ -331,11 +284,12 @@ func (d *Dispatcher) dockerPrune(
 	onStream func(rpc.StreamFrame),
 ) rpc.Response {
 	var stdoutBuf, stderrBuf strings.Builder
+	forward := textStream(req.ID, onStream)
 	push := func(stream string, sink *strings.Builder) func([]byte) {
+		send := forward(stream)
 		return func(chunk []byte) {
 			sink.Write(chunk)
-			raw, _ := json.Marshal(string(chunk))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
+			send(chunk)
 		}
 	}
 	exit, err := d.Docker.SystemPrune(ctx, push("stdout", &stdoutBuf), push("stderr", &stderrBuf))
@@ -343,12 +297,11 @@ func (d *Dispatcher) dockerPrune(
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, err.Error())
 	}
 	reclaimed := parseReclaimed(stdoutBuf.String())
-	body, _ := json.Marshal(map[string]any{
+	return success(req.ID, map[string]any{
 		"exit_code":       exit,
 		"reclaimed_bytes": reclaimed,
 		"reclaimed_human": humanReclaimed(stdoutBuf.String()),
 	})
-	return rpc.NewSuccessResponse(req.ID, body)
 }
 
 // parseReclaimed extracts the byte count from docker's "Total reclaimed
