@@ -12,6 +12,9 @@ func TestContainerName(t *testing.T) {
 	}{
 		{"squad-019dbb45-3556-751f-9124-d4cf0e6b0053", true},
 		{"squad-depot-init-20260423204500", true},
+		{"squad-depot-init-20260423204500-a1b2c3d4", true},
+		{"squad-depot-init-20260423204500-A1B2C3D4", false},
+		{"squad-depot-init-20260423204500-a1b2", false},
 		{"squad-019dbb45-3556-751f-9124", false},
 		{"squad-abc", false},
 		{"nginx", false},
