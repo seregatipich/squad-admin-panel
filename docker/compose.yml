@@ -141,8 +141,6 @@ services:
       DISCORD_PUBLIC_KEY: ${DISCORD_PUBLIC_KEY:-}
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-21600}
       SESSION_TOUCH_THROTTLE_SECONDS: ${SESSION_TOUCH_THROTTLE_SECONDS:-60}
-      # Sentry-compatible error reporting. Blank disables it.
-      GLITCHTIP_DSN: ${GLITCHTIP_DSN:-}
       # Shared secret for the inbound team-balancer proposal webhook (GAME-2,
       # #81). Unset leaves POST /api/v1/integrations/balancer/proposals
       # disabled (503), which is the safe default for a deployment with no
@@ -200,7 +198,6 @@ services:
       - /app/apps/web/.next/cache:uid=1000,gid=1000
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_APP_DOMAIN: ${APP_DOMAIN:-admin.localhost}
       API_URL: http://api:3000
     depends_on:
       api:

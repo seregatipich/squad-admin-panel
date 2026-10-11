@@ -101,11 +101,11 @@ describe('loadConfig', () => {
     expect(cfg).not.toHaveProperty('GLITCHTIP_DSN');
   });
 
-  it('SESSION_TTL_SECONDS defaults to 86400', async () => {
+  it('SESSION_TTL_SECONDS defaults to 21600 (6 h), the value compose and .env.example document', async () => {
     Object.assign(process.env, VALID_ENV);
     const loadConfig = await freshLoadConfig();
     const cfg = loadConfig();
-    expect(cfg.SESSION_TTL_SECONDS).toBe(86400);
+    expect(cfg.SESSION_TTL_SECONDS).toBe(21600);
   });
 
   /**

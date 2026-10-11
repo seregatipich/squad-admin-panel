@@ -56,12 +56,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Agent enforcement harness](development/agent-harness.md) — branch-model guards, runners, deploy pipeline, troubleshooting
 - [Solving issues in parallel](development/solve-issues-parallel.md) — `pnpm solve:issues` with Claude Managed Agents
 
-### Open design specs
-
-- [RNSquadJS migration](superpowers/specs/2026-04-24-rnsquadjs-migration-design.md) — sidecar cutover; fleet rollout and cleanup phases are still open
-- [Diagnostic bundle and panel disk breakdown](superpowers/specs/2026-04-28-diagnostic-bundle-and-panel-disk-breakdown-design.md) — the disk breakdown shipped; the diagnostic bundle endpoint is not implemented
-
-Specs and plans of shipped work are removed; git history keeps them.
+Design specs and plans do not live in `docs/`: they are removed once the work ships or is abandoned, and the repository history keeps them.
 
 ## Maintenance rules
 
