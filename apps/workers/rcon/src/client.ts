@@ -1,4 +1,4 @@
-import { type LookupAddress, lookup } from 'node:dns';
+import { lookup } from 'node:dns';
 import { createConnection, isIP, type LookupFunction, type Socket } from 'node:net';
 import { type HostCidr, isPrivateHostAllowed, isRestrictedNetworkHost } from '@squad/shared-types';
 import type { Logger } from 'pino';
@@ -71,9 +71,7 @@ function makeRestrictedAddressLookup(
         callback(err, address, family);
         return;
       }
-      const addresses = Array.isArray(address)
-        ? (address as LookupAddress[]).map((entry) => entry.address)
-        : [address];
+      const addresses = Array.isArray(address) ? address.map((entry) => entry.address) : [address];
       const refusal = refuseResolvedAddresses(addresses, privateHostAllowlist);
       if (refusal !== null) {
         const reason =

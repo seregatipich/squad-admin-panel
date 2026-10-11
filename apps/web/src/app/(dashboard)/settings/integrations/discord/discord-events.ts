@@ -76,6 +76,7 @@ export function describeTestSendOutcome(
   body: { error?: string; status?: number },
 ): TestSendOutcome {
   if (ok) return { kind: 'ok', text: 'Отправлено' };
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- any other error code, or none, gets the generic message
   switch (body.error) {
     case 'discord_error':
       return { kind: 'err', text: `Discord вернул ${body.status ?? '?'}` };

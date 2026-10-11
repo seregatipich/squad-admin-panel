@@ -1,12 +1,15 @@
 'use client';
 import type { OnMount } from '@monaco-editor/react';
+import type * as Monaco from 'monaco-editor/editor/editor.api';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { type Eol, mixedEolNotice } from './config-model';
 import { MonacoEditor } from './monaco';
 
-type EditorInstance = Parameters<OnMount>[0];
-type MonacoInstance = Parameters<OnMount>[1];
+// `monaco-editor`'s package entry has broken declarations (everything resolves to an
+// error type), so the types come from its `editor.api` module.
+type EditorInstance = Monaco.editor.IStandaloneCodeEditor;
+type MonacoInstance = typeof Monaco;
 
 /**
  * Просмотр и правка одного файла конфигурации.
@@ -67,7 +70,7 @@ export function EditorView(props: {
   }, [eol]);
 
   const handleMount = useCallback<OnMount>(
-    (editor, monaco) => {
+    (editor: EditorInstance, monaco: MonacoInstance) => {
       editorRef.current = editor;
       monacoRef.current = monaco;
       applyEol();

@@ -70,6 +70,7 @@ function buildRconDispatch(
   match: AutomationMatch,
 ): { dispatch: RconDispatch } | { error: string } | null {
   if (match.serverId === null) return { error: 'no_server' };
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- notify_admin never reaches RCON and an unknown action type must not dispatch
   switch (match.actionType) {
     case 'rcon_command': {
       return {
@@ -102,6 +103,7 @@ function buildRconDispatch(
         },
       };
     }
+    // notify_admin never reaches RCON (callers branch on it first), and an unknown action type must not dispatch.
     default:
       return null;
   }

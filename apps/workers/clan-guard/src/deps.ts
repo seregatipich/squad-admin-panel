@@ -8,7 +8,7 @@ import {
   players,
   roles,
 } from '@squad/db/schema';
-import { enqueueRconCommand, type RconOperatorCommandName } from '@squad/shared-types';
+import { enqueueRconCommand } from '@squad/shared-types';
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type {
@@ -186,7 +186,7 @@ export function createClanGuardDeps(
       hasRecordedKick(db, playerId, serverId, connectedAt),
     sendRconCommand: (input) =>
       enqueueRconCommand(redis, input.serverId, {
-        command: input.command as RconOperatorCommandName,
+        command: input.command,
         args: input.args,
       }),
     recordModerationAction: (input) => recordModerationAction(db, input),

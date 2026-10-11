@@ -149,7 +149,7 @@ export function DiskBreakdownModal({
         return 'bg-purple-300';
       case 'image':
         return 'bg-accent';
-      default:
+      case 'misc':
         return 'bg-ink-3';
     }
   };

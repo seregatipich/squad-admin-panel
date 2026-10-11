@@ -184,6 +184,30 @@ describe('startHeartbeat shouldPublish', () => {
     expect(redis.calls).toHaveLength(2);
     stop();
   });
+
+  it('reports a throwing gate through onError, skips that beat and keeps beating', async () => {
+    const redis = fakeRedis();
+    const errors: Error[] = [];
+    let broken = true;
+    const stop = startHeartbeat({
+      redis: redis as never,
+      name: 'throwing-gate',
+      intervalMs: 1_000,
+      shouldPublish: () => {
+        if (broken) throw new Error('gate broke');
+        return true;
+      },
+      onError: (err) => errors.push(err),
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(redis.calls).toHaveLength(0);
+    expect(errors.map((e) => e.message)).toEqual(Array(3).fill('gate broke'));
+
+    broken = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(redis.calls).toHaveLength(1);
+    stop();
+  });
 });
 
 describe('createProgressGate', () => {

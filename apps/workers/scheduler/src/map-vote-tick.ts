@@ -275,7 +275,8 @@ export async function runMapVoteTick(deps: MapVoteTickDeps): Promise<MapVoteTick
   let applied = 0;
   let skippedDepotUpdate = 0;
   let noCandidates = 0;
-  const enqueueAttempts = deps.enqueueAttempts ?? new Map();
+  const enqueueAttempts =
+    deps.enqueueAttempts ?? new Map<string, { matchId: string; attempts: number }>();
   const auditedNoCandidates = deps.auditedNoCandidates ?? new Map<string, string>();
 
   try {

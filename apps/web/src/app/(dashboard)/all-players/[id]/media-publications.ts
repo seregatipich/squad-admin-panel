@@ -115,6 +115,7 @@ export function publicationRequestErrorLabel(error: ApiError, fallback: string):
  * which of the three is happening.
  */
 export function statusLabel(publication: MediaPublication): string {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- an unknown status from a newer API reads as queued
   switch (publication.status) {
     case 'uploading':
       return 'загружается';

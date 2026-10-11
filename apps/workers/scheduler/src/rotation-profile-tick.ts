@@ -38,10 +38,10 @@ export interface RotationProfileTickDeps {
    * before the disk write. Without this dep `work` runs unlocked and records
    * nothing.
    */
-  withLayerRotationLock?<T>(
+  withLayerRotationLock?: <T>(
     serverId: string,
     work: (recordVersion: (content: string, message: string) => Promise<void>) => Promise<T>,
-  ): Promise<T>;
+  ) => Promise<T>;
   setLastAppliedAt(profileId: string, appliedAt: Date): Promise<void>;
   writeAuditEntry(entry: RotationProfileAuditEntry): Promise<void>;
   diag: Pick<Diag, 'emit'>;

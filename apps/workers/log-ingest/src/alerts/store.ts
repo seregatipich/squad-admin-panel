@@ -15,7 +15,6 @@ import {
   type AdminContext,
   ALERT_CHANNELS,
   ALERT_SEVERITIES,
-  type AlertChannel,
   type AlertEventDraft,
   type AlertRuleInput,
   type AlertRuleType,
@@ -130,7 +129,7 @@ export class AlertRuleCache {
         name: row.name,
         type,
         config: parsed.data,
-        channels: channelsSchema.parse(row.channels) as AlertChannel[],
+        channels: channelsSchema.parse(row.channels),
         enabled: true,
       });
     }

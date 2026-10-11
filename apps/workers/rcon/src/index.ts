@@ -138,7 +138,11 @@ async function main() {
     clearTimeout(forceExit);
     process.exit(0);
   };
+  // shutdown() catches every failure it can hit, so it never rejects; the listener is
+  // passed as is because the tests await it.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
   process.on('SIGINT', shutdown);
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
   process.on('SIGTERM', shutdown);
 
   await reconcile();

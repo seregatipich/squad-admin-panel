@@ -100,8 +100,8 @@ async function main() {
     await redis.quit().catch(() => undefined);
     process.exit(0);
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', (sig) => void shutdown(sig));
+  process.on('SIGTERM', (sig) => void shutdown(sig));
 
   log.info('worker-automation ready');
 }

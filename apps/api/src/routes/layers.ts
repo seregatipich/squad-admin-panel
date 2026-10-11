@@ -1,5 +1,5 @@
 import { type LayerRow as LayerDbRow, layers } from '@squad/db/schema';
-import type { LayerRow, LayerTeams } from '@squad/shared-types';
+import type { LayerRow } from '@squad/shared-types';
 import { layerListQuery } from '@squad/shared-types';
 import { and, asc, eq, type SQL } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -14,7 +14,7 @@ function serialize(row: LayerDbRow): LayerRow {
     gamemode: row.gamemode,
     version: row.version,
     is_seed: row.isSeed,
-    teams: row.teams as LayerTeams,
+    teams: row.teams,
     depot_version: row.depotVersion,
     deprecated: row.deprecated,
     created_at: row.createdAt.toISOString(),

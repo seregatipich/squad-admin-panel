@@ -187,7 +187,12 @@ export function runSampler(opts: RunSamplerOpts): () => void {
     }
 
     if (opts.checkRedisMemory && tickCount % REDIS_MEMORY_CHECK_EVERY_TICKS === 1) {
-      await opts.checkRedisMemory();
+      try {
+        await opts.checkRedisMemory();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        log.warn({ err: message }, `redis memory check failed: ${message}`);
+      }
     }
 
     // Container metrics every ~30s (every 2nd tick at default 15s interval)

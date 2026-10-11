@@ -40,7 +40,7 @@ export interface TickResult {
 export interface TickDeps {
   now?: Date;
   listEnabledSources(): Promise<DueSource[]>;
-  syncOne(source: DueSource): Promise<SyncReport>;
+  syncOne: (source: DueSource) => Promise<SyncReport>;
   backoff: BackoffMap;
   /**
    * Sources being synced right now, shared with the manual-queue consumer:

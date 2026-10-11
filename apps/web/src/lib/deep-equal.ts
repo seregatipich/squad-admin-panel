@@ -25,7 +25,7 @@ export function isDeepEqual(left: unknown, right: unknown): boolean {
 }
 
 function isPlainObject(value: object): value is Record<string, unknown> {
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
@@ -44,16 +44,19 @@ function isPlainObject(value: object): value is Record<string, unknown> {
 export function shareEqualParts<T>(previous: unknown, next: T): T {
   if (previous === next) return next;
   if (Array.isArray(previous) && Array.isArray(next)) {
-    const previousById = indexById(previous);
-    let identical = previous.length === next.length;
-    const shared = next.map((item, index) => {
+    // Array.isArray narrows `unknown` to `any[]`; keep the elements `unknown`.
+    const previousItems: readonly unknown[] = previous;
+    const nextItems: readonly unknown[] = next;
+    const previousById = indexById(previousItems);
+    let identical = previousItems.length === nextItems.length;
+    const shared = nextItems.map((item, index) => {
       const id = idOf(item);
-      const counterpart = id === undefined ? previous[index] : previousById?.get(id);
+      const counterpart = id === undefined ? previousItems[index] : previousById?.get(id);
       const result = shareEqualParts(counterpart, item);
-      if (result !== previous[index]) identical = false;
+      if (result !== previousItems[index]) identical = false;
       return result;
     });
-    return (identical ? previous : shared) as T;
+    return (identical ? previousItems : shared) as T;
   }
   if (isRecordValue(previous) && isRecordValue(next)) {
     const keys = Object.keys(next);

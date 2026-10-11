@@ -163,7 +163,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
       const pattern = req.body.pattern.trim();
-      const patternType = req.body.pattern_type as ChatFlagPatternType;
+      const patternType = req.body.pattern_type;
       const validation = validateChatFlagPattern(pattern, patternType);
       if (!validation.ok) {
         return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });

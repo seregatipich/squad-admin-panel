@@ -148,7 +148,7 @@ export default fp(async (app) => {
         }
         const { _origin, ...evt } = frame;
         if (_origin === instanceId) return;
-        localEmit(evt as LiveEvent);
+        localEmit(evt);
         return;
       }
       if (channel === RCON_STATUS_CHANNEL) {
