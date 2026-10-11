@@ -15,7 +15,10 @@ const POOL_CLOSE_TIMEOUT_SECONDS = 5;
  * `GET /api/v1/audit/verify-chain` does.
  */
 export default fp<{ config: AppConfig }>(async (app, opts) => {
-  const db = createDatabaseClient(opts.config.DATABASE_URL, { timeouts: API_SESSION_TIMEOUTS });
+  const db = createDatabaseClient(opts.config.DATABASE_URL, {
+    timeouts: API_SESSION_TIMEOUTS,
+    warn: (message) => app.log.warn(message),
+  });
   app.decorate('db', db);
   app.addHook('onClose', async () => {
     await db.$client.end({ timeout: POOL_CLOSE_TIMEOUT_SECONDS });

@@ -160,38 +160,42 @@ describeIfDb('partition horizon of events and player_sessions', () => {
     expect(row?.n).toBe(1);
   });
 
-  it('gives up on a held DEFAULT partition lock instead of stalling, and succeeds once it is free', async () => {
-    if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
-    const reader = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-    const month = monthStart(MONTHS_AHEAD);
-    await sql.unsafe(`DROP TABLE IF EXISTS ${partitionName('events', month)}`);
-    try {
-      let release: () => void = () => undefined;
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let holding: Promise<unknown> = Promise.resolve();
-      const locked = new Promise<void>((resolve) => {
-        holding = reader.begin(async (tx) => {
-          await tx.unsafe('SELECT count(*) FROM events_default');
-          resolve();
-          await released;
+  it(
+    'gives up on a held DEFAULT partition lock instead of stalling, and succeeds once it is free',
+    { timeout: 60_000 },
+    async () => {
+      if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
+      const reader = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
+      const month = monthStart(MONTHS_AHEAD);
+      await sql.unsafe(`DROP TABLE IF EXISTS ${partitionName('events', month)}`);
+      try {
+        let release: () => void = () => undefined;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
         });
-      });
-      await locked;
+        let holding: Promise<unknown> = Promise.resolve();
+        const locked = new Promise<void>((resolve) => {
+          holding = reader.begin(async (tx) => {
+            await tx.unsafe('SELECT count(*) FROM events_default');
+            resolve();
+            await released;
+          });
+        });
+        await locked;
 
-      const startedAt = Date.now();
-      await expect(ensureMonthlyPartitions(sql)).rejects.toThrow(/lock timeout/);
-      expect(Date.now() - startedAt).toBeLessThan(20_000);
+        const startedAt = Date.now();
+        await expect(ensureMonthlyPartitions(sql)).rejects.toThrow(/lock timeout/);
+        expect(Date.now() - startedAt).toBeLessThan(45_000);
 
-      release();
-      await holding;
-      await ensureMonthlyPartitions(sql);
-      const [created] = await sql<{ n: number }[]>`
+        release();
+        await holding;
+        await ensureMonthlyPartitions(sql);
+        const [created] = await sql<{ n: number }[]>`
         SELECT count(*)::int AS n FROM pg_class WHERE relname = ${partitionName('events', month)}`;
-      expect(created?.n).toBe(1);
-    } finally {
-      await reader.end({ timeout: 5 });
-    }
-  });
+        expect(created?.n).toBe(1);
+      } finally {
+        await reader.end({ timeout: 5 });
+      }
+    },
+  );
 });

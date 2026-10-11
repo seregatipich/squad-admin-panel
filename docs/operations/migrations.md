@@ -105,6 +105,47 @@ An **index** on a partitioned large table (`events`, `player_sessions`, `diagnos
 
 Some cross-row invariants can only be enforced by triggers, which Drizzle does not generate from the schema TS (for example the `clans` / `clan_members` tag, leader and priority-slot rules of migrations 0022 and 0125). Write that DDL straight into the migration (`pnpm db:generate <slug> --custom`), idempotent, and test it against the migrated database; there is no second copy of it anywhere else, so a test can never pass against SQL the migration does not contain.
 
+### Constraints waiting for `VALIDATE`
+
+A constraint a migration adds `NOT VALID` is enforced for every row written afterwards, but rows that predate it are not checked and `pg_constraint.convalidated` stays false until `VALIDATE CONSTRAINT` runs in its own transaction (see "`NOT VALID` does not avoid the lock"). `0144_enum_and_port_checks` leaves nine such constraints on small tables: `admins_cfg_sync_outbox_reload_outcome_chk`, `chat_command_invocations_response_source_chk`, `discord_webhooks_event_type_chk`, `message_templates_category_chk`, `message_templates_locale_chk` and `server_settings_{game,query,beacon,rcon}_port_chk`. Validating them is optional hygiene, not a deploy step; list what is pending and validate one at a time:
+
+```sql
+-- constraints still NOT VALID
+SELECT conrelid::regclass AS table_name, conname FROM pg_constraint
+ WHERE contype = 'c' AND NOT convalidated ORDER BY 1, 2;
+
+-- rows that would fail one of them, e.g.
+SELECT count(*) FROM message_templates WHERE category NOT IN ('warn','info','vip','other');
+
+-- one statement per call (autocommit), never inside BEGIN together with other DDL
+ALTER TABLE message_templates VALIDATE CONSTRAINT message_templates_category_chk;
+```
+
+A `NOT VALID` constraint still rejects an `UPDATE` of an old row that violates it, so fix or delete such a row first. Deliberately not constrained, with the reason: `external_bans.steam_id64` is `text` while `players.steam_id64` is `bigint`, but the `json_generic`, `battlemetrics_json` and `csv` ban-sync adapters store whatever string a feed holds, so a `^[0-9]{17}$` CHECK would fail the whole sync transaction on one malformed id (validate in the adapters first); `moderation_actions.action_type` is written by many routes and workers with no shared enum; `bonus_transactions.reference_type` sits on a large partitioned table; and an identity CHECK on `players` (`steam_id64` or `eos_id`) would break the existing tests and tools that insert players with neither.
+
+### Foreign keys without a supporting index
+
+An unindexed foreign key costs a scan of the child table only when a parent row is deleted or its key updated. The panel soft-deletes servers (`servers.deleted_at`) and never deletes a player outside tests, so no production path performs such a delete and no index was added for the 57 unindexed foreign keys. Per large table: `bonus_transactions.actor_player_id` (`SET NULL`), `diagnostic_events.server_id` (`SET NULL`), `chat_command_invocations.player_id` (`SET NULL`) and `player_coplay.server_id` (`CASCADE`) are all parent-delete cascades and stay unindexed. Revisit this the day a hard delete of a player or server is added: build the index per partition out of band first (see "`NOT VALID` does not avoid the lock").
+
+### TypeScript schema versus the database
+
+Two differences are intentional and must not be "fixed" by a migration:
+
+- `audit_log.id` is declared `bigserial` in `src/schema/audit-log.ts` but the column has no default since `0135`: the append trigger assigns the id after taking the chain lock. The TypeScript type exists so inserts may omit `id`; declaring it as a plain `bigint` would make every audit insert pass one, and the next `drizzle-kit generate` would emit DDL for the difference.
+- `player_stat_periods` has no primary key. Its identity is the `NULLS NOT DISTINCT` unique constraint `player_stat_periods_identity` on `(player_id, server_id, period_type, period_start)` because `server_id` is NULL for the cross-server rollup row. A primary key would force `server_id` NOT NULL and rewrite the table.
+
+`events.server_id`'s foreign key (`events_server_id_fkey`, created by `0000_init.sql`) was missing from the TypeScript schema and is declared there since `0144`; its snapshot records it without any DDL.
+
+### Least-privilege database role
+
+`.env.example` ships `PANEL_DB_USER` blank, and the compose files then connect every service as `admin`, a superuser that owns every object and can run `ALTER TABLE audit_log DISABLE TRIGGER …` to rewrite the append-only `audit_log` and `config_versions`. `panel_app` (provisioned by the migrator, see [deployment.md](./deployment.md#database-roles) and [environment-variables.md](./environment-variables.md)) cannot. Since the stack falls back to `admin` silently, `createDatabaseClient` (the api and the rcon, log-ingest, discord, config-sync and automation workers) now checks its role once at start and logs one warning per process when it is a superuser or owns `audit_log` or `config_versions`:
+
+```
+database role "admin" is a superuser: it can disable the append-only triggers of audit_log and config_versions. Set PANEL_DB_USER and PANEL_DB_PASSWORD so the stack connects as the least-privilege role (docs/operations/migrations.md, "Least-privilege database role").
+```
+
+The check reads only catalogs, never fails a start and is silent for `panel_app`. Workers built on `@squad/worker-kit` open their own connection and do not run it; `worker-event-partition` and the migrator connect as the owner by design. To remove the warning on an existing install or the stand: add `PANEL_DB_USER` and a 16+ character `PANEL_DB_PASSWORD` (`openssl rand -hex 32`) to `.env` / `.env.stand`, run the migrator once (`docker compose run --rm migrator`), then restart the services. To see which role a service uses right now: `docker compose exec -T postgres psql -U admin -d admin -c "SELECT usename, application_name, count(*) FROM pg_stat_activity GROUP BY 1, 2"`.
+
 ## Rollback and lock notes for specific migrations
 
 Rolling back never undoes a migration (see "Forward-only policy"), so a release that is older than a migration runs against the newer schema. Two migrations have a cost an operator has to plan for. Neither file may be edited: both are applied.
