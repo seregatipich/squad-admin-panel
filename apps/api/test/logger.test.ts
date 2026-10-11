@@ -64,6 +64,62 @@ describe('buildLogger', () => {
   });
 });
 
+describe('buildLogger redaction coverage', () => {
+  function logAndRead(write: (logger: ReturnType<typeof buildLogger>['logger']) => void): string {
+    const chunks: string[] = [];
+    const { logger, lateSink } = buildLogger('info');
+    lateSink.setInner(
+      new Writable({
+        write(chunk, _enc, cb) {
+          chunks.push(chunk.toString());
+          cb();
+        },
+      }),
+    );
+    write(logger);
+    return chunks.join('');
+  }
+
+  it('redacts the x-api-key header and token / api key request body fields', () => {
+    const out = logAndRead((logger) =>
+      logger.info(
+        {
+          req: {
+            headers: { 'x-api-key': 'sentinel-header-key' },
+            body: {
+              token: 'sentinel-token',
+              apiKey: 'sentinel-api-key',
+              api_key: 'sentinel-snake',
+            },
+          },
+        },
+        'request',
+      ),
+    );
+    expect(out).not.toMatch(/sentinel/);
+  });
+
+  it('redacts an RCON password at the root and nested two levels deep', () => {
+    const out = logAndRead((logger) => {
+      logger.info({ rcon_password: 'sentinel-root' }, 'root');
+      logger.info({ server: { settings: { rcon_password: 'sentinel-deep' } } }, 'deep');
+      logger.info({ server: { license_key: 'sentinel-license' } }, 'license');
+    });
+    expect(out).not.toMatch(/sentinel/);
+  });
+
+  it('masks a connection-string password quoted in an error message', () => {
+    const out = logAndRead((logger) =>
+      logger.error(
+        { err: new Error('connect ECONNREFUSED postgres://app:sentinel-pw@db:5432/app') },
+        'db down',
+      ),
+    );
+    expect(out).not.toContain('sentinel-pw');
+    expect(out).toContain('postgres://app:[redacted]@db:5432/app');
+  });
+});
+
 describe('sensitive auth request logging', () => {
   it('disables automatic logs for the Discord OAuth callback, whose query carries code/state (#66)', () => {
     expect(

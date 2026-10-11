@@ -15,6 +15,7 @@ import { loadEncryptionKey } from './lib/crypto.js';
 import diagPlugin from './lib/diag.js';
 import {
   buildLogger,
+  logQuietRouteFailure,
   quietPollingRouteLogs,
   shouldDisableSensitiveAuthRequestLogging,
 } from './lib/logger.js';
@@ -57,6 +58,7 @@ export async function buildServer(config: AppConfig) {
 
   // Before any plugin or route is registered, so every polled route sees it.
   app.addHook('onRoute', quietPollingRouteLogs);
+  app.addHook('onResponse', logQuietRouteFailure);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
