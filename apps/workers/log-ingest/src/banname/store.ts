@@ -4,11 +4,7 @@ import {
   type BannedNameMatchType,
   buildBannedNameKickMessage,
 } from '@squad/shared-config/banned-names';
-import {
-  type EventEnvelope,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
+import { type EventEnvelope, enqueueRconCommand } from '@squad/shared-types';
 import { eq, or, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
@@ -160,26 +156,14 @@ export async function handleBannedNameEvent(
   let kickEnqueued = false;
   if (effectiveAction === 'kick') {
     const target = payload.eos_id ?? payload.steam_id64;
-    const request = rconCommandRequestSchema.parse({
-      request_id: uuidv7(),
-      command: 'AdminKick',
-      args: [target, buildBannedNameKickMessage(match.reason)],
-      actor_player_id: null,
-      enqueued_at: new Date().toISOString(),
-    });
     try {
-      await redis.xadd(
-        rconCommandStream(serverId),
-        'MAXLEN',
-        '~',
-        '500',
-        '*',
-        'request',
-        JSON.stringify(request),
-      );
+      await enqueueRconCommand(redis, serverId, {
+        command: 'AdminKick',
+        args: [target, buildBannedNameKickMessage(match.reason)],
+      });
       kickEnqueued = true;
     } catch {
-      kickEnqueued = false;
+      // The kick is best-effort: the hit is still recorded below with kickEnqueued=false.
     }
   }
 
