@@ -218,7 +218,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { action_type: actionType, reason, also_player_ids: alsoPlayerIds } = req.body;
-      let warning = null;
+      let warning: Awaited<ReturnType<typeof loadBanAltWarning>> | null = null;
       if (actionType === 'ban') {
         try {
           warning = await loadBanAltWarning(app, {

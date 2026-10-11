@@ -9,7 +9,7 @@ import {
   players,
 } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
-import { and, desc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte, or, type SQL } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import {
   buildTeamIndex,
@@ -77,7 +77,7 @@ async function resolveByIdentity(
   db: DatabaseClient,
   identity: { eosId: string | null; steamId64: string | null },
 ): Promise<IdentityMatch | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
   if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
   if (filters.length === 0) return null;
