@@ -247,6 +247,46 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     expect(res.json()).toMatchObject({ error: 'missing_schedule' });
   });
 
+  // A one-off in the past used to be accepted and fire at the next scheduler
+  // tick, i.e. "now", although the operator asked for an earlier moment.
+  it('rejects a one-off task scheduled in the past', async () => {
+    const cookie = await login();
+    const serverId = await createServer(cookie);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
+      headers: { cookie },
+      payload: {
+        name: 'Yesterday restart',
+        task_type: 'restart',
+        scheduled_at: new Date(Date.now() - 3_600_000).toISOString(),
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: 'schedule_in_past' });
+    const rows = await h.db
+      .select()
+      .from(scheduledTasks)
+      .where(eq(scheduledTasks.serverId, serverId));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('accepts an instant a few seconds old (clock skew) as a one-off', async () => {
+    const cookie = await login();
+    const serverId = await createServer(cookie);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
+      headers: { cookie },
+      payload: {
+        name: 'Right now',
+        task_type: 'restart',
+        scheduled_at: new Date(Date.now() - 5_000).toISOString(),
+      },
+    });
+    expect(res.statusCode).toBe(201);
+  });
+
   it('rejects an invalid cron recurrence', async () => {
     const cookie = await login();
     const serverId = await createServer(cookie);
@@ -403,6 +443,21 @@ describe('PATCH /api/v1/servers/:id/scheduled-tasks/:taskId', () => {
       resource: 'scheduled_task',
       targetId: taskId,
     });
+  });
+
+  it('rejects moving a one-off task into the past', async () => {
+    const cookie = await login();
+    const serverId = await createServer(cookie);
+    const taskId = await createTask(cookie, serverId);
+
+    const res = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/servers/${serverId}/scheduled-tasks/${taskId}`,
+      headers: { cookie },
+      payload: { scheduled_at: new Date(Date.now() - 3_600_000).toISOString() },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: 'schedule_in_past' });
   });
 
   it('returns 404 for an unknown task id', async () => {

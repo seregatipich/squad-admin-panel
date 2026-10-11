@@ -1,17 +1,24 @@
 import { type ExternalConnectionResponse, externalConnectionResponse } from '@squad/shared-types';
 import { useState } from 'react';
 import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
 
 /** Черновик правок RCON-подключения внешнего сервера; пустой пароль = не менять. */
 interface ConnectionDraft {
   rcon_host?: string;
-  rcon_port?: number;
   rcon_password?: string;
-  query_port?: number;
-  game_port?: number;
 }
+
+type PortKey = 'rcon_port' | 'query_port' | 'game_port';
+
+/** Подпись порта для сообщений об ошибке (границы — как в схеме API). */
+const PORT_LABELS: Record<PortKey, string> = {
+  rcon_port: 'Порт RCON',
+  query_port: 'Порт запросов',
+  game_port: 'Игровой порт',
+};
 
 interface ConnectionSectionProps {
   serverId: string;
@@ -34,12 +41,29 @@ export function ConnectionSection({
   onSaved,
 }: ConnectionSectionProps) {
   const [connectionDraft, setConnectionDraft] = useState<ConnectionDraft>({});
+  // Raw text of the port inputs: an emptied field must be reported, not sent as 0.
+  const [portDraft, setPortDraft] = useState<Partial<Record<PortKey, string>>>({});
   const [connectionBusy, setConnectionBusy] = useState(false);
   const [connectionErr, setConnectionErr] = useState<string | null>(null);
   const [connectionSaved, flashConnectionSaved, clearConnectionSaved] = useSavedFlag();
-  const connectionDirty = Object.keys(connectionDraft).length > 0;
+  const connectionDirty =
+    Object.keys(connectionDraft).length > 0 || Object.keys(portDraft).length > 0;
+
+  function setPort(key: PortKey, raw: string) {
+    setPortDraft((prev) => ({ ...prev, [key]: raw }));
+    clearConnectionSaved();
+  }
 
   async function saveConnection() {
+    const ports: Partial<Record<PortKey, number>> = {};
+    for (const key of Object.keys(portDraft) as PortKey[]) {
+      const parsed = parseWholeNumber(portDraft[key] ?? '', PORT_LABELS[key], 1, 65_535);
+      if (!parsed.ok) {
+        setConnectionErr(parsed.message);
+        return;
+      }
+      ports[key] = parsed.value;
+    }
     setConnectionBusy(true);
     setConnectionErr(null);
     try {
@@ -48,10 +72,11 @@ export function ConnectionSection({
           `/api/v1/servers/${serverId}/external-connection`,
           externalConnectionResponse,
           'подключение',
-          { method: 'PUT', json: connectionDraft },
+          { method: 'PUT', json: { ...connectionDraft, ...ports } },
         ),
       );
       setConnectionDraft({});
+      setPortDraft({});
       flashConnectionSaved();
     } catch (e) {
       setConnectionErr(describeSettingsError(e));
@@ -93,14 +118,8 @@ export function ConnectionSection({
               <TextInput
                 type="number"
                 aria-label="Порт RCON"
-                value={connectionDraft.rcon_port ?? rconPort}
-                onChange={(e) => {
-                  setConnectionDraft((prev) => ({
-                    ...prev,
-                    rcon_port: Number(e.target.value),
-                  }));
-                  clearConnectionSaved();
-                }}
+                value={portDraft.rcon_port ?? String(rconPort)}
+                onChange={(e) => setPort('rcon_port', e.target.value)}
                 min={1}
                 max={65535}
               />
@@ -138,14 +157,8 @@ export function ConnectionSection({
               <TextInput
                 type="number"
                 aria-label="Порт запросов"
-                value={connectionDraft.query_port ?? queryPort}
-                onChange={(e) => {
-                  setConnectionDraft((prev) => ({
-                    ...prev,
-                    query_port: Number(e.target.value),
-                  }));
-                  clearConnectionSaved();
-                }}
+                value={portDraft.query_port ?? String(queryPort)}
+                onChange={(e) => setPort('query_port', e.target.value)}
                 min={1}
                 max={65535}
               />
@@ -160,14 +173,8 @@ export function ConnectionSection({
               <TextInput
                 type="number"
                 aria-label="Игровой порт"
-                value={connectionDraft.game_port ?? gamePort}
-                onChange={(e) => {
-                  setConnectionDraft((prev) => ({
-                    ...prev,
-                    game_port: Number(e.target.value),
-                  }));
-                  clearConnectionSaved();
-                }}
+                value={portDraft.game_port ?? String(gamePort)}
+                onChange={(e) => setPort('game_port', e.target.value)}
                 min={1}
                 max={65535}
               />
