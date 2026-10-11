@@ -897,6 +897,13 @@
       "when": 1791716949147,
       "tag": "0142_server_pids_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1791737029457,
+      "tag": "0143_partition_defaults_events_player_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -2,9 +2,9 @@
 
 ## `events` inserts fail with "no partition of relation 'events' found for row"
 
-**Cause:** The current month's partition does not exist. `ensureMonthlyPartitions` runs hourly and should self-heal within an hour; this only happens if the worker has been down for longer than that, or Postgres rejected its DDL (check logs for `partition rotation tick rejected` / `event_partition.run_failed`).
+**Cause:** Only possible on a database that has not applied migration `0143_partition_defaults_events_player_sessions` (which gave `events` a DEFAULT partition) and whose worker has been down past its three-month horizon, or whose DDL Postgres rejected (check logs for `partition rotation tick rejected` / `event_partition.run_failed`). With the migration applied such rows are stored in `events_default` and moved into the month's partition by the next tick.
 
-**Fix:** Bootstrap partitions are created by `packages/db/drizzle/0000_init.sql`; `ensureMonthlyPartitions` (in `apps/workers/event-partition/src/index.ts`) keeps the current + next month partitions rolling forward on every hourly tick. If the worker has been down long enough that the gap exceeds the bootstrap window, manually create the missing partition:
+**Fix:** Bootstrap partitions are created by `packages/db/drizzle/0000_init.sql`; `ensureMonthlyPartitions` (in `apps/workers/event-partition/src/index.ts`) keeps the current month and three months ahead rolling forward on every hourly tick. If the worker has been down long enough that the gap exceeds the bootstrap window, manually create the missing partition:
 
 ```sql
 CREATE TABLE IF NOT EXISTS events_YYYY_MM

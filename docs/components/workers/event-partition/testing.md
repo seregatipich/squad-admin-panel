@@ -32,6 +32,17 @@ Integration tests for `ensureMonthlyPartitions(sql)` against a real, migrated da
 | Drops a pre-seeded partition older than the 24-month retention window | Seeds a ~40-month-old partition, runs the function, asserts it is gone |
 | Keeps a pre-seeded partition that is within the 24-month retention window | Seeds a ~12-month-old partition, runs the function, asserts it survives |
 
+### `partition-horizon.test.ts`
+
+Integration tests for the DEFAULT partitions of `events` and `player_sessions` (migration `0143`) and the three-month horizon, through the real `runPartitionTick` against the isolated, migrated database.
+
+| Test | What it verifies |
+|---|---|
+| Creates the current month and 3 months ahead (×2) | Drops the four partitions, runs the tick, asserts each exists with exact `pg_get_expr` bounds |
+| Accepts a row past every partition and moves it when its month is created (×2) | Inserts a row in 2099 and one in the (dropped) horizon month: both land in `<table>_default`; after the tick the horizon-month row is in its new partition, the 2099 row stays in DEFAULT |
+| Never drops `events_default` as a stale partition | Two ticks keep it |
+| Gives up on a held DEFAULT partition lock instead of stalling | A transaction holds `events_default`; the rotation fails with a lock timeout in under 20 s and succeeds once the lock is released |
+
 ### `default-backed-partition.test.ts`
 
 Integration tests for `ensureDefaultBackedMonthlyPartitions` through the real `runPartitionTick`, against the package's isolated, migrated database (issue #6).

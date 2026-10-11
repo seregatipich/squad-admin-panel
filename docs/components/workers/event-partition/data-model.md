@@ -8,7 +8,9 @@ Declared in `packages/db/src/schema/events.ts`. Partitioned by `occurred_at` (ra
 
 Initial 12 monthly partitions (6 look-back + current + 5 look-ahead months) are bootstrapped by `packages/db/drizzle/0000_init.sql`. The look-back margin exists so fixture data in tests migrated well after this file was authored still lands in a partition that exists.
 
-The worker keeps the current + next month partitions present (`ensureMonthlyPartitions`, hourly) and drops any partition entirely older than the 24-month retention window — a dropped partition's rows are gone, not archived elsewhere.
+The worker keeps the current month and three months ahead present (`ensureMonthlyPartitions`, hourly) and drops any monthly partition entirely older than the 24-month retention window — a dropped partition's rows are gone, not archived elsewhere.
+
+Since migration `0143_partition_defaults_events_player_sessions` the table also has an `events_default` DEFAULT partition. A worker outage longer than the three-month horizon therefore no longer makes inserts fail with `no partition of relation "events" found for row`: the rows are parked in DEFAULT and moved into the month's partition when the worker creates it (Postgres refuses to add a partition whose range DEFAULT still holds rows for, so the worker moves them first, see `ensureDefaultBackedMonthlyPartitions`). Rows older than the current month (the outage outlasted the horizon) and rows past the horizon stay in DEFAULT, still queryable; `events_default` is never dropped by the retention step, so a row dated before the retention window is not pruned either.
 
 #### Partition naming convention
 
@@ -40,11 +42,11 @@ The `relname` lexicographic ordering on `diagnostic_events_YYYYMMDD` matches cal
 
 ### `player_sessions` (partitioned table)
 
-Monthly partitions `player_sessions_YYYY_MM` by `connected_at`, bootstrapped by migration `0024`. The worker keeps the current + next month present (`ensurePlayerSessionPartitions`); nothing is dropped. No DEFAULT partition.
+Monthly partitions `player_sessions_YYYY_MM` by `connected_at`, bootstrapped by migration `0024`. The worker keeps the current month and three months ahead present (`ensurePlayerSessionPartitions`); nothing is dropped. A DEFAULT partition `player_sessions_default` (migration `0143`) takes rows outside every monthly partition; the worker moves a month's rows out of it when it creates that month.
 
 ### `chat_messages`, `bonus_transactions`, `combat_events` (partitioned tables)
 
-Monthly partitions `<name>_YYYY_MM` by `sent_at` / `created_at` / `occurred_at`, bootstrapped by migrations `0025` / `0026` / `0029`, each with a DEFAULT partition `<name>_default` (`combat_events` since `0029`, the other two since `0117_monthly_partition_defaults`, which also created the current month and three months ahead). The worker keeps the current + next month present (`ensureDefaultBackedMonthlyPartitions`), moving any rows the DEFAULT partition already holds for a new month into it; nothing is dropped. Rows outside every monthly partition (for example a chat line with a wildly wrong clock) land in DEFAULT instead of failing the insert.
+Monthly partitions `<name>_YYYY_MM` by `sent_at` / `created_at` / `occurred_at`, bootstrapped by migrations `0025` / `0026` / `0029`, each with a DEFAULT partition `<name>_default` (`combat_events` since `0029`, the other two since `0117_monthly_partition_defaults`, which also created the current month and three months ahead). The worker keeps the current month and three months ahead present (`ensureDefaultBackedMonthlyPartitions`), moving any rows the DEFAULT partition already holds for a new month into it; nothing is dropped. Rows outside every monthly partition (for example a chat line with a wildly wrong clock) land in DEFAULT instead of failing the insert.
 
 ## Redis keys
 
