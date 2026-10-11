@@ -3,7 +3,6 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 /** Default lookback window (in days) applied when a caller omits `from`. */
@@ -302,9 +301,6 @@ const analyticsRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: dashboardQuery },
     },
     async (req, reply) => {
-      const guard = panelGuard(req, reply);
-      if (guard) return guard;
-
       const serverId = req.query.server_id ?? null;
       // An omitted `to` means "now"; floored to the minute so the dashboard's
       // polling lands on one cache entry instead of a new key every call.

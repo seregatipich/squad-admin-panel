@@ -216,10 +216,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       // #339: these four reads (two DB, two Redis) are independent of each
       // other — fetching them sequentially only adds latency.
       const [settingsRow, credsRow, rconRaw, a2sRaw] = await Promise.all([
@@ -317,7 +314,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       const license = {
         configured: credsRow?.licenseKeyEncrypted != null,
         license_id: credsRow?.licenseId ?? null,
-        updated_at: licenseUpdatedAt ? licenseUpdatedAt.toISOString() : null,
+        updated_at: licenseUpdatedAt?.toISOString() ?? null,
         restart_required:
           licenseUpdatedAt != null &&
           (!container?.running ||

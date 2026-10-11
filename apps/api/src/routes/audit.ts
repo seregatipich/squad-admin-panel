@@ -256,10 +256,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         AUDIT_VERIFY_LOCK_TTL_MS,
         'NX',
       );
-      if (acquired !== 'OK') {
-        reply.code(409);
-        return { error: 'verify_in_progress' };
-      }
+      if (acquired !== 'OK') return reply.code(409).send({ error: 'verify_in_progress' });
       try {
         const verifier = new AuditChainVerifier({
           anchor:

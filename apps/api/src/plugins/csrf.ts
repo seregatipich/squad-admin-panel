@@ -59,7 +59,7 @@ export default fp(async (app) => {
   const panelOrigin = originOf(app.config.PANEL_PUBLIC_URL);
   app.addHook('onRequest', async (req, reply) => {
     if (SAFE_METHODS.has(req.method) && !isWebSocketUpgrade(req)) return;
-    if (!req.cookies?.[SESSION_COOKIE]) return;
+    if (!req.cookies[SESSION_COOKIE]) return;
     if (isSameOriginRequest(req, panelOrigin)) return;
     req.log.warn(
       {

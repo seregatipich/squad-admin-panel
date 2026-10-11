@@ -7,11 +7,13 @@ import {
   EXTERNAL_BAN_CACHE_VERSION_KEY,
 } from '@squad/shared-types';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
+import { requestUser } from '../lib/request-user.js';
 
 const BAN_SOURCE_FORMATS = ['squad_bans_cfg', 'battlemetrics_json', 'json_generic', 'csv'] as const;
 const TRUST_LEVELS = ['trusted', 'normal', 'low'] as const;
@@ -127,8 +129,6 @@ const updateBody = z.object({
   parser_config: parserConfig.optional(),
 });
 
-const idParam = z.object({ id: z.guid() });
-
 /**
  * The feed URL as shown to panel users and written to audit snapshots (#103):
  * every query-parameter value is replaced by `***`, since feeds such as
@@ -176,7 +176,7 @@ function toPublic(row: ExternalBanSourceRow, recordCount: number): PublicSource 
     discord_url: row.discordUrl,
     enabled: row.enabled,
     poll_interval_minutes: row.pollIntervalMinutes,
-    last_sync_at: row.lastSyncAt ? row.lastSyncAt.toISOString() : null,
+    last_sync_at: row.lastSyncAt?.toISOString() ?? null,
     last_sync_status: row.lastSyncStatus,
     last_sync_error: row.lastSyncError,
     imported_count: row.importedCount,
@@ -212,25 +212,6 @@ function auditSnapshot(source: PublicSource) {
   };
 }
 
-/**
- * `panel_access` gate for the read routes, which also declare
- * `config.permissions: ['ban_source:view']` so an API token reaches them only when
- * delegated that scope (audit #101). This guard keeps a session whose role
- * lacks `panel_access` out even if it holds an explicit `ban_source:view` row. The
- * auth hook has already answered 401 to an anonymous caller.
- */
-function denyRead(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.user?.permissions.panelAccess) return false;
-  reply.code(403).send({ error: 'forbidden' });
-  return true;
-}
-
-function denyManage(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.user?.permissions.canManageBanSources) return false;
-  reply.code(403).send({ error: 'forbidden', required: 'can_manage_ban_sources' });
-  return true;
-}
-
 const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -259,8 +240,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/ban-sources',
     { config: { audit: false, permissions: ['ban_source:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       const sources = await app.db
         .select()
         .from(externalBanSources)
@@ -275,8 +255,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/ban-sources/options',
     { config: { audit: false, permissions: ['ban_source:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       return app.db
         .select({ id: externalBanSources.id, name: externalBanSources.name })
         .from(externalBanSources)
@@ -288,16 +267,12 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id',
     { schema: { params: idParam }, config: { audit: false, permissions: ['ban_source:view'] } },
     async (req, reply) => {
-      if (denyRead(req, reply)) return;
       const [source] = await app.db
         .select()
         .from(externalBanSources)
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
-      if (!source) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
-      }
+      if (!source) return reply.code(404).send({ error: 'ban_source_not_found' });
       return toPublic(source, await recordCountFor(source.id));
     },
   );
@@ -306,13 +281,14 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'ban_source.create', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.create', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       if (req.body.on_match === 'kick' && req.body.trust_level !== 'trusted') {
-        reply.code(422);
-        return { error: 'kick_requires_trusted_source' };
+        return reply.code(422).send({ error: 'kick_requires_trusted_source' });
       }
       const id = uuidv7();
       const authHeaderEncrypted =
@@ -338,8 +314,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
       if (!created) throw new Error('external_ban_sources insert returned no row');
       const publicSource = toPublic(created, 0);
       req.auditSnapshots = { targetId: id, after: auditSnapshot(publicSource) };
-      reply.code(201);
-      return publicSource;
+      return reply.code(201).send(publicSource);
     },
   );
 
@@ -347,19 +322,18 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'ban_source.update', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.update', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       const [before] = await app.db
         .select()
         .from(externalBanSources)
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
-      if (!before) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
-      }
+      if (!before) return reply.code(404).send({ error: 'ban_source_not_found' });
       const updates: Partial<typeof externalBanSources.$inferInsert> = {};
       if (req.body.name !== undefined) updates.name = req.body.name;
       // A client that echoes the masked URL from a GET is not changing it.
@@ -384,8 +358,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         const nextTrustLevel = req.body.trust_level ?? before.trustLevel;
         const nextOnMatch = req.body.on_match ?? before.onMatch;
         if (nextOnMatch === 'kick' && nextTrustLevel !== 'trusted') {
-          reply.code(422);
-          return { error: 'kick_requires_trusted_source' };
+          return reply.code(422).send({ error: 'kick_requires_trusted_source' });
         }
         await app.db
           .update(externalBanSources)
@@ -398,10 +371,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         .from(externalBanSources)
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
-      if (!refreshed) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
-      }
+      if (!refreshed) return reply.code(404).send({ error: 'ban_source_not_found' });
       const recordCount = await recordCountFor(req.params.id);
       const beforePublic = toPublic(before, recordCount);
       const afterPublic = toPublic(refreshed, recordCount);
@@ -417,19 +387,18 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'ban_source.delete', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.delete', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       const [target] = await app.db
         .select()
         .from(externalBanSources)
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
-      if (!target) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
-      }
+      if (!target) return reply.code(404).send({ error: 'ban_source_not_found' });
       req.auditSnapshots = { before: auditSnapshot(toPublic(target, 0)) };
       await app.db.delete(externalBanSources).where(eq(externalBanSources.id, req.params.id));
       await app.redis.incr(EXTERNAL_BAN_CACHE_VERSION_KEY);
@@ -441,19 +410,18 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id/sync',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'ban_source.sync', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.sync', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       const [existing] = await app.db
         .select({ id: externalBanSources.id })
         .from(externalBanSources)
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'ban_source_not_found' });
       const claimed = await app.redis.set(
         banSyncManualPendingKey(req.params.id),
         req.id,
@@ -461,10 +429,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         BAN_SYNC_MANUAL_DEDUP_SECONDS,
         'NX',
       );
-      if (claimed !== 'OK') {
-        reply.code(409);
-        return { error: 'sync_already_queued' };
-      }
+      if (claimed !== 'OK') return reply.code(409).send({ error: 'sync_already_queued' });
       const enqueuedAt = new Date().toISOString();
       await app.redis.xadd(
         BAN_SYNC_MANUAL_STREAM,
@@ -475,7 +440,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         'job',
         JSON.stringify({
           source_id: req.params.id,
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           request_id: req.id,
           enqueued_at: enqueuedAt,
         }),

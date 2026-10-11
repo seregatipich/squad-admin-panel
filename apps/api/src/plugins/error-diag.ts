@@ -21,9 +21,7 @@ function isConstraintViolation(err: unknown, constraintName: string): boolean {
   for (let depth = 0; current != null && depth < MAX_CAUSE_CHAIN_DEPTH; depth++) {
     if (typeof current === 'object') {
       const candidate = current as { code?: unknown; constraint_name?: unknown };
-      if (candidate.code === '23514' && candidate.constraint_name === constraintName) {
-        return true;
-      }
+      if (candidate.code === '23514' && candidate.constraint_name === constraintName) return true;
     }
     current = (current as { cause?: unknown } | null)?.cause;
   }
@@ -104,7 +102,7 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
       const status = replyStatus || err.statusCode || 500;
       if (status >= 500) {
         app.diag
-          ?.emit({
+          .emit({
             component: 'api',
             kind: 'http.5xx',
             severity: 'error',
@@ -133,16 +131,15 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
     async function reportFatalRejection(reason: unknown): Promise<void> {
       const reasonStr = String(reason);
       app.log.fatal({ reason: reasonStr.slice(0, REASON_TRUNCATE_LIMIT) }, 'unhandled rejection');
-      const emitted =
-        app.diag
-          ?.emit({
-            component: 'api',
-            kind: 'http.unhandled_rejection',
-            severity: 'fatal',
-            message: reasonStr.slice(0, MESSAGE_TRUNCATE_LIMIT),
-            payload: { reason: reasonStr.slice(0, REASON_TRUNCATE_LIMIT) },
-          })
-          .catch(() => undefined) ?? Promise.resolve();
+      const emitted = app.diag
+        .emit({
+          component: 'api',
+          kind: 'http.unhandled_rejection',
+          severity: 'fatal',
+          message: reasonStr.slice(0, MESSAGE_TRUNCATE_LIMIT),
+          payload: { reason: reasonStr.slice(0, REASON_TRUNCATE_LIMIT) },
+        })
+        .catch(() => undefined);
       let timer: NodeJS.Timeout | undefined;
       const timeout = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, FATAL_DIAG_TIMEOUT_MS);

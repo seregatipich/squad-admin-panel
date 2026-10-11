@@ -5,8 +5,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { decodeJsonCursor, encodeJsonCursor } from '../lib/cursor.js';
+import { idParam } from '../lib/id-param.js';
+import { requestUser } from '../lib/request-user.js';
+import { containsPattern } from '../lib/sql-like.js';
+import { UUID_RE } from '../lib/uuid.js';
 
 const LIMIT_DEFAULT = 50;
 const LIMIT_MAX = 100;
@@ -50,8 +53,6 @@ const listQuery = z.object({
 
 const countQuery = z.object(filterShape);
 const exportQuery = z.object({ ...filterShape, format: z.literal('csv').default('csv') });
-const idParam = z.object({ id: z.guid() });
-
 type FilterInput = z.infer<typeof countQuery>;
 
 const STAT_KEYS = ['kills', 'deaths', 'teamkills', 'wounds', 'revives'] as const;
@@ -63,7 +64,7 @@ function buildFilters(query: FilterInput): SQL[] {
     clauses.push(inArray(matches.serverId, query.serverIds));
   }
   if (query.layer) {
-    clauses.push(sql`${matches.layer} ILIKE ${`%${escapeLike(query.layer)}%`} ESCAPE '\\'`);
+    clauses.push(sql`${matches.layer} ILIKE ${containsPattern(query.layer)} ESCAPE '\\'`);
   }
   if (query.dateFrom) clauses.push(gte(matches.startedAt, query.dateFrom));
   if (query.dateTo) clauses.push(lte(matches.startedAt, query.dateTo));
@@ -78,7 +79,7 @@ function buildFilters(query: FilterInput): SQL[] {
   return clauses;
 }
 
-const cursorId = z.string().regex(/^[0-9a-f-]{36}$/i);
+const cursorId = z.string().regex(UUID_RE);
 /** Largest epoch-ms value a JS `Date` can hold (ECMA-262 time value range). */
 const MAX_DATE_MS = 8.64e15;
 const PG_INT_MIN = -2_147_483_648;
@@ -105,21 +106,6 @@ const cursorSchema = z.discriminatedUnion('s', [
 ]);
 
 type Cursor = z.infer<typeof cursorSchema>;
-
-function encodeCursor(cursor: Cursor): string {
-  return Buffer.from(JSON.stringify(cursor), 'utf-8').toString('base64url');
-}
-
-function parseCursor(raw: string): Cursor | null {
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(Buffer.from(raw, 'base64url').toString('utf-8'));
-  } catch {
-    return null;
-  }
-  const parsed = cursorSchema.safeParse(decoded);
-  return parsed.success ? parsed.data : null;
-}
 
 function sortColumn(sort: SortField) {
   if (sort === 'duration_seconds') return matches.durationSeconds;
@@ -202,7 +188,7 @@ function serializeMatch(row: MatchListRow) {
     winner: row.winner,
     is_seed: row.isSeed,
     started_at: row.startedAt.toISOString(),
-    ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+    ended_at: row.endedAt?.toISOString() ?? null,
     duration_seconds: row.durationSeconds,
     end_reason: row.endReason,
   };
@@ -311,7 +297,7 @@ function csvRow(row: MatchListRow): string {
     row.winner,
     row.isSeed,
     row.startedAt.toISOString(),
-    row.endedAt ? row.endedAt.toISOString() : null,
+    row.endedAt?.toISOString() ?? null,
     row.durationSeconds,
     row.endReason,
   ];
@@ -352,18 +338,12 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/matches',
     { schema: { querystring: listQuery }, config: { permissions: ['events:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const { sort, order, limit } = req.query;
       const clauses = buildFilters(req.query);
 
       if (req.query.cursor) {
-        const cursor = parseCursor(req.query.cursor);
-        if (!cursor || cursor.s !== sort) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        const cursor = decodeJsonCursor(cursorSchema, req.query.cursor);
+        if (!cursor || cursor.s !== sort) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(keysetPredicate(order, cursor));
       }
 
@@ -375,7 +355,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
-      const nextCursor = hasMore && last ? encodeCursor(cursorFor(sort, last)) : null;
+      const nextCursor = hasMore && last ? encodeJsonCursor(cursorFor(sort, last)) : null;
 
       return {
         items: page.map(serializeMatch),
@@ -388,10 +368,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/matches/count',
     { schema: { querystring: countQuery }, config: { permissions: ['events:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const clauses = buildFilters(req.query);
       const rows = await app.db
         .select({ total: sql<number>`count(*)::int` })
@@ -408,12 +385,6 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['events:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) {
-        reply.header('content-type', 'application/json; charset=utf-8');
-        return denied;
-      }
-
       const clauses = buildFilters(req.query);
       const rows = await listSelection()
         .where(clauses.length > 0 ? and(...clauses) : undefined)
@@ -434,16 +405,10 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/matches/:id',
     { schema: { params: idParam }, config: { permissions: ['events:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const matchRows = await listSelection().where(eq(matches.id, req.params.id)).limit(1);
       const match = matchRows[0];
-      if (!match) {
-        reply.code(404);
-        return { error: 'match_not_found' };
-      }
-      const canViewCombat = req.user?.permissions.combatView === true;
+      if (!match) return reply.code(404).send({ error: 'match_not_found' });
+      const canViewCombat = requestUser(req).permissions.combatView === true;
 
       const rosterRows = await app.db
         .select({
@@ -513,7 +478,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
         team: entry.team,
         squad_name: entry.squadName,
         play_seconds: entry.playSeconds,
-        left_at: entry.leftAt ? entry.leftAt.toISOString() : null,
+        left_at: entry.leftAt?.toISOString() ?? null,
         left_early: isLeftEarly(entry.leftAt, match.endedAt),
         kills: entry.kills,
         deaths: entry.deaths,

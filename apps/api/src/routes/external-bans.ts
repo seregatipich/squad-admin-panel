@@ -7,11 +7,11 @@ import {
 } from '@squad/db/schema';
 import { isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { enforceModerationAction } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -32,19 +32,6 @@ const registryQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).default(0),
 });
-
-function localBanGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
-  if (!req.user?.permissions.squadPermissions.has('ban')) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'ban' };
-  }
-  return null;
-}
 
 interface PlayerBanRow {
   id: string;
@@ -109,18 +96,12 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['ban_source:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const [player] = await app.db
         .select({ steamId64: players.steamId64, eosId: players.eosId })
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
       const eosId = player.eosId;
@@ -129,9 +110,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       if (steamId64 !== null) conditions.push(eq(externalBans.steamId64, steamId64));
       if (eosId !== null) conditions.push(eq(externalBans.eosId, eosId));
 
-      if (conditions.length === 0) {
-        return { sources: [], active_source_count: 0, total: 0 };
-      }
+      if (conditions.length === 0) return { sources: [], active_source_count: 0, total: 0 };
 
       const rows = (await app.db
         .select({
@@ -193,9 +172,9 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           nickname: row.nickname,
           reason: row.reason,
           admin_name: row.adminName,
-          issued_at: row.issuedAt ? row.issuedAt.toISOString() : null,
-          expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
-          revoked_at: row.revokedAt ? row.revokedAt.toISOString() : null,
+          issued_at: row.issuedAt?.toISOString() ?? null,
+          expires_at: row.expiresAt?.toISOString() ?? null,
+          revoked_at: row.revokedAt?.toISOString() ?? null,
           is_active: active,
           is_permanent: row.expiresAt === null,
         });
@@ -231,12 +210,12 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/external-bans/:externalBanId/local-ban',
     {
       schema: { params: localBanParams, body: localBanBody },
-      config: { audit: { action: 'external_ban.local_ban', resource: 'player' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'external_ban.local_ban', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = localBanGuard(req, reply);
-      if (denied) return denied;
-
       const [player] = await app.db
         .select({
           steamId64: players.steamId64,
@@ -246,10 +225,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const [externalBan] = await app.db
         .select({
@@ -272,12 +248,10 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         ((steamId64 !== null && externalBan.steamId64 === steamId64) ||
           (player.eosId !== null && externalBan.eosId === player.eosId));
       if (!externalBan || !belongsToPlayer) {
-        reply.code(404);
-        return { error: 'external_ban_not_found' };
+        return reply.code(404).send({ error: 'external_ban_not_found' });
       }
       if (!isActiveBan(externalBan.expiresAt, externalBan.revokedAt)) {
-        reply.code(409);
-        return { error: 'external_ban_inactive' };
+        return reply.code(409).send({ error: 'external_ban_inactive' });
       }
 
       const [server] = await app.db
@@ -285,14 +259,10 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       if (!player.eosId && !steamId64) {
-        reply.code(400);
-        return { error: 'target_identity_missing' };
+        return reply.code(400).send({ error: 'target_identity_missing' });
       }
 
       // A second AdminBan for the same external record on the same server
@@ -313,13 +283,9 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (alreadyBanned) {
-        reply.code(409);
-        return { error: 'already_banned_locally' };
-      }
+      if (alreadyBanned) return reply.code(409).send({ error: 'already_banned_locally' });
 
-      // biome-ignore lint/style/noNonNullAssertion: localBanGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
       const actorPlayerId = actor.playerId;
       const result = await enforceModerationAction(app, {
         serverId: server.id,
@@ -383,10 +349,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: registryQuery },
       config: { permissions: ['ban_source:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { q, permanent_only, source_id, limit, offset } = req.query;
 
       const conditions: SQL[] = [];

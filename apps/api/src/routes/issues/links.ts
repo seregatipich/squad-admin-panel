@@ -3,11 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { currentUser } from '../../lib/issues/current-user.js';
 import { issueQueries } from '../../lib/issues/queries.js';
 import { idParam, linkIdParam, linkInput } from '../../lib/issues/schemas.js';
 import type { LinkTarget } from '../../lib/issues/views.js';
 import { hasPgErrorCode, PG_UNIQUE_VIOLATION } from '../../lib/pg-errors.js';
+import { requestUser } from '../../lib/request-user.js';
 
 /** Ticket-to-entity links. */
 const issueLinkRoutes: FastifyPluginAsync = async (app) => {
@@ -24,19 +24,14 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        reply.code(404);
-        return { error: 'issue_not_found' };
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
       // Same rule as PATCH /issues/:id: changing a ticket, its links included,
       // belongs to its author or a can_manage_issues holder.
       if (issue.authorPlayerId !== user.playerId && !user.permissions.canManageIssues) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_issues' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_issues' });
       }
 
       const target: LinkTarget = {
@@ -44,10 +39,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
         entity_id: req.body.entity_id,
       };
       const unknown = await findUnknownTargets([target]);
-      if (unknown.length > 0) {
-        reply.code(422);
-        return { error: 'unknown_entity', unknown };
-      }
+      if (unknown.length > 0) return reply.code(422).send({ error: 'unknown_entity', unknown });
 
       let inserted: IssueLinkRow[];
       try {
@@ -63,16 +55,12 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_UNIQUE_VIOLATION)) {
-          reply.code(409);
-          return { error: 'link_exists' };
+          return reply.code(409).send({ error: 'link_exists' });
         }
         throw err;
       }
       const row = inserted[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       const [view] = await serializeLinks([row]);
 
       reply.code(201);
@@ -91,8 +79,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const rows = await app.db
         .select()
@@ -100,15 +87,11 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(issueLinks.id, req.params.linkId), eq(issueLinks.issueId, req.params.id)))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'link_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'link_not_found' });
 
       const isAuthor = row.createdBy === user.playerId;
       if (!isAuthor && !user.permissions.canManageIssues) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_issues' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_issues' });
       }
 
       const [view] = await serializeLinks([row]);

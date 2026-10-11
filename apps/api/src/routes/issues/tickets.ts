@@ -3,11 +3,11 @@ import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { currentUser } from '../../lib/issues/current-user.js';
 import { issueQueries } from '../../lib/issues/queries.js';
 import { createBody, idParam, listQuery } from '../../lib/issues/schemas.js';
 import type { LinkTarget } from '../../lib/issues/views.js';
 import { serializeComment, serializeIssue, targetKey } from '../../lib/issues/views.js';
+import { requestUser } from '../../lib/request-user.js';
 
 /** Ticket labels, creation, list and detail. */
 const issueTicketRoutes: FastifyPluginAsync = async (app) => {
@@ -21,19 +21,13 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
     linksForIssue,
   } = issueQueries(app);
 
-  fast.get(
-    '/api/v1/issues/labels',
-    { config: { permissions: ['issue:view'] } },
-    async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
-      const rows = await app.db
-        .select({ id: issueLabels.id, name: issueLabels.name, color: issueLabels.color })
-        .from(issueLabels)
-        .orderBy(issueLabels.name);
-      return { items: rows };
-    },
-  );
+  fast.get('/api/v1/issues/labels', { config: { permissions: ['issue:view'] } }, async () => {
+    const rows = await app.db
+      .select({ id: issueLabels.id, name: issueLabels.name, color: issueLabels.color })
+      .from(issueLabels)
+      .orderBy(issueLabels.name);
+    return { items: rows };
+  });
 
   fast.post(
     '/api/v1/issues',
@@ -45,13 +39,11 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const resolved = await resolveLabelIds(req.body.labels ?? []);
       if (!resolved.ok) {
-        reply.code(422);
-        return { error: 'unknown_labels', unknown: resolved.unknown };
+        return reply.code(422).send({ error: 'unknown_labels', unknown: resolved.unknown });
       }
 
       // Deduplicated so an auto-ticket that names the same entity twice does not
@@ -66,8 +58,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
       }
       const unknownTargets = await findUnknownTargets(linkTargets);
       if (unknownTargets.length > 0) {
-        reply.code(422);
-        return { error: 'unknown_entity', unknown: unknownTargets };
+        return reply.code(422).send({ error: 'unknown_entity', unknown: unknownTargets });
       }
 
       const id = uuidv7();
@@ -98,10 +89,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
       });
 
       const created = await getIssueRow(id);
-      if (!created) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!created) return reply.code(500).send({ error: 'insert_failed' });
       const labels = (await labelsForIssues([id])).get(id) ?? [];
       const names = await resolvePlayerNames([created.authorPlayerId, created.assigneePlayerId]);
       const view = serializeIssue(created, labels, names);
@@ -121,10 +109,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/issues',
     { schema: { querystring: listQuery }, config: { permissions: ['issue:view'] } },
-    async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
-
+    async (req) => {
       const { state, label, assignee, q, page, per_page } = req.query;
       const clauses: SQL[] = [];
       if (state) clauses.push(eq(issues.state, state));
@@ -174,14 +159,8 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/issues/:id',
     { schema: { params: idParam }, config: { permissions: ['issue:view'] } },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
-
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        reply.code(404);
-        return { error: 'issue_not_found' };
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
       const labels = (await labelsForIssues([issue.id])).get(issue.id) ?? [];
       const comments = await app.db
         .select()

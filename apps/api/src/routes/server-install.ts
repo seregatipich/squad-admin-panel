@@ -17,9 +17,12 @@ import { type AdminsCfgSyncEvent, publishAdminsCfgSyncForServer } from '../lib/a
 import { writeAuditEntry } from '../lib/audit.js';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { decryptString, deserialize } from '../lib/crypto.js';
+import { requestUser } from '../lib/request-user.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
+import { UUID_RE } from '../lib/uuid.js';
+import { trackWsLifecycle } from '../lib/ws-diag.js';
 import { sendUnlessStalled } from '../lib/ws-send.js';
 
 const paramsSchema = z.object({ id: z.guid() });
@@ -418,17 +421,12 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       const srv = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
-      if (!srv) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!srv) return reply.code(404).send({ error: 'not_found' });
       if (srv.status === 'installing') {
-        reply.code(409);
-        return { error: 'install_in_progress' };
+        return reply.code(409).send({ error: 'install_in_progress' });
       }
       if ((await app.redis.get('depot:updating')) !== null) {
-        reply.code(409);
-        return { error: 'depot_update_in_progress' };
+        return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
       // #290: claim the server with one conditional UPDATE, so a double click
       // or a retrying client cannot start two installs, and an installed
@@ -449,10 +447,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           where: and(eq(servers.id, id), isNull(servers.deletedAt)),
           columns: { status: true },
         });
-        if (!current) {
-          reply.code(404);
-          return { error: 'not_found' };
-        }
+        if (!current) return reply.code(404).send({ error: 'not_found' });
         reply.code(409);
         return current.status === 'installing'
           ? { error: 'install_in_progress' }
@@ -460,11 +455,9 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       }
       // #292: a retry must not replay the previous attempt's terminal line.
       app.installProgress.reset(id);
-      const actor = req.user
-        ? { kind: 'steam' as const, playerId: req.user.playerId, tokenId: null }
-        : { kind: 'system' as const, label: 'http-anonymous' };
-      const actorIp = req.ip ?? null;
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
+      const actor = { kind: 'steam' as const, playerId: actorPlayerId, tokenId: null };
+      const actorIp = req.ip;
       const requestId = req.requestId;
       const installDiag: Diag = {
         emit: (ev) => app.diag.emit({ ...ev, requestId: ev.requestId ?? requestId }),
@@ -569,10 +562,8 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           clearInterval(heartbeat);
         }
       })().catch((err) => {
-        // #295: if the `catch` block above itself fails (e.g. the
-        // status='failed' UPDATE), this IIFE used to reject with nothing
-        // awaiting it — the row stays 'installing' until the 30-minute
-        // watchdog, and a retry gets 409 the whole time.
+        // If the `catch` block above itself fails (e.g. the status='failed' UPDATE),
+        // the row stays 'installing' until the 30-minute watchdog and retries get 409.
         app.log.error({ err, server_id: id }, 'install failure handling itself failed');
       });
       return { status: 'installing', server_id: id };
@@ -599,22 +590,13 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
     (socket, req) => {
       const params = (req.params ?? {}) as { id?: string };
       const id = params.id;
-      if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
+      if (!id || !UUID_RE.test(id)) {
         socket.send(JSON.stringify({ error: 'invalid_id' }));
         socket.close();
         return;
       }
 
-      app.diag
-        .emit({
-          component: 'api',
-          kind: 'ws.connected',
-          severity: 'info',
-          serverId: id,
-          message: `ws ${req.url} connected`,
-          payload: { url: req.url, serverId: id },
-        })
-        .catch(() => undefined);
+      trackWsLifecycle(app, socket, req, id);
 
       // A viewer that stops reading is dropped rather than buffering the
       // install output in the API process (the same limit as the other push
@@ -642,35 +624,8 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           // socket gone
         }
       });
-      socket.on('close', (code, reason) => {
+      socket.on('close', () => {
         unsubscribe();
-        app.diag
-          .emit({
-            component: 'api',
-            kind: 'ws.disconnected',
-            severity: 'info',
-            serverId: id,
-            message: `ws ${req.url} closed code=${code}`,
-            payload: {
-              code,
-              reason: reason?.toString().slice(0, 200) ?? '',
-              url: req.url,
-              serverId: id,
-            },
-          })
-          .catch(() => undefined);
-      });
-      socket.on('error', (err) => {
-        app.diag
-          .emit({
-            component: 'api',
-            kind: 'ws.error',
-            severity: 'warn',
-            serverId: id,
-            message: `ws error: ${err.message}`,
-            payload: { errorMessage: err.message, url: req.url },
-          })
-          .catch(() => undefined);
       });
     },
   );

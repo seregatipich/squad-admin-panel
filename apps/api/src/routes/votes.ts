@@ -3,7 +3,9 @@ import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-or
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { asArray } from '../lib/as-array.js';
+import { timestampIdCursor, uuidCursorId } from '../lib/cursor.js';
+import { idParam } from '../lib/id-param.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 
 const LIMIT_DEFAULT = 50;
@@ -31,39 +33,11 @@ const listQuery = z.object({
 });
 
 const countQuery = z.object(filterShape);
-const idParam = z.object({ id: z.guid() });
-
 type FilterInput = z.infer<typeof countQuery>;
 type OrderDir = z.infer<typeof orderSchema>;
 
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-interface Cursor {
-  startedAt: Date;
-  id: string;
-}
-
-function encodeCursor(startedAt: Date, id: string): string {
-  return Buffer.from(`${startedAt.toISOString()}~${id}`, 'utf-8').toString('base64url');
-}
-
-function decodeCursor(raw: string): Cursor | null {
-  try {
-    const decoded = Buffer.from(raw, 'base64url').toString('utf-8');
-    const sep = decoded.lastIndexOf('~');
-    if (sep < 0) return null;
-    const startedAt = new Date(decoded.slice(0, sep));
-    const id = decoded.slice(sep + 1);
-    if (Number.isNaN(startedAt.getTime())) return null;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-    return { startedAt, id };
-  } catch {
-    return null;
-  }
-}
+const cursorCodec = timestampIdCursor(uuidCursorId);
+type Cursor = NonNullable<ReturnType<typeof cursorCodec.decode>>;
 
 const ballotCountSql = sql<number>`(SELECT count(*)::int FROM ${gameVoteBallots} WHERE ${gameVoteBallots.voteId} = ${gameVotes.id})`;
 
@@ -104,7 +78,7 @@ function serializeVote(row: VoteListRow) {
     result: row.result,
     duration_seconds: row.durationSeconds,
     started_at: row.startedAt.toISOString(),
-    ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+    ended_at: row.endedAt?.toISOString() ?? null,
     ballot_count: row.ballotCount,
   };
 }
@@ -164,7 +138,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
   }
 
   function keysetPredicate(order: OrderDir, cursor: Cursor): SQL {
-    const stamp = cursor.startedAt.toISOString();
+    const stamp = cursor.at.toISOString();
     if (order === 'desc') {
       return sql`(${gameVotes.startedAt} < ${stamp}::timestamptz OR (${gameVotes.startedAt} = ${stamp}::timestamptz AND ${gameVotes.id} < ${cursor.id}::uuid))`;
     }
@@ -182,11 +156,8 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
       const clauses = buildFilters(req.query);
 
       if (req.query.cursor) {
-        const cursor = decodeCursor(req.query.cursor);
-        if (!cursor) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        const cursor = cursorCodec.decode(req.query.cursor);
+        if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(keysetPredicate(order, cursor));
       }
 
@@ -203,7 +174,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
-      const nextCursor = hasMore && last ? encodeCursor(last.startedAt, last.id) : null;
+      const nextCursor = hasMore && last ? cursorCodec.encode(last.startedAt, last.id) : null;
 
       return {
         items: page.map(serializeVote),
@@ -219,10 +190,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: countQuery },
       config: { permissions: ['events:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const clauses = buildFilters(req.query);
 
       const rows = await app.db
@@ -242,10 +210,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const voteRows = await listSelection().where(eq(gameVotes.id, req.params.id)).limit(1);
       const vote = voteRows[0];
-      if (!vote) {
-        reply.code(404);
-        return { error: 'vote_not_found' };
-      }
+      if (!vote) return reply.code(404).send({ error: 'vote_not_found' });
 
       const ballotRows = await app.db
         .select({

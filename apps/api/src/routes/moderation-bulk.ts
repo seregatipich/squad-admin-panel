@@ -16,15 +16,16 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastif
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { type AuditActor, writeAuditEntry } from '../lib/audit.js';
+import { writeAuditEntry } from '../lib/audit.js';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import {
   type EnforceActionType,
   enforceModerationAction,
   type PlayerIdentity,
 } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestAuditActor } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 
 /** Hard ceiling on targets per request — see the deadline note below. */
@@ -113,15 +114,6 @@ function requiredKeyFor(
   return permanent ? 'mod:ban_perm' : 'mod:ban_temp';
 }
 
-function auditActor(req: FastifyRequest): AuditActor {
-  return {
-    kind: 'steam',
-    // biome-ignore lint/style/noNonNullAssertion: panelGuard rejects unauthenticated callers first
-    playerId: req.user!.playerId,
-    tokenId: req.apiTokenId ?? null,
-  };
-}
-
 /**
  * Bulk moderation (MOD-4, #61): applies one warn/kick/ban to a list of
  * players picked from the live roster in a single request.
@@ -155,8 +147,8 @@ async function auditBulkTarget(
 ): Promise<void> {
   try {
     await writeAuditEntry(req.server.db, {
-      actor: auditActor(req),
-      actorIp: req.ip ?? null,
+      actor: requestAuditActor(req),
+      actorIp: req.ip,
       actionType: 'moderation.bulk_action',
       targetType: 'player',
       targetId: params.playerId,
@@ -323,9 +315,6 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.bulk_action', resource: 'server' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const {
         server_id: serverId,
         action_type: actionType,
@@ -335,11 +324,9 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       } = req.body;
 
       const required = requiredKeyFor(actionType, banLength, banSubject);
-      // biome-ignore lint/style/noNonNullAssertion: panelGuard rejects unauthenticated callers first
-      const actor = req.user!;
+      const actor = requestUser(req);
       if (!actor.permissions.permissions.has(required)) {
-        reply.code(403);
-        return { error: 'forbidden', required };
+        return reply.code(403).send({ error: 'forbidden', required });
       }
 
       const [server] = await app.db
@@ -347,10 +334,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       // Repeated ids collapse: a player selected twice must be enforced once.
       const playerIds = [...new Set(req.body.player_ids)];

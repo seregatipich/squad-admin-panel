@@ -496,7 +496,7 @@ describeIfDb('server map-vote routes', () => {
     expect(forbiddenPut.statusCode).toBe(403);
     expect(forbiddenPut.json()).toMatchObject({
       error: 'forbidden',
-      required_squad_permission: 'changemap',
+      required: 'changemap',
     });
 
     const forbiddenCandidates = await putCandidates(noChangemapCookie, [
@@ -688,7 +688,7 @@ describeIfDb('map-vote history in config_versions', () => {
     expect(denied.statusCode).toBe(403);
     expect(denied.json()).toMatchObject({
       error: 'forbidden',
-      required_squad_permission: 'changemap',
+      required: 'changemap',
     });
   });
 

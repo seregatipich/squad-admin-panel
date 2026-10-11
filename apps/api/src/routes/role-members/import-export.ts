@@ -7,6 +7,7 @@ import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js'
 import { csvCell } from '../../lib/csv.js';
 import { publishDiscordRoleSync } from '../../lib/discord-role-sync.js';
 import { invalidatePermissionCache } from '../../lib/rbac.js';
+import { requestUser } from '../../lib/request-user.js';
 import { roleCeilingError, roleGrantBeyondActor } from '../../lib/role-guards.js';
 import { checkRoleAssignment } from '../../lib/role-hierarchy.js';
 import { COMMENT_MAX_LEN, roleIdParam } from '../../lib/role-members/common.js';
@@ -90,26 +91,17 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (target.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const role = target[0]!;
+      const [role] = target;
+      if (!role) return reply.code(404).send({ error: 'role_not_found' });
       if (role.isSystemRole && role.name === 'Owner') {
-        reply.code(403);
-        return { error: 'owner_assignment_forbidden' };
+        return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
-      const beyond = await roleGrantBeyondActor(app.db, role.id, req.user?.permissions);
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      const beyond = await roleGrantBeyondActor(app.db, role.id, requestUser(req).permissions);
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
 
       const lines = req.body.csv.split(/\r\n|\r|\n/).filter((line) => line.trim().length > 0);
       if (lines.length > IMPORT_MAX_ROWS) {
-        reply.code(413);
-        return { error: 'too_many_rows', max_rows: IMPORT_MAX_ROWS };
+        return reply.code(413).send({ error: 'too_many_rows', max_rows: IMPORT_MAX_ROWS });
       }
 
       const parsed = lines.map((raw, index) => ({ line: index + 1, ...parseImportRow(raw) }));
@@ -180,17 +172,13 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (errors.length > 0) {
-        reply.code(422);
-        return { error: 'validation_failed', errors, imported: 0 };
+        return reply.code(422).send({ error: 'validation_failed', errors, imported: 0 });
       }
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: assignments.map((a) => a.playerId),
         newRoleId: role.id,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       await app.db.transaction(async (tx) => {
         // One UPDATE … FROM (VALUES …) for the whole file (at most
         // IMPORT_MAX_ROWS rows, 2 bind parameters each — far below
@@ -211,7 +199,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         }
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.import',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -248,8 +236,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       if (role.length === 0) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const rows = await app.db
         .select({

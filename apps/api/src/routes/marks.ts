@@ -6,8 +6,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { ensureMarkTypes } from '../lib/mark-types.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 
 const COMMENT_MAX = 512;
 
@@ -23,12 +23,6 @@ const clearMarkBody = z
 const listQuery = z.object({ include_cleared: z.enum(['true', 'false']).optional() });
 const markTypesQuery = z.object({ include_inactive: z.enum(['true', 'false']).optional() });
 
-/**
- * Detects Postgres `23505` (unique violation). Drizzle wraps driver errors in a
- * `DrizzleQueryError`, so the SQLSTATE lives on `cause`, not on the thrown
- * error itself — the chain has to be walked.
- */
-
 function serializeMark(row: PlayerMarkRow) {
   return {
     id: row.id,
@@ -38,7 +32,7 @@ function serializeMark(row: PlayerMarkRow) {
     created_by: row.createdBy,
     created_at: row.createdAt.toISOString(),
     cleared_by: row.clearedBy,
-    cleared_at: row.clearedAt ? row.clearedAt.toISOString() : null,
+    cleared_at: row.clearedAt?.toISOString() ?? null,
     clear_reason: row.clearReason,
     active: row.clearedAt === null,
   };
@@ -121,9 +115,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: markTypesQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const includeInactive = req.query.include_inactive === 'true';
       const rows = await app.db
         .select()
@@ -146,9 +138,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/marks/active-summary',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async () => {
       const rows = await app.db
         .select({
           playerId: playerMarks.playerId,
@@ -188,9 +178,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: listQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { playerId } = req.params;
       const includeCleared = req.query.include_cleared === 'true';
       const whereClause = includeCleared
@@ -216,13 +204,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
       const { playerId } = req.params;
       const markTypeId = req.body.mark_type_id;
 
@@ -231,10 +213,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (playerRow.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (playerRow.length === 0) return reply.code(404).send({ error: 'player_not_found' });
 
       const typeRow = await app.db
         .select({ id: markTypes.id, isActive: markTypes.isActive })
@@ -243,8 +222,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const markType = typeRow[0];
       if (!markType || !markType.isActive) {
-        reply.code(404);
-        return { error: 'mark_type_not_found' };
+        return reply.code(404).send({ error: 'mark_type_not_found' });
       }
 
       const existing = await app.db
@@ -258,10 +236,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (existing.length > 0) {
-        reply.code(409);
-        return { error: 'mark_already_active' };
-      }
+      if (existing.length > 0) return reply.code(409).send({ error: 'mark_already_active' });
 
       const id = uuidv7();
       let row: PlayerMarkRow;
@@ -277,16 +252,10 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
           })
           .returning();
         const first = inserted[0];
-        if (!first) {
-          reply.code(500);
-          return { error: 'insert_failed' };
-        }
+        if (!first) return reply.code(500).send({ error: 'insert_failed' });
         row = first;
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'mark_already_active' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'mark_already_active' });
         throw err;
       }
 
@@ -299,8 +268,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
 
       await publishMarkChange(playerId, row.id, 'set');
 
-      reply.code(201);
-      return serializeMark(row);
+      return reply.code(201).send(serializeMark(row));
     },
   );
 
@@ -314,13 +282,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
       const { playerId, markId } = req.params;
       const clearReason = req.body?.clear_reason ?? null;
 
@@ -330,14 +292,8 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(playerMarks.id, markId), eq(playerMarks.playerId, playerId)))
         .limit(1);
       const mark = rows[0];
-      if (!mark) {
-        reply.code(404);
-        return { error: 'mark_not_found' };
-      }
-      if (mark.clearedAt) {
-        reply.code(409);
-        return { error: 'mark_already_cleared' };
-      }
+      if (!mark) return reply.code(404).send({ error: 'mark_not_found' });
+      if (mark.clearedAt) return reply.code(409).send({ error: 'mark_already_cleared' });
 
       const before = serializeMark(mark);
       // `cleared_at IS NULL` makes the clear a compare-and-set: of two
@@ -355,10 +311,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         )
         .returning();
       const row = updated[0];
-      if (!row) {
-        reply.code(409);
-        return { error: 'mark_already_cleared' };
-      }
+      if (!row) return reply.code(409).send({ error: 'mark_already_cleared' });
 
       req.auditSnapshots = {
         targetId: row.id,

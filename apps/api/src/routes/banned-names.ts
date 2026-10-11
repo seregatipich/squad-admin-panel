@@ -13,9 +13,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { findBannedNameRuleMatchBounded } from '../lib/banned-name-check.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { idParam } from '../lib/id-param.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 /**
  * Largest raw `pattern` the body schema accepts. Above this the request is a
@@ -26,8 +27,6 @@ const PATTERN_INPUT_MAX = 1024;
 
 const matchTypeSchema = z.enum(BANNED_NAME_MATCH_TYPES);
 const actionSchema = z.enum(BANNED_NAME_ACTIONS);
-const idParam = z.object({ id: z.guid() });
-
 const listQuery = z.object({
   search: z.string().trim().max(256).optional(),
   match_type: matchTypeSchema.optional(),
@@ -82,7 +81,7 @@ function serializeRule(row: RuleRow) {
     author_name: row.author_name,
     created_at: row.created_at.toISOString(),
     hit_count: row.hit_count,
-    last_hit_at: row.last_hit_at ? row.last_hit_at.toISOString() : null,
+    last_hit_at: row.last_hit_at?.toISOString() ?? null,
   };
 }
 
@@ -100,7 +99,7 @@ function snapshot(row: typeof bannedNameRules.$inferSelect) {
 }
 
 function hasBanPermission(req: FastifyRequest): boolean {
-  return req.user?.permissions.squadPermissions.has('ban') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('ban');
 }
 
 const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
@@ -109,12 +108,10 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/banned-names',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { search, match_type, is_active, page, page_size } = req.query;
       const conditions: SQL[] = [];
-      if (search) conditions.push(ilike(bannedNameRules.pattern, `%${escapeLike(search)}%`));
+      if (search) conditions.push(ilike(bannedNameRules.pattern, containsPattern(search)));
       if (match_type) conditions.push(eq(bannedNameRules.matchType, match_type));
       if (is_active !== undefined)
         conditions.push(eq(bannedNameRules.isActive, is_active === 'true'));
@@ -165,9 +162,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/banned-names/check',
     { schema: { querystring: checkQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const rows = await app.db
         .select({
           id: bannedNameRules.id,
@@ -225,22 +220,18 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-names',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'banned_name.create', resource: 'banned_name' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_name.create', resource: 'banned_name' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const pattern = req.body.pattern.trim();
       const matchType = req.body.match_type;
       const validation = validateBannedNamePattern(pattern, matchType);
       if (!validation.ok) {
-        reply.code(422);
-        return { error: 'invalid_pattern', detail: validation.error };
+        return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
       }
       const reason = req.body.reason ? req.body.reason : null;
       const id = uuidv7();
@@ -260,19 +251,10 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         inserted = result[0];
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
-          reply.code(409);
-          return { error: 'rule_already_exists' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
         throw err;
       }
-      if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule(toRuleRow(inserted, user.canonicalName));
@@ -283,25 +265,19 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-names/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'banned_name.update', resource: 'banned_name' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_name.update', resource: 'banned_name' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const existingRows = await app.db
         .select()
         .from(bannedNameRules)
         .where(eq(bannedNameRules.id, req.params.id))
         .limit(1);
       const existing = existingRows[0];
-      if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       const nextPattern =
         req.body.pattern !== undefined ? req.body.pattern.trim() : existing.pattern;
       const nextMatchType = req.body.match_type ?? existing.matchType;
@@ -311,8 +287,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.pattern !== undefined || req.body.match_type !== undefined) {
         const validation = validateBannedNamePattern(nextPattern, nextMatchType);
         if (!validation.ok) {
-          reply.code(422);
-          return { error: 'invalid_pattern', detail: validation.error };
+          return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
         }
       }
       const updates: Partial<typeof bannedNameRules.$inferInsert> = {};
@@ -332,21 +307,12 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
             .returning();
           updated = result[0];
         } catch (err) {
-          if (
-            (err as { code?: string }).code === '23505' ||
-            (err as { cause?: { code?: string } }).cause?.code === '23505'
-          ) {
-            reply.code(409);
-            return { error: 'rule_already_exists' };
-          }
+          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
           throw err;
         }
       }
       // An empty RETURNING means a concurrent DELETE won the race (#121).
-      if (!updated) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
-      }
+      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
         ? await app.db
@@ -363,25 +329,19 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-names/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'banned_name.delete', resource: 'banned_name' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_name.delete', resource: 'banned_name' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const existingRows = await app.db
         .select()
         .from(bannedNameRules)
         .where(eq(bannedNameRules.id, req.params.id))
         .limit(1);
       const existing = existingRows[0];
-      if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: null };
       await app.db.delete(bannedNameRules).where(eq(bannedNameRules.id, req.params.id));
       return { ok: true };

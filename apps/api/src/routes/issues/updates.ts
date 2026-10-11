@@ -3,10 +3,10 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { currentUser } from '../../lib/issues/current-user.js';
 import { issueQueries } from '../../lib/issues/queries.js';
 import { commentBody, idParam, patchBody } from '../../lib/issues/schemas.js';
 import { serializeComment, serializeIssue } from '../../lib/issues/views.js';
+import { requestUser } from '../../lib/request-user.js';
 
 /** Ticket edits (title, body, labels, assignee, state) and comments. */
 const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
@@ -23,26 +23,20 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        reply.code(404);
-        return { error: 'issue_not_found' };
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
 
       const isAuthor = issue.authorPlayerId === user.playerId;
       const canManage = user.permissions.canManageIssues;
       const assigneeProvided = req.body.assignee_player_id !== undefined;
 
       if (!isAuthor && !canManage) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_issues' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_issues' });
       }
       if (assigneeProvided && !canManage) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_issues' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_issues' });
       }
 
       if (req.body.assignee_player_id) {
@@ -51,18 +45,14 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.id, req.body.assignee_player_id))
           .limit(1);
-        if (!assigneeRows[0]) {
-          reply.code(422);
-          return { error: 'unknown_assignee' };
-        }
+        if (!assigneeRows[0]) return reply.code(422).send({ error: 'unknown_assignee' });
       }
 
       let resolvedLabelIds: string[] | null = null;
       if (req.body.labels !== undefined) {
         const resolved = await resolveLabelIds(req.body.labels);
         if (!resolved.ok) {
-          reply.code(422);
-          return { error: 'unknown_labels', unknown: resolved.unknown };
+          return reply.code(422).send({ error: 'unknown_labels', unknown: resolved.unknown });
         }
         resolvedLabelIds = resolved.ids;
       }
@@ -93,10 +83,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       });
 
       const updated = await getIssueRow(issue.id);
-      if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
-      }
+      if (!updated) return reply.code(500).send({ error: 'update_failed' });
       const afterLabels = (await labelsForIssues([issue.id])).get(issue.id) ?? [];
       const afterNames = await resolvePlayerNames([
         updated.authorPlayerId,
@@ -124,14 +111,10 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        reply.code(404);
-        return { error: 'issue_not_found' };
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
 
       const commentId = uuidv7();
       const inserted = await app.db
@@ -144,10 +127,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
         })
         .returning({ id: issueComments.id, createdAt: issueComments.createdAt });
       const row = inserted[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       const names = await resolvePlayerNames([user.playerId]);
       const view = serializeComment(
         {

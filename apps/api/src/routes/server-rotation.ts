@@ -5,6 +5,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
+import { idParam } from '../lib/id-param.js';
+import { requestUser } from '../lib/request-user.js';
 import {
   buildRotationSegmentBody,
   findManagedSegment,
@@ -15,7 +17,6 @@ import {
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { writeVersion } from './server-configs.js';
 
-const idParams = z.object({ id: z.guid() });
 const putBody = z.object({
   layers: z.array(z.string().min(1).max(128)).max(200),
 });
@@ -51,26 +52,14 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/servers/:id/rotation',
-    { config: { permissions: ['server:view'], audit: false }, schema: { params: idParams } },
+    { config: { permissions: ['server:view'], audit: false }, schema: { params: idParam } },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
-
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const canEdit = req.user.permissions.squadPermissions.has('changemap');
+      const canEdit = requestUser(req).permissions.squadPermissions.has('changemap');
 
       let content: string | null = null;
       try {
@@ -81,8 +70,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         // be shown as an empty rotation the operator would then overwrite.
         if (!isFileNotFoundError(err)) {
           req.log.warn({ err, id: req.params.id }, 'LayerRotation.cfg read failed');
-          reply.code(502);
-          return { error: 'bridge_read_failed' };
+          return reply.code(502).send({ error: 'bridge_read_failed' });
         }
       }
 
@@ -152,31 +140,21 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
   fast.put(
     '/api/v1/servers/:id/rotation',
     {
-      config: { audit: { action: 'server.rotation.write', resource: 'server' } },
-      schema: { params: idParams, body: putBody },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.rotation.write', resource: 'server' },
+      },
+      schema: { params: idParam, body: putBody },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.squadPermissions.has('changemap')) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'changemap' };
-      }
-
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       for (const name of req.body.layers) {
         if (!validateLayerName(name)) {
-          reply.code(400);
-          return { error: 'invalid_layer_name', layer: name };
+          return reply.code(400).send({ error: 'invalid_layer_name', layer: name });
         }
       }
 
@@ -189,8 +167,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         // into '' would drop every line outside the managed segment.
         if (!isFileNotFoundError(err)) {
           req.log.warn({ err, id: req.params.id }, 'LayerRotation.cfg read failed');
-          reply.code(502);
-          return { error: 'bridge_read_failed' };
+          return reply.code(502).send({ error: 'bridge_read_failed' });
         }
       }
 
@@ -204,8 +181,8 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         'LayerRotation.cfg',
         newContent,
         'rotation editor',
-        req.user.playerId,
-        req.ip ?? null,
+        requestUser(req).playerId,
+        req.ip,
       );
 
       req.auditSnapshots = {

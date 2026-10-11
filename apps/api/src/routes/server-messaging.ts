@@ -1,9 +1,10 @@
 import { chatMessages, players } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 
 const MESSAGE_MIN = 2;
@@ -34,10 +35,6 @@ interface RecipientOutcome {
   reason?: string;
 }
 
-function hasChatPermission(req: FastifyRequest): boolean {
-  return req.user?.permissions.squadPermissions.has('chat') ?? false;
-}
-
 const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   /**
@@ -50,18 +47,12 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/broadcast',
     {
       schema: { params: serverIdParams, body: messageBody },
-      config: { audit: { action: 'server.broadcast', resource: 'server' } },
+      config: {
+        squadPermissions: ['chat'],
+        audit: { action: 'server.broadcast', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!hasChatPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'chat' };
-      }
-
       const { serverId } = req.params;
       const message = req.body.message;
 
@@ -69,7 +60,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         serverId,
         command: 'AdminBroadcast',
         args: [message],
-        actorPlayerId: req.user.playerId,
+        actorPlayerId: requestUser(req).playerId,
       });
 
       if (!viaWorker.attempted || !viaWorker.ok) {
@@ -83,7 +74,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
 
       const sentAt = new Date();
       await app.db.insert(chatMessages).values({
-        playerId: req.user.playerId,
+        playerId: requestUser(req).playerId,
         serverId,
         scope: 'broadcast',
         source: 'panel',
@@ -109,18 +100,12 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/squads/:squadId/message',
     {
       schema: { params: squadParams, querystring: squadQuery, body: messageBody },
-      config: { audit: { action: 'server.squad_message', resource: 'server' } },
+      config: {
+        squadPermissions: ['chat'],
+        audit: { action: 'server.squad_message', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!hasChatPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'chat' };
-      }
-
       const { serverId, squadId } = req.params;
       const { team_id } = req.query;
       const message = req.body.message;
@@ -135,7 +120,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       // total request time (a 9-member squad could hold the HTTP request for
       // ~36s). Sending concurrently keeps the same queue ordering but lets
       // the polls overlap.
-      const actorPlayerId = req.user.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const recipients: RecipientOutcome[] = await Promise.all(
         members.map(async (member) => {
           const target = member.eos_id || member.steam_id64 || member.name;
@@ -158,12 +143,9 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         }),
       );
 
-      // #303: this used to always answer 200 {ok:true} even when every
-      // recipient failed (e.g. worker_not_connected), unlike /broadcast and
-      // /players/:id/message, which answer 502 on a full failure. An empty
-      // squad is not a delivery failure, so it stays ok:true. The status is
-      // set before the audit write so audit_log records what was actually
-      // sent to the client (see #316: statusCode must reflect reply.code()).
+      // A full failure answers 502 like /broadcast and /players/:id/message; an
+      // empty squad is not a delivery failure. The status is set before the audit
+      // write so audit_log records what the client received.
       const delivered = recipients.some((r) => r.ok);
       const fullyFailed = recipients.length > 0 && !delivered;
       if (fullyFailed) reply.code(502);
@@ -191,18 +173,12 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/players/:playerId/message',
     {
       schema: { params: playerMessageParams, body: playerMessageBody },
-      config: { audit: { action: 'server.player_message', resource: 'server' } },
+      config: {
+        squadPermissions: ['chat'],
+        audit: { action: 'server.player_message', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!hasChatPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'chat' };
-      }
-
       const { serverId, playerId } = req.params;
       const message = req.body.message;
       const logToCard = req.body.log_to_card;
@@ -212,22 +188,16 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (!row) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'player_not_found' });
 
       const target = row.eosId ?? row.steamId64?.toString() ?? null;
-      if (!target) {
-        reply.code(404);
-        return { error: 'player_not_addressable' };
-      }
+      if (!target) return reply.code(404).send({ error: 'player_not_addressable' });
 
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
         serverId,
         command: 'AdminWarn',
         args: [target, message],
-        actorPlayerId: req.user.playerId,
+        actorPlayerId: requestUser(req).playerId,
       });
 
       if (!viaWorker.attempted || !viaWorker.ok) {

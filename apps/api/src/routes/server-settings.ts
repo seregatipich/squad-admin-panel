@@ -3,13 +3,12 @@ import { serverPatch, serverSettingsUpdate } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
 import { syncLicenseCfg } from '../lib/license-cfg.js';
+import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
-
-const idParam = z.object({ id: z.guid() });
 
 /** Statuses that allow port changes (server is not running). */
 const PORT_CHANGEABLE_STATUSES = new Set(['stopped', 'ready', 'pending', 'failed']);
@@ -140,18 +139,12 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const currentSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, id),
       });
-      if (!currentSettings) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
-      }
+      if (!currentSettings) return reply.code(404).send({ error: 'settings_not_found' });
 
       // --- detect which ports (if any) are being changed ---
       const portChange: Partial<Record<PortField, number>> = {};
@@ -199,8 +192,9 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
           effectiveRconPort,
         ];
         if (new Set(allPorts).size !== allPorts.length) {
-          reply.code(409);
-          return { error: 'duplicate_ports', message: 'All four server ports must be distinct.' };
+          return reply
+            .code(409)
+            .send({ error: 'duplicate_ports', message: 'All four server ports must be distinct.' });
         }
 
         // cross-server conflict: any port that changed must not exist on another server
@@ -289,10 +283,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const updated = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, id),
       });
-      if (!updated) {
-        reply.code(500);
-        return { error: 'settings_read_failed' };
-      }
+      if (!updated) return reply.code(500).send({ error: 'settings_read_failed' });
 
       // #331: config.audit-based routes write only the action, not what
       // changed — for security-sensitive fields (ports, UFW, resource
@@ -333,8 +324,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       if (req.validationError) {
         const issues = (req.validationError.validation ?? []) as Array<{ message?: string }>;
         if (issues.some((issue) => issue.message === 'license_incomplete')) {
-          reply.code(422);
-          return { error: 'license_incomplete' };
+          return reply.code(422).send({ error: 'license_incomplete' });
         }
         throw req.validationError;
       }
@@ -344,10 +334,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       // #331: config.audit records only the action by default; capture
       // before/after here so audit_log can show what a PATCH actually
@@ -401,16 +388,13 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
           .update(serverCredentials)
           .set(credUpdate)
           .where(eq(serverCredentials.serverId, id));
-        await syncLicenseCfg(app, id, req.user?.playerId ?? null, req.ip ?? null);
+        await syncLicenseCfg(app, id, requestUser(req).playerId, req.ip);
       }
 
       const updated = await app.db.query.servers.findFirst({
         where: eq(servers.id, id),
       });
-      if (!updated) {
-        reply.code(500);
-        return { error: 'server_read_failed' };
-      }
+      if (!updated) return reply.code(500).send({ error: 'server_read_failed' });
 
       const licenseAfter = await app.db.query.serverCredentials.findFirst({
         where: eq(serverCredentials.serverId, id),

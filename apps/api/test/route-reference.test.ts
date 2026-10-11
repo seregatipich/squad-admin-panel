@@ -26,6 +26,10 @@ function accessOf(config: Record<string, unknown>): string {
   if (permissions?.length) parts.push(permissions.map((key) => `\`${key}\``).join(', '));
   const roleFlags = config.roleFlags as readonly string[] | undefined;
   if (roleFlags?.length) parts.push(`role flag ${roleFlags.map((f) => `\`${f}\``).join(', ')}`);
+  const squadPermissions = config.squadPermissions as readonly string[] | undefined;
+  if (squadPermissions?.length) {
+    parts.push(`squad permission ${squadPermissions.map((key) => `\`${key}\``).join(', ')}`);
+  }
   if (config.selfService === true) parts.push('self-service session');
   return parts.length > 0 ? parts.join('; ') : 'signed in';
 }

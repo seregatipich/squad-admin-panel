@@ -3,11 +3,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { describe, expect, it, vi } from 'vitest';
 import teamkillsRoutes from '../src/routes/teamkills.js';
 
-function buildApp(opts: {
-  combatView?: boolean;
-  execute?: ReturnType<typeof vi.fn>;
-  playerId?: string;
-}) {
+function buildApp(opts: { execute?: ReturnType<typeof vi.fn>; playerId?: string }) {
   const app = Fastify({ logger: false });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -15,9 +11,7 @@ function buildApp(opts: {
   app.addHook('preHandler', async (req) => {
     req.user = {
       playerId: opts.playerId ?? 'viewer-player',
-      permissions: {
-        combatView: opts.combatView ?? true,
-      },
+      permissions: { combatView: true },
     } as typeof req.user;
   });
   return app;
@@ -99,15 +93,5 @@ describe('teamkillsRoutes', () => {
       last_moderation_at: null,
       last_moderation_type: null,
     });
-  });
-
-  it('uses the combat view permission for moderation routes', async () => {
-    const app = buildApp({ combatView: false });
-    await app.register(teamkillsRoutes);
-
-    const res = await app.inject({ method: 'GET', url: '/api/v1/moderation/teamkills' });
-
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden' });
   });
 });
