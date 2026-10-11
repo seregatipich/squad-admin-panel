@@ -35,7 +35,7 @@ export interface MediaPublisherDepsOptions {
 export type MediaPublisherRuntimeDeps = Omit<MediaPublisherTickDeps, 'diag' | 'now' | 'batchSize'>;
 
 /** Raw row shape of the claim statement, in snake_case as Postgres returns it. */
-interface ClaimedRow {
+type ClaimedRow = {
   id: string;
   media_id: string;
   destination: string;
@@ -48,7 +48,7 @@ interface ClaimedRow {
   original_filename: string;
   interrupted: boolean;
   upload_session_url: string | null;
-}
+};
 
 export function createMediaPublisherDeps(
   db: DatabaseClient,
@@ -99,7 +99,7 @@ export function createMediaPublisherDeps(
     async claimDue(now: Date, limit: number): Promise<MediaPublicationJob[]> {
       const nowIso = now.toISOString();
       const leaseUntil = new Date(now.getTime() + MEDIA_PUBLISH_LEASE_MS).toISOString();
-      const rows = (await db.execute(sql`
+      const rows = await db.execute<ClaimedRow>(sql`
         WITH due AS (
           SELECT p.id, p.status = 'uploading' AS interrupted
           FROM media_publications p
@@ -136,7 +136,7 @@ export function createMediaPublisherDeps(
           m.original_filename,
           due.interrupted,
           p.upload_session_url
-      `)) as unknown as ClaimedRow[];
+      `);
 
       return rows.map((row) => ({
         id: row.id,

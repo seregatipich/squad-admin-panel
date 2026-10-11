@@ -23,7 +23,7 @@ Unit tests for `loadPlugins`/`BUILTIN_PLUGINS`.
 
 ### `dispatch.test.ts`
 
-Unit tests for `dispatchEnvelope` and `parseStreamEnvelope` against a fake registry/logger (no Redis): permission gating (`events:read`, `events:payload` redaction), unsubscribed-kind exclusion, and isolation of a throwing / async-rejecting / hanging (past timeout) plugin handler.
+Unit tests for `dispatchEnvelope` (`parseStreamEnvelope` lives in `@squad/worker-kit` and is tested there) against a fake registry/logger (no Redis): permission gating (`events:read`, `events:payload` redaction), unsubscribed-kind exclusion, and isolation of a throwing / async-rejecting / hanging (past timeout) plugin handler.
 
 ### `plugin-dispatch.test.ts` (integration — real Redis, real wiring)
 

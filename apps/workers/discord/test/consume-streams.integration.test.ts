@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { EventEnvelope } from '@squad/shared-types';
+import { ensureConsumerGroup } from '@squad/worker-kit';
 import Redis from 'ioredis';
 import pino from 'pino';
 import { afterEach, expect, it, vi } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
-import { ensureConsumerGroup, runNotifyLoop } from '../src/consume.js';
+import { runNotifyLoop } from '../src/consume.js';
 import { deliverEnvelope } from '../src/sender.js';
 
 // Only the Discord side is faked: stream discovery, consumer groups and

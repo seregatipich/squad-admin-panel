@@ -24,10 +24,10 @@ export interface BanAltWarning {
   candidates: BanAltWarningItem[];
 }
 
-interface BanStatusRow {
+type BanStatusRow = {
   player_id: string;
   has_active_ban: boolean;
-}
+};
 
 /** How many top-scored ALT-1 candidates the warning considers. */
 const CANDIDATE_SCAN_LIMIT = 100;
@@ -79,7 +79,7 @@ export async function loadBanAltWarning(
   const onlineIds = new Set<string>();
 
   if (allIds.length > 0) {
-    const externalRows = (await app.db.execute(sql`
+    const externalRows = await app.db.execute<BanStatusRow>(sql`
       SELECT
         p.id AS player_id,
         EXISTS (
@@ -90,7 +90,7 @@ export async function loadBanAltWarning(
         ) AS has_active_ban
       FROM players p
       WHERE p.id = ANY(${uuidArrayParam(allIds)})
-    `)) as unknown as BanStatusRow[];
+    `);
     const modBans = await loadModerationBanStates(app.db, allIds);
     for (const row of externalRows) {
       statusById.set(row.player_id, row.has_active_ban || modBans.has(row.player_id));

@@ -129,17 +129,7 @@ const historyQuery = z.object({
   rule_id: z.guid().optional(),
 });
 
-interface RuleRow {
-  id: string;
-  name: string;
-  type: string;
-  config: unknown;
-  channels: unknown;
-  enabled: boolean;
-  createdBy: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
+type RuleRow = typeof alertRules.$inferSelect;
 
 function serializeRule(row: RuleRow) {
   return {
@@ -175,10 +165,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     { config: { permissions: ['trigger:view'], audit: false } },
     async (req, reply) => {
       if (denyRead(req, reply)) return;
-      const rows = (await app.db
-        .select()
-        .from(alertRules)
-        .orderBy(desc(alertRules.createdAt))) as unknown as RuleRow[];
+      const rows = await app.db.select().from(alertRules).orderBy(desc(alertRules.createdAt));
       return rows.map(serializeRule);
     },
   );
@@ -194,7 +181,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const id = uuidv7();
-      const inserted = (await app.db
+      const inserted = await app.db
         .insert(alertRules)
         .values({
           id,
@@ -205,7 +192,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
           enabled: req.body.enabled,
           createdBy: req.user?.playerId ?? null,
         })
-        .returning()) as unknown as RuleRow[];
+        .returning();
       const row = inserted[0];
       if (!row) {
         reply.code(500);
@@ -251,11 +238,11 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.config !== undefined) updates.config = req.body.config;
       if (req.body.channels !== undefined) updates.channels = req.body.channels;
       if (req.body.enabled !== undefined) updates.enabled = req.body.enabled;
-      const updated = (await app.db
+      const updated = await app.db
         .update(alertRules)
         .set(updates)
         .where(eq(alertRules.id, req.params.id))
-        .returning()) as unknown as RuleRow[];
+        .returning();
       const row = updated[0];
       if (!row) {
         reply.code(404);
