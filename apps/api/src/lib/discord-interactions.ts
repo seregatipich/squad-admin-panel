@@ -85,9 +85,7 @@ export function buildStatusContent(servers: readonly StatusLine[]): string {
   if (servers.length === 0) return 'Серверов нет.';
   return servers
     .map((s) => {
-      if (!s.status || s.status.state !== 'connected') {
-        return `**${s.displayName}** — офлайн`;
-      }
+      if (!s.status || s.status.state !== 'connected') return `**${s.displayName}** — офлайн`;
       const map = s.status.current_map ?? 'неизвестно';
       const players = s.status.player_count ?? 0;
       const queue = s.status.public_queue ?? 0;

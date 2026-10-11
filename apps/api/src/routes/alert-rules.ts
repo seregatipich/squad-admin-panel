@@ -1,9 +1,11 @@
 import { alertEvents, alertRules, ROLE_EXPIRY_ALERT_RULE_ID } from '@squad/db/schema';
 import { and, desc, eq, isNull, ne, or } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
+import { requestUser } from '../lib/request-user.js';
 
 // `role_expiring` (VIPSUB-4, #170) is deliberately NOT creatable here: the one
 // system rule is seeded by migration 0092 and its events are produced by
@@ -123,7 +125,6 @@ const updateBody = z
     }
   });
 
-const idParam = z.object({ id: z.guid() });
 const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   rule_id: z.guid().optional(),
@@ -145,26 +146,13 @@ function serializeRule(row: RuleRow) {
   };
 }
 
-function denyRead(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (!req.user) {
-    reply.code(401).send({ error: 'unauthenticated' });
-    return true;
-  }
-  if (!req.user.permissions.panelAccess) {
-    reply.code(403).send({ error: 'forbidden' });
-    return true;
-  }
-  return false;
-}
-
 const alertRulesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   fast.get(
     '/api/v1/alert-rules',
     { config: { permissions: ['trigger:view'], audit: false } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       const rows = await app.db.select().from(alertRules).orderBy(desc(alertRules.createdAt));
       return rows.map(serializeRule);
     },
@@ -190,16 +178,12 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
           config: req.body.config,
           channels: req.body.channels,
           enabled: req.body.enabled,
-          createdBy: req.user?.playerId ?? null,
+          createdBy: requestUser(req).playerId,
         })
         .returning();
       const row = inserted[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
-      reply.code(201);
-      return serializeRule(row);
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
+      return reply.code(201).send(serializeRule(row));
     },
   );
 
@@ -214,24 +198,17 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (req.params.id === ROLE_EXPIRY_ALERT_RULE_ID) {
-        reply.code(409);
-        return { error: 'system_rule_immutable' };
+        return reply.code(409).send({ error: 'system_rule_immutable' });
       }
       const [current] = await app.db
         .select({ type: alertRules.type })
         .from(alertRules)
         .where(eq(alertRules.id, req.params.id))
         .limit(1);
-      if (!current) {
-        reply.code(404);
-        return { error: 'alert_rule_not_found' };
-      }
+      if (!current) return reply.code(404).send({ error: 'alert_rule_not_found' });
       if (req.body.config !== undefined) {
         const issues = configIssues(current.type, req.body.config);
-        if (issues.length > 0) {
-          reply.code(400);
-          return { error: 'invalid_config', issues };
-        }
+        if (issues.length > 0) return reply.code(400).send({ error: 'invalid_config', issues });
       }
       const updates: Record<string, unknown> = { updatedAt: new Date() };
       if (req.body.name !== undefined) updates.name = req.body.name;
@@ -244,10 +221,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(alertRules.id, req.params.id))
         .returning();
       const row = updated[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'alert_rule_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'alert_rule_not_found' });
       return serializeRule(row);
     },
   );
@@ -263,17 +237,13 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (req.params.id === ROLE_EXPIRY_ALERT_RULE_ID) {
-        reply.code(409);
-        return { error: 'system_rule_immutable' };
+        return reply.code(409).send({ error: 'system_rule_immutable' });
       }
       const deleted = await app.db
         .delete(alertRules)
         .where(eq(alertRules.id, req.params.id))
         .returning({ id: alertRules.id });
-      if (deleted.length === 0) {
-        reply.code(404);
-        return { error: 'alert_rule_not_found' };
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'alert_rule_not_found' });
       return { ok: true };
     },
   );
@@ -284,14 +254,13 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: historyQuery },
       config: { permissions: ['trigger:view'], audit: false },
     },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async (req) => {
       // `role_expiring` reminders are admin-audience alerts: hidden unless the
       // caller holds can_assign_roles (mirrors the live-bus frame gating).
-      const canAssignRoles = req.user?.permissions.canAssignRoles ?? false;
+      const canAssignRoles = requestUser(req).permissions.canAssignRoles;
       // `admin_login_new_ip` alerts (#19) record the admin's address; it is
       // an IP like any other and stays behind player:view_ips.
-      const canViewIps = req.user?.permissions.permissions.has('player:view_ips') ?? false;
+      const canViewIps = requestUser(req).permissions.permissions.has('player:view_ips');
       const ruleFilter = req.query.rule_id ? eq(alertEvents.ruleId, req.query.rule_id) : undefined;
       const visibilityFilter = canAssignRoles
         ? undefined

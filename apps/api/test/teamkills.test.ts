@@ -289,7 +289,7 @@ describeIfDb('teamkill moderation API (COMBAT-5)', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'combat_view' });
   });
 
   it('rejects unauthenticated requests', async () => {

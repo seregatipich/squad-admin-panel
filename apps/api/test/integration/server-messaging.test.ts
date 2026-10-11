@@ -467,7 +467,7 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:playerId/message', () => {
     expect(resp.statusCode).toBe(403);
     expect(resp.json()).toMatchObject({
       error: 'forbidden',
-      required_squad_permission: 'chat',
+      required: 'chat',
     });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });

@@ -110,7 +110,7 @@ function toJsonEntry(entry: BanlistEntry): JsonBanEntry {
     nickname: entry.nickname,
     reason: entry.reason,
     issued_at: entry.issuedAt.toISOString(),
-    expires_at: entry.expiresAt ? entry.expiresAt.toISOString() : null,
+    expires_at: entry.expiresAt?.toISOString() ?? null,
     admin: entry.admin,
   };
 }
@@ -152,15 +152,6 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.permissions.has('banlist:read')) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'banlist:read' };
-      }
-
       const settingsRows = await app.db
         .select()
         .from(banlistPublicationSettings)
@@ -168,8 +159,7 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const settings = settingsRows[0];
       if (!settings?.enabled) {
-        reply.code(404);
-        return { error: 'banlist_publication_disabled' };
+        return reply.code(404).send({ error: 'banlist_publication_disabled' });
       }
       const scope = settings.publishScope === 'permanent_only' ? 'permanent_only' : 'all_active';
 

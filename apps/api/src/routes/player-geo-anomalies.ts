@@ -4,8 +4,8 @@ import { desc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { requestUser } from '../lib/request-user.js';
 import { uuidArrayParam } from '../lib/sql-params.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -50,7 +50,7 @@ function toObservations(rows: IpRow[]): GeoObservation[] {
  * IP visibility, and an API token needs the `player:view_ips` scope (#10).
  */
 function canViewIps(req: FastifyRequest): boolean {
-  return req.user?.permissions.permissions.has('player:view_ips') ?? false;
+  return requestUser(req).permissions.permissions.has('player:view_ips');
 }
 
 /**
@@ -122,10 +122,7 @@ const playerGeoAnomaliesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/geo-anomalies',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const config = await loadConfig();
       const rows = (await app.db
         .select({
@@ -148,10 +145,7 @@ const playerGeoAnomaliesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/geo-anomalies',
     { schema: { querystring: feedQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const includePoints = canViewIps(req);
       const limit = req.query.limit;
       // The candidate pass groups all of player_ip_history (the DISTINCT-country

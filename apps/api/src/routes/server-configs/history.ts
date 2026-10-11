@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { BLAME_MAX_VERSIONS, type BlameVersion, computeBlame } from '../../lib/blame.js';
 import { maskConfigSecrets } from '../../lib/config-secrets.js';
 import { canViewIps } from '../../lib/ip-visibility.js';
+import { requestUser } from '../../lib/request-user.js';
 import {
   DIFF_TIMEOUT_MS,
   fileWriteForbidden,
@@ -47,8 +48,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       const rows = await app.db
         .select({
@@ -98,8 +98,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       const row = await app.db.query.configVersions.findFirst({
         where: and(
@@ -108,10 +107,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
           eq(configVersions.filename, req.params.name),
         ),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'version_not_found' });
       // #10: rows written before masking still hold plaintext secrets.
       return {
         id: row.id,
@@ -133,8 +129,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       const tip = await app.db
         .select({ id: configVersions.id })
@@ -160,8 +155,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       }
       const tooLargeKey = `config-blame-too-large:v1:${tipId}`;
       if (await app.redis.exists(tooLargeKey)) {
-        reply.code(422);
-        return { error: 'diff_too_large' };
+        return reply.code(422).send({ error: 'diff_too_large' });
       }
       const rows = await app.db
         .select({
@@ -194,8 +188,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       const lines = computeBlame(vs, { timeoutMs: DIFF_TIMEOUT_MS });
       if (!lines) {
         await app.redis.set(tooLargeKey, '1', 'EX', DIFF_TOO_LARGE_TTL_SECONDS);
-        reply.code(422);
-        return { error: 'diff_too_large' };
+        return reply.code(422).send({ error: 'diff_too_large' });
       }
       const playerIds = Array.from(
         new Set(lines.map((l) => l.author_player_id).filter((v): v is string => !!v)),
@@ -227,14 +220,12 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       // SRV-6 (#45): License.cfg history rows are masked; restoring one would
       // write `LicenseKey=********` over the real key on disk.
       if (req.params.name === 'License.cfg') {
-        reply.code(400);
-        return { error: 'panel_managed_file' };
+        return reply.code(400).send({ error: 'panel_managed_file' });
       }
       const forbidden = fileWriteForbidden(req, reply, req.params.name);
       if (forbidden) return forbidden;
@@ -245,10 +236,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
           eq(configVersions.filename, req.params.name),
         ),
       });
-      if (!target) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!target) return reply.code(404).send({ error: 'version_not_found' });
       const message = req.body?.message ?? `restore from version ${target.id.slice(0, 8)}`;
       return writeVersion(
         app,
@@ -256,8 +244,8 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         req.params.name as AllowedConfigFile,
         target.content,
         message,
-        req.user?.playerId ?? null,
-        req.ip ?? null,
+        requestUser(req).playerId,
+        req.ip,
       );
     },
   );

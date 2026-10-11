@@ -10,7 +10,7 @@ import {
 import { isValidBanLength, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -21,8 +21,9 @@ import {
   markBansReverted,
   type PlayerIdentity,
   publishModerationEvent,
+  requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { type ReloadOutcome, writeVersion } from './server-configs.js';
 
 const LIMIT_MAX = 200;
@@ -88,29 +89,6 @@ function bansCfgPath(serverId: string): string {
   return `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/Bans.cfg`;
 }
 
-/**
- * Guards a warn/kick/ban/unban write route. Mirrors `external-bans.ts`'s
- * `localBanGuard`: warn/kick require the role's live-Squad `kick`
- * permission, ban/unban require `ban` — the same squad permission that
- * gates the catalog keys in `derivePanelPermissions` (`rbac.ts`), checked
- * again here since the route, not just the catalog, is the actual
- * enforcement point.
- */
-function moderationWriteGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-  actionType: 'warn' | 'kick' | 'ban',
-): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
-  const required = actionType === 'ban' ? 'ban' : 'kick';
-  if (!req.user?.permissions.squadPermissions.has(required)) {
-    reply.code(403);
-    return { error: 'forbidden', required };
-  }
-  return null;
-}
-
 function serializeActionRow(row: ModerationActionApiRow, evidence: EvidenceItem[] = []) {
   return {
     id: row.id,
@@ -119,7 +97,7 @@ function serializeActionRow(row: ModerationActionApiRow, evidence: EvidenceItem[
     context: row.context ?? {},
     report_id: row.reportId,
     created_at: row.createdAt.toISOString(),
-    reverted_at: row.revertedAt ? row.revertedAt.toISOString() : null,
+    reverted_at: row.revertedAt?.toISOString() ?? null,
     server: row.serverId ? { id: row.serverId, name: row.serverName } : null,
     author: row.authorPlayerId
       ? { kind: 'player' as const, id: row.authorPlayerId, name: row.authorName }
@@ -423,10 +401,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: listQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const {
         limit,
@@ -476,7 +451,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.action', resource: 'player' } },
     },
     async (req, reply) => {
-      const denied = moderationWriteGuard(req, reply, req.body.action_type);
+      const denied = requireSquadPermissionFor(req, reply, req.body.action_type);
       if (denied) return denied;
 
       const [player] = await app.db
@@ -488,26 +463,19 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const [server] = await app.db
         .select({ id: servers.id })
         .from(servers)
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
       const identity: PlayerIdentity = { eosId: player.eosId, steamId64, name: player.name };
       if (!identity.eosId && !identity.steamId64) {
-        reply.code(400);
-        return { error: 'target_identity_missing' };
+        return reply.code(400).send({ error: 'target_identity_missing' });
       }
 
       // Evidence is validated *before* enforcement on purpose: a bad media id
@@ -521,13 +489,11 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         const activeIds = new Set(activeMedia.map((row) => row.id));
         const missing = evidenceIds.find((id) => !activeIds.has(id));
         if (missing) {
-          reply.code(400);
-          return { error: 'evidence_media_not_found', media_id: missing };
+          return reply.code(400).send({ error: 'evidence_media_not_found', media_id: missing });
         }
       }
 
-      // biome-ignore lint/style/noNonNullAssertion: moderationWriteGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
       const result = await enforceModerationAction(app, {
         serverId: server.id,
         playerId: req.params.playerId,
@@ -600,16 +566,14 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { params: actionIdParams, body: revertBody },
       // `mod:unban` is the catalogue key for this action (an API token must
-      // carry it); the in-handler guard keeps the live-Squad `ban` check.
+      // carry it); the live-Squad `ban` permission is checked on top of it.
       config: {
         permissions: ['mod:unban'],
+        squadPermissions: ['ban'],
         audit: { action: 'moderation.revert', resource: 'player' },
       },
     },
     async (req, reply) => {
-      const denied = moderationWriteGuard(req, reply, 'ban');
-      if (denied) return denied;
-
       const [target] = await app.db
         .select({
           id: moderationActions.id,
@@ -622,10 +586,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .from(moderationActions)
         .where(eq(moderationActions.id, req.params.id))
         .limit(1);
-      if (!target) {
-        reply.code(404);
-        return { error: 'moderation_action_not_found' };
-      }
+      if (!target) return reply.code(404).send({ error: 'moderation_action_not_found' });
       // The audit row is about the player (resource 'player'), not the
       // moderation_actions row named by `:id`.
       req.auditSnapshots = {
@@ -637,17 +598,10 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       // the rule named by `context.rule_id` plus the usual ledger marks.
       const isRuleBan = target.actionType === 'name_ban' || target.actionType === 'ip_ban';
       if (target.actionType !== 'ban' && !isRuleBan) {
-        reply.code(400);
-        return { error: 'not_a_ban_action' };
+        return reply.code(400).send({ error: 'not_a_ban_action' });
       }
-      if (target.revertedAt) {
-        reply.code(409);
-        return { error: 'already_reverted' };
-      }
-      if (!target.serverId) {
-        reply.code(409);
-        return { error: 'server_missing' };
-      }
+      if (target.revertedAt) return reply.code(409).send({ error: 'already_reverted' });
+      if (!target.serverId) return reply.code(409).send({ error: 'server_missing' });
       const serverId = target.serverId;
 
       const [player] = await app.db
@@ -655,14 +609,10 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, target.playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
 
-      // biome-ignore lint/style/noNonNullAssertion: moderationWriteGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
 
       const identity: PlayerIdentity = { eosId: player.eosId, steamId64, name: player.name };
 
@@ -697,10 +647,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
             .returning({ id: moderationActions.id });
           return unban?.id ?? null;
         });
-        if (!unbanActionId) {
-          reply.code(409);
-          return { error: 'already_reverted' };
-        }
+        if (!unbanActionId) return reply.code(409).send({ error: 'already_reverted' });
 
         req.auditSnapshots = {
           targetId: target.playerId,
@@ -729,7 +676,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         identity,
         actorPlayerId: actor.playerId,
         actorName: actor.canonicalName,
-        actorIp: req.ip ?? null,
+        actorIp: req.ip,
         reason: req.body.reason,
         targetActionId: target.id,
       });

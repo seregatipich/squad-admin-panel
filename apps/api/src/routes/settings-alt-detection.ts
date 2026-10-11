@@ -10,15 +10,16 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AuditTransaction } from '../lib/audit.js';
+import { idParam } from '../lib/id-param.js';
 import { isNarrowEnoughToIgnore, isValidIpOrCidr } from '../lib/ip-cidr.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
 const WEIGHT_MAX = 1000;
 const THRESHOLD_MAX = 1000;
 const STEAMID_DELTA_MAX = 1_000_000_000;
-
-const idParam = z.object({ id: z.guid() });
 
 /** Cap for `coplay_overlap_threshold_seconds`: 90 days (the co-play rolling window) in seconds. */
 const COPLAY_OVERLAP_THRESHOLD_MAX = 90 * 24 * 60 * 60;
@@ -149,7 +150,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
     async (req) => ({
       settings: serializeSettings(await loadSettings()),
       ignored_ips: await loadIgnoredIps(),
-      can_edit: req.user?.permissions.permissions.has('player:manage_alt_detection') ?? false,
+      can_edit: requestUser(req).permissions.permissions.has('player:manage_alt_detection'),
     }),
   );
 
@@ -163,8 +164,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:manage_alt_detection permission gate
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
       const body = req.body;
 
       const updates: Partial<typeof altDetectionSettings.$inferInsert> = {
@@ -208,10 +208,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         await auditRequestInTransaction(tx, req, reply);
         return after;
       });
-      if (!result) {
-        reply.code(400);
-        return { error: 'medium_threshold_above_high_threshold' };
-      }
+      if (!result) return reply.code(400).send({ error: 'medium_threshold_above_high_threshold' });
       return result;
     },
   );
@@ -226,8 +223,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:manage_alt_detection permission gate
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
       let inserted: typeof altIgnoredIps.$inferSelect | undefined;
       try {
         inserted = await app.db.transaction(async (tx) => {
@@ -247,26 +243,17 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
           return row;
         });
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
-          reply.code(409);
-          return { error: 'cidr_already_ignored' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'cidr_already_ignored' });
         throw err;
       }
-      if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       return {
         id: inserted.id,
         cidr: inserted.cidr,
         note: inserted.note,
         created_by: inserted.createdBy,
-        author_name: req.user?.canonicalName ?? null,
+        author_name: requestUser(req).canonicalName,
         created_at: inserted.createdAt.toISOString(),
       };
     },
@@ -288,10 +275,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(altIgnoredIps.id, req.params.id))
         .limit(1);
       const existing = existingRows[0];
-      if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
       await app.db.transaction(async (tx) => {
         await tx.delete(altIgnoredIps).where(eq(altIgnoredIps.id, req.params.id));
         req.auditSnapshots = {

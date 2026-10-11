@@ -291,9 +291,7 @@ async function reloadServerConfig(app: FastifyInstance, serverId: string): Promi
   const creds = await app.db.query.serverCredentials.findFirst({
     where: eq(serverCredentials.serverId, serverId),
   });
-  if (!creds?.rconPasswordEncrypted) {
-    return { applied: false, reason: 'no_credentials' };
-  }
+  if (!creds?.rconPasswordEncrypted) return { applied: false, reason: 'no_credentials' };
   try {
     const password = decryptString(
       app.encryptionKey,

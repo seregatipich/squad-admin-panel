@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { isFileNotFoundError } from '../../lib/bridge-file-errors.js';
 import { decryptString, deserialize } from '../../lib/crypto.js';
+import { requestUser } from '../../lib/request-user.js';
 import {
   configPath,
   fileWriteForbidden,
@@ -44,10 +45,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       // #1335: one tip row per file (DISTINCT ON over the server_file_time
       // index), not the whole append-only history of the server.
       const tipRows = await app.db
@@ -109,10 +107,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const guard = driftGuardError(req.params.name);
-      if (guard) {
-        reply.code(400);
-        return { error: guard };
-      }
+      if (guard) return reply.code(400).send({ error: guard });
       const forbidden = fileWriteForbidden(req, reply, req.params.name as AllowedConfigFile);
       if (forbidden) return forbidden;
       let disk: string;
@@ -123,13 +118,11 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
           })
         ).content;
       } catch (err) {
-        reply.code(404);
-        return { error: 'file_not_found', detail: (err as Error).message };
+        return reply.code(404).send({ error: 'file_not_found', detail: (err as Error).message });
       }
       const tip = await readTipVersion(app, req.params.id, req.params.name);
       if (tip && Buffer.from(tip.sha).equals(sha256(disk))) {
-        reply.code(409);
-        return { error: 'no_drift' };
+        return reply.code(409).send({ error: 'no_drift' });
       }
       // writeVersion re-applies the identical bytes via fileAtomicWrite, so
       // the disk content is untouched while history gains the new row. The
@@ -143,14 +136,13 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
           req.params.name as AllowedConfigFile,
           disk,
           req.body?.message ?? 'accept out-of-band disk change',
-          req.user?.playerId ?? null,
-          req.ip ?? null,
+          requestUser(req).playerId,
+          req.ip,
           { baseSha256: hex(sha256(disk)) ?? undefined },
         );
       } catch (err) {
         if (!(err instanceof ConfigStaleBaseError)) throw err;
-        reply.code(409);
-        return { error: 'stale_base', current_sha256: err.currentSha256 };
+        return reply.code(409).send({ error: 'stale_base', current_sha256: err.currentSha256 });
       }
     },
   );
@@ -167,17 +159,11 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const guard = driftGuardError(req.params.name);
-      if (guard) {
-        reply.code(400);
-        return { error: guard };
-      }
+      if (guard) return reply.code(400).send({ error: guard });
       const forbidden = fileWriteForbidden(req, reply, req.params.name as AllowedConfigFile);
       if (forbidden) return forbidden;
       const tip = await readTipVersion(app, req.params.id, req.params.name);
-      if (!tip) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!tip) return reply.code(404).send({ error: 'version_not_found' });
       // A failing/absent read counts as drift: the repair below rewrites the
       // file either way.
       let diskInSync = false;
@@ -189,10 +175,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
       } catch {
         diskInSync = false;
       }
-      if (diskInSync) {
-        reply.code(409);
-        return { error: 'no_drift' };
-      }
+      if (diskInSync) return reply.code(409).send({ error: 'no_drift' });
       // force: the tip content matches the DB tip sha by construction, so the
       // dedup branch is taken — the force flag makes it repair the disk
       // byte-for-byte without appending a duplicate history row. A masked
@@ -204,8 +187,8 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         req.params.name as AllowedConfigFile,
         tip.content,
         req.body?.message ?? `revert to panel version ${tip.id.slice(0, 8)}`,
-        req.user?.playerId ?? null,
-        req.ip ?? null,
+        requestUser(req).playerId,
+        req.ip,
         { force: true },
       );
     },
@@ -223,10 +206,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const guard = driftGuardError(req.params.name);
-      if (guard) {
-        reply.code(400);
-        return { error: guard };
-      }
+      if (guard) return reply.code(400).send({ error: guard });
       const forbidden = fileWriteForbidden(req, reply, req.params.name as AllowedConfigFile);
       if (forbidden) return forbidden;
       let content: string;
@@ -234,8 +214,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         content = (await app.bridge.fileRead({ path: `${depotConfigDir()}/${req.params.name}` }))
           .content;
       } catch {
-        reply.code(422);
-        return { error: 'depot_default_unavailable' };
+        return reply.code(422).send({ error: 'depot_default_unavailable' });
       }
       // Re-apply the install-time rewrites (server-install.ts seedConfigs):
       // without them a reset would clobber the live RCON port/password or the
@@ -245,8 +224,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
           where: eq(serverCredentials.serverId, req.params.id),
         });
         if (!creds?.rconPasswordEncrypted) {
-          reply.code(422);
-          return { error: 'depot_default_unavailable' };
+          return reply.code(422).send({ error: 'depot_default_unavailable' });
         }
         const password = decryptString(
           app.encryptionKey,
@@ -257,10 +235,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         const row = await app.db.query.servers.findFirst({
           where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
         });
-        if (!row) {
-          reply.code(404);
-          return { error: 'not_found' };
-        }
+        if (!row) return reply.code(404).send({ error: 'not_found' });
         content = rewriteServerCfg(content, row.displayName);
       }
       return writeVersion(
@@ -269,8 +244,8 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         req.params.name as AllowedConfigFile,
         content,
         req.body?.message ?? 'reset to depot default',
-        req.user?.playerId ?? null,
-        req.ip ?? null,
+        requestUser(req).playerId,
+        req.ip,
       );
     },
   );

@@ -63,7 +63,7 @@ const heartbeatWatchPlugin = fp(
     const handle = setInterval(() => {
       void tick();
     }, HEARTBEAT_TICK_MS);
-    handle.unref?.();
+    handle.unref();
     app.addHook('onClose', async () => {
       clearInterval(handle);
     });

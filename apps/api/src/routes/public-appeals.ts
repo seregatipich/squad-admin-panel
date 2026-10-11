@@ -6,6 +6,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import { type FixedWindowVerdict, hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 
 const STEAM_ID64_RE = /^\d{17}$/;
 const BODY_MIN = 20;
@@ -36,9 +38,6 @@ const DAY_SECONDS = 86_400;
 function hashTrackingToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
-
-/** Postgres unique_violation — the partial open-appeal unique index tripped. */
-const PG_UNIQUE_VIOLATION = '23505';
 
 const submitBody = z.object({
   /** Optional echo of the account being appealed; must match the Steam login. */
@@ -128,18 +127,12 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const ip = req.ip ?? null;
-      // The global auth hook already answers 401 without a session.
-      // biome-ignore lint/style/noNonNullAssertion: the route is not `public`
-      const user = req.user!;
-      if (user.steamId64 == null) {
-        reply.code(403);
-        return { error: 'steam_login_required' };
-      }
+      const ip = req.ip;
+      const user = requestUser(req);
+      if (user.steamId64 == null) return reply.code(403).send({ error: 'steam_login_required' });
       const steamId64 = BigInt(user.steamId64);
       if (req.body.steam_id64 !== undefined && BigInt(req.body.steam_id64) !== steamId64) {
-        reply.code(403);
-        return { error: 'steam_id_mismatch' };
+        return reply.code(403).send({ error: 'steam_id_mismatch' });
       }
 
       // The SteamID quota is only counted once the IP one passed. Fails
@@ -150,13 +143,9 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
           ? await dailyLimit(`appeal-rl:steam:${steamId64}`, STEAM_DAILY_MAX)
           : ipVerdict;
       if (verdict === 'unavailable') {
-        reply.code(503);
-        return { error: 'rate_limit_unavailable' };
+        return reply.code(503).send({ error: 'rate_limit_unavailable' });
       }
-      if (verdict === 'limited') {
-        reply.code(429);
-        return { error: 'rate_limited' };
-      }
+      if (verdict === 'limited') return reply.code(429).send({ error: 'rate_limited' });
 
       const moderationActionId = await resolveActiveBanId(
         user.playerId,
@@ -187,14 +176,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         if (!inserted) throw new Error('ban_appeals insert returned no row');
         created = { id: inserted.id, number: Number(inserted.number), status: inserted.status };
       } catch (err) {
-        // drizzle wraps the driver error; the PG code may sit on the error or
-        // its `.cause` depending on the failure path.
-        const code =
-          (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
-        if (code === PG_UNIQUE_VIOLATION) {
-          reply.code(409);
-          return { error: 'appeal_already_open' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'appeal_already_open' });
         throw err;
       }
 
@@ -242,10 +224,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         .from(banAppeals)
         .where(eq(banAppeals.trackingTokenHash, hashTrackingToken(req.params.token)))
         .limit(1);
-      if (!row) {
-        reply.code(404);
-        return { error: 'appeal_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'appeal_not_found' });
 
       // Exactly five fields: the applicant never sees the internal note, the
       // contact they supplied, the resolved player, the appealed ban, their
@@ -254,7 +233,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         number: Number(row.number),
         status: row.status,
         created_at: row.createdAt.toISOString(),
-        decided_at: row.decidedAt ? row.decidedAt.toISOString() : null,
+        decided_at: row.decidedAt?.toISOString() ?? null,
         decision_note: row.decisionNote,
       };
     },

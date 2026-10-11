@@ -28,7 +28,7 @@ function addCredentialVary(reply: FastifyReply): void {
 
 /** Whether a response is (or may be) specific to the caller who asked for it. */
 function isCallerSpecific(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.routeOptions?.config?.public !== true) return true;
+  if (req.routeOptions.config.public !== true) return true;
   // A public route may still read a session (the Steam self-service portals)
   // or set one (the login callback): such a response is the caller's alone.
   return (

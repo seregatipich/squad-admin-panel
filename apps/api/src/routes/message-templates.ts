@@ -4,11 +4,13 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import {
   MESSAGE_BODY_MAX,
   MESSAGE_TEMPLATE_CATEGORIES,
   MESSAGE_TEMPLATE_LOCALES,
 } from '../lib/message-templates.js';
+import { requestUser } from '../lib/request-user.js';
 
 const TITLE_MIN = 1;
 const TITLE_MAX = 120;
@@ -35,8 +37,6 @@ const updateBody = z
     is_enabled: z.boolean(),
   })
   .partial();
-
-const idParam = z.object({ id: z.guid() });
 
 interface TemplateRow {
   id: string;
@@ -72,11 +72,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/message-templates',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+    async () => {
       const rows = await app.db
         .select()
         .from(messageTemplates)
@@ -106,16 +102,12 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
           locale: req.body.locale,
           sortOrder: req.body.sort_order ?? 0,
           isEnabled: req.body.is_enabled ?? true,
-          createdBy: req.user?.playerId ?? null,
+          createdBy: requestUser(req).playerId,
         })
         .returning();
       const row = inserted[0];
-      if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
-      }
-      reply.code(201);
-      return serialize(row);
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
+      return reply.code(201).send(serialize(row));
     },
   );
 
@@ -134,10 +126,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .from(messageTemplates)
         .where(eq(messageTemplates.id, req.params.id))
         .limit(1);
-      if (existing.length === 0) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (existing.length === 0) return reply.code(404).send({ error: 'template_not_found' });
       const updates: Partial<typeof messageTemplates.$inferInsert> = { updatedAt: new Date() };
       if (req.body.title !== undefined) updates.title = req.body.title;
       if (req.body.body !== undefined) updates.body = req.body.body;
@@ -151,10 +140,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(messageTemplates.id, req.params.id))
         .returning();
       const row = updated[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'template_not_found' });
       return serialize(row);
     },
   );
@@ -173,10 +159,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .delete(messageTemplates)
         .where(eq(messageTemplates.id, req.params.id))
         .returning({ id: messageTemplates.id });
-      if (deleted.length === 0) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'template_not_found' });
       return { ok: true };
     },
   );
