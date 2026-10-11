@@ -151,17 +151,37 @@ export function defaultFilters(): CombatFilters {
   };
 }
 
+/** The API validates player and server ids as guids and answers 400 for the whole list otherwise. */
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** API limit for the name and weapon text filters (apps/api/src/routes/combat-events.ts). */
+const TEXT_FILTER_MAX_LENGTH = 128;
+
+function textParam(params: ParamsLike, key: string): string {
+  return (params.get(key)?.trim() ?? '').slice(0, TEXT_FILTER_MAX_LENGTH);
+}
+
+function guidParam(params: ParamsLike, key: string): string {
+  const value = params.get(key)?.trim() ?? '';
+  return GUID_RE.test(value) ? value : '';
+}
+
+/**
+ * Reads the filters from the page URL. Values the API would reject with a 400
+ * for the whole list (a non-guid player or server id, an over-long text) are
+ * dropped or cut, so a hand-edited or stale link still opens the log.
+ */
 export function parseFilters(params: ParamsLike): CombatFilters {
   const facetRaw = params.get('facet');
   const presetRaw = params.get('preset');
   return {
     facet: isFacet(facetRaw) ? facetRaw : 'kills',
-    attackerQuery: params.get('attacker')?.trim() ?? '',
-    attackerPlayerId: params.get('attackerPlayerId')?.trim() ?? '',
-    victimQuery: params.get('victim')?.trim() ?? '',
-    victimPlayerId: params.get('victimPlayerId')?.trim() ?? '',
-    weapon: params.get('weapon')?.trim() ?? '',
-    serverIds: params.getAll('server').filter((id) => id.length > 0),
+    attackerQuery: textParam(params, 'attacker'),
+    attackerPlayerId: guidParam(params, 'attackerPlayerId'),
+    victimQuery: textParam(params, 'victim'),
+    victimPlayerId: guidParam(params, 'victimPlayerId'),
+    weapon: textParam(params, 'weapon'),
+    serverIds: params.getAll('server').filter((id) => GUID_RE.test(id)),
     preset: isPreset(presetRaw) ? presetRaw : 'all',
     from: params.get('from')?.trim() ?? '',
     to: params.get('to')?.trim() ?? '',
@@ -449,11 +469,20 @@ export function matchesLiveFilters(
   if (filters.victimPlayerId && row.victim?.player_id !== filters.victimPlayerId) {
     return false;
   }
-  if (filters.weapon) return false;
-  if (!filters.attackerPlayerId && filters.attackerQuery) return false;
-  if (!filters.victimPlayerId && filters.victimQuery) return false;
+  return !liveFeedBlockedByFilters(filters);
+}
 
-  return true;
+/**
+ * Whether live rows are dropped without a trace under these filters: the live
+ * payload carries ids only, so a weapon or an unresolved player-name filter
+ * cannot be checked against it (see {@link matchesLiveFilters}).
+ */
+export function liveFeedBlockedByFilters(filters: CombatFilters): boolean {
+  return (
+    filters.weapon !== '' ||
+    (!filters.attackerPlayerId && filters.attackerQuery !== '') ||
+    (!filters.victimPlayerId && filters.victimQuery !== '')
+  );
 }
 
 /**

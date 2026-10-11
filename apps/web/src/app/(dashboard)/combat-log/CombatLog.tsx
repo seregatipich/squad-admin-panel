@@ -11,8 +11,9 @@ import {
   SegmentedControl,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { FilterPanel, type ServerOption } from './CombatFilterPanel';
@@ -30,6 +31,7 @@ import {
   defaultFilters,
   facetLabel,
   hasActiveFilters,
+  liveFeedBlockedByFilters,
   matchesLiveFilters,
   PAGE_LIMIT,
   parseFilters,
@@ -44,6 +46,13 @@ interface ServersResponse {
 }
 
 const NO_SERVERS: ServerOption[] = [];
+
+/**
+ * Минимальный промежуток между добавлениями живых строк в таблицу: в бою
+ * события идут десятками в секунду, а каждое добавление пересортировывает
+ * до LIVE_CAP строк.
+ */
+const LIVE_FLUSH_MS = 1000;
 
 /*
  * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
@@ -95,6 +104,12 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
    * что и обычная загрузка, а ответ на отменённый запрос в список не попадает.
    */
   const listRequestRef = useRef(0);
+  // Set on a failed `loadMore`; the IntersectionObserver skips auto-retrying
+  // while it's set, otherwise the observer recreated by the busy-state toggle
+  // would fire again at once on a still-visible sentinel and loop forever.
+  // Cleared by a new first page or the visible «Показать ещё» button.
+  const loadMoreFailedRef = useRef(false);
+  const pendingLiveRowsRef = useRef<CombatApiRow[]>([]);
 
   const damageVisible = showsDamageColumn(filters.facet);
   // The API orders the whole result set by damage, so the header sorts the
@@ -123,9 +138,18 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     listRequestRef.current += 1;
     const requestId = listRequestRef.current;
     const current = () => listRequestRef.current === requestId;
+    loadMoreFailedRef.current = false;
+    pendingLiveRowsRef.current = [];
     setLoading(true);
     setError(null);
     setApproxTotal(null);
+    // Reset synchronously: a keyset cursor is bound to the filters it was
+    // issued for, and a stale in-flight loadMore no longer clears the busy
+    // state itself, so both would otherwise outlive the filter change.
+    setRows((prev) => (prev.length === 0 ? prev : []));
+    setLiveRows((prev) => (prev.length === 0 ? prev : []));
+    setNextCursor(null);
+    setLoadingMore(false);
     apiFetch<Partial<CombatListResponse>>(
       `/api/v1/combat-events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, lockedServerId, damageSort: serverDamageSort })}`,
     )
@@ -142,10 +166,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
       })
       .catch((err: unknown) => {
         if (!current()) return;
-        setError(describeHttpError(err));
-        setRows([]);
-        setLiveRows([]);
-        setNextCursor(null);
+        setError(describeLoadError(err));
       })
       .finally(() => {
         if (current()) setLoading(false);
@@ -176,9 +197,12 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
       if (!current()) return;
       setRows((prev) => appendPage(prev, body.rows as CombatApiRow[]));
       setNextCursor(body.nextCursor ?? null);
+      setError(null);
+      loadMoreFailedRef.current = false;
     } catch (err) {
       if (!current()) return;
-      setError(describeHttpError(err));
+      setError(describeLoadError(err));
+      loadMoreFailedRef.current = true;
     } finally {
       if (current()) setLoadingMore(false);
     }
@@ -189,22 +213,53 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     const node = sentinelRef.current;
     if (!node || !nextCursor) return;
     const observer = new IntersectionObserver((entries) => {
+      if (loadMoreFailedRef.current) return;
       if (entries.some((entry) => entry.isIntersecting)) void loadMore();
     });
     observer.observe(node);
     return () => observer.disconnect();
   }, [loadMore, nextCursor]);
 
+  // Live rows are buffered and flushed at most once per LIVE_FLUSH_MS (the
+  // first row after a quiet period goes through at once). The handler reads
+  // the filters through a ref so its identity stays fixed: re-subscribing on
+  // every filter change would make the server replay its buffered frames again.
+  const liveContextRef = useRef({ filters, lockedServerId });
+  useEffect(() => {
+    liveContextRef.current = { filters, lockedServerId };
+  }, [filters, lockedServerId]);
+  const liveFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushLiveRows = useCallback(() => {
+    liveFlushTimerRef.current = null;
+    const batch = pendingLiveRowsRef.current;
+    if (batch.length === 0) return;
+    pendingLiveRowsRef.current = [];
+    setLiveRows((prev) => batch.reduce((acc, row) => prependLiveRow(acc, row), prev));
+    liveFlushTimerRef.current = setTimeout(flushLiveRows, LIVE_FLUSH_MS);
+  }, []);
   const onCombat = useCallback(
     (event: Extract<LiveEvent, { type: 'combat.event' }>) => {
-      if (!liveEnabled) return;
       const row = combatEventToRow(event.data);
-      if (!matchesLiveFilters(row, filters, lockedServerId)) return;
-      setLiveRows((prev) => prependLiveRow(prev, row));
+      const context = liveContextRef.current;
+      if (!matchesLiveFilters(row, context.filters, context.lockedServerId)) return;
+      pendingLiveRowsRef.current.push(row);
+      if (!liveFlushTimerRef.current) flushLiveRows();
     },
-    [liveEnabled, lockedServerId, filters],
+    [flushLiveRows],
   );
-  useLiveSubscription('combat.event', onCombat);
+  // Subscribing declares interest to the server, which replays up to 100
+  // buffered frames on subscribe: stay unsubscribed until «Живая лента» is on.
+  useLiveSubscription('combat.event', onCombat, liveEnabled);
+  useEffect(() => {
+    if (!liveEnabled) pendingLiveRowsRef.current = [];
+  }, [liveEnabled]);
+  useEffect(
+    () => () => {
+      if (liveFlushTimerRef.current) clearTimeout(liveFlushTimerRef.current);
+      liveFlushTimerRef.current = null;
+    },
+    [],
+  );
 
   const combinedRows = useMemo(() => [...liveRows, ...rows], [liveRows, rows]);
 
@@ -212,6 +267,18 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     () => (damageVisible ? sortRowsByDamage(combinedRows, damageSort) : combinedRows),
     [combinedRows, damageVisible, damageSort],
   );
+
+  // A failed page after the first keeps the rows already shown: retrying it
+  // must resume paging, not throw the list away.
+  const retry = () => {
+    if (rows.length > 0 && nextCursor) {
+      loadMoreFailedRef.current = false;
+      setError(null);
+      void loadMore();
+      return;
+    }
+    loadFirstPage();
+  };
 
   const exportHref = `/api/v1/combat-events/export?${buildExportApiQuery(filters, { lockedServerId })}`;
   const resetFilters = useCallback(() => navigate(defaultFilters()), [navigate]);
@@ -234,7 +301,13 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
             />
           </>
         }
-        summary={approxTotal === null ? '≈ …' : `≈ ${approxTotal.toLocaleString('ru-RU')}`}
+        summary={
+          approxTotal !== null
+            ? `≈ ${approxTotal.toLocaleString('ru-RU')}`
+            : loading
+              ? '≈ …'
+              : 'Всего: неизвестно'
+        }
         actions={
           <>
             <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
@@ -253,10 +326,18 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
           title="Не удалось загрузить боевой лог"
           description={error}
           action={
-            <Button size="sm" onClick={loadFirstPage}>
+            <Button size="sm" onClick={retry}>
               Повторить
             </Button>
           }
+        />
+      ) : null}
+
+      {liveEnabled && liveFeedBlockedByFilters(filters) ? (
+        <InlineBanner
+          tone="warn"
+          title="Живая лента не показывает новые события"
+          description="Фильтры по оружию и по имени игрока без выбора из списка нельзя применить к живым событиям — они появятся только после обновления страницы."
         />
       ) : null}
 
@@ -277,6 +358,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
           <CombatTable
             rows={displayRows}
             loading={loading}
+            failed={error !== null}
             filtersApplied={hasActiveFilters(filters)}
             onReset={resetFilters}
             showServer={!lockedServerId}
@@ -290,7 +372,13 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
 
           {nextCursor ? (
             <div className="flex justify-center">
-              <Button onClick={() => void loadMore()} loading={loadingMore}>
+              <Button
+                onClick={() => {
+                  loadMoreFailedRef.current = false;
+                  void loadMore();
+                }}
+                loading={loadingMore}
+              >
                 Показать ещё
               </Button>
             </div>

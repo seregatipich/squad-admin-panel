@@ -15,6 +15,7 @@ import {
   type ToolbarProps,
 } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { AddMemberModal } from './AddMemberModal';
 import { RosterTable } from './RosterTable';
 import {
@@ -48,6 +49,7 @@ const DOWNLOAD_LINK_CLASS =
 export default function RosterPanel({
   clanId,
   canManageClans,
+  onViewerManageLevel,
 }: {
   clanId: string;
   /**
@@ -56,6 +58,13 @@ export default function RosterPanel({
    * fetches `/api/v1/me` itself.
    */
   canManageClans?: boolean | null;
+  /**
+   * Called with the viewer's clan-level manage rights (`viewer_manage_level` of
+   * the roster answer) whenever the roster loads, so siblings on the page can
+   * gate their controls the way the API does: a clan leader or deputy may act
+   * without the global `can_manage_clans` flag.
+   */
+  onViewerManageLevel?: (level: RosterResponse['viewer_manage_level']) => void;
 }) {
   const [fetchedMe, setMe] = useState<MeResponse | null>(null);
   const me = useMemo<MeResponse | null>(
@@ -136,7 +145,7 @@ export default function RosterPanel({
     } catch (e) {
       if (requestId !== latestRosterRequestRef.current) return;
       setErr(
-        e instanceof ApiError ? `Не удалось загрузить ростер (${e.status})` : (e as Error).message,
+        e instanceof ApiError ? `Не удалось загрузить ростер (${e.status})` : describeLoadError(e),
       );
     }
   }, [clanId, q, sort, order, page]);
@@ -149,6 +158,11 @@ export default function RosterPanel({
     void loadRoster();
   }, [loadRoster]);
 
+  const viewerManageLevel = roster?.viewer_manage_level;
+  useEffect(() => {
+    if (viewerManageLevel !== undefined) onViewerManageLevel?.(viewerManageLevel);
+  }, [viewerManageLevel, onViewerManageLevel]);
+
   const members = roster?.items ?? [];
   const caps = useMemo(
     () => deriveCapabilities(me, roster?.viewer_manage_level ?? null),
@@ -159,8 +173,7 @@ export default function RosterPanel({
     async (
       playerId: string,
       run: () => Promise<unknown>,
-      mapError: (body: PriorityErrorBody) => string = (body) =>
-        `Действие не выполнено: ${body.error ?? 'unknown'}`,
+      mapError: (body: PriorityErrorBody) => string = priorityErrorMessage,
       onSuccess?: (body: unknown) => void,
     ) => {
       setBusyPlayerIds((prev) => new Set(prev).add(playerId));
@@ -179,7 +192,7 @@ export default function RosterPanel({
         await loadRoster();
         return true;
       } catch (e) {
-        setErr((e as Error).message);
+        setErr(describeLoadError(e));
         return false;
       } finally {
         setBusyPlayerIds((prev) => {
@@ -417,6 +430,7 @@ export default function RosterPanel({
         open={addOpen}
         onClose={() => setAddOpen(false)}
         onAdd={addMember}
+        busyPlayerIds={busyPlayerIds}
         allowDeputy={caps.canManageFull}
       />
 
