@@ -1,8 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { BridgeError } from '@squad/bridge-client';
 import { servers } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CRASH_LOOP_THRESHOLD } from '../../src/plugins/status-reconciler.js';
+import {
+  CRASH_LOOP_THRESHOLD,
+  INSPECT_CONCURRENCY,
+  SETTLED_POLL_INTERVAL_MS,
+  TICK_BUDGET_MS,
+} from '../../src/plugins/status-reconciler.js';
 import {
   buildIntegrationApp,
   type IntegrationHarness,
@@ -28,6 +34,7 @@ const createBody = {
 
 let h: IntegrationHarness;
 let stockContainerInspect: IntegrationHarness['bridge']['containerInspect'];
+let stockContainerInspectBatch: IntegrationHarness['bridge']['containerInspectBatch'];
 
 beforeAll(async () => {
   // The plugin's 4 s background loop would otherwise tick in the middle of a
@@ -41,6 +48,7 @@ beforeAll(async () => {
     withStatusReconciler: true,
   });
   stockContainerInspect = h.bridge.containerInspect;
+  stockContainerInspectBatch = h.bridge.containerInspectBatch;
 });
 
 afterAll(async () => {
@@ -51,7 +59,9 @@ afterAll(async () => {
 // Every case creates the same slug and ports, and a tick inspects every
 // transient server, so each case starts with no servers and the stock bridge.
 afterEach(async () => {
+  vi.restoreAllMocks();
   h.bridge.containerInspect = stockContainerInspect;
+  h.bridge.containerInspectBatch = stockContainerInspectBatch;
   await h.db.delete(servers);
 });
 
@@ -690,5 +700,235 @@ describe('reconciler stats (#86)', () => {
 
     expect(stats.last_tick_servers_inspected).toBe(1);
     expect(stats.servers_in_transient).toBe(1);
+  });
+});
+
+describe('reconciler bridge cost', () => {
+  const runningInspect = (name: string) => ({
+    name,
+    state: 'running',
+    running: true,
+    pid: 1,
+    started_at: '',
+    finished_at: '',
+    exit_code: 0,
+    image: 'squad-server:latest',
+    restart_count: 0,
+    labels: {},
+  });
+
+  async function seedServers(count: number, status: string): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const id = randomUUID();
+      await h.db.insert(servers).values({
+        id,
+        displayName: `Cost ${status} ${i}`,
+        slug: `cost-${status}-${i}-${id.slice(0, 8)}`,
+        status,
+      });
+      ids.push(id);
+    }
+    return ids;
+  }
+
+  it('inspects every due server with ONE batched bridge call and no per-server forks', async () => {
+    const ids = await seedServers(5, 'running');
+    const batches: string[][] = [];
+    const single = vi.fn(stockContainerInspect);
+    h.bridge.containerInspect = single;
+    h.bridge.containerInspectBatch = async ({ names }) => {
+      batches.push(names);
+      return { containers: names.map(runningInspect) };
+    };
+
+    await h.app.statusReconciler.tickNow();
+
+    expect(batches).toHaveLength(1);
+    expect([...(batches[0] ?? [])].sort()).toEqual(ids.map((id) => `squad-${id}`).sort());
+    expect(single).not.toHaveBeenCalled();
+  });
+
+  it('applies the batched results to the right rows', async () => {
+    const [startingId, stoppingId] = [
+      ...(await seedServers(1, 'starting')),
+      ...(await seedServers(1, 'stopping')),
+    ] as [string, string];
+    h.bridge.containerInspectBatch = async ({ names }) => ({
+      containers: names.map((name) =>
+        name.endsWith(startingId)
+          ? runningInspect(name)
+          : { ...runningInspect(name), state: 'exited', running: false },
+      ),
+    });
+
+    await h.app.statusReconciler.tickNow();
+
+    const [starting] = await h.db.select().from(servers).where(eq(servers.id, startingId));
+    const [stopping] = await h.db.select().from(servers).where(eq(servers.id, stoppingId));
+    expect(starting?.status).toBe('running');
+    expect(stopping?.status).toBe('stopped');
+  });
+
+  it('counts a failed batch against every server it covered and recovers on the next tick', async () => {
+    const ids = await seedServers(2, 'running');
+    h.bridge.containerInspectBatch = async () => {
+      throw new BridgeError('runtime_error', 'docker daemon unreachable');
+    };
+    await h.app.statusReconciler.tickNow();
+    let stats = await h.app.statusReconciler.stats();
+    // Counters of servers deleted by earlier cases may linger until the next full tick.
+    expect(stats.bridge_failures_by_server).toMatchObject(
+      Object.fromEntries(ids.map((id) => [id, 1])),
+    );
+
+    h.bridge.containerInspectBatch = stockContainerInspectBatch;
+    await h.app.statusReconciler.tickNow();
+    stats = await h.app.statusReconciler.stats();
+    for (const id of ids) expect(stats.bridge_failures_by_server).not.toHaveProperty(id);
+  });
+
+  it('polls settled (stopped/ready) servers every SETTLED_POLL_INTERVAL_MS, the others every tick', async () => {
+    const [runningId] = (await seedServers(1, 'running')) as [string];
+    const [stoppedId] = (await seedServers(1, 'stopped')) as [string];
+    const [readyId] = (await seedServers(1, 'ready')) as [string];
+    const batches: string[][] = [];
+    h.bridge.containerInspectBatch = async ({ names }) => {
+      batches.push([...names].sort());
+      return {
+        containers: names.map((name) =>
+          name.endsWith(runningId)
+            ? runningInspect(name)
+            : { ...runningInspect(name), state: 'exited', running: false },
+        ),
+      };
+    };
+    const start = Date.now() + 10 * 60_000;
+    const now = vi.spyOn(Date, 'now');
+    const tickAt = async (offsetMs: number) => {
+      now.mockReturnValue(start + offsetMs);
+      await h.app.statusReconciler.tickNow();
+    };
+    const all = [runningId, stoppedId, readyId].map((id) => `squad-${id}`).sort();
+
+    await tickAt(0);
+    await tickAt(4_000);
+    await tickAt(8_000);
+    await tickAt(SETTLED_POLL_INTERVAL_MS + 1_000);
+    await tickAt(SETTLED_POLL_INTERVAL_MS + 5_000);
+
+    expect(batches).toEqual([
+      all,
+      [`squad-${runningId}`],
+      [`squad-${runningId}`],
+      all,
+      [`squad-${runningId}`],
+    ]);
+  });
+
+  it('does not lose crash-detection state of settled servers on ticks that skip them', async () => {
+    const [stoppedId] = (await seedServers(1, 'stopped')) as [string];
+    h.bridge.containerInspect = async ({ name }) => ({
+      ...runningInspect(name),
+      state: 'exited',
+      running: false,
+      restart_count: 4,
+    });
+    const start = Date.now() + 20 * 60_000;
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(start);
+    await h.app.statusReconciler.tickNow();
+    now.mockReturnValue(start + 4_000);
+    await h.app.statusReconciler.tickNow();
+    now.mockReturnValue(start + SETTLED_POLL_INTERVAL_MS + 1_000);
+    h.bridge.containerInspect = async ({ name }) => ({
+      ...runningInspect(name),
+      state: 'exited',
+      running: false,
+      restart_count: 5,
+    });
+    await h.app.statusReconciler.tickNow();
+
+    // The restart between the two settled polls is a crash, not a fresh baseline.
+    expect(await h.redis.zcard(`crashes:${stoppedId}`)).toBe(1);
+  });
+
+  it('falls back to per-server inspects, at most INSPECT_CONCURRENCY at once, for a bridge without the batch RPC', async () => {
+    const count = INSPECT_CONCURRENCY * 3;
+    await seedServers(count, 'running');
+    h.bridge.containerInspectBatch = async () => {
+      throw new BridgeError('invalid_args', 'unknown method: container_inspect_batch');
+    };
+    let active = 0;
+    let peak = 0;
+    let calls = 0;
+    h.bridge.containerInspect = async ({ name }) => {
+      calls++;
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active--;
+      return runningInspect(name);
+    };
+
+    await h.app.statusReconciler.tickNow();
+
+    expect(calls).toBe(count);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(INSPECT_CONCURRENCY);
+  });
+
+  it('clears the tick budget timer once the tick finishes', async () => {
+    await seedServers(1, 'running');
+    const budgetTimers: unknown[] = [];
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      handler: () => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
+      const timer = realSetTimeout(handler, delay, ...args);
+      if (delay === TICK_BUDGET_MS) budgetTimers.push(timer);
+      return timer;
+    }) as typeof setTimeout);
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+    await h.app.statusReconciler.tickNow();
+
+    expect(budgetTimers).toHaveLength(1);
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(budgetTimers[0]);
+  });
+
+  it('keeps the tick in flight until its work settles, so the next tick does not re-inspect', async () => {
+    await seedServers(1, 'running');
+    const realSetTimeout = globalThis.setTimeout;
+    // Make the tick budget fire immediately instead of after 12 s.
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      handler: () => void,
+      delay?: number,
+      ...args: unknown[]
+    ) =>
+      realSetTimeout(handler, delay === TICK_BUDGET_MS ? 0 : delay, ...args)) as typeof setTimeout);
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let batchCalls = 0;
+    h.bridge.containerInspectBatch = async ({ names }) => {
+      batchCalls++;
+      await gate;
+      return { containers: names.map(runningInspect) };
+    };
+
+    await h.app.statusReconciler.tickNow();
+    expect((await h.app.statusReconciler.stats()).last_tick_budget_exceeded).toBe(true);
+    await h.app.statusReconciler.tickNow();
+    expect(batchCalls).toBe(1);
+
+    release();
+    await vi.waitFor(async () => {
+      await h.app.statusReconciler.tickNow();
+      expect(batchCalls).toBe(2);
+    });
   });
 });
