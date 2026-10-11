@@ -21,7 +21,7 @@ vi.mock('@/components/LogConsole', () => ({
   },
 }));
 vi.mock('@/components/ServerLogFiles', () => ({ ServerLogFiles: () => null }));
-vi.mock('./ChatPanel', () => ({ ChatPanel: () => null }));
+vi.mock('./ChatPanel', () => ({ ChatPanel: () => <section aria-label="Чат сервера" /> }));
 vi.mock('./live-players', () => ({
   LivePlayers: () => <section aria-label="Игроки онлайн" />,
 }));
@@ -341,6 +341,31 @@ describe('ServerDetailPage — живой статус RCON', () => {
       });
     });
     expect(serverFetches(fetchMock)).toBe(before + 1);
+  });
+});
+
+describe('ServerDetailPage — панель чата', () => {
+  async function renderPage() {
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <ServerDetailPage params={Promise.resolve({ id: SERVER_ID })} />
+        </Suspense>,
+      );
+    });
+    await screen.findByRole('region', { name: 'Игроки онлайн' });
+  }
+
+  it('не показывает чат без права events:view: API ленты ответил бы 403', async () => {
+    stubServerFetch('stopped', {}, ['server:view']);
+    await renderPage();
+    expect(screen.queryByRole('region', { name: 'Чат сервера' })).not.toBeInTheDocument();
+  });
+
+  it('показывает чат с правом events:view', async () => {
+    stubServerFetch('stopped', {}, ['server:view', 'events:view']);
+    await renderPage();
+    expect(await screen.findByRole('region', { name: 'Чат сервера' })).toBeInTheDocument();
   });
 });
 

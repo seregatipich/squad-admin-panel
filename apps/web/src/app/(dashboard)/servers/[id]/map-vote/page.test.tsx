@@ -364,7 +364,7 @@ describe('MapVotePage — сбои загрузки и сохранения', ()
       ),
     );
     await renderPage();
-    expect(await screen.findByText('HTTP 500')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Сохранить настройки' })).not.toBeInTheDocument();
   });
 
@@ -420,5 +420,207 @@ describe('MapVotePage — сбои загрузки и сохранения', ()
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
     expect(await screen.findByText(/без включённых кандидатов/)).toBeInTheDocument();
     expect(findPutCall('/map-vote/settings')).toBeUndefined();
+  });
+});
+
+describe('MapVotePage — пустые поля и сбои блоков', () => {
+  it('не сохраняет пустой кулдаун как ноль', async () => {
+    await renderPage();
+    await findCandidate('Yehorivka RAAS v11');
+
+    fireEvent.change(screen.getByLabelText('Кулдаун слоя (матчей)'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
+
+    expect(await screen.findByText(/от 0 до 20/)).toBeInTheDocument();
+    expect(findPutCall('/map-vote/settings')).toBeUndefined();
+  });
+
+  it('не сохраняет пустой вес как ноль', async () => {
+    await renderPage();
+    await findCandidate('Yehorivka RAAS v11');
+
+    fireEvent.change(screen.getByLabelText('Вес Yehorivka RAAS v11'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить кандидатов' }));
+
+    expect(await screen.findByText(/от 1 до 100/)).toBeInTheDocument();
+    expect(findPutCall('/map-vote/candidates')).toBeUndefined();
+  });
+
+  it('сбой истории выборов показывает ошибку, а не «Выборов ещё не было»', async () => {
+    const fetchMock = mockFetch();
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes('/map-vote/picks')
+        ? Promise.resolve(new Response('x', { status: 500 }))
+        : (base as (u: string, i?: RequestInit) => Promise<Response>)(url, init),
+    );
+    await renderPage();
+    await findCandidate('Yehorivka RAAS v11');
+    expect(await screen.findByText('Не удалось загрузить историю выборов')).toBeInTheDocument();
+    expect(screen.queryByText('Выборов ещё не было')).not.toBeInTheDocument();
+  });
+
+  it('сбой версий и предпросмотра тоже не выглядит как «ничего не было»', async () => {
+    const fetchMock = mockFetch();
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes('/map-vote/versions') || url.includes('/map-vote/preview')
+        ? Promise.resolve(new Response('x', { status: 503 }))
+        : (base as (u: string, i?: RequestInit) => Promise<Response>)(url, init),
+    );
+    await renderPage();
+    await findCandidate('Yehorivka RAAS v11');
+    expect(await screen.findByText('Не удалось загрузить историю изменений')).toBeInTheDocument();
+    expect(screen.getByText('Не удалось загрузить предпросмотр выбора')).toBeInTheDocument();
+    expect(screen.queryByText('Изменений ещё не было')).not.toBeInTheDocument();
+  });
+
+  it('показывает код неудачного выбора по-русски', async () => {
+    const fetchMock = mockFetch();
+    const base = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes('/map-vote/picks')
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({
+                picks: [{ ...PICKS.picks[0], applied: false, failure_reason: 'depot_update' }],
+              }),
+              { status: 200 },
+            ),
+          )
+        : (base as (u: string, i?: RequestInit) => Promise<Response>)(url, init),
+    );
+    await renderPage();
+    const list = await screen.findByTestId('picks-list');
+    expect(list).toHaveTextContent('на сервере идёт обновление игры');
+    expect(list).not.toHaveTextContent('depot_update');
+  });
+});
+
+describe('MapVotePage — откат при несохранённых правках', () => {
+  /** Диалог подтверждения — нативный `<dialog>`: закрытый остаётся в DOM, открытый несёт `open`. */
+  const openDialog = () => document.querySelector('dialog[open]') as HTMLElement | null;
+
+  function restorePosts(fetchMock: ReturnType<typeof mockFetch>) {
+    return fetchMock.mock.calls.filter(
+      (call) => String(call[0]).includes('/restore') && call[1]?.method === 'POST',
+    );
+  }
+
+  it('спрашивает подтверждение и не откатывает, пока правки не подтверждены', async () => {
+    const fetchMock = mockFetch();
+    await renderPage();
+    await findCandidate('Yehorivka RAAS v11');
+    fireEvent.change(screen.getByLabelText('Вес Yehorivka RAAS v11'), { target: { value: '9' } });
+
+    const list = screen.getByTestId('versions-list');
+    await act(async () => {
+      fireEvent.click(within(list).getAllByRole('button', { name: 'Откатить' })[0] as HTMLElement);
+    });
+    await waitFor(() => expect(openDialog()).not.toBeNull());
+    expect(openDialog()).toHaveTextContent('откат заменит их');
+    expect(restorePosts(fetchMock)).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.click(within(openDialog() as HTMLElement).getByText('Откатить'));
+    });
+    await waitFor(() => expect(restorePosts(fetchMock)).toHaveLength(1));
+  });
+
+  it('отмена подтверждения оставляет правки и ничего не откатывает', async () => {
+    const fetchMock = mockFetch();
+    await renderPage();
+    await findCandidate('Yehorivka RAAS v11');
+    fireEvent.change(screen.getByLabelText('Вес Yehorivka RAAS v11'), { target: { value: '9' } });
+
+    const list = screen.getByTestId('versions-list');
+    await act(async () => {
+      fireEvent.click(within(list).getAllByRole('button', { name: 'Откатить' })[0] as HTMLElement);
+    });
+    await waitFor(() => expect(openDialog()).not.toBeNull());
+    await act(async () => {
+      fireEvent.click(within(openDialog() as HTMLElement).getByText('Отмена'));
+    });
+
+    expect(restorePosts(fetchMock)).toHaveLength(0);
+    expect(screen.getByLabelText('Вес Yehorivka RAAS v11')).toHaveValue(9);
+  });
+
+  it('без правок откатывает сразу, без вопроса', async () => {
+    const fetchMock = mockFetch();
+    await renderPage();
+    const list = screen.getByTestId('versions-list');
+    await act(async () => {
+      fireEvent.click(within(list).getAllByRole('button', { name: 'Откатить' })[0] as HTMLElement);
+    });
+    await waitFor(() => expect(restorePosts(fetchMock)).toHaveLength(1));
+    expect(openDialog()).toBeNull();
+  });
+
+  it('сообщает, что автовыбор остался выключенным', async () => {
+    mockFetch(['changemap'], {
+      restore: () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            count: 0,
+            dropped_layers: ['Ghost v1'],
+            auto_pick_disabled: true,
+          }),
+          { status: 200 },
+        ),
+    });
+    await renderPage();
+    const list = screen.getByTestId('versions-list');
+    await act(async () => {
+      fireEvent.click(within(list).getAllByRole('button', { name: 'Откатить' })[0] as HTMLElement);
+    });
+    expect(await screen.findByText(/Автовыбор оставлен выключенным/)).toBeInTheDocument();
+  });
+});
+
+describe('MapVotePage — порядок ответов загрузки', () => {
+  it('ответ прежнего сервера не затирает данные нового', async () => {
+    const state = (cooldown: number) => ({ ...STATE, layer_cooldown: cooldown });
+    let resolveStale: (response: Response) => void = () => {};
+    const fetchMock = mockFetch();
+    const base = fetchMock.getMockImplementation() as (
+      url: string,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/servers/srv-old/map-vote') {
+        return new Promise<Response>((resolve) => {
+          resolveStale = resolve;
+        });
+      }
+      if (url === '/api/v1/servers/srv-new/map-vote') {
+        return Promise.resolve(new Response(JSON.stringify(state(5)), { status: 200 }));
+      }
+      return base(url, init);
+    });
+
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      view = render(
+        <Suspense fallback={null}>
+          <MapVotePage params={Promise.resolve({ id: 'srv-old' })} />
+        </Suspense>,
+      );
+    });
+    await act(async () => {
+      view?.rerender(
+        <Suspense fallback={null}>
+          <MapVotePage params={Promise.resolve({ id: 'srv-new' })} />
+        </Suspense>,
+      );
+    });
+    await waitFor(() => expect(screen.getByLabelText('Кулдаун слоя (матчей)')).toHaveValue(5));
+
+    await act(async () => {
+      resolveStale(new Response(JSON.stringify(state(9)), { status: 200 }));
+    });
+
+    expect(screen.getByLabelText('Кулдаун слоя (матчей)')).toHaveValue(5);
   });
 });

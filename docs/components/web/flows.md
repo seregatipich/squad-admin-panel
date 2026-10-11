@@ -219,7 +219,7 @@ Every save (rules and pool) writes a version into **the same `config_versions` t
 
 - `GET /api/v1/servers/:id/map-vote/versions` — list of versions (`can_restore` depends on the `changemap` permission).
 - `GET /api/v1/servers/:id/map-vote/versions/:vid` — the content and the parsed snapshot.
-- `POST /api/v1/servers/:id/map-vote/versions/:vid/restore` — rollback: restores the rules and the pool, writes the `server.map_vote.restore` audit entry and **itself becomes a new version**, so the history never loses a step.
+- `POST /api/v1/servers/:id/map-vote/versions/:vid/restore` — rollback: restores the rules and the pool, writes the `server.map_vote.restore` audit entry and **itself becomes a new version**, so the history never loses a step. When the restored pool has no enabled candidate the answer carries `auto_pick_disabled: true` and the screen says that auto-selection was left off. The screen asks for confirmation before a rollback if the rules or the pool have unsaved edits, because the rollback replaces them.
 
 The name `map-vote.json` is intentionally not part of `ALLOWED_CONFIG_FILES`: the «Конфиги» (Configs) section must not show it, offer it for editing, or compare it against the disk, where no such file exists. If a version references a layer that has disappeared from the catalog, the rollback answers 409 `unknown_layers_in_version` with a list — the screen shows it and offers «Откатить без них» (Roll back without them).
 
