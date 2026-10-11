@@ -1,10 +1,8 @@
-import { createWorkerLog, guardAgainstOverlap, runWorker } from '@squad/worker-kit';
+import { createWorkerLog, runWorker } from '@squad/worker-kit';
 import { requiredTickIntervalMs } from './env.js';
 import { createRoleExpiryReminderDeps, runRoleExpiryReminderTick } from './reminders.js';
 import { createSubscriptionRenewalDeps, runSubscriptionRenewalTick } from './renewal.js';
 import { createRoleExpiryDeps, runRoleExpiryTick } from './tick.js';
-
-export { guardAgainstOverlap };
 
 const log = createWorkerLog('role-expirer');
 

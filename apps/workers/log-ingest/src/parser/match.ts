@@ -175,10 +175,6 @@ export class MatchAssembler {
 
   constructor(private readonly serverId: string) {}
 
-  hasOpenMatch(): boolean {
-    return this.open !== null;
-  }
-
   onNewGame(layer: string | null, ts: string): MatchCommand[] {
     const commands: MatchCommand[] = [];
     if (this.open) {

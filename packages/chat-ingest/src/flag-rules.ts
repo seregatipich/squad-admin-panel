@@ -27,11 +27,6 @@ export class ChatFlagDetector {
     private readonly ttlMs: number = DEFAULT_TTL_MS,
   ) {}
 
-  /** Forces a reload on the next `detect()`. */
-  invalidate(): void {
-    this.loadedAt = 0;
-  }
-
   private ensureLoaded(): Promise<void> {
     if (this.loadedAt !== 0 && Date.now() - this.loadedAt < this.ttlMs) return Promise.resolve();
     if (!this.loading) {

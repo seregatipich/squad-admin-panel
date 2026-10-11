@@ -23,7 +23,6 @@ database helper. Suites declared with `describeIfDb` skip with a warning when
 | `reminders.test.ts` (8 tests) | none | Smallest crossed window, dedup, re-arming after renewal, live-bus frame, the player row, out-of-window grants, failure diagnostic. |
 | `renewal.test.ts` (18 tests) | none | Charge and schedule advance, overdue catch-up to the first grid date after now (exactly due, part of a period, one period, several periods, grid preserved), balance and role failures, batch isolation (#991), `dueAt` pass-through (#990), failure diagnostic. |
 | `env.test.ts` (6 tests) | none | `positiveIntEnv` and `requiredTickIntervalMs` (#984). |
-| `guard-against-overlap.test.ts` (3 tests) | none | Overlap guard from `@squad/worker-kit`. |
 | `find-expired-assignments.integration.test.ts` (6 tests) | Postgres | Owner exclusion, renewal race, one outbox row per active server, audit and session delete in the same transaction (#992), outbox rollback, subscription guard (#989). |
 | `renewal.integration.test.ts` (4 tests) | Postgres | Funded and unfunded renewal in one pass, two racing passes charge once, audit row written with the charge and rolled back with it. |
 | `renewal-catch-up.integration.test.ts` (1 test) | Postgres | A subscription overdue by 3.2 periods is charged once across three consecutive hourly passes and ends on the next grid date. |

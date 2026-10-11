@@ -3,12 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createWorkerLog,
-  guardAgainstOverlap,
-  isMainEntrypoint,
-  positiveIntEnv,
-} from '../src/index.js';
+import { createWorkerLog, isMainEntrypoint, positiveIntEnv } from '../src/index.js';
 
 describe('positiveIntEnv', () => {
   it('returns the fallback when the variable is unset', () => {
@@ -40,68 +35,6 @@ describe('positiveIntEnv', () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  });
-});
-
-describe('guardAgainstOverlap', () => {
-  it('skips a call that arrives while the previous one is running', async () => {
-    let release: (() => void) | undefined;
-    let calls = 0;
-    const guarded = guardAgainstOverlap(async () => {
-      calls += 1;
-      await new Promise<void>((resolve) => {
-        release = resolve;
-      });
-    });
-
-    const first = guarded();
-    await guarded();
-    release?.();
-    await first;
-
-    expect(calls).toBe(1);
-  });
-
-  it('reports each skipped call through onSkip', async () => {
-    let release: (() => void) | undefined;
-    const onSkip = vi.fn();
-    const guarded = guardAgainstOverlap(
-      () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
-        }),
-      onSkip,
-    );
-
-    const first = guarded();
-    await guarded();
-    await guarded();
-    release?.();
-    await first;
-
-    expect(onSkip).toHaveBeenCalledTimes(2);
-  });
-
-  it('runs again once the previous call has finished and does not call onSkip', async () => {
-    const onSkip = vi.fn();
-    const tick = vi.fn().mockResolvedValue(undefined);
-    const guarded = guardAgainstOverlap(tick, onSkip);
-
-    await guarded();
-    await guarded();
-
-    expect(tick).toHaveBeenCalledTimes(2);
-    expect(onSkip).not.toHaveBeenCalled();
-  });
-
-  it('propagates a rejection and clears the in-flight flag', async () => {
-    const tick = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined);
-    const guarded = guardAgainstOverlap(tick);
-
-    await expect(guarded()).rejects.toThrow('boom');
-    await guarded();
-
-    expect(tick).toHaveBeenCalledTimes(2);
   });
 });
 

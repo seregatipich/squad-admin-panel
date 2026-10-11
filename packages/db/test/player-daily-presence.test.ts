@@ -2,10 +2,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { DatabaseClient } from '../src/client.js';
-import {
-  recomputeDailyPresence,
-  recomputeDailyPresenceForAllSessions,
-} from '../src/presence/daily.js';
+import { recomputeDailyPresence, utcDayKey } from '../src/presence/daily.js';
 import { splitOpenSessionsAtSeedingTransition } from '../src/presence/sessions.js';
 import * as schema from '../src/schema/index.js';
 import { defined } from './helpers/defined.js';
@@ -47,6 +44,24 @@ async function seedSession(session: SeedSession) {
       ${session.mode ?? 'online'}
     )
   `;
+}
+
+/** Rebuilds every day from the earliest session to `now` through the production recompute. */
+async function recomputeDailyPresenceForAllSessions(
+  client: postgres.Sql,
+  now: Date,
+): Promise<number> {
+  const [range] = await client<{ min_at: Date | null; max_at: Date | null }[]>`
+    SELECT MIN(connected_at) AS min_at,
+           MAX(COALESCE(disconnected_at, ${now.toISOString()}::timestamptz)) AS max_at
+    FROM player_sessions
+  `;
+  if (!range?.min_at || !range?.max_at) return 0;
+  return recomputeDailyPresence(client, {
+    fromDay: utcDayKey(new Date(range.min_at)),
+    toDay: utcDayKey(new Date(range.max_at)),
+    now,
+  });
 }
 
 async function dailyRows() {

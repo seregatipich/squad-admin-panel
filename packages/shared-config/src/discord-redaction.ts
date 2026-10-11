@@ -9,11 +9,6 @@ export function redactDiscordSecrets(input: string): string {
   return input.replace(WEBHOOK_TOKEN_PATTERN, `$1${REDACTED_TOKEN}`);
 }
 
-export function containsDiscordWebhookUrl(input: string): boolean {
-  WEBHOOK_TOKEN_PATTERN.lastIndex = 0;
-  return WEBHOOK_TOKEN_PATTERN.test(input);
-}
-
 interface WritableLike {
   write(chunk: string): unknown;
 }

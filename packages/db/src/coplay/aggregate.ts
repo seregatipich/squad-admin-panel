@@ -1,5 +1,5 @@
 import type postgres from 'postgres';
-import { splitSessionSecondsByUtcDay, utcDayKey } from '../presence/daily.js';
+import { utcDayKey } from '../presence/daily.js';
 
 const DAY_MS = 86_400_000;
 const DAY_SECONDS = 86_400;
@@ -9,31 +9,6 @@ export const COPLAY_WINDOW_DAYS = 90;
 
 function dayNumberFromKey(day: string): number {
   return Math.floor(Date.parse(`${day}T00:00:00.000Z`) / DAY_MS);
-}
-
-export interface CoplaySessionInput {
-  connectedAt: Date;
-  /** Session end; use `now` for still-open sessions. */
-  endAt: Date;
-}
-
-/**
- * Split the simultaneous-presence overlap of two sessions into per-UTC-day
- * buckets. The overlap interval is the intersection of the two sessions clipped
- * to day boundaries, so the sum of the returned segments equals the total
- * co-played seconds. Returns an empty array when the sessions never overlap.
- *
- * Pure counterpart of the set-based SQL in {@link recomputeCoplayWindow}; used
- * to unit-test the overlap math without a database.
- */
-export function coplayOverlapByDay(
-  a: CoplaySessionInput,
-  b: CoplaySessionInput,
-): { day: string; seconds: number }[] {
-  const startMs = Math.max(a.connectedAt.getTime(), b.connectedAt.getTime());
-  const endMs = Math.min(a.endAt.getTime(), b.endAt.getTime());
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
-  return splitSessionSecondsByUtcDay(new Date(startMs), new Date(endMs));
 }
 
 export interface RecomputeCoplayInput {
