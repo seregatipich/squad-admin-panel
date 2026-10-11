@@ -18,7 +18,7 @@ pnpm --filter @squad/chat-ingest test
 pnpm --filter @squad/chat-ingest typecheck
 ```
 
-In CI the package runs in the `packages` shard of `test:cov`; its weight in [`scripts/ci-test-shard.sh`](../../../scripts/ci-test-shard.sh) is `9`.
+In CI the package runs in the `packages` shard of `test:cov`;
 
 ## Test files
 
