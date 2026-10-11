@@ -1,5 +1,9 @@
 import { createDatabaseClient } from '@squad/db';
-import { startHeartbeat } from '@squad/shared-config';
+import {
+  createProgressGate,
+  DEFAULT_ITERATION_ALLOWANCE_MS,
+  startHeartbeat,
+} from '@squad/shared-config';
 import type { AutomationRuleInput } from '@squad/shared-types';
 import { runMatch } from '@squad/shared-types';
 import Redis from 'ioredis';
@@ -75,11 +79,18 @@ async function main() {
   };
 
   let stopped = false;
+  // The loop polls `shouldStop` once per iteration, so a poll is proof of
+  // progress; a loop wedged inside an iteration stops the beats and the key
+  // ages out instead of reporting a healthy consumer.
+  const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
   const dispatchLoop = runDispatchLoop({
     redis,
     registry,
     log,
-    shouldStop: () => stopped,
+    shouldStop: () => {
+      loopProgress.markProgress();
+      return stopped;
+    },
     onEnvelope: (envelope) =>
       processAutomationEnvelope(runtimeDeps, envelope).then(() => undefined),
   }).catch((err) => {
@@ -93,6 +104,7 @@ async function main() {
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'automation',
+    shouldPublish: loopProgress.shouldPublish,
     statusFn: () => `plugins=${registry.list().length}`,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });

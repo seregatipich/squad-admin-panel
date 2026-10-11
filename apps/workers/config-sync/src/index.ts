@@ -2,6 +2,8 @@ import { BridgeClient } from '@squad/bridge-client';
 import { createDatabaseClient, relayAdminsCfgSyncOutbox, servers } from '@squad/db';
 import {
   createGracefulShutdownController,
+  createProgressGate,
+  DEFAULT_ITERATION_ALLOWANCE_MS,
   redisSinkStream,
   startHeartbeat,
 } from '@squad/shared-config';
@@ -438,9 +440,14 @@ async function main() {
   // Boot-time post-commit relay pass — publish durable pending rows left by
   // producers or a previous worker run.
   await relayOutbox();
+  // The stream loop below completes an iteration at least every few seconds; a
+  // loop wedged inside a delivery stops the beats, so the key ages out and
+  // `worker.heartbeat_lost` fires instead of reporting a healthy sync worker.
+  const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
   stopHeartbeat = startHeartbeat({
     redis,
     name: 'config-sync',
+    shouldPublish: loopProgress.shouldPublish,
     statusFn: () => `servers=${activeServerIds.size}`,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
@@ -476,6 +483,7 @@ async function main() {
   log.info({ consumer: CONSUMER_NAME }, 'worker-config-sync ready');
   while (!stopped) {
     await processStreamEvents();
+    loopProgress.markProgress();
   }
 }
 

@@ -6,6 +6,18 @@ export interface TickLoopOptions {
   intervalMs: number;
   /** Receives a failed tick's error; the loop keeps running. */
   onError: (err: Error) => void;
+  /**
+   * How long a tick may run before {@link TickLoopOptions.onOverrun} fires, in ms.
+   * Omit to never report an overrun.
+   */
+  overrunMs?: number;
+  /**
+   * Called once per tick that is still running after `overrunMs`, with the
+   * elapsed time. It only reports: the tick is not abandoned and no second one
+   * starts beside it, because overlapping ticks re-dispatch the same due task
+   * (#999). A tick that never settles is surfaced by the stalled heartbeat.
+   */
+  onOverrun?: (elapsedMs: number) => void;
 }
 
 /** Handle returned by {@link startTickLoop}. */
@@ -42,10 +54,15 @@ export function startTickLoop(opts: TickLoopOptions): TickLoopController {
     if (stopped) return;
     timer = setTimeout(() => {
       timer = null;
+      const overrunTimer =
+        opts.overrunMs && opts.onOverrun
+          ? setTimeout(() => opts.onOverrun?.(opts.overrunMs as number), opts.overrunMs)
+          : null;
       current = opts
         .tick()
         .catch((err: unknown) => opts.onError(err as Error))
         .finally(() => {
+          if (overrunTimer) clearTimeout(overrunTimer);
           current = null;
           scheduleNext();
         });
