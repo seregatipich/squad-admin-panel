@@ -34,6 +34,17 @@ import {
 } from '@/lib/chart-tokens';
 import { cachedApiGet, invalidateReadCache } from '@/lib/read-cache';
 import { niceHourMax } from '../../all-players/[id]/presence-chart';
+import {
+  type ActiveBan,
+  describeMarkError,
+  describeUnbanError,
+  fillPresenceDays,
+  formatKd,
+  isStaleMarkError,
+  type ModerationActionRow,
+  type PresenceDay,
+  pickActiveBan,
+} from './player-card-helpers';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
 import {
@@ -96,27 +107,15 @@ interface ProfilePlayer {
   steam_playtime_minutes: number | null;
 }
 
-interface PresenceDay {
-  day: string;
-  online_seconds: number;
-  boost_seconds: number;
-}
-
 interface DiscordState {
   linked: boolean;
   discord_username: string | null;
 }
 
-/** Активный (не отменённый) бан из журнала — цель кнопки «Разбанить». */
-interface ActiveBan {
-  id: string;
-  action_type: string;
-  reason: string | null;
-  server_name: string | null;
-}
-
 interface CardExtras {
   marks: PlayerMark[];
+  /** Метки не загрузились: пустой список в таком случае читался бы как «меток нет». */
+  marksFailed: boolean;
   skill: DossierSkill | null;
   profile: ProfilePlayer | null;
   clanTag: string | null;
@@ -126,10 +125,13 @@ interface CardExtras {
   presence: PresenceDay[];
   liveSince: string | null;
   activeBan: ActiveBan | null;
+  /** Журнал банов не загрузился: «Разбанить» и плашка бана недостоверны. */
+  activeBanFailed: boolean;
 }
 
 const EMPTY_EXTRAS: CardExtras = {
   marks: [],
+  marksFailed: false,
   skill: null,
   profile: null,
   clanTag: null,
@@ -139,6 +141,7 @@ const EMPTY_EXTRAS: CardExtras = {
   presence: [],
   liveSince: null,
   activeBan: null,
+  activeBanFailed: false,
 };
 
 type CardTab = 'marks' | 'chat' | 'frags' | 'deaths' | 'teamkills' | 'joins' | 'history';
@@ -173,9 +176,12 @@ function formatDateTime(iso: string | null): string {
   });
 }
 
-/** Диапазоны графика активности; «год» — 365 дней. */
+/**
+ * Диапазоны графика активности; «год» — 365 дней. Набор совпадает с тем,
+ * что принимает `GET /api/v1/players/:id/presence/daily` (`30 | 90 | 365`):
+ * любое другое значение API отвергает с 400.
+ */
 const PRESENCE_RANGES = [
-  { value: '7', label: '7д' },
   { value: '30', label: '30д' },
   { value: '90', label: '90д' },
   { value: '365', label: 'Год' },
@@ -190,9 +196,6 @@ type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
 const PROFILE_LINK_CLASS =
   'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line-2 bg-transparent px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-raised';
 
-/** Типы действий, считающихся баном, — для поиска активного бана в журнале. */
-const BAN_ACTION_TYPES = new Set(['ban', 'name_ban', 'ip_ban']);
-
 /** Тон бордера метки по severity: 3+ — крит, 2 — warn, ниже — нейтральный акцент. */
 function markToneClass(severity: number): string {
   if (severity >= 3) return 'border-l-crit text-crit-ink';
@@ -200,35 +203,72 @@ function markToneClass(severity: number): string {
   return 'border-l-accent text-ink';
 }
 
-/**
- * Прогревает все чтения карточки (секции + вкладки) через общий кэш:
- * ростер вызывает это по наведению на имя игрока, и к моменту клика
- * ответы уже лежат в `cachedApiGet` — карточка и вкладки открываются
- * мгновенно вместо «пары секунд на спиннере». Дубликаты схлопываются
- * дедупликацией кэша, промахи прав/сети безопасно игнорируются.
- */
-export function prefetchPlayerCard(playerId: string): void {
-  const paths = [
-    `/api/v1/players/${playerId}/dossier`,
-    `/api/v1/players/${playerId}`,
-    `/api/v1/players/${playerId}/discord`,
-    `/api/v1/players/${playerId}/primetime`,
-    `/api/v1/players/${playerId}/moderation-actions?limit=50`,
-    `/api/v1/players/${playerId}/marks?include_cleared=true`,
-    // Прогрев кэша идёт под диапазон по умолчанию (неделя): остальные
-    // диапазоны карточка догружает при переключении.
-    `/api/v1/players/${playerId}/presence/daily?range=7`,
-    `/api/v1/players/${playerId}/presence`,
-    `/api/v1/chat/messages?playerId=${playerId}&limit=50`,
-    `/api/v1/combat-events?attackerPlayerId=${playerId}&type=death&excludeTeamkills=true&limit=50`,
-    `/api/v1/combat-events?victimPlayerId=${playerId}&type=death&limit=50`,
-    `/api/v1/combat-events?attackerPlayerId=${playerId}&type=death&teamkillsOnly=true&limit=50`,
-  ];
-  for (const path of paths) {
-    // Префетч не ждёт ответа: ошибку (нет права, сети) покажет сама секция
-    // при открытии — здесь она лишь не должна ложиться в кэш.
-    void cachedApiGet(path).catch(() => undefined);
+const PRESENCE_DEFAULT_RANGE: PresenceRange = '30';
+const presenceDailyPath = (playerId: string, range: PresenceRange) =>
+  `/api/v1/players/${playerId}/presence/daily?range=${range}`;
+/** Один путь для карточки и префетча — иначе прогретый ответ не попадёт в кэш. */
+const activeBansPath = (playerId: string) =>
+  `/api/v1/players/${playerId}/moderation-actions?active_bans=true&limit=50`;
+
+/** Пауза после последнего наведения, чтобы пролёт курсора по ростеру не стрелял запросами. */
+const PREFETCH_DEBOUNCE_MS = 150;
+/** Сколько не повторять префетч пути, который уже упал (нет права, сбой API). */
+const PREFETCH_RETRY_AFTER_MS = 60_000;
+
+const prefetchFailedAt = new Map<string, number>();
+let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function prefetchSections(playerId: string, permissions: readonly string[]): void {
+  const paths: string[] = [];
+  if (permissions.includes('player:view')) {
+    paths.push(
+      `/api/v1/players/${playerId}/dossier`,
+      `/api/v1/players/${playerId}`,
+      `/api/v1/players/${playerId}/discord`,
+      `/api/v1/players/${playerId}/primetime`,
+      activeBansPath(playerId),
+      `/api/v1/players/${playerId}/moderation-actions?limit=50`,
+      `/api/v1/players/${playerId}/marks?include_cleared=true`,
+      presenceDailyPath(playerId, PRESENCE_DEFAULT_RANGE),
+      `/api/v1/players/${playerId}/presence`,
+    );
   }
+  if (permissions.includes('events:view')) {
+    paths.push(`/api/v1/chat/messages?playerId=${playerId}&limit=50`);
+  }
+  // Боевые вкладки не прогреваем: их гейт — флаг роли `combat_view`, которого
+  // нет в `GET /api/v1/me`, и без него каждое наведение давало бы три 403.
+  const now = Date.now();
+  for (const path of paths) {
+    const failedAt = prefetchFailedAt.get(path);
+    if (failedAt !== undefined && now - failedAt < PREFETCH_RETRY_AFTER_MS) continue;
+    // Префетч не ждёт ответа: ошибку покажет сама секция при открытии, а здесь
+    // её лишь запоминаем, чтобы не бить в тот же путь на каждом наведении.
+    cachedApiGet(path).catch(() => prefetchFailedAt.set(path, Date.now()));
+  }
+}
+
+/**
+ * Прогревает чтения карточки через общий кэш: ростер вызывает это по наведению
+ * на имя игрока, и к моменту клика ответы уже лежат в `cachedApiGet` — карточка
+ * открывается мгновенно вместо «пары секунд на спиннере».
+ *
+ * Запрашиваются только разделы, на которые у пользователя есть право
+ * (`player:view` — досье, журнал, метки, активность; `events:view` — чат), иначе
+ * каждое наведение давало бы десяток заведомых 403. Вызовы схлопываются
+ * (debounce {@link PREFETCH_DEBOUNCE_MS} мс: прогревается игрок, на котором
+ * курсор задержался), а упавший путь не повторяется
+ * {@link PREFETCH_RETRY_AFTER_MS} мс.
+ *
+ * @param playerId Игрок, над именем которого навели курсор.
+ * @param permissions Панельные права из `GET /api/v1/me`.
+ */
+export function prefetchPlayerCard(playerId: string, permissions: readonly string[]): void {
+  if (prefetchTimer !== null) clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(() => {
+    prefetchTimer = null;
+    prefetchSections(playerId, permissions);
+  }, PREFETCH_DEBOUNCE_MS);
 }
 
 /**
@@ -271,7 +311,11 @@ export function PlayerActionCard({
   const [extras, setExtras] = useState<CardExtras>(EMPTY_EXTRAS);
   // По клику на ник оператор ждёт сразу историю наказаний — она и открыта.
   const [tab, setTab] = useState<CardTab>('history');
-  const [presenceRange, setPresenceRange] = useState<PresenceRange>('7');
+  const [presenceRange, setPresenceRange] = useState<PresenceRange>(PRESENCE_DEFAULT_RANGE);
+  const [presenceFailed, setPresenceFailed] = useState(false);
+  const [presenceReload, setPresenceReload] = useState(0);
+  // Вкладка «История» перечитывается, когда разбан поменял журнал под открытой карточкой.
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [unbanOpen, setUnbanOpen] = useState(false);
   const [unbanReason, setUnbanReason] = useState('');
   const [unbanBusy, setUnbanBusy] = useState(false);
@@ -288,14 +332,38 @@ export function PlayerActionCard({
         `/api/v1/players/${id}/marks?include_cleared=true`,
       );
       if (signal?.cancelled()) return;
-      setExtras((current) => ({ ...current, marks: Array.isArray(body.items) ? body.items : [] }));
+      setExtras((current) => ({
+        ...current,
+        marks: Array.isArray(body.items) ? body.items : [],
+        marksFailed: false,
+      }));
     } catch {
-      // Метки — необязательная секция: без них карточка остаётся рабочей.
+      // Карточка остаётся рабочей, но вкладка «Метки» обязана сказать, что список
+      // не загрузился, а не показать «меток нет».
+      if (!signal?.cancelled()) setExtras((current) => ({ ...current, marksFailed: true }));
     }
   }, []);
 
+  // Свежий активный бан — «Разбанить» и плашка показываются, только когда он реально есть.
+  const loadActiveBan = useCallback(
+    async (id: string, signal?: { cancelled: () => boolean }) => {
+      try {
+        const body = await cachedApiGet<{ actions?: ModerationActionRow[] }>(activeBansPath(id));
+        if (signal?.cancelled()) return;
+        setExtras((current) => ({
+          ...current,
+          activeBan: pickActiveBan(body.actions, serverId),
+          activeBanFailed: false,
+        }));
+      } catch {
+        if (!signal?.cancelled()) setExtras((current) => ({ ...current, activeBanFailed: true }));
+      }
+    },
+    [serverId],
+  );
+
   useEffect(() => {
-    setTab('marks');
+    setTab('history');
     if (!playerId) {
       setExtras(EMPTY_EXTRAS);
       return;
@@ -333,49 +401,27 @@ export function PlayerActionCard({
       `/api/v1/players/${playerId}/primetime`,
       (body) => ({ primetime: body.primetime?.label ?? null }),
     );
-    // Свежий активный бан — показывает «Разбанить» только когда он реально есть.
-    void safe<{
-      actions?: Array<{
-        id: string;
-        action_type: string;
-        reason: string | null;
-        reverted_at: string | null;
-        server: { id: string; name: string } | null;
-      }>;
-    }>(`/api/v1/players/${playerId}/moderation-actions?limit=50`, (body) => {
-      const bans = (body.actions ?? []).filter(
-        (a) => BAN_ACTION_TYPES.has(a.action_type) && !a.reverted_at,
-      );
-      const onThisServer = bans.find((a) => a.server?.id === serverId);
-      const ban = onThisServer ?? bans[0];
-      return {
-        activeBan: ban
-          ? {
-              id: ban.id,
-              action_type: ban.action_type,
-              reason: ban.reason,
-              server_name: ban.server?.name ?? null,
-            }
-          : null,
-      };
-    });
+    void loadActiveBan(playerId, { cancelled: () => cancelled });
     void loadMarks(playerId, { cancelled: () => cancelled });
     return () => {
       cancelled = true;
     };
-  }, [playerId, serverId, loadMarks]);
+  }, [playerId, loadMarks, loadActiveBan]);
 
   // График активности грузится отдельным запросом на каждый диапазон:
   // переключатель 30/90/365 не должен перетягивать остальные секции.
   useEffect(() => {
     if (!playerId) return;
+    // `presenceReload` — «Повторить» после сбоя: сама перезагрузка идёт через deps.
+    void presenceReload;
     let cancelled = false;
+    setPresenceFailed(false);
     void (async () => {
       try {
         const body = await cachedApiGet<{
-          series?: Array<{ day: string; online_seconds: number; boost_seconds: number }>;
+          series?: PresenceDay[];
           live?: { online: boolean; since: string | null };
-        }>(`/api/v1/players/${playerId}/presence/daily?range=${presenceRange}`);
+        }>(presenceDailyPath(playerId, presenceRange));
         if (cancelled) return;
         setExtras((current) => ({
           ...current,
@@ -383,13 +429,14 @@ export function PlayerActionCard({
           liveSince: body.live?.online ? (body.live.since ?? null) : null,
         }));
       } catch {
-        // График — необязательная секция, при ошибке остаётся пустым.
+        // Пустой график читался бы как «не играл» — показываем ошибку с повтором.
+        if (!cancelled) setPresenceFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [playerId, presenceRange]);
+  }, [playerId, presenceRange, presenceReload]);
 
   if (!player) return null;
 
@@ -412,6 +459,7 @@ export function PlayerActionCard({
     presence,
     liveSince,
     activeBan,
+    activeBanFailed,
   } = extras;
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
@@ -435,27 +483,31 @@ export function PlayerActionCard({
     }
     setUnbanBusy(true);
     setUnbanError(null);
+    // Чтение, стартовавшее посреди разбана, закэшировало бы состояние «до»
+    // на 30 с, поэтому кэш игрока сбрасывается и до запроса, и после него.
+    invalidateReadCache(`/api/v1/players/${playerId}`);
     try {
       await apiSend(`/api/v1/moderation-actions/${activeBan.id}/revert`, {
         method: 'POST',
         json: { reason: trimmed },
       });
-      // Разбан меняет журнал и статус бана — сбрасываем закэшированные
-      // чтения этого игрока, иначе вкладка «История» покажет старое.
-      invalidateReadCache(`/api/v1/players/${playerId}`);
-      setExtras((current) => ({ ...current, activeBan: null }));
       setUnbanOpen(false);
       setUnbanReason('');
     } catch (unbanErr) {
-      setUnbanError((unbanErr as Error).message);
+      setUnbanError(describeUnbanError(unbanErr));
     } finally {
+      // Журнал мог измениться и при отказе (бан уже сняли в другом окне), а у
+      // игрока может остаться второй действующий бан — берём состояние с сервера.
+      invalidateReadCache(`/api/v1/players/${playerId}`);
+      setHistoryVersion((version) => version + 1);
+      if (playerId) void loadActiveBan(playerId);
       setUnbanBusy(false);
     }
   }
 
   const identRows: Array<{ label: string; value: ReactNode; title?: string }> = [
     { label: 'Steam ID', value: steamId ?? '—', title: steamId ?? undefined },
-    { label: 'EOS', value: player.eos_id, title: player.eos_id },
+    { label: 'EOS', value: player.eos_id || '—', title: player.eos_id || undefined },
     {
       label: 'VAC',
       value:
@@ -668,6 +720,20 @@ export function PlayerActionCard({
 
         {/* Активный бан — плашкой с причиной сразу на карточке, чтобы не
             лезть в журнал за контекстом. */}
+        {activeBanFailed ? (
+          <InlineBanner
+            tone="warn"
+            title="Не удалось проверить действующие баны"
+            description="Отсутствие плашки бана ниже ничего не значит."
+            action={
+              playerId ? (
+                <Button size="sm" onClick={() => void loadActiveBan(playerId)}>
+                  Повторить
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : null}
         {activeBan ? (
           <InlineBanner
             tone="crit"
@@ -688,7 +754,7 @@ export function PlayerActionCard({
           ))}
         </dl>
 
-        {/* Плашки онлайна и график активности — по умолчанию за неделю. */}
+        {/* Плашки онлайна и график активности — по умолчанию за 30 дней. */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <dl className="grid grid-cols-3 gap-2 sm:grid-cols-1">
             <StatPill
@@ -709,6 +775,8 @@ export function PlayerActionCard({
           <PresenceChart
             series={presence}
             range={presenceRange}
+            failed={presenceFailed}
+            onRetry={() => setPresenceReload((version) => version + 1)}
             onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
           />
         </div>
@@ -718,7 +786,7 @@ export function PlayerActionCard({
           <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {(
               [
-                ['K/D', kd === null ? '—' : kd.toFixed(2), 'text-accent-ink'],
+                ['K/D', formatKd(kd, skill.deaths), 'text-accent-ink'],
                 ['Убийства', skill.kills, 'text-ink'],
                 ['Смерти', skill.deaths, 'text-ink'],
                 ['ТК', skill.teamkills, skill.teamkills > 0 ? 'text-crit' : 'text-ink'],
@@ -798,6 +866,7 @@ export function PlayerActionCard({
                 <MarksPanel
                   playerId={playerId}
                   marks={marks}
+                  failed={extras.marksFailed}
                   canEdit={canFlags}
                   onChanged={() => {
                     // Метки изменены действием — свежий ответ не должен
@@ -855,7 +924,7 @@ export function PlayerActionCard({
                 aria-labelledby={`${tabsId}-tab-history`}
                 hidden={tab !== 'history'}
               >
-                <HistoryPanel playerId={playerId} />
+                <HistoryPanel playerId={playerId} reloadToken={historyVersion} />
               </div>
             </div>
           </div>
@@ -921,73 +990,30 @@ const CHART_INNER_W = CHART_W - CHART_PAD.left - CHART_PAD.right;
 const CHART_INNER_H = CHART_H - CHART_PAD.top - CHART_PAD.bottom;
 
 /**
- * Синтетическая серия для предпросмотра графика: детерминированный шум,
- * недельная волна (в выходные больше), периодические буст-полосы — похоже на
- * реального активного игрока, но без запроса к API.
- */
-function demoPresenceSeries(dayCount: number): PresenceDay[] {
-  const out: PresenceDay[] = [];
-  const today = new Date();
-  for (let i = dayCount - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const weekday = d.getDay();
-    const weekendBoost = weekday === 0 || weekday === 6 ? 1.6 : 1;
-    // Псевдослучайная волна: синус дня + «шум» от синуса с большей частотой.
-    const wave = 0.55 + 0.45 * Math.sin(i / 5.3) * Math.sin(i / 11.7 + 1);
-    const base = 7200 * weekendBoost * Math.max(0.05, wave);
-    const skipDay = (i * 7919) % 9 === 0; // примерно каждый девятый день — пропуск
-    const online = skipDay ? 0 : Math.round(base + ((i * 104729) % 3600));
-    const boost = online > 0 && i % 4 === 0 ? Math.round(online * 0.15) : 0;
-    out.push({
-      day: d.toISOString().slice(0, 10),
-      online_seconds: online,
-      boost_seconds: boost,
-    });
-  }
-  return out;
-}
-
-/**
  * График активности: stacked-бары «онлайн + буст» по дням за выбранный
  * диапазон (30/90/365). Чистый SVG без зависимостей; ось Y — сетка по часам
  * (`niceHourMax` подбирает круглый максимум), наведение на столбец показывает
  * точные часы строкой над графиком — тот же паттерн, что в профиле игрока.
- * Сам график данные не тянет — серию грузит карточка.
+ * Сам график данные не тянет — серию грузит карточка; при её сбое вместо
+ * пустых столбцов (они читались бы как «не играл») показывается ошибка с повтором.
  */
 function PresenceChart({
   series,
   range,
+  failed,
+  onRetry,
   onRangeChange,
 }: {
   series: PresenceDay[];
   range: PresenceRange;
+  /** Серия не загрузилась. */
+  failed: boolean;
+  onRetry: () => void;
   onRangeChange: (value: string) => void;
 }) {
   const dayCount = Number(range);
-  // Демо-режим: синтетические бары, чтобы посмотреть поведение графика, не
-  // дожидаясь реальной истории игрока.
-  const [demo, setDemo] = useState(false);
   const [hovered, setHovered] = useState<number | null>(null);
-  const days = useMemo(() => {
-    const byDay = new Map(series.map((d) => [d.day, d]));
-    const out: PresenceDay[] = [];
-    const today = new Date();
-    for (let i = dayCount - 1; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      const row = byDay.get(key);
-      out.push({
-        day: key,
-        online_seconds: row?.online_seconds ?? 0,
-        boost_seconds: row?.boost_seconds ?? 0,
-      });
-    }
-    return out;
-  }, [series, dayCount]);
-
-  const shown = useMemo(() => (demo ? demoPresenceSeries(dayCount) : days), [demo, dayCount, days]);
+  const shown = useMemo(() => fillPresenceDays(series, dayCount), [series, dayCount]);
 
   const maxSec = Math.max(1, ...shown.map((d) => d.online_seconds + d.boost_seconds));
   const hourMax = niceHourMax(maxSec);
@@ -1028,18 +1054,6 @@ function PresenceChart({
           />
         </span>
         <span className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={demo}
-            onClick={() => setDemo((v) => !v)}
-            className={`rounded-sm border px-1.5 py-0.5 font-medium transition-colors duration-150 ${
-              demo
-                ? 'border-accent bg-accent-dim text-ink'
-                : 'border-line bg-raised text-ink-3 hover:text-ink'
-            }`}
-          >
-            демо
-          </button>
           <span className="inline-flex items-center gap-1">
             <i className="inline-block size-2 rounded-[2px] bg-accent" /> онлайн
           </span>
@@ -1048,127 +1062,144 @@ function PresenceChart({
           </span>
         </span>
       </figcaption>
-      {/* Ридаут наведённого столбца: высота зарезервирована, чтобы раскладка
+      {failed ? (
+        <div
+          role="alert"
+          className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center text-xs text-ink-3"
+        >
+          <p>Не удалось загрузить график активности.</p>
+          <Button size="sm" onClick={onRetry}>
+            Повторить
+          </Button>
+        </div>
+      ) : (
+        <>
+          {/* Ридаут наведённого столбца: высота зарезервирована, чтобы раскладка
           не прыгала между «нет ховера» и выбранным днём. */}
-      <div className="mb-1 h-4 text-xs">
-        {active ? (
-          <span className="tabular-nums text-ink-2">
-            {active.day} ·{' '}
-            <span className="text-accent">{formatPlayedHours(active.online_seconds)}</span>
-            {active.boost_seconds > 0 ? (
-              <span className="text-good"> · буст {formatPlayedHours(active.boost_seconds)}</span>
-            ) : null}
-          </span>
-        ) : (
-          <span className="text-ink-3">Наведите на столбец — покажу точные часы</span>
-        )}
-      </div>
-      <svg
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-        className="w-full touch-none"
-        role="img"
-        aria-label={`График ежедневной активности за ${dayCount} дней`}
-        onPointerMove={pickBar}
-        onPointerDown={pickBar}
-        onPointerLeave={() => setHovered(null)}
-      >
-        {hourTicks.map((hours) => {
-          const y = CHART_PAD.top + CHART_INNER_H - (hours / hourMax) * CHART_INNER_H;
-          return (
-            <g key={hours}>
-              <line
-                x1={CHART_PAD.left}
-                y1={y}
-                x2={CHART_PAD.left + CHART_INNER_W}
-                y2={y}
-                stroke={CHART_GRID}
-                strokeWidth="0.5"
-              />
-              <text
-                x={CHART_PAD.left - 4}
-                y={y + 3}
-                textAnchor="end"
-                fontSize="9"
-                fill={CHART_AXIS}
-              >
-                {hours}ч
-              </text>
-            </g>
-          );
-        })}
+          <div className="mb-1 h-4 text-xs">
+            {active ? (
+              <span className="tabular-nums text-ink-2">
+                {active.day} ·{' '}
+                <span className="text-accent">{formatPlayedHours(active.online_seconds)}</span>
+                {active.boost_seconds > 0 ? (
+                  <span className="text-good">
+                    {' '}
+                    · буст {formatPlayedHours(active.boost_seconds)}
+                  </span>
+                ) : null}
+              </span>
+            ) : (
+              <span className="text-ink-3">Наведите на столбец — покажу точные часы</span>
+            )}
+          </div>
+          <svg
+            viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+            className="w-full touch-none"
+            role="img"
+            aria-label={`График ежедневной активности за ${dayCount} дней`}
+            onPointerMove={pickBar}
+            onPointerDown={pickBar}
+            onPointerLeave={() => setHovered(null)}
+          >
+            {hourTicks.map((hours) => {
+              const y = CHART_PAD.top + CHART_INNER_H - (hours / hourMax) * CHART_INNER_H;
+              return (
+                <g key={hours}>
+                  <line
+                    x1={CHART_PAD.left}
+                    y1={y}
+                    x2={CHART_PAD.left + CHART_INNER_W}
+                    y2={y}
+                    stroke={CHART_GRID}
+                    strokeWidth="0.5"
+                  />
+                  <text
+                    x={CHART_PAD.left - 4}
+                    y={y + 3}
+                    textAnchor="end"
+                    fontSize="9"
+                    fill={CHART_AXIS}
+                  >
+                    {hours}ч
+                  </text>
+                </g>
+              );
+            })}
 
-        {hovered !== null ? (
-          <rect
-            x={CHART_PAD.left + hovered * slot}
-            y={CHART_PAD.top}
-            width={slot}
-            height={CHART_INNER_H}
-            fill={CHART_HOVER}
-            opacity={CHART_HOVER_OPACITY}
-            pointerEvents="none"
-          />
-        ) : null}
-
-        {shown.map((d, i) => {
-          const total = d.online_seconds + d.boost_seconds;
-          if (total <= 0) return null;
-          const x = CHART_PAD.left + i * slot + (slot - barWidth) / 2;
-          const onlineH = (d.online_seconds / yMaxSec) * CHART_INNER_H;
-          const boostH = (d.boost_seconds / yMaxSec) * CHART_INNER_H;
-          return (
-            <g key={d.day}>
-              <title>
-                {d.day}: онлайн {formatPlayedHours(d.online_seconds)}
-                {d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''}
-              </title>
+            {hovered !== null ? (
               <rect
-                x={x}
-                y={CHART_PAD.top + CHART_INNER_H - onlineH}
-                width={barWidth}
-                height={Math.max(0.4, onlineH)}
-                className="fill-accent/80"
-                opacity={i === hovered ? 1 : 0.82}
+                x={CHART_PAD.left + hovered * slot}
+                y={CHART_PAD.top}
+                width={slot}
+                height={CHART_INNER_H}
+                fill={CHART_HOVER}
+                opacity={CHART_HOVER_OPACITY}
                 pointerEvents="none"
               />
-              {boostH > 0 ? (
-                <rect
-                  x={x}
-                  y={CHART_PAD.top + CHART_INNER_H - onlineH - boostH}
-                  width={barWidth}
-                  height={Math.max(0.4, boostH)}
-                  className="fill-good/80"
-                  opacity={i === hovered ? 1 : 0.82}
-                  pointerEvents="none"
-                />
-              ) : null}
-            </g>
-          );
-        })}
+            ) : null}
 
-        <line
-          x1={CHART_PAD.left}
-          y1={CHART_PAD.top + CHART_INNER_H}
-          x2={CHART_PAD.left + CHART_INNER_W}
-          y2={CHART_PAD.top + CHART_INNER_H}
-          stroke={CHART_FRAME}
-          strokeWidth="1"
-        />
+            {shown.map((d, i) => {
+              const total = d.online_seconds + d.boost_seconds;
+              if (total <= 0) return null;
+              const x = CHART_PAD.left + i * slot + (slot - barWidth) / 2;
+              const onlineH = (d.online_seconds / yMaxSec) * CHART_INNER_H;
+              const boostH = (d.boost_seconds / yMaxSec) * CHART_INNER_H;
+              return (
+                <g key={d.day}>
+                  <title>
+                    {d.day}: онлайн {formatPlayedHours(d.online_seconds)}
+                    {d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''}
+                  </title>
+                  <rect
+                    x={x}
+                    y={CHART_PAD.top + CHART_INNER_H - onlineH}
+                    width={barWidth}
+                    height={Math.max(0.4, onlineH)}
+                    className="fill-accent/80"
+                    opacity={i === hovered ? 1 : 0.82}
+                    pointerEvents="none"
+                  />
+                  {boostH > 0 ? (
+                    <rect
+                      x={x}
+                      y={CHART_PAD.top + CHART_INNER_H - onlineH - boostH}
+                      width={barWidth}
+                      height={Math.max(0.4, boostH)}
+                      className="fill-good/80"
+                      opacity={i === hovered ? 1 : 0.82}
+                      pointerEvents="none"
+                    />
+                  ) : null}
+                </g>
+              );
+            })}
 
-        {shown.map((d, i) =>
-          i % labelStep === 0 ? (
-            <text
-              key={`lbl-${d.day}`}
-              x={CHART_PAD.left + i * slot + slot / 2}
-              y={CHART_H - 5}
-              textAnchor="middle"
-              fontSize="9"
-              fill={CHART_AXIS}
-            >
-              {d.day.slice(5)}
-            </text>
-          ) : null,
-        )}
-      </svg>
+            <line
+              x1={CHART_PAD.left}
+              y1={CHART_PAD.top + CHART_INNER_H}
+              x2={CHART_PAD.left + CHART_INNER_W}
+              y2={CHART_PAD.top + CHART_INNER_H}
+              stroke={CHART_FRAME}
+              strokeWidth="1"
+            />
+
+            {shown.map((d, i) =>
+              i % labelStep === 0 ? (
+                <text
+                  key={`lbl-${d.day}`}
+                  x={CHART_PAD.left + i * slot + slot / 2}
+                  y={CHART_H - 5}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fill={CHART_AXIS}
+                >
+                  {d.day.slice(5)}
+                </text>
+              ) : null,
+            )}
+          </svg>
+        </>
+      )}
     </figure>
   );
 }
@@ -1245,15 +1276,20 @@ function MarkCard({
 function MarksPanel({
   playerId,
   marks,
+  failed,
   canEdit,
   onChanged,
 }: {
   playerId: string;
   marks: PlayerMark[];
+  /** Список меток не загрузился — вместо «Активных меток нет» показывается ошибка. */
+  failed: boolean;
   canEdit: boolean;
   onChanged: () => void;
 }) {
   const [types, setTypes] = useState<MarkType[]>([]);
+  const [typesFailed, setTypesFailed] = useState(false);
+  const [typesReload, setTypesReload] = useState(0);
   const [typeId, setTypeId] = useState<number | null>(null);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1265,18 +1301,21 @@ function MarksPanel({
 
   useEffect(() => {
     if (!canEdit) return;
+    // `typesReload` — «Повторить» после сбоя: перезагрузка идёт через deps.
+    void typesReload;
     let cancelled = false;
+    setTypesFailed(false);
     apiFetch<MarkType[]>('/api/v1/mark-types')
       .then((rows) => {
         if (!cancelled) setTypes(Array.isArray(rows) ? rows.filter((t) => t.is_active) : []);
       })
       .catch(() => {
-        if (!cancelled) setTypes([]);
+        if (!cancelled) setTypesFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [canEdit]);
+  }, [canEdit, typesReload]);
 
   const activeMarks = marks.filter((m) => m.active);
   const clearedMarks = marks.filter((m) => !m.active);
@@ -1287,6 +1326,9 @@ function MarksPanel({
     if (!typeId || busy) return;
     setBusy(true);
     setError(null);
+    // Кэш меток сбрасывается до запроса и после него: чтение, стартовавшее
+    // посреди мутации, иначе закэшировало бы список «до» на весь TTL.
+    invalidateReadCache(`/api/v1/players/${playerId}/marks`);
     try {
       await apiSend(`/api/v1/players/${playerId}/marks`, {
         method: 'POST',
@@ -1296,8 +1338,14 @@ function MarksPanel({
       setComment('');
       onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      setError(describeMarkError(e));
+      // Метку уже поставили в другом окне — на экране устаревший список.
+      if (isStaleMarkError(e)) {
+        setTypeId(null);
+        onChanged();
+      }
     } finally {
+      invalidateReadCache(`/api/v1/players/${playerId}/marks`);
       setBusy(false);
     }
   }
@@ -1306,6 +1354,7 @@ function MarksPanel({
     if (!clearTarget || clearBusy) return;
     setClearBusy(true);
     setError(null);
+    invalidateReadCache(`/api/v1/players/${playerId}/marks`);
     try {
       await apiSend(`/api/v1/players/${playerId}/marks/${clearTarget.id}`, {
         method: 'DELETE',
@@ -1315,14 +1364,31 @@ function MarksPanel({
       setClearReason('');
       onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      setError(describeMarkError(e));
+      if (isStaleMarkError(e)) {
+        setClearTarget(null);
+        onChanged();
+      }
     } finally {
+      invalidateReadCache(`/api/v1/players/${playerId}/marks`);
       setClearBusy(false);
     }
   }
 
   return (
     <section aria-label="Метки игрока" className="space-y-3">
+      {failed ? (
+        <InlineBanner
+          tone="warn"
+          title="Не удалось загрузить метки"
+          description="Список ниже может быть неполным."
+          action={
+            <Button size="sm" onClick={onChanged}>
+              Повторить
+            </Button>
+          }
+        />
+      ) : null}
       {activeMarks.length > 0 ? (
         <ul className="grid gap-2 sm:grid-cols-2">
           {activeMarks.map((mark) => (
@@ -1338,7 +1404,7 @@ function MarksPanel({
             />
           ))}
         </ul>
-      ) : (
+      ) : failed ? null : (
         <p className="text-xs text-ink-3">Активных меток нет.</p>
       )}
 
@@ -1347,7 +1413,14 @@ function MarksPanel({
           <p className="text-2xs font-medium uppercase tracking-[0.08em] text-ink-3">
             Поставить метку
           </p>
-          {options.length > 0 ? (
+          {typesFailed ? (
+            <div className="flex flex-wrap items-center gap-2 text-2xs text-crit">
+              <span role="alert">Не удалось загрузить типы меток.</span>
+              <Button size="sm" onClick={() => setTypesReload((version) => version + 1)}>
+                Повторить
+              </Button>
+            </div>
+          ) : options.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {options.map((t) => {
                 const selected = typeId === t.id;

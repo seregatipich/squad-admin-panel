@@ -775,6 +775,76 @@ describe('GET /api/v1/players/:playerId/moderation-actions history filters', () 
   });
 });
 
+describe('GET /api/v1/players/:playerId/moderation-actions active_bans filter', () => {
+  afterEach(() => {
+    invalidateAllPermissionCaches();
+  });
+
+  it('finds an active ban buried under more newer actions than one page holds', async () => {
+    const cookie = await loginAsOwner(h);
+    const targetId = await seedPlayer(testSteamId(977141), 'ActiveBanTarget');
+    const server = await seedServer('Active Ban Server');
+    const oldBan = {
+      playerId: targetId,
+      serverId: server,
+      actionType: 'ban',
+      authorSystemLabel: 'test',
+      reason: 'old but active',
+      createdAt: new Date('2026-01-01T10:00:00Z'),
+    };
+    const revertedBan = {
+      ...oldBan,
+      reason: 'lifted',
+      createdAt: new Date('2026-01-02T10:00:00Z'),
+      revertedAt: new Date('2026-01-03T10:00:00Z'),
+    };
+    const warns = Array.from({ length: 55 }, (_, index) => ({
+      playerId: targetId,
+      serverId: server,
+      actionType: 'warn',
+      authorSystemLabel: 'test',
+      reason: `warn ${index}`,
+      createdAt: new Date(Date.UTC(2026, 2, 1, 0, index)),
+    }));
+    await h.db.insert(moderationActions).values([oldBan, revertedBan, ...warns]);
+
+    const newestPage = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${targetId}/moderation-actions?limit=50`,
+      headers: { cookie },
+    });
+    const newest = newestPage.json() as { actions: Array<{ action_type: string }> };
+    expect(newest.actions.some((action) => action.action_type === 'ban')).toBe(false);
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${targetId}/moderation-actions?active_bans=true`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      actions: Array<{ action_type: string; reason: string | null; reverted_at: string | null }>;
+    };
+    expect(body.actions).toHaveLength(1);
+    expect(body.actions[0]).toMatchObject({
+      action_type: 'ban',
+      reason: 'old but active',
+      reverted_at: null,
+    });
+  });
+
+  it('rejects a value other than true', async () => {
+    const cookie = await loginAsOwner(h);
+    const targetId = await seedPlayer(testSteamId(977142), 'ActiveBanBadFlag');
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${targetId}/moderation-actions?active_bans=false`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
 interface EvidenceApiItem {
   id: string;
   kind: string;
