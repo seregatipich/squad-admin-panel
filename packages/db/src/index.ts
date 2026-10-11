@@ -1,6 +1,7 @@
 export * from './admins-cfg-outbox.js';
 export * from './admins-cfg-sync.js';
 export * from './alt-ban.js';
+export * from './audit-append.js';
 export * from './client.js';
 export * from './config-versions.js';
 export * from './coplay/aggregate.js';
@@ -8,6 +9,7 @@ export * from './dossier/aggregate.js';
 export * from './economy/accrual.js';
 export * from './economy/accruals-aggregate.js';
 export * from './economy/vip-grant.js';
+export * from './event-envelope.js';
 export * from './geoip/index.js';
 export * from './leaderboard/aggregate.js';
 export * from './leaderboard/season.js';

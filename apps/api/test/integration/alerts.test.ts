@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -268,23 +269,26 @@ describeIfDb('alert-rules update / delete', () => {
 
 describeIfDb('alert-rules mutations are audited', () => {
   it('writes alert_rule.create / update / delete audit rows', async () => {
+    const since = await auditLogMark(h.db);
     const { body } = await createRule(editorCookie);
     const id = body.id as string;
-    await assertAuditRow(h, { action: 'alert_rule.create', resource: 'alert_rule' });
+    await assertAuditRow(h, { action: 'alert_rule.create', resource: 'alert_rule', since });
 
-    await h.app.inject({
+    const put = await h.app.inject({
       method: 'PUT',
       url: `/api/v1/alert-rules/${id}`,
       headers: { cookie: editorCookie, 'content-type': 'application/json' },
       payload: JSON.stringify({ enabled: false }),
     });
+    expect(put.statusCode, put.body).toBe(200);
     await assertAuditRow(h, { action: 'alert_rule.update', resource: 'alert_rule', targetId: id });
 
-    await h.app.inject({
+    const del = await h.app.inject({
       method: 'DELETE',
       url: `/api/v1/alert-rules/${id}`,
       headers: { cookie: editorCookie },
     });
+    expect(del.statusCode, del.body).toBe(200);
     await assertAuditRow(h, { action: 'alert_rule.delete', resource: 'alert_rule', targetId: id });
   });
 });

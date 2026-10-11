@@ -52,7 +52,8 @@ In CI the package runs in the `packages` shard of `test:cov`;
 | Case | Covers |
 |---|---|
 | Shares one reload between concurrent `detect()` calls | 10 concurrent calls issue one `select`; 5 of the 10 messages match |
-| Reloads after the TTL and after `invalidate()` | `ttlMs = 0` reloads every call; a 60 s TTL does not until `invalidate()` |
+| Reloads only after the TTL | `ttlMs = 0` reloads every call; a 60 s TTL does not |
+| Skips a rule with an unknown `pattern_type` | The valid rule still matches, the corrupt one is reported through `onInvalidRule` and never treated as a word pattern |
 | Does not cache a failed reload | Both concurrent waiters reject from a single `select`; the next call retries and succeeds |
 
 ## Test technique

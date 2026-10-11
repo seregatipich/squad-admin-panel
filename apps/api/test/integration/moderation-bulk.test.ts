@@ -716,6 +716,9 @@ describeIfDb('POST /api/v1/moderation-actions/bulk', () => {
       },
     });
 
+    // The published list is cached for a few seconds (public-banlist.ts); the write above is not visible until it expires.
+    for (const key of await h.redis.keys('public-banlist:v1:*')) await h.redis.del(key);
+
     const after = await h.app.inject({
       method: 'GET',
       url: '/api/v1/public/banlist?format=json',

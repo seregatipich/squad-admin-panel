@@ -15,11 +15,14 @@ The package exposes the full barrel (`@squad/shared-config`) and two browser-saf
 
 Client components (e.g. `RoleColorDot`, `MetricHistoryModal`) import from the sub-paths to avoid pulling in `log-stream-sink.ts` which depends on `node:stream`.
 
+The package depends on `@squad/shared-types` for the IPv6 literal parser (`parseIpv6Groups`) used by `outbound-url.ts` and `banned-ips.ts`.
+
 ## Contents
 
 - [`bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts) — `BRIDGE_METHODS`, `BRIDGE_STREAMING_METHODS`, image/container-name allowlists, `ALLOWED_CONFIG_FILES`, `HOT_RELOAD_FILES`, `ROTATION_FILES`, `configFileClass()`.
 - [`permissions.ts`](../../../packages/shared-config/src/permissions.ts) — `PERMISSIONS` registry array (each entry: `key`, `category`, `label`, optional `dangerous: true`, optional `unimplemented: true`), `PERMISSION_KEYS`, `PERMISSION_CATEGORIES`, `PermissionDef`, `PermissionKey`, `isPermissionKey()`.
 - [`role-colors.ts`](../../../packages/shared-config/src/role-colors.ts) — `ROLE_COLORS` (16-entry palette matching the `roles_color_palette` SQL CHECK constraint), `RoleColor`, `ROLE_COLOR_SET`, `isRoleColor()`.
+- [`encryption.ts`](../../../packages/shared-config/src/encryption.ts) — `loadEncryptionKey`, `deserializeBlob`, `decryptString`: the AES-256-GCM secret envelope read by the API and the workers (node-only, barrel only).
 - [`heartbeat.ts`](../../../packages/shared-config/src/heartbeat.ts) — helper for workers that publish `worker:heartbeat:{name}`.
 - [`graceful-shutdown.ts`](../../../packages/shared-config/src/graceful-shutdown.ts) — a single shutdown controller for workers: registers `SIGINT`/`SIGTERM` before the first asynchronous startup step, remembers an early signal and runs cleanup exactly once.
 - [`log-stream.ts`](../../../packages/shared-config/src/log-stream.ts) + [`log-stream-sink.ts`](../../../packages/shared-config/src/log-stream-sink.ts) — connector-logs encoding (`encodeLogEntry`/`decodeLogEntry`, source/level codes, `PANEL_LOGS_STREAM = 'panel:logs'`, `PANEL_LOGS_MAXLEN`) and the pino multistream sink that producers attach to.

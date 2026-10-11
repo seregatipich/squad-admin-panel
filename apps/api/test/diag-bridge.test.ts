@@ -182,9 +182,14 @@ describe('bridge plugin → diag listeners', () => {
     const app = Fastify({ logger: false });
     (app as unknown as { redis: unknown }).redis = makeFakeRedis();
     await app.register(diagPlugin);
-    (app as unknown as { diag: Diag }).diag.emit = async () => {
+    const attemptedKinds: string[] = [];
+    (app as unknown as { diag: Diag }).diag.emit = async (event) => {
+      attemptedKinds.push(event.kind);
       throw new Error('redis offline');
     };
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandledRejections.push(reason);
+    process.on('unhandledRejection', onUnhandled);
     await app.register(bridgePlugin, {
       config: {
         BRIDGE_SOCKET: socketPath,
@@ -200,7 +205,17 @@ describe('bridge plugin → diag listeners', () => {
         bridge.emit('rtt', 999, 'ping');
       }).not.toThrow();
       await flushMicrotasks();
+
+      // Every event reached the failing emitter, and none of its rejections escaped.
+      expect(attemptedKinds).toEqual([
+        'bridge.client.connected',
+        'bridge.rpc.error',
+        'bridge.client.disconnected',
+        'bridge.rtt.outlier',
+      ]);
+      expect(unhandledRejections).toEqual([]);
     } finally {
+      process.off('unhandledRejection', onUnhandled);
       await app.close();
     }
   });

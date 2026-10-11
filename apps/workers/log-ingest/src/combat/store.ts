@@ -10,7 +10,7 @@ import {
   players,
 } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
-import { eq, or } from 'drizzle-orm';
+import { eq, or, type SQL } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import {
   type CombatIdentity,

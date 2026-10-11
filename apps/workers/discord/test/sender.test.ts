@@ -1,9 +1,9 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { discordMessageTemplates, discordWebhooks, servers } from '@squad/db/schema';
+import type { EncryptedBlob } from '@squad/shared-config';
 import type { EventEnvelope } from '@squad/shared-types';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
-import type { EncryptedBlob } from '../src/crypto.js';
 import {
   deliverEnvelope,
   MAX_RETRY_AFTER_MS,

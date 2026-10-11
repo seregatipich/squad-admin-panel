@@ -2,14 +2,15 @@ import type { DatabaseClient } from '@squad/db';
 import { discordMessageTemplates, discordWebhooks, servers } from '@squad/db/schema';
 import {
   type DiscordEmbedTemplate,
+  decryptString,
   defaultDiscordTemplate,
+  deserializeBlob,
   isDiscordEmbedTemplate,
   renderDiscordTemplate,
 } from '@squad/shared-config';
 import type { EventEnvelope } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import type { Logger } from 'pino';
-import { decryptString, deserialize } from './crypto.js';
 import { readRetryAfterMs } from './discord-rest.js';
 import { buildTemplateContext, mapEventToDiscordType } from './mapping.js';
 
@@ -320,7 +321,7 @@ export async function deliverEnvelope(
       if (await ledger?.isDelivered(row.id)) continue;
       const url = decryptString(
         deps.encryptionKey,
-        deserialize(Buffer.from(row.webhookUrlEncrypted)),
+        deserializeBlob(Buffer.from(row.webhookUrlEncrypted)),
       );
       const post = await postWebhook(deps, url, buildPayload(embed, row.mentionEveryone));
       if (post.rateLimited) result.rateLimited++;

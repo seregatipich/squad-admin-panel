@@ -13,6 +13,8 @@
  * stays usable from the web bundle.
  */
 
+import { parseIpv6Groups } from '@squad/shared-types';
+
 /** Why {@link checkOutboundUrl} refused a URL. */
 export type OutboundUrlRejection =
   | 'invalid_url'
@@ -51,18 +53,24 @@ function ipv4(dotted: string): number {
   return parseIpv4(dotted) as number;
 }
 
-/** Parses strict dotted-quad IPv4 into an unsigned 32-bit integer, or `null`. */
-function parseIpv4(text: string): number | null {
+/** Parses a dotted-quad IPv4 (1-3 digit octets, leading zeros tolerated) into its octets, or `null`. */
+function parseIpv4Octets(text: string): number[] | null {
   const parts = text.split('.');
   if (parts.length !== 4) return null;
-  let value = 0;
+  const octets: number[] = [];
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part)) return null;
     const octet = Number(part);
     if (octet > 255) return null;
-    value = value * 256 + octet;
+    octets.push(octet);
   }
-  return value;
+  return octets;
+}
+
+/** Parses a dotted-quad IPv4 into an unsigned 32-bit integer, or `null`. */
+function parseIpv4(text: string): number | null {
+  const octets = parseIpv4Octets(text);
+  return octets === null ? null : octets.reduce((value, octet) => value * 256 + octet, 0);
 }
 
 function isPublicIpv4(value: number): boolean {
@@ -71,45 +79,6 @@ function isPublicIpv4(value: number): boolean {
     if (value >= base && value < base + size) return false;
   }
   return true;
-}
-
-/**
- * Parses an IPv6 address (with `::` compression and an optional trailing
- * dotted IPv4) into its eight 16-bit groups, or `null` when malformed.
- */
-function parseIpv6(text: string): number[] | null {
-  let body = text;
-  const tail: number[] = [];
-  const lastColon = text.lastIndexOf(':');
-  const lastGroup = text.slice(lastColon + 1);
-  if (lastGroup.includes('.')) {
-    const v4 = parseIpv4(lastGroup);
-    if (v4 === null) return null;
-    tail.push(Math.floor(v4 / 65536), v4 % 65536);
-    // Keep a `::` that directly precedes the IPv4 part; drop a single `:`.
-    body = text.slice(0, lastColon + 1);
-    if (!body.endsWith('::')) body = body.slice(0, -1);
-  }
-  const halves = body.split('::');
-  if (halves.length > 2) return null;
-  const parseGroups = (half: string): number[] | null => {
-    if (half === '') return [];
-    const groups: number[] = [];
-    for (const group of half.split(':')) {
-      if (!/^[0-9a-f]{1,4}$/i.test(group)) return null;
-      groups.push(Number.parseInt(group, 16));
-    }
-    return groups;
-  };
-  const head = parseGroups(halves[0] as string);
-  const rest = halves.length === 2 ? parseGroups(halves[1] as string) : [];
-  if (head === null || rest === null) return null;
-  const explicit = head.length + rest.length + tail.length;
-  if (halves.length === 1) {
-    return explicit === 8 ? [...head, ...tail] : null;
-  }
-  if (explicit > 7) return null;
-  return [...head, ...new Array<number>(8 - explicit).fill(0), ...rest, ...tail];
 }
 
 function embeddedIpv4(groups: readonly number[]): number {
@@ -162,7 +131,7 @@ export function isPublicUnicastAddress(address: string): boolean {
   const v4 = parseIpv4(address);
   if (v4 !== null) return isPublicIpv4(v4);
   if (!address.includes(':')) return false;
-  const v6 = parseIpv6(address);
+  const v6 = parseIpv6Groups(address, parseIpv4Octets);
   return v6 !== null && isPublicIpv6(v6);
 }
 

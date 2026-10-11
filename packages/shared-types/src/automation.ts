@@ -22,11 +22,9 @@ export const AUTOMATION_CONDITION_TYPES = [
   'player_flag',
 ] as const;
 export type AutomationConditionType = (typeof AUTOMATION_CONDITION_TYPES)[number];
-export const automationConditionTypeSchema = z.enum(AUTOMATION_CONDITION_TYPES);
 
 export const AUTOMATION_ACTION_TYPES = ['rcon_command', 'kick', 'warn', 'notify_admin'] as const;
 export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number];
-export const automationActionTypeSchema = z.enum(AUTOMATION_ACTION_TYPES);
 
 /**
  * Outcome recorded for a single rule evaluation/firing. `matched`/`no_match`

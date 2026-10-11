@@ -128,14 +128,17 @@ describeIfDb('clan model constraints', () => {
   it('frees a tag once the owning clan is soft-deleted', async () => {
     const clanA = await newClan({ name: 'Alpha', tags: ['ALPHA'] });
     await sql`UPDATE clans SET deleted_at = now() WHERE id = ${clanA}`;
-    await expect(newClan({ name: 'Bravo', tags: ['ALPHA'] })).resolves.toBeTypeOf('string');
+    const clanB = await newClan({ name: 'Bravo', tags: ['ALPHA'] });
+    const owners =
+      await sql`SELECT id FROM clans WHERE ${'ALPHA'} = ANY(tags) AND deleted_at IS NULL`;
+    expect(owners.map((row) => row.id)).toEqual([clanB]);
   });
 
   it('allows the same tag set on the same clan (self-update is not a conflict)', async () => {
     const clanA = await newClan({ name: 'Alpha', tags: ['ALPHA'] });
-    await expect(
-      sql`UPDATE clans SET description = 'x', tags = ${['ALPHA']} WHERE id = ${clanA}`,
-    ).resolves.toBeDefined();
+    await sql`UPDATE clans SET description = 'x', tags = ${['ALPHA']} WHERE id = ${clanA}`;
+    const [row] = await sql`SELECT description, tags FROM clans WHERE id = ${clanA}`;
+    expect(row).toMatchObject({ description: 'x', tags: ['ALPHA'] });
   });
 
   it('rejects adding a priority member beyond max_priority_slots', async () => {
@@ -151,7 +154,10 @@ describeIfDb('clan model constraints', () => {
     const clan = await newClan({ name: 'Alpha', maxPrioritySlots: 3 });
     await addMember(clan, PLAYER_IDS[0], 'leader', true);
     await addMember(clan, PLAYER_IDS[1], 'member', true);
-    await expect(addMember(clan, PLAYER_IDS[2], 'member', true)).resolves.toBeUndefined();
+    await addMember(clan, PLAYER_IDS[2], 'member', true);
+    const [count] = await sql`
+      SELECT count(*)::int AS n FROM clan_members WHERE clan_id = ${clan} AND has_priority`;
+    expect(count?.n).toBe(3);
   });
 
   it('rejects lowering max_priority_slots below the current priority count', async () => {
@@ -168,9 +174,9 @@ describeIfDb('clan model constraints', () => {
     const clan = await newClan({ name: 'Alpha', maxPrioritySlots: 10 });
     await addMember(clan, PLAYER_IDS[0], 'leader', true);
     await addMember(clan, PLAYER_IDS[1], 'member', true);
-    await expect(
-      sql`UPDATE clans SET max_priority_slots = 2 WHERE id = ${clan}`,
-    ).resolves.toBeDefined();
+    await sql`UPDATE clans SET max_priority_slots = 2 WHERE id = ${clan}`;
+    const [row] = await sql`SELECT max_priority_slots FROM clans WHERE id = ${clan}`;
+    expect(row?.max_priority_slots).toBe(2);
   });
 
   it('rejects a second leader in the same clan', async () => {

@@ -23,11 +23,10 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 | Heartbeat gate (`index-wiring.test.ts`, `consume.test.ts`, `role-sync-consume.test.ts`) | both loops report one iteration per pass, also on an empty read, and none while a delivery or sync never settles; the beat stops when either loop is silent and keeps going in the degraded idle mode |
 | Exits 0 on SIGTERM within 5s | Graceful shutdown path |
 
-### `sender.test.ts`, `consume.test.ts`, `mapping.test.ts`, `crypto.test.ts`
+### `sender.test.ts`, `consume.test.ts`, `mapping.test.ts`
 
 The notify path: template resolution, per-webhook filtering, 429 handling,
-consumer-group bookkeeping, and the encryption round-trip against a local
-reimplementation of the API's `encrypt()`. Since #62 also: a failed delivery is
+consumer-group bookkeeping. Since #62 also: a failed delivery is
 left pending without a dedup key and acknowledged only after
 `MAX_DELIVERY_ATTEMPTS`, the per-webhook ledger skips webhooks that already got
 the embed, a hung POST is aborted by the request timeout and not re-posted, a
