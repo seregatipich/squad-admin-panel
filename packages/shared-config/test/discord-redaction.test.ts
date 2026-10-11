@@ -1,10 +1,6 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import {
-  containsDiscordWebhookUrl,
-  createDiscordRedactingStream,
-  redactDiscordSecrets,
-} from '../src/discord-redaction.js';
+import { createDiscordRedactingStream, redactDiscordSecrets } from '../src/discord-redaction.js';
 
 const WEBHOOK_TOKEN = 'aB3d_Ef-9Zk0LmNoPqRsTuVwXyZ1234567890abcdefGHIJKLMNOPqrstuvwx';
 const WEBHOOK_URL = `https://discord.com/api/webhooks/123456789012345678/${WEBHOOK_TOKEN}`;
@@ -32,11 +28,6 @@ describe('redactDiscordSecrets', () => {
 
   it('leaves unrelated strings untouched', () => {
     expect(redactDiscordSecrets('nothing secret here')).toBe('nothing secret here');
-  });
-
-  it('containsDiscordWebhookUrl detects the pattern', () => {
-    expect(containsDiscordWebhookUrl(WEBHOOK_URL)).toBe(true);
-    expect(containsDiscordWebhookUrl('https://example.com/foo')).toBe(false);
   });
 });
 

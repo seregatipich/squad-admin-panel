@@ -18,7 +18,7 @@ Every hour, rebuilds the daily rollups derived from `player_sessions` for the tw
 
 - Does not record sessions; `worker-rcon` writes `player_sessions`.
 - Does not rebuild `player_stat_periods` or `player_bonus_accruals`; `worker-leaderboard-aggregator` does, from the tables written here.
-- Does not backfill `player_daily_presence` for history older than yesterday (`recomputeDailyPresenceForAllSessions` exists in `@squad/db` but this worker never calls it).
+- Does not backfill `player_daily_presence` for history older than yesterday (a rebuild of older days is `recomputeDailyPresence` from `@squad/db` over an explicit day range).
 - Does not talk to the host bridge.
 
 ## Code location

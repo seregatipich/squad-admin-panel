@@ -32,7 +32,7 @@ describe('ChatFlagDetector', () => {
     expect(results.filter((r) => r === 'rule-1')).toHaveLength(5);
   });
 
-  it('reloads again after the TTL and after invalidate()', async () => {
+  it('reloads again only after the TTL', async () => {
     const { db, select } = rulesDb(async () => []);
     const detector = new ChatFlagDetector(db, 0);
     await detector.detect('a');
@@ -44,9 +44,6 @@ describe('ChatFlagDetector', () => {
     await long.detect('a');
     await long.detect('b');
     expect(cached.select).toHaveBeenCalledTimes(1);
-    long.invalidate();
-    await long.detect('c');
-    expect(cached.select).toHaveBeenCalledTimes(2);
   });
 
   it('does not cache a failed reload: every waiter sees the error and the next call retries', async () => {

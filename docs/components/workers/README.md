@@ -61,8 +61,7 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
   would SIGKILL mid side effect). `scripts/infra-contracts/compose-stop-grace.test.ts` enforces it.
   Importing a worker's entry file from a test does not start it.
 
-`positiveIntEnv(name, fallback)` and `guardAgainstOverlap(tick, onSkip?)` are exported for workers
-that run their own loops. Worker `tsconfig.json` files extend
+`positiveIntEnv(name, fallback)` is exported for workers that run their own loops. Worker `tsconfig.json` files extend
 [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json), and the plain
 worker `vitest.config.ts` files spread
 [`_test-shared/vitest.base.ts`](../../../apps/workers/_test-shared/vitest.base.ts).

@@ -161,31 +161,6 @@ export async function recomputeDailyPresence(
   });
 }
 
-/**
- * Full-history backfill of `player_daily_presence`: recomputes every day from
- * the earliest session to `now` through {@link recomputeDailyPresence}, the
- * single source of truth for the aggregation. Not called by the presence-daily
- * worker (it recomputes a rolling window); it is the operator/test entry point
- * for rebuilding the table from `player_sessions`.
- */
-export async function recomputeDailyPresenceForAllSessions(
-  sql: postgres.Sql,
-  now: Date = new Date(),
-): Promise<number> {
-  const nowIso = now.toISOString();
-  const [range] = await sql<{ min_at: Date | null; max_at: Date | null }[]>`
-    SELECT MIN(connected_at) AS min_at,
-           MAX(COALESCE(disconnected_at, ${nowIso}::timestamptz)) AS max_at
-    FROM player_sessions
-  `;
-  if (!range?.min_at || !range?.max_at) return 0;
-  return recomputeDailyPresence(sql, {
-    fromDay: utcDayKey(new Date(range.min_at)),
-    toDay: utcDayKey(new Date(range.max_at)),
-    now,
-  });
-}
-
 export function recentPresenceWindow(now: Date = new Date()): {
   fromDay: string;
   toDay: string;

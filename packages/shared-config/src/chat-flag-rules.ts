@@ -8,14 +8,9 @@ export const CHAT_FLAG_PATTERN_MAX = 200;
 export const CHAT_FLAG_MAX_REPEAT = 100;
 
 const PATTERN_TYPE_SET: ReadonlySet<string> = new Set(CHAT_FLAG_PATTERN_TYPES);
-const LOCALE_SET: ReadonlySet<string> = new Set(CHAT_FLAG_LOCALES);
 
 export function isChatFlagPatternType(x: string): x is ChatFlagPatternType {
   return PATTERN_TYPE_SET.has(x);
-}
-
-export function isChatFlagLocale(x: string): x is ChatFlagLocale {
-  return LOCALE_SET.has(x);
 }
 
 export type ChatFlagValidation = { ok: true } | { ok: false; error: string };

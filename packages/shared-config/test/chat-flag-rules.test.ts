@@ -6,19 +6,16 @@ import {
   compileChatFlagRule,
   compileChatFlagRules,
   detectChatFlag,
-  isChatFlagLocale,
   isChatFlagPatternType,
   validateChatFlagPattern,
 } from '../src/chat-flag-rules.js';
 
-describe('chat flag pattern type / locale guards', () => {
+describe('chat flag pattern type guard and locales', () => {
   it('recognizes valid pattern types and locales', () => {
     expect(CHAT_FLAG_PATTERN_TYPES).toEqual(['word', 'regex']);
     expect(CHAT_FLAG_LOCALES).toEqual(['all', 'ru', 'en']);
     expect(isChatFlagPatternType('word')).toBe(true);
     expect(isChatFlagPatternType('glob')).toBe(false);
-    expect(isChatFlagLocale('ru')).toBe(true);
-    expect(isChatFlagLocale('de')).toBe(false);
   });
 });
 

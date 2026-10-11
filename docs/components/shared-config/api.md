@@ -163,10 +163,6 @@ Throws if `fields.s` or `fields.l` are unknown codes.
 
 Maps a source name to its single-letter code. `bridge → 'B'`, `rcon → 'R'`, `log-ingest → 'L'`, `worker → 'W'`, `depot → 'D'`, `install → 'I'`, `api → 'A'`.
 
-### `sourceFromCode(c: string): LogSource`
-
-Reverse lookup. Throws on unknown code.
-
 ---
 
 ## `log-stream-sink.ts`

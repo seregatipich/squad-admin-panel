@@ -66,9 +66,9 @@ Squad tracking never throws. A Redis or database failure is logged (`squad track
 
 ## Poll cycle (every 30 s)
 
-1. `exec('ListPlayers')` → `parseListPlayers()` → `upsertPlayers()` → `accruePlayerKitTime()`.
+1. `exec('ListPlayers')` → `parseListPlayersDetailed()` → `upsertPlayers()` → `accruePlayerKitTime()`.
 2. `reconcilePlayerSessions()` — open a `player_sessions` row for every player in the roster that has none, close the rows of players who are no longer in it (PRES-1). Best-effort: a failure here is logged and does not count as a poll failure.
-3. `exec('ListSquads')` → `parseListSquads()` → write `rcon:squads:{id}`.
+3. `exec('ListSquads')` → `parseListSquadsDetailed()` → write `rcon:squads:{id}`.
 4. `exec('ShowServerInfo')` → `parseServerInfo()`.
 5. `exec('ShowNextMap')` → `parseShowNextMap()`.
 6. Emit `rcon.players_polled` envelope to `events:server:{id}`.

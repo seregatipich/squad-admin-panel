@@ -42,11 +42,6 @@ export interface LogEntry {
 export function sourceCode(s: LogSource): string {
   return SOURCE_TO_CODE[s];
 }
-export function sourceFromCode(c: string): LogSource {
-  const s = Object.hasOwn(CODE_TO_SOURCE, c) ? CODE_TO_SOURCE[c] : undefined;
-  if (!s) throw new Error(`unknown source code: ${c}`);
-  return s;
-}
 
 export function encodeLogEntry(e: Omit<LogEntry, 'ts'>): Record<string, string> {
   const out: Record<string, string> = {
