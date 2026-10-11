@@ -4,7 +4,12 @@ import {
   type EventEnvelope,
   hasPluginPermission,
 } from '@squad/shared-types';
-import { discoverEventStreams, ensureConsumerGroup, parseStreamEnvelope } from '@squad/worker-kit';
+import {
+  discoverEventStreams,
+  ensureConsumerGroup,
+  parseStreamEnvelope,
+  reclaimPendingEntries,
+} from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import type { PluginRegistration, PluginRegistry } from './registry.js';
@@ -229,35 +234,28 @@ async function processEntrySafely(
 /**
  * Reclaims entries of `stream`/`group` idle longer than `minIdleMs` —
  * whichever (possibly dead) consumer they were delivered to — and processes
- * each like a freshly read entry.
+ * each like a freshly read entry. An entry that keeps failing is dead-lettered
+ * by `reclaimPendingEntries` after `maxDeliveries` deliveries.
  */
-async function reclaimPendingEntries(
+async function reclaimStreamPending(
   deps: DispatchDeps,
   stream: string,
   group: string,
   consumer: string,
   minIdleMs: number,
   batchSize: number,
+  maxDeliveries?: number,
 ): Promise<void> {
-  let claimed: [string, string[]][];
   try {
-    const result = (await deps.redis.xautoclaim(
-      stream,
-      group,
-      consumer,
-      minIdleMs,
-      '0-0',
-      'COUNT',
-      batchSize,
-    )) as [string, [string, string[]][], string[]];
-    claimed = result?.[1] ?? [];
+    await reclaimPendingEntries(
+      deps.redis,
+      deps.log,
+      { stream, group, consumer, minIdleMs, batchSize, maxDeliveries },
+      (id, fields) => processEntry(deps, stream, group, id, fields),
+    );
   } catch (err) {
     const message = (err as Error).message;
     if (!message.includes('NOGROUP')) deps.log.warn({ stream, err: message }, 'xautoclaim failed');
-    return;
-  }
-  for (const [id, fields] of claimed) {
-    await processEntrySafely(deps, stream, group, id, fields);
   }
 }
 
@@ -271,6 +269,8 @@ export interface RunDispatchLoopOpts extends DispatchDeps {
   reclaimBatchSize?: number;
   /** How often the reclaim sweep runs; it always runs on the first iteration. */
   reclaimIntervalMs?: number;
+  /** Deliveries after which a failing entry is dead-lettered; see `reclaimPendingEntries`. */
+  maxDeliveries?: number;
   /** How often the stream set is re-discovered; see `DEFAULT_STREAM_REFRESH_MS`. */
   streamRefreshMs?: number;
   /** Polled once per loop iteration; the loop returns once this is true. */
@@ -368,13 +368,14 @@ export async function runDispatchLoop(opts: RunDispatchLoopOpts): Promise<void> 
     if (now() >= nextReclaimAt) {
       nextReclaimAt = now() + reclaimIntervalMs;
       for (const stream of readable) {
-        await reclaimPendingEntries(
+        await reclaimStreamPending(
           deps,
           stream,
           group,
           consumer,
           reclaimMinIdleMs,
           reclaimBatchSize,
+          opts.maxDeliveries,
         );
       }
     }

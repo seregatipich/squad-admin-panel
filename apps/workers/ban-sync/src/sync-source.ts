@@ -143,7 +143,8 @@ async function bestEffort(
 /**
  * Runs one full sync for a single ban source: decrypt → fetch → parse →
  * mass-revoke guard (`assertNoMassRevoke`) → merge/apply, then mark the
- * source ok and emit `bansync.completed`; or, when any of those stages fails,
+ * source ok and, when the merge changed any ban, invalidate the log-ingest
+ * cache and emit `bansync.completed`; or, when any of those stages fails,
  * record the error + emit `bansync.failed` (and, on exactly the 3rd
  * consecutive failure, raise the AUTO-3 alert).
  *
@@ -188,22 +189,27 @@ export async function syncSource(
     }),
   );
 
-  const onSyncComplete = deps.onSyncComplete;
-  if (onSyncComplete) await bestEffort(deps, 'cache_invalidation', source.id, onSyncComplete);
+  // A sync that changed nothing leaves the ban data as it was: bumping the cache
+  // version would make log-ingest rebuild its whole external-ban cache, and the
+  // event would only add a row to the events feed on every tick.
+  if (applied.added + applied.updated + applied.revoked > 0) {
+    const onSyncComplete = deps.onSyncComplete;
+    if (onSyncComplete) await bestEffort(deps, 'cache_invalidation', source.id, onSyncComplete);
 
-  await bestEffort(deps, 'publish_completed', source.id, () =>
-    deps.persistAndPublish(
-      buildBansyncEnvelope('bansync.completed', {
-        source_id: source.id,
-        added: applied.added,
-        updated: applied.updated,
-        revoked: applied.revoked,
-        skipped: totalSkipped,
-        duration_ms: fetched.durationMs,
-        bytes: fetched.bytes,
-      }),
-    ),
-  );
+    await bestEffort(deps, 'publish_completed', source.id, () =>
+      deps.persistAndPublish(
+        buildBansyncEnvelope('bansync.completed', {
+          source_id: source.id,
+          added: applied.added,
+          updated: applied.updated,
+          revoked: applied.revoked,
+          skipped: totalSkipped,
+          duration_ms: fetched.durationMs,
+          bytes: fetched.bytes,
+        }),
+      ),
+    );
+  }
 
   await bestEffort(deps, 'diag_completed', source.id, () =>
     deps.diag.emit({

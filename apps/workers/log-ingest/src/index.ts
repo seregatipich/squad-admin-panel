@@ -17,8 +17,8 @@ import {
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
+import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
 import { sinkDepsFromEnv } from './alerts/sink.js';
 import { AlertRuleCache, handleAlertEvent } from './alerts/store.js';
@@ -65,24 +65,12 @@ const CONSUMER_ITERATION_MS = 1_000;
 /** Longest shutdown waits for queued match/vote/report/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
 
-const requiredEnv = (name: string): string => {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-};
-
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
     commandTimeout: 15_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
   const log = pino(
     { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-log-ingest' } },

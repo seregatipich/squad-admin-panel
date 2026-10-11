@@ -20,6 +20,8 @@ without).
 |---|---|---|
 | Stale threshold | 7 days | `STEAM_REFRESH_STALE_MS` in `src/tick.ts` |
 | Batch size | 100 players | `STEAM_REFRESH_BATCH_SIZE` (`STEAM_BATCH_SIZE` in `@squad/steam-api`) |
+| Batches per tick | 10 | `STEAM_REFRESH_MAX_BATCHES_PER_TICK` in `src/tick.ts` |
+| Tick time budget | 5 min | `STEAM_REFRESH_TICK_BUDGET_MS` in `src/tick.ts` |
 | Owned-games concurrency | 4 | `OWNED_GAMES_CONCURRENCY` in `src/tick.ts` |
 | Steam request timeout | 10 000 ms | `STEAM_REQUEST_TIMEOUT_MS` in `@squad/steam-api` |
 | Profile cache TTL | 1 hour | `steam-profile:<steamId64>` |

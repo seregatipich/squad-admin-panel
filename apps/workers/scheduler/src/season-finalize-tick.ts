@@ -113,13 +113,15 @@ export async function runSeasonFinalizeTick(
 
     if (finalized > 0) await deps.invalidateLeaderboardCache();
 
-    await deps.diag.emit({
-      component: 'worker-scheduler',
-      kind: 'season_finalize.run_ok',
-      severity: 'info',
-      message: `finalized ${finalized} season${finalized === 1 ? '' : 's'}`,
-      payload: { finalized, failed },
-    });
+    if (finalized > 0 || failed > 0) {
+      await deps.diag.emit({
+        component: 'worker-scheduler',
+        kind: 'season_finalize.run_ok',
+        severity: 'info',
+        message: `finalized ${finalized} season${finalized === 1 ? '' : 's'}`,
+        payload: { finalized, failed },
+      });
+    }
     return { finalized, failed };
   } catch (error) {
     await deps.diag.emit({

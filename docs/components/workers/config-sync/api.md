@@ -14,6 +14,8 @@ Per-server stream. The API publishes one entry on every relevant DB mutation (ro
 |---|---|---|---|
 | `event` | JSON string | ✅ | Encoded `AdminsCfgSyncEvent` payload (see below). |
 
+The relay writes with `XADD ... MAXLEN ~ 10000` (`ADMINS_CFG_SYNC_STREAM_MAX_LEN` in `@squad/db`), so a stalled consumer cannot grow the stream without bound; the consumer deletes each entry once applied, and an event trimmed during a long outage is recovered by the next drift sweep.
+
 `AdminsCfgSyncEvent`:
 
 ```ts
