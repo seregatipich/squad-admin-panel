@@ -35,18 +35,20 @@ const uploadedVideoSchema = z.object({ id: lenientOptional(z.string()) });
 const QUOTA_REASONS = new Set(['quotaExceeded', 'rateLimitExceeded', 'userRateLimitExceeded']);
 
 export interface YouTubePublisherConfig {
-  clientId?: string;
-  clientSecret?: string;
-  refreshToken?: string;
+  clientId?: string | undefined;
+  clientSecret?: string | undefined;
+  refreshToken?: string | undefined;
   mediaBaseDir: string;
-  fetch?: typeof fetch;
+  fetch?: typeof fetch | undefined;
   /**
    * Reads the file to upload, from byte `opts.start` when resuming. Returns
    * anything `fetch` accepts as a body: production streams the file, so a
    * multi-GiB video never sits in memory and Node's `fs.readFile` ceiling at
    * 2^31 bytes never applies; tests pass a plain `Uint8Array`.
    */
-  readMedia?: (absolutePath: string, opts?: { start?: number }) => Promise<UploadBody>;
+  readMedia?:
+    | ((absolutePath: string, opts?: { start?: number | undefined }) => Promise<UploadBody>)
+    | undefined;
   now?: () => Date;
 }
 

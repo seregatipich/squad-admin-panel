@@ -566,7 +566,7 @@ describe('createYouTubePublisher — resumable session recovery (#956)', () => {
       return jsonResponse(200, { id: 'yt-video-resumed' });
     }) as unknown as typeof fetch;
 
-    const readCalls: { path: string; opts?: { start?: number } }[] = [];
+    const readCalls: { path: string; opts?: { start?: number | undefined } | undefined }[] = [];
     const publisher = createYouTubePublisher({
       clientId: CLIENT_ID,
       clientSecret: CLIENT_SECRET,

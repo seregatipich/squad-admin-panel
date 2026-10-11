@@ -61,7 +61,7 @@ export interface DispatchDeps {
   redis: Redis;
   registry: PluginRegistry;
   log: Logger;
-  pluginTimeoutMs?: number;
+  pluginTimeoutMs?: number | undefined;
   /**
    * Optional per-envelope hook run after plugin dispatch, inside the same
    * dedup-guarded block (so a completed run is not repeated for the same
@@ -70,7 +70,7 @@ export interface DispatchDeps {
    * reclaim sweep retries it — plugins then see the event again
    * (at-least-once).
    */
-  onEnvelope?: (envelope: EventEnvelope) => Promise<void>;
+  onEnvelope?: ((envelope: EventEnvelope) => Promise<void>) | undefined;
 }
 
 export interface DispatchResult {
@@ -272,7 +272,7 @@ export interface RunDispatchLoopOpts extends DispatchDeps {
   /** How often the reclaim sweep runs; it always runs on the first iteration. */
   reclaimIntervalMs?: number;
   /** How often the stream set is re-discovered; see `DEFAULT_STREAM_REFRESH_MS`. */
-  streamRefreshMs?: number;
+  streamRefreshMs?: number | undefined;
   /** Polled once per loop iteration; the loop returns once this is true. */
   shouldStop: () => boolean;
   /** Override stream discovery — used by tests to pin a fixed stream set. */
