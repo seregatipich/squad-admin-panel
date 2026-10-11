@@ -323,11 +323,4 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
   );
 };
 
-/**
- * Detects a Postgres unique-violation, including drizzle-orm 0.45's wrapped
- * form where the SQLSTATE sits on `err.cause` rather than the thrown error —
- * a flat `err.code === '23505'` check silently misses it and turns a benign
- * duplicate into a 500.
- */
-
 export default mediaPublicationsRoutes;

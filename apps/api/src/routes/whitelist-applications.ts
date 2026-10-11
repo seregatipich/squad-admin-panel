@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { idParam } from '../lib/id-param.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { requestUser } from '../lib/request-user.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
@@ -20,9 +21,6 @@ const PAGE_SIZE_DEFAULT = 20;
 const PAGE_SIZE_MAX = 100;
 const PUBLIC_SUBMIT_RATE_MAX = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Postgres unique_violation — the partial `pending` unique index tripped. */
-const PG_UNIQUE_VIOLATION = '23505';
-
 const statusEnum = z.enum(['pending', 'approved', 'rejected']);
 
 const submitBody = z.object({
@@ -240,13 +238,8 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
         if (!loaded) throw new Error('whitelist_applications insert returned no row');
         created = loaded;
       } catch (err) {
-        // drizzle wraps the driver error; the PG code may sit on the error or
-        // its `.cause` depending on the failure path.
-        const code =
-          (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
-        if (code === PG_UNIQUE_VIOLATION) {
+        if (isUniqueViolation(err))
           return reply.code(409).send({ error: 'application_already_pending' });
-        }
         throw err;
       }
 

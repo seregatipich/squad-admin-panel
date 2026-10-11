@@ -14,6 +14,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { findBannedNameRuleMatchBounded } from '../lib/banned-name-check.js';
 import { idParam } from '../lib/id-param.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
@@ -250,10 +251,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         inserted = result[0];
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
@@ -311,10 +309,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
             .returning();
           updated = result[0];
         } catch (err) {
-          if (
-            (err as { code?: string }).code === '23505' ||
-            (err as { cause?: { code?: string } }).cause?.code === '23505'
-          ) {
+          if (isUniqueViolation(err)) {
             return reply.code(409).send({ error: 'rule_already_exists' });
           }
           throw err;

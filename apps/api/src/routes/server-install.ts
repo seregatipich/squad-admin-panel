@@ -562,10 +562,8 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           clearInterval(heartbeat);
         }
       })().catch((err) => {
-        // #295: if the `catch` block above itself fails (e.g. the
-        // status='failed' UPDATE), this IIFE used to reject with nothing
-        // awaiting it — the row stays 'installing' until the 30-minute
-        // watchdog, and a retry gets 409 the whole time.
+        // If the `catch` block above itself fails (e.g. the status='failed' UPDATE),
+        // the row stays 'installing' until the 30-minute watchdog and retries get 409.
         app.log.error({ err, server_id: id }, 'install failure handling itself failed');
       });
       return { status: 'installing', server_id: id };

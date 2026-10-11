@@ -64,12 +64,6 @@ function serialize(row: MarkTypeRow) {
   };
 }
 
-/**
- * Detects Postgres `23505` (unique violation). Drizzle wraps driver errors in a
- * `DrizzleQueryError`, so the SQLSTATE lives on `cause`, not on the thrown
- * error itself — the chain has to be walked.
- */
-
 const markTypesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 

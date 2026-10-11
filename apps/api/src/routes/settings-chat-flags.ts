@@ -15,6 +15,7 @@ import {
   withChatFlagReindexLock,
 } from '../lib/chat-flags.js';
 import { idParam } from '../lib/id-param.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 
 const patternTypeSchema = z.enum(CHAT_FLAG_PATTERN_TYPES);
@@ -182,10 +183,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         inserted = result[0];
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
@@ -251,10 +249,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
           return result[0];
         });
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;

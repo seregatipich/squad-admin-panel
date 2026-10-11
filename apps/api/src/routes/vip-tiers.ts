@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { idParam } from '../lib/id-param.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 
 const DEFAULT_DAYS_MAX = 3650;
 const SORT_ORDER_MAX = 100_000;
@@ -141,10 +142,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           isActive: body.is_active,
         });
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'vip_tier_name_taken' });
         }
         throw err;
@@ -197,10 +195,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       try {
         await app.db.update(vipTiers).set(updates).where(eq(vipTiers.id, req.params.id));
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'vip_tier_name_taken' });
         }
         throw err;

@@ -150,9 +150,8 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
             await dedicatedBridge.close().catch(() => undefined);
           }
         } catch (err) {
-          // #295: `findFirst` used to run before this try block, so a DB
-          // failure rejected this IIFE with nothing awaiting it — the client
-          // got no {error} and the socket stayed open on heartbeats alone.
+          // Every failure must reach the client as an {error} frame; an unhandled
+          // rejection would leave the socket open on heartbeats alone.
           if (!closed) {
             safeSend({ error: (err as Error).message });
             socket.close();

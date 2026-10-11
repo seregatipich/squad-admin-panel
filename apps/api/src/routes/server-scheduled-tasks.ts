@@ -335,10 +335,8 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const resolvedParams = await resolveParams(req.body.task_type, req.body.params);
       if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
 
-      // #317: server_ids is documented as "additional target servers for a
-      // broadcast fan-out" — reject it for every other task_type instead of
-      // silently letting one POST create e.g. a restart or change_layer on
-      // up to MAX_FANOUT_SERVERS servers at once, undocumented.
+      // `server_ids` is the extra fan-out of a broadcast; accepting it for other task
+      // types would let one POST create e.g. a restart on MAX_FANOUT_SERVERS servers.
       if (req.body.task_type !== 'broadcast' && (req.body.server_ids?.length ?? 0) > 0) {
         return reply.code(400).send({ error: 'server_ids_only_for_broadcast' });
       }
@@ -350,8 +348,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const targetIds = [...new Set([req.params.id, ...(req.body.server_ids ?? [])])];
       const extraTargetIds = targetIds.filter((id) => id !== req.params.id);
       if (extraTargetIds.length > 0) {
-        // #317: this used to be up to MAX_FANOUT_SERVERS sequential
-        // findFirst() round trips; one inArray query resolves them all.
+        // One query resolves every extra target.
         const foundRows = await app.db
           .select({ id: servers.id })
           .from(servers)

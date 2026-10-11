@@ -5,6 +5,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
@@ -173,10 +174,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         inserted = result[0];
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
@@ -226,10 +224,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
             .returning();
           updated = result[0];
         } catch (err) {
-          if (
-            (err as { code?: string }).code === '23505' ||
-            (err as { cause?: { code?: string } }).cause?.code === '23505'
-          ) {
+          if (isUniqueViolation(err)) {
             return reply.code(409).send({ error: 'rule_already_exists' });
           }
           throw err;
