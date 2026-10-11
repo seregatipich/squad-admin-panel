@@ -1,6 +1,6 @@
 # worker-scheduler — Data model
 
-The worker reads enabled rows from `seed_schedule` and `rotation_schedule`.
+The worker reads enabled rows from `rotation_schedule`.
 `rotation_schedule.last_executed_at` prevents a one-off row from being queued
 more than once. Weekly rows in `rotation_profiles` store one default profile
 (`weekday IS NULL`) and optional server-local weekday overrides; the selected
@@ -37,7 +37,7 @@ one `scheduled_task_runs` row per attempt (`executed` / `skipped_depot_update` /
 `failed`), auditing with system actor label `task-scheduler`. The history is
 bounded by `worker-event-partition`: rows older than 90 days, and all but the
 newest 1000 rows of each task, are deleted every hour (#52). `last_executed_at`
-is the dedup cursor with the same semantics as `seed_schedule`.
+is the dedup cursor with the same semantics as `rotation_schedule`.
 
 MSG-4 (#187) adds `scheduled_tasks.rotation_index integer NOT NULL DEFAULT 0`
 (migration `0086`): a `broadcast` task with `params.messages` (an ordered

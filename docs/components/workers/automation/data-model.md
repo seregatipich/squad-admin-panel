@@ -11,8 +11,6 @@ The worker reads and writes these tables (schema in `packages/db/src/schema/auto
 | `audit_log` | write | One system-actor entry (`automation_rule.fire`) per real firing. |
 | `players` | read | `player_flag` conditions resolve a connecting player's flags from their `players` row. |
 
-The plugin host (INT-4) itself has no tables — plugin registration is in-code (`BUILTIN_PLUGINS` in `src/loader.ts`).
-
 ## Redis keys read/written
 
 | Key pattern | Direction | Purpose |
@@ -25,7 +23,7 @@ The plugin host (INT-4) itself has no tables — plugin registration is in-code 
 | `dedup:automation-dispatch:v1:<event_id>` | read/write | Consumer-side idempotency: an entry already claimed here is ack'd without re-dispatching |
 
 | `automation:tod:<ruleId>:<serverId>` | read/write | Per-rule, per-server cooldown so a `time_of_day` rule fires at most once per window on each server instead of on every event inside it; `<serverId>` is `global` for a serverless `notify_admin` firing. Released when the firing fails |
-| `dedup:automation-dispatch:v1:<event_id>` | read/write | Consumer-side idempotency: written only after the plugins and the rule hook finished; an entry whose key exists is ack'd without re-dispatching |
+| `dedup:automation-dispatch:v1:<event_id>` | read/write | Consumer-side idempotency: written only after the rule hook finished; an entry whose key exists is ack'd without re-dispatching |
 | `worker:heartbeat:automation` | write | Liveness heartbeat (`@squad/shared-config`'s `startHeartbeat`) |
 
-The `EventEnvelope` shape consumed from those streams is defined once in `packages/shared-types/src/events.ts` (`EVT-1`); the plugin manifest/permission contract is defined in `packages/shared-types/src/plugins.ts`. The `chat_keyword` condition is evaluated in `@squad/worker-log-ingest` (chat is not on the event stream), not here.
+The `EventEnvelope` shape consumed from those streams is defined once in `packages/shared-types/src/events.ts` (`EVT-1`). The `chat_keyword` condition is evaluated in `@squad/worker-log-ingest` (chat is not on the event stream), not here.

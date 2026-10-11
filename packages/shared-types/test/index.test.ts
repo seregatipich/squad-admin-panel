@@ -31,10 +31,6 @@ describe('shared-types index re-exports', () => {
     expect(root.DEDUP_TTL_SECONDS).toBe(86_400);
   });
 
-  it('re-exports plugin manifest schema and permission helpers', () => {
-    expect(root.PLUGIN_PERMISSIONS).toEqual(['events:read', 'events:payload']);
-  });
-
   it('re-exports rcon command queue contract', () => {
     expect(root.RCON_COMMAND_STREAM_PREFIX).toBe('rcon:commands:');
     expect(root.RCON_COMMAND_GROUP).toBe('worker-rcon:commands:v1');
