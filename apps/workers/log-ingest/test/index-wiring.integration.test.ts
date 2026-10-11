@@ -224,8 +224,8 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     });
 
     await waitFor(streamLength, (length) => length === 1);
-    const [[, fields]] = await redis.xrange(`events:server:${liveId}`, '-', '+');
-    expect(JSON.parse(fields[1] as string)).toMatchObject({
+    const [entry] = await redis.xrange(`events:server:${liveId}`, '-', '+');
+    expect(JSON.parse(entry?.[1][1] as string)).toMatchObject({
       type: 'player.connected',
       server_id: liveId,
     });

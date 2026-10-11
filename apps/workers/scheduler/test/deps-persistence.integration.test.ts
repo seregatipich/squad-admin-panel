@@ -35,7 +35,6 @@ import { runScheduledTaskTick, scheduledTaskRequestId } from '../src/scheduled-t
  * writes behind `createScheduledTaskDeps`, the rotation-profile loader and
  * apply bookkeeping, and the season-finalize loader and cache invalidation.
  */
-const DEPOT_KEY = 'depot:updating';
 
 describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
   const tag = randomUUID().slice(0, 8);
@@ -52,7 +51,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
   });
 
   afterAll(async () => {
-    await redis.del(DEPOT_KEY, ...redisKeys, ...serverIds.map(rconCommandStream));
+    await redis.del(...redisKeys, ...serverIds.map(rconCommandStream));
     await db.delete(seasons).where(inArray(seasons.id, seasonIds));
     await db.delete(servers).where(inArray(servers.id, serverIds));
     await db.delete(players).where(inArray(players.id, playerIds));
@@ -145,14 +144,18 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
     });
 
     it('reports a depot update exactly while its marker key exists', async () => {
-      await redis.del(DEPOT_KEY);
-      expect(await isDepotUpdating(redis)).toBe(false);
+      // The marker is shared by every suite on this Redis database: only the read is exercised.
+      const queried: string[] = [];
+      const marker = (value: string | null) => ({
+        get: async (key: string) => {
+          queried.push(key);
+          return value;
+        },
+      });
 
-      await redis.set(DEPOT_KEY, '1');
-      expect(await isDepotUpdating(redis)).toBe(true);
-
-      await redis.del(DEPOT_KEY);
-      expect(await isDepotUpdating(redis)).toBe(false);
+      expect(await isDepotUpdating(marker(null))).toBe(false);
+      expect(await isDepotUpdating(marker('1'))).toBe(true);
+      expect(queried).toEqual(['depot:updating', 'depot:updating']);
     });
   });
 
@@ -164,9 +167,11 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
     };
 
     function flakyRedis() {
-      const control = { failXadd: false };
+      const control = { failXadd: false, depotUpdating: false };
       const wrapper = {
-        get: (key: string) => redis.get(key),
+        // Simulated: the real marker key is shared with every suite on this Redis database.
+        get: async (key: string) =>
+          key === 'depot:updating' ? (control.depotUpdating ? '1' : null) : redis.get(key),
         set: ((...args: Parameters<Redis['set']>) => redis.set(...args)) as Redis['set'],
         del: ((...args: Parameters<Redis['del']>) => redis.del(...args)) as Redis['del'],
         xadd: (async (...args: Parameters<Redis['xadd']>) => {
@@ -369,18 +374,15 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
     it('skips a due task during a depot update, records it, and runs it after the update', async () => {
       const serverId = await createServer();
       const taskId = await createTask(serverId, {});
-      const { wrapper } = flakyRedis();
+      const { control, wrapper } = flakyRedis();
       const deps = tickDeps(wrapper, [serverId]);
       const now = new Date('2026-06-01T10:00:30Z');
 
-      await redis.set(DEPOT_KEY, '1');
-      try {
-        expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({
-          skippedDepotUpdate: 1,
-        });
-      } finally {
-        await redis.del(DEPOT_KEY);
-      }
+      control.depotUpdating = true;
+      expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({
+        skippedDepotUpdate: 1,
+      });
+      control.depotUpdating = false;
       expect((await taskRow(taskId)).lastExecutedAt).toBeNull();
       expect(await streamEntries(serverId)).toEqual([]);
 

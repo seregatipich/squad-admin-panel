@@ -13,7 +13,7 @@ import {
 import { rconCommandStream } from '@squad/shared-types';
 import { and, eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createMapVoteDeps } from '../src/deps.js';
 import { MAP_VOTE_MAX_ENQUEUE_ATTEMPTS, runMapVoteTick } from '../src/map-vote-tick.js';
@@ -23,7 +23,6 @@ import { MAP_VOTE_MAX_ENQUEUE_ATTEMPTS, runMapVoteTick } from '../src/map-vote-t
  * `createMapVoteDeps` (idempotent pick claim, failure/retry bookkeeping) and the
  * tick driving it through a real RCON command stream.
  */
-const DEPOT_KEY = 'depot:updating';
 
 describeIfDbAndRedis('map-vote deps against Postgres and Redis', () => {
   const tag = randomUUID().slice(0, 8);
@@ -37,12 +36,8 @@ describeIfDbAndRedis('map-vote deps against Postgres and Redis', () => {
     redis = new Redis(process.env.REDIS_URL as string, { maxRetriesPerRequest: null });
   });
 
-  beforeEach(async () => {
-    await redis.del(DEPOT_KEY);
-  });
-
   afterAll(async () => {
-    await redis.del(DEPOT_KEY, ...serverIds.map(rconCommandStream));
+    await redis.del(...serverIds.map(rconCommandStream));
     await db.delete(servers).where(inArray(servers.id, serverIds));
     await db.delete(layers).where(inArray(layers.name, layerNames));
     await redis.quit();
@@ -122,9 +117,12 @@ describeIfDbAndRedis('map-vote deps against Postgres and Redis', () => {
 
   /** Redis whose XADD can be made to fail, to simulate the RCON enqueue failing. */
   function flakyRedis() {
-    const control = { failXadd: false, xaddCalls: 0 };
+    const control = { failXadd: false, xaddCalls: 0, depotUpdating: false };
     const wrapper = {
-      get: (key: string) => redis.get(key),
+      // The depot marker is a key shared by every suite on this Redis database, so it is
+      // simulated here instead of written for real.
+      get: async (key: string) =>
+        key === 'depot:updating' ? (control.depotUpdating ? '1' : null) : redis.get(key),
       xadd: async (...args: Parameters<Redis['xadd']>) => {
         control.xaddCalls += 1;
         if (control.failXadd) throw new Error('redis unavailable');
@@ -407,12 +405,12 @@ describeIfDbAndRedis('map-vote deps against Postgres and Redis', () => {
 
     it('does not enqueue during a depot update and marks the pick failed for that reason', async () => {
       const { serverId, matchId } = await tickFixture();
-      const { wrapper } = flakyRedis();
+      const { control, wrapper } = flakyRedis();
       const deps = tickDeps(wrapper, serverId);
-      await redis.set(DEPOT_KEY, '1');
+      control.depotUpdating = true;
 
       expect(await runMapVoteTick(deps)).toMatchObject({ skippedDepotUpdate: 1, applied: 0 });
-      await redis.del(DEPOT_KEY);
+      control.depotUpdating = false;
       // The depot-update pick is final for this match: it applies at the next match's start.
       expect(await runMapVoteTick(deps)).toMatchObject({ applied: 0, skippedDepotUpdate: 0 });
 

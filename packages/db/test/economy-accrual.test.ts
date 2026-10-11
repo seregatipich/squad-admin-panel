@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { accrueDailyBonuses } from '../src/economy/accrual.js';
 import { recomputeDailyPresence } from '../src/presence/daily.js';
 import { describeIfDb } from './helpers/describe-if.js';
@@ -581,5 +581,121 @@ describeIfDb('accrueDailyBonuses statement count', () => {
     expect(count(/UPDATE players/)).toBe(1);
     expect(await balanceOf(PLAYER_STEAM)).toBe(10);
     expect(await balanceOf(PLAYER_EOS)).toBe(10);
+  });
+});
+
+describeIfDb('accrueDailyBonuses edge cases', () => {
+  it.each(['not-a-day', '2026-13-45', ''])(
+    'rejects the invalid day %j before touching the ledger',
+    async (day) => {
+      await setEconomy({ enabled: true, seedThreshold: 1 });
+
+      await expect(accrueDailyBonuses(sql, { day, now: NOW })).rejects.toThrow(
+        `invalid day: ${day}`,
+      );
+
+      expect(await ledgerFor(PLAYER_STEAM)).toEqual([]);
+    },
+  );
+
+  it('uses the current time when no reference clock is given', async () => {
+    await seedSession({
+      playerId: PLAYER_STEAM,
+      serverId: SERVER_1,
+      connectedAt: `${DAY}T10:00:00.000Z`,
+      disconnectedAt: `${DAY}T12:00:00.000Z`,
+    });
+    await recompute();
+    await setEconomy({ enabled: true, seedThreshold: 1 });
+
+    const result = await accrueDailyBonuses(sql, { day: DAY });
+
+    expect(result).toMatchObject({ economyEnabled: true, balanceDelta: 2 });
+    expect(await balanceOf(PLAYER_STEAM)).toBe(2);
+  });
+
+  it('writes nothing for an enabled economy on a day nobody was present', async () => {
+    await setEconomy({ enabled: true, seedThreshold: 1 });
+
+    const result = await accrueDailyBonuses(sql, { day: '2026-07-01', now: NOW });
+
+    expect(result).toEqual({
+      day: '2026-07-01',
+      economyEnabled: true,
+      playersAccrued: 0,
+      transactionsWritten: 0,
+      balanceDelta: 0,
+      shortfallForgiven: 0,
+    });
+    expect(await ledgerFor(PLAYER_STEAM)).toEqual([]);
+  });
+
+  describe('a day still in progress', () => {
+    const MID_DAY = new Date(`${DAY}T12:00:00.000Z`);
+
+    async function recomputeAt(now: Date) {
+      await recomputeDailyPresence(sql, { fromDay: DAY, toDay: DAY, now });
+    }
+
+    async function seedOpenSession(serverId: string, connectedAt: string) {
+      await sql`
+        INSERT INTO player_sessions (player_id, server_id, connected_at, mode)
+        VALUES (${PLAYER_STEAM}, ${serverId}, ${connectedAt}::timestamptz, 'online')
+      `;
+    }
+
+    async function seedSecondsOf(serverId: string): Promise<number | undefined> {
+      const [presence] = await sql<{ seed_seconds: number }[]>`
+        SELECT seed_seconds FROM player_daily_presence
+        WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${serverId}
+      `;
+      return presence?.seed_seconds;
+    }
+
+    it('closes a seeding window that is still open at the reference clock instead of at midnight', async () => {
+      await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T08:00:00.000Z`);
+      await seedOpenSession(SERVER_2, `${DAY}T09:00:00.000Z`);
+      await recomputeAt(MID_DAY);
+      await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
+
+      await accrueDailyBonuses(sql, { day: DAY, now: MID_DAY });
+
+      expect(await seedSecondsOf(SERVER_2)).toBe(3 * 3600);
+      expect(await ledgerFor(PLAYER_STEAM)).toContainEqual({
+        type: 'earn_seed',
+        amount: 9,
+        reference_id: DAY,
+      });
+    });
+
+    it('ignores a seeding end that is timestamped after the reference clock', async () => {
+      await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T08:00:00.000Z`);
+      await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T20:00:00.000Z`);
+      await seedOpenSession(SERVER_2, `${DAY}T09:00:00.000Z`);
+      await recomputeAt(MID_DAY);
+      await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
+
+      await accrueDailyBonuses(sql, { day: DAY, now: MID_DAY });
+
+      expect(await seedSecondsOf(SERVER_2)).toBe(3 * 3600);
+    });
+
+    it('records a one-second seeding window as seed time but writes no ledger row for the rounded-down amount', async () => {
+      await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T09:30:00.000Z`);
+      await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T09:30:01.000Z`);
+      await seedSession({
+        playerId: PLAYER_STEAM,
+        serverId: SERVER_2,
+        connectedAt: `${DAY}T09:00:00.000Z`,
+        disconnectedAt: `${DAY}T11:00:00.000Z`,
+      });
+      await recomputeAt(MID_DAY);
+      await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
+
+      await accrueDailyBonuses(sql, { day: DAY, now: MID_DAY });
+
+      expect(await seedSecondsOf(SERVER_2)).toBe(1);
+      expect((await ledgerFor(PLAYER_STEAM)).map((row) => row.type)).toEqual(['earn_online']);
+    });
   });
 });

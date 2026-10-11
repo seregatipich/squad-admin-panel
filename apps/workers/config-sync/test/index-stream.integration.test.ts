@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, type MockInstance, vi } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 
 /**
@@ -70,7 +70,7 @@ vi.mock('../src/syncer.js', () => ({
 
 describeIfRedis('config-sync stream consumer against Redis', () => {
   let redis: Redis;
-  let exitSpy: ReturnType<typeof vi.spyOn>;
+  let exitSpy: MockInstance<typeof process.exit>;
 
   const stream = (serverId: string) => `${STREAM_PREFIX}${serverId}`;
   const inSync = { state: 'in_sync', groupsCount: 0, adminsCount: 0 };

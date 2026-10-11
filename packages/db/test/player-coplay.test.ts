@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import {
   COPLAY_WINDOW_DAYS,
   pruneCoplayOutsideWindow,
+  recentCoplayWindow,
   recomputeCoplayForAllSessions,
   recomputeCoplayWindow,
 } from '../src/coplay/aggregate.js';
@@ -455,5 +456,110 @@ describeIfDb('pruneCoplayOutsideWindow', () => {
     await seedBucket('2026-01-01');
     expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(1);
     expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(0);
+  });
+});
+
+describeIfDb('recomputeCoplayWindow driven by recentCoplayWindow (the worker tick)', () => {
+  const TODAY = new Date('2026-07-10T12:00:00.000Z');
+
+  async function seedPair(
+    day: string,
+    options: { openB?: boolean; connectedA?: string; disconnectedA?: string } = {},
+  ) {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: `${day}T${options.connectedA ?? '10:00:00'}.000Z`,
+      disconnectedAt: `${day}T${options.disconnectedA ?? '11:00:00'}.000Z`,
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: `${day}T10:30:00.000Z`,
+      ...(options.openB ? {} : { disconnectedAt: `${day}T11:30:00.000Z` }),
+    });
+  }
+
+  it('rebuilds yesterday and today and leaves older days alone', async () => {
+    await seedPair('2026-07-08');
+    await seedPair('2026-07-09');
+    await seedPair('2026-07-10');
+    // A stale bucket on an older day must survive: only the two recent days are reconciled.
+    await sql`
+      INSERT INTO player_coplay
+        (player_a_id, player_b_id, server_id, window_start, overlap_seconds, shared_session_count)
+      VALUES (${PLAYER_A}, ${PLAYER_B}, ${SERVER_1}, '2026-07-01'::date, 999, 9)
+    `;
+
+    const written = await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+
+    expect(written).toBe(2);
+    expect((await coplayRows()).map((row) => [row.window_start, row.overlap_seconds])).toEqual([
+      ['2026-07-01', 999],
+      ['2026-07-09', 1800],
+      ['2026-07-10', 1800],
+    ]);
+  });
+
+  it('counts a session that is still open up to the reference clock', async () => {
+    await seedPair('2026-07-10', {
+      openB: true,
+      connectedA: '10:00:00',
+      disconnectedA: '14:00:00',
+    });
+
+    await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+
+    // B is open and capped at 12:00; A is online until 14:00: overlap 10:30-12:00.
+    expect((await coplayRows()).map((row) => row.overlap_seconds)).toEqual([5400]);
+  });
+
+  it('uses the current time for open sessions when no clock is passed', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-10T10:00:00.000Z',
+      disconnectedAt: '2026-07-10T11:00:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-10T10:30:00.000Z',
+      disconnectedAt: '2026-07-10T11:30:00.000Z',
+    });
+
+    const written = await recomputeCoplayWindow(sql, {
+      fromDay: '2026-07-10',
+      toDay: '2026-07-10',
+    });
+
+    expect(written).toBe(1);
+  });
+
+  it('returns 0 and changes nothing for an inverted day range', async () => {
+    await seedPair('2026-07-10');
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-10', toDay: '2026-07-10', now: TODAY });
+    const before = await coplayRows();
+
+    const written = await recomputeCoplayWindow(sql, {
+      fromDay: '2026-07-10',
+      toDay: '2026-07-09',
+      now: TODAY,
+    });
+
+    expect(written).toBe(0);
+    expect(await coplayRows()).toEqual(before);
+  });
+
+  it('removes a bucket of the window whose sessions no longer overlap', async () => {
+    await seedPair('2026-07-10');
+    await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+    expect(await coplayRows()).toHaveLength(1);
+
+    await sql`DELETE FROM player_sessions WHERE player_id = ${PLAYER_B}`;
+    const written = await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+
+    expect(written).toBe(0);
+    expect(await coplayRows()).toEqual([]);
   });
 });
