@@ -26,6 +26,19 @@ Validates that `useLiveSubscription`, `useLiveBusState`, and `useBridgeState` ar
 ### `test/proxy.test.ts` (10 tests)
 Tests the Next.js middleware using a mocked `next/server` and fake `NextRequest` objects. Covers: unauthenticated redirect from the protected prefixes (verifying `307` status and `?next=<path>`), authenticated and public pass-through, the per-request nonce `Content-Security-Policy` on the response and the forwarded request, and the catch-all `config.matcher` (pages in, API/health/build assets/prefetches out).
 
+## Shared test setup
+
+`vitest.config.ts` runs `src/test-setup.ts` before every test file. A file runs in plain `node` unless it opts into a DOM with `// @vitest-environment happy-dom` (`jsdom` only where happy-dom behaves differently). The setup adapts to that, so a node file does not pay for loading testing-library, jest-dom and react-dom:
+
+| Setup step | node file | DOM file |
+|---|---|---|
+| `afterEach(() => invalidateReadCache())` | yes | yes |
+| jest-dom matchers, `configure({ asyncUtilTimeout: 5000 })` | no (dynamic import behind `typeof document !== 'undefined'`) | yes |
+| `<dialog>` polyfill | no (`HTMLDialogElement` does not exist) | yes |
+| unstubbed-`fetch` guard | no | happy-dom only |
+
+Adding the pragma to a node file switches it to the DOM column with no other change. `src/test-setup-node.test.ts` (node) and `src/test-setup.test.ts` (happy-dom) pin both columns. A node file that needs jest-dom matchers must not rely on the setup: give it a DOM pragma.
+
 ## Property-based tests
 
 `apps/web/test/property/slug.test.ts` — 4 properties exercised against `nameToSlug` and `sanitizeSlug` in `_slug.ts`:
