@@ -95,8 +95,9 @@ interface LogSections {
  * section (#36): one scan per section used to cost 2N+4 full passes of the
  * stream for N servers. Memory is bounded by the stream's `MAXLEN`
  * (`PANEL_LOGS_MAXLEN`), the same data the per-section passes already
- * transferred. RCON/log-ingest entries for a server not in `servers`, and
- * sources the export has no section for, are dropped as before.
+ * transferred. RCON/log-ingest entries for a server not in `servers` are dropped
+ * as before; every `LogSource` must have a section (the `never` check in the
+ * switch fails typecheck when a source is added without one).
  */
 async function collectLogSections(
   app: FastifyInstance,
@@ -127,6 +128,7 @@ async function collectLogSections(
         break;
       }
       case 'worker':
+      case 'config-sync':
         sections.workers.push(fmtEntry(e));
         break;
       case 'depot':
@@ -136,8 +138,10 @@ async function collectLogSections(
       case 'api':
         sections.api.push(fmtEntry(e));
         break;
-      default:
-        break;
+      default: {
+        const unhandled: never = e.source;
+        throw new Error(`log export has no section for source ${unhandled}`);
+      }
     }
   }
   return sections;
