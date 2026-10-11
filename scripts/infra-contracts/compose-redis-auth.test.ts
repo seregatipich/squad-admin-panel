@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
  * the third-party sidecar its own ACL user limited to its keys, and pass the
  * matching credentials in every Redis URL.
  *
- * Line-based parsing, like compose-stand-worker-parity.test.ts, instead of a
+ * Line-based parsing, like compose-stand-release-images.test.ts, instead of a
  * YAML dependency.
  */
 

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * docker/compose.stand.yml runs the images the deploy workflow pushed to ghcr.io,
  * pinned by digest through the variables scripts/deploy-stand.sh records in
  * .release.env; it must never build on the host. The checks are line-based like
- * compose-stand-worker-parity.test.ts, without a YAML dependency.
+ * compose-redis-auth.test.ts, without a YAML dependency.
  */
 
 const REPO_ROOT = resolve(__dirname, '../..');

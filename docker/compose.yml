@@ -626,6 +626,7 @@ services:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:

@@ -23,9 +23,10 @@ stand is fixed forward on `dev` or rolled back (below).
 the host — it does not extend `docker/compose.yml`. It mirrors the same service
 topology (api/web/caddy + all workers + bridge socket mount on `api`/workers that
 need it), adapted to the stand host's Caddy DNS-01 Caddyfile and named-volume storage
-instead of `${DATA_DIR}`-bind-mounted volumes for postgres/redis/caddy. Keep the
-two files in sync by hand when the bridge-facing env/volumes on a worker change in
-`docker/compose.yml`. The host's secrets live in `.env.stand` (from
+instead of `${DATA_DIR}`-bind-mounted volumes for postgres/redis/caddy. `scripts/infra-contracts/compose-stand-parity.test.ts` compares the two files service by service
+(same services, hardening, user, volumes and environment variable names, and the same worker behind
+each shared image) and fails on any difference that is not listed in it as intended, so a change
+to a worker in `docker/compose.yml` has to be made in `docker/compose.stand.yml` too. The host's secrets live in `.env.stand` (from
 `.env.example`, `chmod 600`), which additionally needs `PANEL_GID` and `DATA_DIR`
 set to match the host's `panel` group and the data tree created by
 `install-host-bridge.sh`.
