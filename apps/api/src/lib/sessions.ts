@@ -200,6 +200,9 @@ export async function revokeAllForPlayer(
 /** Redis `DEL` batch size: keeps each command's argument list bounded. */
 const REVOKE_REDIS_DEL_BATCH = 1_000;
 
+/** Players per `DELETE`: keeps the statement far below Postgres' 65,535 bind-parameter limit. */
+const REVOKE_PLAYER_BATCH = 10_000;
+
 /**
  * Bulk form of {@link revokeAllForPlayer}: one `DELETE … WHERE player_id =
  * ANY(…) RETURNING` for every listed player, then batched Redis `DEL`s, so a
@@ -218,11 +221,14 @@ export async function revokeAllForPlayers(
   playerIds: readonly string[],
   publisher?: SessionRevokePublisher,
 ): Promise<void> {
-  if (playerIds.length === 0) return;
-  const rows = await db
-    .delete(sessions)
-    .where(inArray(sessions.playerId, [...playerIds]))
-    .returning({ id: sessions.id, playerId: sessions.playerId });
+  const rows: { id: string; playerId: string }[] = [];
+  for (let i = 0; i < playerIds.length; i += REVOKE_PLAYER_BATCH) {
+    const deleted = await db
+      .delete(sessions)
+      .where(inArray(sessions.playerId, playerIds.slice(i, i + REVOKE_PLAYER_BATCH)))
+      .returning({ id: sessions.id, playerId: sessions.playerId });
+    rows.push(...deleted);
+  }
   if (rows.length === 0) return;
   for (let i = 0; i < rows.length; i += REVOKE_REDIS_DEL_BATCH) {
     const batch = rows.slice(i, i + REVOKE_REDIS_DEL_BATCH);

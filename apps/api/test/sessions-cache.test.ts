@@ -12,6 +12,7 @@ import {
   refreshSessionCache,
   resolveSession,
   revokeAllForPlayer,
+  revokeAllForPlayers,
   revokeSession,
 } from '../src/lib/sessions.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
@@ -120,6 +121,22 @@ describe('session Redis cache vs. the sessions table', () => {
     });
     expect(await redis.get(`session:${session.id}`)).not.toBeNull();
     await invalidateSessionCache(redis, session.id);
+    expect(await redis.get(`session:${session.id}`)).toBeNull();
+  });
+
+  it('revokeAllForPlayers handles more players than one statement binds', async () => {
+    const playerId = await seedPlayer(52006);
+    const { session } = await createSession(db, redis, {
+      playerId,
+      ip: null,
+      userAgent: 'test-ua',
+      ttlMs: SIX_HOURS_MS,
+    });
+    const strangers = Array.from({ length: 70_000 }, () => crypto.randomUUID());
+
+    await revokeAllForPlayers(db, redis, [...strangers, playerId]);
+
+    expect(await sessionRowExists(session.id)).toBe(false);
     expect(await redis.get(`session:${session.id}`)).toBeNull();
   });
 
