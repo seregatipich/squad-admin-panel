@@ -8,7 +8,7 @@ import {
 import type { EventEnvelope, PlayerConnectedPayload } from '@squad/shared-types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { handlePlayerConnected } from '../src/player-identity/store.js';
 
@@ -25,7 +25,11 @@ const EOS_BACKFILL = 'aa00000000000000000000000000e004';
 const EOS_CONFLICT = 'aa00000000000000000000000000e005';
 const EOS_IP = 'aa00000000000000000000000000e006';
 const EOS_ATOMIC = 'aa00000000000000000000000000e007';
+const EOS_REPLAY = 'aa00000000000000000000000000e008';
+const EOS_REPLAY_CONFLICT = 'aa00000000000000000000000000e009';
 const ALL_EOS = [
+  EOS_REPLAY,
+  EOS_REPLAY_CONFLICT,
   EOS_ATOMIC,
   EOS_IDEMPOTENT,
   EOS_CONCURRENT,
@@ -42,13 +46,16 @@ const STEAM_IP = '76561199220000006';
 const STEAM_ATOMIC = '76561199220000007';
 const STEAM_PRECEDENCE = '76561199220000053';
 
-function connectEvent(payload: Partial<PlayerConnectedPayload>): EventEnvelope {
+function connectEvent(
+  payload: Partial<PlayerConnectedPayload>,
+  ts: Date = new Date(),
+): EventEnvelope {
   return {
     event_id: uuidv7(),
     version: 1,
     type: 'player.connected',
     server_id: SERVER_ID,
-    ts: new Date().toISOString(),
+    ts: ts.toISOString(),
     actor: null,
     correlation_id: null,
     payload: {
@@ -329,5 +336,124 @@ describeIfDb('handlePlayerConnected (real database)', () => {
       .where(eq(playerIpHistory.playerId, player?.id ?? ''));
     expect(ipRows).toHaveLength(1);
     expect(ipRows[0]?.ip).toBe('198.51.100.23');
+  });
+
+  describe('replayed connect lines', () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+    async function seedTwoConnects() {
+      const older = connectEvent(
+        {
+          eos_id: EOS_REPLAY,
+          steam_id64: '76561199220000081',
+          name: 'OldNick',
+          ip: '198.51.100.81',
+        },
+        minutesAgo(30),
+      );
+      const newer = connectEvent(
+        {
+          eos_id: EOS_REPLAY,
+          steam_id64: '76561199220000081',
+          name: 'NewNick',
+          ip: '198.51.100.82',
+        },
+        minutesAgo(10),
+      );
+      await handlePlayerConnected(db, older);
+      await handlePlayerConnected(db, newer);
+      return { older, newer };
+    }
+
+    it('applies the first processing of each connect in order: name, last_seen_at and IPs', async () => {
+      await seedTwoConnects();
+
+      const player = await playerByEos(EOS_REPLAY);
+      expect(player?.canonicalName).toBe('NewNick');
+      expect(player?.lastSeenAt.getTime()).toBeGreaterThan(minutesAgo(11).getTime());
+      expect(player?.lastSeenAt.getTime()).toBeLessThan(minutesAgo(9).getTime());
+      expect(player?.lastKnownIp).toBe('198.51.100.82');
+    });
+
+    it('does not roll the name, last_seen_at or last_known_ip back when an older line is replayed', async () => {
+      const { older } = await seedTwoConnects();
+      const before = await playerByEos(EOS_REPLAY);
+
+      const replay = await handlePlayerConnected(db, older);
+
+      expect(replay).toMatchObject({ outcome: 'updated', nameChanged: false });
+      const after = await playerByEos(EOS_REPLAY);
+      expect(after?.canonicalName).toBe('NewNick');
+      expect(after?.lastSeenAt).toEqual(before?.lastSeenAt);
+      expect(after?.lastKnownIp).toBe('198.51.100.82');
+      expect(after?.updatedAt).toEqual(before?.updatedAt);
+    });
+
+    it('records the IP and the name history once, however often a line is replayed', async () => {
+      const { older, newer } = await seedTwoConnects();
+
+      await handlePlayerConnected(db, older);
+      await handlePlayerConnected(db, newer);
+      await handlePlayerConnected(db, older);
+
+      const player = await playerByEos(EOS_REPLAY);
+      const ips = await db
+        .select()
+        .from(playerIpHistory)
+        .where(eq(playerIpHistory.playerId, player?.id ?? ''));
+      expect(ips.map((row) => [row.ip, row.observationCount]).sort()).toEqual([
+        ['198.51.100.81', 1],
+        ['198.51.100.82', 1],
+      ]);
+      const names = await db
+        .select()
+        .from(playerNameHistory)
+        .where(eq(playerNameHistory.playerId, player?.id ?? ''));
+      expect(names.map((row) => [row.name, row.observationCount]).sort()).toEqual([
+        ['NewNick', 1],
+        ['OldNick', 1],
+      ]);
+    });
+
+    it('still back-fills a missing steam_id64 from a replayed line, without conflict or rollback', async () => {
+      await handlePlayerConnected(
+        db,
+        connectEvent({ eos_id: EOS_REPLAY, steam_id64: null as unknown as string, name: 'Epic' }),
+      );
+      const replayed = connectEvent(
+        { eos_id: EOS_REPLAY, steam_id64: '76561199220000083', name: 'Stale' },
+        minutesAgo(60),
+      );
+
+      const result = await handlePlayerConnected(db, replayed);
+
+      expect(result).toMatchObject({ outcome: 'updated', steamLinked: true, nameChanged: false });
+      const player = await playerByEos(EOS_REPLAY);
+      expect(player?.steamId64).toBe(BigInt('76561199220000083'));
+      expect(player?.canonicalName).toBe('Epic');
+    });
+
+    it('does not flag a conflict or overwrite the stored steam id from a replayed older line', async () => {
+      await handlePlayerConnected(
+        db,
+        connectEvent({
+          eos_id: EOS_REPLAY_CONFLICT,
+          steam_id64: '76561199220000091',
+          name: 'Stable',
+        }),
+      );
+      const replayed = connectEvent(
+        { eos_id: EOS_REPLAY_CONFLICT, steam_id64: '76561199220000092', name: 'Stable' },
+        minutesAgo(60),
+      );
+
+      const result = await handlePlayerConnected(db, replayed);
+
+      expect(result).toMatchObject({ outcome: 'updated', conflict: false });
+      const player = await playerByEos(EOS_REPLAY_CONFLICT);
+      expect(player?.steamId64).toBe(BigInt('76561199220000091'));
+      expect(player?.steamEosConflict).toBe(false);
+      expect(await auditsFor(player?.id ?? '', 'player.eos_steam_conflict')).toHaveLength(0);
+    });
   });
 });
