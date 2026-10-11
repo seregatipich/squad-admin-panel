@@ -9,7 +9,6 @@ function mockFetch(
   opts: {
     permissions?: string[];
     settingsNetworkError?: boolean;
-    meStatus?: number;
     rolesStatus?: number;
     /** Answers a PUT of the whitelist role with this status. */
     putSettingsStatus?: number;
@@ -62,11 +61,6 @@ function mockFetch(
       return Promise.resolve(new Response(JSON.stringify(opts.roles ?? []), { status: 200 }));
     }
     if (url.endsWith('/api/v1/me')) {
-      if (opts.meStatus && opts.meStatus !== 200) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'forbidden' }), { status: opts.meStatus }),
-        );
-      }
       return Promise.resolve(new Response(JSON.stringify({ permissions }), { status: 200 }));
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
@@ -132,16 +126,6 @@ describe('WhitelistSettingsPage', () => {
         await screen.findByText(/Ошибка сети: Не удалось связаться с сервером/),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'surfaces a failed /api/v1/me response instead of hanging on the skeleton (#730)',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ meStatus: 500 }));
-      render(<WhitelistSettingsPage />);
-      expect(await screen.findByText('Не удалось загрузить настройки: 500')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

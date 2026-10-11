@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TemplatePicker } from '@/components/TemplatePicker';
 import {
   AlertDialog,
@@ -29,6 +29,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import {
   CATEGORY_LABELS,
   LOCALE_LABELS,
@@ -40,10 +41,7 @@ import {
   type MessageTemplateLocale,
   substituteTokens,
 } from '@/lib/messageTemplates';
-
-interface Me {
-  permissions: string[];
-}
+import { useApiResource } from '@/lib/use-polled-resource';
 
 interface DraftForm {
   title: string;
@@ -81,20 +79,27 @@ function describeTemplateError(error: unknown): string {
   return describeLoadError(error);
 }
 
+const NO_TEMPLATES: MessageTemplate[] = [];
+
 export default function MessageTemplatesPage() {
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [me, setMe] = useState<Me | null>(null);
-  const [loading, setLoading] = useState(true);
+  const templatesRead = useApiResource<MessageTemplate[]>('/api/v1/message-templates');
+  const { setData: setTemplates } = templatesRead;
+  const templates = templatesRead.data ?? NO_TEMPLATES;
+  const loading = templatesRead.loading;
+  const { me } = useMe();
   const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [actionMsg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [samplePlayer, setSamplePlayer] = useState('Игрок42');
   const [sampleServer, setSampleServer] = useState('Squad #1');
   const [composed, setComposed] = useState('');
   const [pendingDelete, setPendingDelete] = useState<MessageTemplate | null>(null);
 
-  const canEdit = useMemo(() => me?.permissions.includes('message_template:manage') ?? false, [me]);
+  const canEdit = hasPermission(me, 'message_template:manage');
+  const msg: typeof actionMsg = templatesRead.error
+    ? { kind: 'err', text: describeTemplateError(templatesRead.error) }
+    : actionMsg;
   const sampleContext = useMemo(
     () => ({ player: samplePlayer, server: sampleServer }),
     [samplePlayer, sampleServer],
@@ -103,28 +108,6 @@ export default function MessageTemplatesPage() {
   async function loadTemplates() {
     setTemplates(await apiFetch<MessageTemplate[]>('/api/v1/message-templates'));
   }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    async function load() {
-      try {
-        const [freshMe, freshTemplates] = await Promise.all([
-          apiFetch<Me>('/api/v1/me', { signal }),
-          apiFetch<MessageTemplate[]>('/api/v1/message-templates', { signal }),
-        ]);
-        if (signal.aborted) return;
-        setMe(freshMe);
-        setTemplates(freshTemplates);
-      } catch (e) {
-        if (!signal.aborted) setMsg({ kind: 'err', text: describeTemplateError(e) });
-      } finally {
-        if (!signal.aborted) setLoading(false);
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, []);
 
   function resetDraft() {
     setDraft(EMPTY_DRAFT);

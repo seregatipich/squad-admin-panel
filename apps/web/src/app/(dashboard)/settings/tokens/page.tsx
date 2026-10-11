@@ -23,14 +23,9 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 
 const POLL_MS = 30_000;
-
-interface Me {
-  steam_id64: string;
-  canonical_name: string;
-  permissions: string[];
-}
 
 interface ApiToken {
   id: string;
@@ -57,7 +52,7 @@ function formatDate(iso: string | null): string {
 }
 
 export default function TokensPage() {
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [tokens, setTokens] = useState<ApiToken[]>([]);
   const [name, setName] = useState('');
   const [selectedScopes, setSelectedScopes] = useState<Set<string>>(new Set());
@@ -78,18 +73,9 @@ export default function TokensPage() {
     listGeneration.current += 1;
     const generation = listGeneration.current;
     try {
-      const [freshMe, freshTokens] = await Promise.all([
-        apiFetch<Me>('/api/v1/me'),
-        apiFetch<ApiToken[]>('/api/v1/me/tokens'),
-      ]);
+      const freshTokens = await apiFetch<ApiToken[]>('/api/v1/me/tokens');
       if (generation !== listGeneration.current) return;
-      setMe(freshMe);
       setTokens(freshTokens);
-      // A token cannot carry a scope the caller no longer holds (invalid_scopes).
-      setSelectedScopes((prev) => {
-        const kept = [...prev].filter((scope) => freshMe.permissions.includes(scope));
-        return kept.length === prev.size ? prev : new Set(kept);
-      });
       // Удачный опрос отменяет ошибку, но не подтверждение действия: «Токен
       // отозван» оператор должен успеть прочитать.
       setMsg((prev) => (prev?.kind === 'err' ? null : prev));
@@ -99,6 +85,15 @@ export default function TokensPage() {
       }
     }
   }, []);
+
+  // A token cannot carry a scope the caller no longer holds (invalid_scopes).
+  useEffect(() => {
+    if (!me) return;
+    setSelectedScopes((prev) => {
+      const kept = [...prev].filter((scope) => me.permissions.includes(scope));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [me]);
 
   useEffect(() => {
     void load();
