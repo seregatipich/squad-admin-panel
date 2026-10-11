@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
   ButtonLink,
@@ -26,6 +25,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   buildCombatLogTeamkillHref,
   buildTeamkillQueryString,
@@ -58,25 +58,13 @@ const NO_SERVERS: ServerOption[] = [];
 const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
 
 export function TeamkillsBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseTeamkillFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseTeamkillFilters, buildTeamkillQueryString);
 
   const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const [data, setData] = useState<TeamkillSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const navigate = useCallback(
-    (partial: Partial<TeamkillFilters>) => {
-      const next: TeamkillFilters = { ...filters, ...partial };
-      const qs = buildTeamkillQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   // Отдельная функция, а не тело эффекта: тот же запрос повторяет кнопка
   // «Повторить» в полосе ошибки, и фильтры при этом не меняются.

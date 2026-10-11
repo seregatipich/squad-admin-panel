@@ -5,6 +5,7 @@
 // soon as any source box was unchecked (#781).
 import { LOG_SOURCES, type LogSource, sourceCode } from '@squad/shared-config/log-stream';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import {
   Badge,
   type BadgeTone,
@@ -38,14 +39,6 @@ const LEVEL_TONE: Record<Level, BadgeTone> = {
   info: 'good',
   debug: 'neutral',
 };
-
-/*
- * Ссылка на выгрузку остаётся обычным `<a download>`, а не `ButtonLink`:
- * `next/link` перехватывает клик и уводит в клиентскую навигацию, из-за чего
- * файл не скачивается. Классы повторяют вторичную кнопку размера `sm` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 interface Entry {
   id: string;
@@ -319,13 +312,13 @@ export function LogList(props: {
           {paused ? 'Возобновить' : 'Пауза'}
         </Button>
         {props.canExport ? (
-          <a
+          <DownloadLink
             href={`/api/v1/logs/export?${filterParams().toString()}`}
+            size="sm"
             download
-            className={DOWNLOAD_LINK_CLASS}
           >
             Экспорт
-          </a>
+          </DownloadLink>
         ) : null}
       </>
     ),
