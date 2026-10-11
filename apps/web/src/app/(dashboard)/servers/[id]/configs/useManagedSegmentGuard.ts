@@ -1,10 +1,11 @@
 'use client';
 import type { OnMount } from '@monaco-editor/react';
+import type * as Monaco from 'monaco-editor';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { managedSegmentLineRange } from './managed-segment';
 
-type EditorInstance = Parameters<OnMount>[0];
-type MonacoInstance = Parameters<OnMount>[1];
+type EditorInstance = Monaco.editor.IStandaloneCodeEditor;
+type MonacoInstance = typeof Monaco;
 
 /**
  * Admins.cfg managed-segment read-only enforcement (CFG-1, #63). monaco

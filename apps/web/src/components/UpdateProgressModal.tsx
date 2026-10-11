@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, Modal } from '@/components/ui';
+import { isRecord } from '@/lib/json-guards';
 import { LogConsole, type LogEntry } from './LogConsole';
 
 interface Props {
@@ -23,6 +24,11 @@ type Status = 'connecting' | 'running' | 'done' | 'error';
  * per-frame copy/render cost for as long as the update lasted.
  */
 const MAX_PROGRESS_LINES = 2000;
+
+/** LogConsole builds its keys from `message`, so a frame without one would crash the render. */
+function isLogEntry(value: unknown): value is LogEntry {
+  return isRecord(value) && typeof value.message === 'string';
+}
 
 const STATUS_TEXT: Record<Status, string> = {
   connecting: 'Подключение…',
@@ -72,7 +78,8 @@ export function UpdateProgressModal({ open, onOpenChange, wsUrl, title, onDone }
     ws.onopen = () => setStatus('running');
     ws.onmessage = (ev) => {
       try {
-        const frame = JSON.parse(ev.data);
+        const frame: unknown = JSON.parse(ev.data);
+        if (!isRecord(frame)) return;
         if (frame.backfill_complete) {
           backfillComplete = true;
           return;
@@ -89,10 +96,9 @@ export function UpdateProgressModal({ open, onOpenChange, wsUrl, title, onDone }
           ws.close();
           return;
         }
-        // LogConsole builds its keys from `message`, so a frame without one would crash the render.
-        if (typeof frame.message !== 'string') return;
+        if (!isLogEntry(frame)) return;
         setLines((prev) => {
-          const next = [...prev, frame as LogEntry];
+          const next = [...prev, frame];
           return next.length > MAX_PROGRESS_LINES ? next.slice(-MAX_PROGRESS_LINES) : next;
         });
       } catch {

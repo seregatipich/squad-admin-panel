@@ -48,7 +48,7 @@ function expandIpv6Groups(address: string): number[] | null {
   if (head === null || tail === null) return null;
   const missing = 8 - head.length - tail.length;
   if (missing < 0) return null;
-  return [...head, ...Array(missing).fill(0), ...tail];
+  return [...head, ...new Array<number>(missing).fill(0), ...tail];
 }
 
 function ipv4ToBigInt(address: string): bigint {

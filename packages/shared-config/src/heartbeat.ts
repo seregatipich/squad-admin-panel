@@ -141,11 +141,11 @@ const STALE_AFTER_INTERVALS = 3;
 /** Handle returned by {@link createProgressGate}. */
 export interface ProgressGate {
   /** Records that the work loop completed an iteration just now. */
-  markProgress(): void;
+  markProgress: () => void;
   /** `true` when no iteration completed within the gate's `staleAfterMs`. */
-  isStale(): boolean;
+  isStale: () => boolean;
   /** Gate for `startHeartbeat`'s `shouldPublish`: `false` while the loop is stale. */
-  shouldPublish(): boolean;
+  shouldPublish: () => boolean;
 }
 
 /** Options for {@link createProgressGate}. */
