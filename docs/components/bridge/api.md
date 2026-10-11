@@ -10,7 +10,7 @@ Every frame (request, response, stream chunk) is:
 4-byte big-endian uint32 length  |  UTF-8 JSON payload
 ```
 
-`MaxFrame = 16 MiB` (`BRIDGE_MAX_FRAME_BYTES`) caps every **encoded** frame. An incoming frame above it drops the connection. A response whose encoding would exceed it (e.g. a `file_read` of a ~10 MiB file whose bytes expand under JSON escaping) is replaced by a `runtime_error` response for the same `id`; use `file_read_stream` for large files. A stream frame that cannot be sent closes the connection. Each frame is written with a single `write(2)`, so concurrent responses on one connection never interleave.
+`MaxFrame = 16 MiB` (`BRIDGE_MAX_FRAME_BYTES`) caps every **encoded** frame. An incoming frame above it drops the connection. A response whose encoding would exceed it (e.g. a `file_read` of a ~10 MiB file whose bytes expand under JSON escaping) is replaced by a `runtime_error` response for the same `id`; use `file_read_stream` for large files. A stream frame that cannot be sent closes the connection. Each frame is written with a single `write(2)`, so concurrent responses on one connection never interleave. Once a frame's first byte has arrived the rest must follow within 30 s, otherwise the bridge closes the connection (`frame_read_timeout` in the `bridge.client.disconnected` diag event); an idle connection is never timed out.
 
 ```json
 // request

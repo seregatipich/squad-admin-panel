@@ -62,4 +62,4 @@ sg panel -c 'bash scripts/verify-bridge.sh'
 
 - `container_logs_follow` MUST be invoked over a per-WebSocket bridge connection (see [flows.md](flows.md#live-log-streaming)).
 - A bridge-client decode error must NOT set `closed=true` (see [flows.md](flows.md#decode-error--connection-loss)).
-- `depot_update` writes into the shared `squad-depot` volume; concurrent calls are serialized by Steam itself (the inner `steamcmd` holds an exclusive flock). The bridge does not add its own mutex.
+- `depot_update` writes into the shared `squad-depot` volume, so the bridge refuses a second call while one runs (`runtime_error`, `operation already in progress`). `backup_run` and `backup_restore` exclude each other the same way (a backup taken during a restore would snapshot a half-restored dataset); a depot update and a backup do not conflict.

@@ -28,7 +28,7 @@ const (
 
 var (
 	serverContainerRegex    = regexp.MustCompile(`^squad-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
-	depotJobRegex           = regexp.MustCompile(`^squad-depot-init-[0-9]{14}$`)
+	depotJobRegex           = regexp.MustCompile(`^squad-depot-init-[0-9]{14}(-[a-f0-9]{8})?$`)
 	rnsquadjsContainerRegex = regexp.MustCompile(`^rnsquadjs-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 	cfgFileRegex            = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}\.cfg$`)
 	// resticSnapshotIDRegex matches a restic snapshot id (an 8-char short id or
