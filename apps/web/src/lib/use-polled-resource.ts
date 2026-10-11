@@ -1,6 +1,7 @@
 import { type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, describeHttpError } from './api';
 import { isDeepEqual, shareEqualParts } from './deep-equal';
+import { cachedApiGet } from './read-cache';
 
 export interface PolledResourceOptions {
   /** Poll period in milliseconds. Omitted: the resource is fetched once per key. */
@@ -239,21 +240,56 @@ export function usePolledResource<T>(
   };
 }
 
+/** {@link PolledResourceOptions} plus the body check of {@link useApiResource}. */
+export interface ApiResourceOptions<T> extends PolledResourceOptions {
+  /**
+   * Validates the decoded body and returns it typed, or `null` for a malformed
+   * one, which fails the load with «Некорректный ответ сервера». Without it
+   * the body is only asserted to be `T`.
+   */
+  parse?: (body: unknown) => T | null;
+}
+
 /**
  * {@link usePolledResource} for a plain JSON GET of an API path: the common
  * case of a page that shows one endpoint. `path` doubles as the resource key,
  * so a changed path refetches; `null` keeps the hook idle until the path is
  * known.
  *
- * @typeParam T Shape of the response body (asserted, not validated).
+ * @typeParam T Shape of the response body (asserted unless `options.parse` validates it).
  */
 export function useApiResource<T>(
   path: string | null,
-  options: PolledResourceOptions = {},
+  { parse, ...options }: ApiResourceOptions<T> = {},
 ): PolledResource<T> {
   return usePolledResource<T>(
     path,
-    (signal) => apiFetch<T>(path ?? '', { signal, timeoutMs: RESOURCE_TIMEOUT_MS }),
+    (signal) =>
+      apiFetch<T>(path ?? '', {
+        signal,
+        timeoutMs: RESOURCE_TIMEOUT_MS,
+        parse: (body) => {
+          const parsed = parse ? parse(body) : (body as T);
+          if (parsed === null) throw new Error('Некорректный ответ сервера');
+          return parsed;
+        },
+      }),
     options,
   );
+}
+
+/**
+ * {@link usePolledResource} over {@link cachedApiGet}, for a read that other
+ * code may have warmed (a hover prefetch) or that several sections share: the
+ * request is deduplicated and a fresh answer comes from memory. A mutation
+ * calls `invalidateReadCache(prefix)` before `refresh()` so the refetch is not
+ * served stale. `path` doubles as the key; `null` keeps the hook idle.
+ *
+ * @typeParam T Shape of the response body (asserted, not validated).
+ */
+export function useCachedResource<T>(
+  path: string | null,
+  options: PolledResourceOptions = {},
+): PolledResource<T> {
+  return usePolledResource<T>(path, () => cachedApiGet<T>(path ?? ''), options);
 }

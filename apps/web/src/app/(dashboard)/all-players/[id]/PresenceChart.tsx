@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
   EmptyState,
@@ -10,7 +10,6 @@ import {
   StatTile,
   StatusDot,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import {
   CHART_AXIS,
   CHART_FRAME,
@@ -19,6 +18,7 @@ import {
   CHART_HOVER_OPACITY,
 } from '@/lib/chart-tokens';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { fmtDuration, MODE_HEX } from './presence';
 import {
   buildDailyBars,
@@ -47,45 +47,16 @@ const RANGE_ITEMS = DAILY_RANGES.map((preset) => ({
 /**
  * «Онлайн по дням» chart with the «Наиграно» tile.
  *
- * Every request goes through the effect, whose cleanup aborts it when the
- * range changes or the section unmounts; «Повторить» only bumps a counter
- * that re-runs the effect, so a retried request can never answer after — and
- * overwrite — the range selected since (#451). The tile shows a skeleton while
- * loading and a dash on error, never a made-up zero (#454).
+ * The range is the resource key: a change aborts the request in flight and a
+ * retried request can never answer after — and overwrite — the range selected
+ * since (#451). The tile shows a skeleton while loading and a dash on error,
+ * never a made-up zero (#454).
  */
 export function PresenceChart({ playerId }: { playerId: string }) {
   const [range, setRange] = useState<DailyRange>(30);
-  const [data, setData] = useState<DailyPresenceResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiFetch<DailyPresenceResponse>(
-      `/api/v1/players/${encodeURIComponent(playerId)}/presence/daily?range=${range}`,
-      { signal: controller.signal },
-    )
-      .then((body) => {
-        if (!cancelled) setData(body);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeLoadError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId, range]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
+  const { data, error, refresh } = useApiResource<DailyPresenceResponse>(
+    `/api/v1/players/${encodeURIComponent(playerId)}/presence/daily?range=${range}`,
+  );
 
   const bars = useMemo(() => (data ? buildDailyBars(data.series, data.from, data.to) : []), [data]);
 
@@ -117,14 +88,14 @@ export function PresenceChart({ playerId }: { playerId: string }) {
         <InlineBanner
           tone="crit"
           title="Не удалось загрузить онлайн по дням"
-          description={error}
+          description={describeLoadError(error)}
           action={
-            <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+            <Button size="sm" onClick={() => void refresh()}>
               Повторить
             </Button>
           }
         />
-      ) : loading || !data ? (
+      ) : !data ? (
         <Skeleton variant="card" label="Загрузка онлайна по дням" />
       ) : (
         <DailyBarChart bars={bars} />
