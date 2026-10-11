@@ -146,8 +146,8 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     // Reset synchronously: a keyset cursor is bound to the filters it was
     // issued for, and a stale in-flight loadMore no longer clears the busy
     // state itself, so both would otherwise outlive the filter change.
-    setRows([]);
-    setLiveRows([]);
+    setRows((prev) => (prev.length === 0 ? prev : []));
+    setLiveRows((prev) => (prev.length === 0 ? prev : []));
     setNextCursor(null);
     setLoadingMore(false);
     apiFetch<Partial<CombatListResponse>>(

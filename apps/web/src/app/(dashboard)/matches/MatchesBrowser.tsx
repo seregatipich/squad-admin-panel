@@ -129,7 +129,7 @@ export function MatchesBrowser() {
     // it, and the previous query's rows must not stay on screen as if they
     // answered the new one.
     setNextCursor(null);
-    setItems([]);
+    setItems((prev) => (prev.length === 0 ? prev : []));
     setLoadingMore(false);
     apiFetch<unknown>(`/api/v1/matches?${buildListApiQuery(filters, { limit: PAGE_LIMIT })}`)
       .then(parseMatchListResponse)
