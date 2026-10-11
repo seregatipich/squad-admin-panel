@@ -218,10 +218,11 @@ export function createSeedScheduleDeps(
     loadEnabledEntries: () => loadEnabledSeedScheduleEntries(db),
     isDepotUpdating: () => isDepotUpdating(redis),
     getSeedingLiveness: (serverId) => getSeedingLiveness(redis, serverId),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     notifySeeders: (entry, occurrence) =>
       notifyScheduledSeeders(db, redis, bridge, entry, occurrence),
     setLastExecutedAt: (entryId, executedAt) => setLastExecutedAt(db, entryId, executedAt),
     writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    auditedDepotSkips: new Set<string>(),
   };
 }

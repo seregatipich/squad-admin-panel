@@ -64,7 +64,12 @@ export interface ScheduledTaskTickDeps {
   now?: Date;
   loadEnabledTasks(): Promise<ScheduledTaskEntry[]>;
   isDepotUpdating(): Promise<boolean>;
-  sendRconCommand(input: SendRconCommandInput): Promise<void>;
+  /**
+   * Enqueues the command under `requestId`; worker-rcon runs a request id at
+   * most once, so re-dispatching an occurrence whose cursor write failed is a
+   * no-op for RCON task types.
+   */
+  sendRconCommand(input: SendRconCommandInput, requestId: string): Promise<void>;
   /** Restarts a server via the SRV-3 container-restart mechanism. */
   restartServer(serverId: string): Promise<void>;
   setLastExecutedAt(taskId: string, executedAt: Date): Promise<void>;
@@ -123,14 +128,26 @@ export function resolveDueOccurrence(entry: ScheduledTaskEntry, now: Date): Date
 }
 
 /**
+ * RCON request id of one scheduled-task occurrence. Deterministic, so a tick
+ * that re-dispatches the occurrence (its cursor write failed) reuses the id
+ * and worker-rcon drops the duplicate instead of changing the layer or
+ * broadcasting twice.
+ */
+export function scheduledTaskRequestId(taskId: string, occurrence: Date): string {
+  return `scheduled-task:${taskId}:${occurrence.toISOString()}`;
+}
+
+/**
  * Dispatches the RCON/restart action for a task. Restart uses the SRV-3
  * container-restart boundary (`deps.restartServer`); the layer and broadcast
  * types enqueue the corresponding operator command on worker-rcon's stream.
+ * RCON commands carry {@link scheduledTaskRequestId} for `occurrence`.
  * Throws when a layer/broadcast task is missing its required `params` value —
  * the caller records that as a `failed` run.
  */
 async function dispatchTask(
   entry: ScheduledTaskEntry,
+  occurrence: Date,
   deps: ScheduledTaskTickDeps,
 ): Promise<{ command: string; broadcast?: { text: string; listLength: number } }> {
   switch (entry.taskType) {
@@ -144,7 +161,10 @@ async function dispatchTask(
         throw new Error(`scheduled_task ${entry.id} (${entry.taskType}) is missing a layer`);
       const command: RconOperatorCommandName =
         entry.taskType === 'change_layer' ? 'AdminChangeLayer' : 'AdminSetNextLayer';
-      await deps.sendRconCommand({ serverId: entry.serverId, command, args: [layer] });
+      await deps.sendRconCommand(
+        { serverId: entry.serverId, command, args: [layer] },
+        scheduledTaskRequestId(entry.id, occurrence),
+      );
       return { command };
     }
     case 'broadcast': {
@@ -159,11 +179,10 @@ async function dispatchTask(
       // Texts are stored with the raw token so a broadcast fanned out to several
       // servers names each target, not the server it was authored on (#640).
       const text = template.replace(/\{server\}/g, () => entry.serverName);
-      await deps.sendRconCommand({
-        serverId: entry.serverId,
-        command: 'AdminBroadcast',
-        args: [text],
-      });
+      await deps.sendRconCommand(
+        { serverId: entry.serverId, command: 'AdminBroadcast', args: [text] },
+        scheduledTaskRequestId(entry.id, occurrence),
+      );
       return { command: 'AdminBroadcast', broadcast: { text, listLength: list.length } };
     }
   }
@@ -229,7 +248,7 @@ export async function runScheduledTaskTick(
       let command: string;
       let broadcast: { text: string; listLength: number } | undefined;
       try {
-        ({ command, broadcast } = await dispatchTask(entry, deps));
+        ({ command, broadcast } = await dispatchTask(entry, occurrence, deps));
       } catch (err) {
         failed++;
         const message = err instanceof Error ? err.message : String(err);

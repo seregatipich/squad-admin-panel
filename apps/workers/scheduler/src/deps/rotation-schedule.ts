@@ -54,7 +54,7 @@ export function createRotationScheduleDeps(
   return {
     loadEnabledEntries: () => loadEnabledRotationScheduleEntries(db),
     isDepotUpdating: () => isDepotUpdating(redis),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     setLastExecutedAt: (entryId, executedAt) =>
       setRotationScheduleLastExecutedAt(db, entryId, executedAt),
     writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
