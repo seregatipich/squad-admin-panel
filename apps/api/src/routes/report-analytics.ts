@@ -1,3 +1,4 @@
+import type { ReportAnalytics } from '@squad/shared-types';
 import { sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -93,52 +94,7 @@ interface TopReporterRow extends Record<string, unknown> {
   spam_flagged: boolean;
 }
 
-interface ReportAnalyticsPayload {
-  server_id: string | null;
-  from: string;
-  to: string;
-  summary: {
-    total: number;
-    by_status: { pending: number; in_review: number; resolved: number; rejected: number };
-    avg_resolution_seconds: number | null;
-    median_resolution_seconds: number | null;
-  };
-  trend: Array<{ day: string; count: number }>;
-  by_server: Array<{
-    server_id: string;
-    server_name: string | null;
-    total: number;
-    resolved: number;
-    rejected: number;
-  }>;
-  by_handler: Array<{
-    player_id: string;
-    name: string | null;
-    handled: number;
-    resolved: number;
-    rejected: number;
-    avg_resolution_seconds: number | null;
-  }>;
-  top_targets: Array<{
-    player_id: string;
-    name: string | null;
-    count_30d: number;
-    count_90d: number;
-  }>;
-  top_reporters: Array<{
-    player_id: string;
-    name: string | null;
-    total: number;
-    resolved: number;
-    rejected: number;
-    confirmed: number;
-    accuracy: number;
-    trusted: boolean;
-    spam_flagged: boolean;
-  }>;
-}
-
-function toCsv(payload: ReportAnalyticsPayload): string {
+function toCsv(payload: ReportAnalytics): string {
   const lines: string[] = ['section,key,value'];
   const push = (section: string, key: string, value: string | number) => {
     lines.push([csvCell(section), csvCell(key), csvCell(String(value))].join(','));
@@ -304,7 +260,7 @@ const reportAnalyticsRoutes: FastifyPluginAsync = async (app) => {
         ]);
       const summaryRow = summaryRows[0];
 
-      const payload: ReportAnalyticsPayload = {
+      const payload: ReportAnalytics = {
         server_id: serverId,
         from: fromIso,
         to: toIso,

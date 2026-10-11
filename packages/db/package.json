@@ -35,6 +35,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@squad/shared-types": "workspace:*",
     "@types/node": "^26.6.4",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",

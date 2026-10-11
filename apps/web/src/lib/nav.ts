@@ -11,6 +11,7 @@
  * becomes a mega-menu with a column per child group.
  */
 
+import { ru } from '@/i18n/dictionaries/ru';
 import type { TranslationKey } from '@/i18n/translate';
 
 /** Translation keys used for navigation labels (the `nav.*` namespace). */
@@ -20,10 +21,9 @@ type NavLabelKey = Extract<TranslationKey, `nav.${string}`>;
  * A single navigable page, or a menu column header when `children` is set.
  * `permission`, when set, gates visibility.
  *
- * `label` is the Russian source label (also the CommandPalette search/display
- * text). `labelKey`, when set, is the i18n key the localized bar renders
- * through the translator; it defaults to matching `label` in the
- * Russian dictionary (guarded by a test in `nav.test.ts`).
+ * `label` and `hint` are the Russian texts (also the CommandPalette search/display text); they
+ * are read from the `ru` dictionary by `labelKey`/`hintKey`, so a text exists only there. The
+ * keys are what the localized bar renders through the translator.
  */
 export interface NavItem {
   /** Omitted for a column header rendered via `children` — it has no page of its own. */
@@ -50,189 +50,155 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-export const NAV_GROUPS: NavGroup[] = [
+/** {@link NavItem} as written below: the texts come from the dictionary. */
+type RawNavItem = Omit<NavItem, 'label' | 'labelKey' | 'hint' | 'children'> & {
+  labelKey: NavLabelKey;
+  children?: RawNavItem[];
+};
+
+/** {@link NavGroup} as written below. */
+interface RawNavGroup {
+  labelKey?: NavLabelKey;
+  items: RawNavItem[];
+}
+
+const RAW_NAV_GROUPS: RawNavGroup[] = [
   {
-    items: [{ href: '/dashboard', label: 'Дашборд', labelKey: 'nav.dashboard' }],
+    items: [{ href: '/dashboard', labelKey: 'nav.dashboard' }],
   },
   {
-    label: 'Серверы',
     labelKey: 'nav.group.servers',
     items: [
       {
         href: '/servers',
-        label: 'Все серверы',
         labelKey: 'nav.servers',
-        hint: 'список и состояние',
         hintKey: 'nav.hint.servers',
         permission: 'server:view',
       },
       {
         href: '/servers/new',
-        label: 'Создать сервер',
         labelKey: 'nav.serversNew',
-        hint: 'порты, слоты, лимиты',
         hintKey: 'nav.hint.serversNew',
         permission: 'server:install',
       },
       {
         href: '/servers/archive',
-        label: 'Архив',
         labelKey: 'nav.serversArchive',
-        hint: 'удалённые серверы',
         hintKey: 'nav.hint.serversArchive',
         permission: 'server:view',
       },
     ],
   },
   {
-    label: 'Игроки',
     labelKey: 'nav.players',
     items: [
       {
         href: '/all-players',
-        label: 'Все игроки',
         labelKey: 'nav.allPlayers',
-        hint: 'поиск по нику и SteamID',
         hintKey: 'nav.hint.allPlayers',
       },
       {
         href: '/suspects',
-        label: 'Метки',
         labelKey: 'nav.suspects',
-        hint: 'наблюдение и подозрения',
         hintKey: 'nav.hint.suspects',
       },
       {
         href: '/banned-names',
-        label: 'Забаненные ники',
         labelKey: 'nav.bannedNames',
-        hint: 'маски запрещённых имён',
         hintKey: 'nav.hint.bannedNames',
       },
       {
         href: '/external-bans',
-        label: 'Внешние баны',
         labelKey: 'nav.externalBans',
-        hint: 'импорт из чужих источников',
         hintKey: 'nav.hint.externalBans',
       },
       {
         href: '/vips',
-        label: 'VIP',
         labelKey: 'nav.vips',
-        hint: 'привилегии и сроки',
         hintKey: 'nav.hint.vips',
         permission: 'user:view',
       },
       {
         href: '/users',
-        label: 'Администрация',
         labelKey: 'nav.administration',
-        hint: 'учётные записи панели',
         hintKey: 'nav.hint.administration',
         permission: 'user:view',
       },
     ],
   },
   {
-    label: 'Инструменты',
     labelKey: 'nav.tools',
     items: [
       {
-        label: 'Статистика',
         labelKey: 'nav.statistics',
         children: [
           {
             href: '/statistics',
-            label: 'Статистика',
             labelKey: 'nav.statistics',
-            hint: 'сводка по серверам',
             hintKey: 'nav.hint.statistics',
           },
           {
             href: '/leaderboards',
-            label: 'Лидерборды',
             labelKey: 'nav.leaderboards',
-            hint: 'топ игроков',
             hintKey: 'nav.hint.leaderboards',
           },
           {
             href: '/leaderboards/bonuses',
-            label: 'Бонусы',
             labelKey: 'nav.bonusLeaderboard',
-            hint: 'начисления экономики',
             hintKey: 'nav.hint.bonusLeaderboard',
             requiresEconomy: true,
           },
           {
             href: '/matches',
-            label: 'Матчи',
             labelKey: 'nav.matches',
-            hint: 'история игр',
             hintKey: 'nav.hint.matches',
           },
         ],
       },
       {
-        label: 'Разбор',
         labelKey: 'nav.section.analysis',
         children: [
           {
             href: '/combat-log',
-            label: 'Боевой лог',
             labelKey: 'nav.combatLog',
-            hint: 'убийства, урон, поднятия',
             hintKey: 'nav.hint.combatLog',
           },
           {
             href: '/moderation/teamkills',
-            label: 'Тимкиллы',
             labelKey: 'nav.teamkills',
-            hint: 'огонь по своим',
             hintKey: 'nav.hint.teamkills',
           },
           {
             href: '/votes',
-            label: 'Голосования',
             labelKey: 'nav.votes',
-            hint: 'смена карты и кики',
             hintKey: 'nav.hint.votes',
           },
           {
             href: '/balancer',
-            label: 'Балансировщик',
             labelKey: 'nav.balancer',
-            hint: 'распределение по командам',
             hintKey: 'nav.hint.balancer',
             permission: 'balancer:view',
           },
         ],
       },
       {
-        label: 'Обращения',
         labelKey: 'nav.section.requests',
         children: [
           {
             href: '/reports',
-            label: 'Жалобы',
             labelKey: 'nav.reports',
-            hint: 'от игроков',
             hintKey: 'nav.hint.reports',
             showsPendingReports: true,
           },
           {
             href: '/appeals',
-            label: 'Апелляции',
             labelKey: 'nav.appeals',
-            hint: 'обжалование банов',
             hintKey: 'nav.hint.appeals',
             permission: 'mod:unban',
           },
           {
             href: '/issues',
-            label: 'Тикеты',
             labelKey: 'nav.issues',
-            hint: 'внутренние задачи',
             hintKey: 'nav.hint.issues',
           },
         ],
@@ -240,184 +206,138 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'Сообщество',
     labelKey: 'nav.group.community',
     items: [
       {
         href: '/clans',
-        label: 'Кланы',
         labelKey: 'nav.clans',
-        hint: 'составы и теги',
         hintKey: 'nav.hint.clans',
       },
       {
         href: '/events',
-        label: 'События',
         labelKey: 'nav.events',
-        hint: 'ивенты и расписание',
         hintKey: 'nav.hint.events',
       },
       {
         href: '/chat',
-        label: 'Чат',
         labelKey: 'nav.chat',
-        hint: 'игровой чат и броадкаст',
         hintKey: 'nav.hint.chat',
       },
       {
         href: '/notes',
-        label: 'Заметки',
         labelKey: 'nav.notes',
-        hint: 'внутренние записи',
         hintKey: 'nav.hint.notes',
       },
     ],
   },
   {
-    label: 'Аудит',
     labelKey: 'nav.group.audit',
     items: [
       {
         href: '/audit',
-        label: 'Журнал действий',
         labelKey: 'nav.audit',
-        hint: 'кто что сделал',
         hintKey: 'nav.hint.audit',
       },
       {
         href: '/logs',
-        label: 'Логи',
         labelKey: 'nav.logs',
-        hint: 'сырые логи хоста и серверов',
         hintKey: 'nav.hint.logs',
         permission: 'host:view',
       },
     ],
   },
   {
-    label: 'Настройки',
     labelKey: 'nav.group.settings',
     items: [
       {
-        label: 'Панель',
         labelKey: 'nav.section.panel',
         children: [
           {
             href: '/settings/account',
-            label: 'Аккаунт',
             labelKey: 'nav.account',
-            hint: 'профиль и вход',
             hintKey: 'nav.hint.account',
           },
           {
             href: '/settings/groups',
-            label: 'Группы',
             labelKey: 'nav.groups',
-            hint: 'роли и права',
             hintKey: 'nav.hint.groups',
             permission: 'role:view',
           },
           {
             href: '/settings/tokens',
-            label: 'API-токены',
             labelKey: 'nav.tokens',
-            hint: 'ключи доступа',
             hintKey: 'nav.hint.tokens',
           },
           {
             href: '/settings/backup',
-            label: 'Бэкапы',
             labelKey: 'nav.backup',
-            hint: 'резервные копии',
             hintKey: 'nav.hint.backup',
             permission: 'host:manage',
           },
         ],
       },
       {
-        label: 'Модерация',
         labelKey: 'nav.moderation',
         children: [
           {
             href: '/settings/mark-types',
-            label: 'Типы меток',
             labelKey: 'nav.markTypes',
-            hint: 'причины наблюдения',
             hintKey: 'nav.hint.markTypes',
             permission: 'role:edit',
           },
           {
             href: '/settings/chat-flags',
-            label: 'Флаги чата',
             labelKey: 'nav.chatFlags',
-            hint: 'стоп-слова',
             hintKey: 'nav.hint.chatFlags',
             permission: 'role:edit',
           },
           {
             href: '/settings/alt-detection',
-            label: 'Альт-детект',
             labelKey: 'nav.altDetection',
-            hint: 'поиск мультиаккаунтов',
             hintKey: 'nav.hint.altDetection',
             permission: 'player:view_ips',
           },
           {
             href: '/settings/whitelist',
-            label: 'Whitelist',
             labelKey: 'nav.whitelist',
-            hint: 'зарезервированные слоты',
             hintKey: 'nav.hint.whitelist',
             permission: 'whitelist:view',
           },
           {
             href: '/settings/clan-guard',
-            label: 'Защита клан-тегов',
             labelKey: 'nav.clanGuard',
-            hint: 'чужие теги',
             hintKey: 'nav.hint.clanGuard',
           },
           {
             href: '/settings/ban-sources',
-            label: 'Источники банов',
             labelKey: 'nav.banSources',
-            hint: 'внешние списки',
             hintKey: 'nav.hint.banSources',
           },
         ],
       },
       {
-        label: 'Игра',
         labelKey: 'nav.section.game',
         children: [
           {
             href: '/settings/seasons',
-            label: 'Сезоны',
             labelKey: 'nav.seasons',
-            hint: 'периоды статистики',
             hintKey: 'nav.hint.seasons',
             permission: 'role:edit',
           },
           {
             href: '/settings/economy',
-            label: 'Экономика',
             labelKey: 'nav.economy',
-            hint: 'бонусы за онлайн',
             hintKey: 'nav.hint.economy',
           },
           {
             href: '/settings/message-templates',
-            label: 'Шаблоны сообщений',
             labelKey: 'nav.messageTemplates',
-            hint: 'ответы админов',
             hintKey: 'nav.hint.messageTemplates',
             permission: 'role:edit',
           },
           {
             href: '/settings/seed-notifications',
-            label: 'Уведомления о сидинге',
             labelKey: 'nav.seedNotifications',
-            hint: 'зов на пустой сервер',
             hintKey: 'nav.hint.seedNotifications',
             // The page lists servers through GET /api/v1/servers, which needs server:view.
             permission: 'server:view',
@@ -425,44 +345,33 @@ export const NAV_GROUPS: NavGroup[] = [
         ],
       },
       {
-        label: 'Автоматика',
         labelKey: 'nav.section.automation',
         children: [
           {
             href: '/settings/alerts',
-            label: 'Оповещения',
             labelKey: 'nav.alerts',
-            hint: 'пороги и каналы',
             hintKey: 'nav.hint.alerts',
           },
           {
             href: '/settings/automation',
-            label: 'Автоматизация',
             labelKey: 'nav.automation',
-            hint: 'правила и триггеры',
             hintKey: 'nav.hint.automation',
           },
           {
             href: '/settings/integrations/discord',
-            label: 'Discord',
             labelKey: 'nav.discord',
-            hint: 'вебхуки и роли',
             hintKey: 'nav.hint.discord',
             permission: 'integration:manage',
           },
           {
             href: '/settings/integrations/geoip',
-            label: 'GeoIP (MaxMind)',
             labelKey: 'nav.geoip',
-            hint: 'база геолокации',
             hintKey: 'nav.hint.geoip',
             permission: 'integration:manage',
           },
           {
             href: '/settings/integrations/media',
-            label: 'Публикация медиа',
             labelKey: 'nav.mediaPublishing',
-            hint: 'скриншоты и клипы',
             hintKey: 'nav.hint.mediaPublishing',
             permission: 'integration:manage',
           },
@@ -477,6 +386,22 @@ export const NAV_GROUPS: NavGroup[] = [
  * group labels and expanding `children` columns into their sub-items (the
  * column header itself has no page of its own, so it is not included).
  */
+function resolveItem(item: RawNavItem): NavItem {
+  const { children, ...rest } = item;
+  return {
+    ...rest,
+    label: ru[item.labelKey],
+    ...(item.hintKey ? { hint: ru[item.hintKey] } : {}),
+    ...(children ? { children: children.map(resolveItem) } : {}),
+  };
+}
+
+/** The navigation tree with its Russian texts filled in from the dictionary. */
+export const NAV_GROUPS: NavGroup[] = RAW_NAV_GROUPS.map((group) => ({
+  ...(group.labelKey ? { labelKey: group.labelKey, label: ru[group.labelKey] } : {}),
+  items: group.items.map(resolveItem),
+}));
+
 export function flattenNavItems(groups: NavGroup[]): NavItem[] {
   return groups.flatMap((group) =>
     group.items.flatMap((item) => (item.children ? item.children : [item])),

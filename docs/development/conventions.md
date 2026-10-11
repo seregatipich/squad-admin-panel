@@ -132,6 +132,8 @@ Three sources must be kept in sync whenever a bridge RPC method is added, rename
 2. `packages/bridge-client/src/client.ts` — typed method wrappers.
 3. `apps/bridge/internal/handlers/handlers.go` — Go dispatch map.
 
+`packages/shared-config/test/bridge-go-parity.test.ts` reads the Go source and fails when the method list, the config-file allowlist, the data roots, the image names, the container-name pattern or the frame limit differ between TypeScript and Go, so a change on one side only cannot reach CI green.
+
 Keep the `validate.*` allowlist in the Go handler tight. Add an e2e test case covering the success path and the forbidden path (path/image allowlist violation) in `apps/api/test/e2e/bridge-rpc.e2e.test.ts`.
 
 ## Commit style
