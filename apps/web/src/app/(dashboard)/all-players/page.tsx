@@ -191,6 +191,7 @@ export default function PlayersPage() {
     <PageContainer>
       <PageHeader
         title="Все игроки"
+        subtitle="Поиск по нику, SteamID или EOS ID. Клик по игроку открывает карточку: история, метки, модерация."
         meta={
           <>
             <span>всего: {data?.total ?? 0}</span>
@@ -283,7 +284,7 @@ export default function PlayersPage() {
                   directionText={SORT_DIRECTION_TEXT}
                 />
                 <Th>SteamID64</Th>
-                <Th>EOS ID</Th>
+                <Th className="hidden xl:table-cell">EOS ID</Th>
                 <SortableTh
                   sortKey="total_time"
                   activeKey={sortState.key}
@@ -325,17 +326,23 @@ export default function PlayersPage() {
                       />
                     </Td>
                     <Td>
-                      <span className="inline-flex items-center gap-2">
+                      <span className="inline-flex items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line bg-raised text-sm font-semibold uppercase text-ink-2"
+                        >
+                          {p.canonical_name.trim().charAt(0) || '?'}
+                        </span>
                         <Link
                           href={`/all-players/${p.id}`}
-                          className="font-medium text-accent no-underline hover:brightness-110"
+                          className="text-[15px] font-semibold text-ink no-underline hover:text-accent"
                         >
                           {p.canonical_name}
                         </Link>
                         <PlayerMarkBadge marks={playerMarks} />
                       </span>
                     </Td>
-                    <Td className="font-mono text-xs">
+                    <Td className="font-mono text-sm">
                       {p.steam_id64 ? (
                         <a
                           href={`https://steamcommunity.com/profiles/${p.steam_id64}`}
@@ -349,14 +356,16 @@ export default function PlayersPage() {
                         <span className="text-ink-3">—</span>
                       )}
                     </Td>
-                    <Td className="font-mono text-2xs text-ink-3">{p.eos_id ?? '—'}</Td>
-                    <Td numeric className="font-mono text-xs">
+                    <Td className="hidden font-mono text-xs text-ink-3 xl:table-cell">
+                      {p.eos_id ?? '—'}
+                    </Td>
+                    <Td numeric className="text-sm font-semibold text-ink">
                       {fmtDuration(p.total_time_played_seconds)}
                     </Td>
-                    <Td className="text-xs text-ink-3">
+                    <Td className="text-sm text-ink-3">
                       <DateTime value={p.first_seen_at} locale={locale} />
                     </Td>
-                    <Td className="text-xs text-ink-3">
+                    <Td className="text-sm text-ink-3">
                       {online ? (
                         <span className="text-good">сейчас на сервере</span>
                       ) : (
