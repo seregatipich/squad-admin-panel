@@ -514,6 +514,21 @@ describe('usePolledResource: setData', () => {
     expect(result.current.data).toEqual({ n: 10 });
   });
 
+  it('writes to the current key even from a setData captured before a key change', async () => {
+    const { result, rerender } = renderHook(
+      ({ key }: { key: string }) => usePolledResource(key, () => Promise.resolve(`${key}`)),
+      { initialProps: { key: 'a' } },
+    );
+    await flush();
+    const capturedSetData = result.current.setData;
+
+    rerender({ key: 'b' });
+    await flush();
+    act(() => capturedSetData('patched'));
+    expect(result.current.data).toBe('patched');
+    expect(result.current.loading).toBe(false);
+  });
+
   it('hands the updater undefined before the first answer', () => {
     const { fetcher } = controlledFetcher<string>();
     const { result } = renderHook(() => usePolledResource('k', fetcher));
