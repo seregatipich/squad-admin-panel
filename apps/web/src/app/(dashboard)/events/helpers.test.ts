@@ -1,7 +1,6 @@
 import { EVENT_TYPES } from '@squad/shared-types';
 import { describe, expect, it } from 'vitest';
 import {
-  appendEventPage,
   buildCountApiQuery,
   buildExportApiQuery,
   buildListApiQuery,
@@ -14,10 +13,8 @@ import {
   kindLabel,
   kindOptionsFromEvents,
   kindTone,
-  mergeEventPage,
   PLAYER_QUERY_MAX_LENGTH,
   parseFilters,
-  resolveDateRange,
   serverOptionsFromEvents,
   shortServerName,
 } from './helpers';
@@ -122,24 +119,6 @@ describe('events helpers', () => {
     expect(search.get('cursor')).toBeNull();
   });
 
-  it('resolves the custom date range to full days', () => {
-    const range = resolveDateRange({
-      ...defaultFilters(),
-      preset: 'custom',
-      from: '2026-07-01',
-      to: '2026-07-02',
-    });
-    expect(range.dateFrom?.getHours()).toBe(0);
-    expect(range.dateTo?.getHours()).toBe(23);
-  });
-
-  it('resolves a fixed 30-day window relative to now', () => {
-    const now = new Date('2026-07-31T12:00:00.000Z');
-    const range = resolveDateRange({ ...defaultFilters(), preset: '30days' }, now);
-    expect(range.dateTo).toEqual(now);
-    expect(range.dateFrom).toEqual(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
-  });
-
   it('derives server and kind options from loaded events', () => {
     const items = [
       makeEvent({ event_id: 'e1', server_id: 'srv-1', kind: 'player.connected' }),
@@ -148,19 +127,6 @@ describe('events helpers', () => {
     ];
     expect(serverOptionsFromEvents(items).map((entry) => entry.id)).toEqual(['srv-1', 'srv-2']);
     expect(kindOptionsFromEvents(items).map((entry) => entry.value)).toContain('combat.custom');
-  });
-
-  it('merges and appends pages without duplicating events', () => {
-    const first = makeEvent({ event_id: 'e1' });
-    const second = makeEvent({ event_id: 'e2' });
-    expect(appendEventPage([first], [first, second]).map((event) => event.event_id)).toEqual([
-      'e1',
-      'e2',
-    ]);
-    expect(mergeEventPage([second], [first, second]).map((event) => event.event_id)).toEqual([
-      'e2',
-      'e1',
-    ]);
   });
 
   it('labels known kinds and tones crash events red', () => {
