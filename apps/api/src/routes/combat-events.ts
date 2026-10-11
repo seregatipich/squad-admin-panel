@@ -7,6 +7,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
+import { int8CursorId, timestampIdCursor } from '../lib/cursor.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -61,22 +62,7 @@ function asArray<T>(value: T | T[] | undefined): T[] {
   return Array.isArray(value) ? value : [value];
 }
 
-function encodeCursor(occurredAt: Date, id: bigint): string {
-  return Buffer.from(`${occurredAt.toISOString()}~${id.toString()}`).toString('base64url');
-}
-
-function decodeCursor(raw: string): { occurredAt: Date; id: bigint } | null {
-  try {
-    const decoded = Buffer.from(raw, 'base64url').toString('utf8');
-    const sep = decoded.lastIndexOf('~');
-    if (sep < 0) return null;
-    const occurredAt = new Date(decoded.slice(0, sep));
-    if (Number.isNaN(occurredAt.getTime())) return null;
-    return { occurredAt, id: BigInt(decoded.slice(sep + 1)) };
-  } catch {
-    return null;
-  }
-}
+const cursorCodec = timestampIdCursor(int8CursorId);
 
 const DAMAGE_CURSOR_PREFIX = 'damage:';
 
@@ -242,12 +228,12 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
               : sql`(${combatEvents.damage}, ${combatEvents.id}) > (${cursor.damage}::numeric, ${cursorId}::bigint)`,
           );
         } else {
-          const cursor = decodeCursor(query.cursor);
+          const cursor = cursorCodec.decode(query.cursor);
           if (!cursor) {
             reply.code(400);
             return { error: 'invalid_cursor' };
           }
-          const cursorAt = cursor.occurredAt.toISOString();
+          const cursorAt = cursor.at.toISOString();
           const cursorId = cursor.id.toString();
           pageClauses.push(
             sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
@@ -309,7 +295,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
         nextCursor: last
           ? damageSort
             ? encodeDamageCursor(String(last.damage), last.id)
-            : encodeCursor(last.occurredAt, last.id)
+            : cursorCodec.encode(last.occurredAt, last.id)
           : null,
         // The count is the same for every page of one filter set, so it is
         // computed for the first page only; cursor pages answer null and the
@@ -348,14 +334,14 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
     yield `${CSV_COLUMNS.join(',')}\r\n`;
     if (empty) return;
 
-    let cursor: { occurredAt: Date; id: bigint } | null = null;
+    let cursor: { at: Date; id: bigint } | null = null;
     let remaining = EXPORT_MAX;
 
     while (remaining > 0) {
       const batchSize = Math.min(EXPORT_BATCH, remaining);
       const pageClauses = [...baseClauses];
       if (cursor) {
-        const cursorAt = cursor.occurredAt.toISOString();
+        const cursorAt = cursor.at.toISOString();
         const cursorId = cursor.id.toString();
         pageClauses.push(
           sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
@@ -394,7 +380,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
       for (const row of rows) chunk += `${csvRow(row)}\r\n`;
       yield chunk;
 
-      cursor = { occurredAt: tail.occurredAt, id: tail.id };
+      cursor = { at: tail.occurredAt, id: tail.id };
       remaining -= rows.length;
       if (rows.length < batchSize) break;
     }

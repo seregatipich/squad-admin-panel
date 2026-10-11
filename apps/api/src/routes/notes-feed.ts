@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
+import { splitUuidCursor } from '../lib/cursor.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -99,13 +100,11 @@ function encodeCursor(row: { createdAt: Date; id: string }): string {
 }
 
 function parseCursor(raw: string): { createdAt: Date; id: string } | null {
-  const sep = raw.indexOf('_');
-  if (sep === -1) return null;
-  const millis = Number(raw.slice(0, sep));
-  const id = raw.slice(sep + 1);
+  const parts = splitUuidCursor(raw);
+  if (!parts) return null;
+  const millis = Number(parts.head);
   if (!Number.isInteger(millis) || Math.abs(millis) > 8.64e15) return null;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return { createdAt: new Date(millis), id };
+  return { createdAt: new Date(millis), id: parts.id };
 }
 
 const CSV_COLUMNS = [

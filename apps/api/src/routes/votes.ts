@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-or
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { timestampIdCursor, uuidCursorId } from '../lib/cursor.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 
 const LIMIT_DEFAULT = 50;
@@ -40,29 +41,8 @@ function asArray<T>(value: T | T[] | undefined): T[] {
   return Array.isArray(value) ? value : [value];
 }
 
-interface Cursor {
-  startedAt: Date;
-  id: string;
-}
-
-function encodeCursor(startedAt: Date, id: string): string {
-  return Buffer.from(`${startedAt.toISOString()}~${id}`, 'utf-8').toString('base64url');
-}
-
-function decodeCursor(raw: string): Cursor | null {
-  try {
-    const decoded = Buffer.from(raw, 'base64url').toString('utf-8');
-    const sep = decoded.lastIndexOf('~');
-    if (sep < 0) return null;
-    const startedAt = new Date(decoded.slice(0, sep));
-    const id = decoded.slice(sep + 1);
-    if (Number.isNaN(startedAt.getTime())) return null;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-    return { startedAt, id };
-  } catch {
-    return null;
-  }
-}
+const cursorCodec = timestampIdCursor(uuidCursorId);
+type Cursor = NonNullable<ReturnType<typeof cursorCodec.decode>>;
 
 const ballotCountSql = sql<number>`(SELECT count(*)::int FROM ${gameVoteBallots} WHERE ${gameVoteBallots.voteId} = ${gameVotes.id})`;
 
@@ -163,7 +143,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
   }
 
   function keysetPredicate(order: OrderDir, cursor: Cursor): SQL {
-    const stamp = cursor.startedAt.toISOString();
+    const stamp = cursor.at.toISOString();
     if (order === 'desc') {
       return sql`(${gameVotes.startedAt} < ${stamp}::timestamptz OR (${gameVotes.startedAt} = ${stamp}::timestamptz AND ${gameVotes.id} < ${cursor.id}::uuid))`;
     }
@@ -181,7 +161,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
       const clauses = buildFilters(req.query);
 
       if (req.query.cursor) {
-        const cursor = decodeCursor(req.query.cursor);
+        const cursor = cursorCodec.decode(req.query.cursor);
         if (!cursor) {
           reply.code(400);
           return { error: 'invalid_cursor' };
@@ -202,7 +182,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
-      const nextCursor = hasMore && last ? encodeCursor(last.startedAt, last.id) : null;
+      const nextCursor = hasMore && last ? cursorCodec.encode(last.startedAt, last.id) : null;
 
       return {
         items: page.map(serializeVote),

@@ -21,6 +21,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { splitUuidCursor } from '../lib/cursor.js';
 import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
@@ -155,12 +156,10 @@ function encodeCursor(row: { generatedAt: Date; id: string }): string {
 }
 
 function parseCursor(raw: string): { generatedAt: Date; id: string } | null {
-  const sep = raw.indexOf('_');
-  if (sep === -1) return null;
-  const millis = Number(raw.slice(0, sep));
-  const id = raw.slice(sep + 1);
-  if (!Number.isFinite(millis) || !/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return { generatedAt: new Date(millis), id };
+  const parts = splitUuidCursor(raw);
+  const millis = Number(parts?.head);
+  if (!parts || !Number.isFinite(millis)) return null;
+  return { generatedAt: new Date(millis), id: parts.id };
 }
 
 /**
