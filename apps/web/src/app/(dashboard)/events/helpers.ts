@@ -204,17 +204,9 @@ export function shortServerName(
   return '—';
 }
 
-export function serverOptionsFromEvents(items: EventListItem[]): ServerOption[] {
-  const seen = new Map<string, ServerOption>();
-  for (const item of items) {
-    if (!item.server_id || seen.has(item.server_id)) continue;
-    seen.set(item.server_id, {
-      id: item.server_id,
-      display_name: item.server_name,
-      slug: item.server_slug,
-    });
-  }
-  return Array.from(seen.values());
+export function eventServer(event: EventListItem): ServerOption | null {
+  if (!event.server_id) return null;
+  return { id: event.server_id, display_name: event.server_name, slug: event.server_slug };
 }
 
 export function kindOptionsFromEvents(

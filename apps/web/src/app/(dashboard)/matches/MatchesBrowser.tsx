@@ -22,12 +22,12 @@ import {
   isOpenMatch,
   type MatchListItem,
   type MatchListScrollSnapshot,
+  matchServer,
   nextSort,
   PAGE_LIMIT,
   parseFilters,
   readMatchListScroll,
   saveMatchListScroll,
-  serverOptionsFromMatches,
   shouldDelayMatchScrollRestore,
 } from './helpers';
 import { MatchFilterPanel } from './MatchFilterPanel';
@@ -182,7 +182,7 @@ export function MatchesBrowser() {
   useLiveSubscription('server.events.appended', onEventsAppended);
 
   const serverOptions = useMemo(
-    () => mergeServerOptions(fetchedServers, serverOptionsFromMatches(items)),
+    () => mergeServerOptions(fetchedServers, items, matchServer),
     [fetchedServers, items],
   );
 

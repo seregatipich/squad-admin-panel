@@ -48,7 +48,6 @@ import {
   type ResultTone,
   resultLabel,
   resultTone,
-  serverOptionsFromVotes,
   shortServerName,
   VOTE_TYPE_OPTIONS,
   type VoteBallot,
@@ -56,6 +55,7 @@ import {
   type VoteFilters,
   type VoteListItem,
   type VoteListResponse,
+  voteServer,
   voteTypeLabel,
 } from './helpers';
 
@@ -115,7 +115,7 @@ export function VotesBrowser() {
   useLiveSubscription('vote.ended', onVoteEnded);
 
   const serverOptions = useMemo(
-    () => mergeServerOptions(fetchedServers, serverOptionsFromVotes(items)),
+    () => mergeServerOptions(fetchedServers, items, voteServer),
     [fetchedServers, items],
   );
 

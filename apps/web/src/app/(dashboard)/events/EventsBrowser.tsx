@@ -32,11 +32,11 @@ import {
   type EventListResponse,
   type EventsAppendedBatch,
   EXPORT_ROW_LIMIT,
+  eventServer,
   eventsBatchAffectsList,
   kindOptionsFromEvents,
   PAGE_LIMIT,
   parseFilters,
-  serverOptionsFromEvents,
 } from './helpers';
 
 /** Минимальный промежуток между живыми перечитываниями первой страницы. */
@@ -240,7 +240,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   );
 
   const serverOptions = useMemo(
-    () => mergeServerOptions(fetchedServers, serverOptionsFromEvents(items)),
+    () => mergeServerOptions(fetchedServers, items, eventServer),
     [fetchedServers, items],
   );
 

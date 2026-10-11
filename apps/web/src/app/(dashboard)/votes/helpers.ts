@@ -179,17 +179,8 @@ export function shortServerName(vote: Pick<VoteListItem, 'server_slug' | 'server
   return '—';
 }
 
-export function serverOptionsFromVotes(items: VoteListItem[]): ServerOption[] {
-  const seen = new Map<string, ServerOption>();
-  for (const item of items) {
-    if (seen.has(item.server_id)) continue;
-    seen.set(item.server_id, {
-      id: item.server_id,
-      display_name: item.server_name,
-      slug: item.server_slug,
-    });
-  }
-  return Array.from(seen.values());
+export function voteServer(vote: VoteListItem): ServerOption {
+  return { id: vote.server_id, display_name: vote.server_name, slug: vote.server_slug };
 }
 
 export function formatDuration(seconds: number | null): string {

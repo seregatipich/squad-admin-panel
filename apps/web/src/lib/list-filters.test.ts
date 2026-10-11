@@ -6,6 +6,7 @@ import {
   setDateRangeParams,
   setPeriodParams,
   splitCsv,
+  toggleValue,
 } from './list-filters';
 
 describe('parsePeriod', () => {
@@ -51,19 +52,33 @@ describe('setDateRangeParams', () => {
   });
 });
 
+describe('toggleValue', () => {
+  it('adds and removes values immutably', () => {
+    expect(toggleValue(['a'], 'b')).toEqual(['a', 'b']);
+    expect(toggleValue(['a', 'b'], 'a')).toEqual(['b']);
+    const source = ['a'];
+    toggleValue(source, 'b');
+    expect(source).toEqual(['a']);
+  });
+});
+
 describe('splitCsv / mergeServerOptions', () => {
   it('drops blanks around comma-separated values', () => {
     expect(splitCsv(' a, ,b,')).toEqual(['a', 'b']);
     expect(splitCsv(null)).toEqual([]);
   });
 
-  it('keeps the fetched server over one seen on rows and sorts by name', () => {
+  it('keeps the fetched server over one seen on rows, skips rows without a server and sorts by name', () => {
+    const rows = [
+      { server: { id: 's2', display_name: 'ignored', slug: null } },
+      { server: { id: 's1', display_name: null, slug: 'alpha' } },
+      { server: { id: 's1', display_name: 'repeat', slug: null } },
+      { server: null },
+    ];
     const merged = mergeServerOptions(
       [{ id: 's2', display_name: 'Beta', slug: null }],
-      [
-        { id: 's2', display_name: 'ignored', slug: null },
-        { id: 's1', display_name: null, slug: 'alpha' },
-      ],
+      rows,
+      (row) => row.server,
     );
     expect(merged.map((option) => option.display_name ?? option.slug)).toEqual(['alpha', 'Beta']);
   });

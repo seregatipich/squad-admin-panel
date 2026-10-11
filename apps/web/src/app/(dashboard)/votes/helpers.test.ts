@@ -10,10 +10,10 @@ import {
   parseFilters,
   resultLabel,
   resultTone,
-  serverOptionsFromVotes,
   shortServerName,
   type VoteFilters,
   type VoteListItem,
+  voteServer,
   voteTypeLabel,
 } from './helpers';
 
@@ -178,13 +178,14 @@ describe('shortServerName', () => {
   });
 });
 
-describe('serverOptionsFromVotes', () => {
-  it('deduplicates servers from a vote list', () => {
-    const options = serverOptionsFromVotes([
-      makeVote({ id: 'v1', server_id: 's1' }),
-      makeVote({ id: 'v2', server_id: 's1' }),
-      makeVote({ id: 'v3', server_id: 's2' }),
-    ]);
-    expect(options.map((entry) => entry.id)).toEqual(['s1', 's2']);
+describe('voteServer', () => {
+  it('names the server a vote was held on', () => {
+    expect(
+      voteServer(makeVote({ server_id: 's1', server_name: 'One', server_slug: 'one' })),
+    ).toEqual({
+      id: 's1',
+      display_name: 'One',
+      slug: 'one',
+    });
   });
 });

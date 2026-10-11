@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Button, Checkbox, FieldRow, Modal, Select, TextInput } from '@/components/ui';
+import { toggleValue } from '@/lib/list-filters';
 
 /** Phone-sized drawer that holds the filter panel the list pages show inline on wide screens. */
 export function FilterDrawer({
@@ -102,11 +103,7 @@ export function ServerFilter({
                 key={server.id}
                 label={server.display_name ?? server.slug ?? server.id.slice(0, 8)}
                 checked={active}
-                onChange={() =>
-                  onChange(
-                    active ? selected.filter((id) => id !== server.id) : [...selected, server.id],
-                  )
-                }
+                onChange={() => onChange(toggleValue(selected, server.id))}
               />
             );
           })}
