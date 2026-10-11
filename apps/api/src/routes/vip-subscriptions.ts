@@ -117,15 +117,12 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
 
   function replyGrantProblem(reply: FastifyReply, outcome: ApplyVipGrantResult) {
     if (outcome.status === 'player_not_found') {
-      reply.code(404);
-      return { error: 'player_not_found' };
+      return reply.code(404).send({ error: 'player_not_found' });
     }
     if (outcome.status === 'insufficient_balance') {
-      reply.code(409);
-      return { error: 'insufficient_balance', balance: outcome.balance };
+      return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
     }
-    reply.code(409);
-    return { error: outcome.status };
+    return reply.code(409).send({ error: outcome.status });
   }
 
   // ---------------------------------------------------------------- self-service
@@ -180,8 +177,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const row = rows[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       return {
         player_id: playerId,
@@ -254,8 +250,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const playerId = requestUser(req).playerId;
       if (!(await economyEnabled())) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
+        return reply.code(409).send({ error: 'economy_disabled' });
       }
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
@@ -312,8 +307,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const playerId = requestUser(req).playerId;
       if (!(await economyEnabled())) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
+        return reply.code(409).send({ error: 'economy_disabled' });
       }
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
@@ -326,8 +320,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         requestId: req.id,
       });
       if (outcome.status === 'already_subscribed') {
-        reply.code(409);
-        return { error: 'already_subscribed' };
+        return reply.code(409).send({ error: 'already_subscribed' });
       }
       if (outcome.status !== 'ok') return replyGrantProblem(reply, outcome);
       invalidatePermissionCache(playerId);
@@ -379,8 +372,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = updated[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'subscription_not_found' };
+        return reply.code(404).send({ error: 'subscription_not_found' });
       }
       req.auditSnapshots = {
         targetId: row.id,
@@ -421,8 +413,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
       if (!(await economyEnabled())) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
+        return reply.code(409).send({ error: 'economy_disabled' });
       }
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
@@ -450,8 +441,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         requestId: req.id,
       });
       if (outcome.status === 'already_subscribed') {
-        reply.code(409);
-        return { error: 'already_subscribed' };
+        return reply.code(409).send({ error: 'already_subscribed' });
       }
       if (outcome.status !== 'ok') return replyGrantProblem(reply, outcome);
       invalidatePermissionCache(req.params.playerId);

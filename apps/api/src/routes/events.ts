@@ -251,8 +251,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.cursor) {
         const cursor = cursorCodec.decode(req.query.cursor);
         if (!cursor) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         clauses.push(keysetPredicate(order, cursor));
       }
@@ -388,8 +387,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       const rows = await fullSelection().where(eq(events.eventId, req.params.eventId)).limit(1);
       const row = rows[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'event_not_found' };
+        return reply.code(404).send({ error: 'event_not_found' });
       }
       return serializeEnvelope(row, eventVisibility(req));
     },

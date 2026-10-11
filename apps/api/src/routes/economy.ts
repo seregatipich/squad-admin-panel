@@ -76,8 +76,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const player = rows[0];
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       return { player_id: playerId, balance: player.balance };
     },
@@ -195,12 +194,10 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (outcome.status === 'not_found') {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (outcome.status === 'insufficient') {
-        reply.code(409);
-        return { error: 'insufficient_balance', balance: outcome.balance };
+        return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
       }
 
       reply.code(201);
@@ -252,8 +249,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
 
       const economyRow = await loadEconomySettings(app.db);
       if (!(economyRow?.economyEnabled ?? false)) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
+        return reply.code(409).send({ error: 'economy_disabled' });
       }
 
       const [tier] = await app.db
@@ -270,26 +266,22 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(vipTiers.id, tierId))
         .limit(1);
       if (!tier) {
-        reply.code(404);
-        return { error: 'tier_not_found' };
+        return reply.code(404).send({ error: 'tier_not_found' });
       }
       // A deactivated tier is hidden from /bonus-shop/tiers and must not stay
       // purchasable by id at its old price.
       if (!tier.isActive) {
-        reply.code(409);
-        return { error: 'tier_not_purchasable' };
+        return reply.code(409).send({ error: 'tier_not_purchasable' });
       }
       // default_days is guaranteed by vip_tiers_price_requires_days_chk when a
       // price is set; the second condition is a defensive narrowing for TS.
       if (tier.priceBonuses == null || tier.defaultDays == null) {
-        reply.code(409);
-        return { error: 'tier_not_purchasable' };
+        return reply.code(409).send({ error: 'tier_not_purchasable' });
       }
       // Rule 7 escalation guard: an economy manager must not be able to convert
       // minted bonuses into a role that opens the panel or a system role.
       if (tier.rolePanelAccess || tier.roleIsSystem) {
-        reply.code(403);
-        return { error: 'role_grants_panel_access' };
+        return reply.code(403).send({ error: 'role_grants_panel_access' });
       }
       // Same role-hierarchy rule as `PUT /api/v1/players/:playerId/role`: the
       // tier's role (including its in-game Squad permissions, which reach
@@ -334,16 +326,13 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (outcome.status === 'player_not_found') {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (outcome.status === 'insufficient_balance') {
-        reply.code(409);
-        return { error: 'insufficient_balance', balance: outcome.balance };
+        return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
       }
       if (outcome.status !== 'ok') {
-        reply.code(409);
-        return { error: outcome.status };
+        return reply.code(409).send({ error: outcome.status });
       }
 
       invalidatePermissionCache(playerId);

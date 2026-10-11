@@ -93,12 +93,10 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const [role] = target;
       if (!role) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       if (role.isSystemRole && role.name === 'Owner') {
-        reply.code(403);
-        return { error: 'owner_assignment_forbidden' };
+        return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
       const beyond = await roleGrantBeyondActor(app.db, role.id, requestUser(req).permissions);
       if (beyond.length > 0) {
@@ -108,8 +106,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
 
       const lines = req.body.csv.split(/\r\n|\r|\n/).filter((line) => line.trim().length > 0);
       if (lines.length > IMPORT_MAX_ROWS) {
-        reply.code(413);
-        return { error: 'too_many_rows', max_rows: IMPORT_MAX_ROWS };
+        return reply.code(413).send({ error: 'too_many_rows', max_rows: IMPORT_MAX_ROWS });
       }
 
       const parsed = lines.map((raw, index) => ({ line: index + 1, ...parseImportRow(raw) }));
@@ -180,8 +177,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (errors.length > 0) {
-        reply.code(422);
-        return { error: 'validation_failed', errors, imported: 0 };
+        return reply.code(422).send({ error: 'validation_failed', errors, imported: 0 });
       }
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: assignments.map((a) => a.playerId),
@@ -248,8 +244,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       if (role.length === 0) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const rows = await app.db
         .select({

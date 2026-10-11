@@ -158,15 +158,13 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
 
       const mediaFile = await loadActiveMediaFile(app.db, req.params.id);
       if (!mediaFile) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
 
       const { entity_type, entity_id } = req.body;
       const targetExists = await entityExists(app.db, entity_type, entity_id);
       if (!targetExists) {
-        reply.code(404);
-        return { error: 'entity_not_found' };
+        return reply.code(404).send({ error: 'entity_not_found' });
       }
 
       const existingLink = await app.db
@@ -181,8 +179,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
         )
         .limit(1);
       if (existingLink.length > 0) {
-        reply.code(409);
-        return { error: 'already_linked' };
+        return reply.code(409).send({ error: 'already_linked' });
       }
 
       const id = uuidv7();
@@ -200,8 +197,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'already_linked' };
+          return reply.code(409).send({ error: 'already_linked' });
         }
         throw err;
       }
@@ -239,14 +235,12 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const row = rows[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'link_not_found' };
+        return reply.code(404).send({ error: 'link_not_found' });
       }
 
       const isOwnLink = row.linkedByPlayerId === actorId;
       if (!isOwnLink && !requestUser(req).permissions.canManageMedia) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_media' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
       }
 
       await app.db.delete(mediaLinks).where(eq(mediaLinks.id, row.id));

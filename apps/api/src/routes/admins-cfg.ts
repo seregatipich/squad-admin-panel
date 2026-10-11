@@ -66,8 +66,7 @@ const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(servers.id, req.query.server_id))
         .limit(1);
       if (row.length === 0 || row[0]?.deletedAt) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
       const raw = await app.redis.get(`${STATUS_KEY_PREFIX}${req.query.server_id}`);
       return { server_id: req.query.server_id, status: parseStatus(req.query.server_id, raw) };
@@ -90,8 +89,7 @@ const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(servers.id, req.query.server_id))
         .limit(1);
       if (row.length === 0 || row[0]?.deletedAt) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
       await publishAdminsCfgSyncForServer(app.db, req.query.server_id, {
         reason: 'force_sync',

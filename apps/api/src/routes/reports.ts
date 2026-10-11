@@ -292,8 +292,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const report = await loadReport(req.params.id);
       if (!report) {
-        reply.code(404);
-        return { error: 'report_not_found' };
+        return reply.code(404).send({ error: 'report_not_found' });
       }
       const evidenceByReport = await loadEvidenceForReports([report.id]);
       return serializeReport(report, evidenceByReport.get(report.id) ?? []);
@@ -320,8 +319,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(servers.id, server_id), isNull(servers.deletedAt)))
         .limit(1);
       if (!server) {
-        reply.code(400);
-        return { error: 'server_not_found' };
+        return reply.code(400).send({ error: 'server_not_found' });
       }
 
       const [target] = await app.db
@@ -330,8 +328,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, target_player_id))
         .limit(1);
       if (!target) {
-        reply.code(400);
-        return { error: 'target_not_found' };
+        return reply.code(400).send({ error: 'target_not_found' });
       }
 
       const evidenceIds = Array.from(new Set(evidence_media_ids));
@@ -343,8 +340,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         const activeIds = new Set(activeMedia.map((row) => row.id));
         const missing = evidenceIds.find((id) => !activeIds.has(id));
         if (missing) {
-          reply.code(400);
-          return { error: 'media_not_found', id: missing };
+          return reply.code(400).send({ error: 'media_not_found', id: missing });
         }
       }
 
@@ -400,12 +396,10 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const existing = await loadReport(req.params.id);
       if (!existing) {
-        reply.code(404);
-        return { error: 'report_not_found' };
+        return reply.code(404).send({ error: 'report_not_found' });
       }
       if (req.body.expected_status !== undefined && req.body.expected_status !== existing.status) {
-        reply.code(409);
-        return { error: 'report_status_changed', status: existing.status };
+        return reply.code(409).send({ error: 'report_status_changed', status: existing.status });
       }
       const evidenceByReport = await loadEvidenceForReports([existing.id]);
       const evidence = evidenceByReport.get(existing.id) ?? [];
@@ -453,8 +447,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
 
       const updated = await loadReport(existing.id);
       if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
       const after = serializeReport(updated, evidence);
 

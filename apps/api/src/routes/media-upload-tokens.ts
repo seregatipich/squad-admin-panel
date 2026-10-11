@@ -35,14 +35,12 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
 
       const { target_entity_type, target_entity_id, expires_in_seconds, max_size_bytes } = req.body;
       if ((target_entity_type === undefined) !== (target_entity_id === undefined)) {
-        reply.code(400);
-        return { error: 'invalid_target' };
+        return reply.code(400).send({ error: 'invalid_target' });
       }
       if (target_entity_type && target_entity_id) {
         const exists = await entityExists(app.db, target_entity_type, target_entity_id);
         if (!exists) {
-          reply.code(404);
-          return { error: 'entity_not_found' };
+          return reply.code(404).send({ error: 'entity_not_found' });
         }
       }
 

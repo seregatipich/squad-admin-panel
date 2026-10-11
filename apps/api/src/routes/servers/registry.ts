@@ -117,8 +117,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         }
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'slug_in_use', message: 'An active server already uses this slug.' };
+          return reply
+            .code(409)
+            .send({ error: 'slug_in_use', message: 'An active server already uses this slug.' });
         }
         throw err;
       }
@@ -184,8 +185,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'slug_in_use', message: 'An active server already uses this slug.' };
+          return reply
+            .code(409)
+            .send({ error: 'slug_in_use', message: 'An active server already uses this slug.' });
         }
         throw err;
       }
@@ -219,8 +221,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (!isExternalRuntime(row.runtime)) {
         reply.code(409);
@@ -292,8 +293,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const actorPlayerId = requestUser(req).playerId;
       const softDeleteT0 = Date.now();
@@ -360,8 +360,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           message: `soft-delete failed: ${errorMessage}`,
           payload: { errorMessage, durationMs: Date.now() - softDeleteT0 },
         });
-        reply.code(500);
-        return { error: 'delete_failed', message: errorMessage };
+        return reply.code(500).send({ error: 'delete_failed', message: errorMessage });
       }
     },
   );

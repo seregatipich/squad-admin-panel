@@ -47,8 +47,7 @@ const playerSteamFriendCheckRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (req.params.playerId === req.query.other) {
-        reply.code(422);
-        return { error: 'same_player' };
+        return reply.code(422).send({ error: 'same_player' });
       }
 
       const rows = await app.db
@@ -62,8 +61,7 @@ const playerSteamFriendCheckRoutes: FastifyPluginAsync = async (app) => {
       const player = rows[0];
       const other = otherRows[0];
       if (!player || !other) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (player.steamId64 == null || other.steamId64 == null) {
         return { in_friend: null, reason: 'no_steam_id', cached: false };

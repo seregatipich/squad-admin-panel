@@ -125,8 +125,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
         return { error: roleProblem.error };
       }
       if (body.price_bonuses != null && body.default_days == null) {
-        reply.code(422);
-        return { error: 'price_requires_days' };
+        return reply.code(422).send({ error: 'price_requires_days' });
       }
 
       const id = uuidv7();
@@ -146,16 +145,14 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'vip_tier_name_taken' };
+          return reply.code(409).send({ error: 'vip_tier_name_taken' });
         }
         throw err;
       }
 
       const after = await loadRow(id);
       if (!after) {
-        reply.code(500);
-        return { error: 'persist_failed' };
+        return reply.code(500).send({ error: 'persist_failed' });
       }
 
       req.auditSnapshots = { targetId: id, before: null, after: serialize(after) };
@@ -177,8 +174,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const before = await loadRow(req.params.id);
       if (!before) {
-        reply.code(404);
-        return { error: 'vip_tier_not_found' };
+        return reply.code(404).send({ error: 'vip_tier_not_found' });
       }
 
       const body = req.body;
@@ -191,8 +187,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       const nextPrice = body.price_bonuses !== undefined ? body.price_bonuses : before.priceBonuses;
       const nextDays = body.default_days !== undefined ? body.default_days : before.defaultDays;
       if (nextPrice != null && nextDays == null) {
-        reply.code(422);
-        return { error: 'price_requires_days' };
+        return reply.code(422).send({ error: 'price_requires_days' });
       }
 
       const updates: Partial<typeof vipTiers.$inferInsert> = { updatedAt: new Date() };
@@ -211,16 +206,14 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'vip_tier_name_taken' };
+          return reply.code(409).send({ error: 'vip_tier_name_taken' });
         }
         throw err;
       }
 
       const after = await loadRow(req.params.id);
       if (!after) {
-        reply.code(500);
-        return { error: 'persist_failed' };
+        return reply.code(500).send({ error: 'persist_failed' });
       }
 
       req.auditSnapshots = { before: serialize(before), after: serialize(after) };
@@ -241,8 +234,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const before = await loadRow(req.params.id);
       if (!before) {
-        reply.code(404);
-        return { error: 'vip_tier_not_found' };
+        return reply.code(404).send({ error: 'vip_tier_not_found' });
       }
 
       // A tier grants its role via VIPSUB-1 (players.role_id + role_expires_at).
@@ -258,8 +250,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           ),
         );
       if ((activeCount[0]?.count ?? 0) > 0) {
-        reply.code(409);
-        return { error: 'vip_tier_has_active_assignments' };
+        return reply.code(409).send({ error: 'vip_tier_has_active_assignments' });
       }
 
       // vip_subscriptions.tier_id is ON DELETE RESTRICT: a tier anyone ever
@@ -271,8 +262,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(vipSubscriptions.tierId, req.params.id))
         .limit(1);
       if (subscription) {
-        reply.code(409);
-        return { error: 'vip_tier_has_subscriptions' };
+        return reply.code(409).send({ error: 'vip_tier_has_subscriptions' });
       }
 
       try {
@@ -283,8 +273,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23503' ||
           (err as { cause?: { code?: string } }).cause?.code === '23503'
         ) {
-          reply.code(409);
-          return { error: 'vip_tier_has_subscriptions' };
+          return reply.code(409).send({ error: 'vip_tier_has_subscriptions' });
         }
         throw err;
       }

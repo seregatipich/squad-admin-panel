@@ -192,8 +192,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
         if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         // The cursor's millisecond timestamp cannot represent `created_at`'s
         // microseconds, so the cursor row's own timestamp is read back from

@@ -63,8 +63,7 @@ const discordStatusChannelRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(servers.id, req.params.serverId), isNull(servers.deletedAt)))
         .limit(1);
       if (!before) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
       await app.db
         .update(servers)

@@ -168,8 +168,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const markTypeIds = parseMarkTypeIds(req.query.mark_type_ids);
       if (markTypeIds === 'invalid') {
-        reply.code(400);
-        return { error: 'invalid_mark_type_ids' };
+        return reply.code(400).send({ error: 'invalid_mark_type_ids' });
       }
 
       const sort: SortOption = req.query.sort;
@@ -183,8 +182,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.cursor) {
         const parsed = parseLastSeenCursor(req.query.cursor);
         if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         const cursorAt = sql`(timestamptz 'epoch' + ${parsed.lastSeenMicros}::bigint * interval '1 microsecond')`;
         clauses.push(

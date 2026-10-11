@@ -219,8 +219,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       // #339: these four reads (two DB, two Redis) are independent of each
       // other — fetching them sequentially only adds latency.
@@ -395,8 +394,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         columns: { id: true },
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const visibility = eventVisibility(req);
       const stream = `events:server:${req.params.id}`;

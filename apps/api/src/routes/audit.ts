@@ -257,8 +257,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         'NX',
       );
       if (acquired !== 'OK') {
-        reply.code(409);
-        return { error: 'verify_in_progress' };
+        return reply.code(409).send({ error: 'verify_in_progress' });
       }
       try {
         const verifier = new AuditChainVerifier({

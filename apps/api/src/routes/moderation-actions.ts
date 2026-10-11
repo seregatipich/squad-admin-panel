@@ -464,8 +464,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, req.params.playerId))
         .limit(1);
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const [server] = await app.db
@@ -474,15 +473,13 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
       if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
       const identity: PlayerIdentity = { eosId: player.eosId, steamId64, name: player.name };
       if (!identity.eosId && !identity.steamId64) {
-        reply.code(400);
-        return { error: 'target_identity_missing' };
+        return reply.code(400).send({ error: 'target_identity_missing' });
       }
 
       // Evidence is validated *before* enforcement on purpose: a bad media id
@@ -496,8 +493,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         const activeIds = new Set(activeMedia.map((row) => row.id));
         const missing = evidenceIds.find((id) => !activeIds.has(id));
         if (missing) {
-          reply.code(400);
-          return { error: 'evidence_media_not_found', media_id: missing };
+          return reply.code(400).send({ error: 'evidence_media_not_found', media_id: missing });
         }
       }
 
@@ -595,8 +591,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(moderationActions.id, req.params.id))
         .limit(1);
       if (!target) {
-        reply.code(404);
-        return { error: 'moderation_action_not_found' };
+        return reply.code(404).send({ error: 'moderation_action_not_found' });
       }
       // The audit row is about the player (resource 'player'), not the
       // moderation_actions row named by `:id`.
@@ -609,16 +604,13 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       // the rule named by `context.rule_id` plus the usual ledger marks.
       const isRuleBan = target.actionType === 'name_ban' || target.actionType === 'ip_ban';
       if (target.actionType !== 'ban' && !isRuleBan) {
-        reply.code(400);
-        return { error: 'not_a_ban_action' };
+        return reply.code(400).send({ error: 'not_a_ban_action' });
       }
       if (target.revertedAt) {
-        reply.code(409);
-        return { error: 'already_reverted' };
+        return reply.code(409).send({ error: 'already_reverted' });
       }
       if (!target.serverId) {
-        reply.code(409);
-        return { error: 'server_missing' };
+        return reply.code(409).send({ error: 'server_missing' });
       }
       const serverId = target.serverId;
 
@@ -628,8 +620,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, target.playerId))
         .limit(1);
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
 
@@ -669,8 +660,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
           return unban?.id ?? null;
         });
         if (!unbanActionId) {
-          reply.code(409);
-          return { error: 'already_reverted' };
+          return reply.code(409).send({ error: 'already_reverted' });
         }
 
         req.auditSnapshots = {

@@ -154,8 +154,9 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const pattern = req.body.pattern;
       if (!parseIpPattern(pattern)) {
-        reply.code(422);
-        return { error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' };
+        return reply
+          .code(422)
+          .send({ error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' });
       }
       const id = uuidv7();
       let inserted: typeof bannedIpRules.$inferSelect | undefined;
@@ -176,14 +177,12 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'rule_already_exists' };
+          return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
       }
       if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
@@ -207,14 +206,14 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(bannedIpRules.id, req.params.id))
         .limit(1);
       if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       const updates: Partial<typeof bannedIpRules.$inferInsert> = {};
       if (req.body.pattern !== undefined) {
         if (!parseIpPattern(req.body.pattern)) {
-          reply.code(422);
-          return { error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' };
+          return reply
+            .code(422)
+            .send({ error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' });
         }
         updates.pattern = req.body.pattern;
       }
@@ -235,15 +234,13 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
             (err as { code?: string }).code === '23505' ||
             (err as { cause?: { code?: string } }).cause?.code === '23505'
           ) {
-            reply.code(409);
-            return { error: 'rule_already_exists' };
+            return reply.code(409).send({ error: 'rule_already_exists' });
           }
           throw err;
         }
       }
       if (!updated) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
@@ -273,8 +270,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(bannedIpRules.id, req.params.id))
         .limit(1);
       if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       req.auditSnapshots = { before: snapshot(existing), after: null };
       await app.db.delete(bannedIpRules).where(eq(bannedIpRules.id, req.params.id));

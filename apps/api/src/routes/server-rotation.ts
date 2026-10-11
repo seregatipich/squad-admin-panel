@@ -58,8 +58,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
 
       const canEdit = requestUser(req).permissions.squadPermissions.has('changemap');
@@ -73,8 +72,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         // be shown as an empty rotation the operator would then overwrite.
         if (!isFileNotFoundError(err)) {
           req.log.warn({ err, id: req.params.id }, 'LayerRotation.cfg read failed');
-          reply.code(502);
-          return { error: 'bridge_read_failed' };
+          return reply.code(502).send({ error: 'bridge_read_failed' });
         }
       }
 
@@ -155,14 +153,12 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
 
       for (const name of req.body.layers) {
         if (!validateLayerName(name)) {
-          reply.code(400);
-          return { error: 'invalid_layer_name', layer: name };
+          return reply.code(400).send({ error: 'invalid_layer_name', layer: name });
         }
       }
 
@@ -175,8 +171,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         // into '' would drop every line outside the managed segment.
         if (!isFileNotFoundError(err)) {
           req.log.warn({ err, id: req.params.id }, 'LayerRotation.cfg read failed');
-          reply.code(502);
-          return { error: 'bridge_read_failed' };
+          return reply.code(502).send({ error: 'bridge_read_failed' });
         }
       }
 

@@ -104,8 +104,7 @@ const publicClansRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
 
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
 
       // Anonymous and unauthenticated, but every miss is five queries over the

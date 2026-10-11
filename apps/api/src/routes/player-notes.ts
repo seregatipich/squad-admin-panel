@@ -133,8 +133,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
         if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         const cursorCreatedAt = sql`${parsed.createdAt}::timestamptz`;
         keyset = or(
@@ -183,8 +182,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (target.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const id = uuidv7();
@@ -207,8 +205,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       const dtoRows = await noteRowsQuery().where(eq(playerNotes.id, id)).limit(1);
       const row = dtoRows[0];
       if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       const dto = toDto(row);
 
@@ -275,8 +272,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       const dtoRows = await noteRowsQuery().where(eq(playerNotes.id, noteId)).limit(1);
       const row = dtoRows[0];
       if (!row) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
       const dto = toDto(row);
       app.liveBus.publish({

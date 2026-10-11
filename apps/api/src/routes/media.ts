@@ -112,20 +112,19 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       const actorId = requestUser(req).playerId;
 
       if (!req.isMultipart()) {
-        reply.code(400);
-        return { error: 'expected_multipart' };
+        return reply.code(400).send({ error: 'expected_multipart' });
       }
 
       const filePart = await req.file();
       if (!filePart) {
-        reply.code(400);
-        return { error: 'missing_file' };
+        return reply.code(400).send({ error: 'missing_file' });
       }
 
       if (!isUploadMimeType(filePart.mimetype)) {
         filePart.file.resume();
-        reply.code(415);
-        return { error: 'unsupported_media_type', mime_type: filePart.mimetype };
+        return reply
+          .code(415)
+          .send({ error: 'unsupported_media_type', mime_type: filePart.mimetype });
       }
       const mimeType = filePart.mimetype;
 
@@ -135,8 +134,9 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!metadataParse.success) {
         filePart.file.resume();
-        reply.code(400);
-        return { error: 'invalid_metadata', issues: metadataParse.error.issues };
+        return reply
+          .code(400)
+          .send({ error: 'invalid_metadata', issues: metadataParse.error.issues });
       }
 
       const id = uuidv7();
@@ -150,12 +150,10 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (err instanceof MediaMagicByteMismatchError) {
-          reply.code(400);
-          return { error: 'magic_byte_mismatch' };
+          return reply.code(400).send({ error: 'magic_byte_mismatch' });
         }
         if (err instanceof MediaSizeLimitExceededError) {
-          reply.code(413);
-          return { error: 'file_too_large' };
+          return reply.code(413).send({ error: 'file_too_large' });
         }
         throw err;
       }
@@ -237,8 +235,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
       return serializeMediaFile(row);
     },
@@ -250,12 +247,10 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
       if (!row.storagePath) {
-        reply.code(400);
-        return { error: 'not_a_stored_file' };
+        return reply.code(400).send({ error: 'not_a_stored_file' });
       }
 
       const absolutePath = resolveMediaPath(app.config.MEDIA_STORAGE_DIR, row.storagePath);
@@ -263,8 +258,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       try {
         fileStat = await stat(absolutePath);
       } catch {
-        reply.code(404);
-        return { error: 'file_missing' };
+        return reply.code(404).send({ error: 'file_missing' });
       }
       const totalSize = fileStat.size;
 
@@ -280,8 +274,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       const range = parseRangeHeader(rangeHeader, totalSize);
       if (range === 'invalid') {
         reply.header('Content-Range', `bytes */${totalSize}`);
-        reply.code(416);
-        return { error: 'invalid_range' };
+        return reply.code(416).send({ error: 'invalid_range' });
       }
 
       reply.header('Content-Type', row.mimeType);
@@ -304,14 +297,12 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
 
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
 
       const isOwnFile = row.uploaderPlayerId === actorId;
       if (!isOwnFile && !requestUser(req).permissions.canManageMedia) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_media' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
       }
 
       await softDeleteMedia(app.db, app.config.MEDIA_STORAGE_DIR, row);

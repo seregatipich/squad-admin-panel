@@ -24,13 +24,11 @@ const clanStatsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const window = resolveStatsWindow(req.query.from, req.query.to);
       if (!window) {
-        reply.code(400);
-        return { error: 'invalid_range' };
+        return reply.code(400).send({ error: 'invalid_range' });
       }
       return computeClanStats(app.db, clan.id, window.fromDay, window.toDay);
     },
@@ -46,20 +44,17 @@ const clanStatsRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       if (!user.permissions.panelAccess) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const window = resolveStatsWindow(req.query.from, req.query.to);
       if (!window) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(400);
-        return { error: 'invalid_range' };
+        return reply.code(400).send({ error: 'invalid_range' });
       }
       const stats = await computeClanStats(app.db, clan.id, window.fromDay, window.toDay);
 

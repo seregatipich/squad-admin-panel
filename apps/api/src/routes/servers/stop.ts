@@ -29,8 +29,7 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!s) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
 

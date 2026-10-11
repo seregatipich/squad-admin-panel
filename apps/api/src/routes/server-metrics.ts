@@ -30,8 +30,7 @@ const serverMetricsRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
 
       const since = req.query.since ?? new Date(Date.now() - 3_600_000).toISOString();

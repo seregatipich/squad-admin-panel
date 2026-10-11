@@ -34,12 +34,10 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (row.status !== 'stopped' && row.status !== 'ready') {
-        reply.code(409);
-        return { error: 'server_must_be_stopped' };
+        return reply.code(409).send({ error: 'server_must_be_stopped' });
       }
 
       const lock = await acquireDepotLock(app.redis, {
@@ -47,8 +45,7 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
           app.log.error({ err: error, server_id: row.id }, 'failed to renew depot update lock'),
       });
       if (!lock) {
-        reply.code(409);
-        return { error: 'depot_update_in_progress' };
+        return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
 
       // The depot is one volume mounted into every Squad container, so this
@@ -70,8 +67,9 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
         );
       if (liveServers.length > 0) {
         await lock.release();
-        reply.code(409);
-        return { error: 'servers_running', server_ids: liveServers.map((s) => s.id) };
+        return reply
+          .code(409)
+          .send({ error: 'servers_running', server_ids: liveServers.map((s) => s.id) });
       }
 
       (async () => {

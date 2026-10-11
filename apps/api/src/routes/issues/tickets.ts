@@ -43,8 +43,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
 
       const resolved = await resolveLabelIds(req.body.labels ?? []);
       if (!resolved.ok) {
-        reply.code(422);
-        return { error: 'unknown_labels', unknown: resolved.unknown };
+        return reply.code(422).send({ error: 'unknown_labels', unknown: resolved.unknown });
       }
 
       // Deduplicated so an auto-ticket that names the same entity twice does not
@@ -59,8 +58,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
       }
       const unknownTargets = await findUnknownTargets(linkTargets);
       if (unknownTargets.length > 0) {
-        reply.code(422);
-        return { error: 'unknown_entity', unknown: unknownTargets };
+        return reply.code(422).send({ error: 'unknown_entity', unknown: unknownTargets });
       }
 
       const id = uuidv7();
@@ -92,8 +90,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
 
       const created = await getIssueRow(id);
       if (!created) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       const labels = (await labelsForIssues([id])).get(id) ?? [];
       const names = await resolvePlayerNames([created.authorPlayerId, created.assigneePlayerId]);
@@ -166,8 +163,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const issue = await getIssueRow(req.params.id);
       if (!issue) {
-        reply.code(404);
-        return { error: 'issue_not_found' };
+        return reply.code(404).send({ error: 'issue_not_found' });
       }
       const labels = (await labelsForIssues([issue.id])).get(issue.id) ?? [];
       const comments = await app.db

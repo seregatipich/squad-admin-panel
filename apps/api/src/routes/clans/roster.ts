@@ -50,8 +50,7 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const { q, sort, order, page, limit } = req.query;
       const offset = (page - 1) * limit;
@@ -160,14 +159,12 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       if (!user.permissions.panelAccess) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.header('content-type', 'application/json; charset=utf-8');
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const rows = await app.db
         .select({

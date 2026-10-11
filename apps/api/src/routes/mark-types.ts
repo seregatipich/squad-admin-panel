@@ -84,8 +84,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isMarkTypeIcon(req.body.icon)) {
-        reply.code(400);
-        return { error: 'unknown_icon' };
+        return reply.code(400).send({ error: 'unknown_icon' });
       }
 
       const slugTaken = await app.db
@@ -94,8 +93,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(markTypes.slug, req.body.slug))
         .limit(1);
       if (slugTaken.length > 0) {
-        reply.code(409);
-        return { error: 'slug_already_exists' };
+        return reply.code(409).send({ error: 'slug_already_exists' });
       }
 
       let row: MarkTypeRow;
@@ -129,8 +127,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (isUniqueViolation(err, MARK_TYPE_SLUG_CONSTRAINT)) {
-          reply.code(409);
-          return { error: 'slug_already_exists' };
+          return reply.code(409).send({ error: 'slug_already_exists' });
         }
         throw err;
       }
@@ -170,8 +167,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const current = existing[0];
       if (!current) {
-        reply.code(404);
-        return { error: 'mark_type_not_found' };
+        return reply.code(404).send({ error: 'mark_type_not_found' });
       }
 
       const updates: Partial<typeof markTypes.$inferInsert> = {};
@@ -188,8 +184,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = updated[0];
       if (!row) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
 
       req.auditSnapshots = {
@@ -221,8 +216,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const orderedIds = req.body.ordered_ids;
       if (new Set(orderedIds).size !== orderedIds.length) {
-        reply.code(400);
-        return { error: 'duplicate_ids' };
+        return reply.code(400).send({ error: 'duplicate_ids' });
       }
 
       const rows = await app.db.transaction(async (tx) => {
@@ -241,8 +235,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (rows === null) {
-        reply.code(400);
-        return { error: 'unknown_mark_type_id' };
+        return reply.code(400).send({ error: 'unknown_mark_type_id' });
       }
 
       req.auditSnapshots = {

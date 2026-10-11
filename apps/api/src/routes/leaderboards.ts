@@ -173,8 +173,9 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (periodStart === null) {
-        reply.code(400);
-        return { error: { code: 'invalid_period', message: 'period_start is required' } };
+        return reply
+          .code(400)
+          .send({ error: { code: 'invalid_period', message: 'period_start is required' } });
       }
 
       const [economyRow] = await app.db

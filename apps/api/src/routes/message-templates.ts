@@ -107,8 +107,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = inserted[0];
       if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       reply.code(201);
       return serialize(row);
@@ -131,8 +130,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(messageTemplates.id, req.params.id))
         .limit(1);
       if (existing.length === 0) {
-        reply.code(404);
-        return { error: 'template_not_found' };
+        return reply.code(404).send({ error: 'template_not_found' });
       }
       const updates: Partial<typeof messageTemplates.$inferInsert> = { updatedAt: new Date() };
       if (req.body.title !== undefined) updates.title = req.body.title;
@@ -148,8 +146,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = updated[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'template_not_found' };
+        return reply.code(404).send({ error: 'template_not_found' });
       }
       return serialize(row);
     },
@@ -170,8 +167,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(messageTemplates.id, req.params.id))
         .returning({ id: messageTemplates.id });
       if (deleted.length === 0) {
-        reply.code(404);
-        return { error: 'template_not_found' };
+        return reply.code(404).send({ error: 'template_not_found' });
       }
       return { ok: true };
     },

@@ -35,8 +35,7 @@ const serverChatCommandsRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
 
       const from = req.query.from ? new Date(req.query.from) : null;

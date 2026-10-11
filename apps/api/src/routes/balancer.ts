@@ -267,8 +267,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
         if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         clauses.push(
           or(
@@ -313,8 +312,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(balancerProposals.id, req.params.id))
         .limit(1);
       if (!row) {
-        reply.code(404);
-        return { error: 'proposal_not_found' };
+        return reply.code(404).send({ error: 'proposal_not_found' });
       }
 
       const decisions = await app.db
@@ -349,8 +347,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const body = req.body;
       if (body.decision === 'veto' && !body.veto_reason) {
-        reply.code(400);
-        return { error: 'veto_reason_required' };
+        return reply.code(400).send({ error: 'veto_reason_required' });
       }
 
       const status = STATUS_AFTER_DECISION[body.decision];

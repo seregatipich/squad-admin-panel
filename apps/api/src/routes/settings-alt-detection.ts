@@ -208,8 +208,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         return after;
       });
       if (!result) {
-        reply.code(400);
-        return { error: 'medium_threshold_above_high_threshold' };
+        return reply.code(400).send({ error: 'medium_threshold_above_high_threshold' });
       }
       return result;
     },
@@ -249,14 +248,12 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'cidr_already_ignored' };
+          return reply.code(409).send({ error: 'cidr_already_ignored' });
         }
         throw err;
       }
       if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       reply.code(201);
       return {
@@ -287,8 +284,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const existing = existingRows[0];
       if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       await app.db.transaction(async (tx) => {
         await tx.delete(altIgnoredIps).where(eq(altIgnoredIps.id, req.params.id));

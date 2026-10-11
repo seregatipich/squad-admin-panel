@@ -76,34 +76,30 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
         RATE_LIMIT_WINDOW_SECONDS,
       );
       if (verdict === 'unavailable') {
-        reply.code(503);
-        return { error: 'rate_limit_unavailable' };
+        return reply.code(503).send({ error: 'rate_limit_unavailable' });
       }
       if (verdict === 'limited') {
-        reply.code(429);
-        return { error: 'rate_limited' };
+        return reply.code(429).send({ error: 'rate_limited' });
       }
 
       const token = await loadUploadTokenByRaw(app.db, req.query.token);
       if (!token || !isUploadTokenRedeemable(token)) {
-        reply.code(410);
-        return { error: 'token_used_or_expired' };
+        return reply.code(410).send({ error: 'token_used_or_expired' });
       }
 
       if (!req.isMultipart()) {
-        reply.code(400);
-        return { error: 'expected_multipart' };
+        return reply.code(400).send({ error: 'expected_multipart' });
       }
       const filePart = await req.file();
       if (!filePart) {
-        reply.code(400);
-        return { error: 'missing_file' };
+        return reply.code(400).send({ error: 'missing_file' });
       }
 
       if (!isUploadMimeType(filePart.mimetype)) {
         filePart.file.resume();
-        reply.code(415);
-        return { error: 'unsupported_media_type', mime_type: filePart.mimetype };
+        return reply
+          .code(415)
+          .send({ error: 'unsupported_media_type', mime_type: filePart.mimetype });
       }
       const mimeType = filePart.mimetype;
 
@@ -119,12 +115,10 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (err instanceof MediaMagicByteMismatchError) {
-          reply.code(400);
-          return { error: 'magic_byte_mismatch' };
+          return reply.code(400).send({ error: 'magic_byte_mismatch' });
         }
         if (err instanceof MediaSizeLimitExceededError) {
-          reply.code(413);
-          return { error: 'file_too_large' };
+          return reply.code(413).send({ error: 'file_too_large' });
         }
         throw err;
       }
@@ -210,8 +204,7 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
 
       if (!persisted.claimed) {
         await rm(stored.absolutePath, { force: true });
-        reply.code(410);
-        return { error: 'token_used_or_expired' };
+        return reply.code(410).send({ error: 'token_used_or_expired' });
       }
       if (persisted.dedupPath) await rm(stored.absolutePath, { force: true });
 

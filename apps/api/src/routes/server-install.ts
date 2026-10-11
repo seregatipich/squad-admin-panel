@@ -422,16 +422,13 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
       if (!srv) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (srv.status === 'installing') {
-        reply.code(409);
-        return { error: 'install_in_progress' };
+        return reply.code(409).send({ error: 'install_in_progress' });
       }
       if ((await app.redis.get('depot:updating')) !== null) {
-        reply.code(409);
-        return { error: 'depot_update_in_progress' };
+        return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
       // #290: claim the server with one conditional UPDATE, so a double click
       // or a retrying client cannot start two installs, and an installed
@@ -453,8 +450,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           columns: { status: true },
         });
         if (!current) {
-          reply.code(404);
-          return { error: 'not_found' };
+          return reply.code(404).send({ error: 'not_found' });
         }
         reply.code(409);
         return current.status === 'installing'

@@ -69,8 +69,7 @@ const playerAltCandidatesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (!target) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const candidates = await computeAltCandidates(app.db, target);

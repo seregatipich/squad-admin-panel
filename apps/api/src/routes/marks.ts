@@ -220,8 +220,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (playerRow.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const typeRow = await app.db
@@ -231,8 +230,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const markType = typeRow[0];
       if (!markType || !markType.isActive) {
-        reply.code(404);
-        return { error: 'mark_type_not_found' };
+        return reply.code(404).send({ error: 'mark_type_not_found' });
       }
 
       const existing = await app.db
@@ -247,8 +245,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         )
         .limit(1);
       if (existing.length > 0) {
-        reply.code(409);
-        return { error: 'mark_already_active' };
+        return reply.code(409).send({ error: 'mark_already_active' });
       }
 
       const id = uuidv7();
@@ -266,14 +263,12 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
           .returning();
         const first = inserted[0];
         if (!first) {
-          reply.code(500);
-          return { error: 'insert_failed' };
+          return reply.code(500).send({ error: 'insert_failed' });
         }
         row = first;
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'mark_already_active' };
+          return reply.code(409).send({ error: 'mark_already_active' });
         }
         throw err;
       }
@@ -313,12 +308,10 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const mark = rows[0];
       if (!mark) {
-        reply.code(404);
-        return { error: 'mark_not_found' };
+        return reply.code(404).send({ error: 'mark_not_found' });
       }
       if (mark.clearedAt) {
-        reply.code(409);
-        return { error: 'mark_already_cleared' };
+        return reply.code(409).send({ error: 'mark_already_cleared' });
       }
 
       const before = serializeMark(mark);
@@ -338,8 +331,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = updated[0];
       if (!row) {
-        reply.code(409);
-        return { error: 'mark_already_cleared' };
+        return reply.code(409).send({ error: 'mark_already_cleared' });
       }
 
       req.auditSnapshots = {

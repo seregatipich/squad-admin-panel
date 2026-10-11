@@ -201,8 +201,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         where: eq(players.id, id),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const names = await app.db
         .select()
@@ -357,8 +356,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const roleComment = comment === '' ? null : comment;
 
       if (roleExpiresAt && roleExpiresAt <= new Date()) {
-        reply.code(400);
-        return { error: 'role_expiry_must_be_future' };
+        return reply.code(400).send({ error: 'role_expiry_must_be_future' });
       }
 
       let newRolePanelAccess = false;
@@ -375,12 +373,10 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .limit(1);
         const [target] = exists;
         if (!target) {
-          reply.code(404);
-          return { error: 'role_not_found' };
+          return reply.code(404).send({ error: 'role_not_found' });
         }
         if (target.isSystemRole && target.name === 'Owner') {
-          reply.code(403);
-          return { error: 'owner_assignment_forbidden' };
+          return reply.code(403).send({ error: 'owner_assignment_forbidden' });
         }
         newRolePanelAccess = target.panelAccess;
       }
@@ -398,8 +394,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (!current[0]) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
@@ -418,8 +413,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.roleId, ownerId));
         if ((ownerCount[0]?.c ?? 0) <= 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
 
@@ -480,8 +474,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (current.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
@@ -498,8 +491,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.roleId, ownerId));
         if ((ownerCount[0]?.c ?? 0) <= 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
       await app.db.transaction(async (tx) => {

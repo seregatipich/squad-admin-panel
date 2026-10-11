@@ -230,8 +230,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       const matchType = req.body.match_type;
       const validation = validateBannedNamePattern(pattern, matchType);
       if (!validation.ok) {
-        reply.code(422);
-        return { error: 'invalid_pattern', detail: validation.error };
+        return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
       }
       const reason = req.body.reason ? req.body.reason : null;
       const id = uuidv7();
@@ -255,14 +254,12 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'rule_already_exists' };
+          return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
       }
       if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
@@ -287,8 +284,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const existing = existingRows[0];
       if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       const nextPattern =
         req.body.pattern !== undefined ? req.body.pattern.trim() : existing.pattern;
@@ -299,8 +295,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.pattern !== undefined || req.body.match_type !== undefined) {
         const validation = validateBannedNamePattern(nextPattern, nextMatchType);
         if (!validation.ok) {
-          reply.code(422);
-          return { error: 'invalid_pattern', detail: validation.error };
+          return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
         }
       }
       const updates: Partial<typeof bannedNameRules.$inferInsert> = {};
@@ -324,16 +319,14 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
             (err as { code?: string }).code === '23505' ||
             (err as { cause?: { code?: string } }).cause?.code === '23505'
           ) {
-            reply.code(409);
-            return { error: 'rule_already_exists' };
+            return reply.code(409).send({ error: 'rule_already_exists' });
           }
           throw err;
         }
       }
       // An empty RETURNING means a concurrent DELETE won the race (#121).
       if (!updated) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
@@ -364,8 +357,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const existing = existingRows[0];
       if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       req.auditSnapshots = { before: snapshot(existing), after: null };
       await app.db.delete(bannedNameRules).where(eq(bannedNameRules.id, req.params.id));

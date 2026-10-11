@@ -61,8 +61,7 @@ const serverLogFilesRoutes: FastifyPluginAsync = async (app) => {
         const { files } = await app.bridge.squadLogList({ path: logsDir(id) });
         return { files };
       } catch (err) {
-        reply.code(502);
-        return { error: 'bridge_error', detail: (err as Error).message };
+        return reply.code(502).send({ error: 'bridge_error', detail: (err as Error).message });
       }
     },
   );

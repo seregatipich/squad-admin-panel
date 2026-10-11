@@ -119,12 +119,10 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
 
       const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
       if (!layerRow) {
-        reply.code(404);
-        return { error: 'unknown_layer' };
+        return reply.code(404).send({ error: 'unknown_layer' });
       }
       if (layerRow.deprecated && !confirm_deprecated) {
-        reply.code(409);
-        return { error: 'deprecated_layer_confirmation_required' };
+        return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
       }
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
@@ -135,12 +133,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (!outcome.attempted) {
-        reply.code(502);
-        return { error: 'rcon_unavailable', reason: outcome.reason };
+        return reply.code(502).send({ error: 'rcon_unavailable', reason: outcome.reason });
       }
       if (!outcome.ok) {
-        reply.code(502);
-        return { error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail };
+        return reply
+          .code(502)
+          .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
       await patchNextLayer(app.redis, serverId, layer);
@@ -174,12 +172,10 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
 
       const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
       if (!layerRow) {
-        reply.code(404);
-        return { error: 'unknown_layer' };
+        return reply.code(404).send({ error: 'unknown_layer' });
       }
       if (layerRow.deprecated && !confirm_deprecated) {
-        reply.code(409);
-        return { error: 'deprecated_layer_confirmation_required' };
+        return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
       }
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
@@ -190,12 +186,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (!outcome.attempted) {
-        reply.code(502);
-        return { error: 'rcon_unavailable', reason: outcome.reason };
+        return reply.code(502).send({ error: 'rcon_unavailable', reason: outcome.reason });
       }
       if (!outcome.ok) {
-        reply.code(502);
-        return { error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail };
+        return reply
+          .code(502)
+          .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
       req.auditSnapshots = { after: { layer } };
@@ -233,12 +229,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (!outcome.attempted) {
-        reply.code(502);
-        return { error: 'rcon_unavailable', reason: outcome.reason };
+        return reply.code(502).send({ error: 'rcon_unavailable', reason: outcome.reason });
       }
       if (!outcome.ok) {
-        reply.code(502);
-        return { error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail };
+        return reply
+          .code(502)
+          .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
       req.auditSnapshots = { after: { layer: status.current_map ?? null } };

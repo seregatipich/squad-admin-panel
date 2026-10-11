@@ -92,8 +92,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const deletedByPlayer = row.deletedByPlayerId
         ? await app.db.query.players.findFirst({
@@ -171,8 +170,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
       if (!archive) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const rows = await app.db
         .select({
@@ -193,8 +191,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const row = rows[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       return {
         id: row.id,
@@ -233,8 +230,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
       if (!archive) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       // An external archive has no config backup and its ports describe a
       // remote host: "restoring" it would mint a container row pointing at
@@ -252,16 +248,14 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.slug, slug), isNull(servers.deletedAt)),
       });
       if (existingActive) {
-        reply.code(409);
-        return { error: 'slug_in_use' };
+        return reply.code(409).send({ error: 'slug_in_use' });
       }
 
       const archiveSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, archive.id),
       });
       if (!archiveSettings) {
-        reply.code(409);
-        return { error: 'archive_settings_missing' };
+        return reply.code(409).send({ error: 'archive_settings_missing' });
       }
 
       const newId = uuidv7();
@@ -272,8 +266,9 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const rconPort = req.body.rcon_port ?? archiveSettings.rconPort;
       const restoredPorts = [gamePort, queryPort, beaconPort, rconPort];
       if (new Set(restoredPorts).size !== restoredPorts.length) {
-        reply.code(409);
-        return { error: 'duplicate_ports', message: 'All four server ports must be distinct.' };
+        return reply
+          .code(409)
+          .send({ error: 'duplicate_ports', message: 'All four server ports must be distinct.' });
       }
       // The archived server's ports may have been reused since it was deleted
       // (archived rows are excluded from this very check), so re-check them
@@ -331,8 +326,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (uniqueViolationConstraint(err) === 'servers_slug_active_key') {
-          reply.code(409);
-          return { error: 'slug_in_use' };
+          return reply.code(409).send({ error: 'slug_in_use' });
         }
         throw err;
       }
@@ -394,8 +388,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         where: eq(servers.id, req.params.id),
       });
       if (!target || target.deletedAt) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       // An external server's configs live on its remote host: overlaying an
       // archive would write local files it never reads and record
@@ -405,8 +398,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.body.from_archive_id), isNotNull(servers.deletedAt)),
       });
       if (!archive) {
-        reply.code(404);
-        return { error: 'archive_not_found' };
+        return reply.code(404).send({ error: 'archive_not_found' });
       }
       const result = await restoreConfigsFromArchive(
         {

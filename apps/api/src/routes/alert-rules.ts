@@ -183,8 +183,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = inserted[0];
       if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       reply.code(201);
       return serializeRule(row);
@@ -202,8 +201,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (req.params.id === ROLE_EXPIRY_ALERT_RULE_ID) {
-        reply.code(409);
-        return { error: 'system_rule_immutable' };
+        return reply.code(409).send({ error: 'system_rule_immutable' });
       }
       const [current] = await app.db
         .select({ type: alertRules.type })
@@ -211,14 +209,12 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(alertRules.id, req.params.id))
         .limit(1);
       if (!current) {
-        reply.code(404);
-        return { error: 'alert_rule_not_found' };
+        return reply.code(404).send({ error: 'alert_rule_not_found' });
       }
       if (req.body.config !== undefined) {
         const issues = configIssues(current.type, req.body.config);
         if (issues.length > 0) {
-          reply.code(400);
-          return { error: 'invalid_config', issues };
+          return reply.code(400).send({ error: 'invalid_config', issues });
         }
       }
       const updates: Record<string, unknown> = { updatedAt: new Date() };
@@ -233,8 +229,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = updated[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'alert_rule_not_found' };
+        return reply.code(404).send({ error: 'alert_rule_not_found' });
       }
       return serializeRule(row);
     },
@@ -251,16 +246,14 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (req.params.id === ROLE_EXPIRY_ALERT_RULE_ID) {
-        reply.code(409);
-        return { error: 'system_rule_immutable' };
+        return reply.code(409).send({ error: 'system_rule_immutable' });
       }
       const deleted = await app.db
         .delete(alertRules)
         .where(eq(alertRules.id, req.params.id))
         .returning({ id: alertRules.id });
       if (deleted.length === 0) {
-        reply.code(404);
-        return { error: 'alert_rule_not_found' };
+        return reply.code(404).send({ error: 'alert_rule_not_found' });
       }
       return { ok: true };
     },

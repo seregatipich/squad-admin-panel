@@ -111,8 +111,7 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const parsed = depotUpdateBody.safeParse(req.body ?? {});
       if (!parsed.success) {
-        reply.code(400);
-        return { error: 'validation_error', details: parsed.error.issues };
+        return reply.code(400).send({ error: 'validation_error', details: parsed.error.issues });
       }
       const { server_ids: serverIds } = parsed.data;
 
@@ -128,8 +127,7 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
         if (found.length !== serverIds.length) {
           const foundIds = new Set(found.map((r) => r.id));
           const missing = serverIds.filter((id) => !foundIds.has(id));
-          reply.code(400);
-          return { error: 'servers_not_found', missing };
+          return reply.code(400).send({ error: 'servers_not_found', missing });
         }
         const statusById = new Map(found.map((row) => [row.id, row.status]));
         for (const id of serverIds) {
@@ -168,8 +166,9 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
       const unlistedLive = liveServers.filter((row) => !requestedIds.has(row.id));
       if (unlistedLive.length > 0) {
         await lock.release();
-        reply.code(409);
-        return { error: 'servers_running', server_ids: unlistedLive.map((r) => r.id) };
+        return reply
+          .code(409)
+          .send({ error: 'servers_running', server_ids: unlistedLive.map((r) => r.id) });
       }
 
       // Background orchestration: stop servers → update depot → restart servers.

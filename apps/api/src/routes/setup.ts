@@ -40,13 +40,11 @@ const setupRoutes: FastifyPluginAsync = async (app) => {
       // is done.
       const before = await app.db.select().from(panelMeta).where(eq(panelMeta.id, 1)).limit(1);
       if (before[0]?.setupCompleted) {
-        reply.code(410);
-        return { error: 'setup_already_completed' };
+        return reply.code(410).send({ error: 'setup_already_completed' });
       }
 
       if (!requestUser(req).permissions.isOwner) {
-        reply.code(403);
-        return { error: 'only_owner_can_complete_setup' };
+        return reply.code(403).send({ error: 'only_owner_can_complete_setup' });
       }
 
       // Condition the UPDATE on setup_completed still being false so two
@@ -62,8 +60,7 @@ const setupRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const after = updated[0];
       if (!after) {
-        reply.code(410);
-        return { error: 'setup_already_completed' };
+        return reply.code(410).send({ error: 'setup_already_completed' });
       }
 
       req.auditSnapshots = {

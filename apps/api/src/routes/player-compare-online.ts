@@ -79,8 +79,7 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
       // UUIDs are case-insensitive (Postgres matches either case), so compare
       // them normalised or the same player in two spellings slips through.
       if (other.toLowerCase() === playerId.toLowerCase()) {
-        reply.code(422);
-        return { error: 'same_player' };
+        return reply.code(422).send({ error: 'same_player' });
       }
 
       const resolved = resolveWindow(req.query.from, req.query.to);
@@ -115,8 +114,7 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
           .then((rows) => rows[0]),
       ]);
       if (!playerA || !playerB) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const [sessionRowsA, sessionRowsB] = await Promise.all([

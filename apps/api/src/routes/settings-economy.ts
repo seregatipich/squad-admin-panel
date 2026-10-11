@@ -194,20 +194,17 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(roles.id, rewardRoleId))
           .limit(1);
         if (!rewardRole) {
-          reply.code(422);
-          return { error: 'seed_reward_role_not_found' };
+          return reply.code(422).send({ error: 'seed_reward_role_not_found' });
         }
         if (rewardRole.panelAccess) {
-          reply.code(422);
-          return { error: 'seed_reward_role_requires_no_panel_access' };
+          return reply.code(422).send({ error: 'seed_reward_role_requires_no_panel_access' });
         }
         // A zero threshold qualifies every player (worker-seed-reward skips it).
         const rewardThresholdHours =
           body.seed_reward_threshold_hours_per_month ??
           before.seed_reward_threshold_hours_per_month;
         if (rewardThresholdHours <= 0) {
-          reply.code(422);
-          return { error: 'seed_reward_threshold_required' };
+          return reply.code(422).send({ error: 'seed_reward_threshold_required' });
         }
       }
       const updates: Partial<typeof economySettings.$inferInsert> = {

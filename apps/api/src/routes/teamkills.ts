@@ -323,8 +323,7 @@ const teamkillsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const stats = await loadPlayerStats(app, req.params.playerId, req.query);
       if (!stats) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       return {
         stats,

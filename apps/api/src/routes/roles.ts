@@ -285,8 +285,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const [found] = await listRolesWithCounts(app.db, req.params.id);
       if (!found) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       reply.header('etag', `"${found.etag}"`);
       return found;
@@ -302,8 +301,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const dep = ensureFlagDependency(req.body);
       if (dep) {
-        reply.code(400);
-        return { error: dep };
+        return reply.code(400).send({ error: dep });
       }
       const requested: RoleGrant = {
         panelAccess: req.body.panel_access,
@@ -399,8 +397,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (isRoleNameTaken(err)) {
-          reply.code(409);
-          return { error: 'role_name_taken' };
+          return reply.code(409).send({ error: 'role_name_taken' });
         }
         throw err;
       }
@@ -421,20 +418,17 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
       const [roleRow] = target;
       if (!roleRow) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       if (roleRow.isSystemRole && roleRow.name === 'Owner') {
-        reply.code(400);
-        return { error: 'owner_role_immutable' };
+        return reply.code(400).send({ error: 'owner_role_immutable' });
       }
       if (
         req.user &&
         !requestUser(req).permissions.isOwner &&
         requestUser(req).permissions.roleId === roleRow.id
       ) {
-        reply.code(403);
-        return { error: 'cannot_edit_own_role' };
+        return reply.code(403).send({ error: 'cannot_edit_own_role' });
       }
       const currentRefusal = await checkRoleWithinActor(app.db, req.user, roleRow.id);
       if (currentRefusal) {
@@ -490,15 +484,13 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
       });
       if (dep) {
-        reply.code(400);
-        return { error: dep };
+        return reply.code(400).send({ error: dep });
       }
       // Privilege ceiling (#1237): whatever this edit newly grants must already
       // be held by the editor; capabilities the role had before are untouched.
       const beforeGrant = await loadRoleGrant(app.db, req.params.id);
       if (!beforeGrant) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const afterGrant: RoleGrant = {
         panelAccess: merged.panel_access,
@@ -599,12 +591,12 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (err instanceof RoleChangedError) {
-          reply.code(409);
-          return { error: 'role_changed', role: await loadRoleSnapshot(app.db, req.params.id) };
+          return reply
+            .code(409)
+            .send({ error: 'role_changed', role: await loadRoleSnapshot(app.db, req.params.id) });
         }
         if (isRoleNameTaken(err)) {
-          reply.code(409);
-          return { error: 'role_name_taken' };
+          return reply.code(409).send({ error: 'role_name_taken' });
         }
         throw err;
       }
@@ -632,12 +624,10 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
       const [deleteTarget] = target;
       if (!deleteTarget) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       if (deleteTarget.isSystemRole && deleteTarget.name === 'Owner') {
-        reply.code(400);
-        return { error: 'owner_role_immutable' };
+        return reply.code(400).send({ error: 'owner_role_immutable' });
       }
       // Deleting a role strips it from every holder, so a role above the
       // actor is as off-limits here as it is to editing.
@@ -656,8 +646,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(vipTiers.roleId, req.params.id))
         .limit(1);
       if (referencingTier.length > 0) {
-        reply.code(409);
-        return { error: 'role_referenced_by_vip_tier' };
+        return reply.code(409).send({ error: 'role_referenced_by_vip_tier' });
       }
       const before = await loadRoleSnapshot(app.db, req.params.id);
       const memberIds = await listMemberIds(req.params.id);
@@ -682,8 +671,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23503' ||
           (err as { cause?: { code?: string } }).cause?.code === '23503'
         ) {
-          reply.code(409);
-          return { error: 'role_in_use' };
+          return reply.code(409).send({ error: 'role_in_use' });
         }
         throw err;
       }

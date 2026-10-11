@@ -41,8 +41,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
 
       const { limit, server_id: serverId } = req.query;
@@ -58,8 +57,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       if (req.query.cursor) {
         const cursor = decodeJsonCursor(matchesCursorSchema, req.query.cursor);
         if (!cursor) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         const startedAt = new Date(cursor.v);
         const keyset = or(

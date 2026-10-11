@@ -181,12 +181,10 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
 
       const report = await loadReport(req.params.id);
       if (!report) {
-        reply.code(404);
-        return { error: 'report_not_found' };
+        return reply.code(404).send({ error: 'report_not_found' });
       }
       if (!report.targetPlayerId) {
-        reply.code(400);
-        return { error: 'report_target_unresolved' };
+        return reply.code(400).send({ error: 'report_target_unresolved' });
       }
 
       const { action_type: actionType, reason, also_player_ids: alsoPlayerIds } = req.body;
@@ -203,13 +201,11 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (alsoPlayerIds.length > 0 && !warning?.can_view_ips) {
-        reply.code(403);
-        return { error: 'alt_details_forbidden' };
+        return reply.code(403).send({ error: 'alt_details_forbidden' });
       }
       const confirmedAltIds = new Set(warning?.confirmed.map((alt) => alt.player_id) ?? []);
       if (alsoPlayerIds.some((id) => !confirmedAltIds.has(id))) {
-        reply.code(400);
-        return { error: 'invalid_alt_selection' };
+        return reply.code(400).send({ error: 'invalid_alt_selection' });
       }
 
       const targetPlayerIds = [report.targetPlayerId, ...new Set(alsoPlayerIds)];
@@ -222,14 +218,12 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       const primaryIdentity = primaryEntry?.identity;
       const target = primaryIdentity?.eosId ?? primaryIdentity?.steamId64 ?? null;
       if (!primaryEntry || !primaryIdentity || !target) {
-        reply.code(400);
-        return { error: 'target_identity_missing' };
+        return reply.code(400).send({ error: 'target_identity_missing' });
       }
 
       if (actionType !== 'ban') {
         if (!(await isOnline(report.serverId, primaryIdentity))) {
-          reply.code(409);
-          return { error: 'target_offline' };
+          return reply.code(409).send({ error: 'target_offline' });
         }
       }
 
@@ -238,8 +232,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       const resolvedTargets: Array<{ playerId: string; identity: PlayerIdentity }> = [];
       for (const entry of targetEntries) {
         if (!entry.identity?.eosId && !entry.identity?.steamId64) {
-          reply.code(400);
-          return { error: 'alt_identity_missing', player_id: entry.playerId };
+          return reply.code(400).send({ error: 'alt_identity_missing', player_id: entry.playerId });
         }
         resolvedTargets.push({ playerId: entry.playerId, identity: entry.identity });
       }
@@ -384,8 +377,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const report = await loadReport(req.params.id);
       if (!report) {
-        reply.code(404);
-        return { error: 'report_not_found' };
+        return reply.code(404).send({ error: 'report_not_found' });
       }
 
       const rows = await app.db.execute<ModerationActionApiRow>(sql`
@@ -414,12 +406,10 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const report = await loadReport(req.params.id);
       if (!report) {
-        reply.code(404);
-        return { error: 'report_not_found' };
+        return reply.code(404).send({ error: 'report_not_found' });
       }
       if (!report.reporterPlayerId) {
-        reply.code(400);
-        return { error: 'report_reporter_unresolved' };
+        return reply.code(400).send({ error: 'report_reporter_unresolved' });
       }
 
       const outcome = await notifyReporter(app.db, app.redis, {
@@ -571,8 +561,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (updated.length === 0) {
-        reply.code(404);
-        return { error: 'no_pending_reports' };
+        return reply.code(404).send({ error: 'no_pending_reports' });
       }
 
       for (const report of updated) {
