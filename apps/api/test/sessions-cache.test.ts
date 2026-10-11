@@ -9,8 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createSession,
   invalidateSessionCache,
+  refreshSessionCache,
   resolveSession,
   revokeAllForPlayer,
+  revokeSession,
 } from '../src/lib/sessions.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import { createIsolatedSchema, runMigrations } from './integration/harness.js';
@@ -119,6 +121,42 @@ describe('session Redis cache vs. the sessions table', () => {
     expect(await redis.get(`session:${session.id}`)).not.toBeNull();
     await invalidateSessionCache(redis, session.id);
     expect(await redis.get(`session:${session.id}`)).toBeNull();
+  });
+
+  it('refreshSessionCache rewrites a live entry with the touched deadline and keeps it servable', async () => {
+    const playerId = await seedPlayer(52004);
+    const { token, session } = await createSession(db, redis, {
+      playerId,
+      ip: null,
+      userAgent: 'test-ua',
+      ttlMs: 60_000,
+    });
+    const extended = new Date(Date.now() + SIX_HOURS_MS);
+    await refreshSessionCache(redis, {
+      ...session,
+      expiresAt: extended,
+      lastActivityAt: new Date(),
+    });
+
+    const resolved = await resolveSession(db, redis, token);
+    expect(resolved?.expiresAt.getTime()).toBe(extended.getTime());
+    expect(await redis.get(`session:${session.id}`)).not.toBeNull();
+  });
+
+  it('refreshSessionCache never resurrects an entry a revocation already deleted', async () => {
+    const playerId = await seedPlayer(52005);
+    const { token, session } = await createSession(db, redis, {
+      playerId,
+      ip: null,
+      userAgent: 'test-ua',
+      ttlMs: SIX_HOURS_MS,
+    });
+    await revokeSession(db, redis, session.id);
+
+    await refreshSessionCache(redis, { ...session, lastActivityAt: new Date() });
+
+    expect(await redis.get(`session:${session.id}`)).toBeNull();
+    expect(await resolveSession(db, redis, token)).toBeNull();
   });
 
   it('revokeAllForPlayer also evicts a session created while the revoke is running (#53)', async () => {

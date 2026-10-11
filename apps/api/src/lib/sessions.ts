@@ -254,12 +254,30 @@ export interface TouchSessionInput {
   sessionId: string;
   redis: Pick<Redis, 'set'>;
   now: Date;
+  /**
+   * The session's last recorded activity, when the caller already holds it
+   * (the resolved session record). A touch inside the throttle window of it is
+   * skipped without a Redis round trip.
+   */
+  lastActivityAt?: Date;
   ttlSeconds: number;
   throttleSeconds: number;
   updateDb: (newExpiresAt: Date, newLastActivity: Date) => Promise<void>;
 }
 
+/**
+ * Slides the session deadline forward at most once per throttle window.
+ *
+ * @returns `true` when the deadline was extended (the caller re-issues the
+ *   cookie), `false` when the touch was throttled.
+ */
 export async function touchSession(input: TouchSessionInput): Promise<boolean> {
+  if (
+    input.lastActivityAt &&
+    input.now.getTime() - input.lastActivityAt.getTime() < input.throttleSeconds * 1000
+  ) {
+    return false;
+  }
   const ok = await input.redis.set(
     `session-touch:${input.sessionId}`,
     '1',
@@ -273,7 +291,27 @@ export async function touchSession(input: TouchSessionInput): Promise<boolean> {
   return true;
 }
 
-async function cachePut(redis: Redis, record: SessionRecord): Promise<void> {
+/**
+ * Writes a touched session's new deadline through to its cache entry, so the
+ * next request is still served from Redis (#52 only needs the cached deadline
+ * to be no older than the row).
+ *
+ * `SET … XX` rewrites an entry that is still present and never creates one: a
+ * revocation that deleted the entry between the touch's row update and this
+ * write must not be undone by it.
+ */
+export async function refreshSessionCache(
+  redis: Pick<Redis, 'set'>,
+  record: SessionRecord,
+): Promise<void> {
+  await cachePut(redis, record, true);
+}
+
+async function cachePut(
+  redis: Pick<Redis, 'set'>,
+  record: SessionRecord,
+  onlyIfPresent = false,
+): Promise<void> {
   const payload = JSON.stringify({
     playerId: record.playerId,
     expiresAt: record.expiresAt.toISOString(),
@@ -282,12 +320,16 @@ async function cachePut(redis: Redis, record: SessionRecord): Promise<void> {
     userAgent: record.userAgent,
     scope: record.scope,
   });
-  await redis.set(
-    `${REDIS_PREFIX}${record.id}`,
-    JSON.stringify({ payload, mac: cacheMac(record.id, payload).toString('base64url') }),
-    'EX',
-    REDIS_TTL_SECONDS,
-  );
+  const key = `${REDIS_PREFIX}${record.id}`;
+  const value = JSON.stringify({
+    payload,
+    mac: cacheMac(record.id, payload).toString('base64url'),
+  });
+  if (onlyIfPresent) {
+    await redis.set(key, value, 'EX', REDIS_TTL_SECONDS, 'XX');
+    return;
+  }
+  await redis.set(key, value, 'EX', REDIS_TTL_SECONDS);
 }
 
 /**
