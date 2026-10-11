@@ -1,5 +1,3 @@
-import type { DatabaseClient } from '@squad/db';
-import { auditLog } from '@squad/db/schema';
 import {
   type RconOperatorCommandName,
   rconCommandRequestSchema,
@@ -47,38 +45,4 @@ export async function sendRconCommand(
     'request',
     JSON.stringify(request),
   );
-}
-
-/** Fields shared by every system-actor `audit_log` row this worker writes. */
-export interface SystemAuditEntry {
-  actor: { kind: 'system'; label: string };
-  actionType: string;
-  targetType: string;
-  targetId: string;
-  context: Record<string, unknown>;
-}
-
-/**
- * Appends one `audit_log` row for a scheduler action. `rowHash` is a
- * placeholder: the `audit_log_append` trigger computes the real hash chain.
- */
-export async function writeSystemAuditEntry(
-  db: Pick<DatabaseClient, 'insert'>,
-  entry: SystemAuditEntry,
-): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: entry.actor.kind,
-    actorPlayerId: null,
-    actorTokenId: null,
-    actorSystemLabel: entry.actor.label,
-    actorIp: null,
-    actionType: entry.actionType,
-    targetType: entry.targetType,
-    targetId: entry.targetId,
-    beforeSnapshot: null,
-    afterSnapshot: null,
-    context: entry.context,
-    statusCode: null,
-    rowHash: Buffer.from([]),
-  });
 }

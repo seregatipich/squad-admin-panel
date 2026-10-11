@@ -1,6 +1,5 @@
-import type { DatabaseClient } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient } from '@squad/db';
 import {
-  auditLog,
   clanGuardSettings,
   clanMembers,
   clans,
@@ -171,21 +170,12 @@ async function writeClanGuardAuditEntry(
   db: DatabaseClient,
   input: WriteClanGuardAuditInput,
 ): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: 'system',
-    actorPlayerId: null,
-    actorTokenId: null,
-    actorSystemLabel: CLAN_GUARD_SYSTEM_LABEL,
-    actorIp: null,
+  await appendAuditEntry(db, {
+    actor: { kind: 'system', label: CLAN_GUARD_SYSTEM_LABEL },
     actionType: CLAN_GUARD_AUDIT_ACTION_TYPES[input.phase],
     targetType: 'player',
     targetId: input.playerId,
-    beforeSnapshot: null,
-    afterSnapshot: null,
     context: { server_id: input.serverId, clan_id: input.clanId, message: input.message },
-    statusCode: null,
-    durationMs: null,
-    rowHash: Buffer.from([]),
   });
 }
 

@@ -1,5 +1,5 @@
 import type { BridgeClient } from '@squad/bridge-client';
-import { type DatabaseClient, events, notifySeedSubscribers } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient, events, notifySeedSubscribers } from '@squad/db';
 import { seedSchedule, serverSettings, servers } from '@squad/db/schema';
 import { type EventEnvelope, STREAM_NAME, seedCallSentPayload } from '@squad/shared-types';
 import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
@@ -10,7 +10,7 @@ import type {
   SeedScheduleEntry,
   SeedScheduleTickDeps,
 } from '../seed-schedule-tick.js';
-import { isDepotUpdating, sendRconCommand, writeSystemAuditEntry } from './shared.js';
+import { isDepotUpdating, sendRconCommand } from './shared.js';
 
 /**
  * How long one scheduled occurrence stays marked as notified. Longer than any
@@ -213,7 +213,7 @@ export async function notifyScheduledSeeders(
       eventKind: 'seed.call_sent',
       payload,
     });
-    await writeSystemAuditEntry(db, {
+    await appendAuditEntry(db, {
       actor: { kind: 'system', label: 'seed-scheduler' },
       actionType: 'seed.call_sent',
       targetType: 'seed_schedule',
@@ -246,7 +246,7 @@ export function createSeedScheduleDeps(
     notifySeeders: (entry, occurrence) =>
       notifyScheduledSeeders(db, redis, bridge, entry, occurrence),
     setLastExecutedAt: (entryId, executedAt) => setLastExecutedAt(db, entryId, executedAt),
-    writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    writeAuditEntry: (entry) => appendAuditEntry(db, entry),
     auditedDepotSkips: new Set<string>(),
   };
 }

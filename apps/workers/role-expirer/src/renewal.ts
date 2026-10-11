@@ -1,4 +1,9 @@
-import { applyVipGrant, type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
+import {
+  appendAuditEntry,
+  applyVipGrant,
+  type DatabaseClient,
+  enqueueAdminsCfgSyncForAllServers,
+} from '@squad/db';
 import {
   alertEvents,
   players,
@@ -10,11 +15,7 @@ import {
 import type { Diag } from '@squad/diag';
 import { and, asc, eq, lte } from 'drizzle-orm';
 import type Redis from 'ioredis';
-import {
-  publishAlertFrame,
-  type SystemAuditEntry,
-  writeSystemAuditEntry,
-} from './system-events.js';
+import { publishAlertFrame, type SystemAuditEntry } from './system-events.js';
 import type { AdminsCfgSyncEvent } from './tick.js';
 
 /** An active subscription whose `next_renewal_at` has come due. */
@@ -394,7 +395,7 @@ async function chargeRenewalTx(
     }
     const { enqueued } = await enqueueAdminsCfgSyncForAllServers(tx, input.syncEvent);
 
-    await writeSystemAuditEntry(tx, {
+    await appendAuditEntry(tx, {
       actor: { kind: 'system', label: 'role-expirer' },
       actorIp: null,
       actionType: 'player.subscription.renew',
@@ -445,7 +446,7 @@ export async function expireSubscription(
       .where(and(eq(vipSubscriptions.id, subscriptionId), eq(vipSubscriptions.status, 'active')))
       .returning({ id: vipSubscriptions.id });
     if (updated.length === 0) return false;
-    await writeSystemAuditEntry(tx, audit);
+    await appendAuditEntry(tx, audit);
     return true;
   });
 }
