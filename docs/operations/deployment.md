@@ -388,7 +388,7 @@ All named volumes are bind-mounted from `${DATA_DIR}` (set in `.env`). `install-
 | `redis_data` | `${DATA_DIR}/redis` | Redis AOF. |
 | `caddy_data` | `${DATA_DIR}/caddy-data` | TLS certificates. |
 | `caddy_config` | `${DATA_DIR}/caddy-config` | Caddy auto-config. |
-| `backup_repo` | `${DATA_DIR}/backup-repo` | Restic repository (optional). |
+| `backup_repo` | `${DATA_DIR}/backup-repo` | Restic repository (optional). `rebuild.sh` and `uninstall.sh` keep it, and `backup-dump/`, unless the operator gives a second explicit confirmation. |
 | `backup_dump` | `${DATA_DIR}/backup-dump` | Logical dumps the backup service snapshots; `restore.sh` stages restored dumps under `restore/`. |
 | `media_data` | `${DATA_DIR}/media` | Uploaded media shared by `api` and `worker-media-publisher`. |
 | `squad-depot` | `${DATA_DIR}/depot` | Steam-fetched Squad game files (~45 GB). Populated once by `depot_update`. Created by `install-host-bridge.sh` and re-created with the same bind by `rebuild.sh`, never implicitly by Docker. |
