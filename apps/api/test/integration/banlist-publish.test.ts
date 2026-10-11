@@ -1,7 +1,7 @@
 import { moderationActions, players, roles } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
@@ -155,6 +155,12 @@ beforeAll(async () => {
   managerCookie = await loginAsSteam(MANAGER_STEAM, 'banlist-manager');
   outsiderCookie = await loginAsSteam(OUTSIDER_STEAM, 'banlist-outsider');
 }, 60_000);
+
+// The built list is shared for 15 s; each test seeds its own bans and reads
+// the list cold.
+beforeEach(async () => {
+  for (const key of await h.redis.keys('public-banlist:v1:*')) await h.redis.del(key);
+});
 
 afterAll(async () => {
   invalidateAllPermissionCaches();
@@ -312,6 +318,27 @@ describeIfDb('GET /api/v1/public/banlist payload', () => {
     expect(lines.some((line) => line.includes('eos-only'))).toBe(false);
   });
 
+  it('shares the built list between requests for a few seconds', async () => {
+    const get = (format: string) =>
+      h.app.inject({
+        method: 'GET',
+        url: `/api/v1/public/banlist?format=${format}`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    const first = await get('squad_cfg');
+    const ttl = await h.redis.ttl('public-banlist:v1:all_active');
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(15);
+
+    await h.db.execute(sql`ALTER TABLE moderation_actions RENAME TO moderation_actions_hidden`);
+    try {
+      expect((await get('squad_cfg')).body).toBe(first.body);
+      expect((await get('json')).statusCode).toBe(200);
+    } finally {
+      await h.db.execute(sql`ALTER TABLE moderation_actions_hidden RENAME TO moderation_actions`);
+    }
+  });
+
   it('json includes eos_id/nickname/reason/issued_at/expires_at/admin and never IP/notes', async () => {
     const res = await h.app.inject({
       method: 'GET',
@@ -391,6 +418,8 @@ describeIfDb('GET /api/v1/public/banlist payload', () => {
       .update(moderationActions)
       .set({ revertedAt: new Date() })
       .where(eq(moderationActions.playerId, await bySteamIdPlayerId(PERM_STEAM)));
+    // A revert reaches the list when the 15 s shared copy expires; expire it.
+    for (const key of await h.redis.keys('public-banlist:v1:*')) await h.redis.del(key);
 
     const after = await h.app.inject({
       method: 'GET',

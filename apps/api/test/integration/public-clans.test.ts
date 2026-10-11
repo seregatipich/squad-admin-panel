@@ -7,7 +7,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -143,6 +143,23 @@ describeIfDb('GET /api/v1/public/clans/:id', () => {
       expect(Object.keys(entry).sort()).toEqual(['nickname', 'role']);
     }
     expect(body.stats).toMatchObject({ roster_size: 2, matches_total: 1 });
+  });
+
+  it('serves a repeated page from the Redis cache instead of re-running its five queries', async () => {
+    const key = `public-clan:v1:${PUBLIC_CLAN_ID}`;
+    await h.redis.del(key);
+    const url = `/api/v1/public/clans/${PUBLIC_CLAN_ID}`;
+    const first = await h.app.inject({ method: 'GET', url });
+    expect(await h.redis.ttl(key)).toBeGreaterThan(0);
+
+    await h.db.execute(sql`ALTER TABLE matches RENAME TO matches_hidden`);
+    try {
+      const second = await h.app.inject({ method: 'GET', url });
+      expect(second.statusCode).toBe(200);
+      expect(second.json()).toEqual(first.json());
+    } finally {
+      await h.db.execute(sql`ALTER TABLE matches_hidden RENAME TO matches`);
+    }
   });
 
   it('returns 404 for a private clan, without revealing it anonymously', async () => {
