@@ -91,6 +91,13 @@ for image in postgres:18-alpine redis:8-alpine; do
   done < <(grep -nE "^[[:space:]]+image:[[:space:]]*${image}" .github/workflows/ci.yml)
 done
 
+# --- 4b. the SteamCMD bootstrap is checksum-verified, not piped into tar ----
+grep -q 'sha256sum -c' docker/depot-init.Dockerfile ||
+  failures+=("docker/depot-init.Dockerfile: the SteamCMD tarball is not verified with sha256sum -c")
+if grep -Eq 'curl[^|]*\|[[:space:]]*tar' docker/depot-init.Dockerfile; then
+  failures+=("docker/depot-init.Dockerfile: the SteamCMD tarball is piped from curl into tar unverified")
+fi
+
 # --- 5. checkouts drop the job token unless the job needs it ----------------
 # actions/checkout leaves the token in .git/config for every later step, including third-party
 # actions (zizmor artipacked). A checkout either sets persist-credentials: false or carries an
