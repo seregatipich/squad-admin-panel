@@ -84,6 +84,8 @@ export function TeamkillsBrowser() {
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
+      // The previous filter's rows must not pass for the answer to this one.
+      setData(null);
       try {
         setData(
           await apiFetch<TeamkillSummaryResponse>(

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertDialog, Button, Card, CardBody, CardHeader, InlineBanner } from '@/components/ui';
 import { ApiError, apiFetch, apiSend, nullOnHttpError } from '@/lib/api';
-import { describeHttpStatus } from '@/lib/load-error';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import type { SingleRole } from './player-detail';
 
 interface WhitelistSettings {
@@ -132,15 +132,17 @@ export function WhitelistQuickAction({
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
         const body = e.jsonBody<{ error?: string }>() ?? {};
-        throw new Error(
-          (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? describeHttpStatus(e.status),
-        );
+        setMsg({
+          kind: 'err',
+          text: (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? describeHttpStatus(e.status),
+        });
+        return;
       }
       await reload();
       onRoleChanged();
       setMsg({ kind: 'ok', text: isWhitelisted ? 'Убран из whitelist.' : 'Добавлен в whitelist.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: (e as Error).message });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setBusy(false);
     }
