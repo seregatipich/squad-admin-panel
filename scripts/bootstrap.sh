@@ -250,8 +250,10 @@ stage_begin ".env (secrets + config)"
 if [[ -f "${REPO}/.env" ]]; then
   step_skip "existing .env preserved" "won't rotate secrets"
   PANEL_GID=$(getent group panel | cut -d: -f3)
+  JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)
   set_env_key DATA_DIR "${DATA_DIR}"
   set_env_key PANEL_GID "${PANEL_GID}"
+  set_env_key JOURNAL_GID "${JOURNAL_GID}"
   # Redis requires these since #32; an older .env gets them once, never rotated.
   for key in REDIS_PASSWORD REDIS_SIDECAR_PASSWORD; do
     grep -qE "^${key}=.+" "${REPO}/.env" || set_env_key "${key}" "$(openssl rand -hex 32)"
@@ -268,6 +270,8 @@ else
   RESTIC_PW=$(openssl rand -hex 32)
   APP_DB_PW=$(openssl rand -hex 32)
   PANEL_GID=$(getent group panel | cut -d: -f3)
+  # worker-diag-flush reads the host journal through this group (compose group_add).
+  JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)
   # Create the file at 0600 from the first byte — cat > alone inherits the
   # process umask (022 for root), so between the write and the chmod below
   # any local user could read POSTGRES_PASSWORD/APP_ENCRYPTION_KEY/SESSION_SECRET.
@@ -289,6 +293,7 @@ REDIS_URL=redis://:${REDIS_PW}@redis:6379
 BRIDGE_SOCKET=/run/panel-host-bridge/bridge.sock
 LOG_LEVEL=info
 PANEL_GID=${PANEL_GID}
+JOURNAL_GID=${JOURNAL_GID}
 DATA_DIR=${DATA_DIR}
 EOF
   chmod 600 "${REPO}/.env"

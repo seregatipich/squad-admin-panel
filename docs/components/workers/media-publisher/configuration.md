@@ -62,10 +62,15 @@ set by either compose file or `.env.example`.
 
 Both [`docker/compose.yml`](../../../../docker/compose.yml) and
 [`docker/compose.stand.yml`](../../../../docker/compose.stand.yml) run the
-service as `user: '0:0'` with the `media_data` volume mounted at
-`/var/lib/squad-panel/media`, because releasing a local file deletes files the
-API (root) wrote. The service uses the shared hardened profile (all capabilities
-dropped, read-only root filesystem, 512 MiB memory limit, 1 CPU).
+service as `user: "1000:${PANEL_GID}"` with the `media_data` volume mounted at
+`/var/lib/squad-panel/media`. Releasing a local file deletes a file the API
+(uid 0) wrote, which needs group write on its directory: the API creates the
+`<yyyy>/<mm>` directories `0775`, and the `media-permissions` one-shot, which the
+service waits for, puts the whole tree in the `panel` group with group-writable
+directories on every `up` (#157, see
+[deployment.md](../../../operations/deployment.md#container-hardening)). The
+service uses the shared hardened profile (all capabilities dropped, read-only
+root filesystem, 512 MiB memory limit, 1 CPU).
 
 The `release_local_file` switch is not an environment variable: it lives in the
 `media_publish_settings` table and is changed through

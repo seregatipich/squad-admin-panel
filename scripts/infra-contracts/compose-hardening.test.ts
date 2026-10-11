@@ -292,15 +292,19 @@ describe('container hardening (#1268)', () => {
       const added = [...services(yaml)]
         .filter(([, body]) => body.includes('cap_add:'))
         .map(([name, body]) => `${name}=${/cap_add: (.*)/.exec(body)?.[1]}`);
-      expect(added.sort()).toEqual(["api=['CHOWN']", "caddy=['NET_BIND_SERVICE']"]);
+      expect(added.sort()).toEqual([
+        "api=['CHOWN']",
+        "caddy=['NET_BIND_SERVICE']",
+        "media-permissions=['CHOWN', 'DAC_READ_SEARCH', 'FOWNER']",
+      ]);
     });
 
-    it(`${file}: only the api and the two host-file workers run as uid 0`, () => {
+    it(`${file}: only the api and the media-permissions one-shot run as uid 0 (#157)`, () => {
       const root = [...services(yaml)]
         .filter(([, body]) => /^ {4}user: ["']0:/m.test(body))
         .map(([name]) => name)
         .sort();
-      expect(root).toEqual(['api', 'worker-diag-flush', 'worker-media-publisher']);
+      expect(root).toEqual(['api', 'media-permissions']);
     });
 
     it(`${file}: bridge-consuming workers keep the panel GID as a non-root user`, () => {
@@ -329,6 +333,53 @@ describe('container hardening (#1268)', () => {
 
   it("web starts the standalone server directly, not through corepack (whose pnpm lives in root's home)", () => {
     expect(read('docker/web.Dockerfile')).toContain('CMD ["node", "server.js"]');
+  });
+});
+
+describe('media and journal access without uid 0 (#157)', () => {
+  for (const file of COMPOSE_FILES) {
+    it(`${file}: worker-media-publisher runs as the node user in the panel group`, () => {
+      expect(block(file, 'worker-media-publisher')).toContain('user: "1000:${PANEL_GID:-987}"');
+    });
+
+    it(`${file}: worker-media-publisher starts only after media-permissions succeeded`, () => {
+      expect(block(file, 'worker-media-publisher')).toMatch(
+        /^ {6}media-permissions:\n {8}condition: service_completed_successfully$/m,
+      );
+    });
+
+    it(`${file}: media-permissions is a network-less one-shot on the media volume`, () => {
+      const oneShot = block(file, 'media-permissions');
+      expect(oneShot).toContain("restart: 'no'");
+      expect(oneShot).toContain('network_mode: none');
+      expect(oneShot).toMatch(/^ {4}<<: \*hardening$/m);
+      expect(oneShot).toMatch(/^ {6}- media_data:\/var\/lib\/squad-panel\/media$/m);
+      expect(oneShot).toContain('PANEL_GID: ${PANEL_GID:-987}');
+    });
+
+    it(`${file}: media-permissions changes only groups and directory modes, never an owner`, () => {
+      // A release that still runs the api and the publisher as uid 0 must keep
+      // owning what it wrote, so a rollback keeps working on the migrated tree.
+      const oneShot = block(file, 'media-permissions');
+      expect(oneShot).toContain(
+        'find /var/lib/squad-panel/media \\( -type d -o -type f \\) ! -group "$$PANEL_GID" -exec chgrp "$$PANEL_GID" {} +',
+      );
+      expect(oneShot).toContain(
+        'find /var/lib/squad-panel/media -type d ! -perm -g=rwx -exec chmod g+rwx {} +',
+      );
+      expect(oneShot).not.toMatch(/\bchown\b/);
+    });
+
+    it(`${file}: worker-diag-flush reads the journal as the node user through the host's journal group`, () => {
+      const diagFlush = block(file, 'worker-diag-flush');
+      expect(diagFlush).toContain("user: '1000:1000'");
+      expect(diagFlush).toContain("group_add: ['${JOURNAL_GID:-999}']");
+      expect(diagFlush).toContain('- /var/log/journal:/var/log/journal:ro');
+    });
+  }
+
+  it('.env.example documents JOURNAL_GID next to PANEL_GID', () => {
+    expect(read('.env.example')).toMatch(/\nPANEL_GID=987\nJOURNAL_GID=999\n/);
   });
 });
 
