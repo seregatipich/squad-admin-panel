@@ -22,6 +22,8 @@ export interface RouteRecord {
   method: string;
   url: string;
   config: Record<string, unknown>;
+  /** Whether the route is a websocket route (`websocket: true` on the route options). */
+  websocket: boolean;
   /** Route module file name under src/routes/. */
   file: string;
 }
@@ -92,6 +94,7 @@ export async function collectRoutes(): Promise<RouteRecord[]> {
           method: String(m).toUpperCase(),
           url: route.url,
           config: (route.config ?? {}) as Record<string, unknown>,
+          websocket: (route as { websocket?: boolean }).websocket === true,
           file,
         });
       }

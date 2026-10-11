@@ -3,15 +3,36 @@
 // nothing here touches Postgres.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { routesDir } from '../helpers/route-table.js';
 import {
-  ALL_PERM_KEYS,
+  distinctRequiredSets,
   PERMISSION_MATRIX_PART_COUNT,
   protectedRoutes,
+  requiredSetKey,
+  requiredSetsForPart,
   routesForPart,
   wsRoutes,
 } from './permission-matrix.routes.js';
 
 describe('permission matrix coverage', () => {
+  it('builds the table from every route module that declares config.permissions', () => {
+    const modulesWithPermissions = readdirSync(routesDir)
+      .filter((name) => name.endsWith('.ts') && name !== 'index.ts')
+      .filter((name) => /\bpermissions:\s*\[/.test(readFileSync(`${routesDir}/${name}`, 'utf8')));
+    const modulesInMatrix = new Set([...protectedRoutes, ...wsRoutes].map((route) => route.file));
+
+    expect(modulesWithPermissions.length).toBeGreaterThan(50);
+    expect(modulesWithPermissions.filter((name) => !modulesInMatrix.has(name))).toEqual([]);
+  });
+
+  it('lists every permissioned route exactly once, with a non-empty required set', () => {
+    const identities = protectedRoutes.map((route) => `${route.method} ${route.url}`);
+
+    expect(new Set(identities).size).toBe(identities.length);
+    expect(protectedRoutes.every((route) => route.required.length > 0)).toBe(true);
+    expect(protectedRoutes.length).toBeGreaterThan(200);
+  });
+
   it('includes Admins.cfg drift and force-sync routes', () => {
     expect(protectedRoutes).toEqual(
       expect.arrayContaining([
@@ -43,7 +64,7 @@ describe('permission matrix coverage', () => {
 
   it('tracks exactly the four currently-permissioned websocket routes (#250) — update deliberately if this list changes', () => {
     const sorted = wsRoutes
-      .slice()
+      .map(({ method, url, required }) => ({ method, url, required }))
       .sort((a, b) => `${a.method} ${a.url}`.localeCompare(`${b.method} ${b.url}`));
     expect(sorted).toEqual([
       { method: 'GET', url: '/api/v1/depot/progress/ws', required: ['server:view'] },
@@ -56,8 +77,6 @@ describe('permission matrix coverage', () => {
 
 describe('permission matrix sweep partition', () => {
   const parts = Array.from({ length: PERMISSION_MATRIX_PART_COUNT }, (_unused, index) => index + 1);
-  // Each swept route registers two fixed cases plus one probe per permission key.
-  const casesPerRoute = 2 + ALL_PERM_KEYS.length;
 
   it('assigns every protected route to exactly one part', () => {
     const swept = parts.flatMap((part) => routesForPart(protectedRoutes, part));
@@ -67,13 +86,15 @@ describe('permission matrix sweep partition', () => {
     expect(new Set(swept)).toEqual(new Set(protectedRoutes));
   });
 
-  it('generates as many cases across the parts as the single-file sweep did', () => {
-    const casesOfParts = parts.reduce(
-      (total, part) => total + routesForPart(protectedRoutes, part).length * casesPerRoute,
-      0,
-    );
+  it('probes every distinct required set with every key in exactly one part', () => {
+    const distinct = distinctRequiredSets(protectedRoutes);
+    const probed = parts.flatMap((part) => requiredSetsForPart(protectedRoutes, part));
 
-    expect(casesOfParts).toBe(protectedRoutes.length * casesPerRoute);
+    expect(distinct.map((route) => requiredSetKey(route.required))).toEqual([
+      ...new Set(protectedRoutes.map((route) => requiredSetKey(route.required))),
+    ]);
+    expect(probed).toHaveLength(distinct.length);
+    expect(new Set(probed)).toEqual(new Set(distinct));
   });
 
   it('keeps the parts within one route of each other so the shards stay balanced', () => {
