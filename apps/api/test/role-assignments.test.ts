@@ -17,6 +17,7 @@ const VIEWER_STEAM = testSteamId(720002);
 const NO_ROLE_STEAM = testSteamId(720003);
 const EXPIRING_SOON_EOS_ID = 'eos-role-assignments-test-720005';
 const ALREADY_EXPIRED_EOS_ID = 'eos-role-assignments-test-720006';
+const EXPIRING_IN_THREE_WEEKS_EOS_ID = 'eos-role-assignments-test-720007';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -76,6 +77,17 @@ describeIfDb('GET /api/v1/role-assignments', () => {
       canonicalNameNormalized: 'eosonlyexpiring',
       roleId: viewerRoleId,
       roleExpiresAt: new Date(Date.now() + 2 * ONE_DAY_MS),
+      roleComment: null,
+    });
+
+    // A grant that runs out in three weeks: outside the default 7-day window.
+    await h.db.insert(players).values({
+      steamId64: null,
+      eosId: EXPIRING_IN_THREE_WEEKS_EOS_ID,
+      canonicalName: 'EosOnlyThreeWeeks',
+      canonicalNameNormalized: 'eosonlythreeweeks',
+      roleId: viewerRoleId,
+      roleExpiresAt: new Date(Date.now() + 21 * ONE_DAY_MS),
       roleComment: null,
     });
 
@@ -227,6 +239,43 @@ describeIfDb('GET /api/v1/role-assignments', () => {
     const body = res.json() as Array<{ eos_id: string | null }>;
     expect(body.some((r) => r.eos_id === EXPIRING_SOON_EOS_ID)).toBe(true);
     expect(body.some((r) => r.eos_id === ALREADY_EXPIRED_EOS_ID)).toBe(false);
+  });
+
+  it('expiring_soon=true uses a 7-day window unless within_days widens it', async () => {
+    const cookie = await loginAsOwner(h);
+    const expiringEos = async (query: string) => {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/role-assignments?${query}`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      return (res.json() as Array<{ eos_id: string | null }>).map((r) => r.eos_id);
+    };
+
+    const defaultWindow = await expiringEos('expiring_soon=true');
+    expect(defaultWindow).toContain(EXPIRING_SOON_EOS_ID);
+    expect(defaultWindow).not.toContain(EXPIRING_IN_THREE_WEEKS_EOS_ID);
+
+    const widened = await expiringEos('expiring_soon=true&within_days=30');
+    expect(widened).toContain(EXPIRING_SOON_EOS_ID);
+    expect(widened).toContain(EXPIRING_IN_THREE_WEEKS_EOS_ID);
+    expect(widened).not.toContain(ALREADY_EXPIRED_EOS_ID);
+
+    const narrowed = await expiringEos('expiring_soon=true&within_days=1');
+    expect(narrowed).not.toContain(EXPIRING_SOON_EOS_ID);
+  });
+
+  it('rejects a within_days outside 1..365', async () => {
+    const cookie = await loginAsOwner(h);
+    for (const value of ['0', '366', 'abc']) {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/role-assignments?expiring_soon=true&within_days=${value}`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(400);
+    }
   });
 
   it('pages with limit/offset and reports the full count in x-total-count (#265)', async () => {

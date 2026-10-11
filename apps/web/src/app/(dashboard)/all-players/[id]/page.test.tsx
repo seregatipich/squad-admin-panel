@@ -598,4 +598,11 @@ describe('PlayerDetailPage', () => {
       expect(await screen.findByText(/последний Owner панели/)).toBeInTheDocument();
     });
   });
+
+  it('builds the avatar initials from whole code points, not half an emoji', async () => {
+    vi.stubGlobal('fetch', mockFetch({ canBan: false, player: { canonical_name: '😀Нику' } }));
+    await renderPage();
+
+    expect(await screen.findByTestId('player-avatar')).toHaveTextContent('😀');
+  });
 });

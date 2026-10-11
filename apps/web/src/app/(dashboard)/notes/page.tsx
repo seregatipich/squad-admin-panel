@@ -25,7 +25,7 @@ import {
   type ToolbarProps,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface FeedNote {
@@ -57,6 +57,8 @@ interface Author {
 
 const NO_AUTHORS: Author[] = [];
 const BODY_TRUNCATE = 160;
+/** Rows `GET /api/v1/notes/export` stops at (`EXPORT_MAX` in the API route). */
+const EXPORT_MAX_ROWS = 10_000;
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU');
@@ -141,7 +143,12 @@ export default function NotesFeedPage() {
     const controller = new AbortController();
     loadAbortRef.current = controller;
     setLoading(true);
+    setBusy(false);
     setError(null);
+    // The rows and cursor belong to the previous query; keeping the cursor would let
+    // "Показать ещё" fetch a page of the old feed under the new filters.
+    setRows([]);
+    setNextCursor(null);
     try {
       const params = buildParams(filters);
       const body = await apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`, {
@@ -170,19 +177,20 @@ export default function NotesFeedPage() {
     // this page is in flight, its response belongs to a superseded query and
     // must not be appended on top of the freshly reloaded first page.
     const requestFilters = filters;
+    const feedLoad = loadAbortRef.current;
     setBusy(true);
     setError(null);
     try {
       const params = buildParams(requestFilters);
       params.set('cursor', nextCursor);
       const body = await apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`);
-      if (requestFilters !== filtersRef.current) return;
+      if (requestFilters !== filtersRef.current || feedLoad !== loadAbortRef.current) return;
       setRows((prev) => [...prev, ...body.items]);
       setNextCursor(body.next_cursor);
     } catch (e) {
-      setError(describeLoadError(e));
+      if (feedLoad === loadAbortRef.current) setError(describeLoadError(e));
     } finally {
-      setBusy(false);
+      if (feedLoad === loadAbortRef.current) setBusy(false);
     }
   }
 
@@ -195,7 +203,10 @@ export default function NotesFeedPage() {
         credentials: 'include',
         cache: 'no-store',
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        setError(describeHttpStatus(res.status));
+        return;
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -325,6 +336,7 @@ export default function NotesFeedPage() {
           </>
         }
         {...resetProps}
+        summary={`Экспорт CSV: не более ${EXPORT_MAX_ROWS.toLocaleString('ru-RU')} заметок`}
         actions={
           <Button onClick={() => void exportCsv()} loading={busy}>
             Экспорт CSV
@@ -338,16 +350,20 @@ export default function NotesFeedPage() {
             <SkeletonTable rows={6} cols={4} label="Загрузка заметок" />
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            variant={filtersApplied ? 'filtered' : 'initial'}
-            title={filtersApplied ? 'Ничего не нашлось' : 'Заметок пока нет'}
-            description={
-              filtersApplied
-                ? 'Ни одна заметка не подходит под запрос и выбранные фильтры.'
-                : 'Админы ещё не оставили ни одной заметки об игроках.'
-            }
-            action={filtersApplied ? <Button onClick={resetFilters}>Сбросить фильтр</Button> : null}
-          />
+          error ? null : (
+            <EmptyState
+              variant={filtersApplied ? 'filtered' : 'initial'}
+              title={filtersApplied ? 'Ничего не нашлось' : 'Заметок пока нет'}
+              description={
+                filtersApplied
+                  ? 'Ни одна заметка не подходит под запрос и выбранные фильтры.'
+                  : 'Админы ещё не оставили ни одной заметки об игроках.'
+              }
+              action={
+                filtersApplied ? <Button onClick={resetFilters}>Сбросить фильтр</Button> : null
+              }
+            />
+          )
         ) : (
           <Table ariaLabel="Лента заметок админов">
             <TableHead>
@@ -361,9 +377,13 @@ export default function NotesFeedPage() {
             <TableBody>
               {rows.map((note) => {
                 const isExpanded = expanded.has(note.id);
-                const isLong = note.body.length > BODY_TRUNCATE;
+                // Code points, not UTF-16 units: a cut must not split an emoji in two.
+                const bodyChars = Array.from(note.body);
+                const isLong = bodyChars.length > BODY_TRUNCATE;
                 const shown =
-                  isExpanded || !isLong ? note.body : `${note.body.slice(0, BODY_TRUNCATE)}…`;
+                  isExpanded || !isLong
+                    ? note.body
+                    : `${bodyChars.slice(0, BODY_TRUNCATE).join('')}…`;
                 return (
                   <TableRow key={note.id}>
                     <Td className="whitespace-nowrap align-top text-ink-3">
