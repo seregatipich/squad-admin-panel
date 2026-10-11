@@ -1,13 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildVotesQuery,
   formatPassRate,
   formatTrendDay,
   formatVoteHour,
   hourScale,
   passRateTone,
   trendScale,
-  voteWindowRange,
 } from './vote-analytics-data';
 
 describe('formatVoteHour', () => {
@@ -71,26 +69,5 @@ describe('formatTrendDay', () => {
     formatTrendDay('2026-09-20');
     expect(spy).toHaveBeenCalledWith('ru-RU', expect.objectContaining({ timeZone: 'UTC' }));
     spy.mockRestore();
-  });
-});
-
-describe('buildVotesQuery', () => {
-  it('omits empty params and includes provided filters', () => {
-    expect(buildVotesQuery({})).toBe('');
-    expect(buildVotesQuery({ serverId: 'abc', format: 'csv' })).toBe('?server_id=abc&format=csv');
-  });
-
-  it('encodes the time window', () => {
-    const query = buildVotesQuery({ from: '2026-06-01T00:00:00.000Z' });
-    expect(query).toContain('from=2026-06-01T00%3A00%3A00.000Z');
-  });
-});
-
-describe('voteWindowRange', () => {
-  it('produces an ISO range spanning the requested days', () => {
-    const now = new Date('2026-07-05T12:00:00.000Z');
-    const { from, to } = voteWindowRange(30, now);
-    expect(to).toBe('2026-07-05T12:00:00.000Z');
-    expect(from).toBe('2026-06-05T12:00:00.000Z');
   });
 });

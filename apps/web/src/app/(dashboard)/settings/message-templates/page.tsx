@@ -469,8 +469,6 @@ export default function MessageTemplatesPage() {
             : ''
         }
         confirmLabel="Удалить шаблон"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busy && pendingDelete !== null}
         onConfirm={() => {
           if (pendingDelete) void deleteTemplate(pendingDelete);

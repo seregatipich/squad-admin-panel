@@ -449,8 +449,6 @@ export default function ServersPage() {
             : ''
         }
         confirmLabel={pendingConfirm?.action === 'restart' ? 'Перезапустить' : 'Остановить'}
-        cancelLabel="Отмена"
-        tone="destructive"
         onConfirm={() => {
           if (!pendingConfirm) return;
           const { server, action } = pendingConfirm;

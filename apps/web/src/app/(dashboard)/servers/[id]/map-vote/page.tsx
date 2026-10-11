@@ -595,8 +595,6 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         title="Откатить к сохранённой версии?"
         body="В настройках или пуле кандидатов есть несохранённые правки — откат заменит их содержимым версии."
         confirmLabel="Откатить"
-        cancelLabel="Отмена"
-        tone="destructive"
         onConfirm={() => {
           const request = restoreConfirm;
           setRestoreConfirm(null);

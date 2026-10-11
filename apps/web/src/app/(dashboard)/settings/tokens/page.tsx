@@ -368,8 +368,6 @@ export default function TokensPage() {
             : ''
         }
         confirmLabel="Отозвать токен"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={revokingId !== null}
         onConfirm={() => {
           if (pendingRevoke) void revokeToken(pendingRevoke.id);

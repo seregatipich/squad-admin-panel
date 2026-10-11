@@ -332,7 +332,6 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
           </>
         }
         confirmLabel="Снять метку"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy && pendingClear !== null}
         onConfirm={() => {

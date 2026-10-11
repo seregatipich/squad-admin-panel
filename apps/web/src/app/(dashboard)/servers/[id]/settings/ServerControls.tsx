@@ -300,8 +300,6 @@ export function ServerControls({ serverId }: { serverId: string }) {
             : ''
         }
         confirmLabel={confirmAction === 'restart' ? 'Перезапустить' : 'Остановить'}
-        cancelLabel="Отмена"
-        tone="destructive"
         onConfirm={() => {
           if (!confirmAction) return;
           const next = confirmAction;
@@ -322,8 +320,6 @@ export function ServerControls({ serverId }: { serverId: string }) {
             : 'Файлы сервера на диске будут стёрты. Резервная копия .cfg останется в архиве серверов.'
         }
         confirmLabel="Удалить сервер"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={acting === 'delete'}
         challenge={{
           expected: server.display_name,

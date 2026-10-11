@@ -149,7 +149,6 @@ export function NickBanSection({
             : ''
         }
         confirmLabel="Разбанить ник"
-        cancelLabel="Отмена"
         tone="default"
         busy={unbanning}
         onConfirm={unban}

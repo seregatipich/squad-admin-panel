@@ -249,7 +249,6 @@ export function DirectMessageModal({
         title="Отправить сообщение игроку"
         body={`Игрок «${target.playerName}» получит: «${trimmed}»`}
         confirmLabel="Отправить сообщение"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={() => void handleSend()}

@@ -648,8 +648,6 @@ export default function EconomySettingsPage() {
             : ''
         }
         confirmLabel="Удалить тир"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={tierDeleting}
         onConfirm={() => {
           if (pendingTierDelete) void removeTier(pendingTierDelete);

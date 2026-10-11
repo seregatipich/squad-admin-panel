@@ -582,8 +582,6 @@ export default function AlertsPage() {
             : ''
         }
         confirmLabel="Удалить правило"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && busyId === pendingDelete.id}
         onConfirm={() => {
           if (pendingDelete) void removeRule(pendingDelete);

@@ -489,8 +489,6 @@ export default function DiscordTemplatesSection() {
             : ''
         }
         confirmLabel="Сбросить шаблон"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={resetting}
         onConfirm={async () => {
           if (form) await resetToDefault(form);

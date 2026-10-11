@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useId, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   AlertDialog,
   Badge,
@@ -229,16 +230,7 @@ export default function ChatFlagsPage() {
         />
       ) : null}
       {msg?.kind === 'err' ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={msg.text}
-          action={
-            <Button size="sm" onClick={() => void loadAll()}>
-              Повторить
-            </Button>
-          }
-        />
+        <RequestErrorBanner message={msg.text} onRetry={() => void loadAll()} />
       ) : null}
 
       {canEdit && !loading ? (
@@ -416,8 +408,6 @@ export default function ChatFlagsPage() {
           </>
         }
         confirmLabel="Удалить правило"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busy && pendingDelete !== null}
         onConfirm={() => {
           if (pendingDelete) void deleteRule(pendingDelete);

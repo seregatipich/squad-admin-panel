@@ -223,8 +223,6 @@ export default function GeoipIntegrationPage() {
         title="Удалить ключ MaxMind"
         body="Ключ будет стёрт, а GeoIP-резолвинг выключен: страна и город по IP определяться перестанут. Чтобы вернуть их, ключ придётся ввести заново."
         confirmLabel="Удалить ключ"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={saving}
         onConfirm={() => void clearKey()}
       />

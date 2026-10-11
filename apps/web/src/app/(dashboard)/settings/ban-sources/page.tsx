@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   AlertDialog,
   Badge,
@@ -269,18 +270,7 @@ export default function BanSourcesPage() {
         subtitle="Подписки на внешние банлисты сообществ. Синхронизация импортирует записи в общую сеть банов."
       />
 
-      {error ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={error}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
+      {error ? <RequestErrorBanner message={error} onRetry={() => void refresh()} /> : null}
       {sources && me && !canManage ? (
         <InlineBanner
           tone="info"
@@ -571,8 +561,6 @@ export default function BanSourcesPage() {
           </>
         }
         confirmLabel="Разрешить"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingMassRevoke !== null && busyId === pendingMassRevoke.id}
         onConfirm={() => {
           if (pendingMassRevoke) void setMassRevokeAllowed(pendingMassRevoke, true);
@@ -590,8 +578,6 @@ export default function BanSourcesPage() {
           </>
         }
         confirmLabel="Удалить источник"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && busyId === pendingDelete.id}
         challenge={
           pendingDelete

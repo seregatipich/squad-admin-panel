@@ -725,8 +725,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         title="Удалить оповещение"
         body={`Задача «${taskToDelete?.name ?? ''}» будет удалена только на этом сервере. Если оповещение создавалось сразу для нескольких серверов, его копии на других серверах останутся — удалите их на страницах расписания этих серверов.`}
         confirmLabel="Удалить"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busyTaskId !== null}
         onConfirm={async () => {
           if (!taskToDelete) return;

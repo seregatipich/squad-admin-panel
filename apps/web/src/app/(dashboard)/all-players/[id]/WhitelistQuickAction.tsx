@@ -186,8 +186,6 @@ export function WhitelistQuickAction({
           title="Добавить в whitelist"
           body={`Роль «${otherRole.name}» будет заменена ролью whitelist «${settings.whitelist_role_name ?? 'whitelist'}», вместе с доступом, который она давала.`}
           confirmLabel="Заменить роль"
-          cancelLabel="Отмена"
-          tone="destructive"
           busy={busy}
           onConfirm={async () => {
             await toggle();

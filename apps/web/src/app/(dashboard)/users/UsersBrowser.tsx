@@ -417,7 +417,6 @@ export function UsersBrowser() {
             : ''
         }
         confirmLabel="Снять роль"
-        cancelLabel="Отмена"
         tone="default"
         busy={unassignBusy}
         onConfirm={() => {
