@@ -34,6 +34,20 @@ class ConfigServerNotFoundError extends Error {
 }
 
 /**
+ * Thrown by {@link writeVersion} when `opts.baseSha256` no longer matches the
+ * file on disk: someone else changed it after the caller read it (#608).
+ * Carries the digest now on disk so the caller can report it.
+ */
+export class ConfigStaleBaseError extends Error {
+  readonly statusCode = 409;
+
+  constructor(readonly currentSha256: string | null) {
+    super('stale_base');
+    this.name = 'ConfigStaleBaseError';
+  }
+}
+
+/**
  * Runs `work` in a transaction holding a per-(server, file) advisory lock, so
  * two writes of one file cannot interleave their disk write and history
  * insert (#282). The lock is released at commit or rollback.
@@ -74,6 +88,11 @@ async function withConfigFileLock<T>(
  * history) alongside `disk_repaired` and, when a write happened, the `reload`
  * outcome.
  *
+ * `opts.baseSha256` is the lost-update guard (#608): the digest of the on-disk
+ * bytes the caller's content was derived from. It is compared with the disk
+ * inside the lock, so two writers holding the same base cannot both pass the
+ * check; the loser gets {@link ConfigStaleBaseError} and nothing is written.
+ *
  * `Rcon.cfg` (#10, #280): a masked `Password=` line is replaced with the
  * panel's password before the disk write, the stored history row carries the
  * masked rendering, and its `sha256` is the digest of the bytes on disk. The
@@ -84,6 +103,8 @@ async function withConfigFileLock<T>(
  * Monaco editor, and by the unban flow, which rewrites `Bans.cfg`.
  *
  * @throws {ConfigServerNotFoundError} 404 when the server is unknown or deleted.
+ * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is set and the file
+ *   on disk no longer has that digest.
  * @throws {RconPasswordUnavailableError} 422 when a masked `Rcon.cfg` has no
  *   real password to fill in.
  * @throws {RconCredentialsManagedError} 422 when an `Rcon.cfg` write would move
@@ -97,7 +118,7 @@ export async function writeVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; baseSha256?: string },
 ) {
   // #10: `content` may carry the masked RCON password (editor round-trip or a
   // masked history row). The disk gets the real bytes and the sha describes
@@ -140,7 +161,7 @@ async function persistVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; baseSha256?: string },
 ) {
   const live = await db
     .select({ id: servers.id })
@@ -148,6 +169,17 @@ async function persistVersion(
     .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
     .limit(1);
   if (live.length === 0) throw new ConfigServerNotFoundError();
+
+  if (opts?.baseSha256) {
+    let diskSha256: string | null = null;
+    try {
+      const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });
+      diskSha256 = hex(sha256(onDisk.content));
+    } catch {
+      diskSha256 = null;
+    }
+    if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
+  }
 
   // read previous for parent_version_id linkage (best-effort)
   const prev = await db
