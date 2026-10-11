@@ -13,6 +13,7 @@ import {
   type BannedNameRuleFormState,
   BannedNameRuleModal,
 } from '@/components/BannedNameRuleModal';
+import { LocalTime } from '@/components/LocalTime';
 import {
   AlertDialog,
   Badge,
@@ -58,11 +59,6 @@ const ACTION_LABELS: Record<BannedNameAction, string> = {
   kick: 'Кик',
   alert: 'Уведомление',
 };
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString('ru-RU');
-}
 
 export default function BannedNamesPage() {
   const [rows, setRows] = useState<BannedNameRule[]>([]);
@@ -333,7 +329,9 @@ export default function BannedNamesPage() {
                     <Td className="text-ink-2">{ACTION_LABELS[rule.action]}</Td>
                     <Td className="text-ink-2">{rule.reason ?? '—'}</Td>
                     <Td className="text-ink-2">{rule.author_name ?? '—'}</Td>
-                    <Td className="whitespace-nowrap text-ink-3">{formatDate(rule.created_at)}</Td>
+                    <Td className="whitespace-nowrap text-ink-3">
+                      {rule.created_at ? <LocalTime value={rule.created_at} /> : '—'}
+                    </Td>
                     <Td numeric className="text-ink-2">
                       {rule.hit_count}
                     </Td>

@@ -2,6 +2,7 @@ import type { RoleColor } from '@squad/shared-config/role-colors';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
   Badge,
@@ -21,7 +22,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiFetchWithMeta } from '@/lib/api';
 import { requireSession, SESSION_COOKIE } from '@/lib/dal';
 import {
   DEFAULT_VIP_EXPIRY_WINDOWS_DAYS,
@@ -48,8 +49,16 @@ interface RoleAssignmentRow {
   last_seen_at: string;
 }
 
-/** Page size of `GET /api/v1/role-assignments` (`ROLE_ASSIGNMENTS_LIMIT_MAX`): a full page may be cut short. */
-const ROLE_ASSIGNMENTS_PAGE_LIMIT = 1000;
+/**
+ * The unpaged total `GET /api/v1/role-assignments` reports in `x-total-count`,
+ * or `fallback` when the header is missing or malformed.
+ */
+function totalFromHeaders(headers: Headers, fallback: number): number {
+  const header = headers.get('x-total-count');
+  if (header === null) return fallback;
+  const total = Number(header);
+  return Number.isInteger(total) && total >= 0 ? total : fallback;
+}
 
 /** Largest `within_days` the API accepts. */
 const EXPIRING_SOON_MAX_DAYS = 365;
@@ -119,14 +128,20 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
   const qs = query.toString();
 
   const [assignmentsResult, rolesResult] = await Promise.allSettled([
-    apiFetch<RoleAssignmentRow[]>(`/api/v1/role-assignments${qs ? `?${qs}` : ''}`, { cookie }),
+    apiFetchWithMeta<RoleAssignmentRow[]>(`/api/v1/role-assignments${qs ? `?${qs}` : ''}`, {
+      cookie,
+    }),
     apiFetch<RoleOption[]>('/api/v1/roles', { cookie }),
   ]);
 
   const loadFailed = assignmentsResult.status === 'rejected';
-  const rows = assignmentsResult.status === 'fulfilled' ? assignmentsResult.value : [];
+  const rows = assignmentsResult.status === 'fulfilled' ? assignmentsResult.value.data : [];
+  const total =
+    assignmentsResult.status === 'fulfilled'
+      ? totalFromHeaders(assignmentsResult.value.headers, rows.length)
+      : 0;
   const roleOptions = rolesResult.status === 'fulfilled' ? rolesResult.value : [];
-  const truncated = rows.length >= ROLE_ASSIGNMENTS_PAGE_LIMIT;
+  const truncated = total > rows.length;
 
   const filtersApplied = Boolean(params.role_id) || expiringSoon;
 
@@ -135,12 +150,7 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
       <PageHeader
         title="VIP-роли"
         subtitle="Реестр игроков с выданной ролью панели: срок действия, комментарий к выдаче и последний визит."
-        meta={
-          <span>
-            Игроков: {rows.length}
-            {truncated ? '+' : ''}
-          </span>
-        }
+        meta={<span>Игроков: {total}</span>}
       />
 
       <form method="GET" className="flex flex-wrap items-center gap-2">
@@ -171,7 +181,7 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
       {truncated ? (
         <InlineBanner
           tone="warn"
-          title={`Показаны первые ${ROLE_ASSIGNMENTS_PAGE_LIMIT} игроков.`}
+          title={`Показаны первые ${rows.length} из ${total} игроков.`}
           description="Реестр длиннее одной страницы: сузьте список фильтром по роли или сроку."
         />
       ) : null}
@@ -204,7 +214,7 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
                   <Th>SteamID64 / EOS ID</Th>
                   <Th>Срок</Th>
                   <Th>Комментарий</Th>
-                  <Th>Был(а) (UTC)</Th>
+                  <Th>Был(а)</Th>
                 </tr>
               </TableHead>
               <TableBody>
@@ -247,7 +257,7 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
                       )}
                     </Td>
                     <Td className="whitespace-nowrap text-ink-3">
-                      {new Date(r.last_seen_at).toLocaleString('ru-RU', { timeZone: 'UTC' })}
+                      <LocalTime value={r.last_seen_at} />
                     </Td>
                   </TableRow>
                 ))}

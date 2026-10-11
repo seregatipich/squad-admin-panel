@@ -57,6 +57,30 @@ describe('BannedNamesPage', () => {
     expect(link).toHaveAttribute('href', '/events?kinds=banname.matched&rule=rule-1');
   });
 
+  it('shows the rule creation time as a <time> with the UTC instant in the tooltip', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [{ ...RULE, created_at: '2026-01-02T03:04:05.000Z' }],
+              total: 1,
+              page: 1,
+              page_size: 50,
+              can_mutate: true,
+            }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    render(<BannedNamesPage />);
+
+    const time = await screen.findByTitle('02.01.2026, 03:04:05 UTC');
+    expect(time.tagName).toBe('TIME');
+  });
+
   it('shows a dash instead of the link when hit_count is 0', async () => {
     vi.stubGlobal(
       'fetch',

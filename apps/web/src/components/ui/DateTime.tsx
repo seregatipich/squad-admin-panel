@@ -55,22 +55,32 @@ function toDate(value: string | number | Date): Date | null {
  */
 const absoluteFormatters = new Map<string, Intl.DateTimeFormat>();
 const clockFormatters = new Map<string, Intl.DateTimeFormat>();
+const zonedAbsoluteFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function cachedFormatter(
   cache: Map<string, Intl.DateTimeFormat>,
-  locale: string,
+  key: string,
   options: Intl.DateTimeFormatOptions,
+  locale: string = key,
 ): Intl.DateTimeFormat {
-  let formatter = cache.get(locale);
+  let formatter = cache.get(key);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat(locale, options);
-    cache.set(locale, formatter);
+    cache.set(key, formatter);
   }
   return formatter;
 }
 
-function absoluteFor(date: Date, locale: string): string {
-  return cachedFormatter(absoluteFormatters, locale, ABSOLUTE_OPTIONS).format(date);
+function absoluteFor(date: Date, locale: string, timeZone?: string): string {
+  if (timeZone === undefined) {
+    return cachedFormatter(absoluteFormatters, locale, ABSOLUTE_OPTIONS).format(date);
+  }
+  return cachedFormatter(
+    zonedAbsoluteFormatters,
+    `${locale}|${timeZone}`,
+    { ...ABSOLUTE_OPTIONS, timeZone },
+    locale,
+  ).format(date);
 }
 
 function relativeFor(date: Date, now: number, labels: RelativeLabels): string {
@@ -97,11 +107,17 @@ function relativeFor(date: Date, now: number, labels: RelativeLabels): string {
  *
  * @param value момент времени: ISO-строка, миллисекунды эпохи или `Date`.
  * @param locale локаль форматирования; обязательна — компонент её не угадывает.
+ * @param timeZone IANA-пояс (например, `'UTC'`); без него — пояс среды, то есть
+ *   браузера зрителя.
  * @returns отформатированная строка либо `null`, если дата невалидна.
  */
-export function formatAbsolute(value: string | number | Date, locale: string): string | null {
+export function formatAbsolute(
+  value: string | number | Date,
+  locale: string,
+  timeZone?: string,
+): string | null {
   const date = toDate(value);
-  return date === null ? null : absoluteFor(date, locale);
+  return date === null ? null : absoluteFor(date, locale, timeZone);
 }
 
 /**
