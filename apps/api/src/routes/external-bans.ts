@@ -1,4 +1,10 @@
-import { externalBanSources, externalBans, players, servers } from '@squad/db/schema';
+import {
+  externalBanSources,
+  externalBans,
+  moderationActions,
+  players,
+  servers,
+} from '@squad/db/schema';
 import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -290,6 +296,29 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       if (!player.eosId && !steamId64) {
         reply.code(400);
         return { error: 'target_identity_missing' };
+      }
+
+      // A second AdminBan for the same external record on the same server
+      // would only append a duplicate line to Bans.cfg. Another server is a
+      // distinct enforcement and stays allowed.
+      const [alreadyBanned] = await app.db
+        .select({ id: moderationActions.id })
+        .from(moderationActions)
+        .where(
+          and(
+            eq(moderationActions.playerId, req.params.playerId),
+            eq(moderationActions.serverId, server.id),
+            eq(moderationActions.actionType, 'ban'),
+            isNull(moderationActions.revertedAt),
+            sql`${moderationActions.context}->>'external_ban_id' = ${externalBan.id}`,
+            sql`(${moderationActions.context}->>'expires_at' IS NULL
+              OR (${moderationActions.context}->>'expires_at')::timestamptz > now())`,
+          ),
+        )
+        .limit(1);
+      if (alreadyBanned) {
+        reply.code(409);
+        return { error: 'already_banned_locally' };
       }
 
       // biome-ignore lint/style/noNonNullAssertion: localBanGuard rejects unauthenticated callers
