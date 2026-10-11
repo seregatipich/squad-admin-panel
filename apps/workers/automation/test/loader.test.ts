@@ -23,7 +23,7 @@ describe('loadPlugins', () => {
       },
     ]);
 
-    expect(registry.has('loader-test-plugin')).toBe(true);
+    expect(registry.list().map((manifest) => manifest.id)).toContain('loader-test-plugin');
   });
 
   it('BUILTIN_PLUGINS is empty for this pass (no first-party plugin yet)', () => {
@@ -56,7 +56,8 @@ describe('loadPlugins', () => {
         },
       ]),
     ).toThrow();
-    expect(registry.has('ok-plugin')).toBe(true);
-    expect(registry.has('Bad Id')).toBe(false);
+    const registeredIds = registry.list().map((manifest) => manifest.id);
+    expect(registeredIds).toContain('ok-plugin');
+    expect(registeredIds).not.toContain('Bad Id');
   });
 });

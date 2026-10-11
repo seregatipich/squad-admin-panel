@@ -1,5 +1,5 @@
 import type { BridgeClient } from '@squad/bridge-client';
-import type { DatabaseClient } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient } from '@squad/db';
 import { chatMessages, scheduledTaskRuns, scheduledTasks, servers } from '@squad/db/schema';
 import { and, eq, isNull, lt } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -10,7 +10,7 @@ import {
   type ScheduledTaskRunRecord,
   type ScheduledTaskTickDeps,
 } from '../scheduled-task-tick.js';
-import { isDepotUpdating, sendRconCommand, writeSystemAuditEntry } from './shared.js';
+import { isDepotUpdating, sendRconCommand } from './shared.js';
 
 /** Loads enabled general scheduled tasks (AUTO-2, #73) for the scheduler tick, excluding soft-deleted servers. */
 export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<ScheduledTaskEntry[]> {
@@ -207,6 +207,6 @@ export function createScheduledTaskDeps(
       setScheduledTaskRotationIndex(db, taskId, nextIndex),
     echoBroadcastToChat: (echo) => echoScheduledBroadcast(db, echo),
     recordRun: (run) => recordScheduledTaskRun(db, run),
-    writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    writeAuditEntry: (entry) => appendAuditEntry(db, entry),
   };
 }

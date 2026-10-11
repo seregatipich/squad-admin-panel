@@ -26,6 +26,12 @@ describe('shared-config index re-exports', () => {
     expect(typeof root.resolveRconHost).toBe('function');
   });
 
+  it('re-exports the secret-envelope decryption helpers', () => {
+    expect(typeof root.loadEncryptionKey).toBe('function');
+    expect(typeof root.deserializeBlob).toBe('function');
+    expect(typeof root.decryptString).toBe('function');
+  });
+
   it('re-exports the outbound URL guards', () => {
     expect(typeof root.checkOutboundUrl).toBe('function');
     expect(typeof root.isPublicUnicastAddress).toBe('function');

@@ -1,6 +1,11 @@
-import { type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
-import { auditLog, players, roles, sessions, vipSubscriptions, vipTiers } from '@squad/db/schema';
+import {
+  appendAuditEntry,
+  type DatabaseClient,
+  enqueueAdminsCfgSyncForAllServers,
+} from '@squad/db';
+import { players, roles, sessions, vipSubscriptions, vipTiers } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, asc, eq, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { LIVE_BUS_CHANNEL } from './system-events.js';
@@ -10,22 +15,6 @@ export interface ExpiredRoleAssignment {
   roleId: string;
   roleExpiresAt: Date;
   roleComment: string | null;
-}
-
-interface RoleExpiryAuditEntry {
-  actor: { kind: 'system'; label: 'role-expirer' };
-  actorIp: null;
-  actionType: 'player.role.expire';
-  targetType: 'player';
-  targetId: string;
-  before: {
-    role_id: string;
-    role_expires_at: string;
-    role_comment: string | null;
-  };
-  after: { role_id: null; role_expires_at: null; role_comment: null };
-  context: Record<string, unknown>;
-  statusCode: 200;
 }
 
 export interface AdminsCfgSyncEvent {
@@ -102,9 +91,9 @@ export async function runRoleExpiryTick(deps: RoleExpiryTickDeps): Promise<RoleE
           component: 'worker-role-expirer',
           kind: 'role_expirer.session_notify_failed',
           severity: 'warn',
-          message: `session revoke notification failed for player ${assignment.playerId}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          message: `session revoke notification failed for player ${assignment.playerId}: ${errorMessage(
+            err,
+          )}`,
           payload: { player_id: assignment.playerId },
         });
       }
@@ -120,7 +109,7 @@ export async function runRoleExpiryTick(deps: RoleExpiryTickDeps): Promise<RoleE
 
     return { expired: cleared.length, enqueued };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-role-expirer',
       kind: 'role_expirer.run_failed',
@@ -273,7 +262,7 @@ export async function clearExpiredAssignments(
     // until commit, so any statement after them would stall every other
     // audit writer.
     for (const assignment of cleared) {
-      await writeRoleExpiryAuditEntry(tx, {
+      await appendAuditEntry(tx, {
         actor: { kind: 'system', label: 'role-expirer' },
         actorIp: null,
         actionType: 'player.role.expire',
@@ -290,30 +279,6 @@ export async function clearExpiredAssignments(
       });
     }
     return { cleared, enqueued, revokedSessionIds };
-  });
-}
-
-/** Narrower than `DatabaseClient` so a transaction handle (which lacks `$client`) can be passed too. */
-type AuditEntryExecutor = Pick<DatabaseClient, 'insert'>;
-
-async function writeRoleExpiryAuditEntry(
-  db: AuditEntryExecutor,
-  entry: RoleExpiryAuditEntry,
-): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: entry.actor.kind,
-    actorPlayerId: null,
-    actorTokenId: null,
-    actorSystemLabel: entry.actor.label,
-    actorIp: entry.actorIp,
-    actionType: entry.actionType,
-    targetType: entry.targetType,
-    targetId: entry.targetId,
-    beforeSnapshot: entry.before,
-    afterSnapshot: entry.after,
-    context: entry.context,
-    statusCode: entry.statusCode,
-    rowHash: Buffer.from([]),
   });
 }
 

@@ -1,5 +1,13 @@
 import type { DatabaseClient } from '@squad/db';
 import { players, roles, servers } from '@squad/db/schema';
+import {
+  parseRconRosterCache,
+  parseRconStatusCache,
+  type RconRosterCache,
+  type RconStatusCache,
+  rconRosterKey,
+  rconStatusKey,
+} from '@squad/shared-types';
 import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { type DiscordRestDeps, patchChannelName } from './discord-rest.js';
@@ -36,22 +44,6 @@ const ONLINE_EMOJI = '🟢';
 const OFFLINE_EMOJI = '🔴';
 const ADMIN_EMOJI = '👮';
 
-/** The subset of the `rcon:status:<serverId>` blob the channel name is built from. */
-export interface StatusChannelSnapshot {
-  state?: string;
-  current_map?: string;
-  player_count?: number | null;
-  public_queue?: number | null;
-}
-
-interface RosterCacheEntry {
-  steam_id64?: string | null;
-}
-
-interface RosterCache {
-  players?: RosterCacheEntry[];
-}
-
 export interface StatusChannelDeps extends DiscordRestDeps {
   db: DatabaseClient;
   redis: Redis;
@@ -69,47 +61,6 @@ export interface StatusChannelTickSummary {
 }
 
 export type RenameOutcome = 'renamed' | 'unchanged' | 'rate_limited' | 'error';
-
-function isOptionalType(value: unknown, type: 'string' | 'number', allowNull: boolean): boolean {
-  if (value === undefined) return true;
-  if (value === null) return allowNull;
-  return typeof value === type;
-}
-
-/**
- * Tolerant parse of the `rcon:status:<serverId>` cache; a missing, corrupt or
- * wrongly shaped entry reads as offline.
- */
-export function parseStatusCache(raw: string | null): StatusChannelSnapshot | null {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    const snapshot = parsed as Record<string, unknown>;
-    const wellFormed =
-      isOptionalType(snapshot.state, 'string', false) &&
-      isOptionalType(snapshot.current_map, 'string', false) &&
-      isOptionalType(snapshot.player_count, 'number', true) &&
-      isOptionalType(snapshot.public_queue, 'number', true);
-    return wellFormed ? (snapshot as StatusChannelSnapshot) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Tolerant parse of the `rcon:roster:<serverId>` cache written by `worker-rcon`. */
-export function parseRosterCache(raw: string | null): RosterCache | null {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    const { players } = parsed as { players?: unknown };
-    if (players !== undefined && !Array.isArray(players)) return null;
-    return parsed as RosterCache;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Shortens a Squad layer name to the channel-name segment: `Gorodok_RAAS_v1`
@@ -134,7 +85,7 @@ function mapCode(mapName: string | undefined): string {
  * yesterday's player count is worse than one that says the server is down.
  */
 export function buildStatusChannelName(
-  snapshot: StatusChannelSnapshot | null,
+  snapshot: RconStatusCache | null,
   adminCount: number,
 ): string {
   const online = snapshot?.state === 'connected';
@@ -147,7 +98,7 @@ export function buildStatusChannelName(
 
 /** Counts roster players whose SteamID is in the panel-access set (`👮N` in the template). */
 export function countOnlineAdmins(
-  roster: RosterCache | null,
+  roster: RconRosterCache | null,
   adminSteamIds: ReadonlySet<string>,
 ): number {
   if (!roster?.players) return 0;
@@ -294,11 +245,11 @@ export async function runStatusChannelTick(
 
     try {
       const [statusRaw, rosterRaw] = await Promise.all([
-        deps.redis.get(`rcon:status:${target.id}`),
-        deps.redis.get(`rcon:roster:${target.id}`),
+        deps.redis.get(rconStatusKey(target.id)),
+        deps.redis.get(rconRosterKey(target.id)),
       ]);
-      const snapshot = parseStatusCache(statusRaw);
-      const adminCount = countOnlineAdmins(parseRosterCache(rosterRaw), adminSteamIds);
+      const snapshot = parseRconStatusCache(statusRaw);
+      const adminCount = countOnlineAdmins(parseRconRosterCache(rosterRaw), adminSteamIds);
       const name = buildStatusChannelName(snapshot, adminCount);
 
       const outcome = await renameStatusChannel(deps, channelId, name);

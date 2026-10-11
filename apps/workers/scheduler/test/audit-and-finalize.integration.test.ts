@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { auditLog, createDatabaseClient, seasons } from '@squad/db';
+import { appendAuditEntry, auditLog, createDatabaseClient, seasons } from '@squad/db';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { finalizeSeason, recomputeSeasonSlice, writeSystemAuditEntry } from '../src/deps.js';
+import { finalizeSeason, recomputeSeasonSlice } from '../src/deps.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const db = DATABASE_URL ? createDatabaseClient(DATABASE_URL) : null;
@@ -19,7 +19,7 @@ afterAll(async () => {
 });
 
 describe('scheduler audit writers (#1012)', () => {
-  it('keeps a single audit_log insert in the scheduler sources so a schema change is made once', () => {
+  it('keeps audit_log inserts out of the scheduler sources: rows go through appendAuditEntry so a schema change is made once', () => {
     const srcDir = new URL('../src/', import.meta.url);
     const sources = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.ts'))
@@ -27,14 +27,14 @@ describe('scheduler audit writers (#1012)', () => {
     const inserts = sources.flatMap(({ file, text }) =>
       (text.match(/insert\(auditLog\)/g) ?? []).map(() => file),
     );
-    expect(inserts).toEqual(['deps/shared.ts']);
+    expect(inserts).toEqual([]);
   });
 });
 
-describeIfDb('writeSystemAuditEntry (#1012)', () => {
+describeIfDb('appendAuditEntry from the scheduler (#1012)', () => {
   it('appends a system-actor audit_log row carrying the entry fields', async () => {
     if (!db) throw new Error('database not configured');
-    await writeSystemAuditEntry(db, {
+    await appendAuditEntry(db, {
       actor: { kind: 'system', label: 'season-finalizer' },
       actionType: 'season.finalize',
       targetType: 'season',
