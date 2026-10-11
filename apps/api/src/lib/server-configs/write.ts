@@ -2,12 +2,14 @@
 
 import {
   type AdminsCfgSyncTransaction,
+  appendConfigVersion,
   type DatabaseClient,
   withAdminsCfgServerLock,
+  withConfigFileLock,
 } from '@squad/db';
-import { configVersions, serverCredentials, servers } from '@squad/db/schema';
+import { serverCredentials, servers } from '@squad/db/schema';
 import { type AllowedConfigFile, configFileClass, resolveRconHost } from '@squad/shared-config';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   assertRconCredentialsUnchanged,
@@ -64,25 +66,6 @@ export class ConfigStaleBaseError extends Error {
     super('stale_base');
     this.name = 'ConfigStaleBaseError';
   }
-}
-
-/**
- * Runs `work` in a transaction holding a per-(server, file) advisory lock, so
- * two writes of one file cannot interleave their disk write and history
- * insert (#282). The lock is released at commit or rollback.
- */
-async function withConfigFileLock<T>(
-  db: DatabaseClient,
-  serverId: string,
-  name: AllowedConfigFile,
-  work: (tx: AdminsCfgSyncTransaction) => Promise<T>,
-): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended('config-write:' || ${serverId} || ':' || ${name}, 0))`,
-    );
-    return work(tx);
-  });
 }
 
 /**
@@ -200,16 +183,18 @@ async function persistVersion(
     if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
   }
 
-  // read previous for parent_version_id linkage (best-effort)
-  const prev = await db
-    .select({ id: configVersions.id, sha: configVersions.sha256 })
-    .from(configVersions)
-    .where(and(eq(configVersions.serverId, serverId), eq(configVersions.filename, name)))
-    .orderBy(desc(configVersions.createdAt))
-    .limit(1);
-  const prevRow = prev[0];
   const newSha = sha256(diskContent);
-  if (prevRow && Buffer.from(prevRow.sha).equals(newSha)) {
+  const appended = await appendConfigVersion(db, {
+    serverId,
+    name,
+    content: maskConfigSecrets(name, diskContent),
+    sha256: newSha,
+    authorPlayerId,
+    authorLabel: 'system',
+    authorIp,
+    message,
+  });
+  if (appended.unchanged) {
     // History is unchanged, so we insert no new `config_versions` row. But the
     // file on disk may have drifted out-of-band (e.g. hand-edited over SSH)
     // while the DB tip stayed put. A "revert" to the tip must still converge
@@ -235,36 +220,22 @@ async function persistVersion(
         ok: true,
         unchanged: true,
         disk_repaired: !diskInSync,
-        previous_sha256: hex(prevRow.sha),
+        previous_sha256: hex(appended.previousSha256),
         sha256: hex(newSha),
         behavior: configFileClass(name),
       },
     };
   }
-  const inserted = await db
-    .insert(configVersions)
-    .values({
-      serverId,
-      filename: name,
-      content: maskConfigSecrets(name, diskContent),
-      sha256: newSha,
-      parentVersionId: prevRow?.id ?? null,
-      authorPlayerId,
-      authorLabel: authorPlayerId ? null : 'system',
-      authorIp,
-      message,
-    })
-    .returning({ id: configVersions.id, createdAt: configVersions.createdAt });
   await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
   return {
     wroteDisk: true,
     response: {
       ok: true,
       unchanged: false,
-      version_id: inserted[0]?.id,
-      previous_sha256: prevRow ? hex(prevRow.sha) : null,
+      version_id: appended.versionId,
+      previous_sha256: hex(appended.previousSha256),
       sha256: hex(newSha),
-      created_at: inserted[0]?.createdAt,
+      created_at: appended.createdAt,
       behavior: configFileClass(name),
     },
   };

@@ -20,7 +20,12 @@
    replace only the ROT-2 managed segment, and write the application cursor and
    audit row. The read-modify-write of `LayerRotation.cfg` runs under the same
    per-file advisory lock (`config-write:<serverId>:LayerRotation.cfg`) the
-   API's config editor writes under, so neither overwrites the other.
+   API's config editor writes under, so neither overwrites the other; the key
+   and the lock helper (`withConfigFileLock`) live once in `@squad/db`. A file
+   that changes also gets a `config_versions` row (author label
+   `rotation-scheduler`, written before the disk write in the same transaction),
+   like every other panel write; a file that already holds the profile gets
+   neither a row nor a write.
 5. AUTO-2 scheduled tasks: for each due row, dispatch the action (restart via the
    SRV-3 container boundary, or an `AdminSetNextLayer`/`AdminChangeLayer`/
    `AdminBroadcast` RCON command). For a `broadcast` (MSG-4), resolve the text at

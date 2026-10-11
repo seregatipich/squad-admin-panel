@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  configVersions,
   createDatabaseClient,
   rotationSchedule,
   scheduledTaskRuns,
@@ -243,7 +244,8 @@ describeIfDb('withLayerRotationLock', () => {
     const serverId = randomUUID();
     let releaseEditor: (() => void) | undefined;
     const editorHoldsLock = new Promise<void>((locked) => {
-      // The exact key expression of withConfigFileLock in apps/api/src/lib/server-configs/write.ts.
+      // The key expression the API's config writer used before the lock moved into @squad/db;
+      // the shared helper must keep producing the same key.
       void database.transaction(async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtextextended('config-write:' || ${serverId} || ':' || ${'LayerRotation.cfg'}, 0))`,
@@ -266,5 +268,58 @@ describeIfDb('withLayerRotationLock', () => {
     releaseEditor?.();
     await worker;
     expect(workerRan).toBe(true);
+  });
+});
+
+describeIfDb('withLayerRotationLock config history', () => {
+  const countVersions = async (serverId: string) => {
+    if (!db) throw new Error('database not configured');
+    const rows = await db
+      .select({ id: configVersions.id })
+      .from(configVersions)
+      .where(eq(configVersions.serverId, serverId));
+    return rows.length;
+  };
+
+  it('records one config_versions row per changed content and none for an unchanged file', async () => {
+    if (!db) throw new Error('database not configured');
+    await withLayerRotationLock(db, liveServerId, (recordVersion) =>
+      recordVersion('Layer A\r\n', 'Профиль ротации «Тест»'),
+    );
+    expect(await countVersions(liveServerId)).toBe(1);
+
+    await withLayerRotationLock(db, liveServerId, (recordVersion) =>
+      recordVersion('Layer A\r\n', 'Профиль ротации «Тест»'),
+    );
+    expect(await countVersions(liveServerId)).toBe(1);
+
+    await withLayerRotationLock(db, liveServerId, (recordVersion) =>
+      recordVersion('Layer B\r\n', 'Профиль ротации «Тест»'),
+    );
+    const rows = await db
+      .select()
+      .from(configVersions)
+      .where(eq(configVersions.serverId, liveServerId))
+      .orderBy(configVersions.createdAt);
+    expect(rows.map((row) => row.content)).toEqual(['Layer A\r\n', 'Layer B\r\n']);
+    expect(rows[1]?.parentVersionId).toBe(rows[0]?.id);
+    expect(rows[0]).toMatchObject({
+      filename: 'LayerRotation.cfg',
+      authorPlayerId: null,
+      authorLabel: 'rotation-scheduler',
+      message: 'Профиль ротации «Тест»',
+    });
+  });
+
+  it('rolls the history row back when the disk write that follows it fails', async () => {
+    if (!db) throw new Error('database not configured');
+    const before = await countVersions(liveServerId);
+    await expect(
+      withLayerRotationLock(db, liveServerId, async (recordVersion) => {
+        await recordVersion('Layer C\r\n', 'Профиль ротации «Тест»');
+        throw new Error('disk write failed');
+      }),
+    ).rejects.toThrow('disk write failed');
+    expect(await countVersions(liveServerId)).toBe(before);
   });
 });

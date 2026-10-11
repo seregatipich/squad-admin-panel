@@ -33,10 +33,15 @@ export interface RotationProfileTickDeps {
   /**
    * Runs `work` while holding the lock the API's config editor takes for the
    * server's `LayerRotation.cfg`, so the profile's read-modify-write cannot
-   * interleave with an editor write and drop it. Without it `work` runs
-   * unlocked.
+   * interleave with an editor write and drop it. `work` gets a recorder that
+   * appends the `config_versions` row for the new content and must call it
+   * before the disk write. Without this dep `work` runs unlocked and records
+   * nothing.
    */
-  withLayerRotationLock?<T>(serverId: string, work: () => Promise<T>): Promise<T>;
+  withLayerRotationLock?<T>(
+    serverId: string,
+    work: (recordVersion: (content: string, message: string) => Promise<void>) => Promise<T>,
+  ): Promise<T>;
   setLastAppliedAt(profileId: string, appliedAt: Date): Promise<void>;
   writeAuditEntry(entry: RotationProfileAuditEntry): Promise<void>;
   diag: Pick<Diag, 'emit'>;
@@ -144,7 +149,8 @@ const lastApplyFailureAt = new Map<string, number>();
  * day. A failed apply is retried no sooner than {@link APPLY_RETRY_COOLDOWN_MS}
  * later. The file is read, spliced and written under
  * `deps.withLayerRotationLock`, the per-file lock the API's config editor
- * writes `LayerRotation.cfg` under.
+ * writes `LayerRotation.cfg` under, and a changed file gets a `config_versions`
+ * row like every other panel write; an already-applied profile writes neither.
  */
 export async function runRotationProfileTick(
   deps: RotationProfileTickDeps,
@@ -169,12 +175,13 @@ export async function runRotationProfileTick(
     const failedAt = lastApplyFailureAt.get(profile.id);
     if (failedAt !== undefined && now.getTime() - failedAt < APPLY_RETRY_COOLDOWN_MS) continue;
     const path = profilePath(profile.serverId);
-    const withLock = deps.withLayerRotationLock ?? ((_serverId, work) => work());
+    const withLock = deps.withLayerRotationLock ?? ((_serverId, work) => work(async () => {}));
     try {
-      const wrote = await withLock(profile.serverId, async () => {
+      const wrote = await withLock(profile.serverId, async (recordVersion) => {
         const current = await deps.bridge.fileRead({ path });
         const next = spliceManagedSegment(current.content, buildManagedSegment(profile.layers));
         if (next === current.content) return false;
+        await recordVersion(next, `Профиль ротации «${profile.name}»`);
         await deps.bridge.fileAtomicWrite({ path, content: next });
         return true;
       });
