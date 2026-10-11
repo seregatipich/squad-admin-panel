@@ -1,5 +1,4 @@
 import cookie from '@fastify/cookie';
-import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -38,6 +37,7 @@ import orphanSweepPlugin from './plugins/orphan-sweep.js';
 import { registerRateLimits } from './plugins/rate-limit.js';
 import redisPlugin from './plugins/redis.js';
 import requestContextPlugin, { genRequestId } from './plugins/request-context.js';
+import securityHeadersPlugin from './plugins/security-headers.js';
 import sessionPrunePlugin from './plugins/session-prune.js';
 import statusReconcilerPlugin from './plugins/status-reconciler.js';
 import websocketPlugin from './plugins/websocket.js';
@@ -63,7 +63,7 @@ export async function buildServer(config: AppConfig) {
   app.decorate('encryptionKey', loadEncryptionKey(config.APP_ENCRYPTION_KEY));
   app.decorate('config', config);
 
-  await app.register(helmet, { global: true });
+  await app.register(securityHeadersPlugin);
   // Global onSend: every reply, including the rate limiter's and the auth
   // hook's early 401/403/429 answers, carries the cache policy.
   await app.register(cacheControlPlugin);
