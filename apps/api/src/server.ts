@@ -18,6 +18,7 @@ import {
   shouldDisableSensitiveAuthRequestLogging,
 } from './lib/logger.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from './lib/media-storage.js';
+import { addOpenApiDefaults } from './lib/openapi-defaults.js';
 import auditPlugin from './plugins/audit.js';
 import authPlugin from './plugins/auth.js';
 import bridgePlugin from './plugins/bridge.js';
@@ -57,6 +58,8 @@ export async function buildServer(config: AppConfig) {
 
   // Before any plugin or route is registered, so every polled route sees it.
   app.addHook('onRoute', quietPollingRouteLogs);
+  // Before `swagger`, which reads each route's schema when its own hook fires.
+  app.addHook('onRoute', addOpenApiDefaults);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
