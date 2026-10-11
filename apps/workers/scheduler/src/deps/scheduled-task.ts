@@ -163,10 +163,12 @@ export function createScheduledTaskDeps(
         );
       }
       await restartServerContainer(bridge, serverId);
+      // A server soft-deleted while its container restarted must not be set
+      // live again: `servers_deleted_not_live_chk` would reject the update.
       await db
         .update(servers)
         .set({ status: 'starting', updatedAt: new Date() })
-        .where(eq(servers.id, serverId));
+        .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)));
     },
     setLastExecutedAt: (taskId, executedAt) =>
       setScheduledTaskLastExecutedAt(db, taskId, executedAt),

@@ -18,7 +18,9 @@
    write after a restart restarts the server again on the next tick.
 4. At the configured server-local hour, choose the weekday profile or default,
    replace only the ROT-2 managed segment, and write the application cursor and
-   audit row.
+   audit row. The read-modify-write of `LayerRotation.cfg` runs under the same
+   per-file advisory lock (`config-write:<serverId>:LayerRotation.cfg`) the
+   API's config editor writes under, so neither overwrites the other.
 5. AUTO-2 scheduled tasks: for each due row, dispatch the action (restart via the
    SRV-3 container boundary, or an `AdminSetNextLayer`/`AdminChangeLayer`/
    `AdminBroadcast` RCON command). For a `broadcast` (MSG-4), resolve the text at
