@@ -21,8 +21,11 @@ await reconcileDossierAggregates(sql, { repair: true });
 
 This is **destructive** — it `DELETE`s and rebuilds the three aggregate tables from
 whatever `combat_events` partitions still exist, so run it only while the
-contributing partitions are still retained. It is never invoked by the scheduled
-tick.
+contributing partitions are still retained, or limit it to the players whose whole
+history is retained with `{ repair: true, retainedOnly: true }`. It is never
+invoked by the scheduled tick. The step-by-step procedure (backup, dry run, repair,
+verification, rollback) is [dossier-repair.md](../../../operations/dossier-repair.md);
+`pnpm db:dossier-reconcile [--retained-only] [--repair]` runs it.
 
 **`dossier_reconcile.run_failed` error:** the reconcile query threw (usually a DB
 connectivity issue). The worker keeps ticking; check `DATABASE_URL` and Postgres.
