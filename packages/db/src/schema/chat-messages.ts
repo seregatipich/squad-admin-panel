@@ -53,6 +53,10 @@ export const chatMessages = pgTable(
     ),
     // Keyset walks ORDER BY sent_at, id (chat-flag reindex, migration 0128).
     sentIdIdx: index('chat_messages_sent_id_idx').on(table.sentAt, table.id),
+    // `flaggedOnly` list: newest flagged messages first (migration 0147).
+    flaggedSentIdx: index('chat_messages_flagged_sent_idx')
+      .on(table.sentAt.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`is_flagged`),
     matchedRuleIdx: index('chat_messages_matched_rule_idx')
       .on(table.matchedRuleId)
       .where(sql`matched_rule_id IS NOT NULL`),
