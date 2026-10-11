@@ -352,7 +352,10 @@ async function queryAuthContext(
       r.id   AS role_id,
       r.name AS role_name,
       r.is_system_role,
-      ${sql.raw(ROLE_FLAG_COLUMNS.map((column) => `r.${column}`).join(',\n      '))},
+      ${sql.join(
+        ROLE_FLAG_COLUMNS.map((column) => sql`r.${sql.identifier(column)}`),
+        sql`, `,
+      )},
       COALESCE(
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
          FROM role_squad_permissions rsp WHERE rsp.role_id = r.id),
