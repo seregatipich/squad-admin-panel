@@ -9,8 +9,14 @@ import type Redis from 'ioredis';
 import { readRconPassword, resolveSidecarRedisUrl } from './sidecar-config.js';
 
 const RNSQUADJS_ROOT = '/run/squad-panel/rnsquadjs';
-const SIDECAR_UID = 1001;
+/** Primary gid of the sidecar (`docker --user 1001:1001`); it reads config.json through the group bits. */
 const SIDECAR_GID = 1001;
+/** Leaves the owner unchanged in chown(2). */
+const KEEP_OWNER = -1;
+/** Group-writable so an api in the panel group, root or not, can replace config.json. */
+const SIDECAR_DIR_MODE = 0o770;
+/** Owner read-write, sidecar group read-only, nothing for others: the file holds the RCON password. */
+const SIDECAR_CONFIG_MODE = 0o640;
 
 /** Host directory holding a server's rendered sidecar config. */
 export function sidecarConfigDir(serverId: string): string {
@@ -119,6 +125,24 @@ const realFsOps: FsOps = {
   chown,
 };
 
+/**
+ * Renders the server's sidecar config and atomically replaces
+ * `/run/squad-panel/rnsquadjs/<serverId>/config.json` (tmp file + rename).
+ *
+ * The bridge owns the tree's permissions: `container_run_rnsquadjs`, which always runs after this
+ * write, hands the directories to `root:panel 0770` and the file to `root:1001 0640` (see
+ * docs/components/bridge/api.md). So this works whether the api runs as uid 0 or as an
+ * unprivileged uid in the panel group. The file is written `0640` and, where the process may,
+ * group-owned by the sidecar gid already, so a bridge older than that change (which leaves
+ * config.json as it finds it) still hands the sidecar a readable file from a uid-0 api. An
+ * unprivileged api cannot change the group (EPERM); the bridge then sets it at launch.
+ *
+ * @param app - database, bridge (reads Rcon.cfg) and logger.
+ * @param serverId - the server whose sidecar config is rendered.
+ * @param deps - filesystem operations; tests inject fakes.
+ * @throws when the server has no credentials row, Rcon.cfg cannot be read, or a filesystem
+ *   operation fails with anything other than EPERM on the group change.
+ */
 export async function writeSidecarConfig(
   app: RnsquadjsContext,
   serverId: string,
@@ -131,17 +155,19 @@ export async function writeSidecarConfig(
   const finalPath = sidecarConfigPath(serverId);
   const tmpPath = `${finalPath}.tmp`;
 
-  await deps.mkdir(dir, { recursive: true, mode: 0o755 });
-  await deps.writeFile(tmpPath, json, { mode: 0o600 });
+  await deps.mkdir(dir, { recursive: true, mode: SIDECAR_DIR_MODE });
+  await deps.writeFile(tmpPath, json, { mode: SIDECAR_CONFIG_MODE });
 
-  // chown before rename so the sidecar (uid 1001) can read the file on arrival
+  // Group before rename, so the sidecar can read the file on arrival even
+  // under a bridge that does not re-own it at launch.
   try {
-    await deps.chown(tmpPath, SIDECAR_UID, SIDECAR_GID);
+    await deps.chown(tmpPath, KEEP_OWNER, SIDECAR_GID);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EPERM') {
-      // In a non-root dev environment chown is unavailable; the rename still
-      // delivers the config so the sidecar can start (with relaxed ownership).
-      app.log.warn({ serverId, err }, 'rnsquadjs: chown not permitted — ownership not set');
+      app.log.warn(
+        { serverId, err },
+        'rnsquadjs: cannot set the config.json group; the bridge sets it at sidecar launch',
+      );
     } else {
       throw err;
     }
