@@ -1,5 +1,6 @@
 import { playerDiscordLinks, players, roles, servers } from '@squad/db/schema';
-import { and, eq, gt, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { normalizePlayerName } from '@squad/shared-config';
+import { and, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 
 import type { AuditActor } from '../lib/audit.js';
@@ -195,6 +196,9 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
         const query = (optionValue(body, 'query') ?? '').trim();
         if (!query) return ephemeral('Укажите имя или SteamID64.');
         const digits = /^\d{17}$/.test(query);
+        // Names are matched on the normalised column, the one the pg_trgm index
+        // serves (migration 0126); `canonical_name` has no trigram index.
+        const normalizedName = normalizePlayerName(query);
         const [found] = digits
           ? await app.db
               .select({
@@ -212,7 +216,11 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
                 steamId64: players.steamId64,
               })
               .from(players)
-              .where(ilike(players.canonicalName, containsPattern(query)))
+              .where(
+                normalizedName
+                  ? like(players.canonicalNameNormalized, containsPattern(normalizedName))
+                  : sql`false`,
+              )
               .limit(1);
         audit('discord.command.player');
         if (!found) return ephemeral('Игрок не найден.');
