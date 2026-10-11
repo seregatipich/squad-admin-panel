@@ -1,9 +1,9 @@
-import { createDatabaseClient, rotationSchedule, seedSchedule, servers } from '@squad/db';
+import { createDatabaseClient, rotationSchedule, servers } from '@squad/db';
 import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { loadEnabledRotationScheduleEntries, loadEnabledSeedScheduleEntries } from '../src/deps.js';
+import { loadEnabledRotationScheduleEntries } from '../src/deps.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -42,30 +42,5 @@ describeIfDb('schedule loaders read only entries the tick can still execute', ()
 
     expect(ids).toEqual([pending?.id]);
     expect(ids).not.toContain(done?.id);
-  });
-
-  it('skips executed one-off seed starts but keeps executed recurring ones', async () => {
-    const [pending, recurring] = await db
-      .insert(seedSchedule)
-      .values([
-        { serverId, startsAt: past, seedLayer: 'Pending Seed v1' },
-        {
-          serverId,
-          startsAt: past,
-          seedLayer: 'Recurring Seed v1',
-          recurrence: 'daily',
-          lastExecutedAt: executed,
-        },
-        { serverId, startsAt: past, seedLayer: 'Executed Seed v1', lastExecutedAt: executed },
-        { serverId, startsAt: past, seedLayer: 'Disabled Seed v1', enabled: false },
-      ])
-      .returning({ id: seedSchedule.id });
-
-    const ids = (await loadEnabledSeedScheduleEntries(db))
-      .filter((entry) => entry.serverId === serverId)
-      .map((entry) => entry.id)
-      .sort();
-
-    expect(ids).toEqual([pending?.id, recurring?.id].sort());
   });
 });

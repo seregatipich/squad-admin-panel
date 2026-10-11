@@ -5,9 +5,9 @@
 ```
 Producers                           Redis Streams              Consumers
 ─────────────────────────────────── ─────────────────────────  ──────────────────────────────────
-worker-rcon                         events:server:{uuid}       apps/api XREVRANGE
-  rcon.players_polled       ──────►                    ──────► GET /api/v1/servers/:id/events
-  rcon.connected/disconnected        events:global             web polling (SSE or fetch)
+worker-rcon                         events:server:{uuid}       worker-log-ingest, worker-discord
+  rcon.players_polled       ──────►                    ──────► (persisted to `events`, read by
+  rcon.connected/disconnected        events:global             GET /api/v1/events)
 
 worker-log-ingest                   events:server:{uuid}       worker-discord, worker-automation
   player.connected          ──────►                    ──────► notifications / automation rules

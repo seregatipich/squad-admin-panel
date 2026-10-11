@@ -30,7 +30,6 @@ async function collectProtectedRoutes(): Promise<{ routes: RouteSpec[]; wsRoutes
   const { serializerCompiler, validatorCompiler } = await import('fastify-type-provider-zod');
   const { default: authRoutes } = await import('../../src/routes/auth.js');
   const { default: meTokensRoutes } = await import('../../src/routes/me-tokens.js');
-  const { default: permissionsRoutes } = await import('../../src/routes/permissions.js');
   const { default: rolesRoutes } = await import('../../src/routes/roles.js');
   const { default: usersRoutes } = await import('../../src/routes/users.js');
   const { default: hostRoutes } = await import('../../src/routes/host.js');
@@ -86,7 +85,6 @@ async function collectProtectedRoutes(): Promise<{ routes: RouteSpec[]; wsRoutes
 
   await app.register(authRoutes);
   await app.register(meTokensRoutes);
-  await app.register(permissionsRoutes);
   await app.register(rolesRoutes);
   await app.register(usersRoutes);
   await app.register(hostRoutes);

@@ -84,7 +84,7 @@ vi.mock('drizzle-orm', () => ({
 }));
 
 vi.mock('diff', () => ({
-  createPatch: vi.fn(),
+  diffArrays: vi.fn(),
 }));
 
 vi.mock('uuid', () => ({
@@ -193,7 +193,6 @@ import issuesRoutes from '../src/routes/issues.js';
 import liveRoutes from '../src/routes/live.js';
 import logsRoutes from '../src/routes/logs.js';
 import meTokensRoutes from '../src/routes/me-tokens.js';
-import permissionsRoutes from '../src/routes/permissions.js';
 import playerRoutes from '../src/routes/players.js';
 import roleMembersRoutes from '../src/routes/role-members.js';
 import rolesRoutes from '../src/routes/roles.js';
@@ -251,10 +250,6 @@ describe('routes import graph', () => {
 
   it('me-tokens exports a Fastify plugin', () => {
     expect(typeof meTokensRoutes).toBe('function');
-  });
-
-  it('permissions exports a Fastify plugin', () => {
-    expect(typeof permissionsRoutes).toBe('function');
   });
 
   it('players exports a Fastify plugin', () => {

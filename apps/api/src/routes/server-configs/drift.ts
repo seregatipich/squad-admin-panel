@@ -1,15 +1,12 @@
 import { configVersions, serverCredentials, servers } from '@squad/db/schema';
 import type { AllowedConfigFile } from '@squad/shared-config';
-import { createPatch } from 'diff';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { isFileNotFoundError } from '../../lib/bridge-file-errors.js';
-import { maskConfigSecretsForDiff } from '../../lib/config-secrets.js';
 import { decryptString, deserialize } from '../../lib/crypto.js';
 import {
   configPath,
-  DIFF_TIMEOUT_MS,
   fileWriteForbidden,
   hex,
   idParams,
@@ -97,53 +94,6 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         }),
       );
       return { items, checked_at: new Date().toISOString() };
-    },
-  );
-
-  // --------- unified diff: DB tip vs. current disk bytes ---------------
-  fast.get(
-    '/api/v1/servers/:id/configs/:name/drift/diff',
-    {
-      config: { permissions: ['config:view'], audit: false },
-      schema: { params: nameParams },
-    },
-    async (req, reply) => {
-      const guard = driftGuardError(req.params.name);
-      if (guard) {
-        reply.code(400);
-        return { error: guard };
-      }
-      const tip = await readTipVersion(app, req.params.id, req.params.name);
-      if (!tip) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
-      let disk: string;
-      try {
-        disk = (
-          await app.bridge.fileRead({
-            path: configPath(req.params.id, req.params.name as AllowedConfigFile),
-          })
-        ).content;
-      } catch (err) {
-        reply.code(404);
-        return { error: 'file_not_found', detail: (err as Error).message };
-      }
-      const [maskedTip, maskedDisk] = await maskConfigSecretsForDiff(
-        app,
-        req.params.id,
-        req.params.name,
-        tip.content,
-        disk,
-      );
-      const diff = createPatch(req.params.name, maskedTip, maskedDisk, 'panel', 'disk', {
-        timeout: DIFF_TIMEOUT_MS,
-      });
-      if (diff === undefined) {
-        reply.code(422);
-        return { error: 'diff_too_large' };
-      }
-      return { name: req.params.name, diff };
     },
   );
 

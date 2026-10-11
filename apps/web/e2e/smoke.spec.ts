@@ -8,11 +8,6 @@ test.describe('panel smoke flows (unauthenticated)', () => {
     expect(body).toBeTruthy();
   });
 
-  test('api /api/v1/permissions is gated behind role:view', async ({ request }) => {
-    const resp = await request.get('/api/v1/permissions');
-    expect(resp.status()).toBe(401);
-  });
-
   test('api /api/v1/me without cookie is 401', async ({ request }) => {
     const resp = await request.get('/api/v1/me');
     expect(resp.status()).toBe(401);

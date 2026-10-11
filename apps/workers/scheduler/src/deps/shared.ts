@@ -22,7 +22,7 @@ export async function isDepotUpdating(redis: Pick<Redis, 'get'>): Promise<boolea
  * `sendRconCommand`, since the API-side helper
  * (`apps/api/src/lib/rcon-worker-command.ts`) cannot be imported from a
  * worker package. `requestId` lets a caller that may re-send the same action
- * (the map-vote, rotation-schedule, seed-schedule and scheduled-task ticks)
+ * (the map-vote, rotation-schedule and scheduled-task ticks)
  * pin a deterministic request id, which worker-rcon executes at most once;
  * omitted, a fresh uuidv7 is used.
  */
