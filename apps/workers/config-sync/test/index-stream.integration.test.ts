@@ -38,10 +38,12 @@ vi.mock('@squad/db', () => ({
   servers: { id: 'id', deletedAt: 'deletedAt', runtime: 'runtime' },
 }));
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(() => ({
-    connect: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue(undefined),
-  })),
+  BridgeClient: vi.fn(function BridgeClient() {
+    return {
+      connect: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+  }),
 }));
 vi.mock('@squad/shared-config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@squad/shared-config')>()),
