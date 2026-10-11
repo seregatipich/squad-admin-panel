@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
+import { type FixedWindowVerdict, hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
 
 const STEAM_ID64_RE = /^\d{17}$/;
 const BODY_MIN = 20;
@@ -73,16 +74,9 @@ const tokenParams = z.object({ token: z.string().min(TOKEN_MIN).max(TOKEN_MAX) }
 const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
-  /**
-   * Increments a daily Redis counter and reports whether it is now over
-   * `max`. The TTL is set on the first hit of the window, so a failed Redis
-   * `expire` cannot leave a permanently blocking key: `incr` returning 1 is
-   * the only branch that (re-)arms it.
-   */
-  async function overDailyLimit(key: string, max: number): Promise<boolean> {
-    const hits = await app.redis.incr(key).catch(() => 0);
-    if (hits === 1) await app.redis.expire(key, DAY_SECONDS).catch(() => undefined);
-    return hits > max;
+  /** Counts one submission against a daily Redis counter ({@link hitFixedWindow}). */
+  function dailyLimit(key: string, max: number): Promise<FixedWindowVerdict> {
+    return hitFixedWindow(app.redis, key, max, DAY_SECONDS);
   }
 
   /**
@@ -148,11 +142,18 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'steam_id_mismatch' };
       }
 
-      if (ip && (await overDailyLimit(`appeal-rl:ip:${ip}`, IP_DAILY_MAX))) {
-        reply.code(429);
-        return { error: 'rate_limited' };
+      // The SteamID quota is only counted once the IP one passed. Fails
+      // closed: a submission Redis cannot count is refused, not let through.
+      const ipVerdict = ip ? await dailyLimit(`appeal-rl:ip:${ip}`, IP_DAILY_MAX) : 'allowed';
+      const verdict =
+        ipVerdict === 'allowed'
+          ? await dailyLimit(`appeal-rl:steam:${steamId64}`, STEAM_DAILY_MAX)
+          : ipVerdict;
+      if (verdict === 'unavailable') {
+        reply.code(503);
+        return { error: 'rate_limit_unavailable' };
       }
-      if (await overDailyLimit(`appeal-rl:steam:${steamId64}`, STEAM_DAILY_MAX)) {
+      if (verdict === 'limited') {
         reply.code(429);
         return { error: 'rate_limited' };
       }

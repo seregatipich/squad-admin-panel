@@ -525,6 +525,54 @@ describe('server-side close of live sockets on revocation (#12)', () => {
       await closeWs(sock.ws);
     });
 
+    it('stops forwarding note events once the connection loses player:view', async () => {
+      const player = await seedAuthedPlayer(
+        h.db,
+        h.redis,
+        testSteamId(12017),
+        await createPanelRole(h.db),
+      );
+      const minted = mintApiToken();
+      await h.db.insert(playerApiTokens).values({
+        id: minted.id,
+        playerId: player.playerId,
+        name: 'ws-note-gate-test',
+        tokenHash: minted.tokenHash,
+        scopes: ['server:view', 'player:view'],
+      });
+      const sock = await connectIgnoringRevocation(h.port, { bearer: minted.plaintext });
+      const noteFrames = () => sock.frames.filter((f) => f.type === 'note.deleted').length;
+      const noteDeleted = (): LiveEvent => ({
+        type: 'note.deleted',
+        ts: new Date().toISOString(),
+        data: { player_id: player.playerId, note_id: uuidv7() },
+      });
+
+      h.app.liveBus.publish(noteDeleted());
+      await waitFor(() => noteFrames() === 1);
+
+      // The token keeps `server:view`, so the socket stays open; only the
+      // note frames, which GET /api/v1/players/:playerId/notes serves under
+      // `player:view`, must stop once a revalidation tick reads the new scopes.
+      await h.db
+        .update(playerApiTokens)
+        .set({ scopes: ['server:view'] })
+        .where(eq(playerApiTokens.id, minted.id));
+      let round = 0;
+      await vi.waitFor(async () => {
+        const before = noteFrames();
+        const marker = `ws-note-gate-marker-${round++}`;
+        h.app.liveBus.publish(noteDeleted());
+        h.app.liveBus.publish(deliveryMarker(marker));
+        await waitFor(() =>
+          sock.frames.some((f) => f.type === 'rcon.status' && f.data.server_id === marker),
+        );
+        expect(noteFrames()).toBe(before);
+      }, 5_000);
+      expect(sock.closeCode()).toBeNull();
+      await closeWs(sock.ws);
+    });
+
     it('stops forwarding combat events once the role loses combat_view', async () => {
       const combatRoleId = await createPanelRole(h.db);
       const player = await seedAuthedPlayer(h.db, h.redis, testSteamId(12014), combatRoleId);

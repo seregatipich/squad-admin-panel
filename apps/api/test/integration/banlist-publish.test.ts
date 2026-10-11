@@ -419,6 +419,27 @@ describeIfDb('GET /api/v1/public/banlist payload', () => {
     expect(second.statusCode).toBe(304);
   });
 
+  it('keeps the list out of shared caches while leaving ETag revalidation to the caller', async () => {
+    const first = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/public/banlist?format=squad_cfg',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(first.statusCode).toBe(200);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    expect(first.headers.vary).toBe('Cookie, Authorization');
+    expect(first.headers['last-modified']).toBeTruthy();
+
+    const revalidated = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/public/banlist?format=squad_cfg',
+      headers: { authorization: `Bearer ${token}`, 'if-none-match': first.headers.etag as string },
+    });
+    expect(revalidated.statusCode).toBe(304);
+    expect(revalidated.headers['cache-control']).toBe('private, no-cache');
+    expect(revalidated.headers.vary).toBe('Cookie, Authorization');
+  });
+
   it('ETag: format=json is stable across requests and honours If-None-Match (#235)', async () => {
     const first = await h.app.inject({
       method: 'GET',
