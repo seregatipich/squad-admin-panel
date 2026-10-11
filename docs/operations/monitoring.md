@@ -85,6 +85,8 @@ sg panel -c 'bash scripts/verify-bridge.sh'
 # From the API:
 curl -sk https://${APP_DOMAIN}/api/v1/host/bridge-status | jq .
 # {"connected":true,"version":"...","hostname":"...","round_trip_ms":1}
+# A failed ping answers {"connected":false,"error":"bridge_unreachable"}; the
+# cause is in the API log as `bridge-status ping failed`.
 
 # systemd status:
 sudo systemctl status panel-host-bridge.service --no-pager

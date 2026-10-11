@@ -39,7 +39,7 @@ Checked (`EXISTS`) before each `XADD` and written as `SET … EX 86400` after it
 
 ## Alert rules (`alert_events`)
 
-`src/alerts/store.ts` runs the AUTO-3 engine (`src/alerts/engine.ts`) for every event the parser emits ([#19](https://github.com/seregatipich/squad-admin-panel/issues/19)). Enabled rules are cached for 15 s; each row's `config` is validated against its type's schema and an invalid row is skipped with an `alert rule skipped: invalid config` warning. `role_expiring` is not evaluated here (worker-role-expirer schedules it).
+`src/alerts/store.ts` runs the AUTO-3 engine (`src/alerts/engine.ts`) for every event the parser emits ([#19](https://github.com/seregatipich/squad-admin-panel/issues/19)). Enabled rules are cached for 15 s; each row's `config` is validated against its type's schema and an invalid row is skipped with an `alert rule skipped: invalid config` warning. `POST`/`PUT /api/v1/alert-rules` refuse such configs up front (400): a positive `connectThreshold` and, when given, a `windowMinutes` in (0, 1440]; a non-empty `eventKind` and, when given, a non-negative `threshold`. `role_expiring` is not evaluated here (worker-role-expirer schedules it).
 
 | Rule type | Fires on | Firing policy |
 |---|---|---|

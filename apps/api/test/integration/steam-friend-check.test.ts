@@ -98,6 +98,30 @@ describeIfDb('GET /api/v1/players/:id/steam-friend-check', () => {
     expect(steamRequest).toContain(`steamid=${PLAYER_STEAM}`);
   });
 
+  it('re-asks Steam past the cache when fresh=true', async () => {
+    h.app.config.STEAM_API_KEY = 'test-key';
+    const friendList = (friends: Array<{ steamid: string }>) =>
+      new Response(JSON.stringify({ friendslist: { friends } }), { status: 200 });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(friendList([]))
+      .mockResolvedValueOnce(friendList([{ steamid: String(FRIEND_STEAM) }]));
+    vi.stubGlobal('fetch', fetchMock);
+    const cookie = await loginAsOwner(h);
+    const url = `/api/v1/players/${playerId}/steam-friend-check?other=${friendId}`;
+
+    const first = await h.app.inject({ method: 'GET', url, headers: { cookie } });
+    const fresh = await h.app.inject({
+      method: 'GET',
+      url: `${url}&fresh=true`,
+      headers: { cookie },
+    });
+
+    expect(first.json()).toEqual({ in_friend: false, reason: null, cached: false });
+    expect(fresh.json()).toEqual({ in_friend: true, reason: null, cached: false });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('returns private_profile when Steam does not expose the friends list', async () => {
     h.app.config.STEAM_API_KEY = 'test-key';
     // Neither player's list is exposed; each lookup gets its own Response body.

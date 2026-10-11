@@ -53,6 +53,8 @@ function resultLabel(result: SteamFriendCheckResult): string {
  * Checks whether two player accounts are Steam friends when the API is
  * configured. A failed check offers «Повторить» and a shown result
  * «Перепроверить», so neither state is final until a reload (#467).
+ * «Перепроверить» sends `fresh=true`, which skips the API's 24-hour cache, so
+ * it really asks Steam again (the route is rate-limited per user).
  */
 export function SteamFriendCheck({
   playerId,
@@ -67,12 +69,13 @@ export function SteamFriendCheck({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function checkFriends(): Promise<void> {
+  async function checkFriends(fresh = false): Promise<void> {
     setLoading(true);
     setError(null);
     try {
+      const freshParam = fresh ? '&fresh=true' : '';
       const body = await apiFetch<unknown>(
-        `/api/v1/players/${encodeURIComponent(playerId)}/steam-friend-check?other=${encodeURIComponent(otherPlayerId)}`,
+        `/api/v1/players/${encodeURIComponent(playerId)}/steam-friend-check?other=${encodeURIComponent(otherPlayerId)}${freshParam}`,
       );
       const nextResult = parseSteamFriendCheck(body);
       if (!nextResult) throw new Error('некорректный ответ сервера');
@@ -103,7 +106,7 @@ export function SteamFriendCheck({
         <output className="text-xs text-ink-2" title={result.cached ? 'Кэш 24 ч' : undefined}>
           Steam: {resultLabel(result)}
         </output>
-        <Button size="sm" variant="plain" loading={loading} onClick={() => void checkFriends()}>
+        <Button size="sm" variant="plain" loading={loading} onClick={() => void checkFriends(true)}>
           Перепроверить
         </Button>
       </span>

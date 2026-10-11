@@ -1,7 +1,10 @@
-import { playerIpHistory, playerSessions, players, servers } from '@squad/db/schema';
+import { randomUUID } from 'node:crypto';
+import { playerIpHistory, playerSessions, players, roles, servers } from '@squad/db/schema';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
+import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
@@ -30,13 +33,18 @@ interface PrimetimeResponse {
   } | null;
 }
 
-async function seedPlayer(name: string, steamSeed: number): Promise<string> {
+async function seedPlayer(
+  name: string,
+  steamSeed: number,
+  roleId: string | null = null,
+): Promise<string> {
   const [row] = await h.db
     .insert(players)
     .values({
       steamId64: testSteamId(steamSeed),
       canonicalName: name,
       canonicalNameNormalized: name.toLowerCase(),
+      roleId,
     })
     .returning({ id: players.id });
   if (!row) throw new Error('row: insert returned no row');
@@ -115,6 +123,37 @@ describeIfDb('GET /api/v1/players/:playerId/primetime', () => {
     expect(body.primetime?.label.startsWith('Праймтайм ')).toBe(true);
     expect(body.primetime?.start_hour).toBe(2);
     expect(body.primetime?.end_hour).toBe(6);
+  });
+
+  it('hides the IP-derived timezone from a reader without player:view_ips', async () => {
+    const roleId = randomUUID();
+    await h.db.insert(roles).values({
+      id: roleId,
+      name: 'PrimetimeNoIps',
+      panelAccess: true,
+      canViewIps: false,
+    });
+    const readerId = await seedPlayer('Читатель без IP', 872004, roleId);
+    invalidateAllPermissionCaches();
+    const { token } = await createSession(h.db, h.redis, {
+      playerId: readerId,
+      ip: null,
+      userAgent: 'player-primetime-test',
+      ttlMs: 21_600_000,
+    });
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${tokyoPlayerId}/primetime`,
+      headers: { cookie: `__Host-sid=${token}` },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as PrimetimeResponse;
+
+    expect(body.timezone).toBeNull();
+    expect(body.offset_minutes).toBe(0);
+    expect(body.histogram[18]).toBe(EVENING_DAYS * 3600);
+    expect(body.histogram[3]).toBe(0);
   });
 
   it('falls back to UTC when the player has no geoip timezone', async () => {

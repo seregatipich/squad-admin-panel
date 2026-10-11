@@ -63,6 +63,30 @@ describe('fetchSteamFriendCheck', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('asks Steam again and refreshes the cache when bypassCache is set', async () => {
+    const redis = fakeRedis();
+    redis.store.set(
+      'steam-friend-check:76561198000000001:76561198000000002',
+      JSON.stringify({ inFriend: false, reason: null }),
+    );
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ friendslist: { friends: [{ steamid: '76561198000000002' }] } }),
+    });
+    const result = await fetchSteamFriendCheck(76561198000000001n, 76561198000000002n, {
+      apiKey: 'KEY',
+      redis,
+      fetch: fetchMock as unknown as typeof fetch,
+      bypassCache: true,
+    });
+    expect(result).toEqual({ inFriend: true, reason: null, cached: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(redis.get).not.toHaveBeenCalled();
+    expect(
+      JSON.parse(redis.store.get('steam-friend-check:76561198000000001:76561198000000002') ?? ''),
+    ).toEqual({ inFriend: true, reason: null });
+  });
+
   it('maps a private friends list to null/private_profile', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     const result = await fetchSteamFriendCheck(76561198000000001n, 76561198000000002n, {
