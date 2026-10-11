@@ -139,6 +139,21 @@ describe('runManualQueueLoop', () => {
     expect(redis.xack).toHaveBeenCalledTimes(4);
   });
 
+  it.each([
+    ['a numeric source_id', { source_id: 7 }],
+    ['an empty source_id', { source_id: '' }],
+    ['a JSON null', null],
+  ])('acks a job with %s without loading or syncing a source', async (_name, payload) => {
+    const redis = fakeRedis([[['1-0', ['job', JSON.stringify(payload)]]]]);
+    const d = deps(redis, 1);
+
+    await runManualQueueLoop(d);
+
+    expect(d.loadSource).not.toHaveBeenCalled();
+    expect(d.syncOne).not.toHaveBeenCalled();
+    expect(redis.xack).toHaveBeenCalledWith(MANUAL_STREAM, MANUAL_GROUP, '1-0');
+  });
+
   it('retries group creation and re-creates the group after NOGROUP (#1292)', async () => {
     const redis = fakeRedis([new Error('NOGROUP No such key'), []]);
     redis.xgroup.mockRejectedValueOnce(new Error('LOADING Redis is loading the dataset'));
