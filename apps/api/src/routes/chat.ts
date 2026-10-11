@@ -181,7 +181,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         const cursorSentAt = cursor.sentAt.toISOString();
         const cursorId = cursor.id.toString();
         clauses.push(
-          sql`(${chatMessages.sentAt} < ${cursorSentAt}::timestamptz OR (${chatMessages.sentAt} = ${cursorSentAt}::timestamptz AND ${chatMessages.id} < ${cursorId}::bigint))`,
+          sql`(${chatMessages.sentAt}, ${chatMessages.id}) < (${cursorSentAt}::timestamptz, ${cursorId}::bigint)`,
         );
       }
 

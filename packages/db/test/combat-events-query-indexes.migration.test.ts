@@ -71,6 +71,36 @@ describeIfDb('migration 0144 combat_events query indexes', () => {
     expect(hasSortNode(plan)).toBe(false);
   });
 
+  it('serves a one-server damage page from the (server_id, damage, id) index', async () => {
+    const plan = await planOf(`
+      SELECT id FROM combat_events WHERE server_id = '${SERVER}' AND damage IS NOT NULL
+      ORDER BY damage DESC, id DESC LIMIT 100`);
+    expect(plan).toMatch(/Index (Only )?Scan using combat_events_\w+_server_damage_idx/);
+    expect(hasSortNode(plan)).toBe(false);
+  });
+
+  it.each([
+    [
+      'damage',
+      `damage IS NOT NULL AND (damage, id) < (50::numeric, 9000000::bigint)`,
+      'damage_idx',
+    ],
+    [
+      'time',
+      `(occurred_at, id) < (now() - interval '1 hour', 9000000::bigint)`,
+      'occurred_at_id_idx',
+    ],
+  ])('seeks a %s keyset cursor as an index condition', async (_name, predicate, indexSuffix) => {
+    const order = predicate.startsWith('damage')
+      ? 'damage DESC, id DESC'
+      : 'occurred_at DESC, id DESC';
+    const plan = await planOf(
+      `SELECT id FROM combat_events WHERE ${predicate} ORDER BY ${order} LIMIT 100`,
+    );
+    expect(plan).toMatch(new RegExp(`Index (Only )?Scan using combat_events_\\w+_${indexSuffix}`));
+    expect(plan).toMatch(/Index Cond: \(ROW\(\w+, id\) < ROW\(/);
+  });
+
   it('serves the weapon substring filter from the trigram index', async () => {
     const plan = await planOf(`
       SELECT count(*) FROM combat_events WHERE weapon ILIKE '%indexprobe_7%'`);

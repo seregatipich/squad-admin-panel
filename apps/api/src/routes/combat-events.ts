@@ -240,10 +240,13 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
             return { error: 'invalid_cursor' };
           }
           const cursorId = cursor.id.toString();
+          // A row comparison, not `damage < x OR (damage = x AND id < y)`: only
+          // the row form is an index condition on (damage, id), so a deep page
+          // seeks into the index instead of filtering the whole damage board.
           pageClauses.push(
             query.dir === 'desc'
-              ? sql`(${combatEvents.damage} < ${cursor.damage}::numeric OR (${combatEvents.damage} = ${cursor.damage}::numeric AND ${combatEvents.id} < ${cursorId}::bigint))`
-              : sql`(${combatEvents.damage} > ${cursor.damage}::numeric OR (${combatEvents.damage} = ${cursor.damage}::numeric AND ${combatEvents.id} > ${cursorId}::bigint))`,
+              ? sql`(${combatEvents.damage}, ${combatEvents.id}) < (${cursor.damage}::numeric, ${cursorId}::bigint)`
+              : sql`(${combatEvents.damage}, ${combatEvents.id}) > (${cursor.damage}::numeric, ${cursorId}::bigint)`,
           );
         } else {
           const cursor = decodeCursor(query.cursor);
@@ -254,7 +257,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           const cursorAt = cursor.occurredAt.toISOString();
           const cursorId = cursor.id.toString();
           pageClauses.push(
-            sql`(${combatEvents.occurredAt} < ${cursorAt}::timestamptz OR (${combatEvents.occurredAt} = ${cursorAt}::timestamptz AND ${combatEvents.id} < ${cursorId}::bigint))`,
+            sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
           );
         }
       }
@@ -362,7 +365,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
         const cursorAt = cursor.occurredAt.toISOString();
         const cursorId = cursor.id.toString();
         pageClauses.push(
-          sql`(${combatEvents.occurredAt} < ${cursorAt}::timestamptz OR (${combatEvents.occurredAt} = ${cursorAt}::timestamptz AND ${combatEvents.id} < ${cursorId}::bigint))`,
+          sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
         );
       }
       const where = pageClauses.length > 0 ? and(...pageClauses) : undefined;
