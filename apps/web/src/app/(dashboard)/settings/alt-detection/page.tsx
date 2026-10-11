@@ -439,8 +439,6 @@ export default function AltDetectionPage() {
           </>
         }
         confirmLabel="Удалить исключение"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={deleting}
         onConfirm={() => {
           if (pendingDelete) void deleteIgnoredIp(pendingDelete);

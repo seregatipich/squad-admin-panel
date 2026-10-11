@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   Badge,
   Button,
@@ -294,18 +295,7 @@ export function ApplicationsSection({
       />
 
       <CardBody className="space-y-4">
-        {error ? (
-          <InlineBanner
-            tone="crit"
-            title="Не удалось выполнить запрос"
-            description={error}
-            action={
-              <Button size="sm" onClick={retry}>
-                Повторить
-              </Button>
-            }
-          />
-        ) : null}
+        {error ? <RequestErrorBanner message={error} onRetry={retry} /> : null}
         {notice ? (
           <InlineBanner
             tone="good"

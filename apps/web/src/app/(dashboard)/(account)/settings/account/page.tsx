@@ -315,7 +315,6 @@ export default function AccountSettings() {
             : 'Устройство выйдет из панели. Войти с него можно будет заново.'
         }
         confirmLabel={pendingRevoke?.kind === 'all' ? 'Завершить все' : 'Завершить сессию'}
-        cancelLabel="Отмена"
         tone="default"
         busy={revokeBusy}
         onConfirm={() => {

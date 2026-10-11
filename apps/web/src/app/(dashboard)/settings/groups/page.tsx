@@ -426,8 +426,6 @@ export default function GroupsPage() {
             : ''
         }
         confirmLabel="Удалить роль"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={deleting}
         challenge={
           pendingDelete

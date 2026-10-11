@@ -459,8 +459,6 @@ export default function RosterPanel({
             : ''
         }
         confirmLabel="Удалить"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingRemove !== null && busyPlayerIds.has(pendingRemove.player_id)}
         onConfirm={() => void confirmRemove()}
       />
@@ -475,7 +473,6 @@ export default function RosterPanel({
             : ''
         }
         confirmLabel="Передать"
-        cancelLabel="Отмена"
         tone="default"
         busy={pendingTransfer !== null && busyPlayerIds.has(pendingTransfer.player_id)}
         onConfirm={() => void confirmTransfer()}

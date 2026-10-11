@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   Badge,
   Button,
@@ -103,18 +104,7 @@ export default function ClanGuardSettingsPage() {
         subtitle="Механизм предупреждает и кикает игроков, которые носят тег клана с включённой защитой тега, но не состоят в его ростере. Настройки конкретного клана — на его странице."
       />
 
-      {globalErr ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={globalErr}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
+      {globalErr ? <RequestErrorBanner message={globalErr} onRetry={() => void refresh()} /> : null}
       {notice ? (
         <InlineBanner
           tone="good"

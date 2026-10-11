@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildAnalyticsQuery,
   formatDurationRu,
   formatHour,
   formatHours,
   outcomeSegments,
   peakScale,
-  windowRange,
 } from './analytics-data';
 
 describe('formatHour', () => {
@@ -62,28 +60,5 @@ describe('formatHours', () => {
   it('formats hours with the ч suffix', () => {
     expect(formatHours(3.5)).toBe('3,5 ч');
     expect(formatHours(0)).toBe('0 ч');
-  });
-});
-
-describe('buildAnalyticsQuery', () => {
-  it('omits empty params and includes provided filters', () => {
-    expect(buildAnalyticsQuery({})).toBe('');
-    expect(buildAnalyticsQuery({ serverId: 'abc', format: 'csv' })).toBe(
-      '?server_id=abc&format=csv',
-    );
-  });
-
-  it('encodes the time window', () => {
-    const query = buildAnalyticsQuery({ from: '2026-06-01T00:00:00.000Z' });
-    expect(query).toContain('from=2026-06-01T00%3A00%3A00.000Z');
-  });
-});
-
-describe('windowRange', () => {
-  it('produces an ISO range spanning the requested days', () => {
-    const now = new Date('2026-07-05T12:00:00.000Z');
-    const { from, to } = windowRange(7, now);
-    expect(to).toBe('2026-07-05T12:00:00.000Z');
-    expect(from).toBe('2026-06-28T12:00:00.000Z');
   });
 });

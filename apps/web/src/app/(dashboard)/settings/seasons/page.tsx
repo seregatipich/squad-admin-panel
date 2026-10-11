@@ -319,8 +319,6 @@ export default function SeasonsSettingsPage() {
             : ''
         }
         confirmLabel="Закрыть сезон"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={closingId !== null}
         onConfirm={() => {
           if (pendingClose) void closeSeason(pendingClose);

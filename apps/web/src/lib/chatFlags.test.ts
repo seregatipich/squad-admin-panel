@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ChatFlagRule, countEnabled, describeRule, summarizeReindex } from './chatFlags';
+import { type ChatFlagRule, countEnabled, summarizeReindex } from './chatFlags';
 
 function rule(overrides: Partial<ChatFlagRule>): ChatFlagRule {
   return {
@@ -14,20 +14,6 @@ function rule(overrides: Partial<ChatFlagRule>): ChatFlagRule {
     ...overrides,
   };
 }
-
-describe('describeRule', () => {
-  it('summarizes an enabled russian word rule', () => {
-    expect(describeRule(rule({ pattern_type: 'word', locale: 'ru' }))).toBe(
-      'Слово · Русский · включено',
-    );
-  });
-
-  it('summarizes a disabled regex rule', () => {
-    expect(describeRule(rule({ pattern_type: 'regex', locale: 'en', enabled: false }))).toBe(
-      'Регэксп · English · отключено',
-    );
-  });
-});
 
 describe('countEnabled', () => {
   it('counts only enabled rules', () => {

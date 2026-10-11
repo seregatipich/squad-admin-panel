@@ -270,7 +270,6 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
             : ''
         }
         confirmLabel="Снять роль"
-        cancelLabel="Отмена"
         tone="default"
         onConfirm={() => {
           if (pendingRemove) void removeMember(pendingRemove.id);
@@ -283,7 +282,6 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
         title="Снять роль с выбранных"
         body={`Роль потеряют ${selected.size} игроков. Выдать её заново можно в любой момент.`}
         confirmLabel="Снять роль"
-        cancelLabel="Отмена"
         tone="default"
         onConfirm={() => void bulkDelete()}
       />
