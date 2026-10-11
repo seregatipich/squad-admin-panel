@@ -236,7 +236,7 @@ export default function AutomationPage() {
 
   const canManage = me?.permissions.includes('trigger:edit') ?? false;
 
-  async function createRule(event: React.FormEvent) {
+  async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.name.trim()) {
       setError('Укажите имя правила.');

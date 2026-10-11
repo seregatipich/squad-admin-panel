@@ -35,10 +35,10 @@ export const playerIpHistory = pgTable(
       .notNull(),
     observationCount: integer('observation_count').notNull().default(1),
   },
-  (table) => ({
-    playerIpKey: uniqueIndex('player_ip_history_player_ip_key').on(table.playerId, table.ip),
-    ipIdx: index('player_ip_history_ip_idx').on(table.ip),
-  }),
+  (table) => [
+    uniqueIndex('player_ip_history_player_ip_key').on(table.playerId, table.ip),
+    index('player_ip_history_ip_idx').on(table.ip),
+  ],
 );
 
 export type PlayerIpHistoryRow = typeof playerIpHistory.$inferSelect;

@@ -120,6 +120,32 @@ describe('validateChatFlagPattern', () => {
     }
   });
 
+  // Measured at 128-166 ms on 300-400 character messages while none of the
+  // quantifier shapes above matched them.
+  it('rejects numeric and named backreferences', () => {
+    for (const evil of [
+      '(a+)\\1+$',
+      '(.+)\\1+x',
+      '(\\w+)\\s\\1\\s\\1',
+      '(a)\\1',
+      '(x)\\9',
+      'ab(c)\\2',
+      '(?<w>a+)\\k<w>+$',
+      '\\1',
+    ]) {
+      expect(validateChatFlagPattern(evil, 'regex'), `expected ${evil} to be rejected`).toEqual({
+        ok: false,
+        error: 'backreference',
+      });
+    }
+  });
+
+  it('does not mistake an escaped backslash, NUL or a character class for a backreference', () => {
+    for (const safe of ['a\\\\1', 'a\\0b', '[\\1]x', 'ab\\kc', '(a)b']) {
+      expect(validateChatFlagPattern(safe, 'regex'), safe).toEqual({ ok: true });
+    }
+  });
+
   it('keeps accepting unambiguous repetition and distinct-literal chains', () => {
     for (const safe of ['f+u+c+k', '(bad|worse)+', '(?:ab|cd){1,5}', '\\s*bad\\s*', 'сук[аи]+']) {
       expect(validateChatFlagPattern(safe, 'regex'), safe).toEqual({ ok: true });

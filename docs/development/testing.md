@@ -129,6 +129,10 @@ TEST_REDIS_URL=<isolated-redis>/15 \
 pnpm test:scripts
 ```
 
+The TypeScript files under `scripts/` (the tests included) have their own `scripts/tsconfig.json`,
+checked with `pnpm typecheck:scripts` (`tsc --noEmit`, strict like the packages); run it after
+editing them, because `pnpm typecheck` only covers the Turbo workspaces.
+
 ### Repository contract tests
 
 `scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API shards behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so the CI `scripts` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
@@ -304,10 +308,11 @@ Treat as part of the test suite. The pre-commit hook runs Biome on the staged fi
 ```bash
 pnpm exec biome check .                                 # lint + format
 pnpm turbo run typecheck                                # TS strict + `go build` on the bridge
+pnpm typecheck:scripts                                  # TS strict over scripts/*.ts (scripts/tsconfig.json); not part of turbo or ci yet
 cd apps/bridge && GOOS=linux GOARCH=amd64 go vet ./...  # also enforced by pre-commit
 ```
 
-Where a package has a `tsconfig.test.json` (`@squad/api`, `@squad/bridge-client`, `@squad/chat-ingest`, `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/steam-api`), `typecheck` is one incremental `tsc -p tsconfig.test.json` over `src` and `test`, not a pass over `src` followed by one over everything. It keeps `declaration: true`, so declaration-emit errors in `src` still fail it; the `rootDir`/composite checks of `tsconfig.json` still run in `build`. The build info is written to `.cache/typecheck.tsbuildinfo` (git-ignored) and is a Turbo output of the task.
+Where a package has a `tsconfig.test.json` (`@squad/api`, `@squad/bridge-client`, `@squad/chat-ingest`, `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/steam-api`), `typecheck` is one incremental `tsc -p tsconfig.test.json` over `src` and `test`, not a pass over `src` followed by one over everything. Every worker has a `tsconfig.test.json` too (a one-line `extends` of `apps/workers/tsconfig.test.base.json`, which covers `src`, `test`, `*.config.ts`, `_test-shared` and the `packages/db` template helper) and its `typecheck` script runs `tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json`, so worker test code is type-checked under the same strict flags as `src`. It keeps `declaration: true`, so declaration-emit errors in `src` still fail it; the `rootDir`/composite checks of `tsconfig.json` still run in `build`. The build info is written to `.cache/typecheck.tsbuildinfo` (git-ignored) and is a Turbo output of the task.
 
 ### Turbo caching of builds and tests
 

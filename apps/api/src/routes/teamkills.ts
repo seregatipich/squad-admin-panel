@@ -2,11 +2,14 @@ import { sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 const SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
 const LIMIT_MAX = 200;
 const LIMIT_DEFAULT = 50;
 const RECENT_LIMIT_DEFAULT = 10;
+/** How long a teamkill ranking is served from Redis. */
+const SUMMARY_CACHE_TTL_SECONDS = 45;
 
 const summaryQuery = z.object({
   serverId: z.guid().optional(),
@@ -138,7 +141,7 @@ function serverFilter(serverId: string | undefined) {
  * (victim_player_id) / (player_id, created_at) paths instead of aggregating
  * every player and the whole moderation_actions history on each request.
  */
-async function loadSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: SummaryQuery) {
+async function computeSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: SummaryQuery) {
   const rows = await app.db.execute<TeamkillStatsRow>(sql`
     WITH offenders AS (
       SELECT
@@ -208,6 +211,20 @@ async function loadSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: Su
     ORDER BY ${sortSql(query.sort)} ${orderSql(query.order)}, o.last_tk_at DESC, o.player_id ASC
   `);
   return rows.map(normalizeStats);
+}
+
+/**
+ * {@link computeSummaryRows} behind a short Redis cache: the ranking counts
+ * every teamkill in `combat_events` (a grouped scan of the table's
+ * `is_teamkill` rows) and is shared by everyone looking at the same view.
+ */
+function loadSummaryRows(app: Parameters<FastifyPluginAsync>[0], query: SummaryQuery) {
+  return readThroughJsonCache(
+    app,
+    `teamkills:summary:v1:${query.serverId ?? 'all'}:${query.sort}:${query.order}:${query.limit}`,
+    SUMMARY_CACHE_TTL_SECONDS,
+    () => computeSummaryRows(app, query),
+  );
 }
 
 async function loadPlayerStats(

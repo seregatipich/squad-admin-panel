@@ -2,6 +2,7 @@ import { matches, serverCredentials, serverSettings, servers } from '@squad/db/s
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type Redis from 'ioredis';
 import { z } from 'zod';
 import { eventVisibility, redactEventPayload } from '../../lib/ip-visibility.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
@@ -15,6 +16,76 @@ import {
 } from '../../lib/servers/status-cache.js';
 
 const HOST_INFO_TTL_MS = 60_000;
+
+/**
+ * Oldest sampler entry the detail route still serves as the container's live
+ * numbers. The metrics sampler writes one every ~30 s; a longer gap means it
+ * is not running for this server and the numbers are fetched from the bridge.
+ */
+const SAMPLED_STATS_MAX_AGE_MS = 45_000;
+
+interface ContainerStatsView {
+  found: true;
+  cpu_percent: number;
+  mem_used_bytes: number;
+  mem_limit_bytes: number;
+  mem_percent: number;
+  pids: number;
+}
+
+/**
+ * Newest `container:metrics:<id>` sample of the metrics sampler, when it is
+ * fresh and belongs to the container's current run: a `docker stats` fork
+ * costs the root bridge about two seconds, and the detail page polls every
+ * 3 s. Returns `null` when there is no usable sample (missing, older than
+ * {@link SAMPLED_STATS_MAX_AGE_MS}, from before the container's last start,
+ * or written by a sampler that did not record the memory limit yet).
+ */
+async function readSampledStats(
+  redis: Pick<Redis, 'xrevrange'>,
+  serverId: string,
+  startedAt: string,
+): Promise<ContainerStatsView | null> {
+  const entries = await redis.xrevrange(`container:metrics:${serverId}`, '+', '-', 'COUNT', 1);
+  const fields = entries[0]?.[1];
+  const raw = fields?.[fields.indexOf('v') + 1];
+  if (!raw) return null;
+  let sample: {
+    cpu_percent?: unknown;
+    mem_bytes?: unknown;
+    mem_limit_bytes?: unknown;
+    mem_percent?: unknown;
+    pids?: unknown;
+    timestamp?: unknown;
+  } | null;
+  try {
+    sample = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!sample || typeof sample.timestamp !== 'string') return null;
+  const sampledAt = Date.parse(sample.timestamp);
+  if (Number.isNaN(sampledAt) || Date.now() - sampledAt > SAMPLED_STATS_MAX_AGE_MS) return null;
+  if (startedAt && sampledAt < Date.parse(startedAt)) return null;
+  const { cpu_percent, mem_bytes, mem_limit_bytes, mem_percent, pids } = sample;
+  if (
+    typeof cpu_percent !== 'number' ||
+    typeof mem_bytes !== 'number' ||
+    typeof mem_limit_bytes !== 'number' ||
+    typeof mem_percent !== 'number' ||
+    typeof pids !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    found: true,
+    cpu_percent,
+    mem_used_bytes: mem_bytes,
+    mem_limit_bytes,
+    mem_percent,
+    pids,
+  };
+}
 
 /** Server list, detail and event feed reads. */
 const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
@@ -203,11 +274,14 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
           ]);
 
       const isAlive = !!inspect && inspect.state !== 'not_found' && inspect.running;
+      // The sampler's latest sample answers most polls; only a missing or
+      // stale one costs a `docker stats` fork.
       const stats = isAlive
-        ? await app.bridge.containerStats({ name }).catch((err) => {
+        ? ((await readSampledStats(app.redis, row.id, inspect.started_at).catch(() => null)) ??
+          (await app.bridge.containerStats({ name }).catch((err) => {
             app.log.warn({ err: (err as Error).message, name }, 'containerStats failed');
             return null;
-          })
+          })))
         : null;
 
       const container =

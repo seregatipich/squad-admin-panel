@@ -10,6 +10,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AuditTransaction } from '../lib/audit.js';
+import { invalidateEconomySettingsCache, loadEconomySettings } from '../lib/economy-settings.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 
@@ -37,7 +38,7 @@ const DEFAULT_SETTINGS = {
   vip_expiry_warn_in_game: true,
 } as const;
 
-const coefficient = z.number().finite().min(0).max(COEFFICIENT_MAX);
+const coefficient = z.number().min(0).max(COEFFICIENT_MAX);
 const privilegeCost = z.object({
   days: z.number().int().min(1).max(PRIVILEGE_DAYS_MAX),
   price: z.number().int().min(0).max(PRIVILEGE_PRICE_MAX),
@@ -61,7 +62,6 @@ const putBody = z
     privilege_costs: privilegeCosts.optional(),
     seed_reward_threshold_hours_per_month: z
       .number()
-      .finite()
       .min(0)
       .max(SEED_REWARD_THRESHOLD_HOURS_MAX)
       .optional(),
@@ -162,7 +162,7 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = panelGuard(req, reply);
       if (denied) return denied;
-      return serialize(await loadSettings());
+      return serialize(await loadEconomySettings(app.db));
     },
   );
 
@@ -243,7 +243,7 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
         updates.vipExpiryWarnInGame = body.vip_expiry_warn_in_game;
       }
 
-      return app.db.transaction(async (tx) => {
+      const saved = await app.db.transaction(async (tx) => {
         await tx
           .insert(economySettings)
           .values({ id: SINGLETON_ID, ...updates })
@@ -256,6 +256,9 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
 
         return after;
       });
+      // Readers (`/me`, the economy routes) serve the settings from a cache.
+      invalidateEconomySettingsCache(app.db);
+      return saved;
     },
   );
 };

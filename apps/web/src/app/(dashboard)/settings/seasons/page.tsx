@@ -166,7 +166,7 @@ export default function SeasonsSettingsPage() {
     });
   }
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.name.trim() || !form.startsAt || !form.endsAt) {
       setError('Заполните название и обе даты.');

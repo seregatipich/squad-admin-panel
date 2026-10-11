@@ -55,8 +55,13 @@ export function UpdateProgressModal({ open, onOpenChange, wsUrl, title, onDone }
   const [status, setStatus] = useState<Status>('connecting');
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  // The socket outlives the render it was opened in, so `onDone` is read from a
+  // ref: a closure captured at open time would call the parent's stale callback.
+  const onDoneRef = useRef(onDone);
+  useEffect(() => {
+    onDoneRef.current = onDone;
+  });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: onDone is not stable across renders; intentionally only reconnects on open/wsUrl change
   useEffect(() => {
     if (!open) return;
     setLines([]);
@@ -85,7 +90,7 @@ export function UpdateProgressModal({ open, onOpenChange, wsUrl, title, onDone }
           const final: 'done' | 'error' = frame.final === 'done' ? 'done' : 'error';
           setStatus(final);
           setConnectionError(null);
-          onDone?.(final, typeof frame.error === 'string' ? frame.error : undefined);
+          onDoneRef.current?.(final, typeof frame.error === 'string' ? frame.error : undefined);
           ws.close();
           return;
         }

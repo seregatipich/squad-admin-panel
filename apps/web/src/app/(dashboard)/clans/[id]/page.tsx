@@ -33,6 +33,7 @@ import ClanStatsPanel from './ClanStatsPanel';
 import PublicPageCard from './PublicPageCard';
 import RosterPanel from './RosterPanel';
 import type { RosterResponse } from './roster-model';
+import { SessionClock } from './SessionClock';
 import TagProtectionCard from './TagProtectionCard';
 
 interface ClanDetail {
@@ -155,18 +156,6 @@ function winnerLabel(match: Pick<ClanMatch, 'winner' | 'ended_at'>): string {
   return '—';
 }
 
-function formatSessionDuration(startedAt: string, nowMs: number): string {
-  const startedMs = new Date(startedAt).getTime();
-  if (Number.isNaN(startedMs)) return '—';
-  const totalSeconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
 export default function ClanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: clanId } = use(params);
   const clanIdValid = CLAN_ID_RE.test(clanId);
@@ -179,7 +168,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
     { intervalMs: ONLINE_POLL_MS, pauseWhenHidden: true },
   );
   const [err, setErr] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [matchRows, setMatchRows] = useState<ClanMatch[]>([]);
   const [matchCursor, setMatchCursor] = useState<string | null>(null);
   const [matchServerFilter, setMatchServerFilter] = useState<string>('');
@@ -290,15 +278,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
 
   const onlineCount = online?.servers.reduce((sum, group) => sum + group.members.length, 0) ?? 0;
 
-  useEffect(() => {
-    // Секундный тик нужен только строке «В сессии» — без единого участника
-    // онлайн таймер лишь перерисовывает всё дерево страницы впустую.
-    if (onlineCount === 0) return;
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [onlineCount]);
-  // Стабильная ссылка между секундными тиками `nowMs`: новая — только после
-  // перезагрузки клана.
+  // Стабильная ссылка: новая — только после перезагрузки клана.
   const settingsInitial = useMemo<ClanSettingsInitial | null>(
     () =>
       clan
@@ -429,7 +409,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                           </Link>
                         </Td>
                         <Td numeric className="font-mono text-good">
-                          {formatSessionDuration(member.session_started_at, nowMs)}
+                          <SessionClock startedAt={member.session_started_at} />
                         </Td>
                       </TableRow>
                     ))}

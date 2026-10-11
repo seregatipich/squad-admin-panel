@@ -20,14 +20,11 @@ export const playerVehicleKills = pgTable(
     weapon: text('weapon').notNull(),
     destroyedCount: integer('destroyed_count').notNull().default(0),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.playerId, table.victimVehicleAssetId, table.weapon] }),
-    countIdx: index('player_vehicle_kills_count_idx').on(
-      table.playerId,
-      table.destroyedCount.desc(),
-    ),
-    countsChk: check('player_vehicle_kills_counts_chk', sql`destroyed_count >= 0`),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.victimVehicleAssetId, table.weapon] }),
+    index('player_vehicle_kills_count_idx').on(table.playerId, table.destroyedCount.desc()),
+    check('player_vehicle_kills_counts_chk', sql`destroyed_count >= 0`),
+  ],
 );
 
 export type PlayerVehicleKillRow = typeof playerVehicleKills.$inferSelect;

@@ -23,7 +23,6 @@ const db = createDatabaseClient(DATABASE_URL ?? 'postgres://unused/unused');
 const SERVER_ID = uuidv7();
 const KICK_RULE_ID = uuidv7();
 const ALERT_RULE_ID = uuidv7();
-const RENAME_RULE_ID = uuidv7();
 
 function makeRedis() {
   const store = new Map<string, string>();
@@ -63,8 +62,8 @@ function makeRedis() {
       };
       return chain;
     }),
-    publish: vi.fn(async () => 1),
-    xadd: vi.fn(async () => 'stream-id'),
+    publish: vi.fn(async (_channel: string, _frame: string) => 1),
+    xadd: vi.fn(async (..._args: string[]) => 'stream-id'),
     /** Test-only: simulates the 60s cooldown TTL elapsing without touching the escalation counter. */
     __clearCooldowns: () => {
       for (const key of [...store.keys()]) {
@@ -91,20 +90,6 @@ function connectEvent(
       eos_id: overrides.eosId === undefined ? 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1' : overrides.eosId,
       steam_id64: overrides.steamId64 ?? '76561198990000001',
       ip: null,
-    },
-  };
-}
-
-function nameChangedEvent(
-  overrides: { name?: string; eosId?: string | null; steamId64?: string } = {},
-): EventEnvelope {
-  return {
-    ...connectEvent(overrides),
-    type: 'player.name_changed',
-    payload: {
-      name: overrides.name ?? 'X',
-      eos_id: overrides.eosId === undefined ? 'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3' : overrides.eosId,
-      steam_id64: overrides.steamId64 ?? '76561198990000004',
     },
   };
 }
@@ -154,14 +139,6 @@ beforeEach(async () => {
       reason: 'подозрительный ник',
       isActive: true,
     },
-    {
-      id: RENAME_RULE_ID,
-      pattern: 'X',
-      matchType: 'exact',
-      action: 'kick',
-      reason: 'запрещённый ник после смены',
-      isActive: true,
-    },
   ]);
 });
 
@@ -171,7 +148,6 @@ afterEach(async () => {
   await cleanupPlayers();
   await db.delete(bannedNameRules).where(eq(bannedNameRules.id, KICK_RULE_ID));
   await db.delete(bannedNameRules).where(eq(bannedNameRules.id, ALERT_RULE_ID));
-  await db.delete(bannedNameRules).where(eq(bannedNameRules.id, RENAME_RULE_ID));
 });
 
 afterAll(async () => {
@@ -199,7 +175,7 @@ describeIfDb('buildBannedNameKickMessage', () => {
 });
 
 describeIfDb('handleBannedNameEvent', () => {
-  it('is a no-op for events other than player.connected or player.name_changed', async () => {
+  it('is a no-op for events other than player.connected', async () => {
     const redis = makeRedis();
     const cache = new BannedNameRuleCache(db, 0);
     const event: EventEnvelope = {
@@ -229,72 +205,6 @@ describeIfDb('handleBannedNameEvent', () => {
     expect(result).toEqual({ outcome: 'no_match' });
   });
 
-  it('rechecks a clean player when player.name_changed matches an enabled rule', async () => {
-    const redis = makeRedis();
-    const cache = new BannedNameRuleCache(db, 0);
-    const identity = {
-      eosId: 'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3',
-      steamId64: '76561198990000004',
-    };
-
-    const cleanConnect = await handleBannedNameEvent(
-      db,
-      redis,
-      { serverId: SERVER_ID, event: connectEvent({ ...identity, name: 'Clean' }) },
-      cache,
-    );
-    expect(cleanConnect).toEqual({ outcome: 'no_match' });
-    expect(rconXaddCalls(redis)).toHaveLength(0);
-
-    const renamed = await handleBannedNameEvent(
-      db,
-      redis,
-      { serverId: SERVER_ID, event: nameChangedEvent({ ...identity, name: 'X' }) },
-      cache,
-    );
-
-    expect(renamed).toMatchObject({
-      outcome: 'handled',
-      ruleId: RENAME_RULE_ID,
-      effectiveAction: 'kick',
-      kickEnqueued: true,
-    });
-    const rconCalls = rconXaddCalls(redis);
-    expect(rconCalls).toHaveLength(1);
-    const requestJson = rconCalls[0][rconCalls[0].length - 1] as string;
-    const request = rconCommandRequestSchema.parse(JSON.parse(requestJson));
-    expect(request.command).toBe('AdminKick');
-    expect(request.args[0]).toBe(identity.eosId);
-    expect(request.args[1]).toContain('запрещённый ник после смены');
-
-    const [rule] = await db
-      .select()
-      .from(bannedNameRules)
-      .where(eq(bannedNameRules.id, RENAME_RULE_ID));
-    expect(rule.hitCount).toBe(1);
-    expect(rule.lastHitAt).not.toBeNull();
-
-    if (renamed.outcome !== 'handled') throw new Error('expected handled outcome');
-    const actions = await db
-      .select()
-      .from(moderationActions)
-      .where(eq(moderationActions.playerId, renamed.playerId as string));
-    expect(actions).toHaveLength(1);
-    expect(actions[0].context).toMatchObject({ rule_id: RENAME_RULE_ID, nickname: 'X' });
-
-    const matchedEvents = await db
-      .select()
-      .from(events)
-      .where(and(eq(events.serverId, SERVER_ID), eq(events.kind, 'banname.matched')));
-    expect(matchedEvents).toHaveLength(1);
-    expect(matchedEvents[0].payload).toMatchObject({
-      player_id: renamed.playerId,
-      rule_id: RENAME_RULE_ID,
-      nickname: 'X',
-      action: 'kick',
-    });
-  });
-
   it('enqueues an AdminKick for a kick rule, targeting eos_id', async () => {
     const redis = makeRedis();
     const cache = new BannedNameRuleCache(db, 0);
@@ -309,7 +219,7 @@ describeIfDb('handleBannedNameEvent', () => {
     const rconCalls = rconXaddCalls(redis);
     expect(rconCalls).toHaveLength(1);
     const xaddCall = rconCalls[0];
-    const requestJson = xaddCall[xaddCall.length - 1] as string;
+    const requestJson = xaddCall![xaddCall!.length - 1] as string;
     const parsed = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(parsed.command).toBe('AdminKick');
     expect(parsed.args[0]).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
@@ -330,7 +240,7 @@ describeIfDb('handleBannedNameEvent', () => {
     );
 
     const xaddCall = rconXaddCalls(redis)[0];
-    const requestJson = xaddCall[xaddCall.length - 1] as string;
+    const requestJson = xaddCall![xaddCall!.length - 1] as string;
     const parsed = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(parsed.args[0]).toBe('76561198990000002');
   });
@@ -353,11 +263,11 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(moderationActions)
       .where(eq(moderationActions.playerId, playerId as string));
     expect(rows).toHaveLength(1);
-    expect(rows[0].actionType).toBe('name_kick');
-    expect(rows[0].authorSystemLabel).toBe('banname-worker');
-    expect(rows[0].authorPlayerId).toBeNull();
-    expect(rows[0].reason).toBe('читер в нике');
-    expect(rows[0].context).toMatchObject({ rule_id: KICK_RULE_ID, nickname: 'ProCheaterOne' });
+    expect(rows[0]!.actionType).toBe('name_kick');
+    expect(rows[0]!.authorSystemLabel).toBe('banname-worker');
+    expect(rows[0]!.authorPlayerId).toBeNull();
+    expect(rows[0]!.reason).toBe('читер в нике');
+    expect(rows[0]!.context).toMatchObject({ rule_id: KICK_RULE_ID, nickname: 'ProCheaterOne' });
   });
 
   it('creates a new player row when no identity match exists yet', async () => {
@@ -378,7 +288,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(players)
       .where(eq(players.id, result.playerId as string));
     expect(seeded).toHaveLength(1);
-    expect(seeded[0].eosId).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
+    expect(seeded[0]!.eosId).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
   });
 
   it('increments hit_count and sets last_hit_at only on the matched rule', async () => {
@@ -390,15 +300,15 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, KICK_RULE_ID));
-    expect(kickRule[0].hitCount).toBe(1);
-    expect(kickRule[0].lastHitAt).not.toBeNull();
+    expect(kickRule[0]!.hitCount).toBe(1);
+    expect(kickRule[0]!.lastHitAt).not.toBeNull();
 
     const alertRule = await db
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, ALERT_RULE_ID));
-    expect(alertRule[0].hitCount).toBe(0);
-    expect(alertRule[0].lastHitAt).toBeNull();
+    expect(alertRule[0]!.hitCount).toBe(0);
+    expect(alertRule[0]!.lastHitAt).toBeNull();
   });
 
   it('persists and publishes a banname.matched event envelope', async () => {
@@ -417,7 +327,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(events)
       .where(and(eq(events.serverId, SERVER_ID), eq(events.kind, 'banname.matched')));
     expect(eventRows).toHaveLength(1);
-    expect(eventRows[0].payload).toMatchObject({
+    expect(eventRows[0]!.payload).toMatchObject({
       rule_id: KICK_RULE_ID,
       nickname: 'ProCheaterOne',
       action: 'kick',
@@ -462,7 +372,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(moderationActions)
       .where(eq(moderationActions.playerId, result.playerId as string));
     expect(rows).toHaveLength(1);
-    expect(rows[0].actionType).toBe('name_kick');
+    expect(rows[0]!.actionType).toBe('name_kick');
   });
 
   it('cooldown: a second connect within 60s for the same identity+rule is a no-op', async () => {
@@ -490,7 +400,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, KICK_RULE_ID));
-    expect(kickRule[0].hitCount).toBe(1);
+    expect(kickRule[0]!.hitCount).toBe(1);
   });
 
   it('escalation: downgrades the 4th kick within the window to an alert', async () => {
@@ -544,12 +454,12 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(moderationActions)
       .where(eq(moderationActions.playerId, result.playerId as string));
-    expect(rows[0].context).toMatchObject({ kick_enqueued: false });
+    expect(rows[0]!.context).toMatchObject({ kick_enqueued: false });
 
     const kickRule = await db
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, KICK_RULE_ID));
-    expect(kickRule[0].hitCount).toBe(1);
+    expect(kickRule[0]!.hitCount).toBe(1);
   });
 });

@@ -82,7 +82,7 @@ If the publish fails (Redis blip), the SET still succeeded — the next REST `/a
 
 ## 6. Redis disconnect / reconnect
 
-`ioredis` auto-reconnects with the project's exponential backoff (`packages/api/src/plugins/redis.ts`). The dedicated subscriber connection inherits the same retry policy. While disconnected, `app.liveBus.publish()` still serves in-process subscribers; the Redis publish silently fails and is logged at warn. After reconnect, a fresh `SUBSCRIBE live-bus rcon:status:changed` is issued automatically by ioredis (it tracks active subscriptions).
+`ioredis` auto-reconnects with the project's exponential backoff (`apps/api/src/plugins/redis.ts`). The dedicated subscriber connection inherits the same retry policy. While disconnected, `app.liveBus.publish()` still serves in-process subscribers; the Redis publish silently fails and is logged at warn. After reconnect, a fresh `SUBSCRIBE live-bus rcon:status:changed` is issued automatically by ioredis (it tracks active subscriptions).
 
 > No replay buffer: events emitted while Redis was down are lost cross-replica. UI handles this by treating WS as best-effort and refreshing REST on focus.
 

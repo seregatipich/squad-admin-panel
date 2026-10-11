@@ -41,7 +41,7 @@ function makeGameServer(state: GameState): Promise<{
       };
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             reply(packet.id, '');
             reply(packet.id, '', SERVERDATA_AUTH_RESPONSE);

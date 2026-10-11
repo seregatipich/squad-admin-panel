@@ -33,14 +33,14 @@ export const playerWeaponStats = pgTable(
     shotsEvents: integer('shots_events').notNull().default(0),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.playerId, table.weapon] }),
-    killsIdx: index('player_weapon_stats_kills_idx').on(table.playerId, table.kills.desc()),
-    countsChk: check(
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.weapon] }),
+    index('player_weapon_stats_kills_idx').on(table.playerId, table.kills.desc()),
+    check(
       'player_weapon_stats_counts_chk',
       sql`kills >= 0 AND teamkills >= 0 AND shots_events >= 0`,
     ),
-  }),
+  ],
 );
 
 export type PlayerWeaponStatRow = typeof playerWeaponStats.$inferSelect;

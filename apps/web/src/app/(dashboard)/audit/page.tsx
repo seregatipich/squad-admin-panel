@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Fragment, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -60,10 +60,98 @@ interface VerifyChainResult {
 const POLL_MS = 6000;
 const EMPTY_ITEMS: AuditEntry[] = [];
 
+/**
+ * One journal entry (plus its expanded details row). Memoized: the page polls
+ * 200 rows every 6 s and a poll that changes nothing, or only prepends a few
+ * entries, should render only the rows that differ.
+ */
+const AuditRow = memo(function AuditRow({
+  entry,
+  locale,
+  open,
+  onToggle,
+}: {
+  entry: AuditEntry;
+  locale: string;
+  open: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const detailId = `audit-detail-${entry.id}`;
+  return (
+    <>
+      <TableRow interactive>
+        <Td className="whitespace-nowrap text-xs text-ink-3">
+          <DateTime value={entry.created_at} locale={locale} />
+        </Td>
+        <Td className="font-mono text-xs">
+          {entry.actor_kind === 'steam' ? (
+            entry.actor_player_id ? (
+              <Link
+                href={`/all-players/${entry.actor_player_id}`}
+                className="text-accent no-underline hover:brightness-110"
+              >
+                {entry.actor_player_id.slice(0, 8)}
+              </Link>
+            ) : (
+              '—'
+            )
+          ) : (
+            (entry.actor_system_label ?? entry.actor_kind)
+          )}
+        </Td>
+        {/* Раскрытие подробностей — кнопка внутри ячейки, а не
+              `onClick` на строке: иначе до записи не добраться с
+              клавиатуры и скринридер не объявит её раскрытой. */}
+        <Td className="p-0!">
+          <button
+            type="button"
+            onClick={() => onToggle(entry.id)}
+            aria-expanded={open}
+            aria-controls={detailId}
+            className="flex h-7 w-full items-center px-3 text-left font-mono transition-colors hover:text-accent"
+          >
+            {entry.action_type}
+          </button>
+        </Td>
+        <Td className="font-mono text-xs text-ink-2">
+          {entry.target_type ? `${entry.target_type} ${entry.target_id?.slice(0, 12) ?? ''}` : '—'}
+        </Td>
+        <Td align="right">
+          <StatusCode code={entry.status_code} />
+        </Td>
+        <Td numeric className="text-xs text-ink-3">
+          {entry.duration_ms ?? '—'}
+        </Td>
+      </TableRow>
+      {open ? (
+        <tr id={detailId}>
+          <td colSpan={6} className="bg-raised/40 px-3 py-3">
+            <pre className="whitespace-pre-wrap break-all font-mono text-2xs text-ink-2">
+              {JSON.stringify(entry.context, null, 2)}
+            </pre>
+            {entry.row_hash ? (
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 break-all font-mono text-2xs text-ink-3">
+                <dt>row_hash:</dt>
+                <dd>{entry.row_hash}</dd>
+                <dt>prev_hash:</dt>
+                <dd>{entry.prev_hash ?? '—'}</dd>
+              </dl>
+            ) : null}
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+});
+
 export default function AuditPage() {
   const locale = useIntlLocale();
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const toggleExpanded = useCallback(
+    (id: string) => setExpanded((current) => (current === id ? null : id)),
+    [],
+  );
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<VerifyChainResult | null>(null);
   const [verifyErr, setVerifyErr] = useState<string | null>(null);
@@ -209,77 +297,15 @@ export default function AuditPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {rows.map((r) => {
-                const open = expanded === r.id;
-                const detailId = `audit-detail-${r.id}`;
-                return (
-                  <Fragment key={r.id}>
-                    <TableRow interactive>
-                      <Td className="whitespace-nowrap text-xs text-ink-3">
-                        <DateTime value={r.created_at} locale={locale} />
-                      </Td>
-                      <Td className="font-mono text-xs">
-                        {r.actor_kind === 'steam' ? (
-                          r.actor_player_id ? (
-                            <Link
-                              href={`/all-players/${r.actor_player_id}`}
-                              className="text-accent no-underline hover:brightness-110"
-                            >
-                              {r.actor_player_id.slice(0, 8)}
-                            </Link>
-                          ) : (
-                            '—'
-                          )
-                        ) : (
-                          (r.actor_system_label ?? r.actor_kind)
-                        )}
-                      </Td>
-                      {/* Раскрытие подробностей — кнопка внутри ячейки, а не
-                          `onClick` на строке: иначе до записи не добраться с
-                          клавиатуры и скринридер не объявит её раскрытой. */}
-                      <Td className="p-0!">
-                        <button
-                          type="button"
-                          onClick={() => setExpanded(open ? null : r.id)}
-                          aria-expanded={open}
-                          aria-controls={detailId}
-                          className="flex h-7 w-full items-center px-3 text-left font-mono transition-colors hover:text-accent"
-                        >
-                          {r.action_type}
-                        </button>
-                      </Td>
-                      <Td className="font-mono text-xs text-ink-2">
-                        {r.target_type
-                          ? `${r.target_type} ${r.target_id?.slice(0, 12) ?? ''}`
-                          : '—'}
-                      </Td>
-                      <Td align="right">
-                        <StatusCode code={r.status_code} />
-                      </Td>
-                      <Td numeric className="text-xs text-ink-3">
-                        {r.duration_ms ?? '—'}
-                      </Td>
-                    </TableRow>
-                    {open ? (
-                      <tr id={detailId}>
-                        <td colSpan={6} className="bg-raised/40 px-3 py-3">
-                          <pre className="whitespace-pre-wrap break-all font-mono text-2xs text-ink-2">
-                            {JSON.stringify(r.context, null, 2)}
-                          </pre>
-                          {r.row_hash ? (
-                            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 break-all font-mono text-2xs text-ink-3">
-                              <dt>row_hash:</dt>
-                              <dd>{r.row_hash}</dd>
-                              <dt>prev_hash:</dt>
-                              <dd>{r.prev_hash ?? '—'}</dd>
-                            </dl>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
+              {rows.map((entry) => (
+                <AuditRow
+                  key={entry.id}
+                  entry={entry}
+                  locale={locale}
+                  open={expanded === entry.id}
+                  onToggle={toggleExpanded}
+                />
+              ))}
             </TableBody>
           </Table>
         )}

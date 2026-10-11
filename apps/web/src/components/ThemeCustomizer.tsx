@@ -102,7 +102,8 @@ const LIGHT_INK: Record<string, string> = {
   '--kit-icon-filter': 'none',
 };
 
-const BASES: readonly BasePreset[] = [
+/** Exported for the contrast test (`ThemeCustomizer.contrast.test.ts`). */
+export const BASES: readonly BasePreset[] = [
   DEFAULT_BASE,
   {
     id: 'graphite',
@@ -118,7 +119,7 @@ const BASES: readonly BasePreset[] = [
       ink: '#ededed',
       ink2: '#bdbdbd',
       ink3: '#a6a6a6',
-      ink4: '#707070',
+      ink4: '#838383',
     }),
   },
   {
@@ -135,7 +136,7 @@ const BASES: readonly BasePreset[] = [
       ink: '#f0f0f0',
       ink2: '#c0c0c0',
       ink3: '#a8a8a8',
-      ink4: '#707070',
+      ink4: '#7d7d7d',
     }),
   },
   {
@@ -152,7 +153,7 @@ const BASES: readonly BasePreset[] = [
       ink: '#eceff4',
       ink2: '#b9c1cf',
       ink3: '#a3acbb',
-      ink4: '#6b7585',
+      ink4: '#7b8595',
     }),
   },
   {
@@ -170,7 +171,7 @@ const BASES: readonly BasePreset[] = [
         ink: '#131c17',
         ink2: '#34413a',
         ink3: '#4d5b53',
-        ink4: '#7d8982',
+        ink4: '#616e67',
       }),
       ...LIGHT_INK,
     },
@@ -190,7 +191,7 @@ const BASES: readonly BasePreset[] = [
         ink: '#16181c',
         ink2: '#2e3238',
         ink3: '#4a4f57',
-        ink4: '#7b818a',
+        ink4: '#5d626a',
       }),
       ...LIGHT_INK,
     },
@@ -210,7 +211,7 @@ const BASES: readonly BasePreset[] = [
         ink: '#000000',
         ink2: '#222222',
         ink3: '#444444',
-        ink4: '#767676',
+        ink4: '#6d6d6d',
       }),
       ...LIGHT_INK,
     },
@@ -230,7 +231,7 @@ const BASES: readonly BasePreset[] = [
         ink: '#1f1a14',
         ink2: '#3c352b',
         ink3: '#585042',
-        ink4: '#8a8071',
+        ink4: '#6f6658',
       }),
       ...LIGHT_INK,
     },

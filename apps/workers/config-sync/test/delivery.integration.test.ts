@@ -58,7 +58,7 @@ function bridge() {
   return {
     fileRead: vi.fn().mockResolvedValue({ content: '' }),
     fileAtomicWrite: vi.fn().mockResolvedValue({ written: true }),
-  } as never;
+  };
 }
 
 async function relayedEntry(correlationId?: string, actorPlayerId: string | null = null) {
@@ -204,7 +204,7 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
     const responder = respondToNextReload(outboxId);
 
     await expect(
-      handleAdminsCfgSyncEntry({ db, redis, bridge: fakeBridge, log: logger() }, entry),
+      handleAdminsCfgSyncEntry({ db, redis, bridge: fakeBridge as never, log: logger() }, entry),
     ).resolves.toBe('completed');
     await responder;
 
@@ -268,7 +268,10 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
     await markAdminsCfgSyncApplied(db, outboxId, 'confirmed');
     const fakeBridge = bridge();
 
-    await handleAdminsCfgSyncEntry({ db, redis, bridge: fakeBridge, log: logger() }, entry);
+    await handleAdminsCfgSyncEntry(
+      { db, redis, bridge: fakeBridge as never, log: logger() },
+      entry,
+    );
 
     expect(fakeBridge.fileRead).not.toHaveBeenCalled();
     expect(fakeBridge.fileAtomicWrite).not.toHaveBeenCalled();
@@ -280,7 +283,7 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
     const responder = respondToNextReload(outboxId, { server_id: uuidv7() });
 
     await expect(
-      handleAdminsCfgSyncEntry({ db, redis, bridge: bridge(), log: logger() }, entry),
+      handleAdminsCfgSyncEntry({ db, redis, bridge: bridge() as never, log: logger() }, entry),
     ).resolves.toBe('retry');
     await responder;
 
@@ -301,7 +304,7 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
     await db.update(servers).set({ status: 'stopped' }).where(eq(servers.id, serverId));
     const { outboxId, entry } = await relayedEntry('evt-stopped');
 
-    await handleAdminsCfgSyncEntry({ db, redis, bridge: bridge(), log: logger() }, entry);
+    await handleAdminsCfgSyncEntry({ db, redis, bridge: bridge() as never, log: logger() }, entry);
 
     const [stored] = await db
       .select({ reloadOutcome: adminsCfgSyncOutbox.reloadOutcome })
@@ -319,7 +322,7 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
       .set({ status: 'stopped', deletedAt: new Date() })
       .where(eq(servers.id, serverId));
 
-    await handleAdminsCfgSyncEntry({ db, redis, bridge: bridge(), log: logger() }, entry);
+    await handleAdminsCfgSyncEntry({ db, redis, bridge: bridge() as never, log: logger() }, entry);
 
     const [stored] = await db
       .select({
@@ -511,7 +514,7 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
   it('does not hold the audit chain lock while it waits for the RCON reload', async () => {
     const { outboxId, entry } = await relayedEntry('evt-audit-lock');
     const delivery = handleAdminsCfgSyncEntry(
-      { db, redis, bridge: bridge(), log: logger() },
+      { db, redis, bridge: bridge() as never, log: logger() },
       entry,
     );
     const requestId = await nextReloadRequestId(outboxId);
@@ -555,7 +558,7 @@ describeIfDbAndRedis('config-sync durable delivery with PostgreSQL and Redis', (
     const responder = respondToNextReload(outboxId);
 
     await expect(
-      handleAdminsCfgSyncEntry({ db, redis, bridge: bridge(), log }, entry),
+      handleAdminsCfgSyncEntry({ db, redis, bridge: bridge() as never, log }, entry),
     ).resolves.toBe('completed');
     await responder;
 

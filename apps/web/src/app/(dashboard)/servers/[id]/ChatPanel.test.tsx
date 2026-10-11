@@ -18,7 +18,7 @@ afterEach(() => {
 describe('ChatPanel', () => {
   it('is a valid React component', () => {
     expect(ChatPanel).toBeDefined();
-    expect(typeof ChatPanel).toBe('function');
+    expect(typeof ChatPanel).toBe('object');
   });
 
   it('names the live-bus state in words, not only by colour', () => {

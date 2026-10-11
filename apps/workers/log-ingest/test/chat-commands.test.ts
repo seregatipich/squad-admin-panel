@@ -43,7 +43,7 @@ async function readRconRequests(serverId: string): Promise<{ command: string; ar
   ][];
   return entries.map(([, fields]) => {
     const idx = fields.indexOf('request');
-    return JSON.parse(fields[idx + 1]);
+    return JSON.parse(fields[idx + 1]!);
   });
 }
 
@@ -164,19 +164,19 @@ describeIfDbAndRedis('handleChatCommand', () => {
 
     const requests = await readRconRequests(SERVER_ID);
     expect(requests).toHaveLength(1);
-    expect(requests[0].command).toBe('AdminWarn');
-    expect(requests[0].args[0]).toBe(EOS);
-    expect(requests[0].args[1]).toContain('10');
+    expect(requests[0]!.command).toBe('AdminWarn');
+    expect(requests[0]!.args[0]).toBe(EOS);
+    expect(requests[0]!.args[1]).toContain('10');
 
     const rows = await db
       .select()
       .from(chatCommandInvocations)
       .where(eq(chatCommandInvocations.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].command).toBe('stats');
-    expect(rows[0].playerId).toBe(PLAYER_ID);
-    expect(rows[0].responded).toBe(true);
-    expect(rows[0].responseSource).toBe('rcon_warn');
+    expect(rows[0]!.command).toBe('stats');
+    expect(rows[0]!.playerId).toBe(PLAYER_ID);
+    expect(rows[0]!.responded).toBe(true);
+    expect(rows[0]!.responseSource).toBe('rcon_warn');
   });
 
   it('!rules answers with the configured rules_text', async () => {
@@ -189,16 +189,16 @@ describeIfDbAndRedis('handleChatCommand', () => {
 
     const requests = await readRconRequests(SERVER_ID);
     expect(requests).toHaveLength(1);
-    expect(requests[0].command).toBe('AdminWarn');
-    expect(requests[0].args[0]).toBe(EOS);
-    expect(requests[0].args[1]).toBe(RULES_TEXT);
+    expect(requests[0]!.command).toBe('AdminWarn');
+    expect(requests[0]!.args[0]).toBe(EOS);
+    expect(requests[0]!.args[1]).toBe(RULES_TEXT);
 
     const rows = await db
       .select()
       .from(chatCommandInvocations)
       .where(eq(chatCommandInvocations.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].command).toBe('rules');
+    expect(rows[0]!.command).toBe('rules');
   });
 
   it('!report records an AUTO-4 invocation and an RCON ack but does NOT store a player_reports row', async () => {
@@ -211,15 +211,15 @@ describeIfDbAndRedis('handleChatCommand', () => {
 
     const requests = await readRconRequests(SERVER_ID);
     expect(requests).toHaveLength(1);
-    expect(requests[0].command).toBe('AdminWarn');
+    expect(requests[0]!.command).toBe('AdminWarn');
 
     const invocations = await db
       .select()
       .from(chatCommandInvocations)
       .where(eq(chatCommandInvocations.serverId, SERVER_ID));
     expect(invocations).toHaveLength(1);
-    expect(invocations[0].command).toBe('report');
-    expect(invocations[0].args).toContain('BadGuy');
+    expect(invocations[0]!.command).toBe('report');
+    expect(invocations[0]!.args).toContain('BadGuy');
 
     // Delegation guarantee: AUTO-4 must NOT write the report record itself.
     const reports = await db
@@ -262,8 +262,8 @@ describeIfDbAndRedis('handleChatCommand', () => {
       .from(playerReports)
       .where(eq(playerReports.serverId, SERVER_ID));
     expect(reports).toHaveLength(1);
-    expect(reports[0].reporterPlayerId).toBe(PLAYER_ID);
-    expect(reports[0].targetPlayerId).toBe(TARGET_ID);
+    expect(reports[0]!.reporterPlayerId).toBe(PLAYER_ID);
+    expect(reports[0]!.targetPlayerId).toBe(TARGET_ID);
 
     const reportEvents = await db
       .select()
@@ -276,7 +276,7 @@ describeIfDbAndRedis('handleChatCommand', () => {
       .from(chatCommandInvocations)
       .where(eq(chatCommandInvocations.serverId, SERVER_ID));
     expect(invocations).toHaveLength(1);
-    expect(invocations[0].command).toBe('report');
+    expect(invocations[0]!.command).toBe('report');
   });
 
   it('does nothing when chat_commands_enabled is false', async () => {

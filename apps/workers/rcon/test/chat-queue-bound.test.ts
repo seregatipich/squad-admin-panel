@@ -7,7 +7,6 @@ vi.mock('@squad/chat-ingest', async (importOriginal) => ({
   handleChat: chat.handleChat,
 }));
 
-import { BoundedChain } from '../src/supervisor/bounded-chain.js';
 import { PerServerSupervisor } from '../src/supervisor/per-server.js';
 import type { Target } from '../src/supervisor.js';
 
@@ -53,43 +52,6 @@ function makeSupervisor() {
     (supervisor as unknown as { ingestBroadcast(body: string): void }).ingestBroadcast(body);
   return { ingest, log };
 }
-
-describe('BoundedChain', () => {
-  it('runs items in order and drops the ones past maxDepth', async () => {
-    const onDrop = vi.fn();
-    const chain = new BoundedChain(2, onDrop);
-    const gate = deferred();
-    const order: number[] = [];
-    chain.enqueue(async () => {
-      await gate.promise;
-      order.push(1);
-    }, vi.fn());
-    chain.enqueue(async () => {
-      order.push(2);
-    }, vi.fn());
-    chain.enqueue(async () => {
-      order.push(3);
-    }, vi.fn());
-
-    expect(onDrop).toHaveBeenCalledExactlyOnceWith(2);
-    gate.resolve();
-    await vi.waitFor(() => expect(chain.queued).toBe(0));
-    expect(order).toEqual([1, 2]);
-  });
-
-  it('reports a failing item and carries on with the next', async () => {
-    const chain = new BoundedChain(5, vi.fn());
-    const onError = vi.fn();
-    const after = vi.fn();
-    chain.enqueue(async () => {
-      throw new Error('boom');
-    }, onError);
-    chain.enqueue(async () => after(), onError);
-
-    await vi.waitFor(() => expect(after).toHaveBeenCalled());
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }));
-  });
-});
 
 describe('PerServerSupervisor chat ingestion queue', () => {
   // Regression: the per-server chat queue was an unbounded promise chain, so a

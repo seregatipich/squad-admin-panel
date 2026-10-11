@@ -257,7 +257,7 @@ export default function NewServerWizard() {
     void startInstall(retryId);
   }, [retryId, startInstall]);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
       await createAndInstall();
@@ -296,7 +296,7 @@ export default function NewServerWizard() {
     await startInstall(res.data.id);
   }
 
-  async function submitExternal(e: React.FormEvent) {
+  async function submitExternal(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
       await connectExternal();

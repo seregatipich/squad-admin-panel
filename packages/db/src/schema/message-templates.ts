@@ -1,5 +1,21 @@
-import { boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { players } from './players.js';
+
+/** Categories of the RCON message-template library; every write path validates against it. */
+export const MESSAGE_TEMPLATE_CATEGORIES = ['warn', 'info', 'vip', 'other'] as const;
+
+/** Languages a message template can be written in. */
+export const MESSAGE_TEMPLATE_LOCALES = ['en', 'ru'] as const;
 
 export const messageTemplates = pgTable(
   'message_templates',
@@ -15,10 +31,18 @@ export const messageTemplates = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    sortOrderIdx: index('message_templates_sort_order_idx').on(table.sortOrder),
-    createdByIdx: index('message_templates_created_by_idx').on(table.createdBy),
-  }),
+  (table) => [
+    index('message_templates_sort_order_idx').on(table.sortOrder),
+    index('message_templates_created_by_idx').on(table.createdBy),
+    check(
+      'message_templates_category_chk',
+      sql`${table.category} IN (${sql.raw(MESSAGE_TEMPLATE_CATEGORIES.map((category) => `'${category}'`).join(','))})`,
+    ),
+    check(
+      'message_templates_locale_chk',
+      sql`${table.locale} IN (${sql.raw(MESSAGE_TEMPLATE_LOCALES.map((locale) => `'${locale}'`).join(','))})`,
+    ),
+  ],
 );
 
 export type MessageTemplateRow = typeof messageTemplates.$inferSelect;

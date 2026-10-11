@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertDialog, Button, Card, CardBody, CardHeader, InlineBanner } from '@/components/ui';
 import { ApiError, apiFetch, apiSend, nullOnHttpError } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
-import type { SingleRole } from './player-detail';
+import { cachedApiGet, invalidateReadCache } from '@/lib/read-cache';
+import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
 
 interface WhitelistSettings {
   whitelist_role_id: string | null;
@@ -58,12 +59,14 @@ export function WhitelistQuickAction({
     try {
       const [loadedSettings, loadedRole] = await Promise.all([
         apiFetch<WhitelistSettings>('/api/v1/whitelist/settings').catch(nullOnHttpError),
-        apiFetch<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`).catch(
-          (e: unknown) => {
-            if (e instanceof ApiError && e.status === 403) return 'forbidden' as const;
-            throw e;
-          },
-        ),
+        // Shared with PanelAccessSection, which shows the same role.
+        cachedApiGet<{ role: SingleRole | null }>(
+          playerRolePath(playerId),
+          PLAYER_ROLE_TTL_MS,
+        ).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 403) return 'forbidden' as const;
+          throw e;
+        }),
       ]);
       if (loadedSettings) setSettings(loadedSettings);
       setRoleForbidden(loadedRole === 'forbidden');
@@ -138,6 +141,7 @@ export function WhitelistQuickAction({
         });
         return;
       }
+      invalidateReadCache(playerRolePath(playerId));
       await reload();
       onRoleChanged();
       setMsg({ kind: 'ok', text: isWhitelisted ? 'Убран из whitelist.' : 'Добавлен в whitelist.' });

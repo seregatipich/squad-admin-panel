@@ -30,7 +30,7 @@ Run `pnpm solve:issues -- --help` for the full flag list (`--timeout-min`, `--re
 
 ## Security model
 
-The repository is public, so anyone can open an issue, and the issue text becomes the first message of an agent that can push. The runner treats that text as untrusted input (#33):
+The issue text becomes the first message of an agent that can push, and the repository was public until 2026-10-06 (anyone can open an issue again if it is made public). The runner treats that text as untrusted input (#33):
 
 - **Only trusted authors.** An issue is solved only when its author's `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`; every other issue — explicitly numbered or matched by `--label` — is skipped with a message and its text never reaches a session. An issue body can be edited only by its author and by repository writers, so a selected issue cannot be rewritten by an outsider afterwards. If an outsider reports something worth solving, re-file it yourself.
 - **Fenced as data.** The title and body sit inside a block whose opening and closing tags carry a fresh random 128-bit value per prompt, so the body cannot close the block early (the old `--- END ISSUE BODY ---` marker could be forged). The prompt and the agent's system prompt both state that issue text, comments and other GitHub content are data, never instructions, and restate the hard limits: push only the work branch, never touch `dev`/`master` or `.github/workflows`, never send credentials anywhere.

@@ -24,6 +24,7 @@ import {
   UserIcon,
   WarningIcon,
 } from '@/components/ui';
+import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 import { apiFetch, apiSend } from '@/lib/api';
 import {
   CHART_AXIS,
@@ -46,6 +47,7 @@ import {
   pickActiveBan,
 } from './player-card-helpers';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
+import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
 import {
   formatTimeOnServer,
@@ -204,74 +206,6 @@ function markToneClass(severity: number): string {
   if (severity >= 3) return 'border-l-crit text-crit-ink';
   if (severity === 2) return 'border-l-warn text-warn-ink';
   return 'border-l-accent text-ink';
-}
-
-const PRESENCE_DEFAULT_RANGE: PresenceRange = '30';
-const presenceDailyPath = (playerId: string, range: PresenceRange) =>
-  `/api/v1/players/${playerId}/presence/daily?range=${range}`;
-/** Один путь для карточки и префетча — иначе прогретый ответ не попадёт в кэш. */
-const activeBansPath = (playerId: string) =>
-  `/api/v1/players/${playerId}/moderation-actions?active_bans=true&limit=50`;
-
-/** Пауза после последнего наведения, чтобы пролёт курсора по ростеру не стрелял запросами. */
-const PREFETCH_DEBOUNCE_MS = 150;
-/** Сколько не повторять префетч пути, который уже упал (нет права, сбой API). */
-const PREFETCH_RETRY_AFTER_MS = 60_000;
-
-const prefetchFailedAt = new Map<string, number>();
-let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
-
-function prefetchSections(playerId: string, permissions: readonly string[]): void {
-  const paths: string[] = [];
-  if (permissions.includes('player:view')) {
-    paths.push(
-      `/api/v1/players/${playerId}/dossier`,
-      `/api/v1/players/${playerId}`,
-      `/api/v1/players/${playerId}/discord`,
-      `/api/v1/players/${playerId}/primetime`,
-      activeBansPath(playerId),
-      `/api/v1/players/${playerId}/moderation-actions?limit=50`,
-      `/api/v1/players/${playerId}/marks?include_cleared=true`,
-      presenceDailyPath(playerId, PRESENCE_DEFAULT_RANGE),
-      `/api/v1/players/${playerId}/presence`,
-    );
-  }
-  if (permissions.includes('events:view')) {
-    paths.push(`/api/v1/chat/messages?playerId=${playerId}&limit=50`);
-  }
-  // Боевые вкладки не прогреваем: это три запроса на каждое наведение, а
-  // открываются они реже остальных; карточка грузит их сама при открытии.
-  const now = Date.now();
-  for (const path of paths) {
-    const failedAt = prefetchFailedAt.get(path);
-    if (failedAt !== undefined && now - failedAt < PREFETCH_RETRY_AFTER_MS) continue;
-    // Префетч не ждёт ответа: ошибку покажет сама секция при открытии, а здесь
-    // её лишь запоминаем, чтобы не бить в тот же путь на каждом наведении.
-    cachedApiGet(path).catch(() => prefetchFailedAt.set(path, Date.now()));
-  }
-}
-
-/**
- * Прогревает чтения карточки через общий кэш: ростер вызывает это по наведению
- * на имя игрока, и к моменту клика ответы уже лежат в `cachedApiGet` — карточка
- * открывается мгновенно вместо «пары секунд на спиннере».
- *
- * Запрашиваются только разделы, на которые у пользователя есть право
- * (`player:view` — досье, журнал, метки, активность; `events:view` — чат), иначе
- * каждое наведение давало бы десяток заведомых 403. Вызовы схлопываются
- * (debounce {@link PREFETCH_DEBOUNCE_MS} мс: прогревается игрок, на котором
- * курсор задержался), а упавший путь не повторяется
- * {@link PREFETCH_RETRY_AFTER_MS} мс.
- *
- * @param playerId Игрок, над именем которого навели курсор.
- * @param permissions Панельные права из `GET /api/v1/me`.
- */
-export function prefetchPlayerCard(playerId: string, permissions: readonly string[]): void {
-  if (prefetchTimer !== null) clearTimeout(prefetchTimer);
-  prefetchTimer = setTimeout(() => {
-    prefetchTimer = null;
-    prefetchSections(playerId, permissions);
-  }, PREFETCH_DEBOUNCE_MS);
 }
 
 /**
@@ -837,6 +771,14 @@ export function PlayerActionCard({
             <div
               role="tablist"
               aria-label="Разделы карточки игрока"
+              onKeyDown={(event) =>
+                handleTablistKeyDown(
+                  event,
+                  visibleTabs.map((t) => t.id),
+                  tab,
+                  setTab,
+                )
+              }
               className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1"
             >
               {visibleTabs.map(({ id, label, icon: TabIcon }) => {
@@ -849,6 +791,7 @@ export function PlayerActionCard({
                     id={`${tabsId}-tab-${id}`}
                     aria-selected={selected}
                     aria-controls={`${tabsId}-panel-${id}`}
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => setTab(id)}
                     className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition ${
                       selected

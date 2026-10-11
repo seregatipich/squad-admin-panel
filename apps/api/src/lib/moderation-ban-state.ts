@@ -26,13 +26,11 @@ export interface ModerationBanState {
  * @param db - The database client.
  * @param playerIds - Players to evaluate; players with no ban row are absent
  *   from the result.
- * @param now - Reference time for expiry (default: the current time).
  * @returns Ban state keyed by player id, for players with an active ban only.
  */
 export async function loadModerationBanStates(
   db: DatabaseClient,
   playerIds: readonly string[],
-  now: Date = new Date(),
 ): Promise<Map<string, ModerationBanState>> {
   const states = new Map<string, ModerationBanState>();
   if (playerIds.length === 0) return states;
@@ -49,6 +47,7 @@ export async function loadModerationBanStates(
       AND reverted_at IS NULL
   `);
 
+  const now = new Date();
   for (const row of rows) {
     const expiresAt = parseBanLengthToExpiry(row.ban_length, new Date(row.created_at));
     if (expiresAt !== null && expiresAt.getTime() <= now.getTime()) continue;

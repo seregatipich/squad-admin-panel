@@ -66,36 +66,28 @@ export const banAppeals = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    numberKey: uniqueIndex('ban_appeals_number_key').on(table.number),
-    trackingTokenKey: uniqueIndex('ban_appeals_tracking_token_key').on(table.trackingToken),
-    trackingTokenHashKey: uniqueIndex('ban_appeals_tracking_token_hash_key').on(
-      table.trackingTokenHash,
-    ),
-    statusCreatedIdx: index('ban_appeals_status_created_idx').on(table.status, table.createdAt),
-    playerIdx: index('ban_appeals_player_idx').on(table.playerId),
-    actionIdx: index('ban_appeals_action_idx').on(table.moderationActionId),
-    openSteamUnique: uniqueIndex('ban_appeals_open_steam_unique_idx')
+  (table) => [
+    uniqueIndex('ban_appeals_number_key').on(table.number),
+    uniqueIndex('ban_appeals_tracking_token_key').on(table.trackingToken),
+    uniqueIndex('ban_appeals_tracking_token_hash_key').on(table.trackingTokenHash),
+    index('ban_appeals_status_created_idx').on(table.status, table.createdAt),
+    index('ban_appeals_player_idx').on(table.playerId),
+    index('ban_appeals_action_idx').on(table.moderationActionId),
+    uniqueIndex('ban_appeals_open_steam_unique_idx')
       .on(table.steamId64)
       .where(sql`status IN ('pending','in_review')`),
-    statusCheck: check(
-      'ban_appeals_status_enum',
-      sql`status IN ('pending','in_review','approved','rejected')`,
-    ),
-    bodyLenCheck: check('ban_appeals_body_len', sql`char_length(body) <= 4000`),
-    contactLenCheck: check(
-      'ban_appeals_contact_len',
-      sql`contact IS NULL OR char_length(contact) <= 200`,
-    ),
-    decisionNoteLenCheck: check(
+    check('ban_appeals_status_enum', sql`status IN ('pending','in_review','approved','rejected')`),
+    check('ban_appeals_body_len', sql`char_length(body) <= 4000`),
+    check('ban_appeals_contact_len', sql`contact IS NULL OR char_length(contact) <= 200`),
+    check(
       'ban_appeals_decision_note_len',
       sql`decision_note IS NULL OR char_length(decision_note) <= 2000`,
     ),
-    internalNoteLenCheck: check(
+    check(
       'ban_appeals_internal_note_len',
       sql`internal_note IS NULL OR char_length(internal_note) <= 2000`,
     ),
-  }),
+  ],
 );
 
 export type BanAppealRow = typeof banAppeals.$inferSelect;

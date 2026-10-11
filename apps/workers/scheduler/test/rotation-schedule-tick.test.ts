@@ -122,6 +122,23 @@ describe('runRotationScheduleTick', () => {
     expect(deps.sendRconCommand).toHaveBeenCalled();
   });
 
+  it('emits rotation_schedule.run_ok only when an entry was executed or skipped', async () => {
+    const idle = makeDeps({ loadEnabledEntries: vi.fn().mockResolvedValue([]) });
+    await runRotationScheduleTick(idle);
+    expect(idle.diag.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'rotation_schedule.run_ok' }),
+    );
+
+    const busy = makeDeps({
+      now: new Date('2026-07-13T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([makeEntry()]),
+    });
+    await runRotationScheduleTick(busy);
+    expect(busy.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'rotation_schedule.run_ok', severity: 'info' }),
+    );
+  });
+
   it('does not advance a schedule while a depot update is active', async () => {
     const entry = makeEntry();
     const deps = makeDeps({

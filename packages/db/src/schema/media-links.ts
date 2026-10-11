@@ -31,18 +31,14 @@ export const mediaLinks = pgTable(
     }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    entityTypeCheck: check(
+  (table) => [
+    check(
       'media_links_entity_type_check',
       sql`${table.entityType} IN ('player','moderation_action','match','issue')`,
     ),
-    mediaEntityKey: uniqueIndex('media_links_media_entity_key').on(
-      table.mediaId,
-      table.entityType,
-      table.entityId,
-    ),
-    entityIdx: index('media_links_entity_idx').on(table.entityType, table.entityId),
-  }),
+    uniqueIndex('media_links_media_entity_key').on(table.mediaId, table.entityType, table.entityId),
+    index('media_links_entity_idx').on(table.entityType, table.entityId),
+  ],
 );
 
 export type MediaLinkRow = typeof mediaLinks.$inferSelect;

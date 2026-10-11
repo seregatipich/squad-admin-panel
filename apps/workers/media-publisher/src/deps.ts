@@ -16,11 +16,11 @@ import {
 
 /** Environment slice carrying the third-party publishing credentials. */
 interface MediaPublisherEnv {
-  YOUTUBE_CLIENT_ID?: string;
-  YOUTUBE_CLIENT_SECRET?: string;
-  YOUTUBE_REFRESH_TOKEN?: string;
-  TELEGRAM_BOT_TOKEN?: string;
-  TELEGRAM_CHAT_ID?: string;
+  YOUTUBE_CLIENT_ID?: string | undefined;
+  YOUTUBE_CLIENT_SECRET?: string | undefined;
+  YOUTUBE_REFRESH_TOKEN?: string | undefined;
+  TELEGRAM_BOT_TOKEN?: string | undefined;
+  TELEGRAM_CHAT_ID?: string | undefined;
 }
 
 export interface MediaPublisherDepsOptions {

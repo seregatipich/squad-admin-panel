@@ -276,7 +276,7 @@ describe('tailContainerLogs against a bridge socket', () => {
     const followRequests: string[] = [];
     const server = createServer((connection) => {
       connections.push(connection);
-      connection.on('data', (chunk) => {
+      connection.on('data', (chunk: Buffer) => {
         const size = chunk.readUInt32BE(0);
         const request = JSON.parse(chunk.subarray(4, 4 + size).toString('utf8')) as {
           method: string;

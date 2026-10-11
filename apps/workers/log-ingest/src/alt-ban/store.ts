@@ -5,10 +5,11 @@ import {
   players,
   raiseAltBanAlert,
 } from '@squad/db';
-import type {
-  AltBanEvasionSuspectedPayload,
-  EventEnvelope,
-  PlayerConnectedPayload,
+import {
+  type AltBanEvasionSuspectedPayload,
+  type EventEnvelope,
+  type PlayerConnectedPayload,
+  validatePayload,
 } from '@squad/shared-types';
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -58,7 +59,9 @@ export async function handleAltBanConnect(
   event: EventEnvelope,
 ): Promise<AltBanConnectOutcome> {
   if (event.type !== 'player.connected') return { outcome: 'ignored' };
-  const payload = event.payload as PlayerConnectedPayload;
+  const validated = validatePayload(event.type, event.payload);
+  if (!validated.ok) return { outcome: 'ignored' };
+  const payload = validated.data;
   const connectingPlayerId = await findConnectingPlayerId(db, payload);
   if (!connectingPlayerId) return { outcome: 'player_not_found' };
 

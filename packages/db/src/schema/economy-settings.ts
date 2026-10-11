@@ -46,20 +46,20 @@ export const economySettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('economy_settings_singleton', sql`${table.id} = 1`),
-    kOnlineNonneg: check('economy_settings_k_online_nonneg', sql`${table.kOnline} >= 0`),
-    kBoostNonneg: check('economy_settings_k_boost_nonneg', sql`${table.kBoost} >= 0`),
-    kSeedNonneg: check('economy_settings_k_seed_nonneg', sql`${table.kSeed} >= 0`),
-    seedThresholdRange: check(
+  (table) => [
+    check('economy_settings_singleton', sql`${table.id} = 1`),
+    check('economy_settings_k_online_nonneg', sql`${table.kOnline} >= 0`),
+    check('economy_settings_k_boost_nonneg', sql`${table.kBoost} >= 0`),
+    check('economy_settings_k_seed_nonneg', sql`${table.kSeed} >= 0`),
+    check(
       'economy_settings_seed_threshold_range',
       sql`${table.seedThreshold} >= 0 AND ${table.seedThreshold} <= 100`,
     ),
-    seedRewardThresholdRange: check(
+    check(
       'economy_settings_seed_reward_threshold_range',
       sql`${table.seedRewardThresholdHoursPerMonth} >= 0 AND ${table.seedRewardThresholdHoursPerMonth} <= 720`,
     ),
-  }),
+  ],
 );
 
 export type EconomySettingsRow = typeof economySettings.$inferSelect;

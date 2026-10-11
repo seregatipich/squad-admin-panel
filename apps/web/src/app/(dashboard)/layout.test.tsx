@@ -35,6 +35,7 @@ import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { requireSession } from '@/lib/dal';
 import { parseSetupStatus } from '@/lib/json-guards';
+import { MeProvider } from '@/lib/me-context';
 import DashboardLayout from './layout';
 
 const redirectMock = vi.mocked(redirect);
@@ -107,5 +108,51 @@ describe('DashboardLayout', () => {
     apiFetchMock.mockRejectedValue(new Error('api down'));
     await expect(DashboardLayout({ children: null })).resolves.toBeTruthy();
     expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it('starts the setup-status read without waiting for the session', async () => {
+    let resolveSession: (value: ReturnType<typeof session>) => void = () => {};
+    requireSessionMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSession = resolve;
+      }),
+    );
+    const rendering = DashboardLayout({ children: null });
+    await Promise.resolve();
+
+    expect(apiFetchMock).toHaveBeenCalledTimes(1);
+
+    resolveSession(session(['servers.view']));
+    await expect(rendering).resolves.toBeTruthy();
+  });
+
+  it('still checks panel access before the setup redirect', async () => {
+    requireSessionMock.mockResolvedValue(session([]));
+    apiFetchMock.mockResolvedValue({ setup_completed: false });
+    await expect(DashboardLayout({ children: null })).rejects.toThrow('NEXT_REDIRECT:/me');
+  });
+
+  it('hands the resolved session to the pages through MeProvider', async () => {
+    const resolved = session(['servers.view']);
+    requireSessionMock.mockResolvedValue(resolved);
+    const tree = (await DashboardLayout({ children: <p>страница</p> })) as {
+      props: { children: unknown };
+    };
+
+    const found: { initialMe?: unknown }[] = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        for (const child of node) walk(child);
+        return;
+      }
+      if (typeof node !== 'object' || node === null || !('props' in node)) return;
+      const element = node as { type: unknown; props: { initialMe?: unknown; children?: unknown } };
+      if (element.type === MeProvider) found.push(element.props);
+      walk(element.props.children);
+    };
+    walk(tree);
+
+    expect(found).toHaveLength(1);
+    expect(found[0]?.initialMe).toBe(resolved);
   });
 });

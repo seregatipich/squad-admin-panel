@@ -27,6 +27,7 @@ function makeLogger() {
 function makeRedis() {
   return {
     set: vi.fn().mockResolvedValue('OK'),
+    eval: vi.fn().mockResolvedValue(1),
     publish: vi.fn().mockResolvedValue(0),
     xadd: vi.fn().mockResolvedValue('0-0'),
     xgroup: vi.fn().mockResolvedValue('OK'),
@@ -90,7 +91,7 @@ function makePollingRconServer(): Promise<{
 
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             writePacket(packet.id, '');
             writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -170,26 +171,27 @@ describe('RconSupervisor polling', () => {
     try {
       await supervisor.reconcile([liveTarget]);
 
-      let squadsPayload: { squads: Array<{ name: string; team_id: number; size: number }> } | null =
-        null;
-      let statusPayload: {
+      type SquadsPayload = { squads: Array<{ name: string; team_id: number; size: number }> };
+      type StatusPayload = {
         state?: string;
         next_layer?: string;
         squad_count?: number;
         public_queue?: number;
         licensed_server?: boolean;
         password_protected?: boolean;
-      } | null = null;
+      };
+      let squadsPayload: SquadsPayload | null = null;
+      let statusPayload: StatusPayload | null = null;
 
       await waitFor(
         () => {
           for (const call of redis.set.mock.calls) {
             const [key, value] = call;
             if (key === 'rcon:squads:srv-poll' && typeof value === 'string') {
-              squadsPayload = JSON.parse(value) as typeof squadsPayload;
+              squadsPayload = JSON.parse(value) as SquadsPayload;
             }
             if (key === 'rcon:status:srv-poll' && typeof value === 'string') {
-              const parsed = JSON.parse(value) as typeof statusPayload;
+              const parsed = JSON.parse(value) as StatusPayload;
               if (parsed?.state === 'connected' && parsed.squad_count) statusPayload = parsed;
             }
           }
@@ -233,6 +235,7 @@ describe('RconSupervisor roster refresh', () => {
     const { server, port, commands } = await makePollingRconServer();
     const redis = makeRedis() as unknown as {
       set: ReturnType<typeof vi.fn>;
+      eval: ReturnType<typeof vi.fn>;
       publish: ReturnType<typeof vi.fn>;
     };
     const supervisor = new RconSupervisor({
@@ -253,13 +256,19 @@ describe('RconSupervisor roster refresh', () => {
     try {
       await supervisor.reconcile([liveTarget]);
 
-      const countRosterWrites = () =>
+      const rosterSets = () =>
         redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-roster').length;
-      await waitFor(() => countRosterWrites() >= 2, 3000, 25);
-      const rosterWrites = countRosterWrites();
+      const rosterRefreshes = () =>
+        redis.eval.mock.calls.filter((call) => call[2] === 'rcon:roster:srv-roster').length;
+      await waitFor(() => rosterSets() + rosterRefreshes() >= 3, 3000, 25);
 
       // Несколько обновлений за три секунды — это и есть «без задержек».
-      expect(rosterWrites).toBeGreaterThanOrEqual(2);
+      expect(rosterSets() + rosterRefreshes()).toBeGreaterThanOrEqual(3);
+      // The fixture's roster never changes, so only the first write sends the
+      // body; the rest refresh polled_at and the TTL in place (the ~25 KB
+      // snapshot was re-SET every 2 s before, ~1 GB/day of AOF per server).
+      expect(rosterSets()).toBe(1);
+      expect(rosterRefreshes()).toBeGreaterThanOrEqual(2);
       // The fixture's ListPlayers response never changes between polls, so
       // the composition-dedup guard (#615) must have suppressed every
       // publish after the first — otherwise every open server page would be
@@ -269,7 +278,8 @@ describe('RconSupervisor roster refresh', () => {
       ).length;
       expect(rosterEvents).toBe(1);
       expect(
-        redis.set.mock.calls.filter(([key]) => key === 'rcon:squads:srv-roster').length,
+        redis.set.mock.calls.filter(([key]) => key === 'rcon:squads:srv-roster').length +
+          redis.eval.mock.calls.filter((call) => call[2] === 'rcon:squads:srv-roster').length,
       ).toBeGreaterThanOrEqual(2);
 
       // Тяжёлая часть тика (A2S, запись игроков в базу) на этой частоте не
@@ -348,9 +358,55 @@ describe('RconSupervisor roster refresh', () => {
     }
   }, 5000);
 
+  it('emits rcon.players_polled with the player count only, not the roster', async () => {
+    const { server, port, responses } = await makePollingRconServer();
+    responses.ListPlayers = [
+      '----- Active Players -----',
+      'ID: 0 | Online IDs: EOS: 00000000000000000000000000000000 steam: 76561198000000001 | Name: P0 | Team ID: 1 | Squad ID: 1 | Is Leader: True | Role: Rifleman',
+      'ID: 1 | Online IDs: EOS: 00000000000000000000000000000001 steam: 76561198000000002 | Name: P1 | Team ID: 2 | Squad ID: N/A | Is Leader: False | Role: Medic',
+      '----- Recently Disconnected Players [Max of 15] -----',
+    ].join('\n');
+    const redis = makeRedis() as unknown as { xadd: ReturnType<typeof vi.fn> };
+    const supervisor = new RconSupervisor({
+      db: makeDb(),
+      redis: redis as never,
+      log: makeLogger(),
+      pollIntervalMs: 25,
+    });
+    const polledEnvelopes = () =>
+      redis.xadd.mock.calls
+        .filter(([stream]) => stream === 'events:server:srv-polled')
+        .map((call) => JSON.parse(String(call[6])) as { type: string; payload: object })
+        .filter((envelope) => envelope.type === 'rcon.players_polled');
+
+    try {
+      await supervisor.reconcile([
+        { ...target, serverId: 'srv-polled', port, queryPort: port + 1000 },
+      ]);
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline && polledEnvelopes().length === 0) await sleep(25);
+
+      const [envelope] = polledEnvelopes();
+      expect(envelope?.payload).toEqual({
+        player_count: 2,
+        polled_at: expect.any(String),
+        latency_ms: expect.any(Number),
+      });
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+  }, 5000);
+
   it('stops the refresh with the supervisor', async () => {
     const { server, port } = await makePollingRconServer();
-    const redis = makeRedis() as unknown as { set: ReturnType<typeof vi.fn> };
+    const redis = makeRedis() as unknown as {
+      set: ReturnType<typeof vi.fn>;
+      eval: ReturnType<typeof vi.fn>;
+    };
+    const rosterWrites = () =>
+      redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-stop').length +
+      redis.eval.mock.calls.filter((call) => call[2] === 'rcon:roster:srv-stop').length;
     const supervisor = new RconSupervisor({
       db: makeDb(),
       redis: redis as never,
@@ -363,19 +419,12 @@ describe('RconSupervisor roster refresh', () => {
       await supervisor.reconcile([
         { ...target, serverId: 'srv-stop', port, queryPort: port + 1000 },
       ]);
-      await waitFor(
-        () => redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-stop').length > 0,
-        2000,
-        25,
-      );
+      await waitFor(() => rosterWrites() >= 2, 2000, 25);
       await supervisor.stop();
-      const afterStop = redis.set.mock.calls.filter(
-        ([key]) => key === 'rcon:roster:srv-stop',
-      ).length;
+      const afterStop = rosterWrites();
+      expect(afterStop).toBeGreaterThanOrEqual(2);
       await sleep(120);
-      expect(redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-stop').length).toBe(
-        afterStop,
-      );
+      expect(rosterWrites()).toBe(afterStop);
     } finally {
       await closeServer(server);
     }
@@ -401,7 +450,7 @@ function makeSeedingRconServer(state: {
 
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             writePacket(packet.id, '');
             writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);

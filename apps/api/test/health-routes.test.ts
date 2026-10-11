@@ -10,7 +10,7 @@ function buildFakes() {
     serverIds,
     db: {
       execute: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
-      select: () => ({ from: async () => serverIds.map((id) => ({ id })) }),
+      select: () => ({ from: () => ({ where: async () => serverIds.map((id) => ({ id })) }) }),
     },
     redis: {
       ping: vi.fn().mockResolvedValue('PONG'),

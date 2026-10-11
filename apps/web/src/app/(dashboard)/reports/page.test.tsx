@@ -147,7 +147,7 @@ describe('ReportsPage', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Аналитика' }));
 
-    expect(screen.getByText('аналитика жалоб')).toBeInTheDocument();
+    expect(await screen.findByText('аналитика жалоб')).toBeInTheDocument();
     expect(screen.queryByText('Стреляет через стены')).not.toBeInTheDocument();
   });
 });

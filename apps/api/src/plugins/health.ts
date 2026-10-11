@@ -1,6 +1,6 @@
 import { servers } from '@squad/db/schema';
 import { type HeartbeatPayload, heartbeatKey, MONITORED_WORKERS } from '@squad/shared-config';
-import { sql } from 'drizzle-orm';
+import { isNull, sql } from 'drizzle-orm';
 import fp from 'fastify-plugin';
 
 /** Default upper bound for each `/ready` dependency probe. */
@@ -139,7 +139,10 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
       // replaces a SCAN of the whole keyspace plus a GET per key. Each
       // server's RNSquadJS sidecar publishes `rnsquadjs:<server id>`
       // (docker/rnsquadjs/plugins/panelBridge/src/heartbeat.ts).
-      const serverRows = await app.db.select({ id: servers.id }).from(servers);
+      const serverRows = await app.db
+        .select({ id: servers.id })
+        .from(servers)
+        .where(isNull(servers.deletedAt));
       const names = [
         ...MONITORED_WORKERS,
         ...UNMONITORED_WORKER_HEARTBEATS,

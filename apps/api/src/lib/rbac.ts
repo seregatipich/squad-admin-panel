@@ -76,6 +76,9 @@ interface CacheEntry {
  * order and both sweeps stop at the first live entry.
  */
 const cache = new Map<string, CacheEntry>();
+
+/** Loads in progress, by player id; see {@link loadCacheEntry}. */
+const inflight = new Map<string, Promise<CacheEntry>>();
 const TTL_MS = 30_000;
 
 /** Upper bound on cached permission contexts. */
@@ -286,6 +289,8 @@ interface AuthContextRow extends Record<string, unknown> {
   can_manage_infrastructure: boolean | null;
   combat_view: boolean | null;
   squad_permissions: string[] | null;
+  /** The role's `role_permissions` keys; unset by queries that predate the subselect. */
+  explicit_permissions?: string[] | null;
 }
 
 /**
@@ -319,11 +324,41 @@ export async function loadAuthContext(
   return entry.player ? { player: entry.player, permissions: entry.permissions } : null;
 }
 
+/**
+ * Returns the cached entry, or loads it. Concurrent misses for one player share
+ * a single query: a page load fires a dozen parallel requests, and without this
+ * each of them ran its own copy of the query when the entry expired.
+ */
 async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<CacheEntry> {
   const hit = cache.get(playerId);
   if (hit && hit.expiresAt > Date.now()) return hit;
   if (hit) cache.delete(playerId);
 
+  const pending = inflight.get(playerId);
+  if (pending) return pending;
+
+  const load: Promise<CacheEntry> = queryAuthContext(db, playerId).then(
+    (fresh) => {
+      // An invalidation during the query removed this load from the map: the
+      // waiters still get the result, but it must not be cached.
+      if (inflight.get(playerId) !== load) return { ...fresh, expiresAt: 0 };
+      inflight.delete(playerId);
+      return storeCacheEntry(playerId, fresh.player, fresh.permissions);
+    },
+    (error: unknown) => {
+      if (inflight.get(playerId) === load) inflight.delete(playerId);
+      throw error;
+    },
+  );
+  inflight.set(playerId, load);
+  return load;
+}
+
+/** Reads a player's identity and permission context from Postgres in one query. */
+async function queryAuthContext(
+  db: DatabaseClient,
+  playerId: string,
+): Promise<{ player: AuthPlayer | null; permissions: PermissionContext }> {
   const rows = await db.execute<AuthContextRow>(sql`
     SELECT
       p.id               AS player_id,
@@ -349,7 +384,12 @@ async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<Cac
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
          FROM role_squad_permissions rsp WHERE rsp.role_id = r.id),
         ARRAY[]::text[]
-      ) AS squad_permissions
+      ) AS squad_permissions,
+      COALESCE(
+        (SELECT array_agg(rp.permission_key ORDER BY rp.permission_key)
+         FROM role_permissions rp WHERE rp.role_id = r.id),
+        ARRAY[]::text[]
+      ) AS explicit_permissions
     FROM players p
     LEFT JOIN roles r
       ON r.id = p.role_id
@@ -386,13 +426,8 @@ async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<Cac
       combatView: false,
       isOwner: false,
     };
-    return storeCacheEntry(playerId, player, empty);
+    return { player, permissions: empty };
   }
-
-  const explicit = await db
-    .select({ key: rolePermissions.permissionKey })
-    .from(rolePermissions)
-    .where(eq(rolePermissions.roleId, row.role_id));
 
   const value = buildRolePermissionContext(
     row.role_id,
@@ -414,9 +449,9 @@ async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<Cac
       combatView: row.combat_view ?? false,
       squadPermissions: row.squad_permissions ?? [],
     },
-    explicit.map((entry) => entry.key),
+    row.explicit_permissions ?? [],
   );
-  return storeCacheEntry(playerId, player, value);
+  return { player, permissions: value };
 }
 
 /**
@@ -651,6 +686,7 @@ export function narrowToTokenScopes(
 
 export function invalidatePermissionCache(playerId: string): void {
   cache.delete(playerId);
+  inflight.delete(playerId);
 }
 
 export async function invalidatePermissionCacheForRole(
@@ -658,9 +694,13 @@ export async function invalidatePermissionCacheForRole(
   roleId: string,
 ): Promise<void> {
   const rows = await db.select({ id: players.id }).from(players).where(eq(players.roleId, roleId));
-  for (const r of rows) cache.delete(r.id);
+  for (const r of rows) {
+    cache.delete(r.id);
+    inflight.delete(r.id);
+  }
 }
 
 export function invalidateAllPermissionCaches(): void {
   cache.clear();
+  inflight.clear();
 }

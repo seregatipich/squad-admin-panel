@@ -95,6 +95,24 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
     expect(fired).toHaveLength(1);
   });
 
+  it('fires a player_count rule from the player_count field worker-rcon now sends', async () => {
+    const { deps, fired } = makeDeps();
+    await processAutomationEnvelope(
+      deps,
+      envelope({ type: 'rcon.players_polled', payload: { player_count: 3 } }),
+    );
+    expect(fired).toHaveLength(1);
+  });
+
+  it('does not fire player_count when player_count is under threshold', async () => {
+    const { deps, fired } = makeDeps();
+    await processAutomationEnvelope(
+      deps,
+      envelope({ type: 'rcon.players_polled', payload: { player_count: 1 } }),
+    );
+    expect(fired).toHaveLength(0);
+  });
+
   it('does not fire player_count when the count is under threshold', async () => {
     const { deps, fired } = makeDeps();
     await processAutomationEnvelope(

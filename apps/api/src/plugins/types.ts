@@ -28,7 +28,6 @@ declare module 'fastify' {
      * - `false` — not audited: reads, or an allowlisted machine integration.
      */
     audit?: { action: string; resource: string } | 'manual' | false;
-    requireSetupComplete?: boolean;
     /**
      * Opts the route into being reachable by a `self_service`-scoped session
      * (VIPSUB-5, #171) — a Steam login for a player whose role has no

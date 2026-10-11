@@ -27,6 +27,7 @@ In CI the package runs in the `packages` shard of `test:cov`;
 | Group | Cases | Covers |
 |---|---:|---|
 | `fetchSteamProfiles` | 5 | No API key means no request; cached profile plus at most 100 cold ids per request; 101 cold ids split into 100 + 1; a failing second batch keeps the first batch's results (#1191); a 200 response with a non-JSON body resolves `null` instead of throwing |
+| `malformed Steam payloads` | 9 | A JSON `null` body or a `players`/`games` value that is not a list is a failed request that caches nothing; a wrong-typed cosmetic field (persona, ban count) degrades to its empty value; a cached profile that is not an object is refetched |
 | `fetchSteamBans cache validation (#1189)` | 2 | A malformed cached entry is refetched; a well-formed cached entry is used without calling Steam |
 | `fetchSteamOwnedGames cache validation (#1189)` | 1 | A malformed cached entry is refetched |
 | `Steam request deadline` | 6 | For each of the three fetchers: a fetch that never answers is aborted after `timeoutMs` (50 ms in the test) and the call resolves `null` in under 2 s; and the request always carries an `AbortSignal` with the default deadline |

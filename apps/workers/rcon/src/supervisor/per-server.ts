@@ -1,9 +1,9 @@
 import { type ChatInput, handleChat } from '@squad/chat-ingest';
 import { RCON_CHAT_STREAM_MAXLEN, type RconChatEntry, rconChatStream } from '@squad/shared-types';
+import { BoundedChain } from '@squad/worker-kit';
 import { parseRconChatLine } from '../chat.js';
 import { RconClient } from '../client.js';
 import { parseSquadCreatedBroadcast } from '../squad-broadcast.js';
-import { BoundedChain } from './bounded-chain.js';
 import { ServerPoller } from './server-poller.js';
 import type { SupervisorOptions, Target } from './types.js';
 

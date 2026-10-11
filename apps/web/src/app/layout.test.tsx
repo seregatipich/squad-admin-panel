@@ -16,7 +16,10 @@ describe('RootLayout', () => {
 describe('generateMetadata', () => {
   it('returns the Russian title and description', () => {
     const meta = generateMetadata();
-    expect(meta.title).toBe('Squad Admin Panel');
+    expect(meta.title).toEqual({
+      default: 'Squad Admin Panel',
+      template: '%s — Squad Admin Panel',
+    });
     expect(meta.description).toBe(
       'Опенсорсная self-hosted админ-панель для выделенных серверов Squad',
     );

@@ -94,12 +94,12 @@ describeIfDb('handleVehicle', () => {
 
     const rows = await eventsOfKind('vehicle_destroyed');
     expect(rows).toHaveLength(1);
-    const payload = rows[0].payload as Record<string, unknown>;
+    const payload = rows[0]!.payload as Record<string, unknown>;
     expect(payload.attacker_player_id).toBe(ALICE_ID);
     expect(payload.victim_vehicle).toBe('BP_MBT_ArbitraryUnknownAsset');
     expect(payload.attacker_vehicle).toBe('BP_BRDM2_Woodland');
     expect(payload.weapon).toBe('BP_Projectile_HEAT');
-    expect(rows[0].actorId).toBe(ALICE_ID);
+    expect(rows[0]!.actorId).toBe(ALICE_ID);
   });
 
   it('writes an unknown asset id without a matching catalog row', async () => {
@@ -114,14 +114,14 @@ describeIfDb('handleVehicle', () => {
     expect(result.attackerPlayerId).toBeNull();
     const rows = await eventsOfKind('vehicle_damage');
     expect(rows).toHaveLength(1);
-    expect((rows[0].payload as Record<string, unknown>).attacker_player_id).toBeNull();
+    expect((rows[0]!.payload as Record<string, unknown>).attacker_player_id).toBeNull();
   });
 
   it('publishes a combat.vehicle frame on the live-bus channel', async () => {
     const redis = makeRedis();
     await handleVehicle(db, redis, command(VEHICLE_KILL, 'BP_BRDM2_Woodland'));
     expect(redis.publish).toHaveBeenCalledTimes(1);
-    const [channel, raw] = redis.publish.mock.calls[0];
+    const [channel, raw] = redis.publish.mock.calls[0]!;
     expect(channel).toBe(LIVE_BUS_CHANNEL);
     const frame = JSON.parse(raw as string);
     expect(frame.type).toBe('combat.vehicle');
@@ -188,10 +188,10 @@ describeIfDb('handleVehicle dossier aggregation (DOSSIER-2)', () => {
 
     const ce = await combatEventsOfType('vehicle_destroyed');
     expect(ce).toHaveLength(1);
-    expect(ce[0].attackerPlayerId).toBe(ALICE_ID);
-    expect(ce[0].victimPlayerId).toBeNull();
-    expect(ce[0].victimVehicle).toBe('BP_MBT_ArbitraryUnknownAsset');
-    expect(ce[0].weapon).toBe('BP_Projectile_HEAT');
+    expect(ce[0]!.attackerPlayerId).toBe(ALICE_ID);
+    expect(ce[0]!.victimPlayerId).toBeNull();
+    expect(ce[0]!.victimVehicle).toBe('BP_MBT_ArbitraryUnknownAsset');
+    expect(ce[0]!.weapon).toBe('BP_Projectile_HEAT');
 
     const vk = await vehicleKill(ALICE_ID, 'BP_MBT_ArbitraryUnknownAsset', 'BP_Projectile_HEAT');
     expect(vk?.destroyedCount).toBe(1);
