@@ -5,6 +5,7 @@ import {
   formatRoleExpiryLabel,
   formatVipExpiry,
   isRoleExpirySoon,
+  minRoleExpiryDateValue,
   toRoleExpiryDateValue,
 } from './role-expiry';
 
@@ -21,6 +22,18 @@ describe('role expiry helpers', () => {
     expect(() => buildRoleAssignPayload('role-1', '2026-02-30', '')).toThrow(
       'invalid_role_expiry_date',
     );
+  });
+
+  it('starts the pickable range at today in UTC, whose end is still in the future', () => {
+    // 22:00 on 10 Oct in UTC-5 is already 11 Oct in UTC: 10 Oct would end in the past.
+    const evening = new Date('2026-10-11T03:00:00.000Z');
+    const min = minRoleExpiryDateValue(evening);
+    expect(min).toBe('2026-10-11');
+    const expiresAt = buildRoleAssignPayload('role-1', min, '').expires_at;
+    expect(new Date(expiresAt ?? '').getTime()).toBeGreaterThan(evening.getTime());
+    expect(
+      new Date(buildRoleAssignPayload('role-1', '2026-10-10', '').expires_at ?? '').getTime(),
+    ).toBeLessThan(evening.getTime());
   });
 
   it('omits blank expiry/comment values', () => {
