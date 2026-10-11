@@ -38,7 +38,6 @@ export const playerNameHistory = pgTable(
       'gin',
       sql`${table.nameNormalized} gin_trgm_ops`,
     ),
-    lastSeenAtIdx: index('player_name_history_last_seen_at_idx').on(table.lastSeenAt),
   }),
 );
 
