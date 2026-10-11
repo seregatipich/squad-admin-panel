@@ -147,7 +147,7 @@ export default function WhitelistSettingsPage() {
         setErr(`Не удалось загрузить настройки: ${meRes.error.status}`);
       }
     } catch (e) {
-      setErr(`Ошибка сети: ${(e as Error).message}`);
+      setErr(`Ошибка сети: ${describeLoadError(e)}`);
     }
   }, []);
 

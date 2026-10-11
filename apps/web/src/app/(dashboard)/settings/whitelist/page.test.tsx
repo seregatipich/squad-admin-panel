@@ -128,7 +128,9 @@ describe('WhitelistSettingsPage', () => {
     async () => {
       vi.stubGlobal('fetch', mockFetch({ settingsNetworkError: true }));
       render(<WhitelistSettingsPage />);
-      expect(await screen.findByText(/Ошибка сети: offline/)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/Ошибка сети: Не удалось связаться с сервером/),
+      ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
