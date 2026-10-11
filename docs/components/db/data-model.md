@@ -406,7 +406,7 @@ Deduplicated log of observed `(steam_id64, ip)` pairs. When a player connects wi
 
 ## `player_name_history`
 
-Deduplicated log of observed `(player_id, name_normalized)` pairs. Normalization (`normalizePlayerName` in `@squad/shared-config`) prevents clan-tag and casing variants from inflating the table: the same base nickname observed 50 times in a day collapses to a single row (`observation_count` incremented, `last_seen_at` bumped).
+Deduplicated log of observed `(player_id, name_normalized)` pairs. Normalization (`normalizePlayerName` in `@squad/shared-config`) prevents clan-tag and casing variants from inflating the table: the same base nickname observed 50 times in a day collapses to a single row. `observation_count` counts how often the name came into use (worker-rcon increments it when a player's name changes, log-ingest on each connect), not how many polls saw it; `last_seen_at` of the current name is refreshed by worker-rcon at most every 5 minutes (`PLAYER_LAST_SEEN_REFRESH_MS`). The former `player_name_history_last_seen_at_idx` was dropped in migration 0143: no query read it.
 
 **Columns**
 
@@ -427,7 +427,6 @@ Deduplicated log of observed `(player_id, name_normalized)` pairs. Normalization
 | `player_name_history_player_name_key` | `(player_id, name_normalized)` | UNIQUE |
 | `player_name_history_name_normalized_idx` | `name_normalized` | plain |
 | `player_name_history_name_normalized_trgm_idx` | `name_normalized gin_trgm_ops` | GIN (migration 0126) — serves `LIKE '%…%'` nickname search |
-| `player_name_history_last_seen_at_idx` | `last_seen_at` | plain |
 
 ---
 

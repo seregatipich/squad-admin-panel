@@ -202,6 +202,31 @@ describe('rcon.players_polled payload schema', () => {
     });
     expect(parsed.success).toBe(true);
   });
+
+  it('accepts the count-only shape current producers send', () => {
+    expect(
+      rconPlayersPolledPayload.safeParse({
+        player_count: 80,
+        polled_at: '2026-04-23T11:20:00.000Z',
+        latency_ms: 12,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a payload with neither player_count nor players', () => {
+    expect(
+      rconPlayersPolledPayload.safeParse({
+        polled_at: '2026-04-23T11:20:00.000Z',
+        latency_ms: 12,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a negative or fractional player_count', () => {
+    const base = { polled_at: '2026-04-23T11:20:00.000Z', latency_ms: 12 };
+    expect(rconPlayersPolledPayload.safeParse({ ...base, player_count: -1 }).success).toBe(false);
+    expect(rconPlayersPolledPayload.safeParse({ ...base, player_count: 1.5 }).success).toBe(false);
+  });
 });
 
 describe('validatePayload dispatcher', () => {

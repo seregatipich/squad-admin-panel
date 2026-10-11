@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url';
 import type { DatabaseClient } from '@squad/db';
 import * as schema from '@squad/db/schema';
 import { auditLog, playerNameHistory, players } from '@squad/db/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, sql as dsql, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import type { RconPlayer } from '../src/parse-list-players.js';
-import { upsertPlayers } from '../src/persist.js';
+import { PLAYER_LAST_SEEN_REFRESH_MS, upsertPlayers } from '../src/persist.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_FOLDER = path.resolve(__dirname, '../../../../packages/db/drizzle');
@@ -86,12 +86,25 @@ describeIfDb('upsertPlayers integration', () => {
   let admin: postgres.Sql;
   let sql: postgres.Sql;
   let db: DatabaseClient;
+  /** Every statement the test connection sent, including BEGIN/COMMIT; see `statementsDuring`. */
+  const statements: string[] = [];
+
+  /** Runs `work` and returns the SQL statements it sent. */
+  async function statementsDuring(work: () => Promise<unknown>): Promise<string[]> {
+    statements.length = 0;
+    await work();
+    return [...statements];
+  }
 
   beforeAll(async () => {
     admin = postgres(base, { max: 1, onnotice: () => undefined });
     await admin.unsafe(`CREATE SCHEMA "${schemaName}"`);
     await runMigrations(schemaUrl);
-    sql = postgres(schemaUrl, { max: 2, onnotice: () => undefined });
+    sql = postgres(schemaUrl, {
+      max: 2,
+      onnotice: () => undefined,
+      debug: (_connection, query) => statements.push(query),
+    });
     db = drizzle(sql, { schema }) as unknown as DatabaseClient;
   }, 60_000);
 
@@ -112,7 +125,21 @@ describeIfDb('upsertPlayers integration', () => {
     const rows = await historyFor(db, playerId);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.nameNormalized).toBe('steadygamer');
-    expect(rows[0]?.observationCount).toBe(50);
+    // Polling the same name is not a new observation of it.
+    expect(rows[0]?.observationCount).toBe(1);
+  });
+
+  it('counts an observation each time a nickname comes into use, including a return to an old one', async () => {
+    const eosId = 'eos-return-0000000000000000000007';
+    const steam = '76561199000000017';
+    for (const name of ['Alias One', 'Alias Two', 'Alias One', 'Alias One']) {
+      await upsertPlayers(db, [makePlayer({ eos_id: eosId, steam_id64: steam, name })]);
+    }
+    const rows = await historyFor(db, await playerIdByEos(db, eosId));
+    const counts = Object.fromEntries(
+      rows.map((row) => [row.nameNormalized, row.observationCount]),
+    );
+    expect(counts).toEqual({ 'alias one': 2, 'alias two': 1 });
   });
 
   it('records a new history row when the nickname changes', async () => {
@@ -207,5 +234,130 @@ describeIfDb('upsertPlayers integration', () => {
       .from(auditLog)
       .where(eq(auditLog.targetId, eosRowId));
     expect(audits.map((row) => row.action)).toEqual(['player.eos_steam_conflict']);
+  });
+
+  describe('write volume of an 80-player roster', () => {
+    const roster = Array.from({ length: 80 }, (_, index) =>
+      makePlayer({
+        rcon_id: index,
+        eos_id: `eos-volume-${String(index).padStart(20, '0')}`,
+        steam_id64: String(76561199100000000n + BigInt(index)),
+        name: `Volume ${index}`,
+      }),
+    );
+    const rosterEos = roster.map((p) => p.eos_id);
+
+    async function ageLastSeen(milliseconds: number): Promise<void> {
+      await db
+        .update(players)
+        .set({ lastSeenAt: dsql`now() - ${`${milliseconds} milliseconds`}::interval` })
+        .where(inArray(players.eosId, rosterEos));
+    }
+
+    it('reads an unchanged roster with one statement, and rewrites nothing while last_seen_at is fresh', async () => {
+      await upsertPlayers(db, roster);
+      const before = await db
+        .select({ eosId: players.eosId, lastSeenAt: players.lastSeenAt })
+        .from(players)
+        .where(inArray(players.eosId, rosterEos));
+
+      const sent = await statementsDuring(() => upsertPlayers(db, roster));
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatch(/^select /i);
+      const after = await db
+        .select({ eosId: players.eosId, lastSeenAt: players.lastSeenAt })
+        .from(players)
+        .where(inArray(players.eosId, rosterEos));
+      expect(after.map((r) => r.lastSeenAt.getTime()).sort()).toEqual(
+        before.map((r) => r.lastSeenAt.getTime()).sort(),
+      );
+    });
+
+    it('refreshes the whole roster once last_seen_at is stale in a fixed handful of statements', async () => {
+      await upsertPlayers(db, roster);
+      await ageLastSeen(PLAYER_LAST_SEEN_REFRESH_MS + 1000);
+      const startedAt = Date.now();
+
+      const sent = await statementsDuring(() => upsertPlayers(db, roster));
+
+      // SELECT roster, BEGIN, UPDATE players ... FROM (VALUES), history upsert, COMMIT.
+      expect(sent).toHaveLength(5);
+      const rows = await db
+        .select({ lastSeenAt: players.lastSeenAt })
+        .from(players)
+        .where(inArray(players.eosId, rosterEos));
+      expect(rows).toHaveLength(80);
+      for (const row of rows) {
+        expect(row.lastSeenAt.getTime()).toBeGreaterThanOrEqual(startedAt - 1000);
+      }
+      const history = await db
+        .select({
+          lastSeenAt: playerNameHistory.lastSeenAt,
+          count: playerNameHistory.observationCount,
+        })
+        .from(playerNameHistory)
+        .innerJoin(players, eq(players.id, playerNameHistory.playerId))
+        .where(inArray(players.eosId, rosterEos));
+      expect(history).toHaveLength(80);
+      for (const row of history) {
+        expect(row.lastSeenAt.getTime()).toBeGreaterThanOrEqual(startedAt - 1000);
+        expect(row.count).toBe(1);
+      }
+    });
+
+    it('leaves a player who was seen within the refresh window stale-free while refreshing the others', async () => {
+      await upsertPlayers(db, roster);
+      await ageLastSeen(PLAYER_LAST_SEEN_REFRESH_MS + 1000);
+      const freshEos = rosterEos[0] as string;
+      const freshSeenAt = new Date(Date.now() - 60_000);
+      await db.update(players).set({ lastSeenAt: freshSeenAt }).where(eq(players.eosId, freshEos));
+
+      await upsertPlayers(db, roster);
+
+      const [fresh] = await db
+        .select({ lastSeenAt: players.lastSeenAt })
+        .from(players)
+        .where(eq(players.eosId, freshEos));
+      expect(fresh?.lastSeenAt.getTime()).toBe(freshSeenAt.getTime());
+      const [stale] = await db
+        .select({ lastSeenAt: players.lastSeenAt })
+        .from(players)
+        .where(eq(players.eosId, rosterEos[1] as string));
+      expect(Date.now() - (stale?.lastSeenAt.getTime() ?? 0)).toBeLessThan(
+        PLAYER_LAST_SEEN_REFRESH_MS,
+      );
+    });
+
+    it('writes a renamed player at once, even while last_seen_at is fresh, and counts the new name', async () => {
+      await upsertPlayers(db, roster);
+      const renamed = roster.map((p, index) =>
+        index === 3 ? { ...p, name: 'Renamed Volume 3' } : p,
+      );
+
+      const sent = await statementsDuring(() => upsertPlayers(db, renamed));
+
+      expect(sent).toHaveLength(5);
+      const [row] = await db
+        .select({ id: players.id, name: players.canonicalName })
+        .from(players)
+        .where(eq(players.eosId, rosterEos[3] as string));
+      expect(row?.name).toBe('Renamed Volume 3');
+      const history = await historyFor(db, row?.id as string);
+      expect(history.map((h) => [h.nameNormalized, h.observationCount]).sort()).toEqual([
+        ['renamed volume 3', 1],
+        ['volume 3', 1],
+      ]);
+    });
+
+    it('returns the player id of every resolved player, new and existing', async () => {
+      const ids = await upsertPlayers(db, roster);
+      const rows = await db
+        .select({ id: players.id, eosId: players.eosId })
+        .from(players)
+        .where(inArray(players.eosId, rosterEos));
+      expect(ids.size).toBe(80);
+      for (const row of rows) expect(ids.get(row.eosId as string)).toBe(row.id);
+    });
   });
 });
