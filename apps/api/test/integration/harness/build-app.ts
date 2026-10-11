@@ -74,6 +74,7 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
     APP_DOMAIN: 'test.localhost',
     LOG_LEVEL: 'info',
     SESSION_TTL_SECONDS: 21600,
+    SESSION_ABSOLUTE_TTL_SECONDS: 2_592_000,
     SESSION_TOUCH_THROTTLE_SECONDS: 60,
     MEDIA_STORAGE_DIR: mediaDir,
     HOST_ORPHAN_SWEEP_INTERVAL_MS: 5 * 60_000,
