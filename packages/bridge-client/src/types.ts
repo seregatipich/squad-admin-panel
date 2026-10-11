@@ -199,6 +199,24 @@ export interface ContainerInspectResult {
   error?: string;
 }
 
+/**
+ * Parameters of `container_inspect_batch` and `container_stats_batch`: up to
+ * 64 `squad-*` / `rnsquadjs-*` container names (duplicates are collapsed).
+ */
+export interface ContainerBatchParams {
+  names: string[];
+}
+
+/** Result of `container_inspect_batch`: one entry per distinct requested name, in first-seen order. */
+export interface ContainerInspectBatchResult {
+  containers: ContainerInspectResult[];
+}
+
+/** Result of `container_stats_batch`: one entry per distinct requested name, in first-seen order. */
+export interface ContainerStatsBatchResult {
+  stats: ContainerStatsResult[];
+}
+
 export interface ContainerStatsResult {
   name: string;
   found: boolean;

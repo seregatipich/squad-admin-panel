@@ -859,13 +859,16 @@ func (d *DockerRunner) Inspect(ctx context.Context, name string) (*InspectResult
 	}
 	if exit != 0 {
 		msg := strings.TrimSpace(string(se))
-		lower := strings.ToLower(msg)
-		if strings.Contains(lower, "no such object") || strings.Contains(lower, "no such container") {
+		if isNoSuchObject(msg) {
 			return &InspectResult{Name: name, State: "not_found", Running: false}, nil
 		}
 		return nil, fmt.Errorf("docker inspect exit %d: %s", exit, msg)
 	}
-	out := string(so)
+	return parseInspect(string(so))
+}
+
+// parseInspect decodes one `docker inspect --format={{json .}}` document.
+func parseInspect(doc string) (*InspectResult, error) {
 	var raw struct {
 		Name  string `json:"Name"`
 		State struct {
@@ -884,7 +887,7 @@ func (d *DockerRunner) Inspect(ctx context.Context, name string) (*InspectResult
 		} `json:"Config"`
 		RestartCount int `json:"RestartCount"`
 	}
-	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(doc)), &raw); err != nil {
 		return nil, fmt.Errorf("parse inspect: %w", err)
 	}
 	return &InspectResult{
@@ -925,7 +928,7 @@ func (d *DockerRunner) Stats(ctx context.Context, name string) (*StatsResult, er
 	}
 	if exit != 0 {
 		msg := strings.TrimSpace(string(se))
-		if strings.Contains(msg, "No such container") || strings.Contains(msg, "no such container") {
+		if strings.Contains(strings.ToLower(msg), "no such container") {
 			return &StatsResult{Name: name, Found: false}, nil
 		}
 		return nil, fmt.Errorf("docker stats exit %d: %s", exit, msg)
@@ -934,6 +937,11 @@ func (d *DockerRunner) Stats(ctx context.Context, name string) (*StatsResult, er
 	if line == "" {
 		return &StatsResult{Name: name, Found: false}, nil
 	}
+	return parseStats(line)
+}
+
+// parseStats decodes one `docker stats --format {{json .}}` line.
+func parseStats(line string) (*StatsResult, error) {
 	var raw struct {
 		Name     string `json:"Name"`
 		CPUPerc  string `json:"CPUPerc"`
