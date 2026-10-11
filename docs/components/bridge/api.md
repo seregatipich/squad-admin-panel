@@ -158,6 +158,21 @@ docker run -d --network host --user 1001:1001 --read-only \
 
 Both `container_run` and `container_run_rnsquadjs` cap container logs at 10 MiB x 5 files, like the compose services' `x-logging`. Docker fixes log options at creation, so containers created before this change keep unbounded logs until they are recreated (reinstall or remove + start the server). The sidecar also gets `--label panel.preserve=true` so `docker_prune` spares it and its `--pull never` image.
 
+#### RNSquadJS sidecar config tree
+
+`container_run_rnsquadjs({ server_id, env })` runs the per-server RNSquadJS sidecar (`--user 1001:1001`, read-only, no capabilities). The api renders `/run/squad-panel/rnsquadjs/{uuid}/config.json` itself (tmp file + rename, [`apps/api/src/lib/rnsquadjs.ts`](../../../apps/api/src/lib/rnsquadjs.ts)) right before it calls this method, and the bridge then owns every permission on that tree. On each launch it asserts:
+
+| Path | Owner | Mode | Why |
+| --- | --- | --- | --- |
+| `/run/squad-panel/rnsquadjs` | `root:panel` | `0770` | the api creates `{uuid}` in it, as uid 0 or as an unprivileged uid in the panel group |
+| `{uuid}/` | `root:panel` | `0770` | the api replaces `config.json` here; root ownership keeps a uid-0 api without `CAP_DAC_OVERRIDE` able to write as the owner |
+| `{uuid}/config.json` | `root:1001` | `0640` | bound read-only at `/app/config.json`; the sidecar reads it through the group bits and cannot change it |
+| `{uuid}/sock/` | `1001` | `0770` | bound rw at `/run/panelBridge`, the only sidecar-writable level |
+
+Every level is opened `O_PATH|O_NOFOLLOW` relative to its parent descriptor and changed through that descriptor (`fchownat(AT_EMPTY_PATH)`, and `chmod` through its `/proc/self/fd` link), so a symlink swapped in by a writer of the tree fails closed and the bridge never needs read access to a directory a non-root api created. The launch fails before `docker run` when `config.json` is missing, a symlink or anything else than a regular file (docker would otherwise create a directory at the bind source), and with `forbidden` when it has more than one hard link (a hard link would aim the chown at another file).
+
+Whatever wrote `config.json` — a uid-0 api, an older api that chowned it to `1001:1001 0600`, or an api in the panel group that cannot chown at all — the launch leaves the same state, which is what lets the api move off uid 0 without a flag day: see [Running the api without root](../../operations/deployment.md#running-the-api-without-root).
+
 `forbidden` on:
 
 - image outside allowlist

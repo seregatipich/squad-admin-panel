@@ -366,7 +366,7 @@ Every third-party image — in the compose files and in every Dockerfile `FROM` 
 
 ### Container hardening
 
-Every panel container (`caddy`, `migrator`, `api`, `web`, all workers) runs with `cap_drop: [ALL]` and `no-new-privileges` (the `x-hardening` fragment of both compose files); `postgres`, `redis` and `backup` get `no-new-privileges` only, since their entrypoints start as root and drop to their own user. Capabilities come back only where a service needs one: `caddy` gets `NET_BIND_SERVICE`, `api` gets `CHOWN` (it hands the RNSquadJS sidecar config to uid 1001). The `web`, `api` and `worker` images declare `USER node`, so `web`, the migrator and every worker without a reason otherwise run unprivileged. The bridge-consuming workers run as `1000:${PANEL_GID}` — the bridge checks only the primary GID. Uid 0 (still without capabilities) is left to the `api`, which writes the root-owned `/run/squad-panel/rnsquadjs` tree and the media volume, `worker-media-publisher`, which deletes the media files the api wrote, and `worker-diag-flush`, which reads the host journal.
+Every panel container (`caddy`, `migrator`, `api`, `web`, all workers) runs with `cap_drop: [ALL]` and `no-new-privileges` (the `x-hardening` fragment of both compose files); `postgres`, `redis` and `backup` get `no-new-privileges` only, since their entrypoints start as root and drop to their own user. Capabilities come back only where a service needs one: `caddy` gets `NET_BIND_SERVICE`, `api` gets `CHOWN` (it sets the RNSquadJS sidecar config's group to 1001, so a bridge older than the [non-root preparation](#running-the-api-without-root) still hands the sidecar a readable file). The `web`, `api` and `worker` images declare `USER node`, so `web`, the migrator and every worker without a reason otherwise run unprivileged. The bridge-consuming workers run as `1000:${PANEL_GID}` — the bridge checks only the primary GID. Uid 0 (still without capabilities) is left to the `api`, which writes the `/run/squad-panel/rnsquadjs` tree and the media volume (see [Running the api without root](#running-the-api-without-root) for the plan to drop it), `worker-media-publisher`, which deletes the media files the api wrote, and `worker-diag-flush`, which reads the host journal.
 
 Every panel container also runs with `read_only: true` and an in-memory `tmpfs` at `/tmp` (the same `x-hardening` fragment); `web` adds a tmpfs at `/app/apps/web/.next/cache` owned by uid 1000 for the Next.js cache. The services only write to their volumes and bind mounts (checked with `docker diff` on the stand), so nothing else needs to be writable. `postgres`, `redis` and `backup` keep a writable root filesystem (`scripts/infra-contracts/compose-hardening.test.ts` pins this list).
 
@@ -379,6 +379,28 @@ The schema belongs to `admin`, the superuser the postgres image creates, and onl
 ### Bridge daemon (host, not Docker)
 
 `panel-host-bridge` runs as a systemd service outside compose. It listens on `/run/panel-host-bridge/bridge.sock` (Unix socket, 0660 `root:panel`). Containers that need bridge access bind-mount the socket and run with primary GID = `panel` GID.
+
+### Running the api without root
+
+The `api` still runs as `0:${PANEL_GID}` with `CAP_CHOWN` because it writes the RNSquadJS sidecar config under `/run/squad-panel/rnsquadjs`. Moving it to `1000:${PANEL_GID}` takes two releases, so that every mix of old and new bridge, api image and compose file keeps working (`scripts/rollback-stand.sh` restarts the previous images with the **current** compose file).
+
+**Release 1 — the bridge owns the sidecar config tree (current).** The bridge asserts `root:panel 0770` on `/run/squad-panel/rnsquadjs` and on each server's directory, and `root:1001 0640` on `config.json`, on every sidecar launch ([details](../components/bridge/api.md#rnsquadjs-sidecar-config-tree)). The boot-time tmpfiles.d line creates the root as `root:panel 0770`, so a reboot no longer resets it to `root:root 0755`. The api no longer chowns `config.json` to the sidecar uid: it writes it `0640` into a `0770` directory and only sets the group to 1001 where it may (as root), which an unprivileged api cannot and does not need to do. The compose files are unchanged: the api is still uid 0.
+
+| Combination | Works because |
+| --- | --- |
+| new bridge, new api (uid 0) | the api writes as the owner; the bridge re-owns the file at launch |
+| new bridge, previous api image (uid 0) | the old api's `1001:1001 0600` file is re-owned to `root:1001 0640` at launch; the old api writes into the `root:panel 0770` directory as the owner |
+| old bridge, new api (uid 0) | the api sets the group to 1001 itself, so the old bridge (which leaves `config.json` alone and sets the server directory to `0750`) mounts a file the sidecar can read |
+| new bridge, new api image as uid 1000 (release 2, or a rollback from it) | the panel group writes the `0770` directories; the bridge needs no read access to the directories that api creates and hands the file to the sidecar group |
+
+Order on the host for release 1 — **these steps need a human with sudo on the host**, the stand deploy does not do them:
+
+1. Update the bridge: rebuild and reinstall the host binary and its tmpfiles.d snippet by re-running `sudo ./scripts/install-host-bridge.sh` from the new checkout (it replaces `/usr/local/bin/panel-host-bridge`, installs `/etc/tmpfiles.d/panel-host-bridge.conf`, applies it with `systemd-tmpfiles --create` — which switches the existing `/run/squad-panel/rnsquadjs` to `root:panel 0770` — and restarts the service when the binary changed).
+2. Deploy the panel as usual. Running sidecars keep their mounts; each server's tree is re-owned the next time its sidecar is (re)launched.
+
+Deploying the api before the bridge is safe too (third row above), only release 2 depends on step 1.
+
+**Release 2 — the api runs as uid 1000 (not done).** Change the `api` service to `user: "1000:${PANEL_GID}"` (never `group_add`, the bridge checks the primary gid) and drop `cap_add: ['CHOWN']` in both compose files, and drop the then-pointless group change from `writeSidecarConfig` (as uid 1000 it only logs a warning). Ship it only after every host runs the release-1 bridge: an older bridge cannot open a server directory a uid-1000 api created and fails the sidecar launch. Release 2 must also re-check every other root-only write of the api listed under [Container hardening](#container-hardening).
 
 ## Volumes
 

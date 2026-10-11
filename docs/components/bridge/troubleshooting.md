@@ -81,6 +81,20 @@ A missing heartbeat key means `worker-rcon` died; restart it:
 docker compose restart worker-rcon
 ```
 
+## RNSquadJS sidecar cannot read `/app/config.json`, or the api cannot write it
+
+`container_run_rnsquadjs` re-owns the server's config tree on every launch ([layout](api.md#rnsquadjs-sidecar-config-tree)), so first relaunch the sidecar from the panel and compare:
+
+```bash
+sudo ls -ln /run/squad-panel/rnsquadjs /run/squad-panel/rnsquadjs/<uuid>
+# expected: rnsquadjs 0:<panel gid> drwxrwx---, <uuid> 0:<panel gid> drwxrwx---,
+#           config.json 0:1001 -rw-r-----, sock 1001 drwxrwx---
+```
+
+- The root is `root:root 0755` after a reboot: the host still has the old tmpfiles.d snippet. Re-run `sudo ./scripts/install-host-bridge.sh`, which installs the current one and applies it at once.
+- The launch fails with `chown sidecar dir ...` or `chmod sidecar root ...: operation not permitted`: the unit lacks `CAP_CHOWN`/`CAP_FOWNER` (see [configuration](configuration.md#systemd-unit)).
+- The launch fails with `forbidden: config.json for <uuid> has 2 links`: something hard-linked the file; delete `config.json` and relaunch so the api renders a fresh one.
+
 ## Useful commands
 
 ```bash
