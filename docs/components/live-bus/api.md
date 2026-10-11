@@ -51,7 +51,7 @@ Each modelled event type is either `broadcast` or `opt_in` (`EVENT_DELIVERY` in 
 
 - `broadcast` types reach every connection, subject to the per-event access filter below.
 - `opt_in` types — `chat.message`, `combat.event`, `rcon.roster`, `externalban.matched` — and every worker-published type the API union does not model (`banname.matched`, `bansync.*`, `match.*`, …) reach a socket only after it sent `subscribe` for that type, until `unsubscribe`.
-- Subscribing to `chat.message` replays the chat ring buffer (last 100 per server, all servers) when the connection has `events:view`; subscribing to `combat.event` replays the combat buffer when the connection has `combat:view`. Nothing is replayed on connect. A `server.deleted` event drops that server's buffered tail.
+- Subscribing to `chat.message` replays the chat ring buffer (last 100 per server, all servers) when the connection has `events:view` (with the speaker ids nulled unless it also has `player:view`); subscribing to `combat.event` replays the combat buffer when the connection has `combat:view`. Nothing is replayed on connect. A `server.deleted` event drops that server's buffered tail.
 
 #### Per-event access
 
@@ -62,7 +62,7 @@ Every frame, live or replayed and whatever its delivery mode, first passes `canR
 | `note.*`, `report.*`, `mark.changed`, `mark_type.changed` | `player:view` | `GET /api/v1/players/:playerId/notes`, `GET /api/v1/reports`, `GET /api/v1/players/:playerId/marks`, `GET /api/v1/mark-types` |
 | `issue.*` | `issue:view` | `GET /api/v1/issues` |
 | `appeal.*` | `mod:unban` | `GET /api/v1/appeals` |
-| `chat.message`, `vote.ended` | `events:view` | `GET /api/v1/chat/messages`, `GET /api/v1/votes` |
+| `chat.message`, `vote.ended` | `events:view`; a `chat.message` also has `steam_id64`/`eos_id` set to `null` unless the socket holds `player:view` (see below) | `GET /api/v1/chat/messages`, `GET /api/v1/votes` |
 | `externalban.matched` | `ban_source:view` | `GET /api/v1/external-bans` |
 | `alert.triggered` | `trigger:view`, except: personal seed notifications (`seed.call_sent`, `server.seeding_started`) reach only their `player_id`; `role_expiring` / `subscription_expired` need `can_assign_roles` | `GET /api/v1/alerts` |
 | `combat.*` (also unmodelled ones) | `combat:view` role flag | combat routes |
@@ -70,6 +70,8 @@ Every frame, live or replayed and whatever its delivery mode, first passes `canR
 | everything else (`server.*`, `rcon.*`, `bridge.connection`, `server.events.appended`) | `server:view` (the route's own) | — |
 
 `server.events.appended` carries only a server id and event kinds; the lists it invalidates refetch through their own permission-checked routes.
+
+Steam and EOS ids are `player:view` data (#157; [rbac](../../architecture/rbac.md#player-ids-in-the-event-journal-and-chat-157)). The `chat.message` frame carries the speaker's `steam_id64` and `eos_id`, so a socket holding `events:view` without `player:view` (an API token scoped to `events:view`) receives the frame with both set to `null`; the remaining fields, including the panel `player_id` uuid, are unchanged. `redactLiveEventForViewer` applies this to live frames and to the replayed chat tail alike, against the socket's current permissions, and copies the frame rather than editing the buffered original other sockets share. `GET /api/v1/chat/messages` never returns the ids. The web client falls back to the `player_id` link and hides id-based links when the ids are `null`.
 
 The web client (`apps/web/src/lib/live-bus.ts`) subscribes to every type a mounted `useLiveSubscription` consumer listens to, reference-counted, and re-sends the set after each reconnect.
 

@@ -973,6 +973,10 @@ type containerRunParams struct {
 	SavedHost    string `json:"saved_host"`
 	DepotVolume  string `json:"depot_volume"`
 	UlimitNofile int    `json:"ulimit_nofile,omitempty"`
+	// Optional resource limits; absent, null or 0 leave the limit unset.
+	MemoryMB            int `json:"memory_mb,omitempty"`
+	MemoryReservationMB int `json:"memory_reservation_mb,omitempty"`
+	PidsLimit           int `json:"pids_limit,omitempty"`
 }
 
 func (d *Dispatcher) containerRun(ctx context.Context, req *rpc.Request) rpc.Response {
@@ -981,19 +985,22 @@ func (d *Dispatcher) containerRun(ctx context.Context, req *rpc.Request) rpc.Res
 		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
 	}
 	id, err := d.Docker.Run(ctx, runner.ContainerRunSpec{
-		ServerID:     p.ServerID,
-		Image:        p.Image,
-		GamePort:     p.GamePort,
-		QueryPort:    p.QueryPort,
-		BeaconPort:   p.BeaconPort,
-		RCONPort:     p.RCONPort,
-		MaxPlayers:   p.MaxPlayers,
-		Tickrate:     p.Tickrate,
-		Multihome:    p.Multihome,
-		ConfigsHost:  p.ConfigsHost,
-		SavedHost:    p.SavedHost,
-		DepotVolume:  p.DepotVolume,
-		UlimitNofile: p.UlimitNofile,
+		ServerID:            p.ServerID,
+		Image:               p.Image,
+		GamePort:            p.GamePort,
+		QueryPort:           p.QueryPort,
+		BeaconPort:          p.BeaconPort,
+		RCONPort:            p.RCONPort,
+		MaxPlayers:          p.MaxPlayers,
+		Tickrate:            p.Tickrate,
+		Multihome:           p.Multihome,
+		ConfigsHost:         p.ConfigsHost,
+		SavedHost:           p.SavedHost,
+		DepotVolume:         p.DepotVolume,
+		UlimitNofile:        p.UlimitNofile,
+		MemoryMB:            p.MemoryMB,
+		MemoryReservationMB: p.MemoryReservationMB,
+		PidsLimit:           p.PidsLimit,
 	})
 	if err != nil {
 		code := rpc.CodeRuntimeError
@@ -1151,13 +1158,23 @@ func (d *Dispatcher) containerLogsFollow(
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError,
 			fmt.Sprintf("too many concurrent log follows (limit %d)", maxConcurrentLogFollows))
 	}
-	push := func(stream string) func([]byte) {
-		return func(chunk []byte) {
-			raw, _ := json.Marshal(string(chunk))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
+	// Each pipe is read in fixed-size chunks that can cut a multi-byte
+	// character in half, so every pipe carries its incomplete tail over to the
+	// next chunk and the remainder is flushed once the process has exited.
+	var stdoutCarry, stderrCarry utf8Carry
+	emit := func(stream string, text []byte) {
+		if len(text) == 0 {
+			return
 		}
+		raw, _ := json.Marshal(string(text))
+		onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
 	}
-	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, push("stdout"), push("stderr"))
+	push := func(stream string, carry *utf8Carry) func([]byte) {
+		return func(chunk []byte) { emit(stream, carry.push(chunk)) }
+	}
+	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, push("stdout", &stdoutCarry), push("stderr", &stderrCarry))
+	emit("stdout", stdoutCarry.flush())
+	emit("stderr", stderrCarry.flush())
 	if err != nil {
 		code := rpc.CodeRuntimeError
 		if isForbidden(err) {

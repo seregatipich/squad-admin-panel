@@ -18,8 +18,19 @@ import {
 } from '../../lib/server-configs/common.js';
 import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
 
+const MAX_CONTENT_CHARS = 1024 * 1024;
+
+/**
+ * Request body cap for the write route, in bytes. Fastify's default (1 MiB)
+ * counts bytes while the schema counts characters, so a Cyrillic file above
+ * ~500k characters was answered with a raw 413 before validation ran. This
+ * fits the worst case of four UTF-8 bytes per character plus 512 KiB for the
+ * JSON envelope, escapes and `message`; the character cap stays the real limit.
+ */
+const WRITE_BODY_LIMIT_BYTES = MAX_CONTENT_CHARS * 4 + 512 * 1024;
+
 const bodySchema = z.object({
-  content: z.string().max(1024 * 1024),
+  content: z.string().max(MAX_CONTENT_CHARS),
   message: userMessage.optional(),
   // Optional lost-update guard (#608): the sha256 the editor's content was
   // last loaded from. When present, the write is rejected with 409 if the
@@ -130,6 +141,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
   fast.put(
     '/api/v1/servers/:id/configs/:name',
     {
+      bodyLimit: WRITE_BODY_LIMIT_BYTES,
       config: {
         permissions: ['config:edit'],
         audit: { action: 'server.config.write', resource: 'server' },

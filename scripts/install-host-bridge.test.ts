@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   copyScript,
   executable,
@@ -32,7 +33,7 @@ interface InstallerFixture {
   binarySource: string;
   installedDropIn: string;
   /** Runs the installer to the end and returns the logged host commands. */
-  install(options?: { sudoUser?: string }): {
+  install(options?: { sudoUser?: string; env?: NodeJS.ProcessEnv }): {
     status: number | null;
     stderr: string;
     commands: string[];
@@ -78,7 +79,18 @@ function installerFixture(): InstallerFixture {
     path.join(shims, 'grep'),
     `if [[ "\${1:-}" == '-qE' ]]; then exit 0; fi; exec /usr/bin/grep "$@"`,
   );
-  executable(path.join(shims, 'getent'), "printf 'panel:x:1234:\\n'; exit 0");
+  // The host's groups: panel is 1234, systemd-journal is 999 unless
+  // NO_JOURNAL_GROUP makes it missing.
+  executable(
+    path.join(shims, 'getent'),
+    [
+      'case "$*" in',
+      "  'group panel') printf 'panel:x:1234:\\n' ;;",
+      `  'group systemd-journal') [[ -z "\${NO_JOURNAL_GROUP:-}" ]] || exit 2; printf 'systemd-journal:x:999:\\n' ;;`,
+      '  *) exit 2 ;;',
+      'esac',
+    ].join('\n'),
+  );
   loggingShim(
     shims,
     'id',
@@ -110,6 +122,7 @@ function installerFixture(): InstallerFixture {
   );
   for (const command of [
     'chown',
+    'chgrp',
     'chmod',
     'ln',
     'rm',
@@ -132,11 +145,11 @@ function installerFixture(): InstallerFixture {
       filesystem,
       'etc/systemd/system/panel-host-bridge.service.d/install.conf',
     ),
-    install({ sudoUser = '' } = {}) {
+    install({ sudoUser = '', env = {} } = {}) {
       const log = path.join(repository, 'commands.log');
       writeFileSync(log, '');
       const result = run('/bin/bash', [script], {
-        env: { OPS_LOG: log, PATH: `${shims}:/usr/bin:/bin`, SUDO_USER: sudoUser },
+        env: { OPS_LOG: log, PATH: `${shims}:/usr/bin:/bin`, SUDO_USER: sudoUser, ...env },
       });
       return { status: result.status, stderr: result.stderr, commands: logLines(log) };
     },
@@ -199,6 +212,82 @@ describe('install-host-bridge backup dump staging permissions', () => {
       assert.equal(result.status, 0, result.stderr);
       assert.ok(result.commands.includes(expected), result.commands.join('\n'));
     }
+  });
+});
+
+describe('install-host-bridge unprivileged media and journal access (#157)', () => {
+  it('gives the media directory to the panel group, group-writable, on a first install and on every re-run', () => {
+    const fixture = installerFixture();
+    const media = path.join(fixture.repository, 'data/media');
+    for (const result of [fixture.install(), fixture.install()]) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.commands.includes(`chgrp|panel|${media}`), result.commands.join('\n'));
+      assert.ok(result.commands.includes(`chmod|0770|${media}`), result.commands.join('\n'));
+      // Owners stay as they are, so a release running as uid 0 keeps working.
+      assert.ok(
+        !result.commands.some((line) => line.startsWith('chown|') && line.includes(media)),
+        result.commands.join('\n'),
+      );
+    }
+  });
+
+  it("writes the host's systemd-journal GID next to PANEL_GID in .env", () => {
+    const fixture = installerFixture();
+    const envFile = path.join(fixture.repository, '.env');
+    writeFileSync(envFile, 'PANEL_GID=987\nJOURNAL_GID=4\nDATA_DIR=./data\n');
+    const { status, stderr } = fixture.install();
+    assert.equal(status, 0, stderr);
+    const env = readFileSync(envFile, 'utf8');
+    assert.match(env, /^PANEL_GID=1234$/m);
+    assert.match(env, /^JOURNAL_GID=999$/m);
+    assert.equal(env.match(/^JOURNAL_GID=/gm)?.length, 1);
+  });
+
+  it('stops before touching the host when there is no systemd-journal group', () => {
+    const fixture = installerFixture();
+    const { status, stderr, commands } = fixture.install({ env: { NO_JOURNAL_GROUP: '1' } });
+    assert.equal(status, 1);
+    assert.match(stderr, /group 'systemd-journal' not found/);
+    assert.ok(
+      !commands.some((line) => line.startsWith('install|') || line.startsWith('useradd|')),
+      commands.join('\n'),
+    );
+  });
+});
+
+describe('install-host-bridge runtime directories', () => {
+  it('installs the tmpfiles.d snippet and applies it on a first install and on every re-run', () => {
+    const fixture = installerFixture();
+    const snippet = path.join(
+      fixture.repository,
+      'apps/bridge/deploy/panel-host-bridge.tmpfiles.conf',
+    );
+    for (const result of [fixture.install(), fixture.install()]) {
+      assert.equal(result.status, 0, result.stderr);
+      const installed = result.commands.indexOf(
+        `install|-m|0644|${snippet}|/etc/tmpfiles.d/panel-host-bridge.conf`,
+      );
+      const applied = result.commands.indexOf(
+        'systemd-tmpfiles|--create|/etc/tmpfiles.d/panel-host-bridge.conf',
+      );
+      assert.ok(installed >= 0, result.commands.join('\n'));
+      assert.ok(applied > installed, result.commands.join('\n'));
+    }
+  });
+
+  it('ships a snippet that keeps the sidecar config root group-writable for the panel group', () => {
+    const snippet = readFileSync(
+      fileURLToPath(
+        new URL('../apps/bridge/deploy/panel-host-bridge.tmpfiles.conf', import.meta.url),
+      ),
+      'utf8',
+    );
+    const lines = snippet
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .map((line) => line.trim().split(/\s+/))
+      .filter((fields) => fields[1] === '/run/squad-panel/rnsquadjs');
+    assert.deepEqual(lines, [['d', '/run/squad-panel/rnsquadjs', '0770', 'root', 'panel', '-']]);
   });
 });
 

@@ -69,13 +69,6 @@ export function useManagedSegmentGuard(content: string, isManagedAdmins: boolean
     const editor = editorRef.current;
     const monaco = monacoRef.current;
     if (!editor || !monaco) return;
-    const model = editor.getModel();
-    if (!model) return;
-    // Squad ships CRLF configs; keep the model's EOL aligned so getValue()
-    // (and therefore the PUT payload) round-trips byte-identically.
-    if (content.includes('\r\n')) {
-      model.setEOL(monaco.editor.EndOfLineSequence.CRLF);
-    }
     const range = isManagedAdmins ? managedSegmentLineRange(content) : null;
     protectedRangeRef.current = range;
     decorationsRef.current?.clear();

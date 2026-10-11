@@ -81,7 +81,9 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
 
    It then runs `compose up -d --remove-orphans`, polls every recreated service
    each second until it is running and, where it has a healthcheck (`api`, `web`,
-   `postgres`, `redis`), healthy — `HEALTH_TIMEOUT`, default 180 s — probes
+   `postgres`, `redis`), healthy — `HEALTH_TIMEOUT`, default 180 s; the
+   `media-permissions` one-shot is skipped, since `up` already failed unless it
+   exited successfully — probes
    `$STAND_URL/health` through Caddy on `127.0.0.1` until it
    answers with the expected version (the probe verifies Caddy's publicly issued
    certificate for the host name; it does not use `curl -k`), prints which services it recreated, moves
@@ -310,6 +312,8 @@ deploy before 0115 (see "Only when a migration itself destroyed data" above):
 it is also the only source of the `vip_lifecycle_events` history, which 0115
 dropped without an archive.
 
+Two more migrations need a step when you roll back past them or apply them late: 0141 makes server delete fail on a release older than #137 until its constraint is dropped, and 0117 locks the default partitions of `chat_messages`, `bonus_transactions` and `combat_events` on a database that lacks months. See "Rollback and lock notes for specific migrations" in [`migrations.md`](./migrations.md).
+
 ## CI/CD runners
 
 Everything runs on GitHub-hosted VMs; there is no self-hosted runner:
@@ -349,6 +353,7 @@ workflow selects a runner group or a self-hosted runner.
 | `api` | `docker/api.Dockerfile` | Fastify 5, port 3000 (internal only). |
 | `web` | `docker/web.Dockerfile` | Next.js 16 SSR, internal only, proxied by Caddy. |
 | `migrator` | `docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
+| `media-permissions` | `docker/api.Dockerfile` | One-shot on every `up`, before `worker-media-publisher`: puts the `media_data` tree in the `panel` group and makes its directories group-writable, then exits (see [Container hardening](#container-hardening)). |
 | `postgres` | `postgres:18-alpine@sha256:…` | Port 5432, bound to `127.0.0.1` only. |
 | `redis` | `redis:8-alpine@sha256:…` | Port 6379, bound to `127.0.0.1` only. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
 | `worker-log-ingest` | `docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
@@ -366,11 +371,32 @@ Every third-party image — in the compose files and in every Dockerfile `FROM` 
 
 ### Container hardening
 
-Every panel container (`caddy`, `migrator`, `api`, `web`, all workers) runs with `cap_drop: [ALL]` and `no-new-privileges` (the `x-hardening` fragment of both compose files); `postgres`, `redis` and `backup` get `no-new-privileges` only, since their entrypoints start as root and drop to their own user. Capabilities come back only where a service needs one: `caddy` gets `NET_BIND_SERVICE`, `api` gets `CHOWN` (it hands the RNSquadJS sidecar config to uid 1001). The `web`, `api` and `worker` images declare `USER node`, so `web`, the migrator and every worker without a reason otherwise run unprivileged. The bridge-consuming workers run as `1000:${PANEL_GID}` — the bridge checks only the primary GID. Uid 0 (still without capabilities) is left to the `api`, which writes the root-owned `/run/squad-panel/rnsquadjs` tree and the media volume, `worker-media-publisher`, which deletes the media files the api wrote, and `worker-diag-flush`, which reads the host journal.
+Every panel container (`caddy`, `migrator`, `api`, `web`, all workers) runs with `cap_drop: [ALL]` and `no-new-privileges` (the `x-hardening` fragment of both compose files); `postgres`, `redis` and `backup` get `no-new-privileges` only, since their entrypoints start as root and drop to their own user. Capabilities come back only where a service needs one: `caddy` gets `NET_BIND_SERVICE`, `api` gets `CHOWN` (it sets the RNSquadJS sidecar config's group to 1001, so a bridge older than the [non-root preparation](#running-the-api-without-root) still hands the sidecar a readable file), and the `media-permissions` one-shot gets `CHOWN`, `FOWNER` and `DAC_READ_SEARCH`. The `web`, `api` and `worker` images declare `USER node`, so `web`, the migrator and every worker without a reason otherwise run unprivileged. The bridge-consuming workers run as `1000:${PANEL_GID}` — the bridge checks only the primary GID.
+
+Uid 0 is left to two services (#157):
+
+- `api` (`0:${PANEL_GID}`, only `CHOWN`): it writes the `/run/squad-panel/rnsquadjs` tree. The bridge now owns that tree's permissions (`root:panel 0770`, `config.json` `root:1001 0640`), which is the preparation for running the api as uid 1000; the user switch itself is the second release, see [Running the api without root](#running-the-api-without-root).
+- `media-permissions` (`0:0`, network `none`): on every `up`, before `worker-media-publisher` starts, it runs `chgrp ${PANEL_GID}` on every directory and file of `media_data` that is in another group and `chmod g+rwx` on every directory that lacks it. It never changes an owner, so whatever a uid-0 api or publisher wrote stays theirs.
+
+`worker-media-publisher` runs as `1000:${PANEL_GID}`: it reads the uploads (`0644`) and deletes a published file through group write on its directory. The api creates the `<yyyy>/<mm>` directories `0775` itself; `media-permissions` covers older ones, a restore and `rebuild.sh`. `worker-diag-flush` runs as `1000:1000` with `group_add: [${JOURNAL_GID}]`, the host's `systemd-journal` group, which may read the journal files (`0640 root:systemd-journal`). It does not use the bridge, so `group_add` is fine there. With a wrong `JOURNAL_GID`, `journalctl` does not fail, it silently returns nothing, so check the forwarder after changing it: `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` must print an entry.
 
 Every panel container also runs with `read_only: true` and an in-memory `tmpfs` at `/tmp` (the same `x-hardening` fragment); `web` adds a tmpfs at `/app/apps/web/.next/cache` owned by uid 1000 for the Next.js cache. The services only write to their volumes and bind mounts (checked with `docker diff` on the stand), so nothing else needs to be writable. `postgres`, `redis` and `backup` keep a writable root filesystem (`scripts/infra-contracts/compose-hardening.test.ts` pins this list).
 
 Resource limits are sized from the usage measured on the stand after two days of uptime (api 88 MiB, web 120 MiB, caddy 45 MiB, redis 126 MiB, postgres 1.0 GiB, workers 20-50 MiB and `worker-diag-flush` 116 MiB, CPU 0-6 %), with generous headroom: workers `mem_limit: 512m` / `cpus: 1.0` (the `x-worker-limits` fragment), `api` and `web` `1g` / `2.0`, `caddy` `256m`, `postgres` `4g` (no CPU limit), `redis` `1g`. Redis also starts with `--maxmemory 768mb --maxmemory-policy noeviction`: a full Redis rejects writes instead of silently evicting stream entries, and requirepass, the `rnsquadjs` ACL user and the AOF are unchanged. To change a limit, edit the value in both `docker/compose.yml` and `docker/compose.stand.yml` (the contract test asserts them), then redeploy; a service that is killed with exit code 137 and `OOMKilled: true` in `docker inspect` needs a higher `mem_limit`.
+
+### Game server resource limits
+
+The limits above are for the panel's own services. A Squad server container is created by the bridge (`container_run`) and runs **without limits by default**, so a runaway game process can exhaust host memory or PIDs. Per server, an operator can set three optional limits in the server's settings page (section «Ресурсы», permission `server:edit_settings`) or through `PUT /api/v1/servers/:id/settings`:
+
+| Setting (API field) | `docker run` flag | Meaning |
+|---|---|---|
+| Лимит памяти (`memory_max_mb`) | `--memory <n>m` and `--memory-swap <n>m` | Hard limit in MiB, 256 to 1 048 576. Swap is capped at the same value so the limit is a real ceiling. |
+| Мягкий лимит памяти (`memory_high_mb`) | `--memory-reservation <n>m` | Soft limit in MiB (same range, at most the hard limit). The kernel reclaims memory above it when the host is short of memory; it kills nothing. |
+| Лимит процессов (`pids_limit`) | `--pids-limit <n>` | Processes and threads in the container, 64 to 32 768. |
+
+`null` (an empty field in the UI) means no limit, which is what every existing server has. The single source of truth is the `server_settings` row: the API reads it every time it creates the container (`POST /start`, `POST /restart`, the install and the depot-update restart all go through `container_run`), so a changed limit takes effect on the **next start or restart**, like the ports and `max_players`; a running container keeps the limits it was created with. Nothing applies the limits through systemd or cgroup files, and `memory_high_mb` is a Docker reservation (cgroup v2 `memory.low`), not a throttling `MemoryHigh`.
+
+When the game process exceeds the hard memory limit, the kernel OOM-kills it, `docker inspect` reports `OOMKilled: true` (shown as `oom_killed` in the server's crash history) and the container's `unless-stopped` restart policy starts it again, so a server that is too tight for its map load restarts in a loop; raise the limit or lower `max_players`. A process or thread that cannot be created because `pids_limit` is reached fails with `EAGAIN` inside the game server (it usually logs a thread-creation failure and crashes); raise the limit if that appears. The `squad-server` image needs several GiB to run a full server, so size the hard limit from the memory the container actually uses (`docker stats squad-<uuid>`) with headroom.
 
 ### Database roles
 
@@ -379,6 +405,28 @@ The schema belongs to `admin`, the superuser the postgres image creates, and onl
 ### Bridge daemon (host, not Docker)
 
 `panel-host-bridge` runs as a systemd service outside compose. It listens on `/run/panel-host-bridge/bridge.sock` (Unix socket, 0660 `root:panel`). Containers that need bridge access bind-mount the socket and run with primary GID = `panel` GID.
+
+### Running the api without root
+
+The `api` still runs as `0:${PANEL_GID}` with `CAP_CHOWN` because it writes the RNSquadJS sidecar config under `/run/squad-panel/rnsquadjs`. Moving it to `1000:${PANEL_GID}` takes two releases, so that every mix of old and new bridge, api image and compose file keeps working (`scripts/rollback-stand.sh` restarts the previous images with the **current** compose file).
+
+**Release 1 — the bridge owns the sidecar config tree (current).** The bridge asserts `root:panel 0770` on `/run/squad-panel/rnsquadjs` and on each server's directory, and `root:1001 0640` on `config.json`, on every sidecar launch ([details](../components/bridge/api.md#rnsquadjs-sidecar-config-tree)). The boot-time tmpfiles.d line creates the root as `root:panel 0770`, so a reboot no longer resets it to `root:root 0755`. The api no longer chowns `config.json` to the sidecar uid: it writes it `0640` into a `0770` directory and only sets the group to 1001 where it may (as root), which an unprivileged api cannot and does not need to do. The compose files are unchanged: the api is still uid 0.
+
+| Combination | Works because |
+| --- | --- |
+| new bridge, new api (uid 0) | the api writes as the owner; the bridge re-owns the file at launch |
+| new bridge, previous api image (uid 0) | the old api's `1001:1001 0600` file is re-owned to `root:1001 0640` at launch; the old api writes into the `root:panel 0770` directory as the owner |
+| old bridge, new api (uid 0) | the api sets the group to 1001 itself, so the old bridge (which leaves `config.json` alone and sets the server directory to `0750`) mounts a file the sidecar can read |
+| new bridge, new api image as uid 1000 (release 2, or a rollback from it) | the panel group writes the `0770` directories; the bridge needs no read access to the directories that api creates and hands the file to the sidecar group |
+
+Order on the host for release 1 — **these steps need a human with sudo on the host**, the stand deploy does not do them:
+
+1. Update the bridge: rebuild and reinstall the host binary and its tmpfiles.d snippet by re-running `sudo ./scripts/install-host-bridge.sh` from the new checkout (it replaces `/usr/local/bin/panel-host-bridge`, installs `/etc/tmpfiles.d/panel-host-bridge.conf`, applies it with `systemd-tmpfiles --create` — which switches the existing `/run/squad-panel/rnsquadjs` to `root:panel 0770` — and restarts the service when the binary changed).
+2. Deploy the panel as usual. Running sidecars keep their mounts; each server's tree is re-owned the next time its sidecar is (re)launched.
+
+Deploying the api before the bridge is safe too (third row above), only release 2 depends on step 1.
+
+**Release 2 — the api runs as uid 1000 (not done).** Change the `api` service to `user: "1000:${PANEL_GID}"` (never `group_add`, the bridge checks the primary gid) and drop `cap_add: ['CHOWN']` in both compose files, and drop the then-pointless group change from `writeSidecarConfig` (as uid 1000 it only logs a warning). Ship it only after every host runs the release-1 bridge: an older bridge cannot open a server directory a uid-1000 api created and fails the sidecar launch. Release 2 must also re-check every other root-only write of the api listed under [Container hardening](#container-hardening).
 
 ## Volumes
 
@@ -392,7 +440,7 @@ All named volumes are bind-mounted from `${DATA_DIR}` (set in `.env`). `install-
 | `caddy_config` | `${DATA_DIR}/caddy-config` | Caddy auto-config. |
 | `backup_repo` | `${DATA_DIR}/backup-repo` | Restic repository (optional). `rebuild.sh` and `uninstall.sh` keep it, and `backup-dump/`, unless the operator gives a second explicit confirmation. |
 | `backup_dump` | `${DATA_DIR}/backup-dump` | Logical dumps the backup service snapshots; `restore.sh` stages restored dumps under `restore/`. Mode `0700` (dumps are `0600`): they hold password hashes, sessions and encrypted secrets. |
-| `media_data` | `${DATA_DIR}/media` | Uploaded media shared by `api` and `worker-media-publisher`. |
+| `media_data` | `${DATA_DIR}/media` | Uploaded media shared by `api` and `worker-media-publisher`. `install-host-bridge.sh` makes the bind source `0770 root:panel`, and `media-permissions` keeps the tree in the `panel` group with group-writable directories. |
 | `squad-depot` | `${DATA_DIR}/depot` | Steam-fetched Squad game files (~45 GB). Populated once by `depot_update`. Created by `install-host-bridge.sh` and re-created with the same bind by `rebuild.sh`, never implicitly by Docker. |
 
 Per-server configs and saved state live at `/var/lib/squad-panel/` (a symlink to `${DATA_DIR}/servers/`) on the host, bind-mounted into each Squad container.
@@ -443,7 +491,7 @@ cp .env.example .env
 
 sudo ./scripts/install-host-bridge.sh
 # idempotent — creates panel group, systemd unit + socket, data tree, squad-depot volume,
-# and updates DATA_DIR + PANEL_GID in .env when the file exists.
+# and updates DATA_DIR, PANEL_GID and JOURNAL_GID in .env when the file exists.
 
 sudo usermod -aG panel "$USER" && newgrp panel
 
@@ -527,6 +575,17 @@ cd apps/bridge && make build
 sudo install -m 0755 bin/panel-host-bridge /usr/local/bin/panel-host-bridge
 sudo systemctl restart panel-host-bridge.service
 ```
+
+### Upgrade note: publisher and diag-flush without uid 0 (#157)
+
+The first update that runs `worker-media-publisher` and `worker-diag-flush` unprivileged needs:
+
+- **`JOURNAL_GID` in `.env`.** Re-run `sudo ./scripts/install-host-bridge.sh` (it writes the host's `systemd-journal` GID next to `PANEL_GID`), or add `JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)` by hand. Compose falls back to `999` without it, which is wrong on many hosts and leaves the journald forwarder silently empty. On the stand, `scripts/deploy-stand.sh` writes it to `.env.stand` once.
+- **Nothing else by hand.** The `media-permissions` one-shot moves the existing media tree to the `panel` group on the first `up` and repeats the check on every later one. It runs over every file, so the first run on a large tree takes a while; later runs touch only what is off. If it fails, `up` fails and `worker-media-publisher` does not start: `docker compose logs media-permissions` names the path.
+
+Rolling back to a release that runs both services as uid 0 needs nothing either: the api still runs as uid 0, owners never change, and directories and files only gain the `panel` group and group write, so the older api and publisher keep owning every directory they write to and delete from. Rolling back on the stand with `rollback-stand.sh` keeps the newer compose file, so only the images change: the publisher stays unprivileged while the older api image creates new month directories `0755`, and until the next `up` runs `media-permissions` again, published files in such a directory stay on disk. Nothing fails meanwhile; the publisher already ignores a failed delete.
+
+With `${DATA_DIR}/media` on NFS, a `root_squash` export maps the one-shot's uid 0 to `nobody`, so it cannot change groups and fails. Prepare the tree on the NFS server instead (`chgrp -R <PANEL_GID>` and `find … -type d -exec chmod g+rwx {} +`) and export it without root squashing for this host, or keep the volume on local disk; the api (uid 0) needs the same export to write uploads at all.
 
 ## Rollback
 

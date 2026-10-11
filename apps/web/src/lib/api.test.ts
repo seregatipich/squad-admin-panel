@@ -4,6 +4,7 @@ import {
   ApiError,
   ApiResponseError,
   apiFetch,
+  apiFetchWithMeta,
   apiResult,
   apiSend,
   describeHttpError,
@@ -352,6 +353,53 @@ describe('apiFetch request building', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error.status).toBe(502);
     expect(error.responseText).toBe('');
+  });
+});
+
+describe('apiFetchWithMeta', () => {
+  it('returns the decoded body together with the response headers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(Response.json([{ id: 1 }], { headers: { 'x-total-count': '1500' } })),
+    );
+
+    const { data, headers } = await apiFetchWithMeta<Array<{ id: number }>>('/api/v1/x');
+
+    expect(data).toEqual([{ id: 1 }]);
+    expect(headers.get('x-total-count')).toBe('1500');
+  });
+
+  it('shares the transport with apiFetch: URL, cookie and default read timeout', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const mockFetch = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal('fetch', mockFetch);
+
+    await apiFetchWithMeta('/api/v1/x', { cookie: 'sid=abc' });
+
+    expect(mockFetch.mock.calls[0]![0]).toMatch(/\/api\/v1\/x$/);
+    expect(new Headers(mockFetch.mock.calls[0]![1].headers).get('cookie')).toBe('sid=abc');
+    expect(timeout).toHaveBeenCalledWith(API_TIMEOUT_MS);
+  });
+
+  it('throws the same ApiError and ApiResponseError as apiFetch', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('nope', { status: 404 })));
+    await expect(apiFetchWithMeta('/api/v1/x')).rejects.toMatchObject({ status: 404 });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>', { status: 200 })));
+    await expect(apiFetchWithMeta('/api/v1/x')).rejects.toBeInstanceOf(ApiResponseError);
+  });
+
+  it('applies the parse check to the body', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ a: 1 })));
+    await expect(
+      apiFetchWithMeta('/api/v1/x', {
+        parse: () => {
+          throw new Error('bad shape');
+        },
+      }),
+    ).rejects.toBeInstanceOf(ApiResponseError);
   });
 });
 

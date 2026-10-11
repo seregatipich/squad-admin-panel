@@ -133,9 +133,32 @@ export async function pruneScheduledTaskRuns(db: DatabaseClient, olderThan: Date
   await db.delete(scheduledTaskRuns).where(lt(scheduledTaskRuns.executedAt, olderThan));
 }
 
+/**
+ * How long a restart claim outlives its dispatch. The occurrence is re-detected
+ * only while its cursor write keeps failing, so a day covers any realistic
+ * database outage without blocking the next cron occurrence (which has its own
+ * request id).
+ */
+const RESTART_CLAIM_TTL_SECONDS = 24 * 60 * 60;
+
+/** Redis key claiming the restart of one scheduled-task occurrence. */
+export function scheduledRestartClaimKey(requestId: string): string {
+  return `scheduler:restart-claim:${requestId}`;
+}
+
+/**
+ * Wires the scheduled-task tick to Postgres, Redis and the host bridge.
+ *
+ * `restartServer` is at-most-once per occurrence: it claims
+ * {@link scheduledRestartClaimKey} (`SET NX`) before the bridge call, so when
+ * the cursor write fails after a successful restart the next tick finds the
+ * claim and does not restart the server again. A restart that throws releases
+ * the claim so the retry can run; a process crash mid-restart keeps it, which
+ * favours never restarting twice over finishing an interrupted restart.
+ */
 export function createScheduledTaskDeps(
   db: DatabaseClient,
-  redis: Pick<Redis, 'get' | 'xadd'>,
+  redis: Pick<Redis, 'get' | 'xadd' | 'set' | 'del'>,
   bridge: Pick<BridgeClient, 'containerStop' | 'containerStart' | 'containerInspect'>,
 ): Omit<ScheduledTaskTickDeps, 'now' | 'diag'> {
   return {
@@ -143,7 +166,7 @@ export function createScheduledTaskDeps(
     loadEnabledTasks: () => loadEnabledScheduledTasks(db),
     isDepotUpdating: () => isDepotUpdating(redis),
     sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
-    restartServer: async (serverId) => {
+    restartServer: async (serverId, requestId) => {
       // A scheduled restart drives the panel's own container; an external
       // server's process is not ours to bounce, and a soft-deleted server's
       // container is gone too, so both are recorded as failed instead of
@@ -162,7 +185,15 @@ export function createScheduledTaskDeps(
           `server ${serverId} is external: restart is not available`,
         );
       }
-      await restartServerContainer(bridge, serverId);
+      const claimKey = scheduledRestartClaimKey(requestId);
+      const claimed = await redis.set(claimKey, '1', 'EX', RESTART_CLAIM_TTL_SECONDS, 'NX');
+      if (claimed !== 'OK') return;
+      try {
+        await restartServerContainer(bridge, serverId);
+      } catch (err) {
+        await redis.del(claimKey).catch(() => undefined);
+        throw err;
+      }
       // A server soft-deleted while its container restarted must not be set
       // live again: `servers_deleted_not_live_chk` would reject the update.
       await db

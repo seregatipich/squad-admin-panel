@@ -428,6 +428,49 @@ describe('container streaming methods', () => {
   });
 });
 
+describe('containerRun resource limits', () => {
+  const base = {
+    server_id: '01999999-9999-7999-8999-999999999999',
+    image: 'squad-server:latest',
+    game_port: 7787,
+    query_port: 27_165,
+    beacon_port: 15_000,
+    rcon_port: 21_114,
+    configs_host: '/var/lib/squad-panel/configs/x',
+    saved_host: '/var/lib/squad-panel/saved/x',
+    depot_volume: 'squad-depot',
+  };
+
+  async function sentParams(params: Parameters<BridgeClient['containerRun']>[0]) {
+    let received: unknown;
+    server.on('connection', (conn) => {
+      conn.once('data', (chunk: Buffer) => {
+        const req = readReq(chunk);
+        received = req.params;
+        sendFrame(conn, {
+          id: req.id,
+          ok: true,
+          result: { container_id: 'cid', status: 'started' },
+        });
+      });
+    });
+    const client = new BridgeClient({ socketPath });
+    await client.containerRun(params);
+    await client.close();
+    return received;
+  }
+
+  it('sends the memory, reservation and pids limits to the bridge', async () => {
+    const limits = { memory_mb: 8192, memory_reservation_mb: 6144, pids_limit: 2048 };
+    expect(await sentParams({ ...base, ...limits })).toMatchObject(limits);
+  });
+
+  it('sends a request without limits unchanged', async () => {
+    const received = await sentParams(base);
+    expect(received).toEqual(base);
+  });
+});
+
 describe('all wrapper methods dispatch the correct method id', () => {
   const methods: Array<[string, (c: BridgeClient) => Promise<unknown>]> = [
     ['host_info', (c) => c.hostInfo()],

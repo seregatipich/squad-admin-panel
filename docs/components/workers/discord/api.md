@@ -18,7 +18,7 @@ replayed.
 
 ## Heartbeat key: `worker:heartbeat:discord`
 
-Published every 5 s (default interval), TTL 30 s — whenever `REDIS_URL` is set.
+Published every 5 s (default interval), TTL 30 s — whenever `REDIS_URL` is set. With the notify and role-sync loops running, the beat is gated on their progress (`createProgressGate`, `packages/shared-config/src/heartbeat.ts`): it is skipped while either loop has not completed an iteration for `tickStaleAfterMs(1 s)` (10 min 3 s, long enough for the rate-limited hourly role reconcile), so a loop stuck in a delivery, a Discord call or a Redis call lets the key age out and `worker.heartbeat_lost` fire. An empty stream is progress (the 1 s blocking read returned). The status-channel loop (a 10 min tick) is not part of the gate, and the degraded idle mode, which runs no loop, keeps beating.
 
 `status` field: `"sent=N failed=N rateLimited=N"`, the notify loop's running
 delivery counters (zero for all three while the notify loop is disabled or has

@@ -101,9 +101,9 @@ export const VIP_RENEWAL_LEAD_MS = 6 * 60 * 60 * 1000;
 /**
  * Advances a subscription's billing date by one period.
  *
- * Anchored on the date that was due, not on the wall clock, so a worker
- * outage does not silently shift every subsequent renewal — the tick simply
- * catches up one period per pass.
+ * Anchored on the date that was due, not on the wall clock. This is a single
+ * step: `worker-role-expirer` uses its own `nextRenewalAfterNow` instead, which
+ * skips the periods an outage left overdue rather than charging each of them.
  *
  * @param dueAt the `next_renewal_at` that just came due
  * @param days period length in days

@@ -40,6 +40,13 @@ export interface StreamConsumerOptions {
   dedupeByEntry?: boolean;
   /** Polled once per loop iteration; the loop returns once this is true. */
   shouldStop: () => boolean;
+  /**
+   * Called at the start of every loop iteration, i.e. each time the previous
+   * one ran to its end: an empty blocking read, a handled batch and a failed
+   * poll all count, an iteration stuck inside a handler or a Redis call does
+   * not. The worker feeds its heartbeat progress gate from it.
+   */
+  onIteration?: () => void;
   blockMs?: number;
   batchSize?: number;
   reclaimMinIdleMs?: number;
@@ -189,6 +196,7 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
     reclaimIntervalMs = DEFAULT_RECLAIM_INTERVAL_MS,
     streamRefreshMs = DEFAULT_STREAM_REFRESH_MS,
     now = Date.now,
+    onIteration,
   } = opts;
 
   const groupsCreated = new Set<string>();
@@ -200,6 +208,7 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
   let nextReclaimAt = Number.NEGATIVE_INFINITY;
 
   while (!shouldStop()) {
+    onIteration?.();
     if (now() >= nextDiscoveryAt) {
       try {
         streams = await opts.discoverStreams(redis);

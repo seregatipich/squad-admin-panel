@@ -42,6 +42,8 @@ worker-diag-flush:
     DIAG_JOURNALD_UNIT: ${DIAG_JOURNALD_UNIT:-panel-host-bridge}
     DIAG_JOURNALD_SINCE: ${DIAG_JOURNALD_SINCE:-30s ago}
     LOG_LEVEL: ${LOG_LEVEL:-info}
+  user: '1000:1000'
+  group_add: ['${JOURNAL_GID:-999}']
   volumes:
     - /var/log/journal:/var/log/journal:ro
     - /etc/machine-id:/etc/machine-id:ro
@@ -63,6 +65,8 @@ The journald-bridge forwarder subprocess (`journalctl -u panel-host-bridge -o js
 
 - `/var/log/journal:/var/log/journal:ro` — the persistent journal directory. If your host runs only the volatile journal (`/run/log/journal`), also bind that path or set `Storage=persistent` in `/etc/systemd/journald.conf` and run `sudo systemctl restart systemd-journald` so the bridge's logs land on disk.
 - `/etc/machine-id:/etc/machine-id:ro` — required by `journalctl` to map the journal files to the running host.
+
+The journal files are `0640 root:systemd-journal`. The service runs as `user: '1000:1000'` with `group_add: ['${JOURNAL_GID:-999}']`, the host's `systemd-journal` GID, which `scripts/install-host-bridge.sh` and `scripts/bootstrap.sh` write to `.env` and `scripts/deploy-stand.sh` to `.env.stand` (#157). A wrong GID does not make `journalctl` fail: it silently reads nothing, so check `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` after changing it.
 
 The `worker.Dockerfile` installs the `systemd` package (which provides the `journalctl` binary) only when `WORKER=diag-flush` to keep the other worker images slim. Set `DIAG_JOURNALD_FORWARD=false` if you intentionally do not want the forwarder (e.g. local dev where `panel-host-bridge` isn't running).
 

@@ -20,8 +20,12 @@ export const serverSettings = pgTable('server_settings', {
   cpuAffinity: text('cpu_affinity'),
   cpuWeight: integer('cpu_weight'),
   niceness: integer('niceness'),
+  /** Soft memory limit in MiB (`docker run --memory-reservation`); null = none. Applied on the next container (re)creation. */
   memoryHighMb: integer('memory_high_mb'),
+  /** Hard memory limit in MiB (`docker run --memory`); null = unlimited. Applied on the next container (re)creation. */
   memoryMaxMb: integer('memory_max_mb'),
+  /** Cap on the container's processes and threads (`docker run --pids-limit`); null = unlimited. Applied on the next container (re)creation. */
+  pidsLimit: integer('pids_limit'),
   ioWeight: integer('io_weight'),
   /** Player count at which the server is considered "live" (out of seeding). See SEED-1 (#140). */
   seedLiveAt: integer('seed_live_at').notNull().default(60),

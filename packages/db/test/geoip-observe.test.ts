@@ -173,4 +173,72 @@ describeIfDb('recordIpObservation', () => {
     expect(row?.latitude).toBeNull();
     expect(row?.observationCount).toBe(1);
   });
+
+  it('ignores a replayed observation: an explicit time that is not newer changes nothing', async () => {
+    const first = new Date('2026-03-01T12:00:00Z');
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.60',
+      geo: BERLIN_GEO,
+      observedAt: first,
+    });
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.60',
+      geo: BERLIN_GEO,
+      observedAt: new Date('2026-03-02T12:00:00Z'),
+    });
+
+    // The same line again, then an older one.
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.60',
+      geo: BERLIN_GEO,
+      observedAt: new Date('2026-03-02T12:00:00Z'),
+    });
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.60',
+      geo: BERLIN_GEO,
+      observedAt: first,
+    });
+
+    const row = await rowFor('203.0.113.60');
+    expect(row?.observationCount).toBe(2);
+    expect(row?.lastSeenAt.toISOString()).toBe('2026-03-02T12:00:00.000Z');
+    expect(row?.firstSeenAt.toISOString()).toBe('2026-03-01T12:00:00.000Z');
+  });
+
+  it('does not point last_known_ip back at an IP the player left before a newer one', async () => {
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.71',
+      observedAt: new Date('2026-04-01T12:00:00Z'),
+    });
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.72',
+      observedAt: new Date('2026-04-02T12:00:00Z'),
+    });
+
+    // The line of the first IP is replayed after the second one was recorded,
+    // once as a known pair and once as a pair the table has never seen.
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.71',
+      observedAt: new Date('2026-04-01T12:00:00Z'),
+    });
+    await recordIpObservation(db, {
+      playerId: PLAYER_ID,
+      ip: '203.0.113.73',
+      observedAt: new Date('2026-03-15T12:00:00Z'),
+    });
+
+    const [player] = await db
+      .select({ ip: players.lastKnownIp })
+      .from(players)
+      .where(eq(players.id, PLAYER_ID));
+    expect(String(player?.ip)).toBe('203.0.113.72');
+    expect((await rowFor('203.0.113.73'))?.observationCount).toBe(1);
+  });
 });

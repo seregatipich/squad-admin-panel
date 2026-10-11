@@ -19,8 +19,12 @@ import { HistoryView } from './ConfigHistoryView';
 import {
   type Confirmation,
   confirmationText,
+  decodeFile,
   describeConfigError,
+  encodeFile,
+  type FileFormat,
   PANEL_MANAGED_FILE,
+  PLAIN_FORMAT,
   RESET_EXCLUDED_FILES,
   TABS,
   type Tab,
@@ -41,8 +45,13 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('editor');
+  // `content` and `serverContent` are editor text: no BOM, one EOL (see
+  // `decodeFile`). What is on disk is `encodeFile(text, format)`; `format`
+  // remembers the BOM and EOL that Monaco's model cannot hold.
   const [content, setContent] = useState<string>('');
   const [serverContent, setServerContent] = useState<string>('');
+  const [format, setFormat] = useState<FileFormat>(PLAIN_FORMAT);
+  const [mixedEolAcknowledged, setMixedEolAcknowledged] = useState(false);
   const [dirty, setDirty] = useState(false);
   // `loading` hides the previous file's text while the next one is fetched;
   // `failed` keeps it hidden, so a file that could not be read is never shown
@@ -131,6 +140,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         setContent('');
         setServerContent('');
         setServerSha(null);
+        setFormat(PLAIN_FORMAT);
         setDirty(false);
         setCommitMessage('');
         setFileStatus('loading');
@@ -140,6 +150,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       setEditing(false);
       setExternalChange(null);
       setSaveRejected(false);
+      setMixedEolAcknowledged(false);
       try {
         const j = await apiFetch<{ content: string; sha256: string | null }>(
           `/api/v1/servers/${id}/configs/${name}`,
@@ -148,8 +159,10 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         // flight; an out-of-order response must not land under the wrong
         // file's editor (#607) — same guard the drift poller already uses.
         if (selectedRef.current !== name) return;
-        setContent(j.content);
-        setServerContent(j.content);
+        const loaded = decodeFile(j.content);
+        setContent(loaded.text);
+        setServerContent(loaded.text);
+        setFormat(loaded.format);
         setServerSha(j.sha256);
         setDirty(false);
         setCommitMessage('');
@@ -169,8 +182,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   /** Replaces the editor's text with the version found on disk. */
   const applyExternalChange = useCallback(() => {
     if (!externalChange) return;
-    setContent(externalChange.content);
-    setServerContent(externalChange.content);
+    const incoming = decodeFile(externalChange.content);
+    setContent(incoming.text);
+    setServerContent(incoming.text);
+    setFormat(incoming.format);
+    setMixedEolAcknowledged(false);
     setServerSha(externalChange.sha);
     setDirty(false);
     setExternalChange(null);
@@ -194,9 +210,12 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
    */
   const overwriteExternalChange = useCallback(() => {
     if (!externalChange) return;
-    setServerContent(externalChange.content);
+    const incoming = decodeFile(externalChange.content);
+    setServerContent(incoming.text);
+    setFormat(incoming.format);
+    setMixedEolAcknowledged(false);
     setServerSha(externalChange.sha);
-    setDirty(contentRef.current !== externalChange.content);
+    setDirty(contentRef.current !== incoming.text);
     setExternalChange(null);
     setSaveRejected(false);
     setMsg('Основа обновлена до версии с диска — следующее сохранение перезапишет её');
@@ -250,7 +269,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
           // concurrent edit, worker write, or manual SSH change is silently
           // clobbered).
           json: {
-            content: savedContent,
+            content: encodeFile(savedContent, format),
             message: commitMessage || undefined,
             base_sha256: serverShaRef.current ?? undefined,
           },
@@ -261,6 +280,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       // saved: it stays an unsaved edit instead of being marked as stored.
       const typedWhileSaving = contentRef.current !== savedContent;
       setServerContent(savedContent);
+      // What was written has a single EOL, so the file is no longer mixed.
+      setFormat((current) => ({ ...current, mixed: false }));
       if (j.sha256) setServerSha(j.sha256);
       setDirty(typedWhileSaving);
       setEditing(typedWhileSaving);
@@ -294,6 +315,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setDirty(false);
     setEditing(false);
     setSaveRejected(false);
+    setMixedEolAcknowledged(false);
     setMsg(null);
   }
 
@@ -611,6 +633,10 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                   />
                   <EditorView
                     content={content}
+                    eol={format.eol}
+                    mixedEol={format.mixed}
+                    mixedEolAcknowledged={mixedEolAcknowledged}
+                    onAcknowledgeMixedEol={() => setMixedEolAcknowledged(true)}
                     onChange={(v) => {
                       setContent(v);
                       setDirty(v !== serverContent);

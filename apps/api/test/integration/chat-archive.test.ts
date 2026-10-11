@@ -1,7 +1,15 @@
-import { chatMessages, playerNameHistory, players, roles, servers } from '@squad/db/schema';
+import {
+  chatMessages,
+  playerApiTokens,
+  playerNameHistory,
+  players,
+  roles,
+  servers,
+} from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { mintApiToken } from '../../src/lib/api-tokens.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -546,5 +554,94 @@ describeIfDb('GET /api/v1/chat/messages — keyset pagination', () => {
     expect(new Set(collected).size).toBe(collected.length);
 
     await h.db.delete(chatMessages).where(eq(chatMessages.id, BigInt(insertedId)));
+  });
+});
+
+// #157: `direct` rows are private player-to-player messages; `events:view`
+// alone (an API token without `player:view`) must not read them.
+describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () => {
+  async function tokenHeader(scopes: string[]): Promise<string> {
+    const ownerId = h.seed.ownerPlayerId;
+    if (!ownerId) throw new Error('owner not seeded');
+    const minted = mintApiToken();
+    await h.db.insert(playerApiTokens).values({
+      id: minted.id,
+      playerId: ownerId,
+      name: `chat-direct-${minted.id.slice(0, 8)}`,
+      tokenHash: minted.tokenHash,
+      scopes,
+    });
+    return `Bearer ${minted.plaintext}`;
+  }
+
+  const DIRECT_TEXT = 'BravoEos whispering tactical intel privately';
+
+  it('refuses an explicit direct scope on both routes with 403 naming player:view', async () => {
+    const authorization = await tokenHeader(['events:view']);
+    for (const url of [
+      '/api/v1/chat/messages?scope=direct',
+      '/api/v1/chat/messages?scope=all&scope=direct',
+      '/api/v1/chat/messages/count?scope=direct',
+    ]) {
+      const res = await h.app.inject({ method: 'GET', url, headers: { authorization } });
+      expect(res.statusCode, url).toBe(403);
+      expect(res.json(), url).toEqual({ error: 'forbidden', required: 'player:view' });
+    }
+  });
+
+  it('leaves direct rows out of an unscoped list and count', async () => {
+    const authorization = await tokenHeader(['events:view']);
+    const listRes = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/chat/messages?limit=300',
+      headers: { authorization },
+    });
+    expect(listRes.statusCode).toBe(200);
+    const items = (listRes.json() as ListBody).items;
+    expect(items.some((item) => item.scope === 'direct')).toBe(false);
+    expect(listRes.body).not.toContain(DIRECT_TEXT);
+    expect(items).toHaveLength(seedSpecs.filter((spec) => spec.scope !== 'direct').length);
+
+    const countRes = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/chat/messages/count?playerId=${p2Id}`,
+      headers: { authorization },
+    });
+    expect(countRes.statusCode).toBe(200);
+    expect((countRes.json() as { count: number }).count).toBe(
+      seedSpecs.filter((spec) => spec.playerRef === 'p2' && spec.scope !== 'direct').length,
+    );
+  });
+
+  it('never carries a Steam or EOS id in a row, whatever the caller holds (#157)', async () => {
+    for (const scopes of [['events:view'], ['events:view', 'player:view']]) {
+      const authorization = await tokenHeader(scopes);
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/v1/chat/messages?limit=300',
+        headers: { authorization },
+      });
+      expect(res.statusCode).toBe(200);
+      for (const item of (res.json() as ListBody).items) {
+        expect(Object.keys(item.player).sort()).toEqual(['id', 'nickname']);
+      }
+      expect(res.body).not.toContain(P1_STEAM);
+      expect(res.body).not.toContain(P3_STEAM);
+      expect(res.body).not.toContain(P2_EOS);
+    }
+  });
+
+  it('serves direct rows to a caller who also holds player:view', async () => {
+    const authorization = await tokenHeader(['events:view', 'player:view']);
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/chat/messages?scope=direct',
+      headers: { authorization },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as ListBody).items.map((item) => item.message)).toEqual([DIRECT_TEXT]);
+
+    const owner = await list(ownerCookie, '?limit=300');
+    expect(owner.items.some((item) => item.scope === 'direct')).toBe(true);
   });
 });

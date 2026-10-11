@@ -105,11 +105,13 @@ async function handleRconChatEntry(
  * @param deps - see {@link RconChatDeps}
  * @param blocking - a connection dedicated to the blocking reads
  * @param shouldStop - polled once per read
+ * @param onIteration - called each time a read iteration completes; see `StreamConsumerOptions.onIteration`
  */
 export function runRconChatConsumer(
   deps: RconChatDeps,
   blocking: Redis,
   shouldStop: () => boolean,
+  onIteration?: () => void,
 ): Promise<void> {
   return runStreamConsumer({
     redis: blocking,
@@ -125,5 +127,6 @@ export function runRconChatConsumer(
     handle: (stream, _id, fields) => handleRconChatEntry(deps, stream, fields),
     dedupeByEntry: true,
     shouldStop,
+    onIteration,
   });
 }

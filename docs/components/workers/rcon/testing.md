@@ -102,6 +102,8 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 | Test | What it verifies |
 |---|---|
 | Publishes heartbeat within 30s of start | `worker:heartbeat:rcon` key has TTL ≤ 30s |
+| Heartbeat gate (`supervisor-progress.test.ts`, `index.test.ts`) | healthy with no targets, with answering servers and when the only server is down; stalled when every connected server's loop is stuck; healthy while one connected server progresses (the stuck one is counted in `stalled`); the beat stops when the reconcile pass is silent |
+| Roster guard (`roster-parse-guard.test.ts`, `roster-format-change.integration.test.ts`) | a partly parsed reply and a roster far shorter than the reported count are not applied, the previous roster stays, a redacted `rcon.roster_distrusted` event is emitted; slack boundaries |
 | Exits 0 on SIGTERM within 5s | Graceful shutdown path |
 
 ## Coverage gaps

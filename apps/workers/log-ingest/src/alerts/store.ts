@@ -305,10 +305,30 @@ async function restartCustomCount(
 }
 
 /**
+ * Redis key marking that the alert of `ruleId` for `eventId` is stored. The
+ * stream reader retries an event whose evaluation failed halfway, and
+ * `alert_events` has no natural unique key to make the insert idempotent
+ * (adding one would need a migration), so the retry consults this marker.
+ */
+function raisedKey(eventId: string, ruleId: string): string {
+  return DEDUP_KEY(ALERT_DEDUP_GROUP, `${eventId}:${ruleId}`);
+}
+
+/**
  * Delivers the alert through the rule's channels, stores it in `alert_events`
  * with the delivery result, and announces it on the live bus. The live frame
  * carries no payload fields beyond identifiers: every panel viewer receives
  * it, and an `admin_login_new_ip` payload holds an IP address.
+ *
+ * Safe to run again for the same event and rule: once the row is stored a
+ * marker ({@link raisedKey}) is set, and a retry that finds it neither
+ * delivers nor inserts again. The marker is set right after the insert and
+ * before the live frame, so a failing publish cannot make the retry store a
+ * second row; the frame is best-effort (the stored row is the record, the
+ * frame only refreshes open dashboards early) and its failure is not an error.
+ *
+ * @returns `false` when an earlier attempt already stored this alert
+ * @throws when delivery bookkeeping, the insert or the marker write fails
  */
 async function raiseAlert(
   db: DatabaseClient,
@@ -317,7 +337,9 @@ async function raiseAlert(
   rule: AlertRuleInput,
   draft: AlertEventDraft,
   sink: AlertSinkDeps,
-): Promise<void> {
+): Promise<boolean> {
+  const marker = raisedKey(event.event_id, draft.ruleId);
+  if ((await redis.exists(marker)) === 1) return false;
   const delivery = await deliverAlert(draft, rule.channels, sink);
   await db.insert(alertEvents).values({
     id: uuidv7(),
@@ -326,20 +348,24 @@ async function raiseAlert(
     payload: draft.payload,
     delivered: delivery.delivered,
   });
-  await redis.publish(
-    'live-bus',
-    JSON.stringify({
-      type: 'alert.triggered',
-      ts: new Date().toISOString(),
-      data: {
-        event_kind: rule.type,
-        rule_id: draft.ruleId,
-        rule_name: draft.ruleName,
-        severity: draft.severity,
-        server_id: event.server_id,
-      },
-    }),
-  );
+  await redis.set(marker, '1', 'EX', DEDUP_TTL_SECONDS);
+  await redis
+    .publish(
+      'live-bus',
+      JSON.stringify({
+        type: 'alert.triggered',
+        ts: new Date().toISOString(),
+        data: {
+          event_kind: rule.type,
+          rule_id: draft.ruleId,
+          rule_name: draft.ruleName,
+          severity: draft.severity,
+          server_id: event.server_id,
+        },
+      }),
+    )
+    .catch(() => undefined);
+  return true;
 }
 
 /**
@@ -358,8 +384,11 @@ const evaluatingEvents = new Set<string>();
  * key is set and replays return `duplicate` without side effects. The key is
  * set after the alerts are stored, never before: an evaluation that fails
  * midway leaves no key, so the stream reader's retry (or the next replay)
- * evaluates the event again instead of losing its alerts. A per-rule cooldown
- * taken for an alert that then failed to store is released for the same reason.
+ * evaluates the event again instead of losing its alerts. That re-evaluation
+ * does not store an alert twice: each stored (event, rule) alert leaves a
+ * marker that the retry honours, so only the alerts that were not stored yet
+ * are raised. A per-rule cooldown taken for an alert that then failed to store
+ * is released for the same reason.
  *
  * @param db - panel database (rules, admin/IP lookups, `alert_events` writes)
  * @param redis - dedup, connect-window, cooldown and counter keys; live-bus publish
@@ -402,14 +431,15 @@ export async function handleAlertEvent(
         suppressed += 1;
         continue;
       }
+      let stored: boolean;
       try {
-        await raiseAlert(db, redis, event, rule, draft, sink);
+        stored = await raiseAlert(db, redis, event, rule, draft, sink);
       } catch (err) {
         await releaseFiring(redis, event, rule).catch(() => undefined);
         throw err;
       }
       await restartCustomCount(redis, event, rule);
-      raised += 1;
+      if (stored) raised += 1;
     }
     await redis.set(dedupKey, '1', 'EX', DEDUP_TTL_SECONDS);
     return { outcome: 'evaluated', raised, suppressed };

@@ -145,6 +145,12 @@ export interface ContainerRunParams {
   saved_host: string;
   depot_volume: string;
   ulimit_nofile?: number;
+  /** Hard memory limit in MiB (`docker run --memory`, swap disabled); 256..1048576. Omitted or null = unlimited. */
+  memory_mb?: number | null;
+  /** Soft memory limit in MiB (`--memory-reservation`), at most `memory_mb` when both are set; 256..1048576. Omitted or null = none. */
+  memory_reservation_mb?: number | null;
+  /** Cap on the container's processes and threads (`--pids-limit`); 64..32768. Omitted or null = unlimited. */
+  pids_limit?: number | null;
 }
 
 export interface ContainerRunResult {

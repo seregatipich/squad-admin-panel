@@ -384,7 +384,7 @@ Programmatic bearer tokens for automation scripts and external integrations. The
 
 ## `player_ip_history`
 
-Deduplicated log of observed `(steam_id64, ip)` pairs. When a player connects with an IP already in the table, `observation_count` and `last_seen_at` are upserted instead of inserting a new row.
+Deduplicated log of observed `(steam_id64, ip)` pairs. When a player connects with an IP already in the table, `observation_count` and `last_seen_at` are upserted instead of inserting a new row. `recordIpObservation` called with an explicit `observedAt` (log-ingest passes the log line's time) is replay-safe: an observation that is not newer than the stored `last_seen_at` of the pair is ignored, so a replayed log line neither grows `observation_count` nor moves `last_seen_at` backwards, and `players.last_known_ip` is only pointed at an IP the player was not seen to leave for a later one.
 
 **Columns**
 
@@ -601,8 +601,9 @@ One row per server; primary key mirrors `servers.id`. Stores Docker-level and Sq
 | `cpu_affinity` | `text` | YES | NULL | `taskset` mask. Stored only, not applied (#43) |
 | `cpu_weight` | `integer` | YES | NULL | cgroup `CPUWeight` (100–10000). Stored only, not applied (#43) |
 | `niceness` | `integer` | YES | NULL | Process nice value (-20 to 19). Stored only, not applied (#43) |
-| `memory_high_mb` | `integer` | YES | NULL | cgroup `MemoryHigh` in MiB. Stored only, not applied (#43) |
-| `memory_max_mb` | `integer` | YES | NULL | cgroup `MemoryMax` in MiB. Stored only, not applied (#43) |
+| `memory_high_mb` | `integer` | YES | NULL | Soft memory limit in MiB, passed as `docker run --memory-reservation` when the container is created (#157) |
+| `memory_max_mb` | `integer` | YES | NULL | Hard memory limit in MiB, passed as `docker run --memory` when the container is created (#157) |
+| `pids_limit` | `integer` | YES | NULL | Cap on the container's processes and threads, passed as `docker run --pids-limit` (#157); NULL = unlimited. Migration 0142 |
 | `io_weight` | `integer` | YES | NULL | cgroup `IOWeight` (1–10000). Stored only, not applied (#43) |
 
 | `multihome` | `inet` | YES | NULL | Bind to a specific NIC; passed as `RCONIP=`/`MULTIHOME=` (IP literal, validated by API and bridge) |
@@ -611,8 +612,9 @@ One row per server; primary key mirrors `servers.id`. Stores Docker-level and Sq
 | `cpu_affinity` | `text` | YES | NULL | **Inert** (#53): no cgroup/cpuset is applied |
 | `cpu_weight` | `integer` | YES | NULL | **Inert** (#53) |
 | `niceness` | `integer` | YES | NULL | **Inert** (#53) |
-| `memory_high_mb` | `integer` | YES | NULL | **Inert** (#53) |
-| `memory_max_mb` | `integer` | YES | NULL | **Inert** (#53): the container runs without a memory limit |
+| `memory_high_mb` | `integer` | YES | NULL | Soft memory limit in MiB (`--memory-reservation`); applied (#157) |
+| `memory_max_mb` | `integer` | YES | NULL | Hard memory limit in MiB (`--memory`); NULL = the container runs without a memory limit (#157) |
+| `pids_limit` | `integer` | YES | NULL | `--pids-limit`; NULL = unlimited (#157) |
 | `io_weight` | `integer` | YES | NULL | **Inert** (#53) |
 | `chat_commands_enabled` | `boolean` | NO | `true` | AUTO-4 (#75): per-server toggle for panel-owned in-game chat commands (`!stats`/`!rules`/`!report`); disable where an RNSquadJS sidecar runs its own `chatCommands` |
 | `rules_text` | `text` | YES | NULL | AUTO-4 (#75): text returned in-game for `!rules` (capped to the RCON single-message limit) |
@@ -776,7 +778,8 @@ here nor in `player_vehicle_stats.kills`, on the incremental path and in the
 reconcile/rebuild SQL alike (`attacker_player_id IS DISTINCT FROM victim_player_id`).
 Rows aggregated before that rule may still include suicides as kills; a full
 `reconcileDossierAggregates(sql)` reports them and `{ repair: true }` rebuilds
-from the retained events.
+from the retained events (`retainedOnly: true` limits both to the players whose
+whole history is retained; see [dossier-repair.md](../../operations/dossier-repair.md)).
 
 ### `player_vehicle_stats`
 

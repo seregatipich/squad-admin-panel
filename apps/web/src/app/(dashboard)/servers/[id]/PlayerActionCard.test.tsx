@@ -73,7 +73,7 @@ function urlsOf(fetchMock: ReturnType<typeof stubCardApi>): string[] {
   return fetchMock.mock.calls.map(([input]) => String(input));
 }
 
-async function renderCard(permissions: string[] = ALL_PERMISSIONS) {
+async function renderCard(permissions: string[] = ALL_PERMISSIONS, canViewCombat = false) {
   const view = render(
     <PlayerActionCard
       player={PLAYER}
@@ -81,6 +81,7 @@ async function renderCard(permissions: string[] = ALL_PERMISSIONS) {
       canChat={false}
       abilities={ABILITIES}
       panelPermissions={permissions}
+      canViewCombat={canViewCombat}
       onClose={() => {}}
       onQuickAction={() => {}}
       onMessage={() => {}}
@@ -169,6 +170,31 @@ describe('PlayerActionCard — шапка и вкладки', () => {
     );
     await act(async () => {});
     expect(screen.getByText('EOS').nextElementSibling).toHaveTextContent('—');
+  });
+});
+
+describe('PlayerActionCard — боевые вкладки и combat_view (#157)', () => {
+  const COMBAT_TAB_NAMES = ['Фраги', 'Смерти', 'Тимкиллы'];
+
+  it('без флага combat_view не показывает боевые вкладки и не шлёт их запросы', async () => {
+    const fetchMock = stubCardApi();
+    await renderCard(ALL_PERMISSIONS, false);
+    for (const name of COMBAT_TAB_NAMES) {
+      expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('tab', { name: 'История' })).toBeInTheDocument();
+    expect(urlsOf(fetchMock).some((url) => url.includes('/combat-events'))).toBe(false);
+  });
+
+  it('с флагом combat_view показывает три вкладки и грузит их', async () => {
+    const fetchMock = stubCardApi();
+    await renderCard(ALL_PERMISSIONS, true);
+    for (const name of COMBAT_TAB_NAMES) {
+      expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    }
+    await waitFor(() =>
+      expect(urlsOf(fetchMock).filter((url) => url.includes('/combat-events'))).toHaveLength(3),
+    );
   });
 });
 

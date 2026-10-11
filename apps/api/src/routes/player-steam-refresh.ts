@@ -24,8 +24,11 @@ export const STEAM_REFRESH_RATE_LIMIT_PER_MINUTE = 20;
  *
  * The three Steam reads go through the `@squad/steam-api` Redis caches shared
  * with the background refresh worker: profile 1 h, bans 6 h, owned games 24 h.
- * That is deliberate: repeated clicks persist the cached snapshot instead of
- * burning the operator's daily Steam quota. The write is all-or-nothing — if
+ * Repeated clicks persist the cached profile and owned games instead of burning
+ * the operator's daily Steam quota, but the ban lookup bypasses its cache: a
+ * refresh exists to pick up a new VAC or game ban, which the 6 h cache would
+ * hide (the per-user rate limit below bounds the extra `GetPlayerBans` calls,
+ * and the fresh answer is written back for everyone else). The write is all-or-nothing — if
  * any of the three reads fails, or `GetPlayerBans` omits the player, the route
  * answers 502 and leaves the stored snapshot untouched, so a partial outage
  * never produces a half-updated row or erases a recorded VAC status.
@@ -77,7 +80,7 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
       const deps = { apiKey, redis: app.redis };
       const [profile, bans, ownedGames] = await Promise.all([
         fetchSteamProfile(steamId64, deps),
-        fetchSteamBans([steamId64], deps),
+        fetchSteamBans([steamId64], { ...deps, bypassCache: true }),
         fetchSteamOwnedGames(steamId64, deps),
       ]);
       // A bans answer that omits this player is a failed read, not a clean
