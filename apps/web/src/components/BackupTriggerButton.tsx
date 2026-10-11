@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { AlertDialog, Button, InlineBanner } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeHostActionError } from '@/lib/api-error-text';
 
 type Phase = 'idle' | 'confirming' | 'running' | 'done' | 'error';
 
@@ -44,8 +45,7 @@ export function BackupTriggerButton({ disabled, disabledReason, onBackedUp }: Pr
         if (res.error.status === 403) {
           setErrorText('Нет прав на эту операцию.');
         } else {
-          const j = res.error.jsonBody<{ detail?: string }>();
-          setErrorText(`Не удалось создать бэкап: ${j?.detail ?? `HTTP ${res.error.status}`}`);
+          setErrorText(`Не удалось создать бэкап: ${describeHostActionError(res.error)}`);
         }
         setPhase('error');
         return;

@@ -147,4 +147,72 @@ describe('AdminsCfgDriftBanner', () => {
       vi.useRealTimers();
     }
   });
+
+  it('maps a sync error code to Russian text instead of showing the raw code', async () => {
+    const drift = {
+      state: 'drift',
+      last_synced_at: null,
+      last_segment_hash: 'aaa',
+      last_db_hash: 'bbb',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) =>
+        String(input).includes('/drift')
+          ? Promise.resolve(new Response(JSON.stringify({ server_id: 's1', status: drift })))
+          : Promise.resolve(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })),
+      ),
+    );
+    render(<AdminsCfgDriftBanner serverId="s1" canSync />);
+
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Синхронизировать' }));
+
+    expect(await screen.findByText('Недостаточно прав для синхронизации')).toBeInTheDocument();
+    expect(screen.queryByText(/forbidden/)).toBeNull();
+  });
+
+  it('keeps the sync button busy until the follow-up status refresh finished', async () => {
+    vi.useFakeTimers();
+    let driftReads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (!String(input).includes('/drift')) {
+          return Promise.resolve(new Response('{}', { status: 200 }));
+        }
+        driftReads += 1;
+        const state = driftReads === 1 ? 'drift' : 'in_sync';
+        const status = {
+          state,
+          last_synced_at: null,
+          last_segment_hash: 'aaa',
+          last_db_hash: 'bbb',
+        };
+        return Promise.resolve(new Response(JSON.stringify({ server_id: 's1', status })));
+      }),
+    );
+    try {
+      render(<AdminsCfgDriftBanner serverId="s1" canSync />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Синхронизировать' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+
+      // POST has long finished, the refresh is still pending: no second click allowed.
+      expect(screen.getByRole('button', { name: 'Синхронизировать' })).toBeDisabled();
+      expect(driftReads).toBe(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(driftReads).toBe(2);
+      expect(screen.queryByRole('button', { name: 'Синхронизировать' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
