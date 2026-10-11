@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReportAnalytics } from './analytics-data';
 import { ReportsAnalytics } from './ReportsAnalytics';
@@ -152,5 +152,157 @@ describe('ReportsAnalytics', () => {
     const { container } = render(<ReportsAnalytics />);
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+});
+
+const SERVERS = {
+  items: [
+    { id: 'srv-1', display_name: 'Сервер 1' },
+    { id: 'srv-2', display_name: 'Сервер 2' },
+  ],
+};
+
+function analyticsUrl(calls: string[], index: number): URL {
+  const url = calls.filter((entry) => entry.startsWith('/api/v1/analytics/reports'))[index];
+  return new URL(url ?? '', 'http://panel.local');
+}
+
+describe('ReportsAnalytics loading', () => {
+  it('offers a retry after a failed load and shows the data once it succeeds', async () => {
+    let analyticsCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/servers')) {
+          return Promise.resolve(new Response(JSON.stringify(SERVERS), { status: 200 }));
+        }
+        analyticsCalls += 1;
+        return Promise.resolve(
+          analyticsCalls === 1
+            ? new Response('boom', { status: 500 })
+            : new Response(JSON.stringify(FIXTURE), { status: 200 }),
+        );
+      }),
+    );
+
+    render(<ReportsAnalytics />);
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    await waitFor(() => expect(screen.getByText('12')).toBeInTheDocument());
+    expect(screen.queryByText('Не удалось загрузить аналитику')).not.toBeInTheDocument();
+  });
+
+  it('keeps the newest answer when an older request resolves last', async () => {
+    let releaseStale: (response: Response) => void = () => {};
+    let analyticsCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/servers')) {
+          return Promise.resolve(new Response(JSON.stringify(SERVERS), { status: 200 }));
+        }
+        analyticsCalls += 1;
+        if (analyticsCalls === 2) {
+          return new Promise<Response>((resolve) => {
+            releaseStale = resolve;
+          });
+        }
+        const total = analyticsCalls === 1 ? 5 : 7;
+        return Promise.resolve(
+          new Response(JSON.stringify({ ...FIXTURE, summary: { ...FIXTURE.summary, total } }), {
+            status: 200,
+          }),
+        );
+      }),
+    );
+
+    render(<ReportsAnalytics />);
+    await screen.findByText('5');
+    await screen.findByRole('option', { name: 'Сервер 1' });
+    fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: 'srv-1' } });
+    await waitFor(() => expect(analyticsCalls).toBe(2));
+    fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: 'srv-2' } });
+    await screen.findByText('7');
+
+    await act(async () => {
+      releaseStale(
+        new Response(JSON.stringify({ ...FIXTURE, summary: { ...FIXTURE.summary, total: 99 } }), {
+          status: 200,
+        }),
+      );
+    });
+
+    expect(screen.getByText('7')).toBeInTheDocument();
+    expect(screen.queryByText('99')).not.toBeInTheDocument();
+  });
+
+  it('moves the window end forward on every load instead of freezing it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-07-10T10:00:00.000Z'));
+      const calls: string[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = String(input);
+          calls.push(url);
+          const body = url.startsWith('/api/v1/servers') ? SERVERS : FIXTURE;
+          return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+        }),
+      );
+
+      render(<ReportsAnalytics />);
+      await screen.findByText('12');
+      await screen.findByRole('option', { name: 'Сервер 1' });
+      vi.setSystemTime(new Date('2026-07-10T10:30:00.000Z'));
+      fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: 'srv-1' } });
+
+      await waitFor(() =>
+        expect(calls.filter((url) => url.startsWith('/api/v1/analytics/reports'))).toHaveLength(2),
+      );
+      expect(analyticsUrl(calls, 0).searchParams.get('to')).toBe('2026-07-10T10:00:00.000Z');
+      expect(analyticsUrl(calls, 1).searchParams.get('to')).toBe('2026-07-10T10:30:00.000Z');
+      await waitFor(() => {
+        const csv = screen.getByRole('link', { name: 'Скачать CSV' }).getAttribute('href') ?? '';
+        expect(new URL(csv, 'http://panel.local').searchParams.get('to')).toBe(
+          '2026-07-10T10:30:00.000Z',
+        );
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not chart a moderator who has resolved nothing as an instant 0 s response', async () => {
+    const noResolutions: ReportAnalytics = {
+      ...FIXTURE,
+      by_handler: [
+        {
+          player_id: 'handler-2',
+          name: 'Newcomer',
+          handled: 1,
+          resolved: 0,
+          rejected: 0,
+          avg_resolution_seconds: null,
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const body = String(input).startsWith('/api/v1/servers') ? SERVERS : noResolutions;
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }),
+    );
+
+    render(<ReportsAnalytics />);
+
+    await screen.findByText('12');
+    expect(
+      screen.queryByText('Среднее время решения по модераторам (SLA)'),
+    ).not.toBeInTheDocument();
   });
 });
