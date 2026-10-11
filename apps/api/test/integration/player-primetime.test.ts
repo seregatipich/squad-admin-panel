@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { playerIpHistory, playerSessions, players, roles, servers } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -34,13 +33,18 @@ interface PrimetimeResponse {
   } | null;
 }
 
-async function seedPlayer(name: string, steamSeed: number): Promise<string> {
+async function seedPlayer(
+  name: string,
+  steamSeed: number,
+  roleId: string | null = null,
+): Promise<string> {
   const [row] = await h.db
     .insert(players)
     .values({
       steamId64: testSteamId(steamSeed),
       canonicalName: name,
       canonicalNameNormalized: name.toLowerCase(),
+      roleId,
     })
     .returning({ id: players.id });
   if (!row) throw new Error('row: insert returned no row');
@@ -129,8 +133,7 @@ describeIfDb('GET /api/v1/players/:playerId/primetime', () => {
       panelAccess: true,
       canViewIps: false,
     });
-    const readerId = await seedPlayer('Читатель без IP', 872004);
-    await h.db.update(players).set({ roleId }).where(eq(players.id, readerId));
+    const readerId = await seedPlayer('Читатель без IP', 872004, roleId);
     invalidateAllPermissionCaches();
     const { token } = await createSession(h.db, h.redis, {
       playerId: readerId,
