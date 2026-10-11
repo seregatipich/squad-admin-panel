@@ -12,7 +12,6 @@
 | `DIAG_JOURNALD_SINCE` | no | `30s ago` | all | `--since` window for the initial `journalctl -f` invocation. Larger windows replay more history on restart. | no |
 | `LOG_LEVEL` | no | `info` | all | Pino log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`). Set to `debug` to log every parsed row. | no |
 | `HOSTNAME` | no | unset | all | Read by `startHeartbeat` and included in the heartbeat payload. Docker sets it automatically. | no |
-| `VITEST` | no | unset | tests only | If set to `'true'` the module exports `flushBatch` without auto-running `main()`. | no |
 
 ## Hard-coded constants
 

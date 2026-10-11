@@ -33,7 +33,7 @@ Source: `apps/bridge/internal/rpc/types.go`.
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Caller-assigned request identifier; echoed back in the response. |
-| `method` | string | One of the 27 whitelisted RPC methods. |
+| `method` | string | One of the whitelisted RPC methods (`BRIDGE_METHODS`). |
 | `params` | object (optional) | Method-specific parameters. Omitted for methods that take no params (e.g., `host_info`). |
 | `cancel` | string (optional) | Makes the frame a **cancel frame** (`{ "cancel": "<id>" }`, no `id`/`method`): cancel the in-flight request `<id>` on the same connection. Sent by the client when its own timeout for that request fires. The bridge cancels that request's context and sends no response; an unknown id is ignored. |
 

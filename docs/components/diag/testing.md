@@ -59,12 +59,9 @@ This proves the fallback contract: Redis failures do not propagate to the caller
 
 | Concern | Where it lives |
 |---|---|
-| Real Redis `XADD` actually persists the entry | Consumer integration test (`worker-diag-flush`, Task 4). |
-| `worker-diag-flush` batches into Postgres correctly | `apps/workers/diag-flush/test/contract.test.ts` (Task 4). |
-| Bundle endpoint reads `diagnostic_events` and renders Markdown | `apps/api/test/diagnostics-bundle.test.ts` (later task). |
-| Wipe endpoint truncates partitions and `XTRIM`s the stream | `apps/api/test/diagnostics-wipe.test.ts` (later task). |
-| `audit_log` rows fan out into `diagnostic_events` via `kind:'audit'` | `apps/api/test/audit-fanout.test.ts` (later task). |
-| Per-request `requestId` propagation through Fastify | `apps/api/test/diag-decorator.test.ts` (Task 5). |
+| Real Redis `XADD` actually persists the entry | `apps/workers/diag-flush/test/flush-batch.integration.test.ts`. |
+| `worker-diag-flush` batches into Postgres correctly | `apps/workers/diag-flush/test/flush-batch.test.ts` and `contract.test.ts`. |
+| Bundle endpoint reads `diagnostic_events` and renders Markdown, and the wipe endpoint truncates partitions and `XTRIM`s the stream | The api diagnostics tests under `apps/api/test/` (`diag-*.test.ts`). |
 
 The producer-side library does not need a Tier 2 or Tier 3 test of its own — it has no I/O surface beyond `xadd`, and the contract test against a real Redis is the consumer's concern.
 

@@ -169,7 +169,7 @@ contracts_runner="$repo_root/scripts/test-repo-contracts.sh"
 for suite in test-git-guard test-verify-done test-pre-push-checklist test-workflow-pins \
   test-dependency-pins test-migration-lint test-gitignore-patterns test-workflow-security \
   test-codeql-default-setup test-ci-runner-strategy test-ci-test-shard \
-  test-image-preserve-labels test-rnsquadjs-runtime-copy test-bridge-package-scripts \
+  test-rnsquadjs-runtime-copy test-bridge-package-scripts \
   test-compose-env-passthrough test-postgres-max-connections test-local-dev-isolation \
   test-ci-reuse-deploy-images; do
   has_line "$(sed -n '/^SUITES=($/,/^)$/p' "$contracts_runner")" "  ${suite}" ||

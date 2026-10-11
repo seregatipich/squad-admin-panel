@@ -54,14 +54,14 @@ sudo ./scripts/rebuild.sh
                     ┌─────────┼─────────┐
                     │         │         │
                ┌────▼───┐ ┌──▼──┐ ┌────▼────┐
-               │  API   │ │ Web │ │ Workers  │  (21 packages)
+               │  API   │ │ Web │ │ Workers  │
                │Fastify │ │Next │ │  Node.js │
                └──┬──┬──┘ └─────┘ └────┬────┘
                   │  │                  │
            ┌──────┘  └──────┐           │
       ┌────▼────┐     ┌────▼────┐  ┌───▼────┐
       │Postgres │     │  Redis  │  │ Bridge │  Go daemon (root)
-      │  16     │     │   7     │  │  Unix  │  27 RPC methods
+      │  18     │     │   8     │  │  Unix  │  RPC allowlist
       └─────────┘     └─────────┘  │ socket │
                                    └───┬────┘
                                        │
@@ -84,7 +84,7 @@ sudo ./scripts/rebuild.sh
 | **worker-log-ingest** | Docker log tailing, Squad log parsing |
 | **worker-metrics-sampler** | Host metrics collection (CPU, memory, disk) |
 | **worker-diag-flush** | Diagnostic event batching to database |
-| **worker-audit-archiver** | Cold-archives audit log rows >90 days |
+| **worker-audit-archiver** | Stub: heartbeat only, nothing is archived yet (cold-archiving of audit rows older than 90 days is planned) |
 | **worker-event-partition** | Monthly partition rotation |
 | **worker-config-sync** | Config sync and drift detection |
 | **worker-\*** (the rest) | The other 12 workers in `docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Of the 21 packages under `apps/workers/`, `backup` and `stats` have no `worker-*` service in the file |
