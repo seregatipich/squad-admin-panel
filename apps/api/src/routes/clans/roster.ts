@@ -73,7 +73,9 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
 
       const sortColumn = {
         name: sql`p.canonical_name`,
-        role: sql`cm.member_role`,
+        // Rank order (leader, deputy, member), not the alphabetical order of
+        // the stored enum values, which would put deputies before the leader.
+        role: sql`CASE cm.member_role WHEN 'leader' THEN 0 WHEN 'deputy' THEN 1 ELSE 2 END`,
         priority: sql`cm.has_priority`,
         joined_at: sql`cm.joined_at`,
         last_seen: sql`p.last_seen_at`,

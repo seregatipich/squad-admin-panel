@@ -242,6 +242,23 @@ describeIfDb('GET /api/v1/clans/:id/members', () => {
     expect(body.items[0]?.player_id).toBe(clan.leaderId);
   });
 
+  it('sorts by role in rank order, leader before deputy before member', async () => {
+    const clan = await seedClan();
+    const roles = async (order: 'asc' | 'desc') => {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/clans/${clan.clanId}/members?sort=role&order=${order}`,
+        headers: { cookie: managerCookie },
+      });
+      expect(res.statusCode).toBe(200);
+      return (res.json() as { items: Array<{ member_role: string }> }).items.map(
+        (member) => member.member_role,
+      );
+    };
+    expect(await roles('asc')).toEqual(['leader', 'deputy', 'member']);
+    expect(await roles('desc')).toEqual(['member', 'deputy', 'leader']);
+  });
+
   it('filters the roster by nickname', async () => {
     const clan = await seedClan();
     const res = await h.app.inject({
@@ -310,12 +327,12 @@ describeIfDb('GET /api/v1/clans/:id/members', () => {
 
   it('still reports the leader\'s own viewer_manage_level as "full" when their row is paginated off the current page (#509)', async () => {
     const clan = await seedClan();
-    // limit=1 sorted by role puts the deputy or member row first — never
-    // the leader's own row — yet the leader must still get full manage
+    // limit=1 sorted by role, lowest rank first, puts a member row first —
+    // never the leader's own row — yet the leader must still get full manage
     // capabilities: the client must not derive them from searching `items`.
     const res = await h.app.inject({
       method: 'GET',
-      url: `/api/v1/clans/${clan.clanId}/members?limit=1&sort=role&order=asc`,
+      url: `/api/v1/clans/${clan.clanId}/members?limit=1&sort=role&order=desc`,
       headers: { cookie: clan.leaderCookie },
     });
     expect(res.statusCode).toBe(200);

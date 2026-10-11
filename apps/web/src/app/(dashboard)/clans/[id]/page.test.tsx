@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -249,6 +249,182 @@ describe('ClanDetailPage — race between loadMatches() calls (#519)', () => {
 
     expect(screen.queryByText('StaleMap')).not.toBeInTheDocument();
     expect(screen.getByText('FilteredMap')).toBeInTheDocument();
+  });
+});
+
+async function renderDetail(fetchMock: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal('fetch', fetchMock);
+  const params = Promise.resolve({ id: CLAN.id });
+  await act(async () => {
+    render(
+      <Suspense fallback={null}>
+        <ClanDetailPage params={params} />
+      </Suspense>,
+    );
+  });
+}
+
+function rosterBody(viewerManageLevel: 'full' | 'deputy' | null) {
+  return {
+    clan_id: CLAN.id,
+    items: [],
+    total: 0,
+    page: 1,
+    limit: 25,
+    priority_count: 0,
+    max_priority_slots: 10,
+    viewer_manage_level: viewerManageLevel,
+  };
+}
+
+/** Routes every request the page makes; `overrides` replace single endpoints. */
+function detailFetch(
+  overrides: Record<string, () => Promise<Response>> = {},
+  options: { canManageClans?: boolean } = {},
+) {
+  return vi.fn((input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    for (const [prefix, handler] of Object.entries(overrides)) {
+      if (url.startsWith(prefix)) return handler();
+    }
+    if (url === `/api/v1/clans/${CLAN.id}?include=none`) return json(CLAN);
+    if (url === `/api/v1/clans/${CLAN.id}/online`) return json({ clan_id: CLAN.id, servers: [] });
+    if (url === '/api/v1/servers') return json({ items: [] });
+    if (url === '/api/v1/me') return json({ can_manage_clans: options.canManageClans ?? false });
+    if (url.startsWith(`/api/v1/clans/${CLAN.id}/matches`)) {
+      return json({ clan_id: CLAN.id, items: [], next_cursor: null, limit: 20 });
+    }
+    if (url.startsWith(`/api/v1/clans/${CLAN.id}/members`)) return json(rosterBody(null));
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+}
+
+describe('ClanDetailPage — ошибки загрузки', () => {
+  it('показывает ошибку истории матчей с повтором вместо вечного скелета', async () => {
+    let matchesCalls = 0;
+    await renderDetail(
+      detailFetch({
+        [`/api/v1/clans/${CLAN.id}/matches`]: () => {
+          matchesCalls += 1;
+          if (matchesCalls === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          return json({
+            clan_id: CLAN.id,
+            items: [matchItem({ map: 'RetriedMap' })],
+            next_cursor: null,
+            limit: 20,
+          });
+        },
+      }),
+    );
+
+    expect(await screen.findByText('Не удалось загрузить историю матчей')).toBeInTheDocument();
+    expect(screen.getByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('У клана пока нет матчей')).not.toBeInTheDocument();
+
+    const banner = screen.getByText('Не удалось загрузить историю матчей').closest('[role]');
+    fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('RetriedMap')).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить историю матчей')).not.toBeInTheDocument();
+  });
+
+  it('не оставляет строки прежнего фильтра и курсор, если смена фильтра не загрузилась', async () => {
+    let matchesCalls = 0;
+    await renderDetail(
+      detailFetch({
+        '/api/v1/servers': () =>
+          json({
+            items: [
+              { id: 'srv-1', display_name: 'Сервер 1' },
+              { id: 'srv-2', display_name: 'Сервер 2' },
+            ],
+          }),
+        [`/api/v1/clans/${CLAN.id}/matches`]: () => {
+          matchesCalls += 1;
+          if (matchesCalls === 1) {
+            return json({
+              clan_id: CLAN.id,
+              items: [matchItem({ map: 'InitialMap' })],
+              next_cursor: 'CURSOR_1',
+              limit: 20,
+            });
+          }
+          return Promise.resolve(new Response(null, { status: 500 }));
+        },
+      }),
+    );
+
+    await screen.findByText('InitialMap');
+    fireEvent.change(await screen.findByRole('combobox', { name: /сервер матча/i }), {
+      target: { value: 'srv-2' },
+    });
+
+    expect(await screen.findByText('Не удалось загрузить историю матчей')).toBeInTheDocument();
+    expect(screen.queryByText('InitialMap')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /показать ещё/i })).not.toBeInTheDocument();
+  });
+
+  it('показывает ошибку списка онлайна, пока он ни разу не загрузился', async () => {
+    await renderDetail(
+      detailFetch({
+        [`/api/v1/clans/${CLAN.id}/online`]: () =>
+          Promise.resolve(new Response(null, { status: 500 })),
+      }),
+    );
+
+    expect(await screen.findByText('Не удалось загрузить список онлайна')).toBeInTheDocument();
+    expect(screen.queryByText('Никого нет в игре')).not.toBeInTheDocument();
+  });
+
+  it('не показывает колонки «Команда» и «Отряд» онлайна: API их не заполняет', async () => {
+    await renderDetail(
+      detailFetch({
+        [`/api/v1/clans/${CLAN.id}/online`]: () =>
+          json({
+            clan_id: CLAN.id,
+            servers: [
+              {
+                server_id: 'srv-1',
+                server_name: 'Сервер 1',
+                server_slug: 'srv-1',
+                members: [
+                  {
+                    player_id: 'p-1',
+                    name: 'Рядовой',
+                    team: null,
+                    squad: null,
+                    session_started_at: '2026-07-01T10:00:00.000Z',
+                  },
+                ],
+              },
+            ],
+          }),
+      }),
+    );
+
+    const table = await screen.findByRole('table', { name: /Участники клана на сервере/ });
+    expect(within(table).queryByRole('columnheader', { name: 'Команда' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Отряд' })).not.toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Участник' })).toBeInTheDocument();
+  });
+});
+
+describe('ClanDetailPage — защита тега для главы и заместителя', () => {
+  it.each(['full', 'deputy'] as const)(
+    'даёт переключатель вьюеру с правом %s внутри клана без can_manage_clans',
+    async (level) => {
+      await renderDetail(
+        detailFetch({ [`/api/v1/clans/${CLAN.id}/members`]: () => json(rosterBody(level)) }),
+      );
+
+      expect(await screen.findByRole('switch', { name: 'Защита тега' })).toBeInTheDocument();
+    },
+  );
+
+  it('оставляет рядовому участнику только статус', async () => {
+    await renderDetail(detailFetch());
+
+    await screen.findByText('Защита выключена');
+    expect(screen.queryByRole('switch', { name: 'Защита тега' })).not.toBeInTheDocument();
   });
 });
 
