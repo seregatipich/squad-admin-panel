@@ -174,3 +174,29 @@ export async function recomputeCoplayForAllSessions(
     now,
   });
 }
+
+/**
+ * Deletes the `player_coplay` buckets that fell out of the
+ * {@link COPLAY_WINDOW_DAYS}-day read window.
+ *
+ * Every reader sums the last {@link COPLAY_WINDOW_DAYS} daily buckets (the
+ * co-play partner list and the alt-candidate scorer), so rows older than that
+ * are never read, yet the hourly rebuild only touches yesterday and today and
+ * nothing else removed them: the table grew by a day of pair rows forever.
+ * Rows from the cutoff day on are kept, one day more than the readers use.
+ * Served by `player_coplay_window_start_idx`; idempotent.
+ *
+ * @param sql postgres.js connection
+ * @param now reference clock; the window ends on its UTC day
+ * @returns number of rows deleted
+ */
+export async function pruneCoplayOutsideWindow(
+  sql: postgres.Sql,
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoffDay = utcDayKey(new Date(now.getTime() - COPLAY_WINDOW_DAYS * DAY_MS));
+  const deleted = await sql`
+    DELETE FROM player_coplay WHERE window_start < ${cutoffDay}::date
+  `;
+  return deleted.count;
+}

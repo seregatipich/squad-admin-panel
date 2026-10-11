@@ -1,6 +1,11 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { recomputeCoplayForAllSessions, recomputeCoplayWindow } from '../src/coplay/aggregate.js';
+import {
+  COPLAY_WINDOW_DAYS,
+  pruneCoplayOutsideWindow,
+  recomputeCoplayForAllSessions,
+  recomputeCoplayWindow,
+} from '../src/coplay/aggregate.js';
 import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
@@ -370,5 +375,36 @@ describeIfDb('recomputeCoplayWindow', () => {
     const row = defined((await coplayRows())[0]);
     expect(row.overlap_seconds).toBe(3600);
     expect(row.window_start).toBe('2026-07-01');
+  });
+});
+
+describeIfDb('pruneCoplayOutsideWindow', () => {
+  async function seedBucket(windowStart: string) {
+    await sql`
+      INSERT INTO player_coplay
+        (player_a_id, player_b_id, server_id, window_start, overlap_seconds, shared_session_count)
+      VALUES (${PLAYER_A}, ${PLAYER_B}, ${SERVER_1}, ${windowStart}::date, 60, 1)
+    `;
+  }
+
+  it('deletes only the buckets older than the read window and reports how many', async () => {
+    // NOW is 2026-07-10: the cutoff day is NOW - COPLAY_WINDOW_DAYS = 2026-04-11.
+    expect(COPLAY_WINDOW_DAYS).toBe(90);
+    await seedBucket('2026-04-09');
+    await seedBucket('2026-04-10');
+    await seedBucket('2026-04-11');
+    await seedBucket('2026-07-10');
+
+    expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(2);
+    expect((await coplayRows()).map((row) => row.window_start)).toEqual([
+      '2026-04-11',
+      '2026-07-10',
+    ]);
+  });
+
+  it('is idempotent', async () => {
+    await seedBucket('2026-01-01');
+    expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(1);
+    expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(0);
   });
 });

@@ -50,6 +50,8 @@ export const chatCommandInvocations = pgTable(
       table.serverId,
       table.createdAt,
     ),
+    // Retention prune by age, across servers (worker-event-partition, migration 0148).
+    createdAtIdx: index('chat_command_invocations_created_at_idx').on(table.createdAt),
     commandCheck: check(
       'chat_command_invocations_command_check',
       sql`command IN ('stats','rules','report')`,
