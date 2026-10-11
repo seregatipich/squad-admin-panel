@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const assetIdParam = z.object({
   assetId: z
@@ -39,11 +40,7 @@ function serialize(row: VehicleCatalogRow): VehicleCatalogView {
 }
 
 function readGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.combatView) {
+  if (!requestUser(req).permissions.combatView) {
     reply.code(403);
     return { error: 'forbidden' };
   }

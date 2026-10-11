@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
+import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
 const LIMIT_MAX = 200;
@@ -97,11 +98,7 @@ function decodeDamageCursor(raw: string): { damage: string; id: bigint } | null 
 }
 
 function combatGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.combatView) {
+  if (!requestUser(req).permissions.combatView) {
     reply.code(403);
     return { error: 'forbidden' };
   }

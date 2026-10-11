@@ -25,7 +25,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { encodeLastSeenCursor, parseLastSeenCursor } from '../lib/last-seen-cursor.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 const PAGE_SIZE_DEFAULT = 50;
@@ -167,9 +166,6 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/suspects',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const markTypeIds = parseMarkTypeIds(req.query.mark_type_ids);
       if (markTypeIds === 'invalid') {
         reply.code(400);

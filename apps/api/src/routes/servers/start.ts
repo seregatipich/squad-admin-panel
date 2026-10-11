@@ -2,6 +2,7 @@ import { serverSettings, servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { requestUser } from '../../lib/request-user.js';
 import { relaunchSidecar } from '../../lib/rnsquadjs.js';
 import { runFreshServerContainer } from '../../lib/server-container.js';
 import { isExternalRuntime, rejectExternalServer } from '../../lib/server-runtime.js';
@@ -54,7 +55,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         reply.code(400);
         return { error: 'server_not_installed' };
       }
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const startT0 = Date.now();
       await req.diag.emit({
         component: 'api',
@@ -187,7 +188,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         reply.code(400);
         return { error: 'server_not_installed' };
       }
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const restartT0 = Date.now();
       await req.diag.emit({
         component: 'api',

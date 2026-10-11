@@ -3,6 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { requestUser } from '../lib/request-user.js';
 
 const SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
 const LIMIT_MAX = 200;
@@ -56,11 +57,7 @@ type TeamkillEventRow = Record<string, unknown> & {
 };
 
 function combatGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.combatView) {
+  if (!requestUser(req).permissions.combatView) {
     reply.code(403);
     return { error: 'forbidden' };
   }

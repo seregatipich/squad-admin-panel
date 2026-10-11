@@ -15,6 +15,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { fireAutoPrune } from '../../lib/auto-prune.js';
 import { encrypt, serialize } from '../../lib/crypto.js';
 import { isUniqueViolation } from '../../lib/pg-errors.js';
+import { requestUser } from '../../lib/request-user.js';
 import { softDeleteServer } from '../../lib/server-delete.js';
 import { hasContainerPortConflict } from '../../lib/server-ports.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
@@ -294,7 +295,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         reply.code(404);
         return { error: 'not_found' };
       }
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const softDeleteT0 = Date.now();
       await req.diag.emit({
         component: 'api',
@@ -311,9 +312,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             db: app.db,
             bridge: app.bridge,
             log: req.log,
-            actorPlayerId: req.user?.playerId ?? null,
+            actorPlayerId: requestUser(req).playerId ?? null,
             actorIp: req.ip ?? null,
-            actorLabel: req.user ? `player:${req.user.playerId}` : 'system',
+            actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
             redis: app.redis,
           },
           row.id,
@@ -325,7 +326,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           data: {
             server_id: row.id,
             deleted_at: new Date().toISOString(),
-            by: req.user?.playerId ?? null,
+            by: requestUser(req).playerId ?? null,
           },
         });
         await req.diag.emit({
@@ -346,7 +347,12 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         // dangling images that the squad-server stack left behind. Fire
         // and forget — the response to the operator returns immediately
         // and the prune logs/audits when it completes.
-        fireAutoPrune(app, `server.delete:${row.id}`, req.user?.playerId ?? null, req.ip ?? null);
+        fireAutoPrune(
+          app,
+          `server.delete:${row.id}`,
+          requestUser(req).playerId ?? null,
+          req.ip ?? null,
+        );
         return { ok: true, ...result };
       } catch (err) {
         const errorMessage = (err as Error).message;

@@ -14,9 +14,9 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { loadEconomySettings } from '../lib/economy-settings.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 
 const DEFAULT_LIMIT = 50;
@@ -457,9 +457,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/subscriptions',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const rows = await app.db
         .select({ subscription: vipSubscriptions, tierName: vipTiers.name })
         .from(vipSubscriptions)
@@ -479,7 +477,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = grantGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

@@ -17,6 +17,7 @@ import { type AdminsCfgSyncEvent, publishAdminsCfgSyncForServer } from '../lib/a
 import { writeAuditEntry } from '../lib/audit.js';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { decryptString, deserialize } from '../lib/crypto.js';
+import { requestUser } from '../lib/request-user.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
@@ -460,11 +461,9 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       }
       // #292: a retry must not replay the previous attempt's terminal line.
       app.installProgress.reset(id);
-      const actor = req.user
-        ? { kind: 'steam' as const, playerId: req.user.playerId, tokenId: null }
-        : { kind: 'system' as const, label: 'http-anonymous' };
-      const actorIp = req.ip ?? null;
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
+      const actor = { kind: 'steam' as const, playerId: actorPlayerId, tokenId: null };
+      const actorIp = req.ip;
       const requestId = req.requestId;
       const installDiag: Diag = {
         emit: (ev) => app.diag.emit({ ...ev, requestId: ev.requestId ?? requestId }),

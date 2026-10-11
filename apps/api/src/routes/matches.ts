@@ -5,7 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
 const LIMIT_DEFAULT = 50;
@@ -352,9 +352,6 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/matches',
     { schema: { querystring: listQuery }, config: { permissions: ['events:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const { sort, order, limit } = req.query;
       const clauses = buildFilters(req.query);
 
@@ -388,10 +385,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/matches/count',
     { schema: { querystring: countQuery }, config: { permissions: ['events:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const clauses = buildFilters(req.query);
       const rows = await app.db
         .select({ total: sql<number>`count(*)::int` })
@@ -408,12 +402,6 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['events:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) {
-        reply.header('content-type', 'application/json; charset=utf-8');
-        return denied;
-      }
-
       const clauses = buildFilters(req.query);
       const rows = await listSelection()
         .where(clauses.length > 0 ? and(...clauses) : undefined)
@@ -434,16 +422,13 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/matches/:id',
     { schema: { params: idParam }, config: { permissions: ['events:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const matchRows = await listSelection().where(eq(matches.id, req.params.id)).limit(1);
       const match = matchRows[0];
       if (!match) {
         reply.code(404);
         return { error: 'match_not_found' };
       }
-      const canViewCombat = req.user?.permissions.combatView === true;
+      const canViewCombat = requestUser(req).permissions.combatView === true;
 
       const rosterRows = await app.db
         .select({

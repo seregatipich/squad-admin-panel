@@ -1,24 +1,19 @@
-import type { SquadPermissionKey } from '@squad/shared-config';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { requestUser } from './request-user.js';
 
 /**
- * #308: `requireChangemap` was duplicated verbatim between server-map.ts and
- * server-map-vote.ts. It lives here so both route modules share one copy,
- * instead of a change to the auth shape needing to be repeated (and easily
- * missed) in every route file.
+ * Gate for the map routes that change the live server: the caller needs the
+ * Squad `changemap` permission. Sets the 403 status on denial.
+ *
+ * @returns The error body to send, or `null` when the caller may proceed.
  */
-export function requireSquadPermission(
+export function requireChangemap(
   req: FastifyRequest,
   reply: FastifyReply,
-  permission: SquadPermissionKey,
 ): { error: string; required_squad_permission?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.squadPermissions.has(permission)) {
+  if (!requestUser(req).permissions.squadPermissions.has('changemap')) {
     reply.code(403);
-    return { error: 'forbidden', required_squad_permission: permission };
+    return { error: 'forbidden', required_squad_permission: 'changemap' };
   }
   return null;
 }

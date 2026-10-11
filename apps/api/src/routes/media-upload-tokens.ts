@@ -5,7 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { MEDIA_MAX_UPLOAD_BYTES } from '../lib/media-storage.js';
 import { mintUploadToken, uploadTokenUrl } from '../lib/media-upload-tokens.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { entityExists } from './media-links.js';
 
 /**
@@ -31,9 +31,7 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

@@ -7,6 +7,7 @@ import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js'
 import { csvCell } from '../../lib/csv.js';
 import { publishDiscordRoleSync } from '../../lib/discord-role-sync.js';
 import { invalidatePermissionCache } from '../../lib/rbac.js';
+import { requestUser } from '../../lib/request-user.js';
 import { roleCeilingError, roleGrantBeyondActor } from '../../lib/role-guards.js';
 import { checkRoleAssignment } from '../../lib/role-hierarchy.js';
 import { COMMENT_MAX_LEN, roleIdParam } from '../../lib/role-members/common.js';
@@ -100,7 +101,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         reply.code(403);
         return { error: 'owner_assignment_forbidden' };
       }
-      const beyond = await roleGrantBeyondActor(app.db, role.id, req.user?.permissions);
+      const beyond = await roleGrantBeyondActor(app.db, role.id, requestUser(req).permissions);
       if (beyond.length > 0) {
         reply.code(403);
         return roleCeilingError(beyond);
@@ -211,7 +212,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         }
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.import',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

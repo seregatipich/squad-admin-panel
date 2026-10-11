@@ -3,10 +3,10 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { currentUser } from '../../lib/issues/current-user.js';
 import { issueQueries } from '../../lib/issues/queries.js';
 import { commentBody, idParam, patchBody } from '../../lib/issues/schemas.js';
 import { serializeComment, serializeIssue } from '../../lib/issues/views.js';
+import { requestUser } from '../../lib/request-user.js';
 
 /** Ticket edits (title, body, labels, assignee, state) and comments. */
 const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
@@ -23,8 +23,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
       if (!issue) {
@@ -124,8 +123,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
       if (!issue) {

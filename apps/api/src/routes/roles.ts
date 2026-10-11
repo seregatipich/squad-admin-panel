@@ -18,6 +18,7 @@ import {
   invalidateAllPermissionCaches,
   invalidatePermissionCacheForRole,
 } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { roleEtag } from '../lib/role-etag.js';
 import {
   capabilitiesBeyondActor,
@@ -322,7 +323,10 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         squadPermissions: req.body.squad_permissions,
         permissionKeys: [],
       };
-      const beyond = capabilitiesBeyondActor(roleCapabilities(requested), req.user?.permissions);
+      const beyond = capabilitiesBeyondActor(
+        roleCapabilities(requested),
+        requestUser(req).permissions,
+      );
       if (beyond.length > 0) {
         reply.code(403);
         return roleCeilingError(beyond);
@@ -389,7 +393,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           // as the DB write; the relay publishes it only after commit.
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.create',
-            actor_player_id: req.user?.playerId ?? null,
+            actor_player_id: requestUser(req).playerId ?? null,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });
@@ -426,7 +430,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         reply.code(400);
         return { error: 'owner_role_immutable' };
       }
-      if (req.user && !req.user.permissions.isOwner && req.user.permissions.roleId === roleRow.id) {
+      if (
+        req.user &&
+        !requestUser(req).permissions.isOwner &&
+        requestUser(req).permissions.roleId === roleRow.id
+      ) {
         reply.code(403);
         return { error: 'cannot_edit_own_role' };
       }
@@ -514,7 +522,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       const newlyGranted = [...roleCapabilities(afterGrant)].filter(
         (capability) => !alreadyGranted.has(capability),
       );
-      const beyond = capabilitiesBeyondActor(newlyGranted, req.user?.permissions);
+      const beyond = capabilitiesBeyondActor(newlyGranted, requestUser(req).permissions);
       if (beyond.length > 0) {
         reply.code(403);
         return roleCeilingError(beyond);
@@ -585,7 +593,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           if (affectsAdminsCfg) {
             await publishAdminsCfgSyncForAllServers(tx, {
               reason: 'role.update',
-              actor_player_id: req.user?.playerId ?? null,
+              actor_player_id: requestUser(req).playerId ?? null,
               enqueued_at: new Date().toISOString(),
               request_id: req.id,
             });
@@ -665,7 +673,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           await tx.delete(roles).where(eq(roles.id, req.params.id));
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.delete',
-            actor_player_id: req.user?.playerId ?? null,
+            actor_player_id: requestUser(req).playerId ?? null,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });

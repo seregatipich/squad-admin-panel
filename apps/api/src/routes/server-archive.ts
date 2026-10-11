@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { deletionBackupRows, restoreConfigsFromArchive } from '../lib/server-restore.js';
 import { isExternalRuntime, rejectExternalServer } from '../lib/server-runtime.js';
@@ -217,7 +218,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: idParam, body: restoreBody },
     },
     async (req, reply) => {
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const restoreT0 = Date.now();
       await req.diag.emit({
         component: 'api',
@@ -412,9 +413,9 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
           db: app.db,
           bridge: app.bridge,
           log: req.log,
-          actorPlayerId: req.user?.playerId ?? null,
+          actorPlayerId: requestUser(req).playerId ?? null,
           actorIp: req.ip ?? null,
-          actorLabel: req.user ? `player:${req.user.playerId}` : 'system',
+          actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
         },
         req.params.id,
         archive.id,

@@ -3,7 +3,6 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 import { MAX_WINDOW_DAYS, resolveWindow } from './analytics.js';
 
@@ -281,9 +280,6 @@ const statisticsRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: statisticsQuery },
     },
     async (req, reply) => {
-      const guard = panelGuard(req, reply);
-      if (guard) return guard;
-
       const { from, to } = resolveWindow(req.query.from, req.query.to);
       const days = dayKeysInWindow(from, to);
       const requested = parseServerFilter(req.query.servers);

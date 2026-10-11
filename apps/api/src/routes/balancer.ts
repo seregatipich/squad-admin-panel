@@ -21,6 +21,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
 const PAGE_SIZE_DEFAULT = 25;
@@ -210,7 +211,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -380,7 +381,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
           decision: body.decision,
           vetoReasonKind: body.veto_reason_kind ?? null,
           vetoReason: body.veto_reason ?? null,
-          decidedByPlayerId: req.user?.playerId ?? null,
+          decidedByPlayerId: requestUser(req).playerId ?? null,
         });
         await tx
           .update(balancerProposals)

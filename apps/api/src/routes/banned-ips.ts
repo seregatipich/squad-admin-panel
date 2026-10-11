@@ -5,7 +5,6 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
@@ -68,7 +67,7 @@ function snapshot(row: typeof bannedIpRules.$inferSelect) {
 }
 
 function hasBanPermission(req: FastifyRequest): boolean {
-  return req.user?.permissions.squadPermissions.has('ban') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('ban') ?? false;
 }
 
 function toRuleRow(row: typeof bannedIpRules.$inferSelect, authorName: string | null): RuleRow {
@@ -110,9 +109,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/banned-ips',
     { schema: { querystring: listQuery }, config: { audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { search, is_active, page, page_size } = req.query;
       const conditions: SQL[] = [];
       if (search) conditions.push(ilike(bannedIpRules.pattern, `%${escapeLike(search)}%`));
@@ -151,8 +148,6 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'banned_ip.create', resource: 'banned_ip' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
       if (!hasBanPermission(req)) {
         reply.code(403);
@@ -204,8 +199,6 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'banned_ip.update', resource: 'banned_ip' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       if (!hasBanPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'ban' };
@@ -273,8 +266,6 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'banned_ip.delete', resource: 'banned_ip' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       if (!hasBanPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'ban' };

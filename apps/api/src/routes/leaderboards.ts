@@ -14,8 +14,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { calendarDaySchema } from '../lib/calendar-day.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { playerSearchMatch } from '../lib/player-search.js';
+import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 const METRIC_FIELDS = {
@@ -143,9 +143,6 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const { metric, period, server_id, order, search } = req.query;
       let periodStart = resolvePeriodStart(period, req.query.period_start);
       let seasonMeta: SeasonMeta | null = null;
@@ -203,7 +200,7 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (search) {
-        const rateKey = `${SEARCH_RATE_LIMIT_PREFIX}${req.ip}:${req.user?.playerId ?? ''}`;
+        const rateKey = `${SEARCH_RATE_LIMIT_PREFIX}${req.ip}:${requestUser(req).playerId ?? ''}`;
         // INCR and EXPIRE NX in one MULTI: the key can never be left without a
         // TTL (which would lock search for this caller forever), and NX keeps a
         // live window from being extended by every further search.

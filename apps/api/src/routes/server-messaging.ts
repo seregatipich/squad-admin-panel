@@ -4,6 +4,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 
 const MESSAGE_MIN = 2;
@@ -35,7 +36,7 @@ interface RecipientOutcome {
 }
 
 function hasChatPermission(req: FastifyRequest): boolean {
-  return req.user?.permissions.squadPermissions.has('chat') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('chat') ?? false;
 }
 
 const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
@@ -53,10 +54,6 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'server.broadcast', resource: 'server' } },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       if (!hasChatPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'chat' };
@@ -69,7 +66,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         serverId,
         command: 'AdminBroadcast',
         args: [message],
-        actorPlayerId: req.user.playerId,
+        actorPlayerId: requestUser(req).playerId,
       });
 
       if (!viaWorker.attempted || !viaWorker.ok) {
@@ -83,7 +80,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
 
       const sentAt = new Date();
       await app.db.insert(chatMessages).values({
-        playerId: req.user.playerId,
+        playerId: requestUser(req).playerId,
         serverId,
         scope: 'broadcast',
         source: 'panel',
@@ -112,10 +109,6 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'server.squad_message', resource: 'server' } },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       if (!hasChatPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'chat' };
@@ -135,7 +128,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       // total request time (a 9-member squad could hold the HTTP request for
       // ~36s). Sending concurrently keeps the same queue ordering but lets
       // the polls overlap.
-      const actorPlayerId = req.user.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const recipients: RecipientOutcome[] = await Promise.all(
         members.map(async (member) => {
           const target = member.eos_id || member.steam_id64 || member.name;
@@ -194,10 +187,6 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'server.player_message', resource: 'server' } },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       if (!hasChatPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'chat' };
@@ -227,7 +216,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         serverId,
         command: 'AdminWarn',
         args: [target, message],
-        actorPlayerId: req.user.playerId,
+        actorPlayerId: requestUser(req).playerId,
       });
 
       if (!viaWorker.attempted || !viaWorker.ok) {

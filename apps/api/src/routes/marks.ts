@@ -6,8 +6,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { ensureMarkTypes } from '../lib/mark-types.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 
 const COMMENT_MAX = 512;
 
@@ -121,9 +121,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: markTypesQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const includeInactive = req.query.include_inactive === 'true';
       const rows = await app.db
         .select()
@@ -146,9 +144,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/marks/active-summary',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async () => {
       const rows = await app.db
         .select({
           playerId: playerMarks.playerId,
@@ -188,9 +184,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: listQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { playerId } = req.params;
       const includeCleared = req.query.include_cleared === 'true';
       const whereClause = includeCleared
@@ -216,9 +210,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -314,9 +306,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

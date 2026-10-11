@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { maskConfigSecrets } from '../../lib/config-secrets.js';
 import { LICENSE_KEY_MASK, LICENSE_PLACEHOLDER } from '../../lib/license-cfg.js';
+import { requestUser } from '../../lib/request-user.js';
 import {
   configPath,
   fileWriteForbidden,
@@ -169,7 +170,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
           req.params.name,
           req.body.content,
           req.body.message ?? null,
-          req.user?.playerId ?? null,
+          requestUser(req).playerId ?? null,
           req.ip ?? null,
           { baseSha256: req.body.base_sha256 },
         );

@@ -12,6 +12,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { requestUser } from '../lib/request-user.js';
 
 const BAN_SOURCE_FORMATS = ['squad_bans_cfg', 'battlemetrics_json', 'json_generic', 'csv'] as const;
 const TRUST_LEVELS = ['trusted', 'normal', 'low'] as const;
@@ -212,21 +213,8 @@ function auditSnapshot(source: PublicSource) {
   };
 }
 
-/**
- * `panel_access` gate for the read routes, which also declare
- * `config.permissions: ['ban_source:view']` so an API token reaches them only when
- * delegated that scope (audit #101). This guard keeps a session whose role
- * lacks `panel_access` out even if it holds an explicit `ban_source:view` row. The
- * auth hook has already answered 401 to an anonymous caller.
- */
-function denyRead(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.user?.permissions.panelAccess) return false;
-  reply.code(403).send({ error: 'forbidden' });
-  return true;
-}
-
 function denyManage(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.user?.permissions.canManageBanSources) return false;
+  if (requestUser(req).permissions.canManageBanSources) return false;
   reply.code(403).send({ error: 'forbidden', required: 'can_manage_ban_sources' });
   return true;
 }
@@ -259,8 +247,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/ban-sources',
     { config: { audit: false, permissions: ['ban_source:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       const sources = await app.db
         .select()
         .from(externalBanSources)
@@ -275,8 +262,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/ban-sources/options',
     { config: { audit: false, permissions: ['ban_source:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       return app.db
         .select({ id: externalBanSources.id, name: externalBanSources.name })
         .from(externalBanSources)
@@ -288,7 +274,6 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id',
     { schema: { params: idParam }, config: { audit: false, permissions: ['ban_source:view'] } },
     async (req, reply) => {
-      if (denyRead(req, reply)) return;
       const [source] = await app.db
         .select()
         .from(externalBanSources)
@@ -475,7 +460,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         'job',
         JSON.stringify({
           source_id: req.params.id,
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           request_id: req.id,
           enqueued_at: enqueuedAt,
         }),

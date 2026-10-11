@@ -9,6 +9,7 @@ import {
   MESSAGE_TEMPLATE_CATEGORIES,
   MESSAGE_TEMPLATE_LOCALES,
 } from '../lib/message-templates.js';
+import { requestUser } from '../lib/request-user.js';
 
 const TITLE_MIN = 1;
 const TITLE_MAX = 120;
@@ -72,11 +73,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/message-templates',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+    async () => {
       const rows = await app.db
         .select()
         .from(messageTemplates)
@@ -106,7 +103,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
           locale: req.body.locale,
           sortOrder: req.body.sort_order ?? 0,
           isEnabled: req.body.is_enabled ?? true,
-          createdBy: req.user?.playerId ?? null,
+          createdBy: requestUser(req).playerId ?? null,
         })
         .returning();
       const row = inserted[0];

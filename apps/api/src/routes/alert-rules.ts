@@ -1,9 +1,10 @@
 import { alertEvents, alertRules, ROLE_EXPIRY_ALERT_RULE_ID } from '@squad/db/schema';
 import { and, desc, eq, isNull, ne, or } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 // `role_expiring` (VIPSUB-4, #170) is deliberately NOT creatable here: the one
 // system rule is seeded by migration 0092 and its events are produced by
@@ -145,26 +146,13 @@ function serializeRule(row: RuleRow) {
   };
 }
 
-function denyRead(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (!req.user) {
-    reply.code(401).send({ error: 'unauthenticated' });
-    return true;
-  }
-  if (!req.user.permissions.panelAccess) {
-    reply.code(403).send({ error: 'forbidden' });
-    return true;
-  }
-  return false;
-}
-
 const alertRulesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   fast.get(
     '/api/v1/alert-rules',
     { config: { permissions: ['trigger:view'], audit: false } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       const rows = await app.db.select().from(alertRules).orderBy(desc(alertRules.createdAt));
       return rows.map(serializeRule);
     },
@@ -190,7 +178,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
           config: req.body.config,
           channels: req.body.channels,
           enabled: req.body.enabled,
-          createdBy: req.user?.playerId ?? null,
+          createdBy: requestUser(req).playerId ?? null,
         })
         .returning();
       const row = inserted[0];
@@ -284,14 +272,13 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: historyQuery },
       config: { permissions: ['trigger:view'], audit: false },
     },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async (req) => {
       // `role_expiring` reminders are admin-audience alerts: hidden unless the
       // caller holds can_assign_roles (mirrors the live-bus frame gating).
-      const canAssignRoles = req.user?.permissions.canAssignRoles ?? false;
+      const canAssignRoles = requestUser(req).permissions.canAssignRoles ?? false;
       // `admin_login_new_ip` alerts (#19) record the admin's address; it is
       // an IP like any other and stays behind player:view_ips.
-      const canViewIps = req.user?.permissions.permissions.has('player:view_ips') ?? false;
+      const canViewIps = requestUser(req).permissions.permissions.has('player:view_ips') ?? false;
       const ruleFilter = req.query.rule_id ? eq(alertEvents.ruleId, req.query.rule_id) : undefined;
       const visibilityFilter = canAssignRoles
         ? undefined

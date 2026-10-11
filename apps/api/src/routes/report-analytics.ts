@@ -4,6 +4,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
+import { requestUser } from '../lib/request-user.js';
 import { resolveWindow, type WindowBounds } from './analytics.js';
 
 const REPORT_WINDOW_BOUNDS: WindowBounds = { defaultDays: 30, maxDays: 366 };
@@ -21,17 +22,8 @@ const analyticsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(RANK_LIMIT_MAX).default(RANK_LIMIT_DEFAULT),
 });
 
-/**
- * `panel_access` first, like every other reports route (`report-actions.ts`,
- * `reports.ts`): `can_handle_reports` alone does not depend on it, so a role
- * that lost panel access must not keep reading moderator performance data.
- */
 function reportsGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.panelAccess || !req.user.permissions.canHandleReports) {
+  if (!requestUser(req).permissions.canHandleReports) {
     reply.code(403);
     return { error: 'forbidden' };
   }

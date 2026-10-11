@@ -16,7 +16,7 @@ import {
   runMatch,
 } from '@squad/shared-types';
 import { desc, eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -132,19 +132,6 @@ function toRuleInput(row: AutomationRuleRow): AutomationRuleInput {
 }
 
 /**
- * `panel_access` gate for the read routes, which also declare
- * `config.permissions: ['trigger:view']` so an API token reaches them only when
- * delegated that scope (audit #101). This guard keeps a session whose role
- * lacks `panel_access` out even if it holds an explicit `trigger:view` row. The
- * auth hook has already answered 401 to an anonymous caller.
- */
-function denyRead(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (req.user?.permissions.panelAccess) return false;
-  reply.code(403).send({ error: 'forbidden' });
-  return true;
-}
-
-/**
  * Live-Squad rights an RCON command needs when a panel operator sends it by
  * hand (mirrors `requireChangemap`, `server-messaging.ts` and
  * `server-seeding.ts`). Squad rights have no catalogue key, so they are
@@ -223,8 +210,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/automation-rules',
     { config: { audit: false, permissions: ['trigger:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async () => {
       const rows = await app.db
         .select()
         .from(automationRules)
@@ -266,7 +252,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
             actionType: req.body.action_type,
             action: req.body.action,
             enabled: req.body.enabled,
-            createdBy: req.user?.playerId ?? null,
+            createdBy: requestUser(req).playerId ?? null,
           })
           .returning();
       } catch (err) {
@@ -479,8 +465,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/automation-runs',
     { schema: { querystring: runsQuery }, config: { audit: false, permissions: ['trigger:view'] } },
-    async (req, reply) => {
-      if (denyRead(req, reply)) return;
+    async (req) => {
       const conditions = req.query.rule_id
         ? eq(automationRuns.ruleId, req.query.rule_id)
         : undefined;

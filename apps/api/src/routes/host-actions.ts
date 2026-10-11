@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { cleanupOrphans } from '../lib/cleanup-orphans.js';
+import { requestUser } from '../lib/request-user.js';
 
 const hostActionsRoutes: FastifyPluginAsync = async (app) => {
   app.post(
@@ -41,7 +42,7 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         db: app.db,
         bridge: app.bridge,
         log: req.log,
-        actorPlayerId: req.user?.playerId ?? null,
+        actorPlayerId: requestUser(req).playerId ?? null,
         actorIp: req.ip ?? null,
       });
     },

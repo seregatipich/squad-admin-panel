@@ -12,7 +12,7 @@ import { and, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
 const serverIdParams = z.object({ id: z.guid() });
@@ -129,23 +129,19 @@ function taskTypeGuard(
   reply: FastifyReply,
   taskType: ScheduledTaskType,
 ): { error: string; required_permission?: string; required_squad_permission?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
   if (taskType === 'restart') {
-    if (!req.user.permissions.permissions.has('server:restart')) {
+    if (!requestUser(req).permissions.permissions.has('server:restart')) {
       reply.code(403);
       return { error: 'forbidden', required_permission: 'server:restart' };
     }
     return null;
   }
   const squadPermission = taskType === 'broadcast' ? 'chat' : 'changemap';
-  if (!req.user.permissions.squadPermissions.has(squadPermission)) {
+  if (!requestUser(req).permissions.squadPermissions.has(squadPermission)) {
     reply.code(403);
     return { error: 'forbidden', required_squad_permission: squadPermission };
   }
-  if (taskType === 'broadcast' && !req.user.permissions.permissions.has('role:edit')) {
+  if (taskType === 'broadcast' && !requestUser(req).permissions.permissions.has('role:edit')) {
     reply.code(403);
     return { error: 'forbidden', required_permission: 'role:edit' };
   }
@@ -226,9 +222,6 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/scheduled-tasks',
     { config: { permissions: ['server:view'], audit: false }, schema: { params: serverIdParams } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const server = await loadServer(req.params.id);
       if (!server) {
         reply.code(404);
@@ -241,8 +234,8 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(scheduledTasks.serverId, req.params.id))
         .orderBy(desc(scheduledTasks.createdAt));
 
-      const panelPermissions = req.user?.permissions.permissions;
-      const squadPermissions = req.user?.permissions.squadPermissions;
+      const panelPermissions = requestUser(req).permissions.permissions;
+      const squadPermissions = requestUser(req).permissions.squadPermissions;
       return {
         tasks: rows.map(serialize),
         capabilities: {
@@ -268,9 +261,6 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: historyQuery },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const server = await loadServer(req.params.id);
       if (!server) {
         reply.code(404);
@@ -405,7 +395,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
               scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
               recurrence,
               enabled: req.body.enabled ?? true,
-              createdBy: req.user?.playerId ?? null,
+              createdBy: requestUser(req).playerId ?? null,
             })
             .returning();
           if (!inserted) throw new Error('scheduled_tasks insert returned no row');

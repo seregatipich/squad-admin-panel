@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { csvCell } from '../lib/csv.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { revokeAllForPlayer, revokeAllForPlayers } from '../lib/sessions.js';
 import {
   callerCanManageRoles,
@@ -142,7 +143,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId));
       await publishAdminsCfgSyncForAllServers(tx, {
         reason: 'whitelist.member.add',
-        actor_player_id: req.user?.playerId ?? null,
+        actor_player_id: requestUser(req).playerId ?? null,
         enqueued_at: new Date().toISOString(),
         request_id: req.id,
       });
@@ -274,7 +275,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, player.id));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'whitelist.member.remove',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -448,7 +449,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         changedPlayerIds.push(...changes.map((change) => change.playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'whitelist.member.add',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

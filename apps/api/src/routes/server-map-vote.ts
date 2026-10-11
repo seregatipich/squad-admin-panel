@@ -12,16 +12,17 @@ import {
 } from '@squad/db/schema';
 import { selectNextLayer } from '@squad/shared-config';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireSquadPermission } from '../lib/map-guards.js';
+import { requireChangemap } from '../lib/map-guards.js';
 import {
   MAP_VOTE_VERSION_FILENAME,
   type MapVoteSnapshot,
   parseMapVoteSnapshot,
   recordMapVoteVersion,
 } from '../lib/map-vote-versions.js';
+import { requestUser } from '../lib/request-user.js';
 
 const serverIdParams = z.object({ serverId: z.guid() });
 
@@ -72,13 +73,6 @@ const DEFAULT_SETTINGS: MapVoteSettingsView = {
   mapCooldown: 2,
   broadcastTemplate: null,
 };
-
-function requireChangemap(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required_squad_permission?: string } | null {
-  return requireSquadPermission(req, reply, 'changemap');
-}
 
 async function loadSettings(db: DatabaseClient, serverId: string): Promise<MapVoteSettingsView> {
   const row = await db.query.serverSettings.findFirst({
@@ -167,7 +161,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         serverId,
         snapshot: await currentSnapshot(serverId),
         message,
-        authorPlayerId: req.user?.playerId ?? null,
+        authorPlayerId: requestUser(req).playerId ?? null,
         authorIp: req.ip ?? null,
       });
     } catch (err) {
@@ -190,15 +184,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:serverId/map-vote',
     { schema: { params: serverIdParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
       const [settings, candidates] = await Promise.all([
         loadSettings(app.db, serverId),
@@ -210,7 +196,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         layer_cooldown: settings.layerCooldown,
         map_cooldown: settings.mapCooldown,
         broadcast_template: settings.broadcastTemplate,
-        can_edit: req.user.permissions.squadPermissions.has('changemap'),
+        can_edit: requestUser(req).permissions.squadPermissions.has('changemap'),
         candidates: candidates.map((c) => ({
           id: c.id,
           layer: c.layer,
@@ -283,8 +269,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
       const { serverId } = req.params;
       const { candidates, confirm_deprecated } = req.body;
 
@@ -353,15 +338,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:serverId/map-vote/preview',
     { schema: { params: serverIdParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
 
       // #306: latestMatch used to be a separate query with the same
@@ -424,15 +401,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: versionsQuery },
       config: { permissions: ['server:view'], audit: false },
     },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const rows = await app.db
         .select({
           id: configVersions.id,
@@ -457,7 +426,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         filename: MAP_VOTE_VERSION_FILENAME,
-        can_restore: req.user.permissions.squadPermissions.has('changemap'),
+        can_restore: requestUser(req).permissions.squadPermissions.has('changemap'),
         versions: rows.map((row) => ({
           id: row.id,
           sha256: Buffer.from(row.sha256).toString('hex'),
@@ -474,14 +443,6 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/versions/:versionId',
     { schema: { params: versionParams }, config: { permissions: ['server:view'], audit: false } },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const row = await loadVersionRow(req.params.serverId, req.params.versionId);
       if (!row) {
         reply.code(404);
@@ -506,8 +467,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
       const { serverId, versionId } = req.params;
 
       const row = await loadVersionRow(serverId, versionId);
@@ -599,15 +559,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: picksQuery },
       config: { permissions: ['server:view'], audit: false },
     },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
       const rows = await app.db
         .select()

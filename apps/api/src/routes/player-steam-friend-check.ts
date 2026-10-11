@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { fetchSteamFriendCheck } from '../lib/steam-friends.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -41,13 +41,11 @@ const playerSteamFriendCheckRoutes: FastifyPluginAsync = async (app) => {
           max: STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE,
           timeWindow: '1 minute',
           hook: 'preHandler',
-          keyGenerator: (req) => `steam-friend-check:${req.user?.playerId ?? req.ip}`,
+          keyGenerator: (req) => `steam-friend-check:${requestUser(req).playerId ?? req.ip}`,
         },
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       if (req.params.playerId === req.query.other) {
         reply.code(422);
         return { error: 'same_player' };

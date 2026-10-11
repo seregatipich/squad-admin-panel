@@ -12,9 +12,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { notifyReporter } from '../lib/report-notify.js';
 import { recomputeReporterStats } from '../lib/reporter-stats.js';
+import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 import type { ReportLiveView } from '../plugins/live-bus.js';
 
@@ -259,10 +259,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/reports',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { page, page_size: pageSize } = req.query;
       const clauses = buildFilters(req.query);
       const whereClause = clauses.length > 0 ? and(...clauses) : undefined;
@@ -294,9 +291,6 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id',
     { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const report = await loadReport(req.params.id);
       if (!report) {
         reply.code(404);
@@ -317,10 +311,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: panelGuard() above guarantees req.user
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
 
       const { server_id, target_player_id, body, evidence_media_ids } = req.body;
 
@@ -405,9 +396,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'report.update', resource: 'report' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!req.user?.permissions.canHandleReports) {
+      if (!requestUser(req).permissions.canHandleReports) {
         reply.code(403);
         return { error: 'forbidden', required: 'can_handle_reports' };
       }
@@ -428,7 +417,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       const updates: Partial<typeof playerReports.$inferInsert> = {};
       if (req.body.status !== undefined && req.body.status !== existing.status) {
         updates.status = req.body.status;
-        updates.handlerPlayerId = req.user.playerId;
+        updates.handlerPlayerId = requestUser(req).playerId;
         if (req.body.status === 'in_review' && !existing.claimedAt) {
           updates.claimedAt = new Date();
         }
@@ -444,7 +433,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       }
       if (req.body.resolution_note !== undefined) {
         updates.resolutionNote = req.body.resolution_note;
-        updates.handlerPlayerId = req.user.playerId;
+        updates.handlerPlayerId = requestUser(req).playerId;
       }
 
       if (Object.keys(updates).length > 0) {
@@ -491,7 +480,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
             serverId: updated.serverId,
             reporterPlayerId: updated.reporterPlayerId,
             template: notifyTemplate,
-            actorPlayerId: req.user.playerId,
+            actorPlayerId: requestUser(req).playerId,
           });
           notified = outcome.notified;
         } catch (err) {

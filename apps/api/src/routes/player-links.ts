@@ -12,6 +12,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { altEvidenceSnapshot } from '../lib/alt-candidates.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 
 /**
  * Upper bound on the links `GET /players/:playerId/links` returns, newest
@@ -150,8 +151,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'self_link' };
       }
 
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:view_ips permission gate
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
       const summaries = await loadPlayerSummaries([playerId, otherPlayerId, actorId]);
       const other = summaries.get(otherPlayerId);
       if (!summaries.has(playerId) || !other) {
