@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Fastify from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import heartbeatWatchPlugin from '../src/plugins/heartbeat-watch.js';
 
-function buildApp(pttlFn: (...args: unknown[]) => Promise<number>) {
+function buildApp(pttlFn: (key: string) => Promise<number>) {
   const diagEvents: Array<{ kind: string; severity: string; message: string }> = [];
   const app = Fastify();
   app.decorate('redis', { pttl: pttlFn } as never);
@@ -18,11 +18,11 @@ function buildApp(pttlFn: (...args: unknown[]) => Promise<number>) {
 
 let app: Awaited<ReturnType<typeof Fastify>>;
 let diagEvents: Array<{ kind: string; severity: string; message: string }>;
-let pttlFn: ReturnType<typeof vi.fn>;
+let pttlFn: Mock<(key: string) => Promise<number>>;
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  pttlFn = vi.fn().mockResolvedValue(25000);
+  pttlFn = vi.fn<(key: string) => Promise<number>>().mockResolvedValue(25000);
   const harness = buildApp(pttlFn);
   app = harness.app;
   diagEvents = harness.diagEvents;
