@@ -3,7 +3,8 @@ import {
   BANNED_NAME_PATTERN_MAX,
   type BannedNameAction,
   type BannedNameMatchType,
-  isSafeBannedNameRegex,
+  createBannedNameRegex,
+  foldBannedNameText,
 } from '@squad/shared-config/banned-names';
 
 /** One row read from `banned_name_rules`, as needed to compile a matcher. */
@@ -80,44 +81,40 @@ function compileBannedNameRule(row: BannedNameRuleRow): CompiledBannedNameRule |
   if (pattern.length === 0 || pattern.length > BANNED_NAME_PATTERN_MAX) return null;
 
   if (row.matchType === 'exact') {
-    const lowered = pattern.toLowerCase();
+    const folded = foldBannedNameText(pattern);
     return {
       id: row.id,
       matchType: row.matchType,
       reason: row.reason,
       action: row.action,
-      test: (nickname) => nickname.toLowerCase() === lowered,
+      test: (nickname) => foldBannedNameText(nickname) === folded,
     };
   }
 
   if (row.matchType === 'substring') {
-    const lowered = pattern.toLowerCase();
+    const folded = foldBannedNameText(pattern);
+    if (folded.length === 0) return null;
     return {
       id: row.id,
       matchType: row.matchType,
       reason: row.reason,
       action: row.action,
-      test: (nickname) => nickname.toLowerCase().includes(lowered),
+      test: (nickname) => foldBannedNameText(nickname).includes(folded),
     };
   }
 
-  // A catastrophically backtracking rule (stored before the API refused
-  // them, audit #115) would stall ingestion on a crafted nickname.
-  if (!isSafeBannedNameRegex(pattern)) return null;
-  try {
-    const regex = new RegExp(pattern, 'i');
-    return {
-      id: row.id,
-      matchType: row.matchType,
-      reason: row.reason,
-      action: row.action,
-      test: (nickname) => testRegexWithTimeout(regex, nickname),
-    };
-  } catch {
-    // Invalid regex rules are dropped silently: one bad rule must never
-    // break ingestion for every other rule/player.
-    return null;
-  }
+  // Unsafe rules (stored before the API refused them, audit #115) and invalid
+  // ones are dropped silently: one bad rule must never stall or break
+  // ingestion for every other rule/player.
+  const regex = createBannedNameRegex(pattern);
+  if (!regex) return null;
+  return {
+    id: row.id,
+    matchType: row.matchType,
+    reason: row.reason,
+    action: row.action,
+    test: (nickname) => testRegexWithTimeout(regex, nickname),
+  };
 }
 
 /** Compiles active rule rows into the tiered set `matchBannedNickname` evaluates. */
@@ -140,7 +137,9 @@ export interface MatchBannedNicknameOptions {
 /**
  * Runs a nickname through the compiled rule set: exact rules first, then
  * substring, then regex; returns the first match or null. Matching is
- * case-insensitive for every match type.
+ * case-insensitive for every match type; exact and substring rules compare
+ * `foldBannedNameText` keys (NFKC, invisible characters stripped), the same
+ * rule the API check and the web preview apply.
  *
  * A regex rule that runs past `REGEX_MATCH_TIMEOUT_MS` is treated as not
  * matching (and reported through `onRegexTimeout`), so one pathological rule
