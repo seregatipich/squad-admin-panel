@@ -1,93 +1,159 @@
-import { events, playerReports } from '@squad/db';
-import { describe, expect, it, vi } from 'vitest';
+import { createDatabaseClient, events, playerReports, players, servers } from '@squad/db';
+import { eq, sql } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import type { ParsedReport } from '../src/parser/report.js';
 import { handleReport } from '../src/report/store.js';
 
 /**
- * Atomicity of a new report's row and its `player_report` event. The fake
- * database mimics what matters here: writes made through `transaction` are
- * discarded when the callback throws, writes made outside it are final.
+ * Atomicity of a new report's row and its `player_report` event, against real
+ * Postgres. A trigger makes every `events` insert for this test's server fail,
+ * which is the one failure that can strike between the two writes; the
+ * `player_reports` row written first must then roll back with it.
  */
 
-const SERVER_ID = '00000000-0000-7000-8000-000000002601';
+const DATABASE_URL = process.env.DATABASE_URL;
 
-const report: ParsedReport = {
-  ts: '2026-07-07T19:00:00.000Z',
-  tick: 100,
-  channel: 'ChatAll',
-  reporterEos: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-  reporterSteam: null,
-  reporterName: 'Reporter One',
-  targetRaw: 'BadGuy',
-  body: 'is team killing at main',
-};
+const db = createDatabaseClient(DATABASE_URL ?? 'postgres://unused/unused');
 
-type Table = typeof events | typeof playerReports;
+const SERVER_ID = uuidv7();
+const REPORTER_ID = uuidv7();
+const REPORTER_EOS = 'cccccccccccccccccccccccccccccccc';
+const FAILING_FUNCTION = `report_atomic_fail_${SERVER_ID.replaceAll('-', '')}`;
 
-function fakeDatabase(options: { failEventsInsert: () => boolean }) {
-  const committed: Array<{ table: Table; row: Record<string, unknown> }> = [];
-
-  const writer = (sink: typeof committed) => ({
-    insert: (table: Table) => ({
-      values: async (row: Record<string, unknown>) => {
-        if (table === events && options.failEventsInsert()) throw new Error('events insert failed');
-        sink.push({ table, row });
-      },
-    }),
-  });
-
-  /** Every lookup finds nothing: a first sighting of the line with unresolved players. */
-  const select = () => {
-    const query = Promise.resolve([]) as Promise<unknown[]> & Record<string, unknown>;
-    for (const step of ['from', 'where', 'orderBy', 'limit']) query[step] = () => query;
-    return query;
+function makeReport(overrides: Partial<ParsedReport> = {}): ParsedReport {
+  return {
+    ts: new Date().toISOString(),
+    tick: 100,
+    channel: 'ChatAll',
+    reporterEos: REPORTER_EOS,
+    reporterSteam: null,
+    reporterName: 'Atomic Reporter',
+    targetRaw: 'BadGuy',
+    body: 'is team killing at main',
+    ...overrides,
   };
-
-  const db = {
-    ...writer(committed),
-    select,
-    transaction: async <T>(callback: (tx: ReturnType<typeof writer>) => Promise<T>): Promise<T> => {
-      const buffered: typeof committed = [];
-      const result = await callback(writer(buffered));
-      committed.push(...buffered);
-      return result;
-    },
-  };
-  return { db: db as never, committed };
 }
 
-const rowsIn = (committed: ReturnType<typeof fakeDatabase>['committed'], table: Table) =>
-  committed.filter((write) => write.table === table);
+/** Makes every `events` insert for `SERVER_ID` raise, until {@link allowEventInserts}. */
+async function failEventInserts(): Promise<void> {
+  await db.execute(
+    sql.raw(`
+      CREATE OR REPLACE FUNCTION ${FAILING_FUNCTION}() RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'events insert refused by the atomicity test';
+      END;
+      $$ LANGUAGE plpgsql`),
+  );
+  await db.execute(
+    sql.raw(`
+      CREATE TRIGGER ${FAILING_FUNCTION} BEFORE INSERT ON events
+      FOR EACH ROW WHEN (NEW.server_id = '${SERVER_ID}')
+      EXECUTE FUNCTION ${FAILING_FUNCTION}()`),
+  );
+}
 
-describe('handleReport atomicity', () => {
+async function allowEventInserts(): Promise<void> {
+  await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${FAILING_FUNCTION} ON events`));
+  await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${FAILING_FUNCTION}()`));
+}
+
+/** drizzle wraps the driver error in `Failed query`; the trigger's message is the cause. */
+const REFUSED = { cause: { message: expect.stringMatching(/events insert refused/) } };
+
+const reportRows = () =>
+  db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
+const eventRows = () => db.select().from(events).where(eq(events.serverId, SERVER_ID));
+
+beforeAll(async () => {
+  if (!DATABASE_URL) return;
+  await db.insert(servers).values({
+    id: SERVER_ID,
+    displayName: 'Report Atomicity Server',
+    slug: `report-atomic-${SERVER_ID.slice(0, 8)}`,
+  });
+  await db.insert(players).values({
+    id: REPORTER_ID,
+    eosId: REPORTER_EOS,
+    steamId64: null,
+    canonicalName: 'Atomic Reporter',
+    canonicalNameNormalized: 'atomic reporter',
+  });
+});
+
+afterAll(async () => {
+  if (!DATABASE_URL) return;
+  await allowEventInserts();
+  await db.delete(events).where(eq(events.serverId, SERVER_ID));
+  await db.delete(playerReports).where(eq(playerReports.serverId, SERVER_ID));
+  await db.delete(players).where(eq(players.id, REPORTER_ID));
+  await db.delete(servers).where(eq(servers.id, SERVER_ID));
+  await db.$client.end();
+});
+
+beforeEach(async () => {
+  if (!DATABASE_URL) return;
+  await db.delete(events).where(eq(events.serverId, SERVER_ID));
+  await db.delete(playerReports).where(eq(playerReports.serverId, SERVER_ID));
+});
+
+afterEach(async () => {
+  if (!DATABASE_URL) return;
+  await allowEventInserts();
+});
+
+describeIfDb('handleReport atomicity (real Postgres)', () => {
   // Regression: the report row and its event were two separate writes. A crash
   // between them left the row without an event, and the replay guard (row
   // exists) then skipped the line, so the event was never written.
   it('leaves neither the row nor the event behind when the event write fails', async () => {
-    const { db, committed } = fakeDatabase({ failEventsInsert: () => true });
+    await failEventInserts();
 
-    await expect(handleReport(db, null, { serverId: SERVER_ID, report })).rejects.toThrow(
-      'events insert failed',
-    );
+    await expect(
+      handleReport(db, null, { serverId: SERVER_ID, report: makeReport() }),
+    ).rejects.toMatchObject(REFUSED);
 
-    expect(committed).toEqual([]);
+    expect(await reportRows()).toEqual([]);
+    expect(await eventRows()).toEqual([]);
   });
 
-  it('writes the row and the event together, and the replay of the failed line then succeeds', async () => {
-    let failing = true;
-    const { db, committed } = fakeDatabase({ failEventsInsert: () => failing });
+  it('writes the row and the event together once the failure is gone, on the replay of the same line', async () => {
+    const report = makeReport();
     const redis = { publish: vi.fn().mockResolvedValue(1), xadd: vi.fn().mockResolvedValue('1-0') };
 
+    await failEventInserts();
     await expect(handleReport(db, redis, { serverId: SERVER_ID, report })).rejects.toThrow();
-    failing = false;
+    expect(redis.xadd).not.toHaveBeenCalled();
+    expect(redis.publish).not.toHaveBeenCalled();
+
+    await allowEventInserts();
     const result = await handleReport(db, redis, { serverId: SERVER_ID, report });
 
     expect(result.deduped).toBe(false);
-    expect(rowsIn(committed, playerReports)).toHaveLength(1);
-    expect(rowsIn(committed, events)).toHaveLength(1);
-    expect(rowsIn(committed, events)[0]?.row).toMatchObject({
-      kind: 'player_report',
-      correlationId: result.reportId,
+    const rows = await reportRows();
+    expect(rows.map((row) => row.id)).toEqual([result.reportId]);
+    const written = await eventRows();
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ kind: 'player_report', correlationId: result.reportId });
+  });
+
+  it('rolls the appended body back when the event of a repeated report fails', async () => {
+    const first = await handleReport(db, null, {
+      serverId: SERVER_ID,
+      report: makeReport({ body: 'first line' }),
     });
+    const eventsBefore = await eventRows();
+
+    await failEventInserts();
+    await expect(
+      handleReport(db, null, { serverId: SERVER_ID, report: makeReport({ body: 'second line' }) }),
+    ).rejects.toMatchObject(REFUSED);
+
+    const rows = await reportRows();
+    expect(rows.map((row) => ({ id: row.id, body: row.body }))).toEqual([
+      { id: first.reportId, body: 'first line' },
+    ]);
+    expect(await eventRows()).toHaveLength(eventsBefore.length);
   });
 });
