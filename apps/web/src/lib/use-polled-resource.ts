@@ -218,20 +218,26 @@ export function usePolledResource<T>(
     void refresh();
   }, [reloadToken, refresh]);
 
-  const setData = useCallback(
-    (next: SetStateAction<T | undefined>) => {
-      setState((prev) => {
-        const base: State<T> =
-          prev.key === key ? prev : { key, data: undefined, error: null, settled: false };
-        const data =
-          typeof next === 'function'
-            ? (next as (previous: T | undefined) => T | undefined)(base.data)
-            : next;
-        return { ...base, data };
-      });
-    },
-    [key],
-  );
+  // Like `refresh`, `setData` keeps one identity and targets the latest key, so
+  // a handler that outlives a `key` change never writes the old key into state.
+  const latestKey = useRef(key);
+  useEffect(() => {
+    latestKey.current = key;
+  });
+  const setData = useCallback((next: SetStateAction<T | undefined>) => {
+    const targetKey = latestKey.current;
+    setState((prev) => {
+      const base: State<T> =
+        prev.key === targetKey
+          ? prev
+          : { key: targetKey, data: undefined, error: null, settled: false };
+      const data =
+        typeof next === 'function'
+          ? (next as (previous: T | undefined) => T | undefined)(base.data)
+          : next;
+      return { ...base, data };
+    });
+  }, []);
 
   const current = state.key === key ? state : null;
   const error = current?.error ?? null;
