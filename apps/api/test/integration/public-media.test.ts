@@ -10,7 +10,7 @@ import {
   players,
 } from '@squad/db/schema';
 import { eq, gte } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
 import type { LiveEvent } from '../../src/plugins/live-bus.js';
 import {
@@ -307,6 +307,36 @@ describe('POST /api/v1/public/media', () => {
     expect(res.statusCode).toBe(429);
     expect(res.json().error).toBe('rate_limited');
 
+    const [token] = await h.db
+      .select()
+      .from(mediaUploadTokens)
+      .where(eq(mediaUploadTokens.id, minted.id))
+      .limit(1);
+    expect(token?.usedAt).toBeNull();
+  });
+
+  it('re-arms the TTL of a rate counter left without one instead of blocking forever', async () => {
+    // An older, non-atomic limiter could leave the counter without a TTL when
+    // its EXPIRE failed, blocking the IP for good once it reached the cap.
+    const key = `${PUBLIC_MEDIA_RATE_LIMIT_PREFIX}127.0.0.1`;
+    await h.redis.set(key, '1');
+    const minted = await mintToken();
+
+    const res = await uploadWithToken(minted.token);
+    expect(res.statusCode).toBe(201);
+    expect(await h.redis.ttl(key)).toBeGreaterThan(0);
+  });
+
+  it('fails closed with 503 and leaves the token unused when Redis cannot count the upload', async () => {
+    const minted = await mintToken();
+    const multi = vi.spyOn(h.redis, 'multi').mockImplementationOnce(() => {
+      throw new Error('redis down');
+    });
+
+    const res = await uploadWithToken(minted.token);
+    multi.mockRestore();
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe('rate_limit_unavailable');
     const [token] = await h.db
       .select()
       .from(mediaUploadTokens)
