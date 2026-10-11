@@ -1,8 +1,6 @@
 'use client';
 
 import {
-  type EconomyMeResponse,
-  economyMeResponse,
   economySettingsResponse,
   type RoleOptionResponse,
   roleOptionListResponse,
@@ -39,6 +37,7 @@ import {
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import {
   COEFFICIENT_FIELDS,
   type EconomyFormState,
@@ -97,7 +96,7 @@ function tierErrorText(code: unknown, status: number): string {
 
 export default function EconomySettingsPage() {
   const [settings, setSettings] = useState<EconomySettings | null>(null);
-  const [me, setMe] = useState<EconomyMeResponse | null>(null);
+  const { me } = useMe();
   const [form, setForm] = useState<EconomyFormState | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [globalErr, setGlobalErr] = useState<string | null>(null);
@@ -115,10 +114,7 @@ export default function EconomySettingsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [settingsRes, meRes] = await Promise.all([
-        apiResult<unknown>('/api/v1/settings/economy'),
-        apiResult<unknown>('/api/v1/me'),
-      ]);
+      const settingsRes = await apiResult<unknown>('/api/v1/settings/economy');
       if (settingsRes.ok) {
         const parsed = economySettingsResponse.safeParse(settingsRes.data);
         if (parsed.success) {
@@ -130,13 +126,6 @@ export default function EconomySettingsPage() {
         }
       } else {
         setGlobalErr(`Не удалось загрузить настройки: ${settingsRes.error.status}`);
-      }
-      if (meRes.ok) {
-        const parsed = economyMeResponse.safeParse(meRes.data);
-        if (parsed.success) setMe(parsed.data);
-        else setGlobalErr('Сервер вернул данные пользователя в неожиданном формате.');
-      } else {
-        setGlobalErr(`Не удалось загрузить данные пользователя: ${meRes.error.status}`);
       }
     } catch (err) {
       setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
@@ -176,7 +165,7 @@ export default function EconomySettingsPage() {
   }, [refreshTiers]);
 
   const canManage = me?.can_manage_economy ?? false;
-  const canEditTiers = me?.permissions?.includes('role:edit') ?? false;
+  const canEditTiers = hasPermission(me, 'role:edit');
 
   function updateField(key: keyof EconomyFormState, value: string | boolean) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));

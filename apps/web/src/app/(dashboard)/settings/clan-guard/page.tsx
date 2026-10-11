@@ -19,15 +19,12 @@ import {
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { type ClanGuardSettings, formatUpdatedAt, validateGracePeriod } from './helpers';
-
-interface Me {
-  can_manage_clans: boolean;
-}
 
 export default function ClanGuardSettingsPage() {
   const [settings, setSettings] = useState<ClanGuardSettings | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [enabled, setEnabled] = useState(true);
   const [gracePeriodInput, setGracePeriodInput] = useState('300');
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -42,10 +39,7 @@ export default function ClanGuardSettingsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [settingsRes, meRes] = await Promise.all([
-        apiResult<ClanGuardSettings>('/api/v1/settings/clan-guard'),
-        apiResult<Me>('/api/v1/me'),
-      ]);
+      const settingsRes = await apiResult<ClanGuardSettings>('/api/v1/settings/clan-guard');
       let loadErr: string | null = null;
       if (settingsRes.ok) {
         const loaded = settingsRes.data;
@@ -57,11 +51,6 @@ export default function ClanGuardSettingsPage() {
         }
       } else {
         loadErr = `Не удалось загрузить настройки: ${settingsRes.error.status}`;
-      }
-      if (meRes.ok) {
-        setMe(meRes.data);
-      } else {
-        loadErr ??= `Не удалось загрузить данные пользователя: ${meRes.error.status}`;
       }
       setGlobalErr(loadErr);
     } catch {
