@@ -213,7 +213,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       // ALT-8 (#126): IP history requires the dedicated player:view_ips
       // permission (gated by the role's can_view_ips flag), not just
       // panel_access — panel_access alone no longer implies IP visibility.
-      const ipsVisible = requestUser(req).permissions.permissions.has('player:view_ips') ?? false;
+      const ipsVisible = requestUser(req).permissions.permissions.has('player:view_ips');
 
       const ipRows = await app.db
         .select()
@@ -410,7 +410,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         reply.code(403);
         return hierarchyRefusal;
       }
-      const wasOwner = current[0]?.roleId === ownerId && ownerId !== null;
+      const wasOwner = current[0].roleId === ownerId && ownerId !== null;
       const willBeOwner = newRoleId === ownerId && ownerId !== null;
 
       if (wasOwner && !willBeOwner) {
@@ -435,7 +435,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: newRoleId === null ? 'player.role.unassign' : 'player.role.assign',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -510,7 +510,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'player.role.unassign',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

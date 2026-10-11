@@ -101,7 +101,7 @@ function serialize(row: typeof scheduledTasks.$inferSelect): ScheduledTaskOut {
     server_id: row.serverId,
     name: row.name,
     task_type: row.taskType,
-    params: row.params ?? {},
+    params: row.params,
     scheduled_at: row.scheduledAt?.toISOString() ?? null,
     recurrence: row.recurrence,
     enabled: row.enabled,
@@ -206,7 +206,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         if (messages && messages.length > 0) {
           if (messages.length === 1) return { value: { message: messages[0] } };
           const value: ScheduledTaskParams = { messages };
-          if (params?.template_ids && params.template_ids.length > 0) {
+          if (params.template_ids && params.template_ids.length > 0) {
             value.templateIds = params.template_ids;
           }
           return { value };
@@ -239,16 +239,14 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       return {
         tasks: rows.map(serialize),
         capabilities: {
-          restart: panelPermissions?.has('server:restart') ?? false,
-          set_next_layer: squadPermissions?.has('changemap') ?? false,
-          change_layer: squadPermissions?.has('changemap') ?? false,
+          restart: panelPermissions.has('server:restart'),
+          set_next_layer: squadPermissions.has('changemap'),
+          change_layer: squadPermissions.has('changemap'),
           // #315: taskTypeGuard requires both the 'chat' squad permission and
           // the 'role:edit' panel permission for broadcast (MSG-4, #187);
           // capabilities must match or a caller with 'chat' but not
           // 'role:edit' sees the create form and only then gets a 403.
-          broadcast:
-            (squadPermissions?.has('chat') ?? false) &&
-            (panelPermissions?.has('role:edit') ?? false),
+          broadcast: squadPermissions.has('chat') && panelPermissions.has('role:edit'),
         },
       };
     },
@@ -395,7 +393,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
               scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
               recurrence,
               enabled: req.body.enabled ?? true,
-              createdBy: requestUser(req).playerId ?? null,
+              createdBy: requestUser(req).playerId,
             })
             .returning();
           if (!inserted) throw new Error('scheduled_tasks insert returned no row');

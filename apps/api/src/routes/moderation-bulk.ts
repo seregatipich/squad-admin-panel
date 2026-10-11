@@ -155,7 +155,7 @@ async function auditBulkTarget(
   try {
     await writeAuditEntry(req.server.db, {
       actor: auditActor(req),
-      actorIp: req.ip ?? null,
+      actorIp: req.ip,
       actionType: 'moderation.bulk_action',
       targetType: 'player',
       targetId: params.playerId,

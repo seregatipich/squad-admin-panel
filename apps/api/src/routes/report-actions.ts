@@ -220,7 +220,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
         try {
           warning = await loadBanAltWarning(app, {
             playerId: report.targetPlayerId,
-            canViewIps: requestUser(req).permissions.permissions.has('player:view_ips') ?? false,
+            canViewIps: requestUser(req).permissions.permissions.has('player:view_ips'),
           });
         } catch (error) {
           req.log.warn({ error }, 'ALT-7 warning lookup failed; continuing with the ban');
@@ -309,7 +309,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
           // sent but not confirmed: a timed-out command may still land.
           await writeAuditEntry(app.db, {
             actor: auditActor(req),
-            actorIp: req.ip ?? null,
+            actorIp: req.ip,
             actionType: 'report.action',
             targetType: 'player',
             targetId: entry.playerId,
@@ -563,7 +563,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
             const before = beforeById.get(report.id);
             return {
               actor: auditActor(req),
-              actorIp: req.ip ?? null,
+              actorIp: req.ip,
               actionType: 'report.update',
               targetType: 'report',
               targetId: report.id,

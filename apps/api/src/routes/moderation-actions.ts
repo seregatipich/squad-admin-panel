@@ -722,7 +722,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         identity,
         actorPlayerId: actor.playerId,
         actorName: actor.canonicalName,
-        actorIp: req.ip ?? null,
+        actorIp: req.ip,
         reason: req.body.reason,
         targetActionId: target.id,
       });

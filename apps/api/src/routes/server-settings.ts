@@ -402,7 +402,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
           .update(serverCredentials)
           .set(credUpdate)
           .where(eq(serverCredentials.serverId, id));
-        await syncLicenseCfg(app, id, requestUser(req).playerId ?? null, req.ip ?? null);
+        await syncLicenseCfg(app, id, requestUser(req).playerId, req.ip);
       }
 
       const updated = await app.db.query.servers.findFirst({

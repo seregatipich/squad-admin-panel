@@ -52,7 +52,7 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
           max: STEAM_REFRESH_RATE_LIMIT_PER_MINUTE,
           timeWindow: '1 minute',
           hook: 'preHandler',
-          keyGenerator: (req) => `steam-refresh:${requestUser(req).playerId ?? req.ip}`,
+          keyGenerator: (req) => `steam-refresh:${requestUser(req).playerId}`,
         },
       },
     },

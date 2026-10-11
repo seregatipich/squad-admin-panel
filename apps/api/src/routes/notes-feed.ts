@@ -186,7 +186,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/notes',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const canEditRoles = requestUser(req).permissions.canEditRoles ?? false;
+      const canEditRoles = requestUser(req).permissions.canEditRoles;
       const limit = req.query.limit ?? PAGE_SIZE_DEFAULT;
       const clauses = filters(req.query, canEditRoles);
 
@@ -258,7 +258,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const canEditRoles = requestUser(req).permissions.canEditRoles ?? false;
+      const canEditRoles = requestUser(req).permissions.canEditRoles;
       const clauses = filters(req.query, canEditRoles);
       const rows = await feedSelection()
         .where(and(...clauses))

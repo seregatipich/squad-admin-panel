@@ -144,7 +144,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
             );
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'clan.priority.toggle',
-            actor_player_id: user.playerId ?? null,
+            actor_player_id: user.playerId,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });

@@ -47,7 +47,7 @@ export default fp<{ config: AppConfig }>(async (app, opts) => {
     redisDown = true;
     app.log.warn({ err: err.message }, 'redis error (will retry)');
     app.diag
-      ?.emit({
+      .emit({
         component: 'api',
         kind: 'redis.ping.fail',
         severity: 'error',
@@ -61,7 +61,7 @@ export default fp<{ config: AppConfig }>(async (app, opts) => {
     if (reconnectReported) return;
     reconnectReported = true;
     app.diag
-      ?.emit({
+      .emit({
         component: 'api',
         kind: 'redis.reconnect.attempt',
         severity: 'warn',
@@ -75,7 +75,7 @@ export default fp<{ config: AppConfig }>(async (app, opts) => {
     reconnectReported = false;
     if (redisDown) {
       app.diag
-        ?.emit({
+        .emit({
           component: 'api',
           kind: 'redis.reconnect.success',
           severity: 'info',

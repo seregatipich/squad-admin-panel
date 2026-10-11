@@ -109,7 +109,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
           reply.code(409);
           return { error: 'depot_update_in_progress' };
         }
-        app.liveBus?.publish({
+        app.liveBus.publish({
           type: 'server.status',
           ts: new Date().toISOString(),
           data: { server_id: s.id, status: 'starting', source: 'start' },
@@ -204,7 +204,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         .update(servers)
         .set({ status: 'starting', updatedAt: new Date() })
         .where(eq(servers.id, s.id));
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: s.id, status: 'starting', source: 'restart' },

@@ -138,7 +138,7 @@ export default fp(async (app) => {
     if (
       req.session &&
       !req.user?.permissions.panelAccess &&
-      req.routeOptions?.config?.selfService !== true
+      req.routeOptions.config.selfService !== true
     ) {
       req.user = undefined;
       req.session = undefined;
@@ -151,19 +151,19 @@ export default fp(async (app) => {
     // Before this hook was inverted, a route with neither `public` nor
     // `permissions` was silently served to anonymous callers (`/api/docs*`,
     // `GET /api/v1/host/bridge-status`, and others) — see #230 for the audit.
-    if (req.routeOptions?.config?.public === true) return;
+    if (req.routeOptions.config.public === true) return;
     if (!req.user) {
       reply.code(401).send({ error: 'unauthenticated' });
       return;
     }
-    const required = req.routeOptions?.config?.permissions ?? [];
+    const required = req.routeOptions.config.permissions ?? [];
     for (const perm of required) {
       if (!req.user.permissions.permissions.has(perm)) {
         reply.code(403).send({ error: 'forbidden', required });
         return;
       }
     }
-    for (const flag of req.routeOptions?.config?.roleFlags ?? []) {
+    for (const flag of req.routeOptions.config.roleFlags ?? []) {
       if (!req.user.permissions[flag]) {
         reply.code(403).send({ error: 'forbidden', required: toSnakeCase(flag) });
         return;

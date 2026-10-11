@@ -170,8 +170,8 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
           req.params.name,
           req.body.content,
           req.body.message ?? null,
-          requestUser(req).playerId ?? null,
-          req.ip ?? null,
+          requestUser(req).playerId,
+          req.ip,
           { baseSha256: req.body.base_sha256 },
         );
       } catch (err) {

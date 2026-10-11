@@ -303,7 +303,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           media: serializeMediaFile(row.media),
           publications: publications.get(row.media.id) ?? [],
         })),
-        can_manage_media: requestUser(req).permissions.canManageMedia ?? false,
+        can_manage_media: requestUser(req).permissions.canManageMedia,
       };
     },
   );

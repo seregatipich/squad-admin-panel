@@ -41,7 +41,7 @@ const playerSteamFriendCheckRoutes: FastifyPluginAsync = async (app) => {
           max: STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE,
           timeWindow: '1 minute',
           hook: 'preHandler',
-          keyGenerator: (req) => `steam-friend-check:${requestUser(req).playerId ?? req.ip}`,
+          keyGenerator: (req) => `steam-friend-check:${requestUser(req).playerId}`,
         },
       },
     },

@@ -103,7 +103,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
           locale: req.body.locale,
           sortOrder: req.body.sort_order ?? 0,
           isEnabled: req.body.is_enabled ?? true,
-          createdBy: requestUser(req).playerId ?? null,
+          createdBy: requestUser(req).playerId,
         })
         .returning();
       const row = inserted[0];

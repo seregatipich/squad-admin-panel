@@ -295,7 +295,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
         if (!row) return undefined;
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'clan.expire.update',
-          actor_player_id: user.playerId ?? null,
+          actor_player_id: user.playerId,
           enqueued_at: now.toISOString(),
           request_id: req.id,
         });
@@ -351,7 +351,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
           });
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'clan.disband',
-          actor_player_id: user.playerId ?? null,
+          actor_player_id: user.playerId,
           enqueued_at: disbandedAt.toISOString(),
           request_id: req.id,
         });

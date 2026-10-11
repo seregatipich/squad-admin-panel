@@ -252,7 +252,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
             actionType: req.body.action_type,
             action: req.body.action,
             enabled: req.body.enabled,
-            createdBy: requestUser(req).playerId ?? null,
+            createdBy: requestUser(req).playerId,
           })
           .returning();
       } catch (err) {

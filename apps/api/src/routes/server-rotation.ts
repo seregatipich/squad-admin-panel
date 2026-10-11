@@ -193,7 +193,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         newContent,
         'rotation editor',
         requestUser(req).playerId,
-        req.ip ?? null,
+        req.ip,
       );
 
       req.auditSnapshots = {

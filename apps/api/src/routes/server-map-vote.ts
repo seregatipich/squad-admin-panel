@@ -161,8 +161,8 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         serverId,
         snapshot: await currentSnapshot(serverId),
         message,
-        authorPlayerId: requestUser(req).playerId ?? null,
-        authorIp: req.ip ?? null,
+        authorPlayerId: requestUser(req).playerId,
+        authorIp: req.ip,
       });
     } catch (err) {
       req.log.warn(

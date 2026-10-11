@@ -66,7 +66,7 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
           .update(servers)
           .set({ status: 'stopping', updatedAt: new Date() })
           .where(eq(servers.id, s.id));
-        app.liveBus?.publish({
+        app.liveBus.publish({
           type: 'server.status',
           ts: new Date().toISOString(),
           data: { server_id: s.id, status: 'stopping', source: 'stop' },
