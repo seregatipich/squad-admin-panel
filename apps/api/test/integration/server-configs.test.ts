@@ -731,7 +731,7 @@ describe('PUT /api/v1/servers/:id/configs/:name', () => {
   });
 });
 
-describe('GET /api/v1/servers/:id/configs/:name/history + :vid + /diff + /blame', () => {
+describe('GET /api/v1/servers/:id/configs/:name/history + :vid + /blame', () => {
   it('history lists versions newest first', async () => {
     const cookie = await login();
     const id = await createServer(cookie);
@@ -812,34 +812,6 @@ describe('GET /api/v1/servers/:id/configs/:name/history + :vid + /diff + /blame'
     });
     expect(resp.statusCode).toBe(200);
     expect(resp.json<{ content: string }>().content).toBe('abc\ndef');
-  });
-
-  it('diff between two versions returns a unified patch', async () => {
-    const cookie = await login();
-    const id = await createServer(cookie);
-    const a = await h.app.inject({
-      method: 'PUT',
-      url: `/api/v1/servers/${id}/configs/Admins.cfg`,
-      headers: { cookie },
-      payload: { content: 'hello\nworld' },
-    });
-    const b = await h.app.inject({
-      method: 'PUT',
-      url: `/api/v1/servers/${id}/configs/Admins.cfg`,
-      headers: { cookie },
-      payload: { content: 'hello\nUNIVERSE' },
-    });
-    const from = a.json<{ version_id: string }>().version_id;
-    const to = b.json<{ version_id: string }>().version_id;
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${id}/configs/Admins.cfg/diff?from=${from}&to=${to}`,
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    const body = resp.json<{ patch: string }>();
-    expect(body.patch).toContain('-world');
-    expect(body.patch).toContain('+UNIVERSE');
   });
 
   it('blame returns per-line attribution and is re-served from the Redis cache', async () => {

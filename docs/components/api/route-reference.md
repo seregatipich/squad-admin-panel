@@ -423,12 +423,6 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/notes/authors` | `player:view` | — |
 | GET | `/api/v1/notes/export` | `player:view` | — |
 
-## permissions
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/permissions` | `role:view` | — |
-
 ## player-alt-candidates
 
 | Method | Path | Access | Audit |
@@ -558,7 +552,6 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/public/stats` | public | — |
-| GET | `/api/v1/public/stats.csv` | public | — |
 
 ## report-actions
 
@@ -630,12 +623,6 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/servers/archive/:id/restore` | `server:install` | `server.restore` on `server` |
 | POST | `/api/v1/servers/:id/restore-configs` | `config:edit` | `server.restore_configs` on `server` |
 
-## server-chat-commands
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/chat-commands` | `server:view` | — |
-
 ## server-configs
 
 | Method | Path | Access | Audit |
@@ -645,11 +632,9 @@ audit hook writes after a mutating request.
 | PUT | `/api/v1/servers/:id/configs/:name` | `config:edit` | `server.config.write` on `server` |
 | GET | `/api/v1/servers/:id/configs/:name/history` | `config:view` | — |
 | GET | `/api/v1/servers/:id/configs/:name/versions/:vid` | `config:view` | — |
-| GET | `/api/v1/servers/:id/configs/:name/diff` | `config:view` | — |
 | GET | `/api/v1/servers/:id/configs/:name/blame` | `config:view` | — |
 | POST | `/api/v1/servers/:id/configs/:name/restore/:vid` | `config:rollback` | `server.config.restore` on `server` |
 | GET | `/api/v1/servers/:id/configs/drift` | `config:view` | — |
-| GET | `/api/v1/servers/:id/configs/:name/drift/diff` | `config:view` | — |
 | POST | `/api/v1/servers/:id/configs/:name/drift/accept` | `config:edit` | `server.config.drift_accept` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/drift/revert` | `config:rollback` | `server.config.drift_revert` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/reset-default` | `config:edit` | `server.config.reset_default` on `server` |
@@ -771,24 +756,11 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/seed-subscriptions` | `server:view` | — |
 | PUT | `/api/v1/servers/:id/seed-subscription` | `server:view` | `seed.subscription.update` on `server` |
-| GET | `/api/v1/servers/:id/seed-call` | `server:view` | — |
-| POST | `/api/v1/servers/:id/seed-call` | signed in | `seed.call_sent` on `server` |
-
-## server-seed-schedule
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/seed-schedule` | `server:view` | — |
-| GET | `/api/v1/servers/:id/seed-schedule/history` | `server:view` | — |
-| POST | `/api/v1/servers/:id/seed-schedule` | signed in | `server.seed_schedule.create` on `seed_schedule` |
-| PATCH | `/api/v1/servers/:id/seed-schedule/:entryId` | signed in | `server.seed_schedule.update` on `seed_schedule` |
-| DELETE | `/api/v1/servers/:id/seed-schedule/:entryId` | signed in | `server.seed_schedule.delete` on `seed_schedule` |
 
 ## server-seeding
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/servers/:id/seeding` | `server:view` | — |
 | PUT | `/api/v1/servers/:id/seeding-settings` | signed in | `server.seeding_settings_update` on `server` |
 
 ## server-settings
@@ -810,7 +782,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/servers` | `server:view` | — |
 | GET | `/api/v1/servers/:id` | `server:view` | — |
-| GET | `/api/v1/servers/:id/events` | `server:view` | — |
 | POST | `/api/v1/servers` | `server:install` | `server.create` on `server` |
 | POST | `/api/v1/servers/external` | `server:install` | `server.create_external` on `server` |
 | PUT | `/api/v1/servers/:id/external-connection` | `server:edit_settings` | `server.update_external_connection` on `server` |
@@ -852,13 +823,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/settings/clan-guard` | role flag `panelAccess` | — |
 | PATCH | `/api/v1/settings/clan-guard` | role flag `canManageClans` | `clan_guard.settings.update` on `clan_guard_settings` |
-
-## settings-coplay
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/settings/coplay` | `player:view` | — |
-| PUT | `/api/v1/settings/coplay` | `player:view_ips` | `coplay.settings.update` on `coplay_settings` |
 
 ## settings-economy
 

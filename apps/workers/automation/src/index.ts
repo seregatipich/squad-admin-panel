@@ -9,8 +9,6 @@ import { runMatch } from '@squad/shared-types';
 import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
 import pino from 'pino';
 import { runDispatchLoop } from './dispatch.js';
-import { BUILTIN_PLUGINS, loadPlugins } from './loader.js';
-import { PluginRegistry } from './registry.js';
 import {
   automationRconRequestId,
   createRunMatchDeps,
@@ -28,10 +26,9 @@ const log = pino({
 });
 
 /**
- * Plugin/event-hook host worker (INT-4). Loads the compiled-in plugin set,
- * then runs a Redis-stream consumer that dispatches every EventEnvelope
- * (published by worker-log-ingest / worker-rcon) to plugins subscribed to
- * its kind. See `dispatch.ts` for the consumer loop and permission gate.
+ * Automation worker: runs a Redis-stream consumer that hands every
+ * EventEnvelope (published by worker-log-ingest / worker-rcon) to the AUTO-1
+ * rule engine. See `dispatch.ts` for the consumer loop.
  */
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL', log));
@@ -41,10 +38,6 @@ async function main() {
     commandTimeout: 15_000,
     log,
   });
-
-  const registry = new PluginRegistry();
-  loadPlugins(registry, BUILTIN_PLUGINS);
-  log.info({ plugins: registry.list().map((p) => p.id) }, 'plugins loaded');
 
   // AUTO-1 (#72): evaluate the trigger rules against each event. Enabled rules
   // are cached briefly so a busy event stream does not hammer the DB.
@@ -76,7 +69,6 @@ async function main() {
   const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
   const dispatchLoop = runDispatchLoop({
     redis,
-    registry,
     log,
     shouldStop: () => {
       loopProgress.markProgress();
@@ -96,7 +88,6 @@ async function main() {
     redis,
     name: 'automation',
     shouldPublish: loopProgress.shouldPublish,
-    statusFn: () => `plugins=${registry.list().length}`,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
 

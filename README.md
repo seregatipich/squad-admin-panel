@@ -87,7 +87,7 @@ sudo ./scripts/rebuild.sh
 | **worker-audit-archiver** | Stub: heartbeat only, nothing is archived yet (cold-archiving of audit rows older than 90 days is planned) |
 | **worker-event-partition** | Monthly partition rotation |
 | **worker-config-sync** | Config sync and drift detection |
-| **worker-\*** (the rest) | The other 12 workers in `docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Of the 21 packages under `apps/workers/`, `backup` and `stats` have no `worker-*` service in the file |
+| **worker-\*** (the rest) | The other 12 workers in `docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Every package under `apps/workers/` has a `worker-*` service in the file |
 | **postgres** | PostgreSQL 18 |
 | **redis** | Redis 8 (pub/sub, streams, cache) |
 
