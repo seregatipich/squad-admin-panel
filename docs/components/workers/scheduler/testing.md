@@ -24,5 +24,16 @@ The unit tests cover SEED-3 and ROT-4 scheduling without external services:
 
 ## Integration coverage
 
+Database-backed suites in this package (`DATABASE_URL`):
+
+- `notify-scheduled-seeders.integration.test.ts` covers the scheduled seed
+  call's per-entry-and-occurrence claim: every occurrence of an hourly entry
+  notifies, repeated ticks inside one window notify once, and the API's manual
+  per-server cooldown is neither consumed nor consulted.
+- `deps.integration.test.ts` covers `restartServer`'s occurrence claim (restart
+  once per request id, claim released on failure) and a full
+  `runScheduledTaskTick` where the cursor write fails after a restart and the
+  next tick does not restart the server again.
+
 `apps/api/test/integration/rotation-calendar.test.ts` exercises the API route,
 database tables, permission gate, seed-overlap warning, and audit rows.
