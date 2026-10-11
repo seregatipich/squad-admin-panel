@@ -1,6 +1,7 @@
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import {
   encodePacket,
   RconPacketStream,
@@ -127,14 +128,6 @@ function statusPublishes(redis: RedisMock, serverId: string): Array<Record<strin
     .filter(([channel]) => channel === 'rcon:status:changed')
     .map(([, raw]) => JSON.parse(String(raw)) as Record<string, unknown>)
     .filter((msg) => msg.server_id === serverId);
-}
-
-async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(10);
-  }
 }
 
 const cleanups: Array<() => Promise<void>> = [];
