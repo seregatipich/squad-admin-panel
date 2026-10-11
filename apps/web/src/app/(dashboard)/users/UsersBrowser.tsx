@@ -204,6 +204,8 @@ export function UsersBrowser() {
     <PageContainer>
       <PageHeader
         title="Пользователи панели"
+        subtitle="Игроки с ролью в панели: поиск по нику или SteamID64, срок роли и комментарий к выдаче."
+        meta={users ? <span>Показано: {users.length}</span> : null}
         actions={
           canManage ? (
             <Button variant="primary" onClick={() => setShowAssign(true)}>
@@ -249,14 +251,14 @@ export function UsersBrowser() {
         }
         filters={
           <>
-            <label htmlFor={roleFilterId} className="text-xs text-ink-3">
+            <label htmlFor={roleFilterId} className="text-sm text-ink-3">
               Роль
             </label>
             <Select
               id={roleFilterId}
               value={filterRoleId}
               onChange={(e) => setFilterRoleId(e.target.value)}
-              className="w-48"
+              className="w-56"
             >
               <option value="">Все роли</option>
               {(roleOptions ?? []).map((r) => (
@@ -318,7 +320,20 @@ export function UsersBrowser() {
                       ) : null}
                     </span>
                   </Td>
-                  <Td className="font-mono text-xs">{u.steam_id64 ?? '—'}</Td>
+                  <Td className="font-mono text-sm">
+                    {u.steam_id64 ? (
+                      <a
+                        href={`https://steamcommunity.com/profiles/${u.steam_id64}`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="text-ink-2 no-underline hover:text-accent"
+                      >
+                        {u.steam_id64}
+                      </a>
+                    ) : (
+                      '—'
+                    )}
+                  </Td>
                   <Td>
                     <span className="inline-flex items-center gap-2">
                       <RoleColorDot color={u.role.color} />
@@ -329,14 +344,14 @@ export function UsersBrowser() {
                     <div>{formatRoleExpiryLabel(u.role_expires_at)}</div>
                     {u.role_comment ? (
                       <div
-                        className="mt-1 max-w-56 truncate text-xs text-ink-3"
+                        className="mt-1 max-w-72 truncate text-sm text-ink-3"
                         title={u.role_comment}
                       >
                         {u.role_comment}
                       </div>
                     ) : null}
                   </Td>
-                  <Td className="text-xs text-ink-3">
+                  <Td className="text-sm text-ink-3">
                     <DateTime value={u.last_seen_at} locale={locale} />
                   </Td>
                   {canManage ? (
@@ -524,7 +539,7 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
             />
           </FieldRow>
           {hits.length > 0 && !picked ? (
-            <ul className="max-h-40 divide-y divide-line overflow-auto rounded-ctl border border-line">
+            <ul className="max-h-56 divide-y divide-line overflow-auto rounded-ctl border border-line">
               {hits.map((h) => (
                 <li key={h.id}>
                   <button
@@ -534,10 +549,10 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
                       setHits([]);
                       setQ(h.canonical_name);
                     }}
-                    className="flex min-h-8 w-full items-center gap-2 px-2.5 text-left text-xs transition-colors duration-150 hover:bg-raised"
+                    className="flex min-h-10 w-full items-center gap-2 px-3 text-left text-sm transition-colors duration-150 hover:bg-raised"
                   >
                     <span>{h.canonical_name}</span>
-                    <span className="font-mono text-2xs text-ink-3">{h.steam_id64 ?? ''}</span>
+                    <span className="font-mono text-xs text-ink-3">{h.steam_id64 ?? ''}</span>
                   </button>
                 </li>
               ))}
