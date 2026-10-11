@@ -254,7 +254,8 @@ async function readCappedBody(
   let bytes = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      // The body's stream is typed `ReadableStream<any>`; narrow what it yields.
+      const { done, value } = (await reader.read()) as { done: boolean; value?: Uint8Array };
       if (done) break;
       if (value) {
         bytes += value.byteLength;

@@ -102,7 +102,7 @@ function buildRconDispatch(
         },
       };
     }
-    default:
+    case 'notify_admin':
       return null;
   }
 }

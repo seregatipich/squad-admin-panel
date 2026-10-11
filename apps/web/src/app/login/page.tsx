@@ -18,7 +18,7 @@ export default function LoginPage() {
     setSteamId(params.get('steam_id64'));
     // A failed logout leaves the session alive; bouncing to the dashboard would hide that.
     if (errorCode === 'logout_failed') return;
-    (async () => {
+    void (async () => {
       try {
         await apiSend('/api/v1/me');
         window.location.href = '/dashboard';

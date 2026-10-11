@@ -37,7 +37,7 @@ export class ServerRingBuffer<T extends ReplayableEventType> {
     }
     if (event.type !== this.eventType) return;
     // `T` is generic, so the type guard above cannot narrow `event` itself.
-    const retained = event as ReplayableEvent;
+    const retained = event;
     const key = retained.data.server_id;
     const bucket = this.byServer.get(key) ?? [];
     bucket.push(retained);

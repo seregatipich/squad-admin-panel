@@ -204,7 +204,7 @@ export async function handleChatCommand(
     case 'rules':
       message = rulesText?.trim() ? rulesText : 'Правила не настроены.';
       break;
-    default:
+    case 'report':
       // `!report`: REPORT-1 owns the report record (onReport path). AUTO-4 only
       // acknowledges the requester; it must not store a second report.
       message = 'Жалоба принята. Администрация уведомлена.';

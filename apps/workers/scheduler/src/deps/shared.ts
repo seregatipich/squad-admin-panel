@@ -1,10 +1,6 @@
 import type { DatabaseClient } from '@squad/db';
 import { auditLog } from '@squad/db/schema';
-import {
-  type RconOperatorCommandName,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
+import { rconCommandRequestSchema, rconCommandStream } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import type { SendRconCommandInput } from '../due-occurrence.js';
@@ -33,7 +29,7 @@ export async function sendRconCommand(
 ): Promise<void> {
   const request = rconCommandRequestSchema.parse({
     request_id: requestId ?? uuidv7(),
-    command: input.command as RconOperatorCommandName,
+    command: input.command,
     args: input.args,
     actor_player_id: null,
     enqueued_at: new Date().toISOString(),

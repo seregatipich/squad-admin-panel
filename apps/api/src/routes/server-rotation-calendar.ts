@@ -291,7 +291,9 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       const warningContext =
         pendingRows.length > 0 ? await loadWarningContext(app, req.params.id) : null;
       const warningGroups = warningContext
-        ? pendingRows.map((row) => [row.id, scheduleWarnings(warningContext, row.scheduledAt)])
+        ? pendingRows.map(
+            (row) => [row.id, scheduleWarnings(warningContext, row.scheduledAt)] as const,
+          )
         : [];
       return {
         entries: scheduleRows.map(serializeSchedule),

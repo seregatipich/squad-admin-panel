@@ -83,8 +83,7 @@ export class StatusPublisher {
     if (signature !== null && signature === this.lastPublishedStatus) return;
     this.lastPublishedStatus = null;
     try {
-      const playerCount =
-        typeof body.player_count === 'number' ? (body.player_count as number) : undefined;
+      const playerCount = typeof body.player_count === 'number' ? body.player_count : undefined;
       await this.opts.redis.publish(
         'rcon:status:changed',
         JSON.stringify({

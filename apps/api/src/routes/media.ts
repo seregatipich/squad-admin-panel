@@ -32,7 +32,7 @@ function isUploadMimeType(value: string): value is MediaUploadMimeType {
 
 /** Extracts a plain string value from a `req.file()` multipart field, if present. */
 function multipartFieldValue(field: unknown): string | undefined {
-  const value = Array.isArray(field) ? field[0] : field;
+  const value: unknown = Array.isArray(field) ? field[0] : field;
   if (value && typeof value === 'object' && (value as { type?: string }).type === 'field') {
     return String((value as { value: unknown }).value);
   }

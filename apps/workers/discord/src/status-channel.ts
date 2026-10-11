@@ -91,7 +91,7 @@ export function parseStatusCache(raw: string | null): StatusChannelSnapshot | nu
       isOptionalType(snapshot.current_map, 'string', false) &&
       isOptionalType(snapshot.player_count, 'number', true) &&
       isOptionalType(snapshot.public_queue, 'number', true);
-    return wellFormed ? (snapshot as StatusChannelSnapshot) : null;
+    return wellFormed ? snapshot : null;
   } catch {
     return null;
   }
@@ -105,7 +105,7 @@ export function parseRosterCache(raw: string | null): RosterCache | null {
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
     const { players } = parsed as { players?: unknown };
     if (players !== undefined && !Array.isArray(players)) return null;
-    return parsed as RosterCache;
+    return parsed;
   } catch {
     return null;
   }

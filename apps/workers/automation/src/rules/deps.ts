@@ -6,7 +6,6 @@ import type {
   AutomationRunDraft,
   NotifyDispatch,
   RconDispatch,
-  RconOperatorCommandName,
   RunMatchDeps,
 } from '@squad/shared-types';
 import { rconCommandRequestSchema, rconCommandStream } from '@squad/shared-types';
@@ -59,7 +58,7 @@ async function sendRconCommand(
 ): Promise<void> {
   const request = rconCommandRequestSchema.parse({
     request_id: requestId,
-    command: dispatch.command as RconOperatorCommandName,
+    command: dispatch.command,
     args: dispatch.args,
     actor_player_id: null,
     enqueued_at: new Date().toISOString(),

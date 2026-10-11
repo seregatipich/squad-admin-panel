@@ -407,7 +407,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           description="Панель отвечает на команды игроков в игровом чате"
           control={
             <Switch
-              checked={val('chat_commands_enabled') as boolean}
+              checked={val('chat_commands_enabled')}
               onChange={(next) => setField('chat_commands_enabled', next)}
               label="Включить игровые чат-команды"
             />
@@ -416,7 +416,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
         <div className="px-4 py-3">
           <FieldRow label="Текст для !rules" hint={`Не длиннее ${RULES_TEXT_MAX} символов.`}>
             <Textarea
-              value={(val('rules_text') as string | null) ?? ''}
+              value={val('rules_text') ?? ''}
               onChange={(e) =>
                 setField('rules_text', e.target.value === '' ? null : e.target.value)
               }
@@ -476,7 +476,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             label="Архивировать в backup перед удалением"
             control={
               <Switch
-                checked={val('archive_logs_to_backup') as boolean}
+                checked={val('archive_logs_to_backup')}
                 onChange={(next) => setField('archive_logs_to_backup', next)}
                 label="Архивировать в backup перед удалением"
               />

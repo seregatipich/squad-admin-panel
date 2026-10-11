@@ -312,7 +312,7 @@ async function main() {
               'combat handling failed',
             ),
         );
-        inFlightWork.track(combatChain.idle());
+        void inFlightWork.track(combatChain.idle());
       },
       onVehicle: (command) => {
         combatChain.enqueue(
@@ -323,7 +323,7 @@ async function main() {
               'vehicle handling failed',
             ),
         );
-        inFlightWork.track(combatChain.idle());
+        void inFlightWork.track(combatChain.idle());
       },
     });
     const onLine = (line: string) => {

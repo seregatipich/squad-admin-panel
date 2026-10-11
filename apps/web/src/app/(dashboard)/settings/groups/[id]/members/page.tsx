@@ -1,6 +1,5 @@
 'use client';
 
-import type { RoleColor } from '@squad/shared-config/role-colors';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
@@ -177,7 +176,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
         backLabel="Назад к списку ролей"
         title={
           <span className="inline-flex items-center gap-2">
-            <RoleColorDot color={(data?.role.color ?? 'neutral') as RoleColor | string} />
+            <RoleColorDot color={data?.role.color ?? 'neutral'} />
             {data?.role.name ?? 'Роль'}
           </span>
         }

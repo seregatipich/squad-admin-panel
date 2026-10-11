@@ -283,7 +283,7 @@ export async function fetchGuildMemberRoles(
   try {
     const body = (await res.json()) as { roles?: unknown };
     const roles = Array.isArray(body.roles) ? body.roles.filter((r) => typeof r === 'string') : [];
-    return { ok: true, roles: roles as string[] };
+    return { ok: true, roles: roles };
   } catch (err) {
     return {
       ok: false,

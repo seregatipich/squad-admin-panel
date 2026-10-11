@@ -1,7 +1,7 @@
 'use client';
 
 import { buildManagedSegmentBody } from '@squad/shared-config/admins-config';
-import { isRoleColor, type RoleColor, roleColorToHex } from '@squad/shared-config/role-colors';
+import { isRoleColor, roleColorToHex } from '@squad/shared-config/role-colors';
 import {
   SQUAD_PERMISSIONS,
   type SquadPermissionDef,
@@ -526,7 +526,7 @@ function RoleCard({
 
   const setFlag = (key: FlagKey, value: boolean) => {
     if (!canEdit) return;
-    const patch: Partial<RoleRow> = { [key]: value } as Partial<RoleRow>;
+    const patch: Partial<RoleRow> = { [key]: value };
     if (key === 'panel_access' && !value) {
       for (const dependent of PANEL_DEPENDENT_FLAGS) patch[dependent] = false;
     }
@@ -565,8 +565,8 @@ function RoleCard({
       <CardHeader
         title={
           <span className="inline-flex items-center gap-2">
-            <RoleColorDot color={role.color as RoleColor | string} />
-            <RoleName name={role.name} color={role.color as RoleColor | string} />
+            <RoleColorDot color={role.color} />
+            <RoleName name={role.name} color={role.color} />
           </span>
         }
         actions={

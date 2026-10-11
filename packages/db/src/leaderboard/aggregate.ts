@@ -61,6 +61,7 @@ export function monthStart(day: string): string {
 }
 
 export function periodStartFor(periodType: StatPeriodType, day: string): string {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- season periods have no derivable start; the default throws on purpose
   switch (periodType) {
     case 'day':
       return day;
@@ -81,6 +82,7 @@ export interface DayRange {
 }
 
 export function periodDayRange(periodType: StatPeriodType, periodStart: string): DayRange | null {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- alltime and season periods have no day range; the default returns null on purpose
   switch (periodType) {
     case 'day':
       return { fromDay: periodStart, toDay: periodStart };

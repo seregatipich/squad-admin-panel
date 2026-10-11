@@ -48,7 +48,7 @@ async function writeSystemAudit(
     actionType: action,
     targetType: 'player',
     targetId,
-    context: context as object,
+    context: context,
     rowHash: Buffer.from([]),
   });
 }

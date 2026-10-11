@@ -115,7 +115,9 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
 
   // publish immediately so the UI isn't blind for the first tick
   void publish();
-  const handle = setInterval(publish, interval);
+  const handle = setInterval(() => {
+    void publish();
+  }, interval);
   return () => {
     clearInterval(handle);
   };

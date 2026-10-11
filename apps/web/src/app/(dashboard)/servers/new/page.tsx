@@ -228,7 +228,7 @@ export default function NewServerWizard() {
     ws.onmessage = (ev) => {
       if (wsRef.current !== ws) return;
       try {
-        const frame: unknown = JSON.parse(ev.data);
+        const frame: unknown = JSON.parse(ev.data as string);
         if (!isRecord(frame)) return;
         if (frame.done) {
           done = true;

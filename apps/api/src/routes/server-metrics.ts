@@ -64,7 +64,7 @@ const serverMetricsRoutes: FastifyPluginAsync = async (app) => {
         if (!value) continue;
         let parsed: Record<string, unknown>;
         try {
-          parsed = JSON.parse(value);
+          parsed = JSON.parse(value) as Record<string, unknown>;
         } catch {
           continue;
         }

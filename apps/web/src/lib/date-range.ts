@@ -92,6 +92,7 @@ function parseDateInput(value: string): Date | null {
  * empty range.
  */
 export function resolveDateRange(input: DateRangeInput, now: Date = new Date()): DateRange {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- `all` and unknown presets yield an empty range
   switch (input.preset) {
     case 'today':
       return { dateFrom: startOfDay(now), dateTo: now };

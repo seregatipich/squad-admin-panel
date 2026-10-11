@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { calendarDaySchema } from '../lib/calendar-day.js';
-import { computeCoPresence, type RawSession } from '../lib/compare-online.js';
+import { computeCoPresence } from '../lib/compare-online.js';
 import { panelGuard } from '../lib/panel-guard.js';
 
 const DAY_MS = 86_400_000;
@@ -130,8 +130,8 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
 
       const nowMs = Date.now();
       const overlap = computeCoPresence(
-        sessionRowsA as RawSession[],
-        sessionRowsB as RawSession[],
+        sessionRowsA,
+        sessionRowsB,
         windowStartMs,
         windowEndMs,
         nowMs,

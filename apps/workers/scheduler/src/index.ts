@@ -76,7 +76,7 @@ async function main() {
     prepare: false,
     connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
   });
-  const db = drizzle(sql, { schema }) as DatabaseClient;
+  const db: DatabaseClient = drizzle(sql, { schema });
   const redis = new Redis(requiredEnv('REDIS_URL'), {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,

@@ -277,6 +277,7 @@ export function isoWeekStart(day: string): string {
 
 export function currentPeriodStart(period: Period, now: Date = new Date()): string {
   const today = utcDayKey(now);
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- alltime and season have no clock-derived start
   switch (period) {
     case 'day':
       return today;
@@ -310,6 +311,7 @@ export function periodHasStart(period: Period): boolean {
 
 export function shiftPeriodStart(period: Period, periodStart: string, direction: 1 | -1): string {
   if (!canNavigatePeriod(period) || !isDateString(periodStart)) return periodStart;
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- only day, week and month are navigable (guarded above)
   switch (period) {
     case 'day':
       return utcDayKey(new Date(Date.parse(`${periodStart}T00:00:00.000Z`) + direction * DAY_MS));

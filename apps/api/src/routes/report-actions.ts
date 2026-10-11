@@ -272,8 +272,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const banLength = req.body.ban_length ?? '0';
-      // biome-ignore lint/style/noNonNullAssertion: handlerGuard rejects unauthenticated requests
-      const actor = req.user!;
+      const actor = req.user;
       const actorPlayerId = actor.playerId;
 
       // Not transactional, like MOD-4 bulk moderation (moderation-bulk.ts): an

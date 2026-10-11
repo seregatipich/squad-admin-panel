@@ -16,7 +16,7 @@ vi.mock('../src/server.js', () => ({
   }),
 }));
 
-async function bootAndSignal(): Promise<ReturnType<typeof vi.spyOn>> {
+async function bootAndSignal() {
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
   await import('../src/index.js');
   await vi.waitFor(() => expect(process.listenerCount('SIGTERM')).toBeGreaterThan(0));

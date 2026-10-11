@@ -53,7 +53,7 @@ export function tailContainerLogs(params: {
     linesThisMinute = 0;
   }, 60_000);
 
-  (async () => {
+  void (async () => {
     onStarted?.();
     try {
       await bridge.containerLogsFollow({ name, tail: 100 }, (frame) => {
