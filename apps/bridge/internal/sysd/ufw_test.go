@@ -55,6 +55,41 @@ func TestUFWRuleRemove(t *testing.T) {
 	}
 }
 
+// A retried remove (the first reply was lost) finds the rule already deleted;
+// ufw says so on stdout and, on some versions, exits non-zero.
+func TestUFWRuleRemoveMissingRuleIsIdempotent(t *testing.T) {
+	for _, exit := range []int{0, 1} {
+		fake := &runner.Fake{
+			Stdout: []byte("Could not delete non-existent rule\nCould not delete non-existent rule (v6)\n"),
+			Exit:   exit,
+		}
+		u := &UFW{R: fake}
+		out, err := u.Rule(context.Background(), "remove", "udp", 7787, "squad-game")
+		if err != nil {
+			t.Fatalf("exit %d: removing a missing rule must succeed, got %v", exit, err)
+		}
+		if !strings.Contains(out, "non-existent rule") {
+			t.Fatalf("exit %d: out=%q", exit, out)
+		}
+	}
+}
+
+func TestUFWRuleAddMissingRuleMessageStillFails(t *testing.T) {
+	fake := &runner.Fake{Stderr: []byte("Could not delete non-existent rule"), Exit: 1}
+	u := &UFW{R: fake}
+	if _, err := u.Rule(context.Background(), "add", "udp", 7787, ""); err == nil {
+		t.Fatal("the idempotent shortcut is for remove only")
+	}
+}
+
+func TestUFWRuleRemoveOtherFailureStillFails(t *testing.T) {
+	fake := &runner.Fake{Stderr: []byte("ERROR: problem running ufw"), Exit: 1}
+	u := &UFW{R: fake}
+	if _, err := u.Rule(context.Background(), "remove", "udp", 7787, ""); err == nil {
+		t.Fatal("expected error for an unrelated ufw failure")
+	}
+}
+
 func TestUFWRuleInvalidAction(t *testing.T) {
 	fake := &runner.Fake{}
 	u := &UFW{R: fake}
