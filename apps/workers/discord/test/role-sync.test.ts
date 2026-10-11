@@ -6,9 +6,9 @@ import {
   playerDiscordLinks,
   players,
 } from '@squad/db/schema';
+import type { EncryptedBlob } from '@squad/shared-config';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
-import type { EncryptedBlob } from '../src/crypto.js';
 import {
   loadDiscordBotContext,
   type RoleSyncDeps,

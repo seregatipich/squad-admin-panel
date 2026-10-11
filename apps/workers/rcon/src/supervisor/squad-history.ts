@@ -1,10 +1,6 @@
-import { events } from '@squad/db';
-import {
-  type EventEnvelope,
-  SQUAD_CROWNS_TTL_SECONDS,
-  STREAM_NAME,
-  squadCrownsKey,
-} from '@squad/shared-types';
+import { insertEventEnvelope } from '@squad/db';
+import { type EventEnvelope, SQUAD_CROWNS_TTL_SECONDS, squadCrownsKey } from '@squad/shared-types';
+import { publishEnvelope } from '@squad/worker-kit';
 import { v7 as uuidv7 } from 'uuid';
 import type { RconPlayer } from '../parse-list-players.js';
 import type { RconSquad } from '../parse-list-squads.js';
@@ -167,33 +163,12 @@ export class SquadHistory {
       payload: event.payload,
     };
     try {
-      await this.opts.redis.xadd(
-        STREAM_NAME.eventsServer(this.target.serverId),
-        'MAXLEN',
-        '~',
-        '10000',
-        '*',
-        'envelope',
-        JSON.stringify(envelope),
-      );
+      await publishEnvelope(this.opts.redis, envelope);
     } catch (err) {
       this.opts.log.warn({ err: (err as Error).message, type: event.type }, 'event publish failed');
     }
     try {
-      await this.opts.db
-        .insert(events)
-        .values({
-          eventId,
-          serverId: this.target.serverId,
-          occurredAt: new Date(event.at),
-          kind: event.type,
-          version: 1,
-          actorKind: 'player',
-          actorId,
-          correlationId: null,
-          payload: event.payload,
-        })
-        .onConflictDoNothing({ target: [events.eventId, events.occurredAt] });
+      await insertEventEnvelope(this.opts.db, envelope);
     } catch (err) {
       this.opts.log.warn(
         { err: (err as Error).message, type: event.type },

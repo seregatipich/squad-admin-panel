@@ -295,18 +295,3 @@ export async function probeA2S(
     });
   });
 }
-
-/**
- * {@link probeA2S} reduced to the parsed info, or `null` on any failure.
- *
- * @returns the parsed A2S_INFO, `null` on timeout, error or an unparseable reply
- */
-export async function queryA2S(
-  host: string,
-  port: number,
-  timeoutMs = 2000,
-  options: Omit<A2sQueryOptions, 'timeoutMs'> = {},
-): Promise<A2SInfoResult | null> {
-  const outcome = await probeA2S(host, port, { ...options, timeoutMs });
-  return outcome.ok ? outcome.info : null;
-}
