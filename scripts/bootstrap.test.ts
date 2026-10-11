@@ -148,6 +148,17 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
     }
   });
 
+  it("bootstrap writes the host's systemd-journal GID into a new .env and an existing one (#157)", () => {
+    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
+    const lookups = bootstrap.match(
+      /^ {2}JOURNAL_GID=\$\(getent group systemd-journal \| cut -d: -f3\)$/gm,
+    );
+    assert.equal(lookups?.length, 2, 'one lookup per .env branch');
+    assert.match(bootstrap, /^ {2}set_env_key JOURNAL_GID "\$\{JOURNAL_GID\}"$/m);
+    const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));
+    assert.match(heredoc.slice(0, heredoc.indexOf('\nEOF\n')), /^JOURNAL_GID=\$\{JOURNAL_GID\}$/m);
+  });
+
   it('install-host-bridge stops at the first binary install failure', () => {
     const { root, script } = copyScript('scripts/install-host-bridge.sh');
     const binary = path.join(root, 'apps/bridge/bin/panel-host-bridge');

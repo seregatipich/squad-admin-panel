@@ -30,6 +30,7 @@
 - **Browser → Caddy**: TLS terminates at Caddy.
 - **Caddy → web/api containers**: Docker bridge network, only ports 80/443 are published.
 - **Containers → bridge**: unix socket bind-mounted into containers that need it (`api`, `worker-log-ingest`, `worker-config-sync`, `worker-metrics-sampler`, `worker-scheduler` in both `docker/compose.yml` and `docker/compose.stand.yml`; `worker-rcon` does not mount it). Group membership (`panel`) is checked on every connection.
+- **Container users**: every panel container drops all capabilities and runs with `no-new-privileges`. Only two run as uid 0: the `api` (with `CAP_CHOWN` only), which writes the root-owned `/run/squad-panel/rnsquadjs` tree and hands each sidecar config to uid 1001, and the network-less `media-permissions` one-shot, which keeps the media volume in the `panel` group. `worker-media-publisher` runs as `1000:${PANEL_GID}`, `worker-diag-flush` as `1000:1000` with the host's `systemd-journal` group (`JOURNAL_GID`) to read the journal (#157; details in [deployment.md](../operations/deployment.md#container-hardening)).
 - **Bridge → host**: bridge runs as root with `CAP_NET_ADMIN` (for `ufw`) plus `CAP_CHOWN`/`CAP_FOWNER` (sidecar socket directory ownership). All file paths are allowlisted under `/var/lib/squad-panel/configs/{uuid}/ServerConfig/*.cfg`, `/var/lib/squad-panel/saved/{uuid}/**`, and `/var/lib/docker/volumes/squad-depot/**` (RO).
 
 ## systemd-analyze score

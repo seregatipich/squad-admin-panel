@@ -80,6 +80,16 @@ function hostShims(): string {
     ].join('\n'),
   );
   loggingShim(shims, 'sleep');
+  // The host's systemd-journal group: GETENT_JOURNAL_GID (default 999), or
+  // none at all when it is set to the empty string.
+  executable(
+    path.join(shims, 'getent'),
+    [
+      `gid="\${GETENT_JOURNAL_GID-999}"`,
+      `if [[ "$*" == 'group systemd-journal' && -n "$gid" ]]; then printf 'systemd-journal:x:%s:\\n' "$gid"; exit 0; fi`,
+      'exit 2',
+    ].join('\n'),
+  );
   // CURL_FAIL_TIMES makes the first N probes fail with CURL_EXIT and every
   // later one succeed, modelling caddy finishing its TLS handshake mid-deploy;
   // CURL_EXIT alone fails every probe.
@@ -277,6 +287,67 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const second = await deploy(fixture, env);
     assert.equal(second.status, 0, second.stderr);
     assert.equal(readFileSync(envFile, 'utf8'), before);
+  });
+
+  it("writes the host's systemd-journal GID into .env.stand once and keeps an existing one (#157)", async () => {
+    const fixture = deployFixture();
+    const envFile = path.join(fixture.root, '.env.stand');
+    const journalLines = () =>
+      readFileSync(envFile, 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('JOURNAL_GID='));
+
+    const first = await deploy(fixture, { GETENT_JOURNAL_GID: '1234' });
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(journalLines(), ['JOURNAL_GID=1234']);
+
+    const operatorChosen = readFileSync(envFile, 'utf8').replace(
+      'JOURNAL_GID=1234',
+      'JOURNAL_GID=4321',
+    );
+    writeFileSync(envFile, operatorChosen);
+    const second = await deploy(fixture, { GETENT_JOURNAL_GID: '1234' });
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(readFileSync(envFile, 'utf8'), operatorChosen);
+  });
+
+  it('fills an empty JOURNAL_GID= line instead of adding a second one (#157)', async () => {
+    const fixture = deployFixture();
+    const envFile = path.join(fixture.root, '.env.stand');
+    writeFileSync(
+      envFile,
+      'JOURNAL_GID=\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n',
+    );
+    const result = await deploy(fixture, { GETENT_JOURNAL_GID: '77' });
+    assert.equal(result.status, 0, result.stderr);
+    const lines = readFileSync(envFile, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('JOURNAL_GID='));
+    assert.deepEqual(lines, ['JOURNAL_GID=77']);
+  });
+
+  it('refuses a host without a systemd-journal group and no JOURNAL_GID, before any Docker call (#157)', async () => {
+    const fixture = deployFixture();
+    const result = await deploy(fixture, { GETENT_JOURNAL_GID: '' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no systemd-journal group.*set JOURNAL_GID in .*\.env\.stand/);
+    assert.deepEqual(dockerCommands(fixture.log), []);
+  });
+
+  it('does not wait for a recreated one-shot service, which `compose ps` no longer lists (#157)', async () => {
+    const fixture = deployFixture();
+    assert.equal((await deploy(fixture)).status, 0);
+
+    const result = await deploy(fixture, {
+      RELEASE_SHA: NEXT_SHA,
+      API_IMAGE: imageRef('api', '2'),
+      DOCKER_IDS_BEFORE: 'postgres p1,redis r1,api a1,media-permissions m1,web w1',
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,media-permissions m2,web w1',
+      DOCKER_HEALTH: 'postgres running healthy,redis running healthy,api running healthy',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Recreated: api; waiting/);
+    assert.doesNotMatch(result.stderr, /media-permissions/);
   });
 
   it('refuses to start without a real ACME_EMAIL and a DUCKDNS_TOKEN in .env.stand', async () => {
