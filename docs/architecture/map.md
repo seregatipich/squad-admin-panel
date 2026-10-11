@@ -70,7 +70,7 @@ Independent deployables that share types, not code. Each `src/index.ts` hand-rol
 | Data lifecycle | `event-partition`, `audit-archiver`, `diag-flush` (`diag:queue` to `diagnostic_events`), `metrics-sampler` (backups run in the `restic` compose service, not in a worker) |
 | Aggregation | `stats` (dossier reconcile guard, no compose service), `leaderboard-aggregator`, `presence-daily`, `seed-reward` |
 | Access and moderation | `role-expirer`, `clan-guard`, `clan-priority-expirer`, `ban-sync` |
-| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (plugin and event-hook host) |
+| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (event-driven trigger rules) |
 | Scheduling | `scheduler` (rotation, scheduled tasks, map vote, season finalize ticks) |
 
 Docs: [components/workers](../components/workers/README.md).
