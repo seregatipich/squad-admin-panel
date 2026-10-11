@@ -89,7 +89,7 @@ describe('CommandPalette', () => {
   it('closes on Escape and on a click outside the panel', async () => {
     renderPalette();
     await open();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     await open();
@@ -120,5 +120,31 @@ describe('CommandPalette', () => {
 
     expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('is a native modal dialog, so the page behind it is inert and Tab is trapped', async () => {
+    renderPalette();
+    await open();
+
+    const dialog = screen.getByRole('dialog', { name: 'Командная панель' });
+    expect(dialog.tagName).toBe('DIALOG');
+    expect(dialog).toHaveAttribute('open');
+  });
+
+  it('returns focus to the element that opened the palette', async () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    renderPalette();
+    await open();
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Командная панель: поиск' })).toHaveFocus(),
+    );
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(opener).toHaveFocus();
+    opener.remove();
   });
 });
