@@ -11,7 +11,7 @@ import {
   PageContainer,
   SegmentedControl,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { BlameView } from './ConfigBlameView';
 import { EditorView } from './ConfigEditorView';
@@ -19,11 +19,13 @@ import { HistoryView } from './ConfigHistoryView';
 import {
   type Confirmation,
   confirmationText,
+  describeConfigError,
   PANEL_MANAGED_FILE,
   RESET_EXCLUDED_FILES,
   TABS,
   type Tab,
   UNSAVED_EDITS_WARNING,
+  writeBlockedReason,
 } from './config-model';
 import { DriftPanel } from './DriftPanel';
 import { BEHAVIOR_BADGE, FileList } from './FileList';
@@ -42,6 +44,10 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const [content, setContent] = useState<string>('');
   const [serverContent, setServerContent] = useState<string>('');
   const [dirty, setDirty] = useState(false);
+  // `loading` hides the previous file's text while the next one is fetched;
+  // `failed` keeps it hidden, so a file that could not be read is never shown
+  // (or edited) under the content of the file opened before it.
+  const [fileStatus, setFileStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   // A config file opens read-only: these files run a live game server, and an
   // editor that accepts keystrokes the moment it loads invites edits nobody
   // meant to make. Editing is armed explicitly, per file, and disarms again
@@ -58,12 +64,20 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const [externalChange, setExternalChange] = useState<{ sha: string; content: string } | null>(
     null,
   );
+  // The last Save was refused because the file changed on disk. The editor then
+  // keeps the operator's text on the OLD base, so a second Save cannot pass the
+  // base check until they pick a version explicitly.
+  const [saveRejected, setSaveRejected] = useState(false);
   const dirtyRef = useRef(false);
+  const contentRef = useRef('');
   const selectedRef = useRef<string | null>(null);
   const serverShaRef = useRef<string | null>(null);
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
+  useEffect(() => {
+    contentRef.current = content;
+  }, [content]);
   useEffect(() => {
     selectedRef.current = selected;
   }, [selected]);
@@ -71,10 +85,32 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     serverShaRef.current = serverSha;
   }, [serverSha]);
 
-  // Restart button for requires_restart files (CFG-1, #63). A failed read
-  // simply leaves the button hidden.
+  // Reload, tab close and a typed-in URL drop the editor's text; the browser
+  // asks before leaving only while there is something to lose. In-app links
+  // are not intercepted: the App Router has no navigation guard and no page
+  // here implements one.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // Restart button for requires_restart files (CFG-1, #63) and the write
+  // controls (config:edit / config:rollback). A failed read hides the restart
+  // button and leaves the write controls enabled: the API enforces the rights
+  // either way.
   const { data: me } = useApiResource<{ permissions?: string[] }>('/api/v1/me');
-  const canRestart = me?.permissions?.includes('server:restart') ?? false;
+  const permissions = me?.permissions;
+  const canRestart = permissions?.includes('server:restart') ?? false;
+  const driftBlockedReason = useCallback(
+    (name: string, action: 'accept' | 'revert') =>
+      writeBlockedReason(permissions, name, action === 'accept' ? 'edit' : 'rollback'),
+    [permissions],
+  );
   const [restarting, setRestarting] = useState(false);
   const [resetting, setResetting] = useState(false);
 
@@ -89,11 +125,21 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       setMsg(null);
       // История, blame и diff принадлежат прежнему файлу; повторная загрузка
       // того же файла (после восстановления версии) их не трогает.
-      if (selectedRef.current !== name) resetHistory();
+      const switching = selectedRef.current !== name;
+      if (switching) {
+        resetHistory();
+        setContent('');
+        setServerContent('');
+        setServerSha(null);
+        setDirty(false);
+        setCommitMessage('');
+        setFileStatus('loading');
+      }
       setSelected(name);
       setTab('editor');
       setEditing(false);
       setExternalChange(null);
+      setSaveRejected(false);
       try {
         const j = await apiFetch<{ content: string; sha256: string | null }>(
           `/api/v1/servers/${id}/configs/${name}`,
@@ -107,9 +153,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         setServerSha(j.sha256);
         setDirty(false);
         setCommitMessage('');
+        setFileStatus('ready');
       } catch (e) {
         if (selectedRef.current !== name) return;
-        setErr(describeHttpError(e));
+        setErr(describeConfigError(e));
+        if (switching) setFileStatus('failed');
       }
     },
     [id, resetHistory],
@@ -118,20 +166,69 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const drift = useConfigDrift(id, selectedRef, setErr, setMsg, load);
   const { refreshDrift } = drift;
 
-  const acceptExternalChange = useCallback(() => {
+  /** Replaces the editor's text with the version found on disk. */
+  const applyExternalChange = useCallback(() => {
     if (!externalChange) return;
-    if (dirtyRef.current) return;
     setContent(externalChange.content);
     setServerContent(externalChange.content);
     setServerSha(externalChange.sha);
     setDirty(false);
     setExternalChange(null);
+    setSaveRejected(false);
     setMsg('Загружена новая версия с диска');
+  }, [externalChange]);
+
+  const acceptExternalChange = useCallback(() => {
+    if (!externalChange) return;
+    if (dirtyRef.current) {
+      setConfirmation({ kind: 'load-disk-version' });
+      return;
+    }
+    applyExternalChange();
+  }, [externalChange, applyExternalChange]);
+
+  /**
+   * Keeps the operator's text but takes the disk version as the new base, so
+   * the next Save passes the base check and overwrites it. Reached only through
+   * a confirmation.
+   */
+  const overwriteExternalChange = useCallback(() => {
+    if (!externalChange) return;
+    setServerContent(externalChange.content);
+    setServerSha(externalChange.sha);
+    setDirty(contentRef.current !== externalChange.content);
+    setExternalChange(null);
+    setSaveRejected(false);
+    setMsg('Основа обновлена до версии с диска — следующее сохранение перезапишет её');
   }, [externalChange]);
 
   const dismissExternalChange = useCallback(() => {
     setExternalChange(null);
+    setSaveRejected(false);
   }, []);
+
+  /**
+   * After a refused Save: fetches the version now on disk and offers it, while
+   * the editor keeps the operator's text and the old base.
+   */
+  async function surfaceDiskVersion(target: string) {
+    setSaveRejected(true);
+    try {
+      const j = await apiFetch<{ content: string; sha256: string | null }>(
+        `/api/v1/servers/${id}/configs/${target}`,
+      );
+      if (selectedRef.current !== target) return;
+      if (j.sha256 && j.sha256 !== serverShaRef.current) {
+        setExternalChange({ sha: j.sha256, content: j.content });
+        return;
+      }
+      setSaveRejected(false);
+      setMsg('Файл на диске снова совпадает с открытой версией — повторите сохранение');
+    } catch (e) {
+      if (selectedRef.current !== target) return;
+      setErr(describeConfigError(e));
+    }
+  }
 
   async function save() {
     if (!selected) return;
@@ -160,11 +257,15 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         },
       );
       if (selectedRef.current !== target) return;
+      // Text typed while the request was in flight is not part of what was
+      // saved: it stays an unsaved edit instead of being marked as stored.
+      const typedWhileSaving = contentRef.current !== savedContent;
       setServerContent(savedContent);
       if (j.sha256) setServerSha(j.sha256);
-      setDirty(false);
-      setEditing(false);
+      setDirty(typedWhileSaving);
+      setEditing(typedWhileSaving);
       setExternalChange(null);
+      setSaveRejected(false);
       setCommitMessage('');
       setMsg(
         j.unchanged
@@ -177,18 +278,12 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       );
       void refreshFiles();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        if (selectedRef.current === target) {
-          setErr(
-            'Файл изменён на диске с момента открытия. Перезагрузите его (кнопка «Повторить» или переоткройте файл) и повторите правку.',
-          );
-          const currentSha = e.jsonBody<{ current_sha256?: string | null }>()?.current_sha256;
-          if (currentSha) setServerSha(currentSha);
-        }
+      if (e instanceof ApiError && e.jsonBody<{ error?: string }>()?.error === 'stale_base') {
+        if (selectedRef.current === target) await surfaceDiskVersion(target);
         return;
       }
       if (selectedRef.current !== target) return;
-      setErr(describeHttpError(e, true));
+      setErr(describeConfigError(e));
     } finally {
       setSaving(false);
     }
@@ -198,22 +293,30 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setContent(serverContent);
     setDirty(false);
     setEditing(false);
+    setSaveRejected(false);
     setMsg(null);
   }
 
   async function restore(vid: string) {
     if (!selected) return;
+    const target = selected;
     setRestoring(vid);
     try {
-      await apiSend(`/api/v1/servers/${id}/configs/${selected}/restore/${vid}`, {
+      await apiSend(`/api/v1/servers/${id}/configs/${target}/restore/${vid}`, {
         method: 'POST',
         json: {},
       });
-      setMsg('Восстановлено как новая версия');
+      // The operator may have opened another file while the request ran: the
+      // restore still happened, but it must not reopen `target` over their view.
+      if (selectedRef.current !== target) {
+        setMsg(`${target}: восстановлено как новая версия`);
+        return;
+      }
       await history.loadHistory();
-      await load(selected);
+      await load(target);
+      setMsg('Восстановлено как новая версия');
     } catch (e) {
-      setErr(describeHttpError(e, true));
+      setErr(describeConfigError(e));
     } finally {
       setRestoring(null);
     }
@@ -228,7 +331,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       await apiSend(`/api/v1/servers/${id}/restart`, { method: 'POST' });
       setMsg('Сервер перезапускается…');
     } catch (e) {
-      setErr(describeHttpError(e, true));
+      setErr(describeConfigError(e));
     } finally {
       setRestarting(false);
     }
@@ -260,11 +363,12 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         method: 'POST',
         json: {},
       });
-      setMsg(`${name}: сброшен к депо-дефолту`);
       await refreshDrift();
-      await load(name);
+      // Another file may have been opened meanwhile; do not reopen `name` over it.
+      if (selectedRef.current === name) await load(name);
+      setMsg(`${name}: сброшен к депо-дефолту`);
     } catch (e) {
-      setErr(describeHttpError(e, true));
+      setErr(describeConfigError(e));
     } finally {
       setResetting(false);
     }
@@ -291,6 +395,12 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       case 'reset':
         await resetToDefault(pending.name);
         break;
+      case 'load-disk-version':
+        applyExternalChange();
+        break;
+      case 'overwrite-disk-version':
+        overwriteExternalChange();
+        break;
     }
     setConfirmation(null);
   }
@@ -299,6 +409,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   function confirmationBusy(pending: Confirmation): boolean {
     switch (pending.kind) {
       case 'switch-file':
+      case 'load-disk-version':
+      case 'overwrite-disk-version':
         return false;
       case 'restore':
         return restoring !== null;
@@ -317,6 +429,10 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const showRestart = selectedFile?.behavior === 'requires_restart' && canRestart;
   const showReset = selected !== null && !RESET_EXCLUDED_FILES.includes(selected);
   const { handleEditorMount, segmentNotice } = useManagedSegmentGuard(content, isManagedAdmins);
+  const editBlockedReason = selected ? writeBlockedReason(permissions, selected, 'edit') : null;
+  const rollbackBlockedReason = selected
+    ? writeBlockedReason(permissions, selected, 'rollback')
+    : null;
 
   const dialog = confirmation ? confirmationText(confirmation) : null;
   const confirmationDiscardsEdits =
@@ -367,17 +483,30 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         <div data-testid="external-change-banner">
           <InlineBanner
             tone="warn"
-            title="Файл изменён извне — открыть новую версию?"
+            title={
+              saveRejected
+                ? 'Сохранение отклонено — файл изменён на диске'
+                : 'Файл изменён извне — открыть новую версию?'
+            }
             description={
               dirty
-                ? 'Есть несохранённые правки, поэтому автоматически ничего не перезаписывается: сначала сохраните или сбросьте их.'
+                ? 'Ваши правки остались в редакторе и ничего не перезаписали. Загрузите версию с диска (правки пропадут) или перезапишите её своими правками осознанно.'
                 : 'На диске появилось содержимое новее того, что открыто в редакторе.'
             }
             action={
               <div className="flex items-center gap-2">
-                <Button size="sm" variant="primary" onClick={acceptExternalChange} disabled={dirty}>
-                  Загрузить
+                <Button size="sm" variant="primary" onClick={acceptExternalChange}>
+                  Загрузить версию с диска
                 </Button>
+                {dirty ? (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => setConfirmation({ kind: 'overwrite-disk-version' })}
+                  >
+                    Перезаписать своими правками
+                  </Button>
+                ) : null}
                 <Button size="sm" onClick={dismissExternalChange}>
                   Скрыть
                 </Button>
@@ -394,6 +523,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         onOpenDiff={drift.openDriftDiff}
         onCloseDiff={drift.closeDriftDiff}
         onResolve={requestDriftResolution}
+        blockedReason={driftBlockedReason}
       />
 
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
@@ -442,6 +572,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     <Button
                       size="sm"
                       loading={resetting}
+                      disabled={editBlockedReason !== null}
+                      title={editBlockedReason ?? undefined}
                       onClick={() => setConfirmation({ kind: 'reset', name: selected })}
                     >
                       Сброс к дефолту
@@ -457,7 +589,18 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                 />
               </div>
 
-              {tab === 'editor' ? (
+              {tab === 'editor' && fileStatus === 'loading' ? (
+                <output className="block p-4 text-sm text-ink-2">Загружаем файл…</output>
+              ) : null}
+
+              {tab === 'editor' && fileStatus === 'failed' ? (
+                <EmptyState
+                  title="Не удалось открыть файл"
+                  description="Причина указана в сообщении об ошибке выше. «Повторить» прочитает файл ещё раз."
+                />
+              ) : null}
+
+              {tab === 'editor' && fileStatus === 'ready' ? (
                 <>
                   <ManagedFileBanners
                     serverId={id}
@@ -481,9 +624,16 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     editing={editing}
                     onStartEditing={() => setEditing(true)}
                     locked={isManagedRotation || selected === PANEL_MANAGED_FILE}
+                    editBlockedReason={editBlockedReason}
                     onMount={handleEditorMount}
                   />
                 </>
+              ) : null}
+
+              {tab === 'history' && rollbackBlockedReason ? (
+                <p className="border-b border-line px-4 py-2 text-xs text-ink-2">
+                  Восстановление версий недоступно. {rollbackBlockedReason}
+                </p>
               ) : null}
 
               {tab === 'history' ? (
@@ -497,7 +647,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                   onCloseDiff={history.closeDiff}
                   onRestore={(vid) => setConfirmation({ kind: 'restore', versionId: vid })}
                   restoring={restoring}
-                  canRestore={selected !== PANEL_MANAGED_FILE}
+                  canRestore={selected !== PANEL_MANAGED_FILE && rollbackBlockedReason === null}
                 />
               ) : null}
 
