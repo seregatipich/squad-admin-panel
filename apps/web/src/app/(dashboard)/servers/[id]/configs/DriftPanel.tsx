@@ -32,6 +32,12 @@ interface DriftPanelProps {
   onOpenDiff: (item: DriftItem) => void;
   onCloseDiff: () => void;
   onResolve: (name: string, action: 'accept' | 'revert') => void;
+  /**
+   * Почему оператору нельзя разрешить дрейф этого файла (нет права), или `null`.
+   * Кнопка блокируется, причина — в её подсказке. Функция должна быть стабильной:
+   * иначе `memo` панели перестанет работать.
+   */
+  blockedReason: (name: string, action: 'accept' | 'revert') => string | null;
 }
 
 /**
@@ -48,6 +54,7 @@ export const DriftPanel = memo(function DriftPanel({
   onOpenDiff,
   onCloseDiff,
   onResolve,
+  blockedReason,
 }: DriftPanelProps) {
   if (items.length === 0) return null;
   return (
@@ -67,12 +74,18 @@ export const DriftPanel = memo(function DriftPanel({
                   <Button
                     size="sm"
                     variant="primary"
-                    disabled={busy}
+                    disabled={busy || blockedReason(item.name, 'accept') !== null}
+                    title={blockedReason(item.name, 'accept') ?? undefined}
                     onClick={() => onResolve(item.name, 'accept')}
                   >
                     Принять
                   </Button>
-                  <Button size="sm" disabled={busy} onClick={() => onResolve(item.name, 'revert')}>
+                  <Button
+                    size="sm"
+                    disabled={busy || blockedReason(item.name, 'revert') !== null}
+                    title={blockedReason(item.name, 'revert') ?? undefined}
+                    onClick={() => onResolve(item.name, 'revert')}
+                  >
                     Откатить
                   </Button>
                 </span>

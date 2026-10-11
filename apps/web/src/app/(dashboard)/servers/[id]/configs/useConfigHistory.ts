@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch, describeHttpError } from '@/lib/api';
-import type { BlameResponse, Tab, Version } from './config-model';
+import { apiFetch } from '@/lib/api';
+import { type BlameResponse, describeConfigError, type Tab, type Version } from './config-model';
 
 /**
  * Version history, blame and the version-versus-current diff of the open file.
@@ -35,7 +35,7 @@ export function useConfigHistory(
       );
       setVersions(j.items);
     } catch (e) {
-      onError(describeHttpError(e));
+      onError(describeConfigError(e));
     } finally {
       setVersionsLoading(false);
     }
@@ -48,7 +48,7 @@ export function useConfigHistory(
         await apiFetch<BlameResponse>(`/api/v1/servers/${serverId}/configs/${selected}/blame`),
       );
     } catch (e) {
-      onError(describeHttpError(e));
+      onError(describeConfigError(e));
     }
   }, [serverId, selected, onError]);
 
@@ -66,7 +66,7 @@ export function useConfigHistory(
         setDiffFromContent(j.content);
         setDiffFrom(versionId);
       } catch (e) {
-        onError(describeHttpError(e));
+        onError(describeConfigError(e));
       }
     },
     [serverId, selected, onError],

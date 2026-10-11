@@ -29,8 +29,9 @@ consumer-group bookkeeping, and the encryption round-trip against a local
 reimplementation of the API's `encrypt()`. Since #62 also: a failed delivery is
 left pending without a dedup key and acknowledged only after
 `MAX_DELIVERY_ATTEMPTS`, the per-webhook ledger skips webhooks that already got
-the embed, a hung POST is aborted by the request timeout, a `Retry-After` above
-the cap fails fast, a `NOGROUP` read recreates the group, and a failed group
+the embed, a hung POST is aborted by the request timeout and not re-posted, a
+connection broken after sending counts as unconfirmed, a `Retry-After` above
+the cap fails fast, the total retry wait per POST is capped, a `NOGROUP` read recreates the group, and a failed group
 creation is retried instead of ending the loop.
 
 ### `index-wiring.test.ts` (#62)
@@ -68,8 +69,9 @@ bugs the suite exists to catch would pass.
 
 The stream loop against a fake Redis: request parsing, per-player vs
 full-reconcile dispatch, acking a malformed entry, acking without syncing while
-the bot is unconfigured, the consumer group created on `discord:role-sync` (and
-retried when Redis is still loading), full-reconcile requests in one batch
+the bot is unconfigured, the consumer group created at `0` on
+`discord:role-sync` (and retried when Redis is still loading), a reclaimed
+request that throws not blocking the others, full-reconcile requests in one batch
 coalesced into one sweep that receives the loop's `shouldStop`, and the
 ok/error status written to `discord:role-sync:status`.
 

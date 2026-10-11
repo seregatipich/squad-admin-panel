@@ -1,5 +1,6 @@
 'use client';
 import { InlineBanner, Modal, Skeleton } from '@/components/ui';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { type EventEnvelope, type EventListItem, formatDateTime, kindLabel } from './helpers';
 
@@ -17,7 +18,7 @@ export function EnvelopeModal({
   );
   const envelope = resource.data ?? null;
   const loading = resource.loading;
-  const error = resource.errorMessage;
+  const error = resource.error ? describeLoadError(resource.error) : null;
 
   return (
     <Modal

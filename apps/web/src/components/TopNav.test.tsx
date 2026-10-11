@@ -306,4 +306,20 @@ describe('TopNav', () => {
     expect(trigger).toHaveTextContent('3');
     expect(trigger).not.toHaveTextContent('7');
   });
+
+  it('keeps the last pending count when a refresh fails instead of showing an empty queue', async () => {
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(new Response(JSON.stringify({ total: 4 }), { status: 200 })),
+    );
+    renderNav();
+    const trigger = await screen.findByRole('button', { name: /^Инструменты/ });
+    await waitFor(() => expect(trigger).toHaveTextContent('4'));
+
+    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('nope', { status: 500 })));
+    emit('report.created');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByRole('button', { name: /^Инструменты/ })).toHaveTextContent('4');
+  });
 });

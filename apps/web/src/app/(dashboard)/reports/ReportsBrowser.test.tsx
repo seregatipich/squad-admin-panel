@@ -47,7 +47,11 @@ function stubWarningFetch(warning: object, status = 200) {
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/v1/me')
-        return Promise.resolve(new Response(JSON.stringify({ can_handle_reports: true })));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ can_handle_reports: true, squad_permissions: ['ban', 'kick'] }),
+          ),
+        );
       if (url.startsWith('/api/v1/reports?')) {
         return Promise.resolve(new Response(JSON.stringify({ items: [WARNING_REPORT], total: 1 })));
       }
@@ -98,7 +102,11 @@ describe('ReportsBrowser ALT-7 ban warning', () => {
         const url = String(input);
         calls.push({ url, init });
         if (url === '/api/v1/me') {
-          return Promise.resolve(new Response(JSON.stringify({ can_handle_reports: true })));
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ can_handle_reports: true, squad_permissions: ['ban', 'kick'] }),
+            ),
+          );
         }
         if (url.startsWith('/api/v1/reports?')) {
           return Promise.resolve(new Response(JSON.stringify({ items: [report], total: 1 })));

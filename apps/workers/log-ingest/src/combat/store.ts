@@ -355,6 +355,7 @@ export async function handleCombat(
     await applyCombatEventToDossier(tx, {
       eventType,
       attackerPlayerId,
+      victimPlayerId,
       weapon: command.weapon,
       attackerVehicle: command.attackerVehicle,
       victimVehicle: null,
@@ -482,6 +483,7 @@ export async function handleVehicle(
     await applyCombatEventToDossier(tx, {
       eventType,
       attackerPlayerId,
+      victimPlayerId: null,
       weapon: command.weapon,
       attackerVehicle: command.attackerVehicle,
       victimVehicle: command.victimVehicle,

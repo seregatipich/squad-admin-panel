@@ -8,6 +8,18 @@ export type { DateRange };
 
 export const PAGE_LIMIT = 50;
 
+/** Rows the CSV export stops at (`EXPORT_MAX` in apps/api/src/routes/events.ts). */
+export const EXPORT_ROW_LIMIT = 50_000;
+
+/** API limit for `playerQuery` (apps/api/src/routes/events.ts). */
+export const PLAYER_QUERY_MAX_LENGTH = 128;
+
+/** API limit for one `kind` value (apps/api/src/routes/events.ts). */
+const KIND_MAX_LENGTH = 64;
+
+/** The API validates `serverId` and `ruleId` as guids and answers 400 for the whole list otherwise. */
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type OrderDir = 'asc' | 'desc';
 export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 
@@ -65,6 +77,7 @@ export interface EventFilters {
 
 export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = COMMON_DATE_PRESETS;
 
+/** Russian labels of every event type in `EVENT_TYPES`; the kind filter always offers these. */
 const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'server.ready', label: 'Сервер готов' },
   { value: 'server.starting', label: 'Сервер запускается' },
@@ -82,7 +95,29 @@ const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'rcon.admin_command', label: 'Админ-команда RCON' },
   { value: 'rcon.disconnected', label: 'RCON отключён' },
   { value: 'rcon.players_polled', label: 'Опрос игроков' },
+  { value: 'server.updated', label: 'Сервер обновлён' },
+  { value: 'server.installed', label: 'Сервер установлен' },
+  { value: 'server.install.started', label: 'Установка сервера началась' },
+  { value: 'server.install.progress', label: 'Ход установки сервера' },
+  { value: 'server.install.failed', label: 'Установка сервера не удалась' },
+  { value: 'server.install.completed', label: 'Установка сервера завершена' },
+  { value: 'server.seeding_started', label: 'Сидинг начался' },
+  { value: 'server.seeding_ended', label: 'Сидинг завершён' },
+  { value: 'player_report', label: 'Жалоба на игрока' },
+  { value: 'moderation.ban', label: 'Бан игрока' },
+  { value: 'moderation.kick', label: 'Кик игрока' },
+  { value: 'moderation.warn', label: 'Предупреждение игроку' },
+  { value: 'moderation.unban', label: 'Разбан игрока' },
+  { value: 'bridge.connected', label: 'Мост подключён' },
+  { value: 'bridge.disconnected', label: 'Мост отключён' },
+  { value: 'performance.degraded', label: 'Падение производительности' },
   { value: 'banname.matched', label: 'Совпадение по запрещённому нику' },
+  { value: 'banip.matched', label: 'Совпадение по запрещённому IP' },
+  { value: 'externalban.matched', label: 'Совпадение по внешнему бану' },
+  { value: 'alt.ban_evasion_suspected', label: 'Подозрение на обход бана' },
+  { value: 'seed.call_sent', label: 'Призыв на сидинг отправлен' },
+  { value: 'bansync.completed', label: 'Синхронизация банов завершена' },
+  { value: 'bansync.failed', label: 'Синхронизация банов не удалась' },
   { value: 'squad.created', label: 'Отряд создан' },
   { value: 'squad.leader_changed', label: 'Смена командира отряда' },
   { value: 'squad.disbanded', label: 'Отряд распущен' },
@@ -128,12 +163,18 @@ export function defaultFilters(): EventFilters {
   };
 }
 
+/**
+ * Reads the filters from the page URL. Values the API would reject with a 400
+ * for the whole list (a non-uuid server or rule, an over-long query or kind)
+ * are dropped, so a hand-edited or stale link still opens the journal.
+ */
 export function parseFilters(params: ParamsLike): EventFilters {
+  const rule = params.get('rule')?.trim() ?? '';
   return {
-    servers: splitCsv(params.get('servers')),
-    kinds: splitCsv(params.get('kinds')),
-    playerQuery: params.get('q')?.trim() ?? '',
-    ruleId: params.get('rule')?.trim() ?? '',
+    servers: splitCsv(params.get('servers')).filter((id) => GUID_RE.test(id)),
+    kinds: splitCsv(params.get('kinds')).filter((kind) => kind.length <= KIND_MAX_LENGTH),
+    playerQuery: (params.get('q')?.trim() ?? '').slice(0, PLAYER_QUERY_MAX_LENGTH),
+    ruleId: GUID_RE.test(rule) ? rule : '',
     preset: isPreset(params.get('preset')) ? (params.get('preset') as DatePreset) : 'all',
     from: params.get('from')?.trim() ?? '',
     to: params.get('to')?.trim() ?? '',

@@ -31,8 +31,10 @@ let connectingPlayerId: string;
 
 function makeRedis() {
   const redis = {
+    exists: vi.fn(async () => 0),
     publish: vi.fn(async () => 1),
     set: vi.fn(async () => 'OK'),
+    del: vi.fn(async () => 1),
     xadd: vi.fn(async () => 'stream-id'),
   };
   return redis as unknown as Redis & typeof redis;

@@ -53,6 +53,15 @@ describe('PrimetimeSection', () => {
     expect(hours[20]).toHaveAccessibleName('20:00 — 1ч 0м');
   });
 
+  // A reader without player:view_ips gets no IP-derived timezone: UTC buckets.
+  it('renders the UTC fallback when the timezone is withheld', async () => {
+    stub({ ...VALID, timezone: null, offset_minutes: 0 });
+    render(<PrimetimeSection playerId="player-1" />);
+
+    expect(await screen.findByText('UTC+00:00 (по умолчанию)')).toBeInTheDocument();
+    expect(screen.getAllByRole('img')).toHaveLength(24);
+  });
+
   it('shows the hovered hour in the caption', async () => {
     stub(VALID);
     render(<PrimetimeSection playerId="player-1" />);

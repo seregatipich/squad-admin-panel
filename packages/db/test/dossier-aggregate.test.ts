@@ -25,9 +25,10 @@ let monthStart: Date;
 async function insertCombatEvent(exec: DossierSql, event: DossierCombatEvent): Promise<void> {
   await exec`
     INSERT INTO combat_events
-      (event_type, server_id, attacker_player_id, victim_vehicle, attacker_vehicle,
-       weapon, damage, is_teamkill, occurred_at)
-    VALUES (${event.eventType}, ${SERVER}, ${event.attackerPlayerId}, ${event.victimVehicle},
+      (event_type, server_id, attacker_player_id, victim_player_id, victim_vehicle,
+       attacker_vehicle, weapon, damage, is_teamkill, occurred_at)
+    VALUES (${event.eventType}, ${SERVER}, ${event.attackerPlayerId}, ${event.victimPlayerId},
+       ${event.victimVehicle},
        ${event.attackerVehicle}, ${event.weapon}, ${event.damage}, ${event.isTeamkill},
        ${event.occurredAt})
   `;
@@ -45,6 +46,7 @@ function death(overrides: Partial<DossierCombatEvent> = {}): DossierCombatEvent 
   return {
     eventType: 'death',
     attackerPlayerId: ATTACKER,
+    victimPlayerId: null,
     weapon: 'BP_AK74',
     attackerVehicle: null,
     victimVehicle: null,
@@ -229,6 +231,44 @@ describeIfDb('applyCombatEventToDossier — incremental UPSERT', () => {
       (await sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM player_weapon_stats`)[0],
     );
     expect(n).toBe(0);
+  });
+});
+
+// A suicide (own grenade, own vehicle wreck) reaches combat_events as a death
+// whose attacker and victim are the same player; the match roster never
+// counts it as a kill, and neither may the dossier.
+describeIfDb('suicides in the dossier aggregates', () => {
+  const suicide = (overrides: Partial<DossierCombatEvent> = {}) =>
+    death({ victimPlayerId: ATTACKER, attackerVehicle: 'BTR82A', ...overrides });
+
+  it('does not count a suicide as a weapon or vehicle kill', async () => {
+    await ingest(suicide());
+
+    const weapon = await sql<{ kills: number; teamkills: number }[]>`
+      SELECT kills, teamkills FROM player_weapon_stats
+      WHERE player_id = ${ATTACKER} AND weapon = 'BP_AK74'`;
+    expect(weapon.map((r) => [r.kills, r.teamkills])).toEqual([[0, 0]]);
+    const vehicle = await sql`
+      SELECT kills FROM player_vehicle_stats WHERE player_id = ${ATTACKER}`;
+    expect(vehicle).toHaveLength(0);
+  });
+
+  it('reconciles and rebuilds suicides the same way the incremental path folds them', async () => {
+    await ingest(suicide({ occurredAt: new Date(monthStart.getTime() + 1000) }));
+    await ingest(death({ occurredAt: new Date(monthStart.getTime() + 2000) }));
+
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+    expect(
+      (await reconcileDossierAggregates(sql, { windowHours: 24 * 62 })).discrepancies.total,
+    ).toBe(0);
+
+    await reconcileDossierAggregates(sql, { repair: true });
+    const [weapon] = await sql<{ kills: number }[]>`
+      SELECT kills FROM player_weapon_stats WHERE player_id = ${ATTACKER} AND weapon = 'BP_AK74'`;
+    expect(weapon?.kills).toBe(1);
+    const vehicle = await sql<{ kills: number }[]>`
+      SELECT kills FROM player_vehicle_stats WHERE player_id = ${ATTACKER}`;
+    expect(vehicle).toHaveLength(0);
   });
 });
 

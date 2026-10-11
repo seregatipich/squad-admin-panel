@@ -39,8 +39,9 @@ function ConfiguredBadge({ configured }: { configured: boolean }) {
  * Shows only whether each destination's credentials are present — the API
  * reports presence as a boolean and never returns a value, not even masked, so
  * there is nothing here to leak. The only editable setting is the
- * release-local-file switch; the credentials themselves are environment-only
- * and are read exclusively by `worker-media-publisher`.
+ * release-local-file switch, which the API only accepts from callers with
+ * `can_manage_media`; the credentials themselves are environment-only and are
+ * read exclusively by `worker-media-publisher`.
  */
 export default function MediaPublishingIntegrationPage() {
   const {
@@ -52,6 +53,9 @@ export default function MediaPublishingIntegrationPage() {
   } = useApiResource<MediaPublishingStatus>(ENDPOINT);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // `GET /api/v1/me` does not expose `can_manage_media`, so the switch starts
+  // enabled and is locked for good once the API refuses the change with 403.
+  const [canManage, setCanManage] = useState(true);
 
   const hidden =
     loadError instanceof ApiError && (loadError.status === 401 || loadError.status === 403);
@@ -69,9 +73,14 @@ export default function MediaPublishingIntegrationPage() {
             json: { release_local_file: next },
           }),
         );
-      } catch {
+      } catch (e) {
         // Leave the previously stored value on screen — pretending the switch
         // moved would misrepresent what the worker will actually do.
+        if (e instanceof ApiError && e.status === 403) {
+          setCanManage(false);
+          setSaveError(null);
+          return;
+        }
         setSaveError('Не удалось сохранить настройку.');
       } finally {
         setSaving(false);
@@ -126,13 +135,20 @@ export default function MediaPublishingIntegrationPage() {
             <Switch
               label="Освобождать локальный файл после публикации"
               checked={status?.release_local_file ?? false}
-              disabled={saving || !status}
+              disabled={saving || !status || !canManage}
               onChange={(next) => void setReleaseLocalFile(next)}
             />
           }
         />
       </GroupedList>
 
+      {!canManage && (
+        <InlineBanner
+          tone="warn"
+          title="Недостаточно прав для изменения настройки"
+          description="Освобождать локальный файл может только владелец панели или роль с правом «Управление медиа»."
+        />
+      )}
       {saveError && <InlineBanner tone="crit" title={saveError} />}
     </>
   );

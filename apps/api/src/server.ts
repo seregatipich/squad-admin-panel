@@ -23,6 +23,7 @@ import auditPlugin from './plugins/audit.js';
 import authPlugin from './plugins/auth.js';
 import bridgePlugin from './plugins/bridge.js';
 import bridgeHeartbeatPlugin from './plugins/bridge-heartbeat.js';
+import cacheControlPlugin from './plugins/cache-control.js';
 import csrfPlugin from './plugins/csrf.js';
 import databasePlugin from './plugins/database.js';
 import dbHealthPlugin from './plugins/db-health.js';
@@ -63,6 +64,9 @@ export async function buildServer(config: AppConfig) {
   app.decorate('config', config);
 
   await app.register(helmet, { global: true });
+  // Global onSend: every reply, including the rate limiter's and the auth
+  // hook's early 401/403/429 answers, carries the cache policy.
+  await app.register(cacheControlPlugin);
   await app.register(cookie, { secret: config.SESSION_SECRET });
   // Before authPlugin: its pre-auth limiter must run ahead of the auth hook.
   await registerRateLimits(app as unknown as FastifyInstance);

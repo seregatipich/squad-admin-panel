@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type MessageTemplate, pickableTemplates, substituteTokens } from './messageTemplates';
+import {
+  type MessageTemplate,
+  pickableTemplates,
+  substituteTokens,
+  toSingleLine,
+} from './messageTemplates';
 
 function makeTemplate(overrides: Partial<MessageTemplate>): MessageTemplate {
   return {
@@ -66,5 +71,19 @@ describe('pickableTemplates (acceptance #3)', () => {
     const second = makeTemplate({ title: 'B', sort_order: 10 });
     const result = pickableTemplates([third, second, first]);
     expect(result.map((t) => t.title)).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('toSingleLine', () => {
+  it('turns line breaks and their surrounding spaces into one space', () => {
+    expect(toSingleLine('Строка 1\nСтрока 2\r\n  Строка 3')).toBe('Строка 1 Строка 2 Строка 3');
+  });
+
+  it('removes NUL, which the RCON worker also rejects', () => {
+    expect(toSingleLine('a\0b')).toBe('a b');
+  });
+
+  it('leaves single-line text untouched', () => {
+    expect(toSingleLine('Всем привет ')).toBe('Всем привет ');
   });
 });

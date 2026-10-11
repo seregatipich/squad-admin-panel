@@ -129,12 +129,12 @@ describe('MatchesPage', () => {
     expect(await screen.findByText('Не удалось загрузить список матчей')).toBeInTheDocument();
   });
 
-  it('sorts by layer ascending when the Layer column header is clicked', async () => {
+  it('sorts by layer ascending when the Слой column header is clicked', async () => {
     stubFetch();
     render(<MatchesPage />);
     await screen.findByRole('table', { name: 'Матчи' });
 
-    await userEvent.click(screen.getByRole('button', { name: /Layer/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Слой/ }));
 
     expect(replace).toHaveBeenCalledWith('/matches?sort=layer&order=asc');
   });

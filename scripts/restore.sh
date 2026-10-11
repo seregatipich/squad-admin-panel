@@ -26,9 +26,12 @@
 #     again on exit, success or not. The api stays up: the host bridge runs this
 #     script for the api's restore request and kills it when that connection
 #     drops, so stopping the api would abort the restore halfway.
-#   - Postgres: pg_restore --single-transaction --exit-on-error --clean
-#     --if-exists into the running `postgres` service — a failure rolls the whole
-#     restore back instead of leaving a half-dropped schema.
+#   - Postgres: first a safety pg_dump of the live database is written to
+#     ${DATA_DIR}/backup-dump/pre-restore (owner-only, the newest 3 are kept) and
+#     the restore stops if that fails, so --clean never destroys the only copy.
+#     Then pg_restore --single-transaction --exit-on-error --clean --if-exists
+#     into the running `postgres` service — a failure rolls the whole restore
+#     back instead of leaving a half-dropped schema.
 #   - Redis: everything happens inside a one-off container of the `redis`
 #     service, so it works for a bind mount (docker/compose.yml) and for a named
 #     volume (the stand's `redisdata`) alike. The live dataset is moved aside
@@ -124,16 +127,21 @@ if [[ "$APPLY" -eq 0 ]]; then
     2. restic restore ${SNAPSHOT} and stage admin.dump + dump.rdb under
        ${DATA_DIR}/backup-dump/restore; stop here if either is missing.
     3. Stop the running worker-* services (started again when the script exits).
-    4. pg_restore --single-transaction --exit-on-error --clean --if-exists
+    4. Save a safety pg_dump of the live database to
+       ${DATA_DIR}/backup-dump/pre-restore (owner-only; the newest 3 are kept)
+       and stop here if it fails.
+    5. pg_restore --single-transaction --exit-on-error --clean --if-exists
        -h postgres -U admin -d admin admin.dump (drops and recreates every
        object and loads the dumped data, all or nothing).
-    5. Stop redis, and in a one-off redis container move the live dataset aside
+    6. Stop redis, and in a one-off redis container move the live dataset aside
        inside the redis volume, load the restored dump.rdb, convert it to an
        AOF, and start redis again (the previous dataset is put back if this
        step fails).
 
-  This OVERWRITES the live database and Redis dataset. Take a fresh snapshot
-  first if the current data still matters.
+  This OVERWRITES the live database and Redis dataset. The safety pg_dump
+  keeps the previous database; the previous Redis dataset is moved aside only
+  for the duration of the restore. Take a fresh snapshot first if the current
+  Redis data still matters.
 
 PLAN
   step "Snapshots currently in the restic repository:"
@@ -222,6 +230,29 @@ if [[ ${#stopped_workers[@]} -gt 0 ]]; then
 else
   log "no worker running"
 fi
+
+step "Saving a safety dump of the live database"
+# pg_restore --clean drops every object before reloading it; if the snapshot
+# turns out to be the wrong one, this dump is the way back. It is written inside
+# the backup_dump volume (the container, not this script, writes it — the host
+# bridge's sandbox only lets this script write under backup-dump), owner-only,
+# and a failure stops the restore before anything is dropped.
+SAFETY_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+SAFETY_DUMP_DIR="${DATA_DIR}/backup-dump/pre-restore"
+"${COMPOSE[@]}" run --rm -e SAFETY_STAMP="$SAFETY_STAMP" --entrypoint /bin/sh -T backup -c '
+  set -e
+  umask 077
+  mkdir -p /data/pre-restore
+  chmod 0700 /data/pre-restore
+  target="/data/pre-restore/admin-$SAFETY_STAMP.dump"
+  if ! PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h postgres -U admin -d admin -Fc -f "$target.partial"; then
+    rm -f "$target.partial"
+    exit 1
+  fi
+  mv "$target.partial" "$target"
+  ls -1t /data/pre-restore/admin-*.dump | tail -n +4 | xargs -r rm -f
+' || die "could not save a safety dump of the live database; nothing was restored"
+log "safety dump saved: ${SAFETY_DUMP_DIR}/admin-${SAFETY_STAMP}.dump"
 
 step "Restoring Postgres from snapshot ${SNAPSHOT}"
 "${COMPOSE[@]}" run --rm --entrypoint /bin/sh -T backup -c '

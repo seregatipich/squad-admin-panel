@@ -40,6 +40,13 @@ function fakeRedis(reads: Array<Array<[string, string[]]> | Error>) {
   return {
     xgroup: vi.fn(async (..._args: unknown[]) => 'OK'),
     xack: vi.fn(async (..._args: unknown[]) => 1),
+    xautoclaim: vi.fn(
+      async (..._args: unknown[]): Promise<[string, Array<[string, string[]]>, string[]]> => [
+        '0-0',
+        [],
+        [],
+      ],
+    ),
     xreadgroup: vi.fn(async () => {
       const next = queue.shift();
       if (next instanceof Error) throw next;
@@ -144,7 +151,7 @@ describe('runManualQueueLoop', () => {
       'CREATE',
       MANUAL_STREAM,
       MANUAL_GROUP,
-      '$',
+      '0',
       'MKSTREAM',
     );
   });
@@ -160,5 +167,77 @@ describe('runManualQueueLoop', () => {
     await runManualQueueLoop({ ...deps(redis, 10), shouldStop: () => stopped });
 
     expect(redis.xreadgroup).toHaveBeenCalledOnce();
+  });
+
+  it('reclaims a job a dead consumer left pending, even when an earlier one cannot be acked', async () => {
+    const redis = fakeRedis([]);
+    redis.xautoclaim.mockResolvedValueOnce([
+      '0-0',
+      [
+        ['1-0', job('s1')],
+        ['2-0', job('s2')],
+      ],
+      [],
+    ]);
+    redis.xack.mockRejectedValueOnce(new Error('READONLY'));
+    const d = deps(redis, 1);
+
+    await runManualQueueLoop(d);
+
+    expect(redis.xautoclaim).toHaveBeenCalledWith(
+      MANUAL_STREAM,
+      MANUAL_GROUP,
+      'test',
+      expect.any(Number),
+      '0-0',
+      'COUNT',
+      expect.any(Number),
+    );
+    expect(d.syncOne).toHaveBeenCalledWith(source('s1'));
+    expect(d.syncOne).toHaveBeenCalledWith(source('s2'));
+    expect(redis.xack).toHaveBeenLastCalledWith(MANUAL_STREAM, MANUAL_GROUP, '2-0');
+  });
+
+  it('re-creates the group when XAUTOCLAIM reports NOGROUP', async () => {
+    const redis = fakeRedis([]);
+    redis.xautoclaim.mockRejectedValueOnce(new Error('NOGROUP No such key'));
+    const d = deps(redis, 2);
+
+    await runManualQueueLoop(d);
+
+    expect(redis.xgroup).toHaveBeenCalledTimes(2);
+  });
+
+  it('acks a replayed job a later sync already satisfied without syncing again', async () => {
+    const queued = [
+      'job',
+      JSON.stringify({ source_id: 's1', enqueued_at: '2026-10-01T10:00:00Z' }),
+    ];
+    const redis = fakeRedis([[['1-0', queued]]]);
+    const d = deps(redis, 1);
+    d.loadSource.mockResolvedValueOnce({
+      ...source('s1'),
+      lastSyncAt: new Date('2026-10-01T10:05:00Z'),
+    });
+
+    await runManualQueueLoop(d);
+
+    expect(d.syncOne).not.toHaveBeenCalled();
+    expect(redis.xack).toHaveBeenCalledWith(MANUAL_STREAM, MANUAL_GROUP, '1-0');
+  });
+
+  it('syncs a job queued after the source last synced', async () => {
+    const queued = [
+      'job',
+      JSON.stringify({ source_id: 's1', enqueued_at: '2026-10-01T10:00:00Z' }),
+    ];
+    const redis = fakeRedis([[['1-0', queued]]]);
+    const d = deps(redis, 1);
+    const stale = { ...source('s1'), lastSyncAt: new Date('2026-10-01T09:00:00Z') };
+    d.loadSource.mockResolvedValueOnce(stale);
+
+    await runManualQueueLoop(d);
+
+    expect(d.syncOne).toHaveBeenCalledWith(stale);
   });
 });

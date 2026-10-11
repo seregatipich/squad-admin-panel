@@ -72,4 +72,27 @@ describe('BoundedChain', () => {
     await vi.waitFor(() => expect(after).toHaveBeenCalled());
     expect(onError).toHaveBeenCalledWith(boom);
   });
+
+  it('idle() resolves only after every enqueued item has settled, failures included', async () => {
+    const chain = new BoundedChain(10, () => undefined);
+    const gate = deferred<void>();
+    const order: string[] = [];
+    chain.enqueue(async () => {
+      await gate.promise;
+      order.push('first');
+    }, vi.fn());
+    chain.enqueue(async () => {
+      order.push('failing');
+      throw new Error('boom');
+    }, vi.fn());
+    chain.enqueue(async () => {
+      order.push('last');
+    }, vi.fn());
+
+    const idle = chain.idle().then(() => order.slice());
+    gate.resolve();
+
+    await expect(idle).resolves.toEqual(['first', 'failing', 'last']);
+    expect(chain.queued).toBe(0);
+  });
 });

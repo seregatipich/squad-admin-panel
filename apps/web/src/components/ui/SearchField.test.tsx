@@ -79,6 +79,15 @@ describe('SearchField', () => {
     expect(input).toHaveAttribute('placeholder', 'Ник или SteamID');
   });
 
+  it('limits the query length only when maxLength is given', () => {
+    const { input } = renderField({ maxLength: 64 });
+    expect(input).toHaveAttribute('maxlength', '64');
+
+    cleanup();
+    const { input: unlimited } = renderField();
+    expect(unlimited).not.toHaveAttribute('maxlength');
+  });
+
   it('does not report a keystroke before the delay has passed', () => {
     const { input, onCommit } = renderField();
     fireEvent.change(input, { target: { value: 'seregа' } });

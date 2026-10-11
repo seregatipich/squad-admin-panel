@@ -6,6 +6,7 @@ import {
   dayRowLabel,
   dominantMode,
   fmtDuration,
+  localizeBonusFormula,
   type PresenceSession,
   type ServerPresence,
   sortServersByOnline,
@@ -180,3 +181,9 @@ function base(overrides: Partial<ServerPresence>): ServerPresence {
     ...overrides,
   };
 }
+
+describe('localizeBonusFormula', () => {
+  it('writes the API formula label in Russian', () => {
+    expect(localizeBonusFormula('online + 2×boost')).toBe('онлайн + 2×буст');
+  });
+});

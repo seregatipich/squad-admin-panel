@@ -251,10 +251,21 @@ export default function MarkTypesPage() {
         method: 'PATCH',
         json: { ordered_ids: next.map((t) => t.id) },
       });
-      await loadTypes();
     } catch (err) {
       setTypes(previous);
       setMsg({ kind: 'err', text: requestFailureText(err) });
+      setBusy(false);
+      return;
+    }
+    // The new order is saved: a failed re-read must not roll the list back to
+    // the old order the server no longer has.
+    try {
+      await loadTypes();
+    } catch {
+      setMsg({
+        kind: 'ok',
+        text: 'Порядок сохранён. Список не удалось обновить — перезагрузите страницу.',
+      });
     } finally {
       setBusy(false);
     }

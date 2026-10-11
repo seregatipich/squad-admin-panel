@@ -10,7 +10,8 @@ import {
   TextInput,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
-import { BAN_LENGTHS, BanLengthField, describeBanLength } from './BanLengthField';
+import { describeApiError } from '@/lib/api-error-text';
+import { BAN_LENGTHS, BanLengthField, describeBanLength, isBanLengthValid } from './BanLengthField';
 
 /** Mirrors the zod body schema on POST /api/v1/moderation-actions/bulk. */
 const REASON_MAX = 300;
@@ -62,6 +63,13 @@ export const TARGET_ERROR_LABEL: Record<string, string> = {
   target_offline: 'Игрок не в сети',
   rcon_failed: 'RCON не подтвердил команду',
   bulk_deadline_exceeded: 'Превышен лимит времени операции',
+  internal_error: 'Внутренняя ошибка панели',
+};
+
+/** Russian texts for the request-level error codes of `POST /api/v1/moderation-actions/bulk`. */
+const REQUEST_ERROR_MESSAGES: Record<string, string> = {
+  forbidden: 'Недостаточно прав для этого действия',
+  server_not_found: 'Сервер не найден',
 };
 
 type Step = 'form' | 'confirm' | 'result';
@@ -175,11 +183,19 @@ export function BulkModerationModal({
   // A ban is the only irreversible-in-practice action, so it carries the
   // extra "type the number back" challenge on top of the confirmation step.
   const challengeSatisfied = actionType !== 'ban' || challenge.trim() === String(targetCount);
+  const banLengthInvalid = actionType === 'ban' && !isBanLengthValid(banLength);
   const nameById = new Map(shown.map((target) => [target.playerId, target.name]));
   // Мягкие жесты закрытия разрешены, только когда терять нечего: на форме без
   // причины и на экране результата, который ничего не хранит.
   const dismissible =
     !busy && (step === 'result' || (step === 'form' && trimmedReason.length === 0));
+
+  // Пока запрос в полёте, окно не закрывается: результат массового действия
+  // иначе теряется, а само действие всё равно применяется.
+  function close() {
+    if (busy) return;
+    onOpenChange(false);
+  }
 
   async function submit() {
     if (busy || !targets) return;
@@ -204,8 +220,7 @@ export function BulkModerationModal({
       onApplied?.();
     } catch (err) {
       if (err instanceof ApiError) {
-        const body = err.jsonBody<{ error?: string }>();
-        setError(body?.error ?? `HTTP ${err.status}`);
+        setError(describeApiError(err, REQUEST_ERROR_MESSAGES, 'Не удалось применить действие'));
       } else {
         setError((err as Error).message);
       }
@@ -216,17 +231,17 @@ export function BulkModerationModal({
 
   const footer =
     actionTypes.length === 0 ? (
-      <Button variant="secondary" onClick={() => onOpenChange(false)}>
+      <Button variant="secondary" onClick={close}>
         Закрыть окно
       </Button>
     ) : step === 'form' ? (
       <>
-        <Button variant="secondary" onClick={() => onOpenChange(false)}>
+        <Button variant="secondary" onClick={close}>
           Отмена
         </Button>
         <Button
           variant="primary"
-          disabled={trimmedReason.length === 0}
+          disabled={trimmedReason.length === 0 || banLengthInvalid}
           onClick={() => setStep('confirm')}
         >
           Далее
@@ -249,7 +264,7 @@ export function BulkModerationModal({
         </Button>
       </>
     ) : (
-      <Button variant="primary" onClick={() => onOpenChange(false)}>
+      <Button variant="primary" onClick={close}>
         Готово
       </Button>
     );
@@ -257,7 +272,7 @@ export function BulkModerationModal({
   return (
     <Modal
       open
-      onClose={() => onOpenChange(false)}
+      onClose={close}
       title="Массовое действие"
       description={`Выбрано игроков: ${targetCount}`}
       closeLabel="Закрыть"

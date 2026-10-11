@@ -136,7 +136,7 @@ export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = COMMON_
 export const SORT_COLUMNS: Array<{ value: SortField; label: string }> = [
   { value: 'started_at', label: 'Начало' },
   { value: 'duration_seconds', label: 'Длительность' },
-  { value: 'layer', label: 'Layer' },
+  { value: 'layer', label: 'Слой' },
 ];
 
 const PRESET_VALUES = new Set<DatePreset>([
@@ -262,6 +262,26 @@ export function safeMatchBackHref(value: string | string[] | null | undefined): 
 const MATCH_LIST_SCROLL_KEY_PREFIX = 'squad:matches:list-scroll:';
 const MATCH_LIST_SCROLL_TTL_MS = 30 * 60 * 1000;
 const MATCH_LIST_SCROLL_RESTORE_MARGIN_PX = 96;
+
+/** How long after a browser back/forward traversal a list mount still counts as its result. */
+const HISTORY_TRAVERSAL_WINDOW_MS = 10_000;
+
+let lastHistoryTraversalAt = Number.NEGATIVE_INFINITY;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    lastHistoryTraversalAt = Date.now();
+  });
+}
+
+/**
+ * Whether the list page being mounted was reached by the browser's Back or
+ * Forward button. Only then is a saved scroll snapshot wanted: a fresh visit
+ * (sidebar link, typed URL) minutes after opening a match must start at the
+ * top instead of replaying an old scroll position and loading up to 20 pages.
+ */
+export function arrivedByHistoryTraversal(now = Date.now()): boolean {
+  return now - lastHistoryTraversalAt <= HISTORY_TRAVERSAL_WINDOW_MS;
+}
 
 function matchListScrollKey(href: string): string {
   return `${MATCH_LIST_SCROLL_KEY_PREFIX}${encodeURIComponent(href)}`;

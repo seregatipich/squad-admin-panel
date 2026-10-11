@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DiscordTemplatesSection, { colorToHex, hexToColor } from './DiscordTemplatesSection';
@@ -175,6 +175,11 @@ describe('DiscordTemplatesSection', () => {
 
     await screen.findByLabelText('Заголовок');
     await user.click(screen.getByRole('button', { name: 'Сбросить к дефолту' }));
+    expect(
+      callsWithMethod(fetchMock, 'POST').some((call) => String(call[0]).endsWith('/reset')),
+    ).toBe(false);
+    const dialog = await screen.findByRole('dialog', { name: 'Сбросить шаблон' });
+    await user.click(within(dialog).getByRole('button', { name: 'Сбросить шаблон' }));
 
     await waitFor(() => expect(callsWithMethod(fetchMock, 'POST').length).toBeGreaterThan(0));
     const resetCall = callsWithMethod(fetchMock, 'POST').find((call) =>
@@ -186,6 +191,23 @@ describe('DiscordTemplatesSection', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Заголовок')).toHaveValue('Дефолтный заголовок'),
     );
+  });
+
+  it('does not reset the template when the confirmation is cancelled', async () => {
+    const fetchMock = install();
+    const user = userEvent.setup();
+    render(<DiscordTemplatesSection />);
+
+    await screen.findByLabelText('Заголовок');
+    await user.click(screen.getByRole('button', { name: 'Сбросить к дефолту' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Сбросить шаблон' });
+    const cancels = within(dialog).getAllByRole('button', { name: 'Отмена' });
+    await user.click(cancels[cancels.length - 1] as HTMLElement);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      callsWithMethod(fetchMock, 'POST').some((call) => String(call[0]).endsWith('/reset')),
+    ).toBe(false);
   });
 
   it('debounced preview renders the embed returned by the API', async () => {

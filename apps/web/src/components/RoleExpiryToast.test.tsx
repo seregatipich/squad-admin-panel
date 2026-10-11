@@ -62,4 +62,34 @@ describe('RoleExpiryToast', () => {
     act(() => alertHandler?.({ ...event, data: { ...event.data, player_name: '' } }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('stacks reminders for different players instead of dropping the earlier one', () => {
+    render(<RoleExpiryToast />);
+    const first = roleExpiringEvent();
+
+    act(() => alertHandler?.(first));
+    act(() =>
+      alertHandler?.({
+        ...first,
+        data: { ...first.data, player_id: 'player-2', player_name: 'SecondVip' },
+      }),
+    );
+
+    const toasts = screen.getAllByRole('status');
+    expect(toasts).toHaveLength(2);
+    expect(toasts[0]).toHaveTextContent('VipPlayer — VIP');
+    expect(toasts[1]).toHaveTextContent('SecondVip — VIP');
+  });
+
+  it('replaces the card of a repeated reminder for the same player and role', () => {
+    render(<RoleExpiryToast />);
+    const event = roleExpiringEvent();
+
+    act(() => alertHandler?.(event));
+    act(() => alertHandler?.({ ...event, data: { ...event.data, window_days: 1 } }));
+
+    const toasts = screen.getAllByRole('status');
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toHaveTextContent('VIP истекает через 1 дн.');
+  });
 });

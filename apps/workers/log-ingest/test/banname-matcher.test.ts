@@ -4,6 +4,7 @@ import {
   compileBannedNameRules,
   matchBannedNickname,
   REGEX_MATCH_TIMEOUT_MS,
+  REGEX_TOTAL_BUDGET_MS,
 } from '../src/banname/matcher.js';
 
 function rule(overrides: Partial<BannedNameRuleRow> & { id: string }): BannedNameRuleRow {
@@ -116,6 +117,24 @@ describe('compileBannedNameRules + matchBannedNickname', () => {
     expect(matchBannedNickname('x'.repeat(300), compiled)).toBeNull();
   });
 
+  it('folds full-width and invisible characters for exact and substring rules (API parity)', () => {
+    const compiled = compileBannedNameRules([
+      rule({ id: 'exact', pattern: 'admin', matchType: 'exact' }),
+      rule({ id: 'substring', pattern: 'hack', matchType: 'substring' }),
+    ]);
+    expect(matchBannedNickname('ＡＤＭＩＮ', compiled)).toMatchObject({ ruleId: 'exact' });
+    expect(matchBannedNickname('ad\u200Bmin', compiled)).toMatchObject({ ruleId: 'exact' });
+    expect(matchBannedNickname('pro-h\u2060ack', compiled)).toMatchObject({ ruleId: 'substring' });
+  });
+
+  it('runs Unicode property escapes in regex rules', () => {
+    const compiled = compileBannedNameRules([
+      rule({ id: 'cyrillic', pattern: '^\\p{Script=Cyrillic}+$', matchType: 'regex' }),
+    ]);
+    expect(matchBannedNickname('Админ', compiled)).toMatchObject({ ruleId: 'cyrillic' });
+    expect(matchBannedNickname('Admin', compiled)).toBeNull();
+  });
+
   it('carries the rule reason and action through to the match', () => {
     const compiled = compileBannedNameRules([
       rule({
@@ -137,18 +156,26 @@ describe('compileBannedNameRules + matchBannedNickname', () => {
 
 describe('catastrophic-backtracking regex rules (#62)', () => {
   // Two layers guard the event loop: the static screen (audit #115,
-  // `isSafeBannedNameRegex`) drops exponential shapes such as `^(a|a)*$` at
-  // compile time, and the vm timeout (#62) is the backstop for patterns the
-  // screen cannot see. `^a*a*a*a*a*a*a*a*b$` passes the screen but backtracks
-  // polynomially (n^8). 60 characters need billions of steps, so the match runs
-  // past the 50 ms budget on any machine (25 characters finished in time on a
-  // fast CI runner), and only the vm timeout ends it.
-  const slowPattern = '^a*a*a*a*a*a*a*a*b$';
-  const evilNickname = `${'a'.repeat(60)}!`;
+  // `isSafeBannedNameRegex`) drops exponential shapes such as `^(a|a)*$` and
+  // long flat chains such as `a*a*a*a*b` at compile time, and the vm timeout
+  // (#62) is the backstop for what the screen allows. `a*a*a*b` passes the
+  // screen (three overlapping repeats) but backtracks polynomially (~n^4
+  // unanchored); log lines do not cap a nickname, and 3 000 characters need
+  // trillions of steps, so only the vm timeout ends the match.
+  const slowPattern = 'a*a*a*b';
+  const evilNickname = `${'a'.repeat(3_000)}!`;
 
   it('drops exponential-backtracking rules at compile time', () => {
     const compiled = compileBannedNameRules([
       rule({ id: 'evil', pattern: '^(a|a)*$', matchType: 'regex' }),
+    ]);
+
+    expect(compiled.regex).toHaveLength(0);
+  });
+
+  it('drops a flat chain of overlapping repeats at compile time', () => {
+    const compiled = compileBannedNameRules([
+      rule({ id: 'evil', pattern: `${'a*'.repeat(40)}b`, matchType: 'regex' }),
     ]);
 
     expect(compiled.regex).toHaveLength(0);
@@ -185,5 +212,27 @@ describe('catastrophic-backtracking regex rules (#62)', () => {
     matchBannedNickname(evilNickname, compiled, { onRegexTimeout: (id) => timedOut.push(id) });
 
     expect(timedOut).toEqual(['evil']);
+  });
+
+  // Regression: every slow regex rule got its own full timeout, so N slow rules
+  // blocked the event loop for N x 50 ms on each connect.
+  it('caps the time all regex rules together may take for one nickname', () => {
+    const slowRuleCount = 12;
+    const compiled = compileBannedNameRules(
+      Array.from({ length: slowRuleCount }, (_, n) =>
+        rule({ id: `evil-${n}`, pattern: slowPattern, matchType: 'regex' }),
+      ),
+    );
+    const timedOut: string[] = [];
+
+    const started = Date.now();
+    const result = matchBannedNickname(evilNickname, compiled, {
+      onRegexTimeout: (id) => timedOut.push(id),
+    });
+    const elapsedMs = Date.now() - started;
+
+    expect(result).toBeNull();
+    expect(elapsedMs).toBeLessThan(REGEX_TOTAL_BUDGET_MS + REGEX_MATCH_TIMEOUT_MS * 3);
+    expect(timedOut).toHaveLength(slowRuleCount);
   });
 });

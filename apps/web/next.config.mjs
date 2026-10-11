@@ -1,5 +1,9 @@
 import { fileURLToPath } from 'node:url';
 
+// Read when the config is evaluated: `next dev` sees the live environment, but
+// `next build` freezes it into `routes-manifest.json`, so a different `API_URL`
+// at container start does not move the rewrites below. Server-side fetches
+// (`src/lib/api.ts`) read `API_URL` at runtime and are not affected.
 const apiUrl = process.env.API_URL ?? 'http://api:3000';
 
 /** @type {import('next').NextConfig} */
@@ -52,6 +56,9 @@ export default {
       },
     ];
   },
+  // Serves `pnpm dev:app`, where the browser talks to the web server only. In
+  // the compose stack Caddy sends `/api/*` and `/health` straight to the api
+  // (docker/Caddyfile), so these rules never see production traffic.
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${apiUrl}/api/:path*` },

@@ -10,10 +10,10 @@ import {
   InlineBanner,
   Modal,
   Select,
-  Textarea,
+  TextInput,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
+import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on
@@ -72,8 +72,8 @@ export function DirectMessageModal({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const textareaId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const serverSelectId = useId();
 
   const needsServerPick = target != null && target.serverId === null;
@@ -125,6 +125,12 @@ export function DirectMessageModal({
   const tooShort = trimmed.length < MESSAGE_MIN;
   const serverId = target.serverId ?? (selectedServerId || null);
 
+  // Пока запрос в полёте, окно не закрывается: результат отправки иначе теряется.
+  function close() {
+    if (busy) return;
+    onOpenChange(false);
+  }
+
   async function handleSend() {
     if (!target || tooShort || busy || !serverId) return;
     setBusy(true);
@@ -153,13 +159,13 @@ export function DirectMessageModal({
     <>
       <Modal
         open
-        onClose={() => onOpenChange(false)}
+        onClose={close}
         title={`Сообщение игроку «${target.playerName}»`}
         closeLabel="Закрыть"
         dismissible={trimmed.length === 0 && !busy}
         footer={
           <>
-            <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>
+            <Button variant="secondary" onClick={close} disabled={busy}>
               Отмена
             </Button>
             <Button
@@ -196,26 +202,25 @@ export function DirectMessageModal({
               templates={templates}
               context={{ player: target.playerName }}
               onSelect={(text) => {
-                setMessage(text.slice(0, MESSAGE_MAX));
+                setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
                 // Текст уезжает в поле ниже: фокус переводит туда и взгляд, и
                 // курсор, чтобы выбранную заготовку сразу можно было
                 // дописать, а не искать, куда она подставилась.
-                textareaRef.current?.focus();
+                inputRef.current?.focus();
               }}
             />
           ) : null}
 
           <div>
-            <label htmlFor={textareaId} className="sr-only">
+            <label htmlFor={inputId} className="sr-only">
               Текст сообщения
             </label>
-            <Textarea
-              ref={textareaRef}
-              id={textareaId}
+            <TextInput
+              ref={inputRef}
+              id={inputId}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               maxLength={MESSAGE_MAX}
-              rows={3}
               placeholder="Текст сообщения (мин. 2 символа)"
             />
             <p className="mt-1 text-right text-xs tabular-nums text-ink-3">

@@ -449,7 +449,7 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
     },
   );
 
-  it('falls back to the raw error code for unknown tier save errors', async () => {
+  it('falls back to a Russian HTTP status text for unknown tier save errors', async () => {
     stubFetch({
       tiers: [],
       tierMutationError: { status: 400, body: { error: 'weird_code' } },
@@ -463,7 +463,9 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
     fireEvent.change(scope.getByLabelText('Роль'), { target: { value: 'role-1' } });
     fireEvent.click(scope.getByRole('button', { name: /сохранить тир/i }));
 
-    expect(await scope.findByText('Ошибка сохранения тира: weird_code')).toBeInTheDocument();
+    expect(
+      await scope.findByText('Ошибка сохранения тира: Сервер вернул ошибку (код 400).'),
+    ).toBeInTheDocument();
   });
 
   it('shows a network error when the tier save request fails', async () => {
@@ -477,7 +479,11 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
     fireEvent.change(scope.getByLabelText('Роль'), { target: { value: 'role-1' } });
     fireEvent.click(scope.getByRole('button', { name: /сохранить тир/i }));
 
-    expect(await scope.findByText('Ошибка сети: offline')).toBeInTheDocument();
+    expect(
+      await scope.findByText(
+        'Ошибка сети: Не удалось связаться с сервером. Проверьте подключение.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('maps vip_tier_has_active_assignments on delete', async () => {
@@ -524,7 +530,11 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
     fireEvent.click(within(section).getByRole('button', { name: /удалить тир «VIP Bronze»/i }));
     await confirmTierDeletion();
 
-    expect(await within(section).findByText('Ошибка сети: offline')).toBeInTheDocument();
+    expect(
+      await within(section).findByText(
+        'Ошибка сети: Не удалось связаться с сервером. Проверьте подключение.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('keeps unsaved economy form edits after a tier is saved (#688)', async () => {
@@ -555,7 +565,9 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
     fireEvent.click(within(section).getByRole('button', { name: /удалить тир «VIP Bronze»/i }));
     await confirmTierDeletion();
 
-    expect(await within(section).findByText('Ошибка удаления тира: 500')).toBeInTheDocument();
+    expect(
+      await within(section).findByText('Ошибка удаления тира: Сервер вернул ошибку (код 500).'),
+    ).toBeInTheDocument();
   });
 
   it('does not delete when the confirmation dialog is dismissed', async () => {
@@ -587,7 +599,11 @@ describe('EconomySettingsPage — economy settings form', () => {
   it('shows a network-error banner with a retry action instead of failing silently', async () => {
     stubFetch({ refreshNetworkError: true });
     render(<EconomySettingsPage />);
-    expect(await screen.findByText(/Ошибка сети: offline/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /Ошибка сети: Не удалось связаться с сервером. Проверьте подключение./,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
   });
 
@@ -669,6 +685,22 @@ describe('EconomySettingsPage — economy settings form', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
-    expect(await screen.findByText('Ошибка сохранения: boom')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Ошибка сохранения: Сервер вернул ошибку (код 500).'),
+    ).toBeInTheDocument();
+  });
+
+  it('maps a known economy save error code to Russian text', async () => {
+    stubFetch({
+      economyPutError: { status: 400, body: { error: 'seed_reward_threshold_required' } },
+    });
+    render(<EconomySettingsPage />);
+    await screen.findByRole('heading', { name: 'Экономика организации' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(
+      await screen.findByText('Ошибка сохранения: Для награды за сиды укажите порог.'),
+    ).toBeInTheDocument();
   });
 });

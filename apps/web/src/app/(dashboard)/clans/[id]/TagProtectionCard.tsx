@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Card, CardBody, CardHeader, InlineBanner, Switch } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+import { clanErrorReason } from '../helpers';
 
 interface TagProtectionCardProps {
   clanId: string;
@@ -63,12 +65,12 @@ export default function TagProtectionCard({
           setCanToggle(false);
           return;
         }
-        setError(`Не удалось изменить настройку: ${result.error.codeOrStatus()}`);
+        setError(`Не удалось изменить настройку: ${clanErrorReason(result.error.codeOrStatus())}`);
         return;
       }
       setIsProtected(result.data.is_tag_protected);
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setSaving(false);
     }

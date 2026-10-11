@@ -19,11 +19,10 @@ export interface ParseResult {
   skipped: number;
 }
 
-/** Dispatches to the adapter matching `format`; throws for an unknown/unsupported format. */
-export function parseBanList(
+function parseWithAdapter(
   format: string,
   text: string,
-  parserConfig: Record<string, unknown> = {},
+  parserConfig: Record<string, unknown>,
 ): ParseResult {
   switch (format) {
     case 'squad_bans_cfg':
@@ -37,4 +36,28 @@ export function parseBanList(
     default:
       throw new Error(`unsupported ban source format: ${format}`);
   }
+}
+
+/**
+ * Dispatches to the adapter matching `format`.
+ *
+ * A body whose every row was skipped is a failure, not an empty ban list: a
+ * renamed CSV header, a wrong field mapping or an HTML maintenance page would
+ * otherwise parse as "no bans" and revoke every ban the source holds.
+ *
+ * @throws Error for an unknown/unsupported format, a malformed body or
+ *   `parser_config`, or when rows were present but none of them parsed.
+ */
+export function parseBanList(
+  format: string,
+  text: string,
+  parserConfig: Record<string, unknown> = {},
+): ParseResult {
+  const result = parseWithAdapter(format, text, parserConfig);
+  if (result.records.length === 0 && result.skipped > 0) {
+    throw new Error(
+      `${format}: none of the ${result.skipped} rows parsed into a ban; check the source and its parser_config`,
+    );
+  }
+  return result;
 }

@@ -9,7 +9,7 @@ Served by [`apps/api/src/routes/media-publications.ts`](../../../../apps/api/src
 
 | Route | Effect on the worker |
 |---|---|
-| `POST /api/v1/media/:id/publications` | Inserts one `queued` row per requested destination with `attempts = 0` and `next_attempt_at = now`. Answers 409 `already_queued` when a destination already has a row, 400 `not_a_stored_file` for a media row without `storage_path`. |
+| `POST /api/v1/media/:id/publications` | Inserts one `queued` row per requested destination with `attempts = 0` and `next_attempt_at = now`. A destination whose row is `failed` is re-queued in place (attempts, error and external ids reset) instead of conflicting; any other existing row answers 409 `already_queued`. 400 `not_a_stored_file` for a media row without `storage_path`, 400 `destination_unsupported_for_kind` for an image sent to YouTube. |
 | `GET /api/v1/media/:id/publications` | Lists the rows the worker updates. |
 | `DELETE /api/v1/media/:id/publications/:destination` | Deletes a row that is not `uploading`; a claimed row answers 409 `publication_in_progress`. |
 | `GET /api/v1/integrations/media-publishing` | Reports `youtube_configured`, `telegram_configured` and `release_local_file`. |

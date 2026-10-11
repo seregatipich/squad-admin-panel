@@ -120,4 +120,59 @@ describe('VipsPage', () => {
       else process.env.TZ = originalTz;
     }
   });
+
+  // Regression: the «Истекают скоро» filter used the API's fixed 7-day window
+  // while the badge used the configured reminder windows.
+  it('asks for the widest configured reminder window when filtering expiring roles', async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === '/api/v1/settings/economy') return { vip_expiry_windows_days: [14, 3, 1] };
+      return [];
+    });
+    await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
+
+    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith(
+      '/api/v1/role-assignments?expiring_soon=true&within_days=14',
+      expect.anything(),
+    );
+  });
+
+  it('falls back to the default reminder windows when the economy settings are unavailable', async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === '/api/v1/settings/economy') throw new Error('API 500');
+      return [];
+    });
+    await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
+
+    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith(
+      '/api/v1/role-assignments?expiring_soon=true&within_days=7',
+      expect.anything(),
+    );
+  });
+
+  it('warns that the registry was cut when a full page comes back', async () => {
+    const row = (index: number) => ({
+      id: `a${index}`,
+      steam_id64: null,
+      eos_id: `eos-${index}`,
+      canonical_name: `Player ${index}`,
+      role: { id: 'r1', name: 'VIP', color: 'gray' },
+      role_expires_at: null,
+      role_comment: null,
+      last_seen_at: '2026-07-01T23:30:00.000Z',
+    });
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (!path.startsWith('/api/v1/role-assignments')) return [];
+      return Array.from({ length: 1000 }, (_, index) => row(index));
+    });
+    render(await VipsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText('Показаны первые 1000 игроков.')).toBeInTheDocument();
+    expect(screen.getByText('Игроков: 1000+')).toBeInTheDocument();
+  }, 30_000);
+
+  it('shows no truncation warning for a short registry', async () => {
+    render(await VipsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.queryByText(/Показаны первые/)).not.toBeInTheDocument();
+  });
 });

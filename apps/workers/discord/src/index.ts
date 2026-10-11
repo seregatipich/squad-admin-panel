@@ -61,7 +61,7 @@ async function main() {
   redis?.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
   redis?.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
 
-  const counters: DeliveryResult = { sent: 0, failed: 0, rateLimited: 0 };
+  const counters: DeliveryResult = { sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 };
   const stopSignal = new AbortController();
   let stopped = false;
   const loopConnections: Redis[] = [];
@@ -142,6 +142,7 @@ async function main() {
         onDelivery: (result) => {
           counters.sent += result.sent;
           counters.failed += result.failed;
+          counters.unconfirmed += result.unconfirmed;
           counters.rateLimited += result.rateLimited;
         },
       }),

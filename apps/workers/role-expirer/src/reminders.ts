@@ -9,9 +9,10 @@ import {
   roles,
 } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
-import { and, asc, eq, gt, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { publishAlertFrame } from './system-events.js';
+import { roleRenewedBySubscription } from './tick.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_WINDOWS_DAYS = [7, 3, 1];
@@ -65,6 +66,12 @@ export interface RoleExpiryReminderDeps {
     input: { ruleId: string; payload: RoleExpiryAlertPayload },
   ): Promise<boolean>;
   publishAlertFrame(payload: RoleExpiryAlertPayload): Promise<void>;
+  /**
+   * Undoes {@link claimAdminAlert} — deletes the admin dedup row and its
+   * `alert_events` row in one transaction — after the live frame could not be
+   * published, so the next pass claims and publishes the window again.
+   */
+  releaseAdminAlert(claim: Omit<ExpiryNotificationClaim, 'recipient'>): Promise<void>;
   diag: Pick<Diag, 'emit'>;
 }
 
@@ -91,7 +98,13 @@ function normalizeWindows(windows: number[]): number[] {
  * time by `can_assign_roles`), plus a pending `player` dedup row that log-ingest
  * turns into a one-shot in-game AdminWarn on the player's next connect. Re-runs
  * are no-ops (dedup claim conflicts); a renewed grant re-arms mechanically
- * because `expires_at` is part of the dedup key.
+ * because `expires_at` is part of the dedup key. A grant an active VIP
+ * subscription is about to renew is not reminded about.
+ *
+ * Each grant is isolated: a failure is reported as
+ * `role_expirer.reminder_failed` and the remaining grants still run. When the
+ * live frame cannot be published the admin claim is released, so the next
+ * pass re-sends the reminder instead of leaving it claimed but never shown.
  */
 export async function runRoleExpiryReminderTick(
   deps: RoleExpiryReminderDeps,
@@ -126,11 +139,27 @@ export async function runRoleExpiryReminderTick(
           expires_at: grant.roleExpiresAt.toISOString(),
           window_days: windowDays,
         };
-        if (await deps.claimAdminAlert(claim, { ruleId: ROLE_EXPIRY_ALERT_RULE_ID, payload })) {
-          await deps.publishAlertFrame(payload);
-          notified++;
+        try {
+          if (await deps.claimAdminAlert(claim, { ruleId: ROLE_EXPIRY_ALERT_RULE_ID, payload })) {
+            try {
+              await deps.publishAlertFrame(payload);
+            } catch (err) {
+              await deps.releaseAdminAlert(claim);
+              throw err;
+            }
+            notified++;
+          }
+          await deps.claimNotification({ ...claim, recipient: 'player' });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          await deps.diag.emit({
+            component: 'worker-role-expirer',
+            kind: 'role_expirer.reminder_failed',
+            severity: 'error',
+            message: `VIP expiry reminder for player ${grant.playerId} failed: ${message}`,
+            payload: { player_id: grant.playerId, role_id: grant.roleId, err: message },
+          });
         }
-        await deps.claimNotification({ ...claim, recipient: 'player' });
       }
     }
 
@@ -182,7 +211,30 @@ export function createRoleExpiryReminderDeps(
         return true;
       }),
     publishAlertFrame: (payload) => publishAlertFrame(redis, payload),
+    releaseAdminAlert: (claim) => releaseAdminAlert(db, claim),
   };
+}
+
+async function releaseAdminAlert(
+  db: DatabaseClient,
+  claim: Omit<ExpiryNotificationClaim, 'recipient'>,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const released = await tx
+      .delete(expiryNotifications)
+      .where(
+        and(
+          eq(expiryNotifications.playerId, claim.playerId),
+          eq(expiryNotifications.roleId, claim.roleId),
+          eq(expiryNotifications.expiresAt, claim.expiresAt),
+          eq(expiryNotifications.windowDays, claim.windowDays),
+          eq(expiryNotifications.recipient, 'admin'),
+        ),
+      )
+      .returning({ alertEventId: expiryNotifications.alertEventId });
+    const alertEventId = released[0]?.alertEventId;
+    if (alertEventId) await tx.delete(alertEvents).where(eq(alertEvents.id, alertEventId));
+  });
 }
 
 async function loadReminderWindows(db: DatabaseClient): Promise<number[]> {
@@ -195,6 +247,12 @@ async function loadReminderWindows(db: DatabaseClient): Promise<number[]> {
   return Array.isArray(windows) ? windows : DEFAULT_WINDOWS_DAYS;
 }
 
+/**
+ * Time-limited grants expiring within `maxWindowDays`, soonest first. Grants
+ * an active VIP subscription is about to renew are excluded exactly as the
+ * expiry tick excludes them (`roleRenewedBySubscription`): reminding a
+ * subscriber whose role renews automatically would be wrong every period.
+ */
 async function findExpiringGrants(
   db: DatabaseClient,
   now: Date,
@@ -218,6 +276,7 @@ async function findExpiringGrants(
         isNotNull(players.roleExpiresAt),
         gt(players.roleExpiresAt, now),
         lte(players.roleExpiresAt, horizon),
+        sql`NOT ${roleRenewedBySubscription()}`,
       ),
     )
     .orderBy(asc(players.roleExpiresAt))

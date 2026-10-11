@@ -20,8 +20,9 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { serverLabel } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import { PresenceChart } from './PresenceChart';
 import { PrimetimeSection } from './PrimetimeSection';
 import {
@@ -30,6 +31,7 @@ import {
   cellTitle,
   dayRowLabel,
   fmtDuration,
+  localizeBonusFormula,
   MODE_HEX,
   MODE_LABELS,
   type PresenceResponse,
@@ -75,7 +77,7 @@ export function PresenceSection({ playerId }: { playerId: string }) {
         if (!cancelled) setData(body);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
+        if (!cancelled) setError(describeLoadError(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -133,7 +135,7 @@ export function PresenceSection({ playerId }: { playerId: string }) {
               <StatTile
                 label="Взвешенное время"
                 value={fmtDuration(data.bonus.value_seconds)}
-                hint={`Не баланс бонусов: ${data.bonus.formula}`}
+                hint={`Не баланс бонусов: ${localizeBonusFormula(data.bonus.formula)}`}
               />
             </CardGrid>
 

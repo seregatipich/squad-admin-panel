@@ -57,7 +57,8 @@ function usePendingReportsCount(): number {
     })
       .then((res) => {
         if (controller.signal.aborted) return;
-        setCount(res.ok ? (res.data.total ?? 0) : 0);
+        // A failed refresh keeps the last count instead of claiming an empty queue.
+        if (res.ok) setCount(res.data.total ?? 0);
       })
       .catch(() => {});
   }, []);

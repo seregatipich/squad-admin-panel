@@ -123,6 +123,26 @@ describe('ClanSettingsPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['clan_tag_taken', 'один из тегов уже занят другим кланом'],
+    ['priority_capacity_exceeded', 'слотов приоритета меньше, чем уже выдано участникам'],
+    ['name_not_single_line', 'название должно быть в одну строку'],
+  ])('describes the %s answer instead of calling it unknown', async (code, reason) => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        patchClan: () =>
+          Promise.resolve(new Response(JSON.stringify({ error: code }), { status: 409 })),
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ClanSettingsPanel clanId="clan-1" initial={INITIAL} servers={[]} onSaved={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(
+      await screen.findByText(`Не удалось сохранить изменения: ${reason}`),
+    ).toBeInTheDocument();
+  });
+
   it('never shows a raw API code or English network error to the user', async () => {
     vi.stubGlobal(
       'fetch',

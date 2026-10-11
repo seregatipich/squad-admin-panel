@@ -35,6 +35,18 @@ const TILE_BASE =
 const TILE_ON = 'border-accent bg-accent/15 text-ink';
 const TILE_OFF = 'border-line bg-transparent text-ink-3 hover:border-line-2 hover:text-ink-2';
 
+/**
+ * Годится ли сериализованный срок для отправки: пресет или положительное
+ * число с единицей. `'0h'`/`'0d'` и пустая строка — не годятся: API читает
+ * нулевую длительность как «навсегда» (нужен `mod:ban_perm`), а в UI это
+ * выглядело бы как «ничего не выбрано».
+ */
+export function isBanLengthValid(value: string): boolean {
+  if (PRESET_VALUES.has(value)) return true;
+  const match = LENGTH_RE.exec(value);
+  return match !== null && Number(match[1]) > 0;
+}
+
 /** Человекочитаемая подпись сериализованного срока — для экрана подтверждения. */
 export function describeBanLength(value: string): string {
   const preset = BAN_LENGTHS.find((entry) => entry.value === value);
@@ -70,13 +82,12 @@ export function BanLengthField({
   const customUnitId = useId();
   const presets = BAN_LENGTHS.filter((entry) => (entry.permanent ? canBanPerm : canBanTemp));
 
-  // Значение парсится как длительность, но не входит в пресеты — значит,
-  // оно пришло из режима «свой срок» и поля показывают его же разобранным.
-  // '' — стёртое число в кастомном поле: родители никогда не передают его
-  // сами, поэтому пустое значение тоже держит кастомный UI открытым.
+  // Всё, что не входит в пресеты, пришло из режима «свой срок» и поля
+  // показывают его разобранным. В том числе '' (стёртое число) и '0h'
+  // (набранный ноль): поле остаётся на экране с подсказкой, а не исчезает.
   const match = LENGTH_RE.exec(value);
-  const isCustom =
-    value === '' || (!PRESET_VALUES.has(value) && match !== null && Number(match[1]) > 0);
+  const isCustom = !PRESET_VALUES.has(value);
+  const customInvalid = isCustom && !isBanLengthValid(value);
   const customAmount = isCustom ? (match?.[1] ?? '') : '2';
   const customUnit = isCustom ? (match?.[2] ?? 'd') : 'h';
 
@@ -122,6 +133,7 @@ export function BanLengthField({
             size="sm"
             className="w-20"
             value={customAmount}
+            invalid={customInvalid}
             onChange={(event) => {
               const digits = event.target.value.replace(/\D/g, '').slice(0, 5);
               onChange(digits === '' ? '' : `${digits}${customUnit}`);
@@ -141,6 +153,11 @@ export function BanLengthField({
             ))}
           </Select>
         </div>
+      ) : null}
+      {customInvalid ? (
+        <p role="alert" className="text-xs text-crit">
+          Укажите срок больше нуля. Для бессрочного бана выберите «Навсегда».
+        </p>
       ) : null}
     </div>
   );

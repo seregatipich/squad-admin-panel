@@ -126,8 +126,31 @@ async function insertMapVotePick(
   return rows[0]?.id ?? null;
 }
 
+/** Marks a pick applied, clearing the failure a retried enqueue recorded earlier. */
 async function markMapVotePickApplied(db: DatabaseClient, pickId: string): Promise<void> {
-  await db.update(mapVotePicks).set({ applied: true }).where(eq(mapVotePicks.id, pickId));
+  await db
+    .update(mapVotePicks)
+    .set({ applied: true, failureReason: null })
+    .where(eq(mapVotePicks.id, pickId));
+}
+
+/** The match's unapplied pick whose RCON enqueue failed, if any (retried by the tick). */
+async function loadEnqueueFailedMapVotePick(
+  db: DatabaseClient,
+  matchId: string,
+): Promise<{ id: string; layer: string } | null> {
+  const rows = await db
+    .select({ id: mapVotePicks.id, layer: mapVotePicks.layer })
+    .from(mapVotePicks)
+    .where(
+      and(
+        eq(mapVotePicks.matchId, matchId),
+        eq(mapVotePicks.applied, false),
+        eq(mapVotePicks.failureReason, 'rcon_enqueue_failed'),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 async function setMapVotePickFailure(
@@ -154,5 +177,8 @@ export function createMapVoteDeps(
     isDepotUpdating: () => isDepotUpdating(redis),
     sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    loadEnqueueFailedPick: (matchId) => loadEnqueueFailedMapVotePick(db, matchId),
+    enqueueAttempts: new Map(),
+    auditedNoCandidates: new Map(),
   };
 }

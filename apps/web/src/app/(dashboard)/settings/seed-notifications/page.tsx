@@ -40,6 +40,8 @@ export default function SeedNotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // True while the last list request failed: the empty server list is then unknown, not empty.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -50,7 +52,9 @@ export default function SeedNotificationsPage() {
       ]);
       setServers(serverBody.items);
       setSubscriptions(subscriptionBody.subscriptions);
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       setError(describeLoadError(err));
     } finally {
       setLoading(false);
@@ -65,11 +69,10 @@ export default function SeedNotificationsPage() {
     return subscriptions.some((item) => item.server_id === serverId && item.channel === channel);
   }
 
-  async function toggle(serverId: string, channel: SeedChannel) {
+  async function setSubscription(serverId: string, channel: SeedChannel, enabled: boolean) {
     const key = `${serverId}:${channel}`;
     setBusy(key);
     setError(null);
-    const enabled = !isSubscribed(serverId, channel);
     try {
       await apiSend(`/api/v1/servers/${serverId}/seed-subscription`, {
         method: 'PUT',
@@ -111,7 +114,7 @@ export default function SeedNotificationsPage() {
         <Card>
           <Skeleton variant="row" count={4} label="Загрузка списка серверов" />
         </Card>
-      ) : servers.length === 0 ? (
+      ) : loadFailed && servers.length === 0 ? null : servers.length === 0 ? (
         <Card>
           <EmptyState
             title="Серверов пока нет"
@@ -133,7 +136,9 @@ export default function SeedNotificationsPage() {
                       label={channel.label}
                       checked={isSubscribed(server.id, channel.value)}
                       disabled={busy === `${server.id}:${channel.value}`}
-                      onChange={() => void toggle(server.id, channel.value)}
+                      onChange={(e) =>
+                        void setSubscription(server.id, channel.value, e.target.checked)
+                      }
                     />
                   ))}
                 </span>

@@ -105,4 +105,42 @@ describe('ClanGuardSettingsPage', () => {
       await screen.findByText('Не удалось загрузить настройки: ошибка сети.'),
     ).toBeInTheDocument();
   });
+
+  it('keeps the typed grace period when Повторить re-reads after a failed save', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.endsWith('/api/v1/settings/clan-guard') && init?.method === 'PATCH') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ error: 'db_down' }), { status: 500 }),
+          );
+        }
+        if (url.endsWith('/api/v1/settings/clan-guard')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ enabled: true, grace_period_seconds: 300, updated_at: null }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ can_manage_clans: true }), { status: 200 }),
+        );
+      }),
+    );
+    render(<ClanGuardSettingsPage />);
+    const user = userEvent.setup();
+    const grace = await screen.findByDisplayValue('300');
+    await user.clear(grace);
+    await user.type(grace, '120');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/db_down/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull());
+    expect(screen.getByLabelText('Грейс-период (сек.)')).toHaveValue(120);
+  });
 });

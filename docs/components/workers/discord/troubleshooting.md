@@ -16,7 +16,9 @@ on purpose so compose restarts it (#62). The `loop` field names which one.
 **A notification arrived late or twice:** a webhook failed and the entry was
 retried by the reclaim sweep (every ~30 s, up to 10 attempts). Webhooks that
 already received it are skipped; only a crash between the POST and the
-per-webhook mark can repeat a message. "discord delivery still failing after
+per-webhook mark can repeat a message. A POST that timed out is not re-posted
+("discord webhook post unconfirmed"), so a slow Discord can instead lose that
+one message. "discord delivery still failing after
 every retry; acknowledging the entry" means the event was given up on.
 
 **Roles are not being granted or revoked:**

@@ -2,6 +2,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveEvent } from '@/lib/live-bus';
+import { cachedApiGet } from '@/lib/read-cache';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { ForcedLogout } from './ForcedLogout';
 
@@ -64,6 +65,28 @@ describe('ForcedLogout', () => {
       '/api/v1/me',
       expect.objectContaining({ credentials: 'include' }),
     );
+  });
+
+  it('drops the cached reads before it sends the tab to /login', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL) =>
+        String(input) === '/api/v1/me'
+          ? Promise.resolve({ status: 401 })
+          : Promise.resolve(new Response('{"n":1}')),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    await cachedApiGet('/api/v1/forced-logout-cache-probe');
+    render(<ForcedLogout />);
+
+    revokedHandler?.(REVOKED);
+    await vi.waitFor(() => expect(hrefSpy).toHaveBeenCalledWith('/login'));
+    await cachedApiGet('/api/v1/forced-logout-cache-probe');
+
+    const probeCalls = fetchMock.mock.calls.filter(
+      ([url]) => url === '/api/v1/forced-logout-cache-probe',
+    );
+    expect(probeCalls).toHaveLength(2);
   });
 
   it('stays put when /api/v1/me still authenticates (another device revoked)', async () => {

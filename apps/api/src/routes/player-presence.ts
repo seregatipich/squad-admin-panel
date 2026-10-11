@@ -11,6 +11,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { calendarDaySchema } from '../lib/calendar-day.js';
+import { canViewIps } from '../lib/ip-visibility.js';
 
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;
@@ -218,6 +219,14 @@ const playerPresenceRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
+  /**
+   * Hour-of-day activity histogram and primetime range over the last
+   * {@link PRIMETIME_WINDOW_DAYS} days. The player's timezone is derived from
+   * their IP history (`player_ip_history.timezone_offset`), which the player
+   * card serves only with `player:view_ips`; without it the timezone is
+   * `null` and the histogram is bucketed in UTC, so neither `timezone` nor
+   * `offset_minutes` reveals the IP-derived location.
+   */
   fast.get(
     '/api/v1/players/:playerId/primetime',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
@@ -229,14 +238,19 @@ const playerPresenceRoutes: FastifyPluginAsync = async (app) => {
       const windowStart = new Date(windowStartMs);
       const windowEnd = new Date(windowEndMs);
 
-      const [geoRow] = await app.db
-        .select({ timezone: playerIpHistory.timezoneOffset })
-        .from(playerIpHistory)
-        .where(
-          and(eq(playerIpHistory.playerId, playerId), isNotNull(playerIpHistory.timezoneOffset)),
-        )
-        .orderBy(desc(playerIpHistory.lastSeenAt))
-        .limit(1);
+      const [geoRow] = canViewIps(req)
+        ? await app.db
+            .select({ timezone: playerIpHistory.timezoneOffset })
+            .from(playerIpHistory)
+            .where(
+              and(
+                eq(playerIpHistory.playerId, playerId),
+                isNotNull(playerIpHistory.timezoneOffset),
+              ),
+            )
+            .orderBy(desc(playerIpHistory.lastSeenAt))
+            .limit(1)
+        : [];
 
       const sessionRows = await app.db
         .select({

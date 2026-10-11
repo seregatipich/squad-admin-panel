@@ -5,7 +5,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
-import { BAN_LENGTH_PATTERN, type PermissionKey } from '@squad/shared-config';
+import { isValidBanLength, type PermissionKey } from '@squad/shared-config';
 import { buildBannedIpKickMessage } from '@squad/shared-config/banned-ips';
 import {
   BANNED_NAME_PATTERN_MAX,
@@ -56,7 +56,7 @@ const bulkBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
   player_ids: z.array(z.guid()).min(1).max(BULK_MOD_MAX),
   reason: z.string().trim().min(1).max(REASON_MAX),
-  ban_length: z.string().trim().regex(BAN_LENGTH_PATTERN, 'invalid ban_length').default('0'),
+  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').default('0'),
   ban_subject: z.enum(BAN_SUBJECTS).default('account'),
   /**
    * Server half of the UI's double confirmation. A literal `true` is the only

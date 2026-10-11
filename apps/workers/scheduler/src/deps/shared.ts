@@ -21,8 +21,10 @@ export async function isDepotUpdating(redis: Pick<Redis, 'get'>): Promise<boolea
  * (`apps/workers/rcon`) — mirrors `apps/workers/clan-guard/src/deps.ts`'s
  * `sendRconCommand`, since the API-side helper
  * (`apps/api/src/lib/rcon-worker-command.ts`) cannot be imported from a
- * worker package. `requestId` lets an idempotent caller (the GAME-1 map-vote
- * tick) pin a deterministic request id; omitted, a fresh uuidv7 is used.
+ * worker package. `requestId` lets a caller that may re-send the same action
+ * (the map-vote, rotation-schedule, seed-schedule and scheduled-task ticks)
+ * pin a deterministic request id, which worker-rcon executes at most once;
+ * omitted, a fresh uuidv7 is used.
  */
 export async function sendRconCommand(
   redis: Pick<Redis, 'xadd'>,

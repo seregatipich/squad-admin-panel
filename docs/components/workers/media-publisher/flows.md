@@ -60,9 +60,13 @@ failing) emits no diagnostic event; the runner logs `media-publisher tick failed
    `https://api.telegram.org/bot<token>/<method>` with a 10-minute deadline.
 4. Classify the response: HTTP 429 is retryable with `retry_after` converted to
    milliseconds; HTTP 5xx is retryable; any other non-OK response is a permanent
-   `telegram_rejected`; a transport error or timeout is retryable; a successful
-   response without `message_id` is permanent (`telegram_missing_message_id`),
-   because retrying would post the media twice.
+   `telegram_rejected`; a failure while reading the file, or a `fetch` error that
+   proves nothing was sent (DNS failure, connection refused, unreachable network,
+   connect timeout) is retryable; any other transport failure, including the
+   10-minute deadline, is permanent (`telegram_delivery_unknown`) because the
+   post may already be in the channel and Telegram has no idempotency key; a
+   successful response without `message_id` is permanent
+   (`telegram_missing_message_id`), because retrying would post the media twice.
 5. On success the external id is the message id and the URL comes from
    `telegramMessageUrl` (`@name` gives `https://t.me/<name>/<id>`, `-100<n>`
    gives `https://t.me/c/<n>/<id>`, anything else gives NULL).

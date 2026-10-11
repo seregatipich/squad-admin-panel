@@ -10,6 +10,15 @@ describe('NAV_GROUPS', () => {
     expect(item?.permission).toBe('server:view');
   });
 
+  it.each([
+    ['/settings/alerts', 'trigger:view'],
+    ['/settings/automation', 'trigger:view'],
+    ['/matches', 'events:view'],
+  ])('gates %s on %s, which its API requires', (href, permission) => {
+    const item = flattenNavItems(NAV_GROUPS).find((entry) => entry.href === href);
+    expect(item?.permission).toBe(permission);
+  });
+
   it('contains the dashboard as the first item', () => {
     expect(NAV_GROUPS[0]?.items[0]).toEqual({
       href: '/dashboard',

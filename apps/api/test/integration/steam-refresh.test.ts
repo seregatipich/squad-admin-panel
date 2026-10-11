@@ -245,7 +245,9 @@ describeIfDb('POST /api/v1/players/:playerId/steam-refresh', () => {
     expect(response.json()).toMatchObject({ owns_squad: null, steam_playtime_minutes: null });
   });
 
-  it('clears stale ban counters when Steam no longer reports the player', async () => {
+  // Regression: a bans answer without this player used to be stored as a
+  // spotless record, erasing a real VAC status.
+  it('keeps the stored ban status and answers 502 when Steam omits the player from GetPlayerBans', async () => {
     h.app.config.STEAM_API_KEY = 'test-key';
     await h.db
       .update(players)
@@ -258,12 +260,25 @@ describeIfDb('POST /api/v1/players/:playerId/steam-refresh', () => {
       url: `/api/v1/players/${playerId}/steam-refresh`,
       headers: { cookie: await loginAsOwner(h) },
     });
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({
-      vac_banned: false,
-      vac_ban_count: 0,
-      game_ban_count: 0,
-      days_since_last_ban: null,
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toMatchObject({ error: 'steam_api_error' });
+
+    const [row] = await h.db
+      .select({
+        vacBanned: players.vacBanned,
+        vacBanCount: players.vacBanCount,
+        gameBanCount: players.gameBanCount,
+        daysSinceLastBan: players.daysSinceLastBan,
+        steamCheckedAt: players.steamCheckedAt,
+      })
+      .from(players)
+      .where(eq(players.steamId64, PLAYER_STEAM));
+    expect(row).toMatchObject({
+      vacBanned: true,
+      vacBanCount: 3,
+      gameBanCount: 2,
+      daysSinceLastBan: 5,
+      steamCheckedAt: null,
     });
   });
 

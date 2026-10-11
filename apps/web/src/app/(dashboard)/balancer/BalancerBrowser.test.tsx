@@ -78,15 +78,30 @@ function mockApi(options: {
   decisionStatus?: number;
   decisionBody?: unknown;
   proposalsFails?: boolean;
+  /** Number of leading settings GETs that answer 500 before they succeed. */
+  settingsFailures?: number;
+  /** Holds the decision POST until the returned `release` is called. */
+  holdDecision?: Promise<void>;
 }) {
+  let remainingSettingsFailures = options.settingsFailures ?? 0;
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
+    if (url.startsWith('/api/v1/balancer/settings') && method === 'GET') {
+      if (remainingSettingsFailures > 0) {
+        remainingSettingsFailures -= 1;
+        return new Response('boom', { status: 500 });
+      }
+      return new Response(JSON.stringify({ settings: options.settings ?? SETTINGS }), {
+        status: 200,
+      });
+    }
     if (url.startsWith('/api/v1/balancer/settings')) {
       return new Response(JSON.stringify({ settings: options.settings ?? SETTINGS }), {
         status: 200,
       });
     }
     if (url.includes('/decision')) {
+      await options.holdDecision;
       return new Response(JSON.stringify(options.decisionBody ?? { decision: 'acknowledge' }), {
         status: options.decisionStatus ?? 201,
       });
@@ -178,9 +193,10 @@ describe('BalancerBrowser error state', () => {
     render(<BalancerBrowser canEdit />);
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('HTTP 500');
+      expect(screen.getByRole('alert')).toHaveTextContent('Сервер вернул ошибку (код 500).');
     });
     expect(screen.queryByText(/Снимков от экспортёра ещё не поступало/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Нет снимков по фильтру')).not.toBeInTheDocument();
   });
 });
 
@@ -292,7 +308,50 @@ describe('BalancerBrowser decisions', () => {
     await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Отклонить' }));
 
-    await waitFor(() => expect(screen.getByText('HTTP 502')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText('Сервер вернул ошибку (код 502).')).toBeInTheDocument(),
+    );
+  });
+
+  it('explains a superseded snapshot instead of showing HTTP 409', async () => {
+    mockApi({
+      items: [IMBALANCE_ITEM],
+      decisionStatus: 409,
+      decisionBody: { error: 'proposal_superseded' },
+    });
+
+    render(<BalancerBrowser canEdit />);
+    await waitFor(() => expect(screen.getByText('snap-imbalance')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Разобрать' }));
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Отклонить' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Снимок устарел/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/409/)).not.toBeInTheDocument();
+  });
+
+  it('sends one decision when the button is clicked twice while the first is in flight', async () => {
+    let release = () => {};
+    const holdDecision = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const spy = mockApi({ items: [IMBALANCE_ITEM], holdDecision });
+
+    render(<BalancerBrowser canEdit />);
+    await waitFor(() => expect(screen.getByText('snap-imbalance')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Разобрать' }));
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+    const acknowledge = screen.getByRole('button', { name: 'Принять к сведению' });
+    fireEvent.click(acknowledge);
+    fireEvent.click(acknowledge);
+    await waitFor(() => expect(acknowledge).toBeDisabled());
+    release();
+
+    await waitFor(() => expect(screen.getByText(/Решение сохранено/)).toBeInTheDocument());
+    const decisions = spy.mock.calls.filter(([url]) => String(url).includes('/decision'));
+    expect(decisions).toHaveLength(1);
   });
 
   it('locks every write control for a viewer without balancer:edit', async () => {
@@ -357,6 +416,26 @@ describe('BalancerBrowser rules form', () => {
 
     expect((screen.getByLabelText(/Серия побед/) as HTMLInputElement).value).toBe('7');
     setIntervalSpy.mockRestore();
+  });
+
+  it('keeps Save locked and offers a retry when the stored rules failed to load', async () => {
+    const spy = mockApi({ items: [], settingsFailures: 1 });
+
+    render(<BalancerBrowser canEdit />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Не удалось загрузить правила')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Сохранить правила' })).toBeDisabled();
+    expect(screen.getByLabelText(/Серия побед/)).toBeDisabled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Повторить' })[0] as HTMLElement);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Сохранить правила' })).toBeEnabled();
+    });
+    expect(screen.queryByText('Не удалось загрузить правила')).not.toBeInTheDocument();
+    expect(spy.mock.calls.some(([, init]) => (init as RequestInit)?.method === 'PUT')).toBe(false);
   });
 
   it('refuses to save an emptied threshold and names the field', async () => {

@@ -28,7 +28,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 ## Stale data after a Steam-side change
 
-Results are cached per id for 1 h (profile), 6 h (bans) and 24 h (owned games). A refresh inside the TTL returns the cached value without calling Steam. To force a refetch, delete the key:
+Results are cached per id for 1 h (profile), 6 h (bans) and 24 h (owned games; 1 h when `ownsSquad` is `null`). A refresh inside the TTL returns the cached value without calling Steam unless the caller passes `bypassCache: true`. To force a refetch by hand, delete the key:
 
 ```bash
 redis-cli DEL steam-profile:<steamId64> steam-bans:<steamId64> steam-owned-games:<steamId64>
@@ -36,7 +36,7 @@ redis-cli DEL steam-profile:<steamId64> steam-bans:<steamId64> steam-owned-games
 
 ## `ownsSquad` is `null`
 
-Steam returned no `games` array for the filtered request, which happens when the player's game details are private. `{ ownsSquad: null, playtimeMinutes: null }` is a successful result and is cached for 24 h. The background worker treats it as a valid owned-games result (a candidate fails only when the call returns `null`).
+Steam returned no `games` array for the filtered request, which happens when the player's game details are private. `{ ownsSquad: null, playtimeMinutes: null }` is a successful result, but it is cached for only 1 h (`OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS`) so a library made public, or a one-off empty answer, is picked up quickly. The background worker treats it as a valid owned-games result (a candidate fails only when the call returns `null`).
 
 ## The call rejects instead of returning `null`
 

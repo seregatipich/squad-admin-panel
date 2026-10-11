@@ -80,18 +80,36 @@ describe('sidecarEngineLabel', () => {
 });
 
 describe('describeSettingsError', () => {
-  it('prefers message, then error, then the HTTP status', () => {
-    const answer = (body: unknown, status: number) =>
-      new ApiError('/api/v1/servers/s', status, JSON.stringify(body));
+  const answer = (body: unknown, status: number) =>
+    new ApiError('/api/v1/servers/s', status, JSON.stringify(body));
+
+  it('keeps a Russian message of the API, else maps the error code, else the status', () => {
     expect(describeSettingsError(answer({ message: 'м', error: 'e' }, 422))).toBe('м');
-    expect(describeSettingsError(answer({ error: 'forbidden' }, 403))).toBe('forbidden');
+    expect(describeSettingsError(answer({ error: 'forbidden' }, 403))).toBe(
+      'Недостаточно прав для этого действия.',
+    );
+    expect(describeSettingsError(answer({ error: 'server_running' }, 409))).toBe(
+      'Порты меняются только на остановленном сервере.',
+    );
     expect(describeSettingsError(new ApiError('/api/v1/servers/s', 502, '<html>'))).toBe(
-      'HTTP 502',
+      'Ошибка на стороне сервера панели. Подробности — в журнале API.',
     );
   });
 
-  it('shows the message of a failure that is not an API answer', () => {
-    expect(describeSettingsError(new Error('Failed to fetch'))).toBe('Failed to fetch');
+  it('never shows the validator English message', () => {
+    const text = describeSettingsError(
+      answer({ error: 'Bad Request', message: 'body/game_port must be >= 1024' }, 400),
+    );
+    expect(text).toBe('Некорректные данные: проверьте введённые значения.');
+  });
+
+  it('keeps a Russian message of a failure that is not an API answer, else says the link is lost', () => {
+    expect(describeSettingsError(new Error('Неожиданный ответ сервера: сервер'))).toBe(
+      'Неожиданный ответ сервера: сервер',
+    );
+    expect(describeSettingsError(new Error('Failed to fetch'))).toBe(
+      'Не удалось связаться с API. Проверьте соединение.',
+    );
   });
 });
 

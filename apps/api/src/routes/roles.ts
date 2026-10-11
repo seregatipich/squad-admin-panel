@@ -138,17 +138,51 @@ async function loadRoleSnapshot(db: DatabaseClient, id: string): Promise<RoleWit
   return role ?? null;
 }
 
-function ensureFlagDependency(body: {
-  panel_access?: boolean;
-  can_assign_roles?: boolean;
-  can_edit_roles?: boolean;
-  can_view_ips?: boolean;
-}): string | null {
-  if (body.panel_access === false && (body.can_assign_roles || body.can_edit_roles)) {
+/** The role flags of the request bodies that only mean something together with `panel_access`. */
+type PanelGatedFlags = Partial<
+  Record<
+    | 'can_view_ips'
+    | 'can_assign_roles'
+    | 'can_edit_roles'
+    | 'can_manage_issues'
+    | 'can_manage_ban_sources'
+    | 'can_manage_integrations'
+    | 'can_manage_clans'
+    | 'can_manage_economy'
+    | 'can_handle_reports'
+    | 'can_manage_infrastructure',
+    boolean
+  >
+>;
+
+/**
+ * Refuses a role whose panel flags are set while `panel_access` is off — the
+ * same rule the role editor applies by disabling and clearing every flag when
+ * `panel_access` is turned off. Runs on the create body and on the merged
+ * (stored + requested) state of an update.
+ *
+ * @param flags - `panel_access` and the panel-gated flags; `panel_access`
+ *   `undefined` is treated as on (nothing to check).
+ * @returns the 400 error code, or `null` when the combination is valid. The
+ *   role-management and IP flags keep their historical codes; every other
+ *   flag answers `panel_access_required`.
+ */
+function ensureFlagDependency(flags: { panel_access?: boolean } & PanelGatedFlags): string | null {
+  if (flags.panel_access !== false) return null;
+  if (flags.can_assign_roles || flags.can_edit_roles) {
     return 'panel_access_required_for_role_management';
   }
-  if (body.panel_access === false && body.can_view_ips) {
-    return 'panel_access_required_for_view_ips';
+  if (flags.can_view_ips) return 'panel_access_required_for_view_ips';
+  if (
+    flags.can_manage_issues ||
+    flags.can_manage_ban_sources ||
+    flags.can_manage_integrations ||
+    flags.can_manage_clans ||
+    flags.can_manage_economy ||
+    flags.can_handle_reports ||
+    flags.can_manage_infrastructure
+  ) {
+    return 'panel_access_required';
   }
   return null;
 }
@@ -364,7 +398,17 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         can_edit_roles: req.body.can_edit_roles ?? roleRow.canEditRoles,
         can_view_ips: req.body.can_view_ips ?? roleRow.canViewIps,
       };
-      const dep = ensureFlagDependency(merged);
+      const dep = ensureFlagDependency({
+        ...merged,
+        can_manage_issues: req.body.can_manage_issues ?? roleRow.canManageIssues,
+        can_manage_ban_sources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
+        can_manage_integrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
+        can_manage_clans: req.body.can_manage_clans ?? roleRow.canManageClans,
+        can_manage_economy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
+        can_handle_reports: req.body.can_handle_reports ?? roleRow.canHandleReports,
+        can_manage_infrastructure:
+          req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
+      });
       if (dep) {
         reply.code(400);
         return { error: dep };

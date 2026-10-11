@@ -129,6 +129,9 @@ describe('SteamFriendCheck', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Перепроверить' }));
 
     expect(await screen.findByText('Steam: В друзьях')).toBeInTheDocument();
+    // The first check may be served from cache; the re-check must bypass it.
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain('fresh=');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('&fresh=true');
   });
 
   it('reports an unexpected body instead of presenting it as «unavailable»', async () => {

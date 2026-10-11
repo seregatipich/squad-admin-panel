@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useSearchParams } from 'next/navigation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const pushMock = vi.fn();
@@ -17,6 +18,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   pushMock.mockClear();
+  vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as never);
 });
 
 describe('NewServerPage', () => {
@@ -213,7 +215,9 @@ describe('NewServerPage — подключение существующего с
     fireEvent.click(screen.getByRole('button', { name: 'Подключить' }));
 
     expect(
-      await screen.findByText('Не удалось подключить сервер: network down'),
+      await screen.findByText(
+        'Не удалось подключить сервер: Не удалось связаться с API. Проверьте соединение.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Подключить' })).toBeEnabled();
   });
@@ -231,7 +235,133 @@ describe('NewServerPage — сбой сети при установке', () => 
     fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
     fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
 
-    expect(await screen.findByText('Не удалось создать сервер: network down')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Не удалось создать сервер: Не удалось связаться с API. Проверьте соединение.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Установить' })).toBeEnabled();
+  });
+});
+
+describe('NewServerPage — проверка полей и сообщения об ошибках', () => {
+  it('пустой порт не уходит в API нулём, а называет поле', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<NewServerPage />);
+    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    fireEvent.change(screen.getByLabelText('Game (UDP)'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
+
+    expect(screen.getByText('«Game (UDP)»: поле не заполнено.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('название с кавычкой отклоняется с точной причиной, а не «Название обязательно»', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<NewServerPage />);
+    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'My "Squad"' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
+
+    expect(
+      screen.getByText('Название не должно содержать кавычек и переводов строки.'),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('port_conflict и slug_in_use показываются по-русски, а не английским message API', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: 'port_conflict',
+              message: 'One or more ports are already in use by another server.',
+            }),
+            { status: 409 },
+          ),
+        ),
+      ),
+    );
+    render(<NewServerPage />);
+    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
+
+    expect(
+      await screen.findByText(
+        'Не удалось создать сервер: Один или несколько портов уже заняты другим сервером.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/already in use/)).not.toBeInTheDocument();
+  });
+});
+
+describe('NewServerPage — повтор установки', () => {
+  class FakeSocket {
+    static instances: FakeSocket[] = [];
+    onmessage: ((ev: { data: string }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(public url: string) {
+      FakeSocket.instances.push(this);
+    }
+    close() {}
+  }
+
+  function installCalls(fetchMock: { mock: { calls: unknown[][] } }) {
+    return fetchMock.mock.calls.filter((call) => call[0] === '/api/v1/servers/srv-failed/install')
+      .length;
+  }
+
+  it('?retry=<id> повторно запускает установку существующего сервера, не создавая новый', async () => {
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams('retry=srv-failed') as never);
+    const fetchMock = vi.fn(async (_url: string) =>
+      Promise.resolve(new Response('{}', { status: 202 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<NewServerPage />);
+
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1));
+    expect(FakeSocket.instances[0]?.url).toContain('/api/v1/servers/srv-failed/install/ws');
+    expect(installCalls(fetchMock)).toBe(1);
+    expect(fetchMock.mock.calls.some((call) => call[0] === '/api/v1/servers')).toBe(false);
+    expect(screen.getByText('ID сервера: srv-failed')).toBeInTheDocument();
+  });
+
+  it('после сбоя установки показывает ссылку на сервер и кнопку «Повторить установку»', async () => {
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams('retry=srv-failed') as never);
+    let attempt = 0;
+    const fetchMock = vi.fn(async (_url: string) => {
+      attempt += 1;
+      return Promise.resolve(
+        attempt === 1
+          ? new Response(JSON.stringify({ error: 'server_not_installable' }), { status: 409 })
+          : new Response('{}', { status: 202 }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<NewServerPage />);
+
+    expect(
+      await screen.findByText(
+        'Не удалось запустить установку: Установка возможна только для нового сервера или после неудачной попытки.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть сервер' })).toHaveAttribute(
+      'href',
+      '/servers/srv-failed',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Повторить установку' }));
+    });
+    await waitFor(() => expect(FakeSocket.instances).toHaveLength(1));
+    expect(installCalls(fetchMock)).toBe(2);
   });
 });

@@ -177,9 +177,14 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
     return { clauses, empty: false };
   }
 
+  /**
+   * Sum of the planner's row estimates over every partition. A partition that
+   * was never analysed reports `reltuples = -1`; counting it would pull the sum
+   * below the real size, so only positive estimates are summed.
+   */
   async function estimateTotal(): Promise<number> {
     const rows = await app.db.execute<{ est: string }>(sql`
-      SELECT GREATEST(COALESCE(SUM(c.reltuples), 0), 0)::bigint AS est
+      SELECT COALESCE(SUM(c.reltuples) FILTER (WHERE c.reltuples > 0), 0)::bigint AS est
       FROM pg_inherits i
       JOIN pg_class c ON c.oid = i.inhrelid
       WHERE i.inhparent = 'combat_events'::regclass
@@ -188,7 +193,14 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
     return first ? Number(first.est) : 0;
   }
 
-  async function approxTotal(query: FilterQuery, where: SQL | undefined): Promise<number> {
+  /**
+   * Row count behind the list header: the planner estimate for an unfiltered
+   * log, an exact count (bounded by `COUNT_TIMEOUT_MS`) for a filtered one.
+   * A filtered count that times out answers `null`: the estimate ignores the
+   * filters, so showing it next to a filtered list would be off by orders of
+   * magnitude.
+   */
+  async function approxTotal(query: FilterQuery, where: SQL | undefined): Promise<number | null> {
     if (!hasActiveFilters(query)) return estimateTotal();
     try {
       return await app.db.transaction(async (tx) => {
@@ -200,7 +212,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
         return rows[0]?.total ?? 0;
       });
     } catch {
-      return estimateTotal();
+      return null;
     }
   }
 

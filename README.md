@@ -39,7 +39,7 @@ Open `https://<APP_DOMAIN>/` — the first Steam login claims the Owner role aut
 
 ## Rebuild from scratch
 
-Wipes everything — database, Redis, Caddy certs, per-server data, and the ~12 GB SteamCMD depot cache. Only `.env` secrets and the host bridge are preserved.
+Wipes everything — database, Redis, Caddy certs, per-server data, and the ~12 GB SteamCMD depot cache. Only `.env` secrets, the host bridge and the local backups (`data/backup-repo`, the restic repository, and `data/backup-dump`) are preserved; the script asks a second question before it will delete the backups too.
 
 ```bash
 sudo ./scripts/rebuild.sh

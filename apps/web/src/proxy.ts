@@ -11,7 +11,41 @@ import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/csp';
 
 const SESSION_COOKIE = '__Host-sid';
 
-const SESSION_REDIRECT_PREFIXES = ['/dashboard', '/servers', '/all-players', '/audit', '/settings'];
+/**
+ * Top-level URL segments of the session-gated route groups, `(dashboard)` and
+ * `(me)`. A request without the session cookie is bounced to `/login` before
+ * the server renders anything; one with a stale cookie still reaches the group
+ * layout, whose `requireSession()` is the real check. `test/proxy.test.ts`
+ * fails when a new top-level folder in those groups is missing here.
+ */
+const SESSION_REDIRECT_PREFIXES = [
+  '/all-players',
+  '/appeals',
+  '/audit',
+  '/balancer',
+  '/banned-names',
+  '/chat',
+  '/clans',
+  '/combat-log',
+  '/dashboard',
+  '/events',
+  '/external-bans',
+  '/issues',
+  '/leaderboards',
+  '/logs',
+  '/matches',
+  '/me',
+  '/moderation',
+  '/notes',
+  '/reports',
+  '/servers',
+  '/settings',
+  '/statistics',
+  '/suspects',
+  '/users',
+  '/vips',
+  '/votes',
+];
 
 /**
  * Redirects a cookie-less request for a protected prefix to `/login`, and
@@ -24,7 +58,9 @@ export function proxy(req: NextRequest) {
 
   if (
     !req.cookies.has(SESSION_COOKIE) &&
-    SESSION_REDIRECT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    SESSION_REDIRECT_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
   ) {
     const url = req.nextUrl.clone();
     url.pathname = '/login';

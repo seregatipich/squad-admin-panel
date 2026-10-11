@@ -192,3 +192,19 @@ describe('RotationPage', () => {
     expect(first.className).not.toContain('opacity-40');
   });
 });
+
+describe('RotationPage — сбой загрузки', () => {
+  it('показывает ошибку с повтором, а не «Только просмотр» и «Ротация пуста»', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('down', { status: 503 }))),
+    );
+    await renderPage();
+
+    expect(await screen.findByText('Не удалось загрузить ротацию')).toBeInTheDocument();
+    expect(screen.getByText('HTTP 503')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByText(/Только просмотр/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Ротация пуста')).not.toBeInTheDocument();
+  });
+});

@@ -379,6 +379,38 @@ describeIfDb('recomputeDailyPresence reconciliation and idempotency', () => {
   });
 });
 
+describeIfDb('recomputeDailyPresence with a session that connected long before the window', () => {
+  it('keeps the window seconds of a multi-day session once it is closed', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-03T00:00:00.000Z',
+    });
+    await recomputeDailyPresence(sql, { fromDay: '2026-07-09', toDay: '2026-07-10', now: NOW });
+    const whileOpen = await dailyRows();
+    expect(whileOpen).toEqual([
+      expect.objectContaining({ player_id: PLAYER_A, day: '2026-07-09', online_seconds: 86_400 }),
+    ]);
+
+    // The RCON worker closes a session left open across an outage at its
+    // first poll after reconnecting, days after it connected.
+    await sql`
+      UPDATE player_sessions
+      SET disconnected_at = ${NOW.toISOString()}::timestamptz,
+          duration_seconds = 7 * 86400,
+          closed_reason = 'disconnect'
+      WHERE player_id = ${PLAYER_A}
+    `;
+    await recomputeDailyPresence(sql, { fromDay: '2026-07-09', toDay: '2026-07-10', now: NOW });
+
+    expect(await dailyRows()).toEqual(whileOpen);
+    const [player] = await sql<{ total: number }[]>`
+      SELECT total_time_played_seconds AS total FROM players WHERE id = ${PLAYER_A}
+    `;
+    expect(Number(player?.total)).toBe(7 * 86_400);
+  });
+});
+
 describeIfDb('total_time_played_seconds sync', () => {
   it('sets each player total to the sum of their closed session durations', async () => {
     await seedSession({

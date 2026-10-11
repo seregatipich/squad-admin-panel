@@ -4,6 +4,7 @@ import {
   bonusTransactions,
   economySettings,
   players,
+  roleSquadPermissions,
   roles,
   servers,
   vipTiers,
@@ -484,6 +485,52 @@ describeIfDb('POST /api/v1/players/:playerId/bonus-purchases (ECON-6)', () => {
     expect(assignOnly.json()).toEqual({ error: 'forbidden', required: 'can_manage_economy' });
 
     expect((await storedPlayer(buyerId)).roleId).toBeNull();
+  });
+
+  it('refuses a manager to buy a tier whose role carries Squad permissions they lack', async () => {
+    const managerRoleId = randomUUID();
+    const squadBanRoleId = randomUUID();
+    await h.db.insert(roles).values([
+      {
+        id: managerRoleId,
+        name: 'ShopManager',
+        panelAccess: true,
+        canManageEconomy: true,
+        canAssignRoles: true,
+      },
+      { id: squadBanRoleId, name: 'ShopSquadBan', panelAccess: false },
+    ]);
+    await h.db
+      .insert(roleSquadPermissions)
+      .values({ roleId: squadBanRoleId, squadPermissionKey: 'ban' });
+    const squadBanTierId = uuidv7();
+    await h.db.insert(vipTiers).values({
+      id: squadBanTierId,
+      name: 'Shop SquadBan',
+      roleId: squadBanRoleId,
+      defaultDays: TIER_DAYS,
+      priceBonuses: 10,
+      sortOrder: 50,
+    });
+    const managerSteam = testSteamId(830022);
+    await seedPlayer(830022, 'ShopManager', { roleId: managerRoleId, roleExpiresAt: null });
+    const managerCookie = await loginAsSteam(managerSteam);
+    const buyerId = await seedPlayer(830023, 'ShopHierarchyBuyer');
+    await credit(buyerId, 200);
+
+    const refused = await purchase(buyerId, squadBanTierId, managerCookie);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({
+      error: 'role_exceeds_actor_permissions',
+      missing: ['squad:ban'],
+    });
+    const after = await storedPlayer(buyerId);
+    expect(after.roleId).toBeNull();
+    expect(after.balance).toBe(200);
+
+    const allowed = await purchase(buyerId, tierId, managerCookie);
+    expect(allowed.statusCode).toBe(201);
+    expect((await storedPlayer(buyerId)).roleId).toBe(vipRoleId);
   });
 });
 

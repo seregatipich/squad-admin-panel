@@ -89,3 +89,37 @@ describe('PresenceChart — retry (#451)', () => {
     expect(screen.queryByText(/3\s000 сек всего/)).not.toBeInTheDocument();
   });
 });
+
+describe('PresenceChart — Y axis', () => {
+  it('labels the axis with whole hours that match the gridline positions', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          json({
+            ...daily(30, 1800),
+            series: [
+              {
+                day: '2026-06-10',
+                online_seconds: 1800,
+                boost_seconds: 0,
+                queue_seconds: 0,
+                seed_seconds: 0,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    render(<PresenceChart playerId="player-1" />);
+    await screen.findByRole('img', { name: 'График онлайна по дням' });
+
+    const labels = screen
+      .getByRole('img', { name: 'График онлайна по дням' })
+      .querySelectorAll('text');
+    const hourLabels = Array.from(labels)
+      .map((node) => node.textContent ?? '')
+      .filter((text) => text.endsWith('ч'));
+    expect(hourLabels).toEqual(['0ч', '1ч']);
+  });
+});

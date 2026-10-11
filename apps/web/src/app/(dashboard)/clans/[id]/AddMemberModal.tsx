@@ -12,11 +12,14 @@ export function AddMemberModal({
   open,
   onClose,
   onAdd,
+  busyPlayerIds,
   allowDeputy,
 }: {
   open: boolean;
   onClose: () => void;
   onAdd: (playerId: string, role: string) => void;
+  /** Players whose add request is in flight: their button is locked so a second click cannot repeat the POST. */
+  busyPlayerIds: ReadonlySet<string>;
   allowDeputy: boolean;
 }) {
   const [term, setTerm] = useState('');
@@ -122,6 +125,7 @@ export function AddMemberModal({
                   size="sm"
                   variant="primary"
                   disabled={alreadyInClan}
+                  loading={busyPlayerIds.has(candidate.id)}
                   onClick={() => onAdd(candidate.id, role)}
                 >
                   Добавить

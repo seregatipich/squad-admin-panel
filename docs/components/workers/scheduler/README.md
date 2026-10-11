@@ -22,8 +22,9 @@ windows. Per the map-rotation ADR (accepted trade-off), if the worker is down at
 a match boundary no pick is applied and the server falls back to the static
 `LayerRotation.cfg` managed-segment list last synced by ROT-2. LEAD-7 (#178)
 closes every `active` season whose `ends_at` has passed, setting
-`status='closed'` and `finalized=true` in one statement and then flushing the
-`leaderboard:*` cache. Finalisation is what stops the leaderboard aggregator
+`status='closed'` and `finalized=true` in one statement (only while
+`finalized` is still false, so an overlapping pass writes no second audit row)
+and then flushing the `leaderboard:*` cache. Finalisation is what stops the leaderboard aggregator
 recomputing a season: `loadActiveSeasonTarget` only returns active,
 non-finalized rows, so once both columns flip the materialised slice is frozen
 for good.

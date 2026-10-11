@@ -12,7 +12,7 @@ Three string keys per SteamID64, written with `SET key value EX ttl`. Values are
 |---|---|---|---|---|
 | `steam-profile:<steamId64>` | `SteamProfile` | 3 600 s | `fetchSteamProfiles` | `fetchSteamProfiles` |
 | `steam-bans:<steamId64>` | `SteamBanInfo` | 21 600 s | `fetchSteamBans` | `fetchSteamBans` |
-| `steam-owned-games:<steamId64>` | `SteamOwnedGames` | 86 400 s | `fetchSteamOwnedGames` | `fetchSteamOwnedGames` |
+| `steam-owned-games:<steamId64>` | `SteamOwnedGames` | 86 400 s (3 600 s when `ownsSquad` is `null`) | `fetchSteamOwnedGames` | `fetchSteamOwnedGames` |
 
 Example values:
 
@@ -25,12 +25,13 @@ Example values:
 ### Cache semantics
 
 - Only successful results are cached. A failed batch, a non-2xx response, a timeout or an id Steam did not return leaves no key, so the next call asks Steam again.
+- `bypassCache: true` skips the read (every id is cold) but still writes the fresh results.
 - Reads for a whole id list are issued together with `Promise.all`, so ioredis pipelines them rather than paying one round trip per id.
 - Cache entries are validated on read and a bad entry is treated as cold (refetched and overwritten):
   - profiles: the value must be parseable JSON; missing fields are defaulted (`persona`/`avatarUrl` to `''`, numbers to `null`); a value that makes parsing throw (invalid JSON, or JSON `null`) is cold.
   - bans: must match the full `SteamBanInfo` shape (type guard `isSteamBanInfo`).
   - owned games: must match the `SteamOwnedGames` shape (type guard `isSteamOwnedGames`).
-- A `SteamOwnedGames` of `{ ownsSquad: null, playtimeMinutes: null }` (private game list) is a successful result and is cached for the full 24 h.
+- A `SteamOwnedGames` of `{ ownsSquad: null, playtimeMinutes: null }` (private game list) is a successful result, cached for 1 h only (`OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS`).
 - The owned-games cache stores a not-owned result (`ownsSquad: false`) the same way.
 - The cache is shared by every process that uses the same Redis: the API process and `worker-steam-refresh` read and write the same keys, so a manual refresh from the panel warms the worker's next sweep and vice versa.
 

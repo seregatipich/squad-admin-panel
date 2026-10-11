@@ -13,6 +13,7 @@ const syncMock = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ state: 'in_sync', groupsCount: 0, adminsCount: 0 }),
 );
 let releaseStalledRelay: (() => void) | undefined;
+const bridgeCloseMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 let selectedServers: Array<{ id: string }> = [];
 
@@ -55,7 +56,7 @@ vi.mock('ioredis', () => ({
 vi.mock('@squad/bridge-client', () => ({
   BridgeClient: vi.fn(() => ({
     connect: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockReturnValue(Promise.resolve(undefined)),
+    close: bridgeCloseMock,
     fileRead: vi.fn().mockResolvedValue({ content: '' }),
     fileAtomicWrite: vi.fn().mockResolvedValue({ written: true }),
   })),
@@ -203,5 +204,28 @@ describe('config-sync index.ts', () => {
       'MKSTREAM',
     ]);
     expect(readsDuringOutage).toBeLessThanOrEqual(2);
+  });
+
+  it('waits for an in-flight drift sweep before closing the bridge on shutdown', async () => {
+    let releaseSweep: (() => void) | undefined;
+    const sweepStarted = new Promise<void>((started) => {
+      syncMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            started();
+            releaseSweep = () => resolve({ state: 'in_sync', groupsCount: 0, adminsCount: 0 });
+          }),
+      );
+    });
+    await sweepStarted;
+    releaseStalledRelay?.();
+
+    process.emit('SIGTERM', 'SIGTERM');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(bridgeCloseMock).not.toHaveBeenCalled();
+
+    releaseSweep?.();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bridgeCloseMock).toHaveBeenCalledOnce();
   });
 });

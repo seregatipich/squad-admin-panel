@@ -64,6 +64,14 @@ export default function DashboardPage() {
   // загрузки, и оператор видит «Серверов нет» там, где идёт первый запрос (§8).
   const [loaded, setLoaded] = useState(false);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
+  // Panel permissions gate the controls and panels whose API route would answer
+  // 403; until `/api/v1/me` answers they stay hidden.
+  const { data: me } = useApiResource<{ permissions?: string[] }>('/api/v1/me');
+  const permissions = me?.permissions ?? [];
+  const canManageHost = permissions.includes('host:manage');
+  const canRestartServers = permissions.includes('server:restart');
+  const canViewServerAnalytics = permissions.includes('server:view');
+  const canViewVoteAnalytics = permissions.includes('events:view');
   // Auxiliary: a transient error keeps the last breakdown.
   const { data: diskBreakdown = null, setData: setDiskBreakdown } = useApiResource<DiskBreakdown>(
     '/api/v1/host/disk-usage',
@@ -130,6 +138,9 @@ export default function DashboardPage() {
         setServers(results[2].value.items);
         setServersError(null);
       } else {
+        // The tiles and alerts derive from this list: keeping the last good
+        // one would present stale player counts as current (DASH-545).
+        setServers([]);
         setServersError((results[2].reason as Error).message);
       }
 
@@ -197,6 +208,7 @@ export default function DashboardPage() {
 
   const alerts: string[] = [];
   if (bridge && !bridge.connected) alerts.push(`Bridge: ${bridge.error ?? 'нет соединения'}`);
+  if (serversError) alerts.push('Серверы: не удалось получить список');
   for (const s of servers) {
     if (s.status === 'failed') alerts.push(`${s.display_name}: сбой`);
     if (s.status === 'running' && s.rcon_state && s.rcon_state !== 'connected') {
@@ -215,8 +227,8 @@ export default function DashboardPage() {
     [analyticsServersKey],
   );
   const connectionRows = useMemo(
-    () => buildConnectionRows(ready, bridge, workers, readyError),
-    [ready, bridge, workers, readyError],
+    () => buildConnectionRows(ready, bridge, workers, readyError, workersError),
+    [ready, bridge, workers, readyError, workersError],
   );
   const connectionsHealthy = connectionRows.filter((r) => r.state === 'good').length;
 
@@ -245,11 +257,13 @@ export default function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           label="Игроков онлайн"
-          value={playersOnline.toString()}
+          value={serversError ? '—' : playersOnline.toString()}
           hint={
-            runningCount === 0
-              ? 'сервера не запущены'
-              : `на ${runningCount} ${pluralize(runningCount, 'сервере', 'серверах', 'серверах')}`
+            serversError
+              ? 'список серверов недоступен'
+              : runningCount === 0
+                ? 'сервера не запущены'
+                : `на ${runningCount} ${pluralize(runningCount, 'сервере', 'серверах', 'серверах')}`
           }
           tint="emerald"
           size="lg"
@@ -257,8 +271,8 @@ export default function DashboardPage() {
         />
         <StatTile
           label="Серверы"
-          value={servers.length.toString()}
-          hint={`${runningCount} работает`}
+          value={serversError ? '—' : servers.length.toString()}
+          hint={serversError ? 'список серверов недоступен' : `${runningCount} работает`}
           tint="indigo"
         />
         <StatTile
@@ -289,6 +303,7 @@ export default function DashboardPage() {
             servers={servers}
             loading={!loaded}
             error={serversError}
+            canRestart={canRestartServers}
             onRefresh={() => void load()}
           />
         </div>
@@ -301,6 +316,7 @@ export default function DashboardPage() {
             metricsError={metricsError}
             health={health}
             diskBreakdown={diskBreakdown}
+            canManageHost={canManageHost}
             onDiskClick={() => setDiskModalOpen(true)}
           />
         </div>
@@ -327,9 +343,9 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <MemoAnalyticsPanel servers={analyticsServers} />
+      {canViewServerAnalytics ? <MemoAnalyticsPanel servers={analyticsServers} /> : null}
 
-      <MemoVoteAnalyticsPanel servers={analyticsServers} />
+      {canViewVoteAnalytics ? <MemoVoteAnalyticsPanel servers={analyticsServers} /> : null}
 
       <DiskBreakdownModal
         open={diskModalOpen}

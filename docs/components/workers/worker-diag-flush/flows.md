@@ -2,7 +2,7 @@
 
 ## Startup
 
-1. `main()` reads `DATABASE_URL` (required, fatal exit on miss) and `REDIS_URL` (optional, default `redis://localhost:6379`).
+1. `main()` reads `DATABASE_URL` and `REDIS_URL` (both required, fatal exit on miss).
 2. Creates the Postgres pool with `postgres(databaseUrl, { max: 2 })` — two connections is plenty: one used by the active INSERT, one for the heartbeat retries during a slow flush.
 3. Creates the Redis client with `maxRetriesPerRequest: null, enableReadyCheck: false`. Both are required for blocking `XREADGROUP` calls.
 4. Wires `redis.on('error')` and `redis.on('reconnecting')` to pino warn/info — never `error`-level, because ioredis retries internally.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  MAP_VOTE_MAX_ENQUEUE_ATTEMPTS,
   type MapVoteCandidateEntry,
   type MapVoteServerEntry,
   type MapVoteTickDeps,
@@ -180,5 +181,87 @@ describe('runMapVoteTick', () => {
     });
     expect(deps.hasPickForMatch).not.toHaveBeenCalled();
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
+  });
+  it('retries a pick whose enqueue failed on later ticks, at most MAP_VOTE_MAX_ENQUEUE_ATTEMPTS times', async () => {
+    let pickExists = false;
+    const deps = makeDeps({
+      hasPickForMatch: vi.fn(async () => pickExists),
+      insertPick: vi.fn(async () => {
+        pickExists = true;
+        return PICK_ID;
+      }),
+      loadEnqueueFailedPick: vi.fn().mockResolvedValue({ id: PICK_ID, layer: 'Narva RAAS v1' }),
+      sendRconCommand: vi.fn().mockRejectedValue(new Error('stream down')),
+      enqueueAttempts: new Map(),
+    });
+
+    for (let tick = 0; tick < MAP_VOTE_MAX_ENQUEUE_ATTEMPTS + 2; tick++) {
+      await runMapVoteTick(deps);
+    }
+
+    expect(deps.sendRconCommand).toHaveBeenCalledTimes(MAP_VOTE_MAX_ENQUEUE_ATTEMPTS);
+    const requestIds = vi.mocked(deps.sendRconCommand).mock.calls.map(([, id]) => id);
+    expect(new Set(requestIds)).toEqual(new Set([`map-vote:${MATCH_ID}`]));
+    expect(deps.insertPick).toHaveBeenCalledOnce();
+  });
+
+  it('marks a retried pick applied once its enqueue succeeds', async () => {
+    const deps = makeDeps({
+      hasPickForMatch: vi.fn().mockResolvedValue(true),
+      loadEnqueueFailedPick: vi.fn().mockResolvedValue({ id: PICK_ID, layer: 'Narva RAAS v1' }),
+    });
+
+    await expect(runMapVoteTick(deps)).resolves.toEqual({
+      applied: 1,
+      skippedDepotUpdate: 0,
+      noCandidates: 0,
+    });
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      { serverId: SERVER_ID, command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+      `map-vote:${MATCH_ID}`,
+    );
+    expect(deps.markPickApplied).toHaveBeenCalledWith(PICK_ID);
+    expect(deps.writeAuditEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: 'server.map_vote.applied',
+        context: expect.objectContaining({ attempt: 2 }),
+      }),
+    );
+  });
+
+  it('audits no_candidates once per match across ticks', async () => {
+    const deps = makeDeps({
+      loadCandidates: vi.fn().mockResolvedValue([]),
+      auditedNoCandidates: new Map(),
+    });
+
+    await runMapVoteTick(deps);
+    const second = await runMapVoteTick(deps);
+
+    expect(second.noCandidates).toBe(1);
+    expect(deps.writeAuditEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps going with the next server when one server throws', async () => {
+    const otherServer = '019f8000-0000-7000-8000-000000000009';
+    const deps = makeDeps({
+      loadEnabledServers: vi
+        .fn()
+        .mockResolvedValue([makeServer(), makeServer({ serverId: otherServer })]),
+      markPickApplied: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('deadlock detected'))
+        .mockResolvedValue(undefined),
+    });
+
+    await expect(runMapVoteTick(deps)).resolves.toEqual({
+      applied: 1,
+      skippedDepotUpdate: 0,
+      noCandidates: 0,
+    });
+    expect(deps.sendRconCommand).toHaveBeenCalledTimes(2);
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'map_vote.server_failed' }),
+    );
   });
 });

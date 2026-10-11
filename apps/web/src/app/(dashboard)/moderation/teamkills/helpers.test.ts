@@ -23,6 +23,13 @@ describe('teamkill moderation helpers', () => {
     });
   });
 
+  it('keeps a UUID server filter and drops anything else', () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    expect(parseTeamkillFilters(params(`server=${id}`)).serverId).toBe(id);
+    expect(parseTeamkillFilters(params('server=not-a-server')).serverId).toBe('all');
+    expect(parseTeamkillFilters(params('server=../x')).serverId).toBe('all');
+  });
+
   it('builds the summary API query without leaking the all-server sentinel', () => {
     const parsed = params(
       buildTeamkillSummaryApiQuery({

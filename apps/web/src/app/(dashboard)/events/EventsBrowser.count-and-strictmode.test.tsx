@@ -69,7 +69,7 @@ describe('EventsBrowser — BANNAME-3 rule filter chip', () => {
   });
 
   it('sends ruleId on the events list/count requests when ?rule is set', async () => {
-    mockSearchParams = new URLSearchParams('rule=rule-abc');
+    mockSearchParams = new URLSearchParams('rule=33333333-3333-4333-8333-333333333333');
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser />);
@@ -77,7 +77,9 @@ describe('EventsBrowser — BANNAME-3 rule filter chip', () => {
     const calledUrls = fetchMock.mock.calls.map(([input]) =>
       typeof input === 'string' ? input : String(input),
     );
-    expect(calledUrls.some((url) => url.includes('ruleId=rule-abc'))).toBe(true);
+    expect(
+      calledUrls.some((url) => url.includes('ruleId=33333333-3333-4333-8333-333333333333')),
+    ).toBe(true);
   });
 });
 

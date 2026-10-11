@@ -74,6 +74,39 @@ describe('http error diag emits', () => {
     expect((payload.stack ?? '').length).toBeLessThanOrEqual(2000);
   });
 
+  it('never stores a public token from the URL in the http.5xx event', async () => {
+    const { app, captured } = await buildApp();
+
+    app.route({
+      method: 'GET',
+      url: '/api/v1/public/appeals/:token',
+      handler: async () => {
+        throw new Error('synthetic 500');
+      },
+    });
+    app.route({
+      method: 'POST',
+      url: '/api/v1/public/media',
+      handler: async () => {
+        throw new Error('synthetic 500');
+      },
+    });
+
+    await app.inject({ method: 'GET', url: '/api/v1/public/appeals/sentinel-appeal-token' });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/public/media?token=sentinel-upload-token&x=1',
+    });
+
+    const events = captured.filter((e) => e.kind === 'http.5xx');
+    expect(events).toHaveLength(2);
+    const serialized = JSON.stringify(events);
+    expect(serialized).not.toContain('sentinel-appeal-token');
+    expect(serialized).not.toContain('sentinel-upload-token');
+    expect(serialized).toContain('/api/v1/public/appeals/[redacted]');
+    expect(serialized).toContain('/api/v1/public/media?token=[redacted]&x=1');
+  });
+
   it('does not emit http.5xx for 4xx errors', async () => {
     const { app, captured } = await buildApp();
 

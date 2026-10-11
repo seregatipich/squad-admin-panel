@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@/lib/api';
 import {
   destinationLabel,
   destinationsForKind,
@@ -8,6 +9,7 @@ import {
   occupiedDestinations,
   PUBLICATION_DESTINATIONS,
   publicationErrorLabel,
+  publicationRequestErrorLabel,
   publicationsUrl,
   publicationUrl,
   statusLabel,
@@ -160,5 +162,32 @@ describe('publicationErrorLabel', () => {
 
   it('returns null when there is no error', () => {
     expect(publicationErrorLabel(null)).toBeNull();
+  });
+});
+
+describe('publicationRequestErrorLabel', () => {
+  const apiError = (status: number, body: string) =>
+    new ApiError('/api/v1/media/m1/publications', status, body);
+
+  it('translates a known API code', () => {
+    expect(
+      publicationRequestErrorLabel(
+        apiError(409, '{"error":"publication_in_progress"}'),
+        'fallback',
+      ),
+    ).toContain('убрать её нельзя');
+    expect(
+      publicationRequestErrorLabel(
+        apiError(400, '{"error":"destination_unsupported_for_kind"}'),
+        'fallback',
+      ),
+    ).toBe('Выбранное направление не принимает этот тип файла.');
+  });
+
+  it('uses the fallback for an unknown code or a non-JSON body', () => {
+    expect(publicationRequestErrorLabel(apiError(500, '{"error":"x"}'), 'fallback')).toBe(
+      'fallback',
+    );
+    expect(publicationRequestErrorLabel(apiError(502, 'bad gateway'), 'fallback')).toBe('fallback');
   });
 });
