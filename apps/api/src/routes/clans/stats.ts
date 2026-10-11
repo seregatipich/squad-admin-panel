@@ -22,11 +22,6 @@ const clanStatsRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.code(404);

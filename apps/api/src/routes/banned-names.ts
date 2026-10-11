@@ -13,8 +13,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { findBannedNameRuleMatchBounded } from '../lib/banned-name-check.js';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 /**
  * Largest raw `pattern` the body schema accepts. Above this the request is a
@@ -25,8 +26,6 @@ const PATTERN_INPUT_MAX = 1024;
 
 const matchTypeSchema = z.enum(BANNED_NAME_MATCH_TYPES);
 const actionSchema = z.enum(BANNED_NAME_ACTIONS);
-const idParam = z.object({ id: z.guid() });
-
 const listQuery = z.object({
   search: z.string().trim().max(256).optional(),
   match_type: matchTypeSchema.optional(),
@@ -81,7 +80,7 @@ function serializeRule(row: RuleRow) {
     author_name: row.author_name,
     created_at: row.created_at.toISOString(),
     hit_count: row.hit_count,
-    last_hit_at: row.last_hit_at ? row.last_hit_at.toISOString() : null,
+    last_hit_at: row.last_hit_at?.toISOString() ?? null,
   };
 }
 
@@ -111,7 +110,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     async (req) => {
       const { search, match_type, is_active, page, page_size } = req.query;
       const conditions: SQL[] = [];
-      if (search) conditions.push(ilike(bannedNameRules.pattern, `%${escapeLike(search)}%`));
+      if (search) conditions.push(ilike(bannedNameRules.pattern, containsPattern(search)));
       if (match_type) conditions.push(eq(bannedNameRules.matchType, match_type));
       if (is_active !== undefined)
         conditions.push(eq(bannedNameRules.isActive, is_active === 'true'));
@@ -220,14 +219,13 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-names',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'banned_name.create', resource: 'banned_name' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_name.create', resource: 'banned_name' },
+      },
     },
     async (req, reply) => {
       const user = requestUser(req);
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const pattern = req.body.pattern.trim();
       const matchType = req.body.match_type;
       const validation = validateBannedNamePattern(pattern, matchType);
@@ -276,13 +274,12 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-names/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'banned_name.update', resource: 'banned_name' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_name.update', resource: 'banned_name' },
+      },
     },
     async (req, reply) => {
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const existingRows = await app.db
         .select()
         .from(bannedNameRules)
@@ -354,13 +351,12 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-names/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'banned_name.delete', resource: 'banned_name' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_name.delete', resource: 'banned_name' },
+      },
     },
     async (req, reply) => {
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const existingRows = await app.db
         .select()
         .from(bannedNameRules)

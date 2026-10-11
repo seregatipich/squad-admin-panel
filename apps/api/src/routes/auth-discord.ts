@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { playerDiscordLinks } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -55,20 +55,6 @@ const linkResponse = z.object({
   discord_username: z.string().nullable(),
   linked_at: z.string().nullable(),
 });
-
-/**
- * File-local hand-guard for the force-unlink route. The task gates removing
- * *someone else's* link on the `can_assign_roles` role flag rather than on a
- * catalogue permission key (`discord:link` stays `unimplemented`), and the
- * declarative `config.permissions` mechanism only understands catalogue keys.
- */
-function panelGuard(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (!requestUser(req).permissions.canAssignRoles) {
-    reply.code(403).send({ error: 'forbidden', required: 'can_assign_roles' });
-    return false;
-  }
-  return true;
-}
 
 const discordAuthRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -230,10 +216,13 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/discord/link',
     {
       schema: { params: playerIdParams },
-      config: { audit: { action: AUDIT_UNLINK, resource: AUDIT_RESOURCE } },
+      config: {
+        audit: { action: AUDIT_UNLINK, resource: AUDIT_RESOURCE },
+        // Removing someone else's link needs `can_assign_roles`; `discord:link` has no catalogue key.
+        roleFlags: ['canAssignRoles'],
+      },
     },
     async (req, reply) => {
-      if (!panelGuard(req, reply)) return reply;
       const deleted = await app.db
         .delete(playerDiscordLinks)
         .where(eq(playerDiscordLinks.playerId, req.params.playerId))

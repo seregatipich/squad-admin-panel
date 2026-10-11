@@ -1,25 +1,29 @@
+import { raiseAltBanAlert } from '@squad/db';
 import { playerReports, players } from '@squad/db/schema';
 import { isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { raiseAltBanAlert } from '../lib/alt-ban-alert.js';
-import { type AuditActor, writeAuditEntries, writeAuditEntry } from '../lib/audit.js';
+import { writeAuditEntries, writeAuditEntry } from '../lib/audit.js';
 import { loadBanAltWarning } from '../lib/ban-alt-warning.js';
-import { enforceModerationAction, type PlayerIdentity } from '../lib/moderation-enforce.js';
+import { idParam } from '../lib/id-param.js';
+import { toIso } from '../lib/iso-date.js';
+import {
+  enforceModerationAction,
+  type PlayerIdentity,
+  requireSquadPermissionFor,
+} from '../lib/moderation-enforce.js';
 import { notifyReporter } from '../lib/report-notify.js';
 import { recomputeReporterStats } from '../lib/reporter-stats.js';
-import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { auditRequestInTransaction, requestAuditActor } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 import type { ReportLiveView } from '../plugins/live-bus.js';
 
 const REASON_MAX = 300;
 const RESOLUTION_NOTE_MAX = 2000;
-
-const idParam = z.object({ id: z.guid() });
 
 const actionBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
@@ -56,11 +60,6 @@ interface ModerationActionApiRow extends Record<string, unknown> {
   author_system_label: string | null;
 }
 
-function toIso(value: Date | string | null): string | null {
-  if (value == null) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
 function serializeActionRow(row: ModerationActionApiRow) {
   return {
     id: row.id,
@@ -91,25 +90,6 @@ const ACTION_ROW_SELECT = sql`
   ap.canonical_name AS author_name,
   ma.author_system_label
 `;
-
-function handlerGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canHandleReports) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_handle_reports' };
-  }
-  return null;
-}
-
-function auditActor(req: FastifyRequest): AuditActor {
-  return {
-    kind: 'steam',
-    playerId: requestUser(req).playerId,
-    tokenId: req.apiTokenId ?? null,
-  };
-}
 
 interface ReportRow {
   id: string;
@@ -190,19 +170,14 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id/actions',
     {
       schema: { params: idParam, body: actionBody },
-      config: { audit: { action: 'report.action', resource: 'report' } },
+      config: {
+        roleFlags: ['canHandleReports'],
+        audit: { action: 'report.action', resource: 'report' },
+      },
     },
     async (req, reply) => {
-      const denied = handlerGuard(req, reply);
+      const denied = requireSquadPermissionFor(req, reply, req.body.action_type);
       if (denied) return denied;
-      // MOD-2 — the same live-Squad permission `moderationWriteGuard` in
-      // `moderation-actions.ts` requires: `ban` for a ban (and its alts),
-      // `kick` for a warn or kick. `can_handle_reports` alone never grants it.
-      const requiredSquad = req.body.action_type === 'ban' ? 'ban' : 'kick';
-      if (!requestUser(req).permissions.squadPermissions.has(requiredSquad)) {
-        reply.code(403);
-        return { error: 'forbidden', required: requiredSquad };
-      }
 
       const report = await loadReport(req.params.id);
       if (!report) {
@@ -252,8 +227,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (actionType !== 'ban') {
-        const online = primaryIdentity && (await isOnline(report.serverId, primaryIdentity));
-        if (!online) {
+        if (!(await isOnline(report.serverId, primaryIdentity))) {
           reply.code(409);
           return { error: 'target_offline' };
         }
@@ -261,11 +235,13 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
 
       // Every alt must resolve to an RCON target before anything is sent, so
       // a missing identity can never strand a half-applied multi-ban.
+      const resolvedTargets: Array<{ playerId: string; identity: PlayerIdentity }> = [];
       for (const entry of targetEntries) {
         if (!entry.identity?.eosId && !entry.identity?.steamId64) {
           reply.code(400);
           return { error: 'alt_identity_missing', player_id: entry.playerId };
         }
+        resolvedTargets.push({ playerId: entry.playerId, identity: entry.identity });
       }
 
       const banLength = req.body.ban_length ?? '0';
@@ -280,13 +256,11 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       const applied: Array<{ player_id: string; moderation_action_id: string }> = [];
       let primaryActionId: string | null = null;
       let failure: Record<string, unknown> | null = null;
-      for (const entry of targetEntries) {
-        // biome-ignore lint/style/noNonNullAssertion: every identity was checked above
-        const identity = entry.identity!;
-        const isPrimary = entry.playerId === primaryEntry.playerId;
+      for (const { playerId, identity } of resolvedTargets) {
+        const isPrimary = playerId === primaryEntry.playerId;
         const result = await enforceModerationAction(app, {
           serverId: report.serverId,
-          playerId: entry.playerId,
+          playerId: playerId,
           identity,
           actionType,
           reason,
@@ -308,15 +282,15 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
           // Per-target trail for alts, and for any target whose command was
           // sent but not confirmed: a timed-out command may still land.
           await writeAuditEntry(app.db, {
-            actor: auditActor(req),
+            actor: requestAuditActor(req),
             actorIp: req.ip,
             actionType: 'report.action',
             targetType: 'player',
-            targetId: entry.playerId,
+            targetId: playerId,
             after: {
               action_type: actionType,
               reason,
-              target_player_id: entry.playerId,
+              target_player_id: playerId,
               status,
               moderation_action_id: result.ok ? result.actionId : null,
               related_action_id: isPrimary ? null : primaryActionId,
@@ -352,13 +326,13 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
             error: 'action_failed',
             reason: !outcome.attempted || !outcome.ok ? outcome.reason : undefined,
             detail: outcome.attempted && !outcome.ok ? outcome.detail : undefined,
-            player_id: entry.playerId,
+            player_id: playerId,
             applied,
           };
           break;
         }
         if (isPrimary) primaryActionId = result.actionId;
-        applied.push({ player_id: entry.playerId, moderation_action_id: result.actionId });
+        applied.push({ player_id: playerId, moderation_action_id: result.actionId });
       }
 
       // Linking a moderation action to the report changes its reporter's
@@ -432,12 +406,12 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id/notify-reporter',
     {
       schema: { params: idParam, body: notifyBody },
-      config: { audit: { action: 'report.notify_reporter', resource: 'report' } },
+      config: {
+        roleFlags: ['canHandleReports'],
+        audit: { action: 'report.notify_reporter', resource: 'report' },
+      },
     },
     async (req, reply) => {
-      const denied = handlerGuard(req, reply);
-      if (denied) return denied;
-
       const report = await loadReport(req.params.id);
       if (!report) {
         reply.code(404);
@@ -458,7 +432,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       if (!outcome.notified) {
         reply.code(409);
         return {
-          error: outcome.reason === 'reporter_offline' ? 'reporter_offline' : outcome.reason,
+          error: outcome.reason,
         };
       }
 
@@ -484,12 +458,12 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/bulk-resolve',
     {
       schema: { body: bulkResolveBody },
-      config: { audit: { action: 'report.bulk_resolve', resource: 'player' } },
+      config: {
+        roleFlags: ['canHandleReports'],
+        audit: { action: 'report.bulk_resolve', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = handlerGuard(req, reply);
-      if (denied) return denied;
-
       const {
         target_player_id: targetPlayerId,
         report_ids: reportIds,
@@ -562,7 +536,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
           rows.map((report) => {
             const before = beforeById.get(report.id);
             return {
-              actor: auditActor(req),
+              actor: requestAuditActor(req),
               actorIp: req.ip,
               actionType: 'report.update',
               targetType: 'report',
@@ -614,8 +588,8 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
           handler_player_id: report.handlerPlayerId,
           resolution_note: report.resolutionNote,
           created_at: report.createdAt.toISOString(),
-          claimed_at: report.claimedAt ? report.claimedAt.toISOString() : null,
-          resolved_at: report.resolvedAt ? report.resolvedAt.toISOString() : null,
+          claimed_at: report.claimedAt?.toISOString() ?? null,
+          resolved_at: report.resolvedAt?.toISOString() ?? null,
         };
         app.liveBus.publish({
           type: 'report.updated',

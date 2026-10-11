@@ -14,7 +14,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { insertUploadedMedia, softDeleteMedia } from '../lib/media-files.js';
 import {
   MediaMagicByteMismatchError,
@@ -23,8 +23,6 @@ import {
   storeMediaUpload,
 } from '../lib/media-storage.js';
 import { requestUser } from '../lib/request-user.js';
-
-const idParams = z.object({ id: z.guid() });
 
 function isUploadMimeType(value: string): value is MediaUploadMimeType {
   return (MEDIA_UPLOAD_MIME_TYPES as readonly string[]).includes(value);
@@ -53,7 +51,7 @@ export function serializeMediaFile(row: MediaFileRow): MediaFileResponse {
     title: row.title,
     description: row.description,
     created_at: row.createdAt.toISOString(),
-    deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+    deleted_at: row.deletedAt?.toISOString() ?? null,
   };
 }
 
@@ -235,7 +233,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/media/:id',
-    { schema: { params: idParams }, config: { permissions: ['player:view'], audit: false } },
+    { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
@@ -248,7 +246,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/media/:id/stream',
-    { schema: { params: idParams }, config: { permissions: ['player:view'], audit: false } },
+    { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
@@ -298,7 +296,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
   fast.delete(
     '/api/v1/media/:id',
     {
-      schema: { params: idParams },
+      schema: { params: idParam },
       config: { audit: { action: 'media.delete', resource: 'media_file' } },
     },
     async (req, reply) => {

@@ -169,6 +169,12 @@ export default fp(async (app) => {
         return;
       }
     }
+    for (const permission of req.routeOptions.config.squadPermissions ?? []) {
+      if (!req.user.permissions.squadPermissions.has(permission)) {
+        reply.code(403).send({ error: 'forbidden', required: permission });
+        return;
+      }
+    }
   });
 });
 

@@ -12,7 +12,6 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireChangemap } from '../lib/map-guards.js';
 import { requestUser } from '../lib/request-user.js';
 import { validateLayerName } from '../lib/rotation-segment.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
@@ -300,13 +299,12 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation-schedule',
     {
       config: {
+        squadPermissions: ['changemap'],
         audit: { action: 'server.rotation_schedule.create', resource: 'rotation_schedule' },
       },
       schema: { params: serverIdParams, body: scheduleBody },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const actor = requestUser(req);
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
@@ -355,13 +353,12 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation-schedule/:entryId',
     {
       config: {
+        squadPermissions: ['changemap'],
         audit: { action: 'server.rotation_schedule.update', resource: 'rotation_schedule' },
       },
       schema: { params: entryParams, body: scheduleUpdateBody },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };
@@ -430,13 +427,12 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation-schedule/:entryId',
     {
       config: {
+        squadPermissions: ['changemap'],
         audit: { action: 'server.rotation_schedule.delete', resource: 'rotation_schedule' },
       },
       schema: { params: entryParams },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };
@@ -464,12 +460,13 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
   fast.put(
     '/api/v1/servers/:id/rotation-profiles',
     {
-      config: { audit: { action: 'server.rotation_profiles.replace', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.rotation_profiles.replace', resource: 'server' },
+      },
       schema: { params: serverIdParams, body: profilesBody },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const actor = requestUser(req);
       if (!(await loadServer(req.params.id))) {
         reply.code(404);

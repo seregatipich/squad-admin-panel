@@ -14,13 +14,13 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { deletionBackupRows, restoreConfigsFromArchive } from '../lib/server-restore.js';
 import { isExternalRuntime, rejectExternalServer } from '../lib/server-runtime.js';
 
-const idParam = z.object({ id: z.guid() });
 const idAndFilename = z.object({
   id: z.guid(),
   filename: z.string().regex(/^[A-Za-z0-9_-]+\.cfg$/),

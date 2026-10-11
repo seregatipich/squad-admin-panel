@@ -2,15 +2,15 @@ import { Readable } from 'node:stream';
 import { COMBAT_EVENT_TYPES, combatEvents, players } from '@squad/db/schema';
 import { and, asc, desc, eq, gte, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { asArray } from '../lib/as-array.js';
 import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
 import { int8CursorId, timestampIdCursor } from '../lib/cursor.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
-import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const LIMIT_MAX = 200;
 const LIMIT_DEFAULT = 100;
@@ -57,11 +57,6 @@ const exportQuery = filterSchema.extend({ format: z.literal('csv').default('csv'
 type FilterQuery = z.infer<typeof filterSchema>;
 type ListQuery = z.infer<typeof listQuery>;
 
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
 const cursorCodec = timestampIdCursor(int8CursorId);
 
 const DAMAGE_CURSOR_PREFIX = 'damage:';
@@ -81,14 +76,6 @@ function decodeDamageCursor(raw: string): { damage: string; id: bigint } | null 
   } catch {
     return null;
   }
-}
-
-function combatGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!requestUser(req).permissions.combatView) {
-    reply.code(403);
-    return { error: 'forbidden' };
-  }
-  return null;
 }
 
 function hasActiveFilters(query: FilterQuery): boolean {
@@ -149,7 +136,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     if (query.weapon) {
-      const pattern = `%${escapeLike(query.weapon)}%`;
+      const pattern = containsPattern(query.weapon);
       clauses.push(sql`${combatEvents.weapon} ILIKE ${pattern}`);
     }
 
@@ -197,11 +184,8 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/combat-events',
-    { schema: { querystring: listQuery }, config: { audit: false } },
+    { schema: { querystring: listQuery }, config: { roleFlags: ['combatView'], audit: false } },
     async (req, reply) => {
-      const denied = combatGuard(req, reply);
-      if (denied) return denied;
-
       const query: ListQuery = req.query;
       const { clauses, empty } = await buildFilters(query);
       if (empty) return { rows: [], nextCursor: null, approxTotal: 0 };
@@ -307,14 +291,8 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/combat-events/export',
-    { schema: { querystring: exportQuery }, config: { audit: false } },
+    { schema: { querystring: exportQuery }, config: { roleFlags: ['combatView'], audit: false } },
     async (req, reply) => {
-      const denied = combatGuard(req, reply);
-      if (denied) {
-        reply.header('content-type', 'application/json; charset=utf-8');
-        return denied;
-      }
-
       const { clauses, empty } = await buildFilters(req.query);
       const stamp = new Date().toISOString().slice(0, 10);
       reply.header('content-type', 'text/csv; charset=utf-8');

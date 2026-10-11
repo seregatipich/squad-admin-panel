@@ -7,7 +7,7 @@ import {
 } from '@squad/db/schema';
 import { isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { enforceModerationAction } from '../lib/moderation-enforce.js';
@@ -32,17 +32,6 @@ const registryQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).default(0),
 });
-
-function localBanGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.squadPermissions.has('ban')) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'ban' };
-  }
-  return null;
-}
 
 interface PlayerBanRow {
   id: string;
@@ -188,9 +177,9 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           nickname: row.nickname,
           reason: row.reason,
           admin_name: row.adminName,
-          issued_at: row.issuedAt ? row.issuedAt.toISOString() : null,
-          expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
-          revoked_at: row.revokedAt ? row.revokedAt.toISOString() : null,
+          issued_at: row.issuedAt?.toISOString() ?? null,
+          expires_at: row.expiresAt?.toISOString() ?? null,
+          revoked_at: row.revokedAt?.toISOString() ?? null,
           is_active: active,
           is_permanent: row.expiresAt === null,
         });
@@ -226,12 +215,12 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/external-bans/:externalBanId/local-ban',
     {
       schema: { params: localBanParams, body: localBanBody },
-      config: { audit: { action: 'external_ban.local_ban', resource: 'player' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'external_ban.local_ban', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = localBanGuard(req, reply);
-      if (denied) return denied;
-
       const [player] = await app.db
         .select({
           steamId64: players.steamId64,

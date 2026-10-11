@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 import {
   buildRotationSegmentBody,
@@ -16,7 +17,6 @@ import {
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { writeVersion } from './server-configs.js';
 
-const idParams = z.object({ id: z.guid() });
 const putBody = z.object({
   layers: z.array(z.string().min(1).max(128)).max(200),
 });
@@ -52,7 +52,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/servers/:id/rotation',
-    { config: { permissions: ['server:view'], audit: false }, schema: { params: idParams } },
+    { config: { permissions: ['server:view'], audit: false }, schema: { params: idParam } },
     async (req, reply) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
@@ -144,15 +144,13 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
   fast.put(
     '/api/v1/servers/:id/rotation',
     {
-      config: { audit: { action: 'server.rotation.write', resource: 'server' } },
-      schema: { params: idParams, body: putBody },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.rotation.write', resource: 'server' },
+      },
+      schema: { params: idParam, body: putBody },
     },
     async (req, reply) => {
-      if (!requestUser(req).permissions.squadPermissions.has('changemap')) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'changemap' };
-      }
-
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });

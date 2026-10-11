@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { decryptString, deserialize, encrypt, serialize } from '../../lib/crypto.js';
 import { isDiscordWebhookUrl, maskWebhookUrl } from '../../lib/discord.js';
+import { idParam } from '../../lib/id-param.js';
 import { eventTypeSchema, INTEGRATION_PERMISSION } from '../../lib/integrations-discord/common.js';
 import { storedTemplate } from '../../lib/integrations-discord/templates.js';
 import { hasPgErrorCode, PG_FOREIGN_KEY_VIOLATION } from '../../lib/pg-errors.js';
@@ -36,8 +37,6 @@ const updateWebhookBody = z.object({
   mention_everyone: z.boolean().optional(),
   server_id: z.guid().nullable().optional(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 /** Cyrillic-safe placeholder values for POST /webhooks/:id/test — exercises markdown escaping the same way real player names would. */
 const TEST_SEND_SAMPLE_CONTEXT: Record<string, string> = {

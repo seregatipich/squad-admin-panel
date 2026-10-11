@@ -54,12 +54,11 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (role.length === 0) {
+      const [r] = role;
+      if (!r) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const r = role[0]!;
       const playerIds = [...new Set(req.body.player_ids)];
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: await membersOf(r.id, playerIds),
@@ -126,12 +125,11 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (source.length === 0) {
+      const [src] = source;
+      if (!src) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const src = source[0]!;
 
       if (req.body.target_role_id === req.params.id) {
         reply.code(400);
@@ -147,12 +145,11 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.body.target_role_id))
         .limit(1);
-      if (targetRows.length === 0) {
+      const [targetRole] = targetRows;
+      if (!targetRole) {
         reply.code(404);
         return { error: 'target_role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const targetRole = targetRows[0]!;
       if (targetRole.isSystemRole && targetRole.name === 'Owner') {
         reply.code(403);
         return { error: 'owner_assignment_forbidden' };

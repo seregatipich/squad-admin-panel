@@ -9,7 +9,7 @@ import {
   mediaPublishingSettingsInput,
 } from '@squad/shared-types';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -22,23 +22,6 @@ const publicationParams = z.object({
   id: z.guid(),
   destination: mediaPublicationDestination,
 });
-
-/**
- * Mutation gate for everything in this module. `can_manage_media` is a boolean
- * role flag that `GET /api/v1/me` does not expose; the read routes report it
- * to the caller as `can_manage_media` instead (#440), and a mutation refused
- * here answers with the stable `required` code.
- */
-function manageMediaGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canManageMedia) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_manage_media' };
-  }
-  return null;
-}
 
 type PublishOutcome =
   | { conflicts: MediaPublicationDestination[] }
@@ -66,7 +49,7 @@ export function serializeMediaPublication(
     external_url: row.externalUrl,
     error: row.error,
     attempts: row.attempts,
-    next_attempt_at: row.nextAttemptAt ? row.nextAttemptAt.toISOString() : null,
+    next_attempt_at: row.nextAttemptAt?.toISOString() ?? null,
     requested_by_player_id: row.requestedByPlayerId,
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
@@ -96,11 +79,12 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/media/:id/publications',
     {
       schema: { params: mediaIdParams, body: mediaPublishInput },
-      config: { audit: { action: 'media.publish', resource: 'media_file' } },
+      config: {
+        roleFlags: ['canManageMedia'],
+        audit: { action: 'media.publish', resource: 'media_file' },
+      },
     },
     async (req, reply) => {
-      const denied = manageMediaGuard(req, reply);
-      if (denied) return denied;
       const actorId = requestUser(req).playerId;
 
       const media = await loadActiveMediaFile(app.db, req.params.id);
@@ -249,12 +233,12 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/media/:id/publications/:destination',
     {
       schema: { params: publicationParams },
-      config: { audit: { action: 'media.publish.delete', resource: 'media_file' } },
+      config: {
+        roleFlags: ['canManageMedia'],
+        audit: { action: 'media.publish.delete', resource: 'media_file' },
+      },
     },
     async (req, reply) => {
-      const denied = manageMediaGuard(req, reply);
-      if (denied) return denied;
-
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
         reply.code(404);
@@ -319,12 +303,11 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { body: mediaPublishingSettingsInput },
       config: {
+        roleFlags: ['canManageMedia'],
         audit: { action: 'media.publish.settings.update', resource: 'media_publish_settings' },
       },
     },
-    async (req, reply) => {
-      const denied = manageMediaGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const actorId = requestUser(req).playerId;
 
       const before = await readReleaseLocalFile(app.db);

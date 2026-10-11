@@ -42,8 +42,8 @@ function geoipView(
     license_key_mask: configured ? LICENSE_KEY_MASK : null,
     enabled: row.enabled,
     db_present: row.dbPath != null,
-    last_refreshed_at: row.lastRefreshedAt ? row.lastRefreshedAt.toISOString() : null,
-    updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
+    last_refreshed_at: row.lastRefreshedAt?.toISOString() ?? null,
+    updated_at: row.updatedAt?.toISOString() ?? null,
   };
 }
 

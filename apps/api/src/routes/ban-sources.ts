@@ -7,11 +7,12 @@ import {
   EXTERNAL_BAN_CACHE_VERSION_KEY,
 } from '@squad/shared-types';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
 const BAN_SOURCE_FORMATS = ['squad_bans_cfg', 'battlemetrics_json', 'json_generic', 'csv'] as const;
@@ -128,8 +129,6 @@ const updateBody = z.object({
   parser_config: parserConfig.optional(),
 });
 
-const idParam = z.object({ id: z.guid() });
-
 /**
  * The feed URL as shown to panel users and written to audit snapshots (#103):
  * every query-parameter value is replaced by `***`, since feeds such as
@@ -177,7 +176,7 @@ function toPublic(row: ExternalBanSourceRow, recordCount: number): PublicSource 
     discord_url: row.discordUrl,
     enabled: row.enabled,
     poll_interval_minutes: row.pollIntervalMinutes,
-    last_sync_at: row.lastSyncAt ? row.lastSyncAt.toISOString() : null,
+    last_sync_at: row.lastSyncAt?.toISOString() ?? null,
     last_sync_status: row.lastSyncStatus,
     last_sync_error: row.lastSyncError,
     imported_count: row.importedCount,
@@ -211,12 +210,6 @@ function auditSnapshot(source: PublicSource) {
     has_auth_header: source.has_auth_header,
     allow_mass_revoke: allowsMassRevoke(source.parser_config),
   };
-}
-
-function denyManage(req: FastifyRequest, reply: FastifyReply): boolean {
-  if (requestUser(req).permissions.canManageBanSources) return false;
-  reply.code(403).send({ error: 'forbidden', required: 'can_manage_ban_sources' });
-  return true;
 }
 
 const banSourcesRoutes: FastifyPluginAsync = async (app) => {
@@ -291,10 +284,12 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'ban_source.create', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.create', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       if (req.body.on_match === 'kick' && req.body.trust_level !== 'trusted') {
         reply.code(422);
         return { error: 'kick_requires_trusted_source' };
@@ -332,10 +327,12 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'ban_source.update', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.update', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       const [before] = await app.db
         .select()
         .from(externalBanSources)
@@ -402,10 +399,12 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'ban_source.delete', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.delete', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       const [target] = await app.db
         .select()
         .from(externalBanSources)
@@ -426,10 +425,12 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/ban-sources/:id/sync',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'ban_source.sync', resource: 'ban_source' } },
+      config: {
+        roleFlags: ['canManageBanSources'],
+        audit: { action: 'ban_source.sync', resource: 'ban_source' },
+      },
     },
     async (req, reply) => {
-      if (denyManage(req, reply)) return;
       const [existing] = await app.db
         .select({ id: externalBanSources.id })
         .from(externalBanSources)

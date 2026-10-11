@@ -4,7 +4,7 @@ import {
   banlistPublicationSettings,
 } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
@@ -26,17 +26,6 @@ interface BanlistPublicationSettingsView {
   publish_scope: string;
   updated_at: string | null;
   updated_by_player_id: string | null;
-}
-
-function manageGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canManageBanSources) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_manage_ban_sources' };
-  }
-  return null;
 }
 
 function serialize(row: BanlistPublicationSettingsRow | null): BanlistPublicationSettingsView {
@@ -73,10 +62,8 @@ const settingsBanlistPublicationRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/settings/banlist-publication',
-    { config: { audit: false } },
-    async (req, reply) => {
-      const denied = manageGuard(req, reply);
-      if (denied) return denied;
+    { config: { roleFlags: ['canManageBanSources'], audit: false } },
+    async () => {
       return serialize(await loadSettings());
     },
   );
@@ -86,15 +73,14 @@ const settingsBanlistPublicationRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { body: putBody },
       config: {
+        roleFlags: ['canManageBanSources'],
         audit: {
           action: 'settings.banlist_publication.update',
           resource: 'banlist_publication_settings',
         },
       },
     },
-    async (req, reply) => {
-      const denied = manageGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const actorId = requestUser(req).playerId;
 
       const before = serialize(await loadSettings());

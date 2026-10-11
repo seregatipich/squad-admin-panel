@@ -6,7 +6,7 @@ import {
   validateChatFlagPattern,
 } from '@squad/shared-config';
 import { and, desc, eq, ilike, type SQL } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
@@ -14,12 +14,11 @@ import {
   reindexChatFlags,
   withChatFlagReindexLock,
 } from '../lib/chat-flags.js';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
 const patternTypeSchema = z.enum(CHAT_FLAG_PATTERN_TYPES);
 const localeSchema = z.enum(CHAT_FLAG_LOCALES);
-const idParam = z.object({ id: z.guid() });
-
 const REINDEX_DAYS_MAX = 365;
 
 /**
@@ -99,17 +98,6 @@ function snapshot(row: typeof chatFlagRules.$inferSelect) {
   };
 }
 
-function editGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canEditRoles) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_edit_roles' };
-  }
-  return null;
-}
-
 const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -166,11 +154,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/settings/chat-flag-rules',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'chat_flag_rule.create', resource: 'chat_flag_rule' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'chat_flag_rule.create', resource: 'chat_flag_rule' },
+      },
     },
     async (req, reply) => {
-      const denied = editGuard(req, reply);
-      if (denied) return denied;
       const actorId = requestUser(req).playerId;
       const pattern = req.body.pattern.trim();
       const patternType = req.body.pattern_type as ChatFlagPatternType;
@@ -223,11 +212,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/settings/chat-flag-rules/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'chat_flag_rule.update', resource: 'chat_flag_rule' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'chat_flag_rule.update', resource: 'chat_flag_rule' },
+      },
     },
     async (req, reply) => {
-      const denied = editGuard(req, reply);
-      if (denied) return denied;
       const existing = await loadRule(req.params.id);
       if (!existing) {
         reply.code(404);
@@ -302,11 +292,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/settings/chat-flag-rules/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'chat_flag_rule.delete', resource: 'chat_flag_rule' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'chat_flag_rule.delete', resource: 'chat_flag_rule' },
+      },
     },
     async (req, reply) => {
-      const denied = editGuard(req, reply);
-      if (denied) return denied;
       const existing = await loadRule(req.params.id);
       if (!existing) {
         reply.code(404);
@@ -327,11 +318,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/settings/chat-flag-rules/reindex',
     {
       schema: { body: reindexBody },
-      config: { audit: { action: 'chat_flag_rule.reindex', resource: 'chat_flag_rule' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'chat_flag_rule.reindex', resource: 'chat_flag_rule' },
+      },
     },
     async (req, reply) => {
-      const denied = editGuard(req, reply);
-      if (denied) return denied;
       const run = await withChatFlagReindexLock(app.redis, () =>
         reindexChatFlags(app.db, { days: req.body.days }),
       );

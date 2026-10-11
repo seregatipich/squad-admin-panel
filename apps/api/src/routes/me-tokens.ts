@@ -66,9 +66,9 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       id: r.id,
       name: r.name,
       scopes: r.scopes,
-      last_used_at: r.lastUsedAt ? r.lastUsedAt.toISOString() : null,
+      last_used_at: r.lastUsedAt?.toISOString() ?? null,
       created_at: r.createdAt.toISOString(),
-      revoked_at: r.revokedAt ? r.revokedAt.toISOString() : null,
+      revoked_at: r.revokedAt?.toISOString() ?? null,
     }));
   });
 

@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-or
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { asArray } from '../lib/as-array.js';
 import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
 import { timestampIdCursor, uuidCursorId } from '../lib/cursor.js';
@@ -54,11 +55,6 @@ const eventIdParam = z.object({ eventId: z.guid() });
 
 type FilterInput = z.infer<typeof countQuery>;
 type OrderDir = z.infer<typeof orderSchema>;
-
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
-}
 
 const cursorCodec = timestampIdCursor(uuidCursorId);
 type Cursor = NonNullable<ReturnType<typeof cursorCodec.decode>>;

@@ -1,10 +1,9 @@
 import type { ReportAnalytics } from '@squad/shared-types';
 import { sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { requestUser } from '../lib/request-user.js';
 import { resolveWindow, type WindowBounds } from './analytics.js';
 
 const REPORT_WINDOW_BOUNDS: WindowBounds = { defaultDays: 30, maxDays: 366 };
@@ -21,14 +20,6 @@ const analyticsQuery = z.object({
   format: z.enum(['json', 'csv']).default('json'),
   limit: z.coerce.number().int().min(1).max(RANK_LIMIT_MAX).default(RANK_LIMIT_DEFAULT),
 });
-
-function reportsGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!requestUser(req).permissions.canHandleReports) {
-    reply.code(403);
-    return { error: 'forbidden' };
-  }
-  return null;
-}
 
 /*
  * Row shapes of the raw analytics queries. Postgres returns `numeric`
@@ -142,11 +133,11 @@ const reportAnalyticsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/analytics/reports',
-    { config: { audit: false }, schema: { querystring: analyticsQuery } },
+    {
+      config: { roleFlags: ['canHandleReports'], audit: false },
+      schema: { querystring: analyticsQuery },
+    },
     async (req, reply) => {
-      const guard = reportsGuard(req, reply);
-      if (guard) return guard;
-
       const serverId = req.query.server_id ?? null;
       const { from, to } = resolveWindow(req.query.from, req.query.to, REPORT_WINDOW_BOUNDS);
       const fromIso = from.toISOString();

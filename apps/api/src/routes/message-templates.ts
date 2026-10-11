@@ -4,6 +4,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import {
   MESSAGE_BODY_MAX,
   MESSAGE_TEMPLATE_CATEGORIES,
@@ -36,8 +37,6 @@ const updateBody = z
     is_enabled: z.boolean(),
   })
   .partial();
-
-const idParam = z.object({ id: z.guid() });
 
 interface TemplateRow {
   id: string;

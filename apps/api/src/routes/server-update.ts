@@ -2,12 +2,10 @@ import { servers } from '@squad/db/schema';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 import { acquireDepotLock } from '../lib/depot-lock.js';
 import { publishDepotProgressDone, publishDepotProgressLine } from '../lib/depot-progress.js';
+import { idParam } from '../lib/id-param.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
-
-const idParams = z.object({ id: z.guid() });
 
 /**
  * Statuses in which a container server has (or is about to have) the shared
@@ -29,7 +27,7 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
         permissions: ['server:update'],
         audit: { action: 'server.game_update', resource: 'server' },
       },
-      schema: { params: idParams },
+      schema: { params: idParam },
     },
     async (req, reply) => {
       const row = await app.db.query.servers.findFirst({
