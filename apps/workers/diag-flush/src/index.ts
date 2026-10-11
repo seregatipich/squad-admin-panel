@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { createDiag, type Diag } from '@squad/diag';
 import {
   createGracefulShutdownController,
+  createProgressGate,
+  DEFAULT_ITERATION_ALLOWANCE_MS,
   DIAG_STREAM_KEY,
   startHeartbeat,
 } from '@squad/shared-config';
@@ -288,9 +290,13 @@ async function main(): Promise<void> {
   redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
 
   let journald: ReturnType<typeof startJournaldForwarder> | null = null;
+  // A flush loop wedged inside an iteration stops the beats, so the key ages
+  // out and `worker.heartbeat_lost` fires instead of reporting a healthy sink.
+  const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'diag-flush',
+    shouldPublish: loopProgress.shouldPublish,
     statusFn: () =>
       journald && !journald.isRunning() ? 'degraded (journald forwarder down)' : 'ok',
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
@@ -342,6 +348,7 @@ async function main(): Promise<void> {
 
   let nextReclaimAt = 0;
   while (!stopped) {
+    loopProgress.markProgress();
     try {
       if (Date.now() >= nextReclaimAt) {
         nextReclaimAt = Date.now() + RECLAIM_INTERVAL_MS;

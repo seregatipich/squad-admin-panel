@@ -4,7 +4,12 @@ import { type DatabaseClient, sessionTimeoutParameters, WORKER_SESSION_TIMEOUTS 
 import * as schema from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
 import { createDiag } from '@squad/diag';
-import { createGracefulShutdownController, startHeartbeat } from '@squad/shared-config';
+import {
+  createGracefulShutdownController,
+  createProgressGate,
+  startHeartbeat,
+  tickStaleAfterMs,
+} from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import Redis from 'ioredis';
@@ -96,9 +101,13 @@ async function main() {
   // Heartbeat starts before any DB-dependent work below, so a slow/
   // unreachable Postgres never delays the liveness signal (mirrors
   // apps/workers/role-expirer/src/index.ts).
+  // A tick that never settles stops the beats, so the key ages out and
+  // `worker.heartbeat_lost` fires instead of reporting a wedged loop healthy.
+  const tickProgress = createProgressGate({ staleAfterMs: tickStaleAfterMs(TICK_INTERVAL_MS) });
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'ban-sync',
+    shouldPublish: tickProgress.shouldPublish,
     statusFn: () => 'running',
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
@@ -148,6 +157,7 @@ async function main() {
     } catch (err) {
       log.error({ err: (err as Error).message }, 'ban-sync tick failed');
     }
+    tickProgress.markProgress();
   }
 
   /** Starts a tick unless the previous one is still running (#853). */
