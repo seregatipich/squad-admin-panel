@@ -355,6 +355,38 @@ describe('POST /api/v1/players/:playerId/moderation-actions', () => {
     expect((res.json() as { required: string }).required).toBe('ban');
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
+
+  // A cleared custom-duration field serialises to `0h`, which AdminBan reads
+  // as permanent; only the bare `0` may mean "permanent".
+  it('POST ban rejects a zero amount with a unit instead of issuing a permanent ban', async () => {
+    const serverId = await seedServer('Mod Test Server 3');
+    const targetId = await seedPlayer(testSteamId(977114), 'BanTarget3');
+    const actorId = await seedActorWithSquadPermissions({
+      steamId64: testSteamId(977115),
+      squadPermissionKeys: ['ban'],
+    });
+    const cookie = await loginAsPlayerId(actorId);
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/players/${targetId}/moderation-actions`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        server_id: serverId,
+        action_type: 'ban',
+        reason: 'aimbot',
+        ban_length: '0h',
+      }),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    const rows = await h.db
+      .select({ id: moderationActions.id })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, targetId));
+    expect(rows).toHaveLength(0);
+  });
 });
 
 describe('POST /api/v1/moderation-actions/:id/revert', () => {
