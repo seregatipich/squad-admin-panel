@@ -17,7 +17,7 @@ export interface PanelBridgeContext {
   findPlayer?: PlayerLookup;
 }
 
-const RN_EVENTS = [
+export const RN_EVENTS = [
   'PLAYER_CONNECTED',
   'PLAYER_DISCONNECTED',
   'PLAYER_DAMAGED',
@@ -43,12 +43,26 @@ type RnEventHandler = (raw: Record<string, unknown>) => void;
 // and the panel's strict envelope schema rejects types outside its enum —
 // so the real stream receives the legacy-parity types only. Shadow mode
 // publishes everything for parity analysis and future expansion.
-const PRODUCTION_TYPES = new Set([
+export const PRODUCTION_TYPES: ReadonlySet<string> = new Set([
   'player.connected',
   'player.disconnected',
   'match.started',
   'match.ended',
 ]);
+
+/**
+ * The RNSquadJS events behind {@link PRODUCTION_TYPES}. A production-mode
+ * sidecar subscribes to these only: the other 13 would be mapped to
+ * envelopes (a uuid, a timestamp parse and an object per damage tick) just to
+ * be dropped by the type filter. `index.test.ts` pins this list to the
+ * event map so it cannot drift from `PRODUCTION_TYPES`.
+ */
+export const PRODUCTION_SOURCE_EVENTS: readonly (typeof RN_EVENTS)[number][] = [
+  'PLAYER_CONNECTED',
+  'PLAYER_DISCONNECTED',
+  'NEW_GAME',
+  'ROUND_ENDED',
+];
 
 /**
  * How often the last known RCON status is rewritten. RCON only reports state
@@ -72,8 +86,11 @@ export async function startPanelBridge(
   // immediately instead, which the existing `.catch(err => console.error(...))`
   // call sites below already handle: an event is dropped and logged rather
   // than piling up.
+  // Auto-pipelining batches the commands issued in the same tick into one
+  // round trip: a damage burst in shadow mode is dozens of XADDs per tick.
   const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379', {
     enableOfflineQueue: false,
+    enableAutoPipelining: true,
     maxRetriesPerRequest: 1,
   });
   redis.on('error', (err) => console.error('panelBridge redis', err));
@@ -104,7 +121,7 @@ export async function startPanelBridge(
     }
   };
 
-  for (const evt of RN_EVENTS) {
+  for (const evt of mode === 'production' ? PRODUCTION_SOURCE_EVENTS : RN_EVENTS) {
     const handler: RnEventHandler = (raw) => {
       if (stopped) return;
       const envelope = mapEvent(ctx.serverId, evt, raw, findPlayer);

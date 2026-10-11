@@ -407,7 +407,7 @@ The in-house SquadGame.log parser is the most fragile part of the pipeline (rege
 ### Consequences
 
 - The sidecar image is launchable only via the dedicated `container_run_rnsquadjs` bridge RPC (hardened: fd-anchored dir creation, env-key allowlist, fixed mounts) — not via the generic `container_run`.
-- Production-mode sidecars publish only the legacy-parity event types; the 13 additional mapped types stay shadow-only until the shared EVENT_TYPES enum is deliberately extended.
+- Production-mode sidecars publish only the legacy-parity event types; the 13 additional mapped types stay shadow-only until the shared EVENT_TYPES enum is deliberately extended. A production-mode sidecar also subscribes only to the four RNSquadJS events behind those types (`PRODUCTION_SOURCE_EVENTS`), and the sidecar's Redis client auto-pipelines its commands.
 - Known follow-up before fleet rollout: per-server transition lock for the cutover endpoint (concurrent opposite transitions in a sub-second window can race; single-operator canary use is safe).
 
 ### Alternatives considered

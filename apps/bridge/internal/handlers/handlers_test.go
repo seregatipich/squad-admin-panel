@@ -19,6 +19,7 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -66,7 +67,7 @@ func TestValidateDeletableDir_RejectsEverythingElse(t *testing.T) {
 }
 
 func TestContainerRunRnsquadjs_BadUUIDReturnsForbidden(t *testing.T) {
-	d := &Dispatcher{Docker: runner.NewDocker(&runner.Fake{})}
+	d := &Dispatcher{Docker: runner.NewDocker(&runnertest.Fake{})}
 	params, _ := json.Marshal(map[string]any{
 		"server_id": "not-a-uuid",
 		"env":       map[string]string{},
@@ -887,12 +888,13 @@ func TestPanelDiskUsage_MissingDirsReturnZero(t *testing.T) {
 	}
 }
 
-func TestPanelDiskUsage_ForceBypassesCache(t *testing.T) {
+func TestPanelDiskUsage_ForceRefreshesInTheBackground(t *testing.T) {
 	tmp := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tmp, "configs"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
 	d, duCalls, statfsCalls, dockerCalls := newDiskUsageDispatcher(t, tmp)
+	t.Cleanup(func() { waitForPanelDiskIdle(t) })
 
 	cachedReq := &rpc.Request{ID: "req-1", Method: "panel_disk_usage", Params: []byte("{}")}
 	resp1 := d.Handle(context.Background(), cachedReq, func(rpc.StreamFrame) {})
@@ -914,42 +916,44 @@ func TestPanelDiskUsage_ForceBypassesCache(t *testing.T) {
 		t.Fatalf("non-force call re-ran probes")
 	}
 
-	// force is rate-limited to one recompute per panelDiskForceMinInterval;
-	// step past that window (still inside the TTL) to exercise the bypass.
+	// force is rate-limited to one refresh per panelDiskForceMinInterval;
+	// step past that window (still inside the TTL) to exercise the refresh.
 	ageDiskUsageCache(panelDiskForceMinInterval + time.Second)
 	forceReq := &rpc.Request{ID: "req-2", Method: "panel_disk_usage", Params: []byte(`{"force":true}`)}
 	respForce := d.Handle(context.Background(), forceReq, func(rpc.StreamFrame) {})
 	if !respForce.OK {
 		t.Fatalf("force call failed: %+v", respForce.Error)
 	}
-	if duCalls.Load() <= firstDu {
-		t.Fatalf("force did not re-invoke du (was %d, now %d)", firstDu, duCalls.Load())
-	}
-	if statfsCalls.Load() <= firstStatfs {
-		t.Fatalf("force did not re-invoke statfs (was %d, now %d)", firstStatfs, statfsCalls.Load())
-	}
-	if dockerCalls.Load() <= firstDocker {
-		t.Fatalf("force did not re-invoke docker df (was %d, now %d)", firstDocker, dockerCalls.Load())
-	}
-
-	var first, force panelDiskUsageResult
-	if err := json.Unmarshal(resp1.Result, &first); err != nil {
-		t.Fatalf("decode first: %v", err)
-	}
-	if err := json.Unmarshal(respForce.Result, &force); err != nil {
+	var forced panelDiskUsageResult
+	if err := json.Unmarshal(respForce.Result, &forced); err != nil {
 		t.Fatalf("decode force: %v", err)
 	}
-	if force.CacheAgeSeconds != 0 {
-		t.Fatalf("force cache_age_seconds = %d, expected 0", force.CacheAgeSeconds)
+	if forced.CacheAgeSeconds < int(panelDiskForceMinInterval.Seconds()) {
+		t.Fatalf("force is a hint: it answers with the cached report, got cache_age_seconds = %d", forced.CacheAgeSeconds)
 	}
 
-	cachedAfterForce := d.Handle(context.Background(), cachedReq, func(rpc.StreamFrame) {})
-	if !cachedAfterForce.OK {
-		t.Fatalf("post-force cache hit failed: %+v", cachedAfterForce.Error)
+	waitForPanelDiskIdle(t)
+	if duCalls.Load() <= firstDu {
+		t.Fatalf("force did not refresh du (was %d, now %d)", firstDu, duCalls.Load())
 	}
-	postForceDu := duCalls.Load()
-	if d.Handle(context.Background(), cachedReq, func(rpc.StreamFrame) {}); duCalls.Load() != postForceDu {
-		t.Fatalf("non-force call after force re-invoked du; cache write skipped")
+	if statfsCalls.Load() <= firstStatfs {
+		t.Fatalf("force did not refresh statfs (was %d, now %d)", firstStatfs, statfsCalls.Load())
+	}
+	if dockerCalls.Load() <= firstDocker {
+		t.Fatalf("force did not refresh the docker image listing (was %d, now %d)", firstDocker, dockerCalls.Load())
+	}
+
+	refreshed := d.Handle(context.Background(), cachedReq, func(rpc.StreamFrame) {})
+	var got panelDiskUsageResult
+	if err := json.Unmarshal(refreshed.Result, &got); err != nil {
+		t.Fatalf("decode refreshed: %v", err)
+	}
+	if got.CacheAgeSeconds != 0 {
+		t.Fatalf("the background refresh must replace the cached report, cache_age_seconds = %d", got.CacheAgeSeconds)
+	}
+	postRefreshDu := duCalls.Load()
+	if d.Handle(context.Background(), cachedReq, func(rpc.StreamFrame) {}); duCalls.Load() != postRefreshDu {
+		t.Fatalf("non-force call after the refresh re-invoked du; cache write skipped")
 	}
 }
 
@@ -1024,22 +1028,13 @@ func TestDiagLog_PayloadCannotOverrideReservedKeys(t *testing.T) {
 func TestDispatcher_PanicEmitsDiagAndReturnsInternalError(t *testing.T) {
 	buf := withDiagSink(t)
 
-	resetPanelDiskUsageCache()
-	t.Cleanup(resetPanelDiskUsageCache)
-
-	d := &Dispatcher{
-		duFn:     func(context.Context, string) (int64, error) { panic("synthetic-du-panic") },
-		statfsFn: func(string, *syscall.Statfs_t) error { return nil },
-		dockerDfFn: func(context.Context) ([]dockerVol, []dockerImg, int64, error) {
-			return []dockerVol{}, []dockerImg{}, 0, nil
-		},
-		panelRoot: t.TempDir(),
-	}
+	// A Dispatcher without a Docker runner dereferences nil inside the handler.
+	d := &Dispatcher{}
 
 	resp := d.Handle(context.Background(), &rpc.Request{
 		ID:     "req-panic-1",
-		Method: "panel_disk_usage",
-		Params: json.RawMessage(`{}`),
+		Method: "container_start",
+		Params: json.RawMessage(`{"name":"squad-019dbb45-3556-751f-9124-d4cf0e6b0053"}`),
 	}, func(rpc.StreamFrame) {})
 
 	if resp.OK {
@@ -1056,7 +1051,7 @@ func TestDispatcher_PanicEmitsDiagAndReturnsInternalError(t *testing.T) {
 	if !strings.Contains(out, `"kind":"bridge.panic"`) {
 		t.Fatalf("expected kind=bridge.panic, got %q", out)
 	}
-	if !strings.Contains(out, `"recovered":"synthetic-du-panic"`) {
+	if !strings.Contains(out, `"recovered":`) {
 		t.Fatalf("expected recovered field with the panic value, got %q", out)
 	}
 	if !strings.Contains(out, `"request_id":"req-panic-1"`) {
@@ -1340,9 +1335,12 @@ func TestFileReadStream_DefaultChunkSpansMultipleFrames(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("PANEL_DEPOT_HOST_PATH", tmp)
 	logPath := filepath.Join(tmp, "SquadGame.log")
-	// Larger than the default 1 MiB read chunk: proves the handler never holds
-	// (or emits) the whole file at once — the criterion that rules out fileRead.
-	size := fileReadStreamDefaultChunkBytes*2 + 4096
+	// Larger than two default read chunks: proves the handler never holds (or
+	// emits) the whole file at once — the criterion that rules out fileRead. The
+	// default is shrunk through the Dispatcher so the file stays a few KiB; the
+	// production value is pinned in TestFileReadStream_DefaultChunkIsOneMiB.
+	const chunk int64 = 8 << 10
+	size := chunk*2 + 100
 	content := make([]byte, size)
 	for i := range content {
 		content[i] = byte(i % 251)
@@ -1351,7 +1349,7 @@ func TestFileReadStream_DefaultChunkSpansMultipleFrames(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 
-	d := &Dispatcher{}
+	d := &Dispatcher{streamChunkBytes: chunk}
 	params, _ := json.Marshal(map[string]any{"path": logPath})
 	req := &rpc.Request{ID: "req-stream-2", Method: "file_read_stream", Params: params}
 	chunks, resp := collectStreamFrames(t, d, req)
@@ -1363,8 +1361,8 @@ func TestFileReadStream_DefaultChunkSpansMultipleFrames(t *testing.T) {
 	}
 	var total int
 	for _, c := range chunks {
-		if int64(len(c)) > fileReadStreamDefaultChunkBytes {
-			t.Fatalf("frame carried %d bytes, exceeds default chunk %d", len(c), fileReadStreamDefaultChunkBytes)
+		if int64(len(c)) > chunk {
+			t.Fatalf("frame carried %d bytes, exceeds default chunk %d", len(c), chunk)
 		}
 		total += len(c)
 	}
@@ -1378,6 +1376,17 @@ func TestFileReadStream_DefaultChunkSpansMultipleFrames(t *testing.T) {
 	}
 	if !bytes.Equal(reassembled, content) {
 		t.Fatalf("reassembled stream != file content for large file")
+	}
+}
+
+// The unset default stays 1 MiB: far below rpc.MaxFrame even after base64
+// expansion, so a 500 MB log streams frame by frame.
+func TestFileReadStream_DefaultChunkIsOneMiB(t *testing.T) {
+	if fileReadStreamDefaultChunkBytes != 1<<20 {
+		t.Fatalf("default chunk = %d, want 1 MiB", fileReadStreamDefaultChunkBytes)
+	}
+	if got := (&Dispatcher{}).streamChunkBytes; got != 0 {
+		t.Fatalf("a Dispatcher without an override must use the default, streamChunkBytes = %d", got)
 	}
 }
 
@@ -1419,7 +1428,7 @@ func TestFileReadStream_TraversalRejected(t *testing.T) {
 
 // --- restic backup / restore dispatch (INFRA-8-P1) ---
 
-func backupDispatcher(f *runner.Fake) *Dispatcher {
+func backupDispatcher(f *runnertest.Fake) *Dispatcher {
 	return &Dispatcher{Docker: &runner.DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}}
 }
 
@@ -1432,7 +1441,7 @@ func collectStreamBackupFrames(d *Dispatcher, req *rpc.Request) ([]rpc.StreamFra
 }
 
 func TestBackupSnapshots_ReturnsParsedSnapshots(t *testing.T) {
-	f := &runner.Fake{Stdout: []byte(`[{"id":"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90","short_id":"a1b2c3d4","time":"2026-07-24T03:00:00Z","hostname":"stand-host","paths":["/data"],"tags":[]}]`)}
+	f := &runnertest.Fake{Stdout: []byte(`[{"id":"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90","short_id":"a1b2c3d4","time":"2026-07-24T03:00:00Z","hostname":"stand-host","paths":["/data"],"tags":[]}]`)}
 	d := backupDispatcher(f)
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "b1", Method: "backup_snapshots", Params: json.RawMessage(`{}`)}, func(rpc.StreamFrame) {})
 	if !resp.OK {
@@ -1453,7 +1462,7 @@ func TestBackupSnapshots_ReturnsParsedSnapshots(t *testing.T) {
 }
 
 func TestBackupSnapshots_RuntimeErrorSurfaces(t *testing.T) {
-	f := &runner.Fake{Stderr: []byte("Fatal: repo locked"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("Fatal: repo locked"), Exit: 1}
 	d := backupDispatcher(f)
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "b2", Method: "backup_snapshots", Params: json.RawMessage(`{}`)}, func(rpc.StreamFrame) {})
 	if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeRuntimeError {
@@ -1463,7 +1472,7 @@ func TestBackupSnapshots_RuntimeErrorSurfaces(t *testing.T) {
 
 func TestBackupSnapshots_UnconfiguredComposeDirForbidden(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "")
-	f := &runner.Fake{}
+	f := &runnertest.Fake{}
 	d := &Dispatcher{Docker: &runner.DockerRunner{Bin: "docker", R: f}}
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "b3", Method: "backup_snapshots", Params: json.RawMessage(`{}`)}, func(rpc.StreamFrame) {})
 	if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeForbidden {
@@ -1472,7 +1481,7 @@ func TestBackupSnapshots_UnconfiguredComposeDirForbidden(t *testing.T) {
 }
 
 func TestBackupRun_StreamsAndReturnsExit(t *testing.T) {
-	f := &runner.Fake{Stdout: []byte("snapshot saved\n")}
+	f := &runnertest.Fake{Stdout: []byte("snapshot saved\n")}
 	d := backupDispatcher(f)
 	frames, resp := collectStreamBackupFrames(d, &rpc.Request{ID: "b4", Method: "backup_run", Params: json.RawMessage(`{}`)})
 	if !resp.OK {
@@ -1493,7 +1502,7 @@ func TestBackupRun_StreamsAndReturnsExit(t *testing.T) {
 }
 
 func TestBackupRestore_HappyPathStreams(t *testing.T) {
-	f := &runner.Fake{Stdout: []byte("Restore complete.\n")}
+	f := &runnertest.Fake{Stdout: []byte("Restore complete.\n")}
 	d := backupDispatcher(f)
 	req := &rpc.Request{ID: "b5", Method: "backup_restore", Params: json.RawMessage(`{"snapshot_id":"a1b2c3d4"}`)}
 	frames, resp := collectStreamBackupFrames(d, req)
@@ -1510,7 +1519,7 @@ func TestBackupRestore_HappyPathStreams(t *testing.T) {
 }
 
 func TestBackupRestore_MissingSnapshotIDInvalidArgs(t *testing.T) {
-	f := &runner.Fake{}
+	f := &runnertest.Fake{}
 	d := backupDispatcher(f)
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "b6", Method: "backup_restore", Params: json.RawMessage(`{}`)}, func(rpc.StreamFrame) {})
 	if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeInvalidArgs {
@@ -1522,7 +1531,7 @@ func TestBackupRestore_MissingSnapshotIDInvalidArgs(t *testing.T) {
 }
 
 func TestBackupRestore_MalformedParamsInvalidArgs(t *testing.T) {
-	f := &runner.Fake{}
+	f := &runnertest.Fake{}
 	d := backupDispatcher(f)
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "b7", Method: "backup_restore", Params: json.RawMessage(`not-json`)}, func(rpc.StreamFrame) {})
 	if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeInvalidArgs {
@@ -1531,7 +1540,7 @@ func TestBackupRestore_MalformedParamsInvalidArgs(t *testing.T) {
 }
 
 func TestBackupRestore_BadSnapshotIDForbidden(t *testing.T) {
-	f := &runner.Fake{}
+	f := &runnertest.Fake{}
 	d := backupDispatcher(f)
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "b8", Method: "backup_restore", Params: json.RawMessage(`{"snapshot_id":"; rm -rf /"}`)}, func(rpc.StreamFrame) {})
 	if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeForbidden {
@@ -1546,7 +1555,7 @@ func TestBackupRestore_BadSnapshotIDForbidden(t *testing.T) {
 // process for as long as its client stays connected, so the bridge caps how
 // many run at once instead of spawning one per connection without bound.
 func TestContainerLogsFollow_RefusesPastConcurrencyCap(t *testing.T) {
-	d := &Dispatcher{Docker: runner.NewDocker(&runner.Fake{})}
+	d := &Dispatcher{Docker: runner.NewDocker(&runnertest.Fake{})}
 	params, _ := json.Marshal(map[string]any{
 		"name": "squad-019dbaa5-1234-7abc-8def-0123456789ab",
 		"tail": 10,

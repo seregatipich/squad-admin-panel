@@ -9,7 +9,7 @@ Fastify 5 + Zod type-provider. REST under `/api/v1/*`, WebSocket for install str
 - HTTP caching: [`plugins/cache-control.ts`](../../../apps/api/src/plugins/cache-control.ts) adds `Vary: Cookie, Authorization` to every response and `Cache-Control: private, no-store` to every response that may be caller-specific (any non-public route, and a `config.public` route answering a request with a cookie or `Authorization` header, or setting a cookie). A route that sets its own `Cache-Control` keeps it — `GET /api/v1/public/banlist` sends `private, no-cache` so its `ETag` / `Last-Modified` revalidation still works while no shared cache may store it. Anonymous public responses (health probes, `/api/v1/public/stats`) are left as they were.
 - Audit: every mutation route declares `config.audit`; audit rows are hash-chained and append-only (DB triggers reject `UPDATE`/`DELETE`).
 - Install orchestration: WebSocket flow under `POST /api/v1/servers/:id/install` that drives `bridge.depot_update` → `seedConfigs` → `bridge.ufw_rule` → `bridge.container_run`.
-- Status reconciliation: [`plugins/status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) polls `container_inspect` every 4 s.
+- Status reconciliation: [`plugins/status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) polls Docker through `container_inspect_batch` (one fork per tick) every 4 s, settled `stopped`/`ready` servers every 30 s.
 - Worker liveness: aggregates `worker:heartbeat:{name}` Redis keys for `/api/v1/health/workers`.
 
 ## What this component does NOT do

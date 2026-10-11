@@ -199,6 +199,24 @@ export interface ContainerInspectResult {
   error?: string;
 }
 
+/**
+ * Parameters of `container_inspect_batch` and `container_stats_batch`: up to
+ * 64 `squad-*` / `rnsquadjs-*` container names (duplicates are collapsed).
+ */
+export interface ContainerBatchParams {
+  names: string[];
+}
+
+/** Result of `container_inspect_batch`: one entry per distinct requested name, in first-seen order. */
+export interface ContainerInspectBatchResult {
+  containers: ContainerInspectResult[];
+}
+
+/** Result of `container_stats_batch`: one entry per distinct requested name, in first-seen order. */
+export interface ContainerStatsBatchResult {
+  stats: ContainerStatsResult[];
+}
+
 export interface ContainerStatsResult {
   name: string;
   found: boolean;
@@ -213,6 +231,12 @@ export interface ContainerStatsResult {
 export interface ContainerLogsParams {
   name: string;
   tail?: number;
+  /**
+   * Skip the container's stderr instead of streaming it. Set it when the
+   * consumer only reads `stdout` frames. Bridge builds that predate it ignore
+   * the key and keep streaming stderr.
+   */
+  drop_stderr?: boolean;
 }
 
 export interface HostAgentRestartResult {

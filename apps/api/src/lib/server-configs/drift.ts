@@ -13,7 +13,6 @@ const MANAGED_SEGMENT_FILES: readonly string[] = ['Admins.cfg', 'LayerRotation.c
 /**
  * The generic drift sweep set (CFG-2, #64): every allowlisted config file
  * except the managed-segment files and the panel-managed `License.cfg` (#45).
- * Mirrored by the config-sync worker's `config-drift.ts` sweep.
  */
 export const DRIFT_SWEEP_FILES: readonly AllowedConfigFile[] = ALLOWED_CONFIG_FILES.filter(
   (f) => f !== 'License.cfg' && !MANAGED_SEGMENT_FILES.includes(f),
