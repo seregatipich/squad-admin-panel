@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import {
   buildApiQuery,
   buildQueryString,
@@ -7,6 +8,7 @@ import {
   columnMetric,
   currentPeriodStart,
   defaultSeasonPeriodStart,
+  describeLeaderboardError,
   findSeason,
   formatDuration,
   formatMetricValue,
@@ -384,5 +386,63 @@ describe('season selector (LEAD-7)', () => {
     expect(buildApiQuery(withFilters({ period: 'season', periodStart: '' }))).not.toContain(
       'period_start',
     );
+  });
+});
+
+describe('UTC period keys in a browser west of UTC', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  // The test pool runs in worker threads, where `process.env.TZ` cannot move
+  // the clock zone, so the browser's default zone is simulated by defaulting
+  // every formatter that does not pin a `timeZone` to Los Angeles.
+  async function importInLosAngeles() {
+    const RealDateTimeFormat = Intl.DateTimeFormat;
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+      ((locales?: string | string[], options?: Intl.DateTimeFormatOptions) =>
+        new RealDateTimeFormat(locales, {
+          timeZone: 'America/Los_Angeles',
+          ...options,
+        })) as unknown as typeof Intl.DateTimeFormat,
+    );
+    vi.resetModules();
+    return import('./helpers');
+  }
+
+  it('labels a UTC day, week, month and season with their UTC dates', async () => {
+    const helpers = await importInLosAngeles();
+
+    expect(helpers.periodRangeLabel('day', '2026-10-05')).toMatch(/^05 окт/);
+    expect(helpers.periodRangeLabel('week', '2026-10-05')).toMatch(/^05 окт.* — 11 окт/);
+    expect(helpers.periodRangeLabel('month', '2026-10-01')).toMatch(/октябр/);
+    expect(
+      helpers.seasonRangeLabel(
+        makeSeason({ starts_at: '2026-06-01T00:00:00.000Z', ends_at: '2026-08-31T00:00:00.000Z' }),
+      ),
+    ).toBe('01.06.2026 — 31.08.2026');
+  });
+});
+
+describe('describeLeaderboardError', () => {
+  it('maps string and structured API codes to Russian', () => {
+    const forbidden = new ApiError('/x', 403, JSON.stringify({ error: 'forbidden' }));
+    const structured = new ApiError(
+      '/x',
+      400,
+      JSON.stringify({ error: { code: 'invalid_period', message: 'period_start is required' } }),
+    );
+    expect(describeLeaderboardError(forbidden)).toBe(
+      'Недостаточно прав для просмотра лидербордов.',
+    );
+    expect(describeLeaderboardError(structured)).toBe(
+      'Некорректный период. Выберите период ещё раз.',
+    );
+  });
+
+  it('falls back to the status for an unknown code', () => {
+    const unknown = new ApiError('/x', 502, JSON.stringify({ error: 'weird' }));
+    expect(describeLeaderboardError(unknown)).toBe('Сервер вернул ошибку (код 502).');
   });
 });

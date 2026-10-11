@@ -1,3 +1,6 @@
+import { ApiError } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+
 const PER_PAGE = 30;
 
 export type Metric =
@@ -54,6 +57,36 @@ export interface Season {
   ends_at: string;
   status: SeasonStatus;
   finalized: boolean;
+}
+
+/** Russian text for the error codes `GET /api/v1/leaderboards` and the auth hooks return. */
+const LEADERBOARD_ERROR_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Сессия истекла, войдите заново.',
+  forbidden: 'Недостаточно прав для просмотра лидербордов.',
+  invalid_period: 'Некорректный период. Выберите период ещё раз.',
+  no_active_season: 'Активный сезон не задан.',
+  rate_limited: 'Слишком много запросов поиска. Подождите немного.',
+  internal_error: 'Не удалось загрузить таблицу лидеров.',
+};
+
+/**
+ * Message for a failed leaderboard request: the Russian text of the API's error
+ * code (a bare string or a `{ code }` object) when it is known, else the
+ * generic status or connection message.
+ *
+ * @param error Value caught from the request.
+ * @returns Text for the error banner; never a raw API code.
+ */
+export function describeLeaderboardError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const apiError = error.jsonBody<{ error?: unknown }>()?.error;
+    const code =
+      typeof apiError === 'string' ? apiError : (apiError as { code?: unknown } | null)?.code;
+    if (typeof code === 'string' && LEADERBOARD_ERROR_MESSAGES[code]) {
+      return LEADERBOARD_ERROR_MESSAGES[code];
+    }
+  }
+  return describeLoadError(error);
 }
 
 export interface LeaderboardBody {
@@ -415,7 +448,14 @@ export function periodRangeLabel(period: Period, periodStart: string): string {
   if (period === 'alltime') return 'Всё время';
   if (period === 'season') return PERIODS.find((p) => p.value === 'season')?.label ?? 'Сезон';
   if (!isDateString(periodStart)) return PERIODS.find((p) => p.value === period)?.label ?? period;
-  const fmt = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  // Period keys are UTC days; formatting them in the browser's zone would show
+  // the previous day to a viewer west of UTC.
+  const fmt = new Intl.DateTimeFormat('ru-RU', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
   const start = new Date(`${periodStart}T00:00:00.000Z`);
   switch (period) {
     case 'day':
@@ -425,7 +465,11 @@ export function periodRangeLabel(period: Period, periodStart: string): string {
       return `${fmt.format(start)} — ${fmt.format(end)}`;
     }
     case 'month':
-      return new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(start);
+      return new Intl.DateTimeFormat('ru-RU', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(start);
     default:
       return fmt.format(start);
   }
@@ -439,6 +483,7 @@ const seasonDateFmt = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
+  timeZone: 'UTC',
 });
 
 /**

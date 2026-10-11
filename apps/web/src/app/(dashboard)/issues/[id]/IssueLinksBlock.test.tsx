@@ -80,6 +80,7 @@ describe('IssueLinksBlock', () => {
             }),
           ]}
           viewer={null}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -110,6 +111,7 @@ describe('IssueLinksBlock', () => {
           issueId="issue-1"
           links={[link({ label: 'Удалённый объект', ref: null, exists: false })]}
           viewer={null}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -151,6 +153,7 @@ describe('IssueLinksBlock', () => {
             link({ id: 'theirs', label: 'Theirs', created_by: 'someone-else' }),
           ]}
           viewer={{ player_id: 'me', can_manage_issues: false }}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -175,6 +178,7 @@ describe('IssueLinksBlock', () => {
           issueId="issue-1"
           links={[link({ id: 'link-9', label: 'Mine', created_by: 'me' })]}
           viewer={{ player_id: 'me', can_manage_issues: false }}
+          canAttach
           onChanged={onChanged}
         />,
       );
@@ -206,6 +210,7 @@ describe('IssueLinksBlock', () => {
           issueId="issue-1"
           links={[link({ id: 'link-9', label: 'Mine', created_by: 'me' })]}
           viewer={{ player_id: 'me', can_manage_issues: false }}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -438,6 +443,7 @@ describe('IssueLinksBlock', () => {
             }),
           ]}
           viewer={null}
+          canAttach
           onChanged={vi.fn()}
         />,
       );

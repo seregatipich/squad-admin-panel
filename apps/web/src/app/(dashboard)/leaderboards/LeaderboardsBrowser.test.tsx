@@ -306,7 +306,7 @@ describe('LeaderboardsBrowser combat metrics banner', () => {
       vi.stubGlobal('fetch', fn);
       render(<LeaderboardsBrowser />);
 
-      expect(await screen.findByText('Ой.')).toBeInTheDocument();
+      expect(await screen.findByText('Не удалось загрузить таблицу лидеров.')).toBeInTheDocument();
       expect(screen.queryByText('Боевые метрики пока недоступны')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -454,6 +454,71 @@ describe('LeaderboardsBrowser — LEAD-572 колонка «Возрождени
       const dataRow = table.querySelectorAll('tbody tr')[0];
       const cell = dataRow?.querySelectorAll('td')[revivesColIndex];
       expect(cell?.textContent).toBe('7');
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('LeaderboardsBrowser — ошибка не выглядит как пустой результат', () => {
+  function stubLeaderboardAnswer(status: number, body: unknown) {
+    currentParams = new URLSearchParams('');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/seasons') || url.startsWith('/api/v1/servers')) {
+          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify(body), { status }));
+      }),
+    );
+  }
+
+  it(
+    'translates forbidden and never shows «Нет данных» beside the error banner',
+    async () => {
+      stubLeaderboardAnswer(403, { error: 'forbidden', required: 'leaderboard:view' });
+      render(<LeaderboardsBrowser />);
+
+      expect(
+        await screen.findByText('Недостаточно прав для просмотра лидербордов.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('forbidden')).not.toBeInTheDocument();
+      expect(screen.queryByText('Нет данных за выбранный период.')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'translates unauthenticated',
+    async () => {
+      stubLeaderboardAnswer(401, { error: 'unauthenticated' });
+      render(<LeaderboardsBrowser />);
+
+      expect(await screen.findByText('Сессия истекла, войдите заново.')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'explains an unavailable economy metric instead of claiming nobody played',
+    async () => {
+      stubLeaderboardAnswer(200, emptyLeaderboard({ metric: 'bonus', available: false }));
+      render(<LeaderboardsBrowser />);
+
+      expect(await screen.findByText('Метрика недоступна')).toBeInTheDocument();
+      expect(screen.queryByText('Нет данных за выбранный период.')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'still reports an empty period as empty when the metric is available',
+    async () => {
+      stubLeaderboardAnswer(200, emptyLeaderboard());
+      render(<LeaderboardsBrowser />);
+
+      expect(await screen.findByText('Нет данных за выбранный период.')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
