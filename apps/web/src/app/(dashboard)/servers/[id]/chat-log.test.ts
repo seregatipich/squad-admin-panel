@@ -86,6 +86,12 @@ describe('playerHref', () => {
     );
   });
 
+  it('still links by uuid when the API withheld the Steam and EOS ids', () => {
+    expect(playerHref(message({ player_id: 'uuid-1', steam_id64: null, eos_id: null }))).toBe(
+      '/all-players/uuid-1',
+    );
+  });
+
   it('returns null when the player cannot be linked', () => {
     expect(playerHref(message({ player_id: null, steam_id64: null }))).toBeNull();
   });

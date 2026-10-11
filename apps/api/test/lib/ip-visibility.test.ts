@@ -4,6 +4,7 @@ import {
   REDACTED_ID,
   redactActorId,
   redactEventPayload,
+  redactPlayerIdFields,
 } from '../../src/lib/ip-visibility.js';
 
 const STEAM = '76561198000004444';
@@ -206,5 +207,34 @@ describe('redactActorId', () => {
     expect(redactActorId('user', 'uuid-1', NOTHING)).toBe('uuid-1');
     expect(redactActorId('system', 'worker-rcon', NOTHING)).toBe('worker-rcon');
     expect(redactActorId(null, null, NOTHING)).toBeNull();
+  });
+});
+
+describe('redactPlayerIdFields', () => {
+  const row = {
+    id: 'm1',
+    player_name: 'Alpha',
+    steam_id64: STEAM,
+    eos_id: EOS,
+    message: `my id is ${STEAM}`,
+  };
+
+  it('nulls the top-level ids without player:view and leaves free text alone', () => {
+    expect(redactPlayerIdFields(row, false)).toEqual({
+      ...row,
+      steam_id64: null,
+      eos_id: null,
+    });
+  });
+
+  it('returns the row itself with player:view', () => {
+    expect(redactPlayerIdFields(row, true)).toBe(row);
+  });
+
+  it('never mutates the row and adds no keys the row lacks', () => {
+    const withoutEos = { id: 'm2', steam_id64: STEAM };
+    expect(redactPlayerIdFields(withoutEos, false)).toEqual({ id: 'm2', steam_id64: null });
+    expect(redactPlayerIdFields(row, false)).not.toBe(row);
+    expect(row.steam_id64).toBe(STEAM);
   });
 });

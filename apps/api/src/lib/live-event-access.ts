@@ -1,5 +1,6 @@
 import type { PermissionKey } from '@squad/shared-config';
 import { LIVE_EVENT_AUDIENCE, type LiveEvent } from '../plugins/live-bus.js';
+import { redactPlayerIdFields } from './ip-visibility.js';
 import type { PermissionContext } from './rbac.js';
 
 /**
@@ -142,4 +143,23 @@ export function canReceiveLiveEvent(event: LiveEvent, viewer: LiveViewer): boole
   if (!Object.hasOwn(LIVE_EVENT_REQUIRED_PERMISSION, event.type)) return true;
   const required: PermissionKey | null = LIVE_EVENT_REQUIRED_PERMISSION[event.type];
   return required === null || hasPermission(viewer, required);
+}
+
+/**
+ * The frame as this connection may see it, applied after
+ * {@link canReceiveLiveEvent} to live and replayed frames alike. A
+ * `chat.message` carries the speaker's `steam_id64`/`eos_id`, which are
+ * `player:view` data (#157): a socket holding `events:view` without
+ * `player:view` gets them nulled, matching `GET /api/v1/chat/messages`, which
+ * returns no platform ids at all. Other types are returned unchanged.
+ *
+ * @param event - A frame the connection may receive.
+ * @param viewer - The receiving connection.
+ * @returns `event` itself when nothing is withheld, else a redacted copy; the
+ *   buffered original shared with other sockets is never mutated.
+ */
+export function redactLiveEventForViewer(event: LiveEvent, viewer: LiveViewer): LiveEvent {
+  if (event.type !== 'chat.message') return event;
+  const data = redactPlayerIdFields(event.data, hasPermission(viewer, 'player:view'));
+  return data === event.data ? event : { ...event, data };
 }

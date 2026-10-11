@@ -283,6 +283,43 @@ describe('/api/v1/ws/live per-event permission gate', () => {
     await close(chatViewer.ws);
   });
 
+  it('withholds the speaker ids of live and replayed chat from a socket without player:view (#157)', async () => {
+    app.liveBus.publish(chat('ids-before-subscribe'));
+    const eventsOnly = await connect(['events:view']);
+    const withPlayerView = await connect(['events:view', 'player:view']);
+    await subscribeToChat(eventsOnly);
+    await subscribeToChat(withPlayerView);
+
+    app.liveBus.publish(chat('ids-live'));
+    await flush([eventsOnly, withPlayerView], 'gate-chat-ids');
+
+    const idsOf = (sock: Socket) =>
+      sock.frames
+        .filter((f) => f.type === 'chat.message')
+        .map((f) => (f as unknown as { data: ChatData }).data)
+        .filter((data) => data.id.startsWith('ids-'));
+    interface ChatData {
+      id: string;
+      steam_id64: string | null;
+      eos_id: string | null;
+      message: string;
+    }
+
+    const redacted = idsOf(eventsOnly);
+    expect(redacted.map((d) => d.id)).toEqual(['ids-before-subscribe', 'ids-live']);
+    for (const data of redacted) {
+      expect(data.steam_id64).toBeNull();
+      expect(data.eos_id).toBeNull();
+      expect(data.message).toBe(`admin chat ${data.id}`);
+    }
+
+    const full = idsOf(withPlayerView);
+    expect(full.map((d) => d.id)).toEqual(['ids-before-subscribe', 'ids-live']);
+    for (const data of full) expect(data.steam_id64).toBe('76561198012345678');
+    await close(eventsOnly.ws);
+    await close(withPlayerView.ws);
+  });
+
   it('keeps unprivileged broadcast types flowing to a server:view-only socket', async () => {
     const viewOnly = await connect([]);
     app.liveBus.publish({
