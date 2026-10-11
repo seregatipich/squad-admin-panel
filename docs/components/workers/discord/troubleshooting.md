@@ -3,7 +3,7 @@
 **Container restarting:** `docker compose logs worker-discord --since 5m`.
 
 **Heartbeat absent:** `REDIS_URL` is unset — without it the worker publishes no
-`worker:heartbeat:discord` key.
+`worker:heartbeat:discord` key. If `REDIS_URL` is set but the key vanishes while the container is up, the notify or role-sync loop is stuck (no completed iteration for about 10 minutes): the beat stops on purpose. Check `docker compose logs worker-discord` for the last Discord or Redis error; a restart clears it.
 
 **Log says "idle — DATABASE_URL/APP_ENCRYPTION_KEY unset":** all three loops
 (notify, role sync, status channel) are disabled by design. Set both to enable

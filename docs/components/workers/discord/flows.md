@@ -5,7 +5,7 @@ affecting the others. The notify and role-sync loops block in `XREADGROUP` and
 each own a dedicated Redis connection (`redis.duplicate()`); the heartbeat and
 the status-channel loop share the main one. A loop that returns or throws
 before shutdown ends the process with exit code 1 so compose restarts it,
-rather than leaving a dead loop behind a live heartbeat.
+rather than leaving a dead loop behind a live heartbeat. A loop that is alive but stuck is caught by the heartbeat itself: the notify and role-sync loops report every completed iteration to a progress gate and the beat stops once either goes silent for about 10 minutes.
 
 ## Notify (DISCORD-2)
 

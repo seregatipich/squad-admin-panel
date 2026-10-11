@@ -20,6 +20,7 @@
 | Rate-reporting interval | 60 000 ms | `tail.ts` |
 | Heartbeat interval | 5 000 ms | `startHeartbeat` default |
 | Heartbeat TTL | 30 s | `HEARTBEAT_TTL_SECONDS` |
+| Heartbeat stale-after | 10 min 45 s (reconcile pass), 10 min 3 s (each stream consumer) | `tickStaleAfterMs` in `src/index.ts`; the beat stops past it |
 | Event stream MAXLEN | ~10 000 | `publish.ts` |
 | Dedup TTL | 86 400 s | `DEDUP_TTL_SECONDS` in `shared-types` |
 | Join-correlation window | 2 500 ms | `LogIngestor` constructor |

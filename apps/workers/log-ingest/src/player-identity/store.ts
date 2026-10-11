@@ -208,7 +208,7 @@ async function applyToExisting(
         .onConflictDoUpdate({
           target: [playerNameHistory.playerId, playerNameHistory.nameNormalized],
           set: {
-            lastSeenAt: eventAt,
+            lastSeenAt: sql`GREATEST(${playerNameHistory.lastSeenAt}, ${eventAt.toISOString()}::timestamptz)`,
             observationCount: sql`${playerNameHistory.observationCount} + 1`,
           },
         });
