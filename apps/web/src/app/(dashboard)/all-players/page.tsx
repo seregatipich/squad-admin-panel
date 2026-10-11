@@ -62,8 +62,12 @@ interface PlayersResponse {
 type OnlineSort = 'none' | 'online' | 'offline';
 
 const POLL_MS = 8000;
-/** Fallback online heuristic used until the open-session status has loaded. */
-const ONLINE_WINDOW_MS = 90_000;
+/**
+ * Fallback online heuristic used until the open-session status has loaded.
+ * worker-rcon refreshes `last_seen_at` of an online player only every 5
+ * minutes (`PLAYER_LAST_SEEN_REFRESH_MS`), so the window must outlast that.
+ */
+const ONLINE_WINDOW_MS = 6 * 60_000;
 
 /**
  * Метка игрока подкрашивает строку. Цвет здесь — только ускоритель просмотра:

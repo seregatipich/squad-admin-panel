@@ -376,8 +376,10 @@ export abstract class ServerPoller {
       if (playersOk) {
         // A database failure must not count as an RCON failure: three of those
         // in a row close a healthy client and its admin command queue (#981).
+        // The ids resolved here serve the kit-time and session steps below.
+        let playerIds: ReadonlyMap<string, string> = new Map();
         try {
-          await upsertPlayers(this.opts.db, players, (player, err) =>
+          playerIds = await upsertPlayers(this.opts.db, players, (player, err) =>
             this.opts.log.warn(
               { serverId: this.target.serverId, eosId: player.eos_id, err: err.message },
               'player upsert failed',
@@ -397,6 +399,7 @@ export abstract class ServerPoller {
             pollAt,
             this.target.serverId,
             this.opts.pollIntervalMs ?? 30_000,
+            playerIds,
           );
         } catch (err) {
           this.opts.log.warn(
@@ -407,7 +410,7 @@ export abstract class ServerPoller {
         this.lastKitAccrualAt = pollAt;
         const { entries, firstSeen } = buildRoster(players, this.rosterFirstSeen, polledAt);
         this.rosterFirstSeen = firstSeen;
-        await this.reconcileSessions(players, firstSeen, pollAt);
+        await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
         this.lastSuccessfulPollAt = pollAt;
         await this.publisher.writeRoster(entries, polledAt);
       }
@@ -526,6 +529,7 @@ export abstract class ServerPoller {
     players: RconPlayer[],
     firstSeen: Map<string, string>,
     pollAt: Date,
+    playerIds: ReadonlyMap<string, string>,
   ): Promise<void> {
     if (this.stopped) return;
     try {
@@ -536,6 +540,7 @@ export abstract class ServerPoller {
         firstSeenByEosId: firstSeen,
         mode: this.seeding.seedingState?.state === 'seeding' ? 'seed' : 'online',
         pollIntervalMs: this.opts.pollIntervalMs ?? 30_000,
+        knownPlayerIds: playerIds,
       });
     } catch (err) {
       this.opts.log.warn(
