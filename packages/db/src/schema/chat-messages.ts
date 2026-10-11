@@ -50,6 +50,10 @@ export const chatMessages = pgTable(
     index('chat_messages_message_trgm_idx').using('gin', sql`${table.message} gin_trgm_ops`),
     // Keyset walks ORDER BY sent_at, id (chat-flag reindex, migration 0128).
     index('chat_messages_sent_id_idx').on(table.sentAt, table.id),
+    // `flaggedOnly` list: newest flagged messages first (migration 0150).
+    index('chat_messages_flagged_sent_idx')
+      .on(table.sentAt.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`is_flagged`),
     index('chat_messages_matched_rule_idx')
       .on(table.matchedRuleId)
       .where(sql`matched_rule_id IS NOT NULL`),

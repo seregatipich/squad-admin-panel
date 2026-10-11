@@ -70,6 +70,8 @@ So `scripts/test-migration-lint.sh` fails a new migration that contains `CREATE 
 - **Backfill:** do it in batches (`WHERE id IN (SELECT id … LIMIT n)` in a loop outside the migration, e.g. from a worker tick or a one-off script), idempotent and resumable. A single statement with a `LIMIT` is treated as one batch and is not flagged.
 - **A migration that really needs it** (the table is provably empty or small on every deployment, or it runs in a planned window) opts out with a line anywhere in the file: `-- migration-lint: allow <reason>`. The reason is mandatory and is reviewed like any other part of the diff.
 
+Migrations 0144, 0146 and 0147 add indexes to the partitioned `combat_events` and `chat_messages` and take the middle path: the index is declared `ON ONLY` the parent (metadata only), and a `DO` block loops over `pg_inherits`, builds each existing partition's index and `ATTACH`es it (the parent index turns valid when the last one is attached). Partitions attached later by `worker-event-partition` get the index from `ATTACH PARTITION` itself. The lint does not flag it (the `CREATE INDEX` is dynamic SQL), but it is not free: each partition build holds a SHARE lock on that partition until the migration commits, so on a large partition, ingest into it waits for the build. Run such a migration in a quiet window, and prefer a batched out-of-band `CREATE INDEX CONCURRENTLY` per partition when a partition is big enough that a pause is unacceptable.
+
 A migration that queues behind a long-running transaction no longer blocks the deploy indefinitely: the migrator sets a finite `lock_timeout` (see "Lock timeout").
 
 ### `NOT VALID` does not avoid the lock

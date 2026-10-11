@@ -69,10 +69,10 @@ Since migration 0135 (issue #50) rows are hashed with the **v2** canonical form:
 
 | Name | Columns | Notes |
 |---|---|---|
-| `audit_log_created_at_idx` | `created_at` | Time-range queries |
-| `audit_log_actor_steam_idx` | `(actor_steam_id64, created_at)` | Per-player activity |
-| `audit_log_action_idx` | `(action_type, created_at)` | Filter by action class |
-| `audit_log_target_idx` | `(target_type, target_id)` | "What happened to X?" |
+| `audit_log_created_at_idx` | `created_at` | Time-range queries (the log export) |
+| `audit_log_actor_player_idx` | `(actor_player_id, created_at)` | No query reads it; it backs the `actor_player_id` foreign key so a player delete does not scan the log |
+
+`audit_log_action_idx` and `audit_log_target_idx` were dropped by migration 0152: nothing filters on either column, and every audit insert maintained them inside the global advisory-lock section. The list pages by primary key and the chain verifier walks by `id`.
 
 **Constraints**
 

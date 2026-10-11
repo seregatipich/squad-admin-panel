@@ -4,6 +4,7 @@ import { layerListQuery } from '@squad/shared-types';
 import { and, asc, eq, type SQL } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
 
 function readGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
   if (!req.user) {
@@ -64,7 +65,17 @@ const layersRoutes: FastifyPluginAsync = async (app) => {
         .where(clauses.length > 0 ? and(...clauses) : undefined)
         .orderBy(asc(layers.name));
 
-      return { rows: rows.map(serialize) };
+      // The catalog changes only on a depot sync, so a client that already holds
+      // the current list revalidates with a 304 instead of re-downloading it.
+      const body = JSON.stringify({ rows: rows.map(serialize) });
+      const etag = computeEtag(body);
+      void reply.header('etag', etag);
+      void reply.header('cache-control', 'private, no-cache');
+      if (ifNoneMatchHits(req.headers['if-none-match'], etag)) {
+        return reply.code(304).send();
+      }
+      void reply.header('content-type', 'application/json; charset=utf-8');
+      return body;
     },
   );
 };

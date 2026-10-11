@@ -223,6 +223,15 @@ describe('GET /api/v1/audit — total and keyset pagination', () => {
     expect(past.next_cursor).toBeNull();
   });
 
+  it('rejects an OFFSET page deeper than the window instead of scanning past it', async () => {
+    const get = (query: string) =>
+      h.app.inject({ method: 'GET', url: `/api/v1/audit?${query}`, headers: { cookie } });
+    // (page - 1) * page_size: 100 000 is the last allowed row, 100 050 is not.
+    expect((await get('page=2001&page_size=50')).statusCode).toBe(200);
+    expect((await get('page=2002&page_size=50')).statusCode).toBe(400);
+    expect((await get('page=9007199254740991&page_size=200')).statusCode).toBe(400);
+  });
+
   it('rejects a malformed cursor', async () => {
     for (const bad of ['abc', '-1', '1.5', '12345678901234567890']) {
       const res = await h.app.inject({
