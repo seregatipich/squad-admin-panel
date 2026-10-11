@@ -5,7 +5,9 @@ import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/Bulk
 import { TemplatePicker } from '@/components/TemplatePicker';
 import { AlertDialog, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
+import { invalidateReadCache } from '@/lib/read-cache';
 
 /** Действие модерации над одним игроком прямо из строки ростера. */
 type QuickAction = 'warn' | 'kick' | 'ban';
@@ -72,6 +74,24 @@ export function quickAbilities(permissions: readonly string[]) {
     kick: permissions.includes('mod:kick'),
     ban: permissions.includes('mod:ban_temp') || permissions.includes('mod:ban_perm'),
   };
+}
+
+/** Максимальная длина причины — как у `reason` в схеме API (UTF-16 единицы). */
+const REASON_MAX_LENGTH = 300;
+
+/**
+ * Обрезает текст шаблона до {@link REASON_MAX_LENGTH} единиц UTF-16, не разрывая
+ * суррогатную пару: обрезанная половина эмодзи — битый символ в журнале. Лимит
+ * остаётся в единицах UTF-16, потому что именно их считают `maxLength` поля и
+ * схема API.
+ *
+ * @param text Текст шаблона после подстановки.
+ */
+export function truncateReason(text: string): string {
+  const cut = text.slice(0, REASON_MAX_LENGTH);
+  const last = cut.charCodeAt(cut.length - 1);
+  const endsInHighSurrogate = last >= 0xd800 && last <= 0xdbff;
+  return endsInHighSurrogate ? cut.slice(0, -1) : cut;
 }
 
 /** Русские подписи ошибок уровня запроса; всё остальное — общий текст с кодом HTTP. */
@@ -181,6 +201,9 @@ export function QuickModerationDialog({
     }
     setBusy(true);
     setError(null);
+    // Карточки игроков кэшируют чтения на 30 с: сбрасываем кэш до запроса и
+    // после него, иначе чтение посреди действия показало бы состояние «до».
+    invalidateReadCache();
     try {
       // Видов бана может быть отмечено несколько: на каждый уходит свой
       // запрос — и своё действие в журнале модерации.
@@ -210,12 +233,21 @@ export function QuickModerationDialog({
             );
             continue;
           }
-          if (requestError instanceof ApiResponseError) body = null;
-          else throw requestError;
+          if (requestError instanceof ApiResponseError) {
+            body = null;
+          } else {
+            // Сеть оборвалась на одном виде бана — предыдущие уже применены,
+            // поэтому цикл продолжается, а не прерывается до `onApplied`.
+            failures.push(describeLoadError(requestError));
+            continue;
+          }
         }
         // Запрос не транзакционный: 200 приходит и тогда, когда единственная
         // цель не была задета, — причина лежит в `results[0].error`.
-        if (!Array.isArray(body?.results)) throw new Error('Некорректный ответ сервера');
+        if (!Array.isArray(body?.results)) {
+          failures.push('Некорректный ответ сервера');
+          continue;
+        }
         const failure = body.results.find((row) => row.status === 'failed');
         if (failure) {
           const label =
@@ -238,6 +270,7 @@ export function QuickModerationDialog({
     } catch (submitError) {
       setError((submitError as Error).message);
     } finally {
+      invalidateReadCache();
       setBusy(false);
     }
   }
@@ -261,7 +294,7 @@ export function QuickModerationDialog({
             <TemplatePicker
               templates={templates}
               context={{ player: target.name }}
-              onSelect={(text) => setReason(text.slice(0, 300))}
+              onSelect={(text) => setReason(truncateReason(text))}
             />
           ) : null}
           <p className="text-right">
@@ -279,7 +312,7 @@ export function QuickModerationDialog({
               id={reasonId}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              maxLength={300}
+              maxLength={REASON_MAX_LENGTH}
               rows={3}
               invalid={error !== null}
             />
