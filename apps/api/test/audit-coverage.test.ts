@@ -15,45 +15,22 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import Fastify, { type FastifyInstance, type FastifyPluginAsync } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { describe, expect, it } from 'vitest';
+import {
+  collectRoutes,
+  type RouteRecord,
+  registeredRouteFiles,
+  routesDir,
+} from './helpers/route-table.js';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const SWAGGER_PREFIX = '/api/docs';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const routesDir = path.resolve(here, '..', 'src', 'routes');
 
 /** Machine-to-machine endpoints that answer before any panel state changes. */
 const MACHINE_INTEGRATION_EXCEPTIONS = new Set(['POST /api/v1/integrations/balancer/proposals']);
 
 const routeKey = (r: { method: string; url: string }): string => `${r.method} ${r.url}`;
-
-interface RouteRecord {
-  method: string;
-  url: string;
-  config: Record<string, unknown>;
-  /** Route module file name under src/routes/. */
-  file: string;
-}
-
-/** Route module file names in `registerRoutes()` order, read from routes/index.ts. */
-function registeredRouteFiles(): string[] {
-  const source = readFileSync(path.join(routesDir, 'index.ts'), 'utf8');
-  const identToFile = new Map<string, string>();
-  for (const match of source.matchAll(/^import (\w+) from '\.\/([\w-]+)\.js';$/gm)) {
-    if (match[1] && match[2]) identToFile.set(match[1], `${match[2]}.ts`);
-  }
-  const files: string[] = [];
-  for (const match of source.matchAll(/await app\.register\((\w+)\);/g)) {
-    const file = match[1] ? identToFile.get(match[1]) : undefined;
-    if (file) files.push(file);
-  }
-  return files;
-}
 
 /**
  * Source text of a route module: the registered entry file plus, when the
@@ -72,66 +49,6 @@ function routeModuleSource(file: string): string {
     }
   }
   return parts.join('\n');
-}
-
-/** A stand-in for every decoration: any property read or call yields itself. */
-const inert: object = new Proxy(() => undefined, {
-  get: (_target, prop) => (prop === 'then' ? undefined : inert),
-  apply: () => inert,
-});
-
-/**
- * A chainable, awaitable no-op standing in for `app.db`: route modules that
- * seed rows while registering (issues.ts → `ensureSystemIssueLabels`) resolve
- * every query chain to an empty result instead of needing a live database.
- */
-function inertDb(): unknown {
-  return new Proxy(() => undefined, {
-    get: (_target, prop) =>
-      prop === 'then' ? (resolve: (value: unknown[]) => void) => resolve([]) : inertDb(),
-    apply: () => inertDb(),
-  });
-}
-
-async function collectRoutes(): Promise<RouteRecord[]> {
-  const rows: RouteRecord[] = [];
-  for (const file of registeredRouteFiles()) {
-    const app: FastifyInstance = Fastify({ logger: false });
-    app.setValidatorCompiler(validatorCompiler);
-    app.setSerializerCompiler(serializerCompiler);
-    app.decorate('db', inertDb() as never);
-    for (const name of [
-      'redis',
-      'bridge',
-      'liveBus',
-      'config',
-      'encryptionKey',
-      'diag',
-      'makeBridgeClient',
-      'installProgress',
-      'statusReconciler',
-    ]) {
-      app.decorate(name, inert);
-    }
-    app.addHook('onRoute', (route) => {
-      const methods = Array.isArray(route.method) ? route.method : [route.method];
-      for (const m of methods) {
-        rows.push({
-          method: String(m).toUpperCase(),
-          url: route.url,
-          config: (route.config ?? {}) as Record<string, unknown>,
-          file,
-        });
-      }
-    });
-    const mod = (await import(/* @vite-ignore */ path.join(routesDir, file))) as {
-      default: FastifyPluginAsync;
-    };
-    await app.register(mod.default);
-    await app.ready();
-    await app.close();
-  }
-  return rows;
 }
 
 const routesPromise = collectRoutes();
