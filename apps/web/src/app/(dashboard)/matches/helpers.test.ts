@@ -19,13 +19,13 @@ import {
   isOpenMatch,
   type MatchFilters,
   type MatchListItem,
+  matchServer,
   nextSort,
   parseFilters,
   readMatchListScroll,
   rosterRowClass,
   safeMatchBackHref,
   saveMatchListScroll,
-  serverOptionsFromMatches,
   shortServerName,
   shouldDelayMatchScrollRestore,
   sortMatchRosterEntries,
@@ -505,19 +505,20 @@ describe('open match helpers', () => {
   });
 });
 
-describe('shortServerName and serverOptionsFromMatches', () => {
+describe('shortServerName and matchServer', () => {
   it('prefers slug then name', () => {
     expect(shortServerName({ server_slug: 'eu1', server_name: 'EU One' })).toBe('eu1');
     expect(shortServerName({ server_slug: null, server_name: 'EU One' })).toBe('EU One');
     expect(shortServerName({ server_slug: null, server_name: null })).toBe('—');
   });
 
-  it('derives a de-duplicated server option list', () => {
-    const options = serverOptionsFromMatches([
-      makeMatch({ id: 'm1', server_id: 's1', server_slug: 's1' }),
-      makeMatch({ id: 'm2', server_id: 's1', server_slug: 's1' }),
-      makeMatch({ id: 'm3', server_id: 's2', server_slug: 's2' }),
-    ]);
-    expect(options.map((option) => option.id)).toEqual(['s1', 's2']);
+  it('names the server a match was played on', () => {
+    expect(
+      matchServer(makeMatch({ server_id: 's1', server_name: 'One', server_slug: 'one' })),
+    ).toEqual({
+      id: 's1',
+      display_name: 'One',
+      slug: 'one',
+    });
   });
 });

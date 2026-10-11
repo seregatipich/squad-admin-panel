@@ -8,6 +8,7 @@ import {
   defaultFilters,
   type EventFilters,
   type EventListItem,
+  eventServer,
   eventsBatchAffectsList,
   formatDateTime,
   kindLabel,
@@ -15,7 +16,6 @@ import {
   kindTone,
   PLAYER_QUERY_MAX_LENGTH,
   parseFilters,
-  serverOptionsFromEvents,
   shortServerName,
 } from './helpers';
 
@@ -125,7 +125,7 @@ describe('events helpers', () => {
       makeEvent({ event_id: 'e2', server_id: 'srv-2', kind: 'combat.custom' }),
       makeEvent({ event_id: 'e3', server_id: null }),
     ];
-    expect(serverOptionsFromEvents(items).map((entry) => entry.id)).toEqual(['srv-1', 'srv-2']);
+    expect(items.map((item) => eventServer(item)?.id ?? null)).toEqual(['srv-1', 'srv-2', null]);
     expect(kindOptionsFromEvents(items).map((entry) => entry.value)).toContain('combat.custom');
   });
 

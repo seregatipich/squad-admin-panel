@@ -383,17 +383,8 @@ export function shortServerName(match: Pick<MatchListItem, 'server_slug' | 'serv
   return '—';
 }
 
-export function serverOptionsFromMatches(items: MatchListItem[]): ServerOption[] {
-  const seen = new Map<string, ServerOption>();
-  for (const item of items) {
-    if (seen.has(item.server_id)) continue;
-    seen.set(item.server_id, {
-      id: item.server_id,
-      display_name: item.server_name,
-      slug: item.server_slug,
-    });
-  }
-  return Array.from(seen.values());
+export function matchServer(match: MatchListItem): ServerOption {
+  return { id: match.server_id, display_name: match.server_name, slug: match.server_slug };
 }
 
 export function formatDuration(seconds: number | null): string {

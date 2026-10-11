@@ -10,7 +10,10 @@ interface Row {
 const rowId = (row: Row) => row.id;
 const rows = (...ids: string[]): Row[] => ids.map((id) => ({ id }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('mergeById / appendById', () => {
   it('puts fresh rows first and drops the repeated ones from the tail', () => {
@@ -48,7 +51,8 @@ describe('useCursorList', () => {
         : new Promise<CursorPage<Row>>((resolve) => {
             releaseStale = () => resolve(pageOf(['stale'], null));
           });
-    const fresh = async () => pageOf(['z'], null);
+    const fresh = async (cursor: string | null) =>
+      cursor === null ? pageOf(['z'], 'fresh-next') : pageOf(['y'], null);
     const { result, rerender } = renderHook(
       ({ fetchPage }) => useCursorList({ fetchPage, getId: rowId }),
       { initialProps: { fetchPage: stale } },
@@ -58,12 +62,54 @@ describe('useCursorList', () => {
       void result.current.loadMore();
     });
 
-    rerender({ fetchPage: fresh as typeof stale });
+    rerender({ fetchPage: fresh });
     await waitFor(() => expect(result.current.items.map(rowId)).toEqual(['z']));
     await act(async () => releaseStale?.());
 
     expect(result.current.items.map(rowId)).toEqual(['z']);
+    expect(result.current.nextCursor).toBe('fresh-next');
     expect(result.current.loadingMore).toBe(false);
+
+    await act(async () => result.current.loadMore());
+    expect(result.current.items.map(rowId)).toEqual(['z', 'y']);
+  });
+
+  it('does not retry a failed next page from the observer, only from requestMore', async () => {
+    let onIntersect: IntersectionObserverCallback | undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          onIntersect = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const fetchPage = vi.fn(async (cursor: string | null) => {
+      if (cursor === null) return pageOf(['a'], 'next');
+      throw new Error('boom');
+    });
+    const { result } = renderHook(() => {
+      const list = useCursorList({ fetchPage, getId: rowId });
+      list.sentinelRef.current ??= document.createElement('div');
+      return list;
+    });
+    await waitFor(() => expect(onIntersect).toBeDefined());
+    const nextPageRequests = () =>
+      fetchPage.mock.calls.filter(([cursor]) => cursor !== null).length;
+    const intersect = () =>
+      act(async () =>
+        onIntersect?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never),
+      );
+
+    await intersect();
+    expect(nextPageRequests()).toBe(1);
+    await intersect();
+    expect(nextPageRequests()).toBe(1);
+
+    await act(async () => result.current.requestMore());
+    expect(nextPageRequests()).toBe(2);
   });
 
   it('keeps the rows and resumes paging when retrying a failed next page', async () => {

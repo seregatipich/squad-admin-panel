@@ -163,10 +163,6 @@ export function hasActiveFilters(filters: ChatFilters): boolean {
   );
 }
 
-export function toggleValue<T>(list: T[], value: T): T[] {
-  return list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
-}
-
 export interface ChatApiItem {
   id: number;
   serverId: string;

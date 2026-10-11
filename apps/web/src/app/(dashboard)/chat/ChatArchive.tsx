@@ -26,6 +26,7 @@ import {
   type ToolbarProps,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { toggleValue } from '@/lib/list-filters';
 import type { LiveEvent } from '@/lib/live-bus';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -54,7 +55,6 @@ import {
   SCOPE_META,
   scopeMeta,
   teamFlagMeta,
-  toggleValue,
 } from './helpers';
 import { ScopeIcon } from './ScopeIcon';
 

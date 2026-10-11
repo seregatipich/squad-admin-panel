@@ -57,6 +57,11 @@ export function setDateRangeParams(
   if (range.dateTo) params.set('dateTo', range.dateTo.toISOString());
 }
 
+/** `list` without `value` when it is there, with it appended otherwise; `list` is left untouched. */
+export function toggleValue<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
+}
+
 /** Splits a comma-separated query value, dropping blanks. */
 export function splitCsv(value: string | null): string[] {
   return (value ?? '')
@@ -65,15 +70,22 @@ export function splitCsv(value: string | null): string[] {
     .filter(Boolean);
 }
 
-/** The servers fetched from the API plus those only seen on loaded rows, sorted by name. */
-export function mergeServerOptions(
+/**
+ * The servers fetched from the API plus those only seen on loaded rows (the
+ * first row naming a server wins), sorted by name.
+ *
+ * @param rowServer The server a row belongs to, `null` for a row without one.
+ */
+export function mergeServerOptions<T>(
   fetched: ServerOption[],
-  seenOnRows: ServerOption[],
+  rows: T[],
+  rowServer: (row: T) => ServerOption | null,
 ): ServerOption[] {
   const merged = new Map<string, ServerOption>();
   for (const option of fetched) merged.set(option.id, option);
-  for (const option of seenOnRows) {
-    if (!merged.has(option.id)) merged.set(option.id, option);
+  for (const row of rows) {
+    const option = rowServer(row);
+    if (option && !merged.has(option.id)) merged.set(option.id, option);
   }
   return Array.from(merged.values()).sort((left, right) =>
     (left.display_name ?? left.slug ?? '').localeCompare(right.display_name ?? right.slug ?? ''),
