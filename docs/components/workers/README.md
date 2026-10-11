@@ -65,7 +65,9 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
 malformed value), `requiredEnv(name, log?)` (exits 1 when unset), `createWorkerRedis(url, { commandTimeout, log? })`
 (the shared ioredis options; its reconnect delay is exponential from 400 ms to 2 s with half of each
 step randomised so workers do not reconnect in lockstep) and `guardAgainstOverlap(tick, onSkip?)`
-are exported for workers that run their own loops. Worker `tsconfig.json` files extend
+are exported for workers that run their own loops, and so is `BoundedChain(maxDepth, onDrop)`: a
+serialized promise chain that drops (and reports) new work past `maxDepth` instead of growing
+without bound (worker-rcon's per-server chat queue). Worker `tsconfig.json` files extend
 [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json), and the plain
 worker `vitest.config.ts` files spread
 [`_test-shared/vitest.base.ts`](../../../apps/workers/_test-shared/vitest.base.ts).

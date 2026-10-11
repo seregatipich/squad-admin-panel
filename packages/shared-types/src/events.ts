@@ -175,24 +175,39 @@ export const seedCallSentPayload = z.strictObject({
 });
 export type SeedCallSentPayload = z.infer<typeof seedCallSentPayload>;
 
-export const rconPlayersPolledPayload = z.strictObject({
-  players: z.array(
-    z.strictObject({
-      steam_id64: z.string().regex(/^\d{17}$/),
-      eos_id: z
-        .string()
-        .regex(/^[a-f0-9]{32}$/)
-        .nullable(),
-      name: z.string().min(1).max(128),
-      team_id: z.number().int().nullable(),
-      squad_id: z.number().int().nullable(),
-      is_leader: z.boolean().optional(),
-      role: z.string().optional(),
-    }),
-  ),
-  polled_at: z.iso.datetime(),
-  latency_ms: z.number().int().nonnegative(),
-});
+/**
+ * `rcon.players_polled`: one successful RCON poll of a server. Producers now
+ * send only `player_count`: the full roster (~16-20 KB per event at 80
+ * players, every 30 s) made the 10000-entry `events:server:<id>` stream hold
+ * ~170 MB, and the only consumer that reads the payload (automation) needs
+ * the count. `players` is the earlier shape, still present in stream entries
+ * written before that change, so it stays accepted; one of the two is required.
+ */
+export const rconPlayersPolledPayload = z
+  .strictObject({
+    player_count: z.number().int().nonnegative().optional(),
+    players: z
+      .array(
+        z.strictObject({
+          steam_id64: z.string().regex(/^\d{17}$/),
+          eos_id: z
+            .string()
+            .regex(/^[a-f0-9]{32}$/)
+            .nullable(),
+          name: z.string().min(1).max(128),
+          team_id: z.number().int().nullable(),
+          squad_id: z.number().int().nullable(),
+          is_leader: z.boolean().optional(),
+          role: z.string().optional(),
+        }),
+      )
+      .optional(),
+    polled_at: z.iso.datetime(),
+    latency_ms: z.number().int().nonnegative(),
+  })
+  .refine((payload) => payload.player_count !== undefined || payload.players !== undefined, {
+    message: 'player_count or players is required',
+  });
 export type RconPlayersPolledPayload = z.infer<typeof rconPlayersPolledPayload>;
 
 export const matchStateChangedPayload = z.strictObject({

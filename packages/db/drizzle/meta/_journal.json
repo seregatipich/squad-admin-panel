@@ -897,6 +897,13 @@
       "when": 1791716949147,
       "tag": "0142_server_pids_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1791737998265,
+      "tag": "0143_drop_name_history_last_seen_idx",
+      "breakpoints": true
     }
   ]
 }

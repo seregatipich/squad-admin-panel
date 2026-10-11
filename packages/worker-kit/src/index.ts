@@ -1,3 +1,4 @@
+export * from './bounded-chain.js';
 export * from './entrypoint.js';
 export * from './env.js';
 export * from './event-streams.js';

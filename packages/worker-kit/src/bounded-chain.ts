@@ -1,17 +1,20 @@
 /**
- * A serialized `.then()` chain with a bounded queue depth, used to keep one
- * server's chat ingestion ordered without letting a flood grow the backlog
- * (and everything each pending closure keeps alive) without bound.
+ * A serialized `.then()` chain with a bounded queue depth.
  *
- * Workers do not depend on each other, so this mirrors the helper of the same
- * name in worker-log-ingest instead of importing it.
+ * The plain pattern (`chain = chain.then(() => work())`) has no backpressure:
+ * when work arrives faster than it drains (a flood of chat lines, say), the
+ * chain of pending `.then()` callbacks, plus everything each closure keeps
+ * alive, grows without bound. `BoundedChain` keeps ordered, one-at-a-time
+ * processing but caps how many items may be queued: once at capacity,
+ * `enqueue` drops the new item and reports it through `onDrop`, so memory stays
+ * bounded under sustained load.
  */
 export class BoundedChain {
   private tail: Promise<void> = Promise.resolve();
   private depth = 0;
 
   /**
-   * @param maxDepth - most items that may wait behind the one in flight
+   * @param maxDepth - most items that may be queued, the one in flight included
    * @param onDrop - called with the current depth when an item is dropped
    */
   constructor(

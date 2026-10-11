@@ -26,11 +26,12 @@ import { runAlertStreamConsumer } from './alerts/stream.js';
 import { handleAutomationChat } from './automation/chat.js';
 import { BannedIpRuleCache } from './banip/rules-cache.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
-import { BoundedChain } from './bounded-chain.js';
 import { handleChatCommand } from './chat/commands.js';
 import { claimChatLine, claimReport } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
-import { handleCombat, handleVehicle } from './combat/store.js';
+import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
+import { summarizeDrops } from './combat/drop-summary.js';
+import { CombatLookups } from './combat/lookups.js';
 import { enforceOnNewEvent } from './connect-enforcement.js';
 import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { dropCutoverServers } from './cutover.js';
@@ -147,6 +148,9 @@ async function main() {
   const chatFlagDetector = new ChatFlagDetector(db);
   // Shared by chat archiving and chat commands so a sender is resolved once.
   const playerIds = new PlayerIdCache();
+  // Rosters, player ids and open matches reused across combat lines (and shared
+  // with chat for ids), so a damage line does not repeat the same lookups.
+  const combatLookups = new CombatLookups({ playerIds });
   const bannedNameCache = new BannedNameRuleCache(db, undefined, {
     onRegexTimeout: (ruleId) =>
       log.warn({ ruleId }, 'banned-name regex rule exceeded its time budget; treated as no match'),
@@ -175,11 +179,29 @@ async function main() {
     // in report/store.ts (#63 finding 941).
     let reportChain: Promise<void> = Promise.resolve();
     // Combat/vehicle lines are by far the highest-volume kind on a busy
-    // server; cap the backlog instead of letting it grow without bound
-    // (#63 finding 916).
-    const combatChain = new BoundedChain(500, (queued) =>
-      log.warn({ serverId, queued }, 'combat chain backlog full, dropping event'),
-    );
+    // server: they are written in batches (one transaction per batch instead
+    // of one per line) and the backlog is capped instead of growing without
+    // bound (#63 finding 916). Drops are reported as one summary per window.
+    const combatBatcher = new CombatBatcher({
+      flush: (lines) =>
+        flushCombatLines(lines, {
+          db,
+          redis,
+          lookups: combatLookups,
+          onLineError: (line, err) =>
+            log.error(
+              { err: (err as Error).message, kind: line.command.kind },
+              'combat handling failed',
+            ),
+          onPublishError: (err) =>
+            log.warn({ err: (err as Error).message, serverId }, 'combat live publish failed'),
+        }),
+      onDrop: summarizeDrops(({ dropped, queued }) =>
+        log.warn({ serverId, dropped, queued }, 'combat backlog full, dropped events'),
+      ),
+      onFlushError: (err) =>
+        log.error({ err: (err as Error).message, serverId }, 'combat batch flush failed'),
+    });
     const ingestor = new LogIngestor({
       serverId,
       beaconPort,
@@ -230,12 +252,16 @@ async function main() {
         );
       },
       onMatch: (command) => {
+        // The open match changes under the combat lines' cached lookup; drop it
+        // before and after the match rows are written.
+        combatLookups.invalidateMatch(serverId);
         matchChain = inFlightWork.track(
           matchChain
             .then(() => handleMatchCommand(db, redis, command, { seedThreshold }))
             .then(async () => {
               await handleMatchClose(db, redis, command);
             })
+            .finally(() => combatLookups.invalidateMatch(serverId))
             .catch((err) =>
               log.error(
                 { err: (err as Error).message, kind: command.kind },
@@ -292,26 +318,10 @@ async function main() {
         );
       },
       onCombat: (command) => {
-        combatChain.enqueue(
-          () => handleCombat(db, redis, command),
-          (err) =>
-            log.error(
-              { err: (err as Error).message, kind: command.kind },
-              'combat handling failed',
-            ),
-        );
-        inFlightWork.track(combatChain.idle());
+        inFlightWork.track(combatBatcher.add({ type: 'combat', command }));
       },
       onVehicle: (command) => {
-        combatChain.enqueue(
-          () => handleVehicle(db, redis, command),
-          (err) =>
-            log.error(
-              { err: (err as Error).message, kind: command.kind },
-              'vehicle handling failed',
-            ),
-        );
-        inFlightWork.track(combatChain.idle());
+        inFlightWork.track(combatBatcher.add({ type: 'vehicle', command }));
       },
     });
     const onLine = (line: string) => {
