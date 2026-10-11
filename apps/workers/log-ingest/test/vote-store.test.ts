@@ -116,16 +116,16 @@ describeIfDb('handleVote', () => {
     const rows = await db.select().from(gameVotes).where(eq(gameVotes.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
     const row = rows[0];
-    expect(row.id).toBe(result.voteId);
-    expect(row.initiatorPlayerId).toBe(INITIATOR_ID);
-    expect(row.voteType).toBe('map_skip');
-    expect(row.mapCurrent).toBe('Yehorivka_RAAS_v1');
-    expect(row.mapNext).toBe('Narva_AAS_v2');
-    expect(row.mapTarget).toBeNull();
-    expect(row.votesCollected).toBe(2);
-    expect(row.votesRequired).toBe(2);
-    expect(row.result).toBe('passed');
-    expect(row.durationSeconds).toBe(40);
+    expect(row!.id).toBe(result.voteId);
+    expect(row!.initiatorPlayerId).toBe(INITIATOR_ID);
+    expect(row!.voteType).toBe('map_skip');
+    expect(row!.mapCurrent).toBe('Yehorivka_RAAS_v1');
+    expect(row!.mapNext).toBe('Narva_AAS_v2');
+    expect(row!.mapTarget).toBeNull();
+    expect(row!.votesCollected).toBe(2);
+    expect(row!.votesRequired).toBe(2);
+    expect(row!.result).toBe('passed');
+    expect(row!.durationSeconds).toBe(40);
   });
 
   it('stores per-name ballots with resolved player uuids (EOS-only and steam)', async () => {
@@ -155,9 +155,9 @@ describeIfDb('handleVote', () => {
       .where(and(eq(events.serverId, SERVER_ID), eq(events.kind, 'vote_ended')));
     expect(started).toHaveLength(1);
     expect(ended).toHaveLength(1);
-    expect(started[0].correlationId).toBe(result.voteId);
-    expect(ended[0].correlationId).toBe(result.voteId);
-    const payload = ended[0].payload as Record<string, unknown>;
+    expect(started[0]!.correlationId).toBe(result.voteId);
+    expect(ended[0]!.correlationId).toBe(result.voteId);
+    const payload = ended[0]!.payload as Record<string, unknown>;
     expect(payload.vote_id).toBe(result.voteId);
     expect(payload.result).toBe('passed');
     expect(payload.initiator_player_id).toBe(INITIATOR_ID);
@@ -167,7 +167,7 @@ describeIfDb('handleVote', () => {
     const publisher = makePublisher();
     const result = await handleVote(db, publisher, makeCommand());
     expect(publisher.publish).toHaveBeenCalledTimes(1);
-    const [channel, raw] = publisher.publish.mock.calls[0];
+    const [channel, raw] = publisher.publish.mock.calls[0]!;
     expect(channel).toBe(LIVE_BUS_CHANNEL);
     const frame = JSON.parse(raw as string);
     expect(frame.type).toBe('vote.ended');
@@ -185,8 +185,8 @@ describeIfDb('handleVote', () => {
     expect(result.inserted).toBe(true);
     const rows = await db.select().from(gameVotes).where(eq(gameVotes.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].result).toBe('cancelled');
-    expect(rows[0].endedAt).not.toBeNull();
+    expect(rows[0]!.result).toBe('cancelled');
+    expect(rows[0]!.endedAt).not.toBeNull();
   });
 
   it('keeps an unresolved initiator as null while still recording the vote', async () => {
@@ -200,7 +200,7 @@ describeIfDb('handleVote', () => {
     expect(result.initiatorPlayerId).toBeNull();
     const rows = await db.select().from(gameVotes).where(eq(gameVotes.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].initiatorPlayerId).toBeNull();
+    expect(rows[0]!.initiatorPlayerId).toBeNull();
   });
 
   it('is idempotent for a duplicate vote at the same server and start time', async () => {

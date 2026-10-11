@@ -164,8 +164,8 @@ describeIfDb('journal retention in the hourly tick', () => {
 
     await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
 
-    const [{ left }] = await sql<{ left: number }[]>`
+    const [remaining] = await sql<{ left: number }[]>`
       SELECT count(*)::int AS left FROM chat_command_invocations WHERE server_id = ${serverId}`;
-    expect(left).toBe(0);
+    expect(remaining?.left).toBe(0);
   });
 });

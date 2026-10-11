@@ -23,9 +23,9 @@ describe('LogIngestor combat wiring', () => {
       `[2026.07.05-12.00.02:000][102]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) caused by BP_AK74_C`,
     );
     expect(commands).toHaveLength(1);
-    expect(commands[0].serverId).toBe(SERVER_ID);
-    expect(commands[0].kind).toBe('combat_death');
-    expect(commands[0].attacker?.eosId).toBe(ALICE_EOS);
+    expect(commands[0]!.serverId).toBe(SERVER_ID);
+    expect(commands[0]!.kind).toBe('combat_death');
+    expect(commands[0]!.attacker?.eosId).toBe(ALICE_EOS);
   });
 
   it('dispatches a revive line to onCombat', () => {
@@ -34,7 +34,7 @@ describe('LogIngestor combat wiring', () => {
       `[2026.07.05-12.00.03:000][103]LogSquad: MedicCarol (Online IDs: EOS: 0002cccc0002cccc0002cccc0002cccc steam: 76561198000000003) has revived RevivedDave (Online IDs: EOS: 0002dddd0002dddd0002dddd0002dddd steam: 76561198000000004).`,
     );
     expect(commands).toHaveLength(1);
-    expect(commands[0].kind).toBe('combat_revive');
+    expect(commands[0]!.kind).toBe('combat_revive');
   });
 
   it('leaves onCombat untouched for non-combat lines', () => {

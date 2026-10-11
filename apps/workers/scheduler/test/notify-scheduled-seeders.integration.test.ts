@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { auditLog, createDatabaseClient, events, servers } from '@squad/db';
 import { serverSettings } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
+import type Redis from 'ioredis';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { scheduledSeedCallClaimKey } from '../src/deps/seed-schedule.js';
@@ -31,7 +32,7 @@ function makeEntry(overrides: Partial<SeedScheduleEntry> = {}): SeedScheduleEntr
 
 function makeRedis() {
   const store = new Map<string, string>();
-  return {
+  const fake = {
     set: vi.fn(async (key: string, value: string, ..._rest: unknown[]): Promise<'OK' | null> => {
       if (store.has(key)) return null;
       store.set(key, value);
@@ -46,6 +47,7 @@ function makeRedis() {
     publish: vi.fn().mockResolvedValue(0),
     has: (key: string) => store.has(key),
   };
+  return fake as unknown as typeof fake & Pick<Redis, 'del' | 'publish' | 'set' | 'xadd'>;
 }
 
 beforeAll(async () => {

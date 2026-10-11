@@ -63,8 +63,8 @@ function makeRedis() {
       };
       return chain;
     }),
-    publish: vi.fn(async () => 1),
-    xadd: vi.fn(async () => 'stream-id'),
+    publish: vi.fn(async (_channel: string, _frame: string) => 1),
+    xadd: vi.fn(async (..._args: string[]) => 'stream-id'),
     /** Test-only: simulates the 60s cooldown TTL elapsing without touching the escalation counter. */
     __clearCooldowns: () => {
       for (const key of [...store.keys()]) {
@@ -261,7 +261,7 @@ describeIfDb('handleBannedNameEvent', () => {
     });
     const rconCalls = rconXaddCalls(redis);
     expect(rconCalls).toHaveLength(1);
-    const requestJson = rconCalls[0][rconCalls[0].length - 1] as string;
+    const requestJson = rconCalls[0]![rconCalls[0]!.length - 1] as string;
     const request = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(request.command).toBe('AdminKick');
     expect(request.args[0]).toBe(identity.eosId);
@@ -271,8 +271,8 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, RENAME_RULE_ID));
-    expect(rule.hitCount).toBe(1);
-    expect(rule.lastHitAt).not.toBeNull();
+    expect(rule!.hitCount).toBe(1);
+    expect(rule!.lastHitAt).not.toBeNull();
 
     if (renamed.outcome !== 'handled') throw new Error('expected handled outcome');
     const actions = await db
@@ -280,14 +280,14 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(moderationActions)
       .where(eq(moderationActions.playerId, renamed.playerId as string));
     expect(actions).toHaveLength(1);
-    expect(actions[0].context).toMatchObject({ rule_id: RENAME_RULE_ID, nickname: 'X' });
+    expect(actions[0]!.context).toMatchObject({ rule_id: RENAME_RULE_ID, nickname: 'X' });
 
     const matchedEvents = await db
       .select()
       .from(events)
       .where(and(eq(events.serverId, SERVER_ID), eq(events.kind, 'banname.matched')));
     expect(matchedEvents).toHaveLength(1);
-    expect(matchedEvents[0].payload).toMatchObject({
+    expect(matchedEvents[0]!.payload).toMatchObject({
       player_id: renamed.playerId,
       rule_id: RENAME_RULE_ID,
       nickname: 'X',
@@ -309,7 +309,7 @@ describeIfDb('handleBannedNameEvent', () => {
     const rconCalls = rconXaddCalls(redis);
     expect(rconCalls).toHaveLength(1);
     const xaddCall = rconCalls[0];
-    const requestJson = xaddCall[xaddCall.length - 1] as string;
+    const requestJson = xaddCall![xaddCall!.length - 1] as string;
     const parsed = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(parsed.command).toBe('AdminKick');
     expect(parsed.args[0]).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
@@ -330,7 +330,7 @@ describeIfDb('handleBannedNameEvent', () => {
     );
 
     const xaddCall = rconXaddCalls(redis)[0];
-    const requestJson = xaddCall[xaddCall.length - 1] as string;
+    const requestJson = xaddCall![xaddCall!.length - 1] as string;
     const parsed = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(parsed.args[0]).toBe('76561198990000002');
   });
@@ -353,11 +353,11 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(moderationActions)
       .where(eq(moderationActions.playerId, playerId as string));
     expect(rows).toHaveLength(1);
-    expect(rows[0].actionType).toBe('name_kick');
-    expect(rows[0].authorSystemLabel).toBe('banname-worker');
-    expect(rows[0].authorPlayerId).toBeNull();
-    expect(rows[0].reason).toBe('читер в нике');
-    expect(rows[0].context).toMatchObject({ rule_id: KICK_RULE_ID, nickname: 'ProCheaterOne' });
+    expect(rows[0]!.actionType).toBe('name_kick');
+    expect(rows[0]!.authorSystemLabel).toBe('banname-worker');
+    expect(rows[0]!.authorPlayerId).toBeNull();
+    expect(rows[0]!.reason).toBe('читер в нике');
+    expect(rows[0]!.context).toMatchObject({ rule_id: KICK_RULE_ID, nickname: 'ProCheaterOne' });
   });
 
   it('creates a new player row when no identity match exists yet', async () => {
@@ -378,7 +378,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(players)
       .where(eq(players.id, result.playerId as string));
     expect(seeded).toHaveLength(1);
-    expect(seeded[0].eosId).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
+    expect(seeded[0]!.eosId).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
   });
 
   it('increments hit_count and sets last_hit_at only on the matched rule', async () => {
@@ -390,15 +390,15 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, KICK_RULE_ID));
-    expect(kickRule[0].hitCount).toBe(1);
-    expect(kickRule[0].lastHitAt).not.toBeNull();
+    expect(kickRule[0]!.hitCount).toBe(1);
+    expect(kickRule[0]!.lastHitAt).not.toBeNull();
 
     const alertRule = await db
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, ALERT_RULE_ID));
-    expect(alertRule[0].hitCount).toBe(0);
-    expect(alertRule[0].lastHitAt).toBeNull();
+    expect(alertRule[0]!.hitCount).toBe(0);
+    expect(alertRule[0]!.lastHitAt).toBeNull();
   });
 
   it('persists and publishes a banname.matched event envelope', async () => {
@@ -417,7 +417,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(events)
       .where(and(eq(events.serverId, SERVER_ID), eq(events.kind, 'banname.matched')));
     expect(eventRows).toHaveLength(1);
-    expect(eventRows[0].payload).toMatchObject({
+    expect(eventRows[0]!.payload).toMatchObject({
       rule_id: KICK_RULE_ID,
       nickname: 'ProCheaterOne',
       action: 'kick',
@@ -462,7 +462,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .from(moderationActions)
       .where(eq(moderationActions.playerId, result.playerId as string));
     expect(rows).toHaveLength(1);
-    expect(rows[0].actionType).toBe('name_kick');
+    expect(rows[0]!.actionType).toBe('name_kick');
   });
 
   it('cooldown: a second connect within 60s for the same identity+rule is a no-op', async () => {
@@ -490,7 +490,7 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, KICK_RULE_ID));
-    expect(kickRule[0].hitCount).toBe(1);
+    expect(kickRule[0]!.hitCount).toBe(1);
   });
 
   it('escalation: downgrades the 4th kick within the window to an alert', async () => {
@@ -544,12 +544,12 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(moderationActions)
       .where(eq(moderationActions.playerId, result.playerId as string));
-    expect(rows[0].context).toMatchObject({ kick_enqueued: false });
+    expect(rows[0]!.context).toMatchObject({ kick_enqueued: false });
 
     const kickRule = await db
       .select()
       .from(bannedNameRules)
       .where(eq(bannedNameRules.id, KICK_RULE_ID));
-    expect(kickRule[0].hitCount).toBe(1);
+    expect(kickRule[0]!.hitCount).toBe(1);
   });
 });

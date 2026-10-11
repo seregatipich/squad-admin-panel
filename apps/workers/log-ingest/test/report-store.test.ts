@@ -91,13 +91,13 @@ describeIfDb('handleReport', () => {
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
     const row = rows[0];
-    expect(row.id).toBe(result.reportId);
-    expect(row.reporterPlayerId).toBe(REPORTER_ID);
-    expect(row.targetPlayerId).toBe(TARGET_ID);
-    expect(row.targetRaw).toBe('BadGuy');
-    expect(row.body).toBe('is team killing at main');
-    expect(row.source).toBe('ingame');
-    expect(row.status).toBe('pending');
+    expect(row!.id).toBe(result.reportId);
+    expect(row!.reporterPlayerId).toBe(REPORTER_ID);
+    expect(row!.targetPlayerId).toBe(TARGET_ID);
+    expect(row!.targetRaw).toBe('BadGuy');
+    expect(row!.body).toBe('is team killing at main');
+    expect(row!.source).toBe('ingame');
+    expect(row!.status).toBe('pending');
   });
 
   it('writes an events row of kind player_report correlated to the report', async () => {
@@ -112,9 +112,9 @@ describeIfDb('handleReport', () => {
       .where(and(eq(events.serverId, SERVER_ID), eq(events.kind, 'player_report')));
     expect(eventRows).toHaveLength(1);
     const event = eventRows[0];
-    expect(event.correlationId).toBe(result.reportId);
-    expect(event.actorKind).toBe('system');
-    const payload = event.payload as Record<string, unknown>;
+    expect(event!.correlationId).toBe(result.reportId);
+    expect(event!.actorKind).toBe('system');
+    const payload = event!.payload as Record<string, unknown>;
     expect(payload.report_id).toBe(result.reportId);
     expect(payload.reporter_player_id).toBe(REPORTER_ID);
     expect(payload.target_player_id).toBe(TARGET_ID);
@@ -129,7 +129,7 @@ describeIfDb('handleReport', () => {
     });
 
     expect(publisher.publish).toHaveBeenCalledTimes(1);
-    const [channel, raw] = publisher.publish.mock.calls[0];
+    const [channel, raw] = publisher.publish.mock.calls[0]!;
     expect(channel).toBe(LIVE_BUS_CHANNEL);
     const frame = JSON.parse(raw as string);
     expect(frame.type).toBe('report.created');
@@ -175,8 +175,8 @@ describeIfDb('handleReport', () => {
       .select({ eosId: players.eosId, steamId64: players.steamId64 })
       .from(players)
       .where(eq(players.id, TARGET_ID));
-    expect(seeded[0].eosId).toBe(TARGET_EOS);
-    expect(seeded[0].steamId64).toBeNull();
+    expect(seeded[0]!.eosId).toBe(TARGET_EOS);
+    expect(seeded[0]!.steamId64).toBeNull();
   });
 
   it('appends to the existing pending row for a repeat within the dedup window', async () => {
@@ -194,7 +194,7 @@ describeIfDb('handleReport', () => {
 
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].body).toBe('first line\nsecond line');
+    expect(rows[0]!.body).toBe('first line\nsecond line');
 
     const eventRows = await db.select().from(events).where(eq(events.serverId, SERVER_ID));
     expect(eventRows).toHaveLength(2);
@@ -213,7 +213,7 @@ describeIfDb('handleReport', () => {
     expect(replay.reportId).toBe(first.reportId);
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].body).toBe('first line');
+    expect(rows[0]!.body).toBe('first line');
 
     const eventRows = await db.select().from(events).where(eq(events.serverId, SERVER_ID));
     expect(eventRows).toHaveLength(1);
@@ -238,7 +238,7 @@ describeIfDb('handleReport', () => {
     expect(replay.deduped).toBe(true);
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].body).toBe('first line\nsecond line');
+    expect(rows[0]!.body).toBe('first line\nsecond line');
     const eventRows = await db.select().from(events).where(eq(events.serverId, SERVER_ID));
     expect(eventRows).toHaveLength(2);
   });
@@ -263,7 +263,7 @@ describeIfDb('handleReport', () => {
 
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    const lines = rows[0].body.split('\n');
+    const lines = rows[0]!.body.split('\n');
     expect(lines).toContain('first line');
     for (const body of concurrentLines) expect(lines).toContain(body);
     expect(lines).toHaveLength(1 + concurrentLines.length);
@@ -302,7 +302,7 @@ describeIfDb('handleReport', () => {
 
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].body).toBe('hacking');
+    expect(rows[0]!.body).toBe('hacking');
   });
 
   it('keeps an unresolved reporter and target as null while still storing target_raw', async () => {
@@ -320,8 +320,8 @@ describeIfDb('handleReport', () => {
 
     const rows = await db.select().from(playerReports).where(eq(playerReports.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
-    expect(rows[0].reporterPlayerId).toBeNull();
-    expect(rows[0].targetPlayerId).toBeNull();
-    expect(rows[0].targetRaw).toBe('UnknownGuy');
+    expect(rows[0]!.reporterPlayerId).toBeNull();
+    expect(rows[0]!.targetPlayerId).toBeNull();
+    expect(rows[0]!.targetRaw).toBe('UnknownGuy');
   });
 });

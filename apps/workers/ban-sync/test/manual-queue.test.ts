@@ -64,7 +64,7 @@ function deps(redis: ReturnType<typeof fakeRedis>, iterations: number) {
     readRedis: redis as any,
     consumer: 'test',
     blockMs: 1,
-    loadSource: vi.fn(async (id: string) => source(id)),
+    loadSource: vi.fn(async (id: string): Promise<DueSource | null> => source(id)),
     syncOne: vi.fn(async () => OK_REPORT),
     inFlight: new Set<string>(),
     log: silentLog,

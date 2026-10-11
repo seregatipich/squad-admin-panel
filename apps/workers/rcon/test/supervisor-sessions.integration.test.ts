@@ -64,7 +64,7 @@ function makeRconServer(roster: { lines: string[] }): Promise<{ server: Server; 
       };
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             write(packet.id, '');
             write(packet.id, '', SERVERDATA_AUTH_RESPONSE);
