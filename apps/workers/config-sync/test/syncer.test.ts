@@ -13,7 +13,6 @@ import {
 // mock it so its `context` object can be inspected without a live DB. The
 // mutating paths still run — only the row persistence is replaced by a spy.
 vi.mock('../src/audit.js', () => ({
-  appendWorkerAudit: vi.fn().mockResolvedValue(undefined),
   appendWorkerAuditInSavepoint: vi.fn().mockResolvedValue(undefined),
 }));
 const appendWorkerAuditMock = vi.mocked(appendWorkerAuditInSavepoint);

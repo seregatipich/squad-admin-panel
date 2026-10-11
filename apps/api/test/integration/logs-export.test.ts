@@ -8,6 +8,7 @@ import {
 } from '@squad/shared-config';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { auditLogMark } from '../helpers/audit-since.js';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -125,6 +126,7 @@ describe('GET /api/v1/logs/export', () => {
     await seedLog({ source: 'api', level: 'error', msg: 'unrelated failure' });
     h.bridge.containerLogsFollow = vi.fn(async () => undefined) as never;
 
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'GET',
       url: '/api/v1/logs/export?lvl=warn&q=rate-limit',
@@ -139,14 +141,9 @@ describe('GET /api/v1/logs/export', () => {
     expect(text).toContain('===== AUDIT (last 24h) =====');
 
     // The audit row is written after the response; the previous test's export row is
-    // still inside the lookup window, so wait for the row of this request.
-    await vi.waitFor(
-      async () => {
-        const row = await assertAuditRow(h, { action: 'logs.export', resource: 'panel_logs' });
-        expect(row.context).toMatchObject({ filter: { lvl: 'warn', q: 'rate-limit' } });
-      },
-      { timeout: 5_000, interval: 50 },
-    );
+    // still inside the time window, so accept only rows newer than the mark.
+    const row = await assertAuditRow(h, { action: 'logs.export', resource: 'panel_logs', since });
+    expect(row.context).toMatchObject({ filter: { lvl: 'warn', q: 'rate-limit' } });
   });
 
   it('rejects an invalid filter value', async () => {

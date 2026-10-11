@@ -160,3 +160,29 @@ Input schema for `POST /api/v1/servers`. All required unless noted:
 
 The bounds are exported as `SERVER_MEMORY_MB_MIN/MAX` and `SERVER_PIDS_LIMIT_MIN/MAX`; `apps/bridge/internal/validate/server.go` repeats them and a test compares the two. `extra_args` (`''`), `cpu_affinity`, `cpu_weight`, `niceness` and `io_weight` still accept only their unset value (#53). `serverSettingsView` (the settings page's reading of `GET /servers/:id` and the PUT response) includes the three limits, defaulting to `null` for an API that predates them.
 
+
+---
+
+## `rcon-commands.ts`
+
+### `enqueueRconCommand(redis, serverId, { command, args, actorPlayerId? }, requestId?): Promise<void>`
+
+Queues an operator command on `rcon:commands:<serverId>` (`XADD ... MAXLEN ~ RCON_COMMAND_STREAM_MAXLEN`, field `request`), fire-and-forget: it does not wait for or read the result. `redis` is anything with the ioredis `xadd` signature. The request is validated against `rconCommandRequestSchema` first, so arguments longer than `RCON_ARG_MAX_LENGTH` or more than `RCON_ARGS_MAX_COUNT` throw instead of becoming an entry worker-rcon would refuse. `requestId` is the idempotency key worker-rcon executes at most once; a random UUID when omitted. The workers (scheduler, automation, clan-guard, config-sync, log-ingest) use it; the API's `sendRconCommandViaWorker` also sets a deadline field and keeps its own writer.
+
+---
+
+## `rcon-cache.ts`
+
+`rconStatusKey(serverId)`, `rconRosterKey(serverId)` and `rconSquadsKey(serverId)` name the caches `worker-rcon` writes. `parseRconStatusCache(raw)` and `parseRconRosterCache(raw)` parse a raw `GET` value with `rconStatusCache` / `rconRosterCache` (loose Zod objects holding the fields the readers use: `state`, `current_map`, `player_count`, `public_queue`; roster `players[].steam_id64/eos_id`) and return `null` for a missing, non-JSON or wrongly typed value, which readers treat as offline.
+
+---
+
+## `ip.ts`
+
+`parseIpv6Groups(text, parseIpv4Tail)` expands an IPv6 literal (one `::`, optional dotted IPv4 tail, case-insensitive hex) to eight 16-bit groups or `null`; `ipv6GroupsToBigInt(groups)` folds them into a 128-bit integer. Each caller supplies its own IPv4 tail rule and range table: `network-host.ts` (canonical dotted quad), `@squad/shared-config`'s `outbound-url.ts` (leading zeros tolerated) and `banned-ips.ts` (no dotted tail). `test/ip-legacy-parity.test.ts` keeps the three replaced parsers as oracles and compares them on a seeded corpus.
+
+---
+
+## `error-message.ts`
+
+`errorMessage(error: unknown): string` is `error.message` for an `Error` and `String(error)` otherwise (no `Error: ` prefix).

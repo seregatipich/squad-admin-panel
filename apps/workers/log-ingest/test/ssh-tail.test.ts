@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import ssh2 from 'ssh2';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import { hostKeyFingerprint, tailCommand, tailSshLog } from '../src/ssh-tail.js';
 
 const { Server, utils } = ssh2;
@@ -110,12 +111,6 @@ async function startFakeHost(
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
-}
-
-async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate() && Date.now() < deadline) await sleep(20);
-  expect(predicate()).toBe(true);
 }
 
 const LOG_PATH = '/opt/squad1/SquadGame/Saved/Logs/SquadGame.log';

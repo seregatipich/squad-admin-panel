@@ -32,11 +32,6 @@ export function redactUrlCredentials(input: string): string {
   return input.replace(URL_CREDENTIALS_PATTERN, `$1${REDACTED_CREDENTIAL}`);
 }
 
-export function containsDiscordWebhookUrl(input: string): boolean {
-  WEBHOOK_TOKEN_PATTERN.lastIndex = 0;
-  return WEBHOOK_TOKEN_PATTERN.test(input);
-}
-
 interface WritableLike {
   write(chunk: string): unknown;
 }

@@ -89,7 +89,3 @@ export function parseListSquadsDetailed(raw: string): ListSquadsParse {
 
   return { squads, squadRows, unparsedRows };
 }
-
-export function parseListSquads(raw: string): RconSquad[] {
-  return parseListSquadsDetailed(raw).squads;
-}

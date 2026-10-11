@@ -1,4 +1,4 @@
-import { type EventEnvelope, STREAM_NAME } from '@squad/shared-types';
+import type { EventEnvelope } from '@squad/shared-types';
 import { v5 as uuidv5 } from 'uuid';
 import { type ParsedChat, parseChatFromLogLine } from './chat.js';
 import {
@@ -411,5 +411,3 @@ function stableStringify(value: unknown): string {
   }
   return JSON.stringify(value);
 }
-
-export const streamFor = (serverId: string) => STREAM_NAME.eventsServer(serverId);
