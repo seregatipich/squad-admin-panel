@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOG_SINK_MAX_PENDING_CHARS, redisSinkStream } from '../src/log-stream-sink.js';
 import { defined } from './helpers/defined.js';
 
@@ -81,6 +81,63 @@ describe('redisSinkStream', () => {
     stream.end();
     await new Promise<void>((resolve) => stream.on('finish', resolve));
     expect(xaddErr).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns on stderr only for the first failed xadd of a sink', async () => {
+    const stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const stream = redisSinkStream({
+      redis: {
+        xadd: vi.fn(async () => {
+          throw new Error('boom');
+        }),
+      } as never,
+      defaultSource: 'api',
+    });
+    stream.write(`${JSON.stringify({ level: 30, msg: 'first' })}\n`);
+    stream.write(`${JSON.stringify({ level: 30, msg: 'second' })}\n`);
+    stream.end();
+    await new Promise<void>((resolve) => stream.on('finish', resolve));
+    expect(stderrWrite).toHaveBeenCalledTimes(1);
+    stderrWrite.mockRestore();
+  });
+
+  describe('when the stderr warning about a failed xadd itself fails', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function sinkWithBrokenRedisAndStderr() {
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => {
+        throw new Error('stderr closed');
+      });
+      const errors: Error[] = [];
+      const stream = redisSinkStream({
+        redis: {
+          xadd: vi.fn(async () => {
+            throw new Error('boom');
+          }),
+        } as never,
+        defaultSource: 'api',
+      });
+      stream.on('error', (err) => errors.push(err));
+      return { stream, errors };
+    }
+
+    it('still completes the write of a terminated line', async () => {
+      const { stream, errors } = sinkWithBrokenRedisAndStderr();
+      stream.write(`${JSON.stringify({ level: 30, msg: 'x' })}\n`);
+      stream.end();
+      await new Promise<void>((resolve) => stream.on('finish', resolve));
+      expect(errors).toEqual([]);
+    });
+
+    it('still completes the flush of a final line without a newline', async () => {
+      const { stream, errors } = sinkWithBrokenRedisAndStderr();
+      stream.write(JSON.stringify({ level: 30, msg: 'partial' }));
+      stream.end();
+      await new Promise<void>((resolve) => stream.on('finish', resolve));
+      expect(errors).toEqual([]);
+    });
   });
 
   it('skips lines below the configured minimum level', async () => {

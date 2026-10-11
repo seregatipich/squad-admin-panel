@@ -631,3 +631,83 @@ describe('pause / resume (stream backpressure)', () => {
     await client.close();
   });
 });
+
+// containerLogsFollow has no timeout, so its pending entry carries no timer:
+// every path that settles a pending call must also work without one.
+describe('a call without a timeout (containerLogsFollow)', () => {
+  const follow = (client: BridgeClient, onStream: () => void = () => undefined) =>
+    client.containerLogsFollow({ name: 'squad-test' }, onStream).catch((err) => err);
+
+  it('is rejected with "client closed" when the client closes', async () => {
+    server.on('connection', () => {});
+    const client = new BridgeClient({ socketPath });
+    const inFlight = follow(client);
+    await new Promise((r) => setTimeout(r, 50));
+    await client.close();
+    expect(await inFlight).toMatchObject({ code: 'transport', message: 'client closed' });
+  });
+
+  it('is rejected with "socket closed" when the bridge drops the connection', async () => {
+    server.on('connection', (conn) => {
+      conn.once('data', () => conn.destroy());
+    });
+    const client = new BridgeClient({ socketPath });
+    try {
+      expect(await follow(client)).toMatchObject({ code: 'transport', message: 'socket closed' });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('is rejected when the bridge sends an oversized frame header', async () => {
+    server.on('connection', (conn) => {
+      conn.once('data', () => {
+        const header = Buffer.alloc(4);
+        header.writeUInt32BE(0xffffffff, 0);
+        conn.write(header);
+      });
+    });
+    const client = new BridgeClient({ socketPath });
+    try {
+      expect(await follow(client)).toMatchObject({ code: 'transport' });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('is rejected as internal when its stream callback throws', async () => {
+    server.on('connection', (conn) => {
+      conn.once('data', (chunk: Buffer) => {
+        sendFrame(conn, { id: readReq(chunk).id, stream: 'stdout', data: 'aGk=' });
+      });
+    });
+    const client = new BridgeClient({ socketPath });
+    try {
+      const err = await follow(client, () => {
+        throw new Error('callback exploded');
+      });
+      expect(err).toMatchObject({ code: 'internal' });
+      expect((err as Error).message).toContain('stream callback failed: callback exploded');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('is rejected when the request cannot be written to the socket', async () => {
+    server.on('connection', () => {});
+    const client = new BridgeClient({ socketPath });
+    try {
+      await client.connect();
+      const internal = client as unknown as {
+        socket: { write: (data: Buffer, cb: (err?: Error) => void) => boolean };
+      };
+      internal.socket.write = (_data, cb) => {
+        cb(new Error('broken pipe'));
+        return false;
+      };
+      expect(await follow(client)).toMatchObject({ code: 'transport', message: 'broken pipe' });
+    } finally {
+      await client.close();
+    }
+  });
+});

@@ -161,6 +161,15 @@ describe('findLastCron5Occurrence', () => {
     expect(occurrence?.toISOString()).toBe('2026-01-01T00:00:00.000Z');
   });
 
+  it('returns the latest of several minutes listed within one hour', () => {
+    const occurrence = findLastCron5Occurrence(
+      '5,35,20 9 * * *',
+      new Date('2026-09-20T00:00:00.000Z'),
+      new Date('2026-09-28T09:30:00.000Z'),
+    );
+    expect(occurrence?.toISOString()).toBe('2026-09-28T09:20:00.000Z');
+  });
+
   it('collapses multiple missed daily occurrences after a long pause to the single latest one', () => {
     // A daily 00:00 task paused for 100 days must fire exactly once, at the
     // most recent midnight, not replay every missed day.
