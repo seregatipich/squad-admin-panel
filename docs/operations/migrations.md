@@ -10,7 +10,8 @@ Drizzle ORM manages the schema via forward-only SQL migrations. The migration ru
 | `packages/db/drizzle/meta/_journal.json` | Drizzle journal — records applied migration order. Written by `pnpm db:generate`; edit by hand only to resolve a merge collision (see "Writing a migration"). |
 | `packages/db/drizzle/meta/<idx>_snapshot.json` | Schema snapshot `drizzle-kit generate` diffs the TypeScript schema against. The latest one, named after the last journal `idx`, must match `src/schema/` (`test/schema-snapshot.test.ts`). |
 | `packages/db/src/generate-migration.ts` | `pnpm db:generate`: runs `drizzle-kit generate` and renames the file to the next free number. |
-| `packages/db/src/migrate.ts` | Thin runner: connects via `DATABASE_URL`, calls `drizzle-orm/postgres-js/migrator`, exits. |
+| `packages/db/src/migrate.ts` | Thin runner: connects via `DATABASE_URL`, takes the migrator advisory lock (see "Concurrent runs"), calls `drizzle-orm/postgres-js/migrator`, exits. |
+| `packages/db/src/migration-lock.ts` | The advisory lock that makes concurrent migrator runs wait for each other. |
 | `packages/db/src/schema/` | TypeScript schema files consumed by Drizzle `generate`. |
 
 ## Forward-only policy
@@ -50,8 +51,8 @@ Never renumber or edit an applied migration file — not even a comment.
 `bash scripts/test-migration-lint.sh` (run in CI) enforces the first three rules and the journal check below:
 
 - **No `BEGIN;` / `COMMIT;`.** `drizzle-orm`'s `migrate()` runs every pending migration in one transaction. An explicit `COMMIT` ends it early, and every later migration then runs in autocommit, so a failure half-way leaves a partially applied schema and no journal row. Migrations 0008–0020 predate this rule and are grandfathered.
-- **CHECK constraints on large partitioned tables are added `NOT VALID`** (`events`, `chat_messages`, `combat_events`, `diagnostic_events`, `bonus_transactions`, `player_sessions`), followed by `VALIDATE CONSTRAINT` in its own statement. A plain `ADD CONSTRAINT … CHECK` scans every partition under an ACCESS EXCLUSIVE lock that is held until the migration transaction commits; `VALIDATE` only takes SHARE UPDATE EXCLUSIVE. The same applies to foreign keys on large tables.
-- **No index builds or row rewrites on large tables in a migration** (`events`, `diagnostic_events`, `combat_events`, `chat_messages`, `audit_log`, `players`), enforced for migrations numbered 0139 and later (earlier files are the grandfathered baseline). See "Large tables" below.
+- **CHECK constraints on large partitioned tables are added `NOT VALID`** (`events`, `chat_messages`, `combat_events`, `diagnostic_events`, `bonus_transactions`, `player_sessions`): a plain `ADD CONSTRAINT … CHECK` additionally scans every partition under its lock. For migrations numbered 0143 and later the lint goes further and flags **any** `ADD CONSTRAINT … CHECK` / `FOREIGN KEY` (and `ADD COLUMN … REFERENCES`) on `events`, `chat_messages`, `combat_events`, `player_sessions`, `audit_log`, `bonus_transactions`, `diagnostic_events` and `player_*history`, `NOT VALID` or not, unless the file carries `-- migration-lint: allow <reason>`. `NOT VALID` followed by `VALIDATE` in the same migration does not avoid the long lock; see "`NOT VALID` does not avoid the lock" below.
+- **No index builds or row rewrites on large tables in a migration** (`events`, `diagnostic_events`, `combat_events`, `chat_messages`, `audit_log`, `players`; index builds also on `player_sessions`, `bonus_transactions` and `player_*history`), enforced for migrations numbered 0139 and later (earlier files are the grandfathered baseline). See "Large tables" below.
 - **Indexes on large partitioned tables** are built per partition: `CREATE INDEX … ON ONLY parent`, one index per partition, then `ALTER INDEX … ATTACH PARTITION`.
 - **The journal and the files agree** (checked for every migration, no grandfathering). Merging two branches that each added a migration collides on the tail of `meta/_journal.json`; keep both sides, give the later migration the next free number, and make its `when` later than the previous entry's. Both branches also created a `meta/<idx>_snapshot.json` for the same `idx`: on the branch that merges second, drop its migration, journal entry and snapshot, merge, and run `pnpm db:generate` again so the snapshot chain includes both schema changes. The lint fails on a file with no journal entry, an entry with no file, two files sharing a number, a repeated `tag` or `idx`, and a `when` that is not later than the previous entry's — the last is silent in production, because `drizzle-orm` skips an entry older than the latest one already applied.
 - **Stay compatible with the previous release**, which keeps running against the new schema after a rollback: add first, drop what it still reads only in a later release.
@@ -70,6 +71,31 @@ So `scripts/test-migration-lint.sh` fails a new migration that contains `CREATE 
 - **A migration that really needs it** (the table is provably empty or small on every deployment, or it runs in a planned window) opts out with a line anywhere in the file: `-- migration-lint: allow <reason>`. The reason is mandatory and is reviewed like any other part of the diff.
 
 A migration that queues behind a long-running transaction no longer blocks the deploy indefinitely: the migrator sets a finite `lock_timeout` (see "Lock timeout").
+
+### `NOT VALID` does not avoid the lock
+
+An earlier version of this document (and the comment of migration 0141) claimed that `ADD CONSTRAINT … NOT VALID` plus a later `VALIDATE CONSTRAINT` avoids the long lock. That is only true when the two statements run in **different transactions**, and a migration cannot arrange that: `migrate()` runs everything pending in one. Measured on Postgres 18 with `pg_locks` inside a single transaction (`BEGIN; … ; SELECT … FROM pg_locks WHERE pid = pg_backend_pid()`, nothing committed in between):
+
+| Statement(s) in one transaction | Locks held on the table until commit |
+|---|---|
+| `ADD CONSTRAINT … CHECK … NOT VALID` | `AccessExclusiveLock` (blocks reads and writes) |
+| `ADD CONSTRAINT … CHECK … NOT VALID` then `VALIDATE CONSTRAINT` | `AccessExclusiveLock` (and the scan runs under it) |
+| `ADD CONSTRAINT … FOREIGN KEY … NOT VALID` then `VALIDATE CONSTRAINT` | `ShareRowExclusiveLock` on the child and the referenced table (blocks writes) |
+| `VALIDATE CONSTRAINT` alone, in its own transaction | `ShareUpdateExclusiveLock` only (reads and writes continue) |
+| plain `CREATE INDEX` on a partitioned table | `ShareLock` on the parent **and every partition** (blocks inserts for the whole build) |
+| `CREATE INDEX CONCURRENTLY` on a partitioned parent | refused: `cannot create index on partitioned table … concurrently` |
+
+So the safe procedure for a constraint on a large table is:
+
+1. **Migration:** add the constraint `NOT VALID` and nothing else. The `AccessExclusiveLock` (CHECK) or `ShareRowExclusiveLock` (FK) is metadata-only but is held until the migrate() transaction commits, so it is short only while the rest of the batch is short; the migrator's `lock_timeout` bounds the wait to acquire it. New rows are checked from the moment it commits. A migration that does this on one of the tables listed above needs `-- migration-lint: allow <reason>`; the reason says why the batch is short or the table small.
+2. **After the deploy:** `VALIDATE CONSTRAINT` in its own transaction (autocommit `psql`, one statement per call), e.g. `docker compose exec -T postgres psql -U admin -d admin -c 'ALTER TABLE events VALIDATE CONSTRAINT <name>'`. It scans the table under `ShareUpdateExclusiveLock` and fails, leaving the constraint `NOT VALID`, if an old row violates it. Until then `pg_constraint.convalidated` is false and the planner cannot use the constraint.
+3. Where the data is provably tiny (a settings or lookup table), skip the two steps and add and validate in the migration.
+
+An **index** on a partitioned large table (`events`, `player_sessions`, `diagnostic_events`, `chat_messages`, `combat_events`, `bonus_transactions`) cannot be built `CONCURRENTLY` on the parent and a plain build blocks inserts for its whole duration. Build it out of band: `CREATE INDEX … ON ONLY parent` (metadata only), then for each partition `CREATE INDEX CONCURRENTLY … ON partition`, then `ALTER INDEX parent_idx ATTACH PARTITION partition_idx`. Accept the plain build in a migration only for a table that is tiny on every deployment, with the allow marker.
+
+### Concurrent runs
+
+`drizzle-orm`'s `migrate()` takes no lock and the journal table (`drizzle.__drizzle_migrations`) has no unique constraint on `hash`, so two migrators started together (a manual `docker compose run --rm migrator` overlapping a deploy) race. Measured on Postgres 18, two runs against an empty database failed non-deterministically with `duplicate key value violates unique constraint "pg_extension_name_index"`, `relation … already exists`, or `deadlock detected` (`40P01`) when one migration was pending. `packages/db/src/migrate.ts` therefore wraps the whole run (migrations and application-role provisioning) in `pg_advisory_lock(0x5351_4d49_4752_4154)` taken on a dedicated connection (`withMigrationLock`, `packages/db/src/migration-lock.ts`). A second migrator logs `another migrator is running; waiting for it to finish`, waits, and then finds nothing pending. The lock wait has no timeout (the holder may legitimately run a long migration; `MIGRATE_LOCK_TIMEOUT_MS` does not apply to it) and Postgres releases the lock if the holder dies. Regression test: `packages/db/test/migration-lock.test.ts`.
 
 ### Lock timeout
 
