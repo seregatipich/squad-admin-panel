@@ -28,9 +28,7 @@ export const roles = pgTable(
     combatView: boolean('combat_view').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    nameKey: uniqueIndex('roles_name_key').on(table.name),
-  }),
+  (table) => [uniqueIndex('roles_name_key').on(table.name)],
 );
 
 export type RoleRow = typeof roles.$inferSelect;

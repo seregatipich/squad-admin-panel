@@ -40,18 +40,15 @@ export const playerCoplay = pgTable(
     overlapSeconds: bigint('overlap_seconds', { mode: 'number' }).notNull().default(0),
     sharedSessionCount: integer('shared_session_count').notNull().default(0),
   },
-  (table) => ({
-    pk: primaryKey({
+  (table) => [
+    primaryKey({
       columns: [table.playerAId, table.playerBId, table.serverId, table.windowStart],
     }),
-    playerAIdx: index('player_coplay_player_a_idx').on(table.playerAId, table.windowStart),
-    playerBIdx: index('player_coplay_player_b_idx').on(table.playerBId, table.windowStart),
-    orderChk: check('player_coplay_order_chk', sql`player_a_id < player_b_id`),
-    nonnegChk: check(
-      'player_coplay_nonneg_chk',
-      sql`overlap_seconds >= 0 AND shared_session_count >= 0`,
-    ),
-  }),
+    index('player_coplay_player_a_idx').on(table.playerAId, table.windowStart),
+    index('player_coplay_player_b_idx').on(table.playerBId, table.windowStart),
+    check('player_coplay_order_chk', sql`player_a_id < player_b_id`),
+    check('player_coplay_nonneg_chk', sql`overlap_seconds >= 0 AND shared_session_count >= 0`),
+  ],
 );
 
 export type PlayerCoplayRow = typeof playerCoplay.$inferSelect;

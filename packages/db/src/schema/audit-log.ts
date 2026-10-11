@@ -56,17 +56,17 @@ export const auditLog = pgTable(
      */
     hashVersion: smallint('hash_version').notNull().default(1),
   },
-  (table) => ({
-    createdAtIdx: index('audit_log_created_at_idx').on(table.createdAt),
-    actorPlayerIdx: index('audit_log_actor_player_idx').on(table.actorPlayerId, table.createdAt),
-    actionIdx: index('audit_log_action_idx').on(table.actionType, table.createdAt),
-    targetIdx: index('audit_log_target_idx').on(table.targetType, table.targetId),
-    actorKindCheck: check(
+  (table) => [
+    index('audit_log_created_at_idx').on(table.createdAt),
+    index('audit_log_actor_player_idx').on(table.actorPlayerId, table.createdAt),
+    index('audit_log_action_idx').on(table.actionType, table.createdAt),
+    index('audit_log_target_idx').on(table.targetType, table.targetId),
+    check(
       'audit_log_actor_kind',
       sql`(actor_kind = 'steam'  AND actor_player_id IS NOT NULL AND actor_system_label IS NULL)
        OR (actor_kind = 'system' AND actor_player_id IS NULL     AND actor_system_label IS NOT NULL)`,
     ),
-  }),
+  ],
 );
 
 export type AuditLogRow = typeof auditLog.$inferSelect;

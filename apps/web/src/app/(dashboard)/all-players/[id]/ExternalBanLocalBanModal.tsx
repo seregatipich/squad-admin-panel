@@ -122,7 +122,7 @@ export function ExternalBanLocalBanModal({
 
   if (!target) return null;
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!target || !serverId) return;
     setSubmitting(true);

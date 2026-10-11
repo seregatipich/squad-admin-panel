@@ -37,24 +37,21 @@ export const balancerDecisions = pgTable(
     }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    decisionChk: check(
+  (table) => [
+    check(
       'balancer_decisions_decision_check',
       sql`${table.decision} IN ('acknowledge','veto','dismiss')`,
     ),
-    vetoReasonKindChk: check(
+    check(
       'balancer_decisions_veto_reason_kind_check',
       sql`${table.vetoReasonKind} IS NULL OR ${table.vetoReasonKind} IN ('seeding','event','clan_match','other')`,
     ),
-    vetoReasonRequired: check(
+    check(
       'balancer_decisions_veto_reason_required',
       sql`${table.decision} <> 'veto' OR ${table.vetoReason} IS NOT NULL`,
     ),
-    proposalIdx: index('balancer_decisions_proposal_idx').on(
-      table.proposalId,
-      table.createdAt.desc(),
-    ),
-  }),
+    index('balancer_decisions_proposal_idx').on(table.proposalId, table.createdAt.desc()),
+  ],
 );
 
 export type BalancerDecisionRow = typeof balancerDecisions.$inferSelect;

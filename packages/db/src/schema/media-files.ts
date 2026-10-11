@@ -43,20 +43,17 @@ export const mediaFiles = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    kindCheck: check(
-      'media_files_kind_check',
-      sql`${table.kind} IN ('video','image','external_link')`,
-    ),
-    exactlyOneLocationCheck: check(
+  (table) => [
+    check('media_files_kind_check', sql`${table.kind} IN ('video','image','external_link')`),
+    check(
       'media_files_exactly_one_location_check',
       sql`(${table.storagePath} IS NOT NULL AND ${table.externalUrl} IS NULL)
        OR (${table.storagePath} IS NULL AND ${table.externalUrl} IS NOT NULL)`,
     ),
-    sha256Idx: index('media_files_sha256_idx').on(table.sha256),
-    uploaderIdx: index('media_files_uploader_idx').on(table.uploaderPlayerId, table.createdAt),
-    createdAtIdx: index('media_files_created_at_idx').on(table.createdAt),
-  }),
+    index('media_files_sha256_idx').on(table.sha256),
+    index('media_files_uploader_idx').on(table.uploaderPlayerId, table.createdAt),
+    index('media_files_created_at_idx').on(table.createdAt),
+  ],
 );
 
 export type MediaFileRow = typeof mediaFiles.$inferSelect;

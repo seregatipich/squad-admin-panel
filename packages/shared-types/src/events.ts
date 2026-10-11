@@ -312,7 +312,9 @@ export const PAYLOAD_SCHEMAS = {
 /** Event types that have a registered payload schema. */
 export type ValidatedEventType = keyof typeof PAYLOAD_SCHEMAS;
 
-export type PayloadValidation<D> = { ok: true; data: D } | { ok: false; errors: z.ZodIssue[] };
+export type PayloadValidation<D> =
+  | { ok: true; data: D }
+  | { ok: false; errors: z.core.$ZodIssue[] };
 
 /**
  * Validates `payload` against the schema registered for `type`. For a type with

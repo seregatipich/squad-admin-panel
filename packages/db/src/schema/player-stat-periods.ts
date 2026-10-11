@@ -36,88 +36,85 @@ export const playerStatPeriods = pgTable(
     boostSeconds: integer('boost_seconds').notNull().default(0),
     bonusPoints: numeric('bonus_points', { mode: 'number' }).notNull().default(0),
   },
-  (table) => ({
-    identity: unique('player_stat_periods_identity')
+  (table) => [
+    unique('player_stat_periods_identity')
       .on(table.playerId, table.serverId, table.periodType, table.periodStart)
       .nullsNotDistinct(),
-    onlineIdx: index('player_stat_periods_online_idx').on(
+    index('player_stat_periods_online_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.onlineSeconds.desc(),
     ),
-    seedingIdx: index('player_stat_periods_seeding_idx').on(
+    index('player_stat_periods_seeding_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.seedingSeconds.desc(),
     ),
-    killsIdx: index('player_stat_periods_kills_idx').on(
+    index('player_stat_periods_kills_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.kills.desc(),
     ),
-    deathsIdx: index('player_stat_periods_deaths_idx').on(
+    index('player_stat_periods_deaths_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.deaths.desc(),
     ),
-    teamkillsIdx: index('player_stat_periods_teamkills_idx').on(
+    index('player_stat_periods_teamkills_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.teamkills.desc(),
     ),
-    revivesIdx: index('player_stat_periods_revives_idx').on(
+    index('player_stat_periods_revives_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.revives.desc(),
     ),
-    kdIdx: index('player_stat_periods_kd_idx').on(
+    index('player_stat_periods_kd_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.kdRatio.desc(),
     ),
-    matchesIdx: index('player_stat_periods_matches_idx').on(
+    index('player_stat_periods_matches_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.matchesPlayed.desc(),
     ),
-    boostIdx: index('player_stat_periods_boost_idx').on(
+    index('player_stat_periods_boost_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.boostSeconds.desc(),
     ),
-    bonusIdx: index('player_stat_periods_bonus_idx').on(
+    index('player_stat_periods_bonus_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.bonusPoints.desc(),
     ),
-    playerIdx: index('player_stat_periods_player_idx').on(
+    index('player_stat_periods_player_idx').on(
       table.playerId,
       table.periodType,
       table.periodStart.desc(),
     ),
-    periodTypeChk: check(
+    check(
       'player_stat_periods_period_type_chk',
       sql`period_type IN ('day','week','month','season','alltime')`,
     ),
-    metricsChk: check(
+    check(
       'player_stat_periods_metrics_chk',
       sql`online_seconds >= 0 AND seeding_seconds >= 0 AND kills >= 0 AND deaths >= 0 AND teamkills >= 0 AND revives >= 0 AND matches_played >= 0 AND kd_ratio >= 0`,
     ),
-    economyChk: check(
-      'player_stat_periods_economy_chk',
-      sql`boost_seconds >= 0 AND bonus_points >= 0`,
-    ),
-  }),
+    check('player_stat_periods_economy_chk', sql`boost_seconds >= 0 AND bonus_points >= 0`),
+  ],
 );
 
 export type PlayerStatPeriodRow = typeof playerStatPeriods.$inferSelect;

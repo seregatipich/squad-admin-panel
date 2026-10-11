@@ -40,17 +40,15 @@ export const seasons = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    nameKey: uniqueIndex('seasons_name_key').on(table.name),
-    oneActiveIdx: uniqueIndex('seasons_one_active').on(sql`(status)`).where(sql`status = 'active'`),
+  (table) => [
+    uniqueIndex('seasons_name_key').on(table.name),
+    uniqueIndex('seasons_one_active').on(sql`(status)`).where(sql`status = 'active'`),
     // One season may start per UTC day (0124_seasons_start_day_unique.sql).
-    startDayKey: uniqueIndex('seasons_start_day_key').on(
-      sql`((${table.startsAt} AT TIME ZONE 'UTC')::date)`,
-    ),
-    statusIdx: index('seasons_status_idx').on(table.status, table.startsAt),
-    boundsCheck: check('seasons_bounds_chk', sql`ends_at > starts_at`),
-    statusCheck: check('seasons_status_chk', sql`status IN ('upcoming', 'active', 'closed')`),
-  }),
+    uniqueIndex('seasons_start_day_key').on(sql`((${table.startsAt} AT TIME ZONE 'UTC')::date)`),
+    index('seasons_status_idx').on(table.status, table.startsAt),
+    check('seasons_bounds_chk', sql`ends_at > starts_at`),
+    check('seasons_status_chk', sql`status IN ('upcoming', 'active', 'closed')`),
+  ],
 );
 
 export const SEASON_STATUSES = ['upcoming', 'active', 'closed'] as const;
