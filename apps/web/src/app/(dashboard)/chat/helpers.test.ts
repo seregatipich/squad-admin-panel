@@ -16,6 +16,7 @@ import {
   hasDateFilter,
   liveMessageToRow,
   liveRowMatchesFilters,
+  mergeHeadRows,
   parseFilters,
   playerHref,
   prependLiveRow,
@@ -254,16 +255,11 @@ describe('liveRowMatchesFilters', () => {
     expect(liveRowMatchesFilters(row, filters({ text: 'nope' }))).toBe(false);
   });
 
-  it('filters by player nickname substring', () => {
-    expect(liveRowMatchesFilters(row, filters({ playerQuery: 'bra' }))).toBe(true);
-    expect(liveRowMatchesFilters(row, filters({ playerQuery: 'zzz' }))).toBe(false);
-  });
-
-  it('matches an exact SteamID64 or EOS ID like the archive search does', () => {
-    const withEos = liveMessageToRow(liveMessage({ eos_id: '0002ABCDEF' }));
-    expect(liveRowMatchesFilters(row, filters({ playerQuery: '76561198000000001' }))).toBe(true);
-    expect(liveRowMatchesFilters(withEos, filters({ playerQuery: '0002abcdef' }))).toBe(true);
-    expect(liveRowMatchesFilters(row, filters({ playerQuery: '76561198000000002' }))).toBe(false);
+  it('does not evaluate the player filter on the client', () => {
+    expect(liveRowMatchesFilters(row, filters({ playerQuery: 'zzz' }))).toBe(true);
+    expect(liveRowMatchesFilters(row, filters({ playerQuery: 'zzz', serverIds: [SERVER_B] }))).toBe(
+      false,
+    );
   });
 });
 
@@ -304,6 +300,21 @@ describe('combineRows', () => {
     const pageOther = apiItemToRow(apiItem({ id: 200, message: 'different' }));
     const combined = combineRows([liveRow], [pageDuplicate, pageOther]);
     expect(combined.map((row) => row.key)).toEqual(['live:live-dup', 'db:200']);
+  });
+});
+
+describe('mergeHeadRows', () => {
+  const rowOf = (id: number) => apiItemToRow(apiItem({ id, message: `m${id}` }));
+
+  it('prepends only the head rows the list does not hold, newest first', () => {
+    const current = [rowOf(3), rowOf(2)];
+    const merged = mergeHeadRows(current, [rowOf(5), rowOf(4), rowOf(3)]);
+    expect(merged.map((row) => row.id)).toEqual(['5', '4', '3', '2']);
+  });
+
+  it('returns the same list when the head has nothing new', () => {
+    const current = [rowOf(3), rowOf(2)];
+    expect(mergeHeadRows(current, [rowOf(3), rowOf(2)])).toBe(current);
   });
 });
 
