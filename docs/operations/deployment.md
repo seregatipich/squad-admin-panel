@@ -82,7 +82,8 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
    each second until it is running and, where it has a healthcheck (`api`, `web`,
    `postgres`, `redis`), healthy — `HEALTH_TIMEOUT`, default 180 s — probes
    `$STAND_URL/health` through Caddy on `127.0.0.1` until it
-   answers with the expected version, prints which services it recreated, moves
+   answers with the expected version (the probe verifies Caddy's publicly issued
+   certificate for the host name; it does not use `curl -k`), prints which services it recreated, moves
    `.release.env` to `.release.prev.env` and writes the new one, and removes panel
    images other than those of the running and the previous release. A deploy that
    fails at any step keeps `.release.env` untouched, so the next one redoes
