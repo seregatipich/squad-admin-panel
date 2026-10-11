@@ -104,6 +104,7 @@ export async function createSession(
   await db.insert(sessions).values({
     id: tokenId,
     playerId: params.playerId,
+    createdAt: now,
     expiresAt,
     lastActivityAt: now,
     ip: params.ip,
