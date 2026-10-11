@@ -1,18 +1,29 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { getLiveBus, type LiveEvent } from './live-bus';
 
+/**
+ * Calls `handler` for every live-bus event of `type` while the component is mounted.
+ *
+ * @param type Event type to listen for; it also tells the server this tab wants
+ *   the opt-in types (chat, combat, …) pushed.
+ * @param handler Receives each matching event.
+ * @param enabled `false` keeps the tab unsubscribed, so the server neither
+ *   pushes the type nor replays its buffered frames on subscribe. Defaults to `true`.
+ */
 export function useLiveSubscription<T extends LiveEvent['type']>(
   type: T,
   handler: (event: Extract<LiveEvent, { type: T }>) => void,
+  enabled = true,
 ): void {
   useEffect(() => {
+    if (!enabled) return;
     const bus = getLiveBus();
     // Passing `type` declares interest, so opt-in types (chat, combat, …) are
     // pushed to this tab only while a consumer is mounted.
     return bus.subscribe((event) => {
       if (event.type === type) handler(event as Extract<LiveEvent, { type: T }>);
     }, type);
-  }, [type, handler]);
+  }, [type, handler, enabled]);
 }
 
 function subscribeToBusState(callback: () => void): () => void {

@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import {
   appendMatchPage,
+  arrivedByHistoryTraversal,
   buildCountApiQuery,
   buildExportUrl,
   buildListApiQuery,
@@ -366,6 +368,20 @@ describe('match list scroll restore', () => {
     expect(shouldDelayMatchScrollRestore(2500, 900, 1600, true)).toBe(true);
     expect(shouldDelayMatchScrollRestore(600, 900, 1600, true)).toBe(false);
     expect(shouldDelayMatchScrollRestore(2500, 900, 1600, false)).toBe(false);
+  });
+});
+
+describe('arrivedByHistoryTraversal', () => {
+  it('is false before any back/forward traversal and true shortly after one', () => {
+    expect(arrivedByHistoryTraversal(Date.now())).toBe(false);
+
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(arrivedByHistoryTraversal(Date.now())).toBe(true);
+  });
+
+  it('forgets the traversal after the window has passed', () => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(arrivedByHistoryTraversal(Date.now() + 60_000)).toBe(false);
   });
 });
 

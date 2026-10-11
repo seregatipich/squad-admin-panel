@@ -103,8 +103,25 @@ describe('priorityErrorMessage', () => {
     );
   });
 
-  it('falls back to a generic message for unknown codes', () => {
-    expect(priorityErrorMessage({ error: 'something_else' })).toContain('something_else');
+  it('falls back to a generic message that does not echo an unknown code', () => {
+    expect(priorityErrorMessage({ error: 'something_else' })).toBe(
+      'Действие не выполнено: неизвестная ошибка',
+    );
+    expect(priorityErrorMessage({})).toBe('Действие не выполнено: неизвестная ошибка');
+  });
+
+  it.each([
+    ['player_already_in_clan', 'игрок уже состоит в клане'],
+    ['cannot_demote_leader', 'главу нельзя понизить'],
+    ['sole_leader_removal', 'единственного главу нельзя удалить'],
+    ['already_leader', 'игрок уже глава клана'],
+    ['leader_conflict', 'у клана уже есть глава'],
+    ['leadership_conflict', 'лидерство только что изменилось'],
+    ['forbidden', 'недостаточно прав'],
+  ])('describes the roster action error %s in Russian', (code, expected) => {
+    const message = priorityErrorMessage({ error: code });
+    expect(message).toContain(expected);
+    expect(message).not.toContain(code);
   });
 });
 
@@ -658,6 +675,69 @@ describe('RosterPanel — подтверждение удаления', () => {
       expect(screen.queryByRole('dialog', { name: 'Удалить участника?' })).not.toBeInTheDocument();
     });
     expect(deleted).toEqual([]);
+  });
+});
+
+describe('RosterPanel — повторное нажатие «Добавить» кандидату', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('отправляет POST один раз, пока первый запрос не завершён', async () => {
+    const posts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const json = (body: unknown) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+        if (url === '/api/v1/me') return json({ player_id: 'p-leader', can_manage_clans: true });
+        if (url.startsWith('/api/v1/players/search')) {
+          return json({
+            items: [
+              {
+                id: 'p-new',
+                canonical_name: 'Новичок',
+                steam_id64: '76561198000000001',
+                eos_id: null,
+                clan_id: null,
+                clan_name: null,
+              },
+            ],
+          });
+        }
+        if (url === '/api/v1/clans/clan-1/members' && init?.method === 'POST') {
+          posts.push(url);
+          return new Promise<Response>(() => {});
+        }
+        if (url.startsWith('/api/v1/clans/clan-1/members')) {
+          return json({
+            clan_id: 'clan-1',
+            items: [member({ player_id: 'p-leader' })],
+            total: 1,
+            page: 1,
+            limit: 25,
+            priority_count: 0,
+            max_priority_slots: 5,
+            viewer_manage_level: 'full',
+          });
+        }
+        return Promise.reject(new Error(`unexpected fetch: ${url}`));
+      }),
+    );
+    const user = userEvent.setup();
+    render(<RosterPanel clanId="clan-1" />);
+    await user.click(await screen.findByRole('button', { name: 'Добавить участника' }));
+    await user.type(await screen.findByRole('searchbox', { name: 'Поиск игрока' }), 'Нович{Enter}');
+    const dialog = await screen.findByRole('dialog');
+    const addButton = await within(dialog).findByRole('button', { name: 'Добавить' });
+
+    await user.click(addButton);
+    await user.click(addButton);
+
+    expect(posts).toHaveLength(1);
+    expect(addButton).toBeDisabled();
   });
 });
 
