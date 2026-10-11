@@ -14,6 +14,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
+import { describeHttpStatus } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { AddMemberModal } from './AddMemberModal';
 import { ImportModal } from './ImportModal';
@@ -123,7 +124,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
     try {
       const r = await fetch(`/api/v1/roles/${id}/members/export`, { credentials: 'include' });
       if (!r.ok) {
-        setActionErr(`Ошибка экспорта: ${r.status}`);
+        setActionErr(`Ошибка экспорта: ${describeHttpStatus(r.status)}`);
         return;
       }
       blob = await r.blob();
