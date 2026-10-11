@@ -133,7 +133,7 @@ function classChars(pattern: string, start: number, end: number): AtomChars {
     let member: AtomChars;
     let memberEnd: number;
     if (pattern[index] === '\\') {
-      member = escapeChars(pattern[index + 1] ?? '');
+      member = escapeChars(pattern.charAt(index + 1));
       memberEnd = index + 2;
     } else {
       member = new Set([(pattern[index] as string).toLowerCase()]);
@@ -141,8 +141,8 @@ function classChars(pattern: string, start: number, end: number): AtomChars {
     }
     if (pattern[memberEnd] === '-' && memberEnd + 1 < end) {
       const rangeEndEscaped = pattern[memberEnd + 1] === '\\';
-      const from = pattern.codePointAt(index) ?? 0;
-      const to = pattern.codePointAt(memberEnd + 1) ?? 0;
+      const from = pattern.codePointAt(index) as number;
+      const to = pattern.codePointAt(memberEnd + 1) as number;
       if (pattern[index] === '\\' || rangeEndEscaped || to - from > MAX_ENUMERATED_CLASS_RANGE) {
         return 'any';
       }

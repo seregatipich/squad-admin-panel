@@ -12,7 +12,7 @@ import { rconCommandStream } from '@squad/shared-types';
 import { and, eq } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { handleChatCommand } from '../src/chat/commands.js';
 import { parseChatLine } from '../src/parser/chat.js';
@@ -243,7 +243,18 @@ describeIfDbAndRedis('handleChatCommand', () => {
       },
     });
     ingestor.ingest(raw);
-    // Allow the fire-and-forget handlers to settle.
+    // The handlers are fire-and-forget: wait until the report row exists, then give a
+    // duplicate the time to show up before asserting "exactly one".
+    await vi.waitFor(
+      async () => {
+        const rows = await db
+          .select()
+          .from(playerReports)
+          .where(eq(playerReports.serverId, SERVER_ID));
+        expect(rows).toHaveLength(1);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     const reports = await db
