@@ -12,24 +12,7 @@ worker-rcon                         events:server:{uuid}       apps/api XREVRANG
 worker-log-ingest                   events:server:{uuid}       worker-discord, worker-automation
   player.connected          ──────►                    ──────► notifications / automation rules
   player.disconnected                                          (persisted to `events` by log-ingest
-  player.name_changed                                          itself, not by a stream consumer)
   match.started / ended
-
-apps/api (install flow)             events:server:{uuid}       web install WebSocket
-  server.install.started    ──────►                    ──────► progress bar, log lines
-  server.install.progress
-  server.install.failed
-  server.install.completed
-
-apps/api (status-reconciler)        events:server:{uuid}       web status polling
-  server.starting           ──────►                    ──────► status badge update
-  server.running
-  server.stopping
-  server.stopped
-
-apps/api (bridge plugin)            events:global              web health card
-  bridge.connected          ──────►                    ──────► bridge status indicator
-  bridge.disconnected
 ```
 
 ### EventEnvelope ID ordering
@@ -83,4 +66,4 @@ if (!result.ok) {
 }
 ```
 
-For event types without a registered payload schema (e.g. `server.updated`, `bridge.connected`), `validatePayload` returns `{ ok: true }` unconditionally — forward-compat for new event types added by future producers.
+For event types without a registered payload schema (e.g. `rcon.connected`), `validatePayload` returns `{ ok: true }` unconditionally — forward-compat for new event types added by future producers.

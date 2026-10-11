@@ -32,7 +32,7 @@ export { buildBannedNameKickMessage };
 export interface HandleBannedNameEventParams {
   /** Server whose RCON stream and moderation ledger receive the action. */
   serverId: string;
-  /** A `player.connected` or `player.name_changed` event envelope. */
+  /** A `player.connected` event envelope. */
   event: EventEnvelope;
 }
 
@@ -100,11 +100,10 @@ async function resolveOrCreatePlayer(
 }
 
 /**
- * BANNAME-2 enforcement for `player.connected` and `player.name_changed`.
+ * BANNAME-2 enforcement for `player.connected`.
  * Matches the event's current nickname against cached active rules and, on a
  * hit, kicks (via worker-rcon) or alerts, records the moderation ledger entry,
- * and emits a `banname.matched` event plus live-bus frame. Both event types use
- * this single path so cooldown and escalation behavior cannot diverge.
+ * and emits a `banname.matched` event plus live-bus frame.
  *
  * @param db - Database used for player resolution and enforcement records.
  * @param redis - Redis client used for cooldowns, RCON commands, and live events.
@@ -118,7 +117,7 @@ export async function handleBannedNameEvent(
   { serverId, event }: HandleBannedNameEventParams,
   cache: BannedNameRuleCache,
 ): Promise<BannedNameEventOutcome> {
-  if (event.type !== 'player.connected' && event.type !== 'player.name_changed') {
+  if (event.type !== 'player.connected') {
     return { outcome: 'ignored' };
   }
   const payload = event.payload as BannedNameEventPayload;

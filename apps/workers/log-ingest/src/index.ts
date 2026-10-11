@@ -358,9 +358,6 @@ async function main() {
             )
             .finally(() => enforceOnNewEvent(enforcement, serverId, e, isNew));
         }
-        if (e.type === 'player.name_changed') {
-          void enforceOnNewEvent(enforcement, serverId, e, isNew);
-        }
       }
     };
     if (wanted.source.kind === 'ssh') {

@@ -61,7 +61,7 @@ describe('rconRefreshScopesForEvent', () => {
   });
 
   it('ignores events RCON does not report on', () => {
-    expect(rconRefreshScopesForEvent('player.name_changed')).toBeNull();
+    expect(rconRefreshScopesForEvent('performance.degraded')).toBeNull();
     expect(rconRefreshScopesForEvent('combat_damage')).toBeNull();
     expect(rconRefreshScopesForEvent('')).toBeNull();
   });

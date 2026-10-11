@@ -228,7 +228,7 @@ describeIfDb('handleBannedIpConnect', () => {
         await handleBannedIpConnect(
           db,
           redis,
-          { serverId: SERVER_ID, event: { ...rest, type: 'player.name_changed' } },
+          { serverId: SERVER_ID, event: { ...rest, type: 'player.disconnected' } },
           cache,
         )
       ).outcome,
