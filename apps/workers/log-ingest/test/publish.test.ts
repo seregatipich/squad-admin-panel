@@ -19,102 +19,100 @@ function makeEnvelope(overrides?: Partial<EventEnvelope>): EventEnvelope {
   };
 }
 
-function makeRedis(setResult: 'OK' | null = 'OK') {
+/** The slice of ioredis `publish` uses; `alreadyPublished` is what `EXISTS` answers. */
+function makeRedis(alreadyPublished = false) {
   return {
-    set: vi.fn().mockResolvedValue(setResult),
+    exists: vi.fn().mockResolvedValue(alreadyPublished ? 1 : 0),
+    set: vi.fn().mockResolvedValue('OK'),
     xadd: vi.fn().mockResolvedValue('0-1'),
-  } as never;
+  };
 }
 
 describe('publish', () => {
-  it('claims dedup key and XADDs to per-server stream on first call', async () => {
-    const redis = makeRedis('OK');
-    const envelope = makeEnvelope();
-    await publish(redis, envelope);
+  it('XADDs to the per-server stream and records the dedup key on first call', async () => {
+    const redis = makeRedis();
+    await publish(redis as never, makeEnvelope());
 
-    expect(
-      (redis as ReturnType<typeof makeRedis> & { set: ReturnType<typeof vi.fn> }).set,
-    ).toHaveBeenCalledOnce();
-    const setArgs = (redis as ReturnType<typeof makeRedis> & { set: ReturnType<typeof vi.fn> }).set
-      .mock.calls[0];
-    expect(setArgs[0]).toContain(EVENT_ID);
-    expect(setArgs[4]).toBe('NX');
-
-    expect(
-      (redis as ReturnType<typeof makeRedis> & { xadd: ReturnType<typeof vi.fn> }).xadd,
-    ).toHaveBeenCalledOnce();
-    const xaddArgs = (redis as ReturnType<typeof makeRedis> & { xadd: ReturnType<typeof vi.fn> })
-      .xadd.mock.calls[0];
-    expect(xaddArgs[0]).toBe(`events:server:${SERVER_ID}`);
+    expect(redis.xadd).toHaveBeenCalledOnce();
+    expect(redis.xadd.mock.calls[0][0]).toBe(`events:server:${SERVER_ID}`);
+    expect(redis.set).toHaveBeenCalledOnce();
+    expect(redis.set.mock.calls[0][0]).toContain(EVENT_ID);
   });
 
-  it('skips XADD when dedup key is already set (duplicate)', async () => {
-    const redis = makeRedis(null);
-    await publish(redis, makeEnvelope());
+  it('skips XADD when the dedup key is already set (duplicate)', async () => {
+    const redis = makeRedis(true);
+    await publish(redis as never, makeEnvelope());
 
-    expect(
-      (redis as ReturnType<typeof makeRedis> & { set: ReturnType<typeof vi.fn> }).set,
-    ).toHaveBeenCalledOnce();
-    expect(
-      (redis as ReturnType<typeof makeRedis> & { xadd: ReturnType<typeof vi.fn> }).xadd,
-    ).not.toHaveBeenCalled();
+    expect(redis.exists).toHaveBeenCalledOnce();
+    expect(redis.xadd).not.toHaveBeenCalled();
+    expect(redis.set).not.toHaveBeenCalled();
   });
 
   it('routes to events:global stream when server_id is null', async () => {
-    const redis = makeRedis('OK');
-    const envelope = makeEnvelope({ server_id: null });
-    await publish(redis, envelope);
+    const redis = makeRedis();
+    await publish(redis as never, makeEnvelope({ server_id: null }));
 
-    const xaddArgs = (redis as ReturnType<typeof makeRedis> & { xadd: ReturnType<typeof vi.fn> })
-      .xadd.mock.calls[0];
-    expect(xaddArgs[0]).toBe('events:global');
+    expect(redis.xadd.mock.calls[0][0]).toBe('events:global');
   });
 
   it('uses MAXLEN ~ 10000 cap on XADD', async () => {
-    const redis = makeRedis('OK');
-    await publish(redis, makeEnvelope());
+    const redis = makeRedis();
+    await publish(redis as never, makeEnvelope());
 
-    const xaddArgs = (redis as ReturnType<typeof makeRedis> & { xadd: ReturnType<typeof vi.fn> })
-      .xadd.mock.calls[0] as string[];
+    const xaddArgs = redis.xadd.mock.calls[0] as string[];
     expect(xaddArgs).toContain('MAXLEN');
     expect(xaddArgs).toContain('~');
     expect(xaddArgs).toContain('10000');
   });
 
   it('serializes the envelope as JSON under the "envelope" field', async () => {
-    const redis = makeRedis('OK');
-    const envelope = makeEnvelope();
-    await publish(redis, envelope);
+    const redis = makeRedis();
+    await publish(redis as never, makeEnvelope());
 
-    const xaddArgs = (redis as ReturnType<typeof makeRedis> & { xadd: ReturnType<typeof vi.fn> })
-      .xadd.mock.calls[0] as string[];
+    const xaddArgs = redis.xadd.mock.calls[0] as string[];
     const envelopeIdx = xaddArgs.indexOf('envelope');
     expect(envelopeIdx).toBeGreaterThan(0);
-    const serialized = xaddArgs[envelopeIdx + 1];
-    expect(JSON.parse(serialized as string)).toMatchObject({ event_id: EVENT_ID });
+    expect(JSON.parse(xaddArgs[envelopeIdx + 1] as string)).toMatchObject({ event_id: EVENT_ID });
   });
 
-  it('sets dedup key with NX and EX options', async () => {
-    const redis = makeRedis('OK');
-    await publish(redis, makeEnvelope());
+  it('sets the dedup key with an expiry', async () => {
+    const redis = makeRedis();
+    await publish(redis as never, makeEnvelope());
 
-    const setArgs = (redis as ReturnType<typeof makeRedis> & { set: ReturnType<typeof vi.fn> }).set
-      .mock.calls[0] as unknown[];
-    expect(setArgs).toContain('EX');
-    expect(setArgs).toContain('NX');
+    const setArgs = redis.set.mock.calls[0] as unknown[];
     const exIdx = setArgs.indexOf('EX');
-    expect(typeof setArgs[exIdx + 1]).toBe('number');
+    expect(exIdx).toBeGreaterThan(0);
     expect(setArgs[exIdx + 1] as number).toBeGreaterThan(0);
   });
 
-  it('releases the dedup key when XADD fails so a retry can publish', async () => {
-    const redis = {
-      set: vi.fn().mockResolvedValue('OK'),
-      del: vi.fn().mockResolvedValue(1),
-      xadd: vi.fn().mockRejectedValue(new Error('redis down')),
-    };
-    await expect(publish(redis as never, makeEnvelope())).rejects.toThrow('redis down');
+  it('sets the dedup key only after the XADD succeeded', async () => {
+    const order: string[] = [];
+    const redis = makeRedis();
+    redis.xadd.mockImplementation(async () => {
+      order.push('xadd');
+      return '0-1';
+    });
+    redis.set.mockImplementation(async () => {
+      order.push('set');
+      return 'OK';
+    });
 
-    expect(redis.del).toHaveBeenCalledWith(redis.set.mock.calls[0][0]);
+    await publish(redis as never, makeEnvelope());
+
+    expect(order).toEqual(['xadd', 'set']);
+  });
+
+  // Regression: the key used to be claimed before the XADD and released with a
+  // DEL on failure; when Redis was down the DEL failed as well, the claim
+  // survived and the replay of the line was skipped, losing the event for good.
+  it('leaves no dedup key behind when XADD fails, so a replay can publish', async () => {
+    const redis = makeRedis();
+    redis.xadd.mockRejectedValueOnce(new Error('redis down'));
+
+    await expect(publish(redis as never, makeEnvelope())).rejects.toThrow('redis down');
+    expect(redis.set).not.toHaveBeenCalled();
+
+    await publish(redis as never, makeEnvelope());
+    expect(redis.xadd).toHaveBeenCalledTimes(2);
   });
 });

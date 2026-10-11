@@ -125,3 +125,5 @@ Tests use hardcoded Squad log line samples matching actual v10.3.1 output docume
 | `a2s.test.ts`, `a2s-probe.test.ts` | probe outcomes, address policy with a stub resolver, the checked address is the one queried, `visible: null` plus `last_success_at` |
 | `client.test.ts` | the RCON client refuses hostnames resolving to loopback, link-local, unspecified or non-allowlisted private addresses (stub resolver) |
 | `chat-broadcast.integration.test.ts` | each chat line is XADDed to `rcon:chat:{id}`; a feed failure does not cost the archive or the live frame |
+| `supervisor-backoff.test.ts` | a server that accepts auth and drops the session keeps doubling the reconnect backoff; a session that stayed up `stableConnectionMs` resets it |
+| `chat-queue-bound.test.ts` | the per-server chat queue drops lines beyond 500 queued, keeps order and survives a failing line |

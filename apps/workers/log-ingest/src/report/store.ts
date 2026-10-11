@@ -5,6 +5,13 @@ import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import type { ParsedReport } from '../parser/report.js';
 
+/**
+ * How far back a pending report by the same reporter against the same target
+ * absorbs a new `!report` line (its body is appended). Unrelated to
+ * `CHAT_DEDUP_TTL_SECONDS` in `chat/dedupe.ts`: that 15 s claim only keeps the
+ * log tail and the RCON feed from delivering one line twice, while this window
+ * merges a player's repeated reports into one.
+ */
 const REPORT_DEDUP_WINDOW_MS = 5 * 60 * 1000;
 export const LIVE_BUS_CHANNEL = 'live-bus';
 
@@ -280,24 +287,28 @@ export async function handleReport(
   }
 
   const reportId = deterministicId;
-  await db.insert(playerReports).values({
-    id: reportId,
-    serverId,
-    reporterPlayerId,
-    targetPlayerId,
-    targetRaw: report.targetRaw,
-    body: report.body,
-    source: 'ingame',
-    status: 'pending',
-  });
-
-  const envelope = await writeEvent(db, {
-    serverId,
-    reportId,
-    occurredAt,
-    reporterPlayerId,
-    targetPlayerId,
-    report,
+  // The row and its `player_report` event commit together: the replay guard at
+  // the top returns early for a line whose row exists, so a crash between two
+  // separate writes would lose the event for good.
+  const envelope = await db.transaction(async (tx) => {
+    await tx.insert(playerReports).values({
+      id: reportId,
+      serverId,
+      reporterPlayerId,
+      targetPlayerId,
+      targetRaw: report.targetRaw,
+      body: report.body,
+      source: 'ingame',
+      status: 'pending',
+    });
+    return writeEvent(tx, {
+      serverId,
+      reportId,
+      occurredAt,
+      reporterPlayerId,
+      targetPlayerId,
+      report,
+    });
   });
   await publishEvent(redis, envelope);
 
