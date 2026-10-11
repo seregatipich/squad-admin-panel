@@ -10,7 +10,6 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
-import { sweepServerConfigDrift } from './config-drift.js';
 import {
   ADMINS_CFG_SYNC_GROUP,
   acknowledgeAndDeleteAdminsCfgEntry,
@@ -32,9 +31,6 @@ const requiredEnv = (name: string): string => {
 
 const SERVERS_REFRESH_MS = 30_000;
 const DRIFT_INTERVAL_MS = positiveIntEnv('ADMINS_CFG_DRIFT_INTERVAL_MS', 5 * 60_000);
-// CFG-2 (#64): generic per-file drift sweep over the non-managed config files
-// (separate cadence from the Admins.cfg managed-segment sweep above).
-const CONFIG_DRIFT_INTERVAL_MS = positiveIntEnv('CONFIG_DRIFT_INTERVAL_MS', 5 * 60_000);
 const STREAM_BLOCK_MS = 5_000;
 // Pending-message claim cadence + minimum-idle window. A message that has
 // been delivered to *some* consumer but not XACK'd within `RECLAIM_MIN_IDLE_MS`
@@ -389,30 +385,11 @@ async function main() {
     }
   }
 
-  async function configDriftSweep(): Promise<void> {
-    for (const serverId of activeServerIds) {
-      if (stopped) return;
-      try {
-        const status = await sweepServerConfigDrift(ctx, serverId);
-        const drifted = Object.entries(status.files)
-          .filter(([, f]) => f.state === 'drift')
-          .map(([name]) => name);
-        if (drifted.length > 0) {
-          log.warn({ serverId, files: drifted }, 'config files drifted — awaiting resolution');
-        }
-      } catch (err) {
-        log.error({ serverId, err: (err as Error).message }, 'config drift sweep failed');
-      }
-    }
-  }
-
   const guardedReclaim = skipWhileRunning(reclaimPendingMessages);
   const guardedDriftSweep = skipWhileRunning(driftSweep);
-  const guardedConfigDriftSweep = skipWhileRunning(configDriftSweep);
 
   let refreshTimer: NodeJS.Timeout | null = null;
   let driftTimer: NodeJS.Timeout | null = null;
-  let configDriftTimer: NodeJS.Timeout | null = null;
   let reclaimTimer: NodeJS.Timeout | null = null;
   let relayTimer: NodeJS.Timeout | null = null;
   let stopHeartbeat = () => {};
@@ -445,7 +422,6 @@ async function main() {
       stopHeartbeat();
       if (refreshTimer) clearInterval(refreshTimer);
       if (driftTimer) clearInterval(driftTimer);
-      if (configDriftTimer) clearInterval(configDriftTimer);
       if (reclaimTimer) clearInterval(reclaimTimer);
       if (relayTimer) clearInterval(relayTimer);
       await waitForInFlightWork();
@@ -499,11 +475,6 @@ async function main() {
       log.error({ err: (err as Error).message }, 'drift sweep failed'),
     );
   }, DRIFT_INTERVAL_MS);
-  configDriftTimer = setInterval(() => {
-    guardedConfigDriftSweep().catch((err) =>
-      log.error({ err: (err as Error).message }, 'config drift sweep failed'),
-    );
-  }, CONFIG_DRIFT_INTERVAL_MS);
   reclaimTimer = setInterval(() => {
     guardedReclaim().catch((err) =>
       log.error({ err: (err as Error).message }, 'reclaim sweep failed'),

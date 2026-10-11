@@ -58,7 +58,6 @@
 | `ROLE_EXPIRER_INTERVAL_MS` | no | `60000` | worker-role-expirer | Tick that clears expired role grants. | no |
 | `ROLE_EXPIRY_REMINDER_INTERVAL_MS` | no | `86400000` | worker-role-expirer | Daily VIP expiry reminder pass. | no |
 | `VIP_RENEWAL_INTERVAL_MS` | no | `3600000` | worker-role-expirer | Subscription renewal pass; charges every subscription whose `next_renewal_at` is due. | no |
-| `CONFIG_DRIFT_INTERVAL_MS` | no | `300000` | worker-config-sync | Config-drift sweep: compares each non-managed config file's on-disk sha256 against its `config_versions` tip. | no |
 | `ADMINS_CFG_RELAY_INTERVAL_MS` / `ADMINS_CFG_RELAY_XADD_TIMEOUT_MS` | no | `1000` / `5000` | worker-config-sync | Cadence of the Admins.cfg post-commit outbox relay and the upper bound of one `XADD`; a timed-out row stays pending for the next pass. | no |
 | `LEADERBOARD_AGGREGATOR_INTERVAL_MS` | no | `900000` | worker-leaderboard-aggregator | Leaderboard recompute tick. | no |
 | `LEADERBOARD_BACKFILL_MONTHS` | no | `0` | worker-leaderboard-aggregator | Calendar months of `player_stat_periods` month rows to recompute once at startup (`0` disables). | no |
