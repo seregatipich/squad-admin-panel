@@ -1,7 +1,10 @@
 # worker-steam-refresh
 
 `worker-steam-refresh` gradually fills and renews the Steam snapshot stored on
-`players`. Each tick:
+`players`. Each tick repeats the following per batch, for up to ten batches
+(1,000 players, about 25,000 Steam calls a day at the hourly default) and five
+minutes; it stops earlier when nobody is stale, when more than half of a batch
+failed (a Steam outage or rate limit), or when a batch is not full:
 
 1. Selects at most 100 players with a SteamID whose `steam_checked_at` is NULL
    or at least seven days old, oldest first.
