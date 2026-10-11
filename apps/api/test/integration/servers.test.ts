@@ -618,6 +618,78 @@ describe('launch settings reach an existing container (#30, finding #320)', () =
     expect(calls).toEqual([`stop:squad-${id}`, `rm:squad-${id}`, `run:${id}`]);
     expect(runs[0]).toMatchObject({ game_port: 7797, max_players: 64, tickrate: 40 });
   });
+
+  // #157: a server without limits must start exactly as before; the limit
+  // fields are left out of the request, not sent as null.
+  it('starts a server without limits with no limit fields in container_run', async () => {
+    const { id, cookie, runs } = await createServerWithStoppedContainer('limits-none');
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/start`,
+      headers: { cookie },
+    });
+
+    expect(resp.statusCode).toBe(200);
+    for (const field of ['memory_mb', 'memory_reservation_mb', 'pids_limit']) {
+      expect(runs[0], field).not.toHaveProperty(field);
+    }
+  });
+
+  it('recreates the container with the saved resource limits on start and restart', async () => {
+    const { id, cookie, runs } = await createServerWithStoppedContainer('limits-applied');
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/settings`,
+      headers: { cookie },
+      payload: { memory_max_mb: 8192, memory_high_mb: 6144, pids_limit: 2048 },
+    });
+    expect(put.statusCode).toBe(200);
+    const limits = { memory_mb: 8192, memory_reservation_mb: 6144, pids_limit: 2048 };
+
+    await h.app.inject({ method: 'POST', url: `/api/v1/servers/${id}/start`, headers: { cookie } });
+    expect(runs[0]).toMatchObject(limits);
+
+    await h.db.update(servers).set({ status: 'stopped' }).where(eq(servers.id, id));
+    await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/restart`,
+      headers: { cookie },
+    });
+    expect(runs[1]).toMatchObject(limits);
+  });
+
+  it('applies a changed limit on the next restart and drops a cleared one', async () => {
+    const { id, cookie, runs } = await createServerWithStoppedContainer('limits-changed');
+    const put = (payload: object) =>
+      h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/servers/${id}/settings`,
+        headers: { cookie },
+        payload,
+      });
+    const restart = async () => {
+      await h.db.update(servers).set({ status: 'stopped' }).where(eq(servers.id, id));
+      return h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${id}/restart`,
+        headers: { cookie },
+      });
+    };
+
+    await put({ pids_limit: 1024 });
+    expect((await restart()).statusCode).toBe(200);
+    expect(runs[0]).toMatchObject({ pids_limit: 1024 });
+
+    await put({ pids_limit: 4096, memory_max_mb: 4096 });
+    expect((await restart()).statusCode).toBe(200);
+    expect(runs[1]).toMatchObject({ pids_limit: 4096, memory_mb: 4096 });
+
+    await put({ pids_limit: null, memory_max_mb: null });
+    expect((await restart()).statusCode).toBe(200);
+    expect(runs[2]).not.toHaveProperty('pids_limit');
+    expect(runs[2]).not.toHaveProperty('memory_mb');
+  });
 });
 
 describe('POST /api/v1/servers/:id/stop', () => {

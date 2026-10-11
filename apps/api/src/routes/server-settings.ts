@@ -88,7 +88,10 @@ function serializeSettings(row: typeof serverSettings.$inferSelect) {
     niceness: row.niceness,
     memory_high_mb: row.memoryHighMb,
     memory_max_mb: row.memoryMaxMb,
+    pids_limit: row.pidsLimit,
     io_weight: row.ioWeight,
+    seed_live_at: row.seedLiveAt,
+    seed_hysteresis: row.seedHysteresis,
     chat_commands_enabled: row.chatCommandsEnabled,
     rules_text: row.rulesText,
     archive_logs_to_backup: row.archiveLogsToBackup,
@@ -104,9 +107,16 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
    * - Port changes only allowed when server is stopped/ready/pending/failed.
    * - `multihome` must be a bare IP literal (it becomes a launch argument).
    * - Launch-arg and cgroup knobs (extra_args, cpu_affinity, cpu_weight,
-   *   niceness, memory_high_mb, memory_max_mb, io_weight) are rejected with
-   *   400 unless unset (''/null, then ignored): the container is never started
-   *   with them (#53). The stored columns are still echoed back read-only.
+   *   niceness, io_weight) are rejected with 400 unless unset (''/null, then
+   *   ignored): the container is never started with them (#53). The stored
+   *   columns are still echoed back read-only.
+   * - Resource limits `memory_max_mb` (`docker run --memory`), `memory_high_mb`
+   *   (`--memory-reservation`) and `pids_limit` (`--pids-limit`) are stored
+   *   (`null` = unlimited) and reach the container the next time it is
+   *   created, i.e. on the next start or restart (#157) — like the ports and
+   *   `max_players`, a running container keeps the limits it was created with.
+   *   A soft limit above the effective hard limit answers 400
+   *   `memory_high_exceeds_max`.
    * - New ports must not conflict with other active servers' ports.
    * - Same-server ports (across all four port fields) must all be distinct.
    * - If ports change, the new UFW rules are added first (a failure rolls
@@ -204,6 +214,24 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
+      // --- the body's soft limit must fit the hard limit that will be stored ---
+      // (the schema only compares the two when one request carries both)
+      const effectiveMemoryHighMb =
+        body.memory_high_mb !== undefined ? body.memory_high_mb : currentSettings.memoryHighMb;
+      const effectiveMemoryMaxMb =
+        body.memory_max_mb !== undefined ? body.memory_max_mb : currentSettings.memoryMaxMb;
+      if (
+        effectiveMemoryHighMb !== null &&
+        effectiveMemoryMaxMb !== null &&
+        effectiveMemoryHighMb > effectiveMemoryMaxMb
+      ) {
+        reply.code(400);
+        return {
+          error: 'memory_high_exceeds_max',
+          message: 'The soft memory limit must not exceed the hard memory limit.',
+        };
+      }
+
       // --- build the update set ---
       const updateSet: Partial<typeof serverSettings.$inferInsert> = {};
 
@@ -214,6 +242,9 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       if (body.max_players !== undefined) updateSet.maxPlayers = body.max_players;
       if (body.tickrate !== undefined) updateSet.tickrate = body.tickrate;
       if (body.multihome !== undefined) updateSet.multihome = body.multihome ?? null;
+      if (body.memory_high_mb !== undefined) updateSet.memoryHighMb = body.memory_high_mb;
+      if (body.memory_max_mb !== undefined) updateSet.memoryMaxMb = body.memory_max_mb;
+      if (body.pids_limit !== undefined) updateSet.pidsLimit = body.pids_limit;
       if (body.chat_commands_enabled !== undefined)
         updateSet.chatCommandsEnabled = body.chat_commands_enabled;
       if ('rules_text' in body) updateSet.rulesText = body.rules_text ?? null;

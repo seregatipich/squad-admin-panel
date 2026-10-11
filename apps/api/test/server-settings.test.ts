@@ -1,4 +1,5 @@
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import { serverSettingsView } from '@squad/shared-types';
 import { eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -192,8 +193,6 @@ describe('PUT /api/v1/servers/:id/settings', () => {
     const cookie = await loginAsOwner(h);
 
     for (const payload of [
-      { memory_max_mb: 8192 },
-      { memory_high_mb: 4096 },
       { cpu_weight: 500 },
       { cpu_affinity: '0-3' },
       { niceness: -5 },
@@ -213,9 +212,139 @@ describe('PUT /api/v1/servers/:id/settings', () => {
       .select()
       .from(serverSettings)
       .where(eq(serverSettings.serverId, serverId));
-    expect(row?.memoryMaxMb).toBeNull();
     expect(row?.cpuWeight).toBeNull();
     expect(row?.extraArgs).toBe('');
+  });
+
+  // #157: memory and PID limits are applied to the container at creation.
+  describe('resource limits (#157)', () => {
+    async function putSettings(serverId: string, payload: object) {
+      return h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/servers/${serverId}/settings`,
+        headers: { cookie: await loginAsOwner(h), 'content-type': 'application/json' },
+        payload,
+      });
+    }
+
+    async function readRow(serverId: string) {
+      const [row] = await h.db
+        .select()
+        .from(serverSettings)
+        .where(eq(serverSettings.serverId, serverId));
+      return row;
+    }
+
+    it('stores the limits and echoes them back, then clears them with null', async () => {
+      const serverId = await seedServer({ slug: 'settings-limits-store', status: 'running' });
+
+      const set = await putSettings(serverId, {
+        memory_max_mb: 8192,
+        memory_high_mb: 6144,
+        pids_limit: 2048,
+      });
+      expect(set.statusCode).toBe(200);
+      expect(set.json()).toMatchObject({
+        memory_max_mb: 8192,
+        memory_high_mb: 6144,
+        pids_limit: 2048,
+      });
+      expect(await readRow(serverId)).toMatchObject({
+        memoryMaxMb: 8192,
+        memoryHighMb: 6144,
+        pidsLimit: 2048,
+      });
+
+      const cleared = await putSettings(serverId, {
+        memory_max_mb: null,
+        memory_high_mb: null,
+        pids_limit: null,
+      });
+      expect(cleared.statusCode).toBe(200);
+      expect(await readRow(serverId)).toMatchObject({
+        memoryMaxMb: null,
+        memoryHighMb: null,
+        pidsLimit: null,
+      });
+    });
+
+    // The settings page validates the PUT response with serverSettingsView and
+    // reports a response it cannot parse as an error after a successful save.
+    it('answers with a body the settings page accepts', async () => {
+      const serverId = await seedServer({ slug: 'settings-limits-view', status: 'stopped' });
+
+      const res = await putSettings(serverId, { pids_limit: 1024, memory_max_mb: 4096 });
+
+      expect(res.statusCode).toBe(200);
+      const view = serverSettingsView.safeParse(res.json());
+      expect(view.success, JSON.stringify(res.json())).toBe(true);
+      expect(view.data).toMatchObject({ pids_limit: 1024, memory_max_mb: 4096 });
+    });
+
+    it('leaves a limit alone when the request does not mention it', async () => {
+      const serverId = await seedServer({ slug: 'settings-limits-untouched' });
+      await putSettings(serverId, { pids_limit: 512 });
+
+      const res = await putSettings(serverId, { max_players: 70 });
+
+      expect(res.statusCode).toBe(200);
+      expect(await readRow(serverId)).toMatchObject({ pidsLimit: 512, maxPlayers: 70 });
+    });
+
+    it('rejects out-of-range limits → 400 and stores nothing', async () => {
+      const serverId = await seedServer({ slug: 'settings-limits-range' });
+
+      for (const payload of [
+        { memory_max_mb: 100 },
+        { memory_max_mb: 2_000_000 },
+        { memory_high_mb: 0 },
+        { pids_limit: 10 },
+        { pids_limit: 100_000 },
+        { pids_limit: 512.5 },
+      ]) {
+        const res = await putSettings(serverId, payload);
+        expect(res.statusCode, JSON.stringify(payload)).toBe(400);
+      }
+
+      expect(await readRow(serverId)).toMatchObject({
+        memoryMaxMb: null,
+        memoryHighMb: null,
+        pidsLimit: null,
+      });
+    });
+
+    it('rejects a soft limit above the hard limit, also against the stored value', async () => {
+      const serverId = await seedServer({ slug: 'settings-limits-order' });
+
+      const together = await putSettings(serverId, { memory_high_mb: 8192, memory_max_mb: 4096 });
+      expect(together.statusCode).toBe(400);
+
+      await putSettings(serverId, { memory_max_mb: 4096 });
+      const softAboveStoredHard = await putSettings(serverId, { memory_high_mb: 8192 });
+      expect(softAboveStoredHard.statusCode).toBe(400);
+      expect(softAboveStoredHard.json()).toMatchObject({ error: 'memory_high_exceeds_max' });
+
+      await putSettings(serverId, { memory_high_mb: 2048 });
+      const hardBelowStoredSoft = await putSettings(serverId, { memory_max_mb: 1024 });
+      expect(hardBelowStoredSoft.statusCode).toBe(400);
+      expect(hardBelowStoredSoft.json()).toMatchObject({ error: 'memory_high_exceeds_max' });
+
+      expect(await readRow(serverId)).toMatchObject({ memoryMaxMb: 4096, memoryHighMb: 2048 });
+    });
+
+    it('rejects an unauthenticated request → 401 and stores nothing', async () => {
+      const serverId = await seedServer({ slug: 'settings-limits-auth' });
+
+      const res = await h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/servers/${serverId}/settings`,
+        headers: { 'content-type': 'application/json' },
+        payload: { pids_limit: 512 },
+      });
+
+      expect(res.statusCode).toBe(401);
+      expect((await readRow(serverId))?.pidsLimit).toBeNull();
+    });
   });
 
   it('still accepts the unset value of each resource knob → 200', async () => {
