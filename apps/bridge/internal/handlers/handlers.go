@@ -97,7 +97,7 @@ type Dispatcher struct {
 	// statfsFn samples the filesystem at a path. Tests stub it; production uses syscall.Statfs.
 	statfsFn func(path string, st *syscall.Statfs_t) error
 	// dockerDfFn returns panel-owned volumes/images and the squad-depot byte total.
-	// Tests stub it; production shells out to `docker system df --format '{{json .}}' -v`.
+	// Tests stub it; production shells out to `docker image ls --format '{{json .}}'`.
 	dockerDfFn func(ctx context.Context) ([]dockerVol, []dockerImg, int64, error)
 }
 

@@ -53,11 +53,20 @@ type panelDiskUsageResult struct {
 }
 
 const (
-	defaultPanelRoot  = "/var/lib/squad-panel"
+	defaultPanelRoot = "/var/lib/squad-panel"
+	// panelDiskCacheTTL is how long a computed report counts as fresh. Past it
+	// the report is still served, and refreshed in the background.
 	panelDiskCacheTTL = 5 * time.Minute
-	// panelDiskForceMinInterval rate-limits force=true: a forced refresh
-	// within this window of the last computation is served from the cache.
+	// panelDiskForceMinInterval rate-limits refreshes: force=true, and the
+	// retry after a failed refresh, start a computation only when the last
+	// one began at least this long ago.
 	panelDiskForceMinInterval = 30 * time.Second
+	// panelDiskColdWaitDefault is how long a request that finds no cached
+	// report at all waits for the first computation. It stays below the API
+	// client's 30 s call timeout so the caller gets an answer instead of a
+	// timeout; the computation carries on and fills the cache for the next
+	// request.
+	panelDiskColdWaitDefault = 25 * time.Second
 	// panelDiskComputeTimeout bounds one full du/docker pass so a hung
 	// du or docker daemon cannot pin the computation forever.
 	panelDiskComputeTimeout = 2 * time.Minute
@@ -89,6 +98,9 @@ type panelDiskCall struct {
 	err  error
 }
 
+// panelDiskColdWait is a variable only so tests can shorten it.
+var panelDiskColdWait = panelDiskColdWaitDefault
+
 // panelDiskCacheMu guards only the cache fields and the in-flight pointer;
 // it is never held while du/docker run, so cache hits never wait behind a
 // slow computation.
@@ -97,14 +109,23 @@ var (
 	panelDiskCacheVal    *panelDiskUsageResult
 	panelDiskCacheStored time.Time
 	panelDiskInflight    *panelDiskCall
+	// panelDiskLastStarted is when the latest computation began, successful or not.
+	panelDiskLastStarted time.Time
 )
 
-func resetPanelDiskUsageCache() {
-	panelDiskCacheMu.Lock()
-	panelDiskCacheVal = nil
-	panelDiskCacheStored = time.Time{}
-	panelDiskInflight = nil
-	panelDiskCacheMu.Unlock()
+// duCommandArgs is the argv of the `du -sb` walk. The walk runs as root over
+// trees of game saves, so it is prefixed with `ionice -c3` (idle I/O class)
+// and `nice -n 19` where those binaries exist, keeping it from competing with
+// the game servers for disk and CPU.
+func duCommandArgs(lookPath func(string) (string, error), path string) []string {
+	args := []string{"du", "-sb", path}
+	if nice, err := lookPath("nice"); err == nil {
+		args = append([]string{nice, "-n", "19"}, args...)
+	}
+	if ionice, err := lookPath("ionice"); err == nil {
+		args = append([]string{ionice, "-c3"}, args...)
+	}
+	return args
 }
 
 func realDuBytes(ctx context.Context, path string) (int64, error) {
@@ -114,7 +135,8 @@ func realDuBytes(ctx context.Context, path string) (int64, error) {
 		}
 		return 0, err
 	}
-	out, err := exec.CommandContext(ctx, "du", "-sb", path).Output()
+	argv := duCommandArgs(exec.LookPath, path)
+	out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).Output()
 	if err != nil {
 		return 0, err
 	}
@@ -134,7 +156,7 @@ func realStatfs(path string, st *syscall.Statfs_t) error {
 }
 
 // parseHumanSize parses a human-readable byte string like "1.2GB", "512MB", "0B"
-// produced by `docker system df --format '{{json .}}'` and the "Total
+// produced by `docker image ls --format '{{json .}}'` and the "Total
 // reclaimed space" line of `docker system prune`. Docker formats both with
 // go-units HumanSize, which is decimal (kB=1e3, MB=1e6, GB=1e9, TB=1e12), so
 // the multipliers are powers of 1000, not 1024. Returns 0 on empty input.
@@ -173,7 +195,7 @@ func parseHumanSize(s string) (int64, error) {
 
 // volumeOnDiskBytes returns the byte size of a docker volume, walking the
 // real on-disk path. For bind-mounted volumes (`-o type=none -o o=bind`)
-// `docker system df --format ... -v` reports 0B because the data is not
+// `docker system df` reports 0B because the data is not
 // owned by docker — we have to inspect the volume's `Options.device`
 // (or fall back to `Mountpoint`) and `du -sb` it ourselves.
 // A volume that does not exist yields (0, errNoSuchVolume).
@@ -214,33 +236,59 @@ func isNoSuchVolume(stderr []byte) bool {
 	return strings.Contains(strings.ToLower(string(stderr)), "no such volume")
 }
 
-// dockerSystemDfReport mirrors the part of `docker system df --format
-// '{{json .}}' -v` we use: the `Images` array, filtered against the
-// panel-owned allowlist. Volume sizes come from volumeOnDiskBytes instead,
-// because df reports 0B for bind-mounted volumes.
-type dockerSystemDfReport struct {
-	Images []struct {
-		Repository string `json:"Repository"`
-		Tag        string `json:"Tag"`
-		Size       string `json:"Size"`
-	} `json:"Images"`
+// dockerImageListLine is one line of `docker image ls --format '{{json .}}'`.
+// Only the panel-owned images are kept (see panelOwnedImages). Volume sizes
+// come from volumeOnDiskBytes instead, because docker reports 0B for
+// bind-mounted volumes.
+type dockerImageListLine struct {
+	Repository string `json:"Repository"`
+	Tag        string `json:"Tag"`
+	Size       string `json:"Size"`
 }
 
-func realDockerDiskBreakdown(ctx context.Context) ([]dockerVol, []dockerImg, int64, error) {
-	out, err := exec.CommandContext(ctx, "docker", "system", "df", "--format", "{{json .}}", "-v").Output()
-	if err != nil {
-		return nil, nil, 0, fmt.Errorf("docker system df: %w", err)
+// panelImagesFromList decodes the output of `docker image ls --format
+// '{{json .}}'` (one JSON object per line) and keeps the panel-owned images.
+func panelImagesFromList(out []byte) ([]dockerImg, error) {
+	images := []dockerImg{}
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+		var image dockerImageListLine
+		if err := json.Unmarshal(line, &image); err != nil {
+			return nil, fmt.Errorf("decode docker image ls JSON: %w", err)
+		}
+		if _, owned := panelOwnedImages[image.Repository]; !owned {
+			continue
+		}
+		size, err := parseHumanSize(image.Size)
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, dockerImg{Repository: image.Repository, Tag: image.Tag, Bytes: size})
 	}
-	var report dockerSystemDfReport
-	if err := json.Unmarshal(bytes.TrimSpace(out), &report); err != nil {
-		return nil, nil, 0, fmt.Errorf("decode docker system df JSON: %w", err)
+	return images, nil
+}
+
+// realDockerDiskBreakdown sizes the panel-owned volumes and images. Images
+// come from `docker image ls`, which only reads image metadata; the former
+// `docker system df -v` also walked every container and volume to size them,
+// although nothing but the image list was used.
+func realDockerDiskBreakdown(ctx context.Context) ([]dockerVol, []dockerImg, int64, error) {
+	out, err := exec.CommandContext(ctx, "docker", "image", "ls", "--format", "{{json .}}").Output()
+	if err != nil {
+		return nil, nil, 0, fmt.Errorf("docker image ls: %w", err)
+	}
+	images, err := panelImagesFromList(out)
+	if err != nil {
+		return nil, nil, 0, err
 	}
 	volumes := []dockerVol{}
-	images := []dockerImg{}
 	var depotBytes int64
-	// `docker system df -v` silently skips bind-mounted volumes (no
-	// docker-tracked size). Walk the panel-owned allowlist directly so
-	// the depot's host-side bytes always show up.
+	// docker does not track the size of bind-mounted volumes. Walk the
+	// panel-owned allowlist directly so the depot's host-side bytes always
+	// show up.
 	for name := range panelOwnedVolumes {
 		size, err := volumeOnDiskBytes(ctx, name)
 		if errors.Is(err, errNoSuchVolume) {
@@ -258,25 +306,17 @@ func realDockerDiskBreakdown(ctx context.Context) ([]dockerVol, []dockerImg, int
 	}
 	// Sort for stable output / deterministic tests.
 	sort.Slice(volumes, func(i, j int) bool { return volumes[i].Name < volumes[j].Name })
-	for _, im := range report.Images {
-		if _, owned := panelOwnedImages[im.Repository]; !owned {
-			continue
-		}
-		size, err := parseHumanSize(im.Size)
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		images = append(images, dockerImg{Repository: im.Repository, Tag: im.Tag, Bytes: size})
-	}
 	return volumes, images, depotBytes, nil
 }
 
-// panelDiskUsage reports the panel's disk footprint. Results are cached for
-// panelDiskCacheTTL; force=true recomputes unless the cache is younger than
-// panelDiskForceMinInterval. At most one computation runs at a time:
-// callers arriving while one is in flight wait for its result (bounded by
-// their own ctx) instead of starting another walk, and cache hits never wait
-// behind it.
+// panelDiskUsage reports the panel's disk footprint, stale-while-revalidate.
+// A cached report is always answered at once, however old; once it is older
+// than panelDiskCacheTTL, or force=true asks for a refresh and the last
+// computation began over panelDiskForceMinInterval ago, a computation starts in
+// the background and a later call sees its result. force is therefore a hint,
+// not a wait. Only a call that finds no report at all waits, up to
+// panelDiskColdWait, for the first computation. At most one computation runs at
+// a time, and cache hits never wait behind it.
 func (d *Dispatcher) panelDiskUsage(ctx context.Context, req *rpc.Request) rpc.Response {
 	var params struct {
 		Force bool `json:"force,omitempty"`
@@ -290,47 +330,60 @@ func (d *Dispatcher) panelDiskUsage(ctx context.Context, req *rpc.Request) rpc.R
 	panelDiskCacheMu.Lock()
 	if panelDiskCacheVal != nil {
 		age := time.Since(panelDiskCacheStored)
-		if age < panelDiskCacheTTL && (!params.Force || age < panelDiskForceMinInterval) {
-			cached := *panelDiskCacheVal
-			panelDiskCacheMu.Unlock()
-			cached.CacheAgeSeconds = int(age.Seconds())
-			body, _ := json.Marshal(&cached)
-			return rpc.NewSuccessResponse(req.ID, body)
+		wantRefresh := age >= panelDiskCacheTTL || (params.Force && age >= panelDiskForceMinInterval)
+		if wantRefresh && time.Since(panelDiskLastStarted) >= panelDiskForceMinInterval {
+			d.startPanelDiskComputationLocked()
 		}
+		cached := *panelDiskCacheVal
+		panelDiskCacheMu.Unlock()
+		cached.CacheAgeSeconds = int(age.Seconds())
+		return success(req.ID, &cached)
 	}
-	call := panelDiskInflight
-	leader := call == nil
-	if leader {
-		call = &panelDiskCall{done: make(chan struct{})}
-		panelDiskInflight = call
-	}
+	call := d.startPanelDiskComputationLocked()
 	panelDiskCacheMu.Unlock()
 
-	if leader {
-		d.runPanelDiskComputation(ctx, call)
-	} else {
-		select {
-		case <-call.done:
-		case <-ctx.Done():
-			return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, "panel_disk_usage cancelled: "+ctx.Err().Error())
-		}
+	wait := time.NewTimer(panelDiskColdWait)
+	defer wait.Stop()
+	select {
+	case <-call.done:
+	case <-ctx.Done():
+		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, "panel_disk_usage cancelled: "+ctx.Err().Error())
+	case <-wait.C:
+		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError,
+			"panel disk usage is still being computed for the first time; retry in a few seconds")
 	}
 	if call.err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, call.err.Error())
 	}
-	body, _ := json.Marshal(call.res)
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, call.res)
+}
+
+// startPanelDiskComputationLocked returns the computation in flight, or starts
+// one in a goroutine. The caller holds panelDiskCacheMu.
+func (d *Dispatcher) startPanelDiskComputationLocked() *panelDiskCall {
+	if panelDiskInflight != nil {
+		return panelDiskInflight
+	}
+	call := &panelDiskCall{done: make(chan struct{})}
+	panelDiskInflight = call
+	panelDiskLastStarted = time.Now()
+	go d.runPanelDiskComputation(call)
+	return call
 }
 
 // runPanelDiskComputation computes the report for call, stores a success in
-// the cache, and always releases waiters — also when the computation
-// panics, in which case the panic is re-raised for Handle's recover. The
-// probes run under panelDiskComputeTimeout, detached from the leader's
-// cancellation so a client that gives up does not throw away a walk other
-// callers are waiting on.
-func (d *Dispatcher) runPanelDiskComputation(ctx context.Context, call *panelDiskCall) {
+// the cache, and always releases waiters. It runs on its own goroutine, so a
+// panic is recovered here and reported as the call's error: nothing above would
+// catch it and it would take the bridge down. The probes run under
+// panelDiskComputeTimeout, independent of any caller's cancellation, so a
+// client that gives up does not throw away a walk the cache will want.
+func (d *Dispatcher) runPanelDiskComputation(call *panelDiskCall) {
 	call.err = errors.New("panel_disk_usage computation aborted")
 	defer func() {
+		if r := recover(); r != nil {
+			DiagLog("bridge", "bridge.panic", "fatal", fmt.Sprintf("panel_disk_usage computation panic: %v", r), nil)
+			call.err = fmt.Errorf("panel_disk_usage computation panicked: %v", r)
+		}
 		panelDiskCacheMu.Lock()
 		if call.err == nil {
 			cached := *call.res
@@ -343,7 +396,7 @@ func (d *Dispatcher) runPanelDiskComputation(ctx context.Context, call *panelDis
 		panelDiskCacheMu.Unlock()
 		close(call.done)
 	}()
-	computeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), panelDiskComputeTimeout)
+	computeCtx, cancel := context.WithTimeout(context.Background(), panelDiskComputeTimeout)
 	defer cancel()
 	call.res, call.err = d.computePanelDiskUsage(computeCtx)
 }
