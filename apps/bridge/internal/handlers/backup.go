@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 )
@@ -25,8 +24,7 @@ func (d *Dispatcher) backupSnapshots(ctx context.Context, req *rpc.Request) rpc.
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, backupErrCode(err), err.Error())
 	}
-	body, _ := json.Marshal(map[string]any{"snapshots": snaps})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]any{"snapshots": snaps})
 }
 
 // backupRun triggers a one-off restic backup (dumps + snapshot + retention),
@@ -36,18 +34,12 @@ func (d *Dispatcher) backupRun(
 	req *rpc.Request,
 	onStream func(rpc.StreamFrame),
 ) rpc.Response {
-	push := func(stream string) func([]byte) {
-		return func(chunk []byte) {
-			raw, _ := json.Marshal(string(chunk))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
-		}
-	}
+	push := textStream(req.ID, onStream)
 	exit, err := d.Docker.BackupRun(ctx, push("stdout"), push("stderr"))
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, backupErrCode(err), err.Error())
 	}
-	body, _ := json.Marshal(map[string]int{"exit_code": exit})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]int{"exit_code": exit})
 }
 
 type backupRestoreParams struct {
@@ -62,23 +54,17 @@ func (d *Dispatcher) backupRestore(
 	req *rpc.Request,
 	onStream func(rpc.StreamFrame),
 ) rpc.Response {
-	var p backupRestoreParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[backupRestoreParams](req)
+	if bad != nil {
+		return *bad
 	}
 	if p.SnapshotID == "" {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, "snapshot_id is required")
 	}
-	push := func(stream string) func([]byte) {
-		return func(chunk []byte) {
-			raw, _ := json.Marshal(string(chunk))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
-		}
-	}
+	push := textStream(req.ID, onStream)
 	exit, err := d.Docker.BackupRestore(ctx, p.SnapshotID, push("stdout"), push("stderr"))
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, backupErrCode(err), err.Error())
 	}
-	body, _ := json.Marshal(map[string]int{"exit_code": exit})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]int{"exit_code": exit})
 }

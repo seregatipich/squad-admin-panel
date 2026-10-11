@@ -9,7 +9,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,7 +20,6 @@ import (
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd"
-	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
 // DiagSink is the io.Writer that diagLog writes structured JSON lines to. It
@@ -201,8 +199,7 @@ func (d *Dispatcher) hostAgentRestart(req *rpc.Request) rpc.Response {
 		}
 		_ = cmd.Start()
 	}()
-	body, _ := json.Marshal(map[string]string{"status": "restarting"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"status": "restarting"})
 }
 
 // --- read-only / diagnostic ---
@@ -214,12 +211,11 @@ var defaultMetricsCache = metrics.NewMetricsCache(nil, nil, 200*time.Millisecond
 
 func (d *Dispatcher) ping(req *rpc.Request) rpc.Response {
 	hn, _ := os.Hostname()
-	body, _ := json.Marshal(map[string]any{
+	return success(req.ID, map[string]any{
 		"pong":     true,
 		"version":  Version,
 		"hostname": hn,
 	})
-	return rpc.NewSuccessResponse(req.ID, body)
 }
 
 func (d *Dispatcher) hostInfo(req *rpc.Request) rpc.Response {
@@ -227,8 +223,7 @@ func (d *Dispatcher) hostInfo(req *rpc.Request) rpc.Response {
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeInternal, err.Error())
 	}
-	body, _ := json.Marshal(info)
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, info)
 }
 
 func (d *Dispatcher) hostMetrics(req *rpc.Request) rpc.Response {
@@ -240,11 +235,5 @@ func (d *Dispatcher) hostMetrics(req *rpc.Request) rpc.Response {
 	if cache == nil {
 		cache = defaultMetricsCache
 	}
-	body, _ := json.Marshal(cache.Sample(mp))
-	return rpc.NewSuccessResponse(req.ID, body)
-}
-
-// isForbidden reports whether err is a rejection by a validate.* allowlist.
-func isForbidden(err error) bool {
-	return errors.Is(err, validate.ErrForbidden)
+	return success(req.ID, cache.Sample(mp))
 }

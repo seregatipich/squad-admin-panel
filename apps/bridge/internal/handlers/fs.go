@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,9 +26,9 @@ type fileReadParams struct {
 }
 
 func (d *Dispatcher) fileRead(req *rpc.Request) rpc.Response {
-	var p fileReadParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[fileReadParams](req)
+	if bad != nil {
+		return *bad
 	}
 	f, st, err := openReadableFile(p.Path)
 	if err != nil {
@@ -44,8 +43,7 @@ func (d *Dispatcher) fileRead(req *rpc.Request) rpc.Response {
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, err.Error())
 	}
-	body, _ := json.Marshal(map[string]string{"content": string(b)})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"content": string(b)})
 }
 
 const (
@@ -73,9 +71,9 @@ type fileReadStreamParams struct {
 // Response reports how many bytes were streamed. The stream stops with an
 // error as soon as ctx is cancelled (the client connection went away).
 func (d *Dispatcher) fileReadStream(ctx context.Context, req *rpc.Request, onStream func(rpc.StreamFrame)) rpc.Response {
-	var p fileReadStreamParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[fileReadStreamParams](req)
+	if bad != nil {
+		return *bad
 	}
 	chunkSize := p.ChunkSize
 	if chunkSize <= 0 {
@@ -97,8 +95,7 @@ func (d *Dispatcher) fileReadStream(ctx context.Context, req *rpc.Request, onStr
 		}
 		n, readErr := f.Read(buf)
 		if n > 0 {
-			encoded, _ := json.Marshal(base64.StdEncoding.EncodeToString(buf[:n]))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: "stdout", Data: encoded})
+			onStream(textFrame(req.ID, "stdout", base64.StdEncoding.EncodeToString(buf[:n])))
 			sent += int64(n)
 		}
 		if readErr != nil {
@@ -108,8 +105,7 @@ func (d *Dispatcher) fileReadStream(ctx context.Context, req *rpc.Request, onStr
 			return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, readErr.Error())
 		}
 	}
-	body, _ := json.Marshal(map[string]int64{"bytes_sent": sent})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]int64{"bytes_sent": sent})
 }
 
 // fileAtomicWriteParams is the file_atomic_write payload. Mode is optional;
@@ -122,9 +118,9 @@ type fileAtomicWriteParams struct {
 }
 
 func (d *Dispatcher) fileAtomicWrite(req *rpc.Request) rpc.Response {
-	var p fileAtomicWriteParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[fileAtomicWriteParams](req)
+	if bad != nil {
+		return *bad
 	}
 	if err := validateWritablePath(p.Path); err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeForbidden, err.Error())
@@ -136,8 +132,7 @@ func (d *Dispatcher) fileAtomicWrite(req *rpc.Request) rpc.Response {
 	if err := fsx.AtomicWrite(p.Path, []byte(p.Content), mode); err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, err.Error())
 	}
-	body, _ := json.Marshal(map[string]string{"status": "written"})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]string{"status": "written"})
 }
 
 type directoryDeleteParams struct {
@@ -145,23 +140,21 @@ type directoryDeleteParams struct {
 }
 
 func (d *Dispatcher) directoryDelete(req *rpc.Request) rpc.Response {
-	var p directoryDeleteParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[directoryDeleteParams](req)
+	if bad != nil {
+		return *bad
 	}
 	cleaned, err := validateDeletableDir(p.Path)
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeForbidden, err.Error())
 	}
 	if _, statErr := os.Stat(cleaned); errors.Is(statErr, fs.ErrNotExist) {
-		body, _ := json.Marshal(map[string]bool{"removed": false})
-		return rpc.NewSuccessResponse(req.ID, body)
+		return success(req.ID, map[string]bool{"removed": false})
 	}
 	if err := os.RemoveAll(cleaned); err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, err.Error())
 	}
-	body, _ := json.Marshal(map[string]bool{"removed": true})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]bool{"removed": true})
 }
 
 // validateDeletableDir accepts only a {uuid} directory directly under one of
@@ -217,8 +210,7 @@ func (d *Dispatcher) listPanelDirs(req *rpc.Request) rpc.Response {
 	if err != nil {
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, "sidecars: "+err.Error())
 	}
-	body, _ := json.Marshal(map[string][]string{"configs": configs, "saved": saved, "sidecars": sidecars})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string][]string{"configs": configs, "saved": saved, "sidecars": sidecars})
 }
 
 type squadLogListParams struct {
@@ -239,9 +231,9 @@ type squadLogFile struct {
 // builds the path as <saved>/<uuid>/Logs (the game container's Saved/Logs, #100); a missing directory
 // yields an empty list rather than an error, mirroring readImmediateDirs.
 func (d *Dispatcher) squadLogList(req *rpc.Request) rpc.Response {
-	var p squadLogListParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[squadLogListParams](req)
+	if bad != nil {
+		return *bad
 	}
 	root, rel, err := openReadableRoot(p.Path)
 	if err != nil {
@@ -251,8 +243,7 @@ func (d *Dispatcher) squadLogList(req *rpc.Request) rpc.Response {
 	dir, err := root.Open(rel)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			body, _ := json.Marshal(map[string][]squadLogFile{"files": {}})
-			return rpc.NewSuccessResponse(req.ID, body)
+			return success(req.ID, map[string][]squadLogFile{"files": {}})
 		}
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, err.Error())
 	}
@@ -278,8 +269,7 @@ func (d *Dispatcher) squadLogList(req *rpc.Request) rpc.Response {
 		})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
-	body, _ := json.Marshal(map[string][]squadLogFile{"files": files})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string][]squadLogFile{"files": files})
 }
 
 func readImmediateDirs(root string) ([]string, error) {
