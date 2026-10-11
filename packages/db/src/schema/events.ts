@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -9,6 +10,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { servers } from './servers.js';
 
 export const events = pgTable(
   'events',
@@ -25,6 +27,12 @@ export const events = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.eventId, table.occurredAt] }),
+    // Created by 0000_init.sql under Postgres' own name (`<table>_<column>_fkey`).
+    foreignKey({
+      columns: [table.serverId],
+      foreignColumns: [servers.id],
+      name: 'events_server_id_fkey',
+    }).onDelete('cascade'),
     index('events_server_occurred_idx').on(table.serverId, table.occurredAt),
     // Matches the partial index actually created by 0000_init.sql: it only
     // covers the RCON-poll/connect/disconnect kinds it was built for, not every

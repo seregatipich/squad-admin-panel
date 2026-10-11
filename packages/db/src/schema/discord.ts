@@ -48,18 +48,27 @@ export const discordIntegration = pgTable('discord_integration', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 });
 
-export const discordWebhooks = pgTable('discord_webhooks', {
-  id: uuid('id').primaryKey().notNull(),
-  eventType: text('event_type').notNull(),
-  webhookUrlEncrypted: bytea('webhook_url_encrypted').notNull(),
-  channelLabel: text('channel_label'),
-  enabled: boolean('enabled').notNull().default(true),
-  mentionEveryone: boolean('mention_everyone').notNull().default(false),
-  serverId: uuid('server_id').references(() => servers.id, { onDelete: 'set null' }),
-  keyVersion: integer('key_version').notNull().default(1),
-  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
-});
+export const discordWebhooks = pgTable(
+  'discord_webhooks',
+  {
+    id: uuid('id').primaryKey().notNull(),
+    eventType: text('event_type').notNull(),
+    webhookUrlEncrypted: bytea('webhook_url_encrypted').notNull(),
+    channelLabel: text('channel_label'),
+    enabled: boolean('enabled').notNull().default(true),
+    mentionEveryone: boolean('mention_everyone').notNull().default(false),
+    serverId: uuid('server_id').references(() => servers.id, { onDelete: 'set null' }),
+    keyVersion: integer('key_version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => ({
+    eventTypeChk: check(
+      'discord_webhooks_event_type_chk',
+      sql`${table.eventType} IN (${sql.raw(DISCORD_EVENT_TYPES.map((type) => `'${type}'`).join(','))})`,
+    ),
+  }),
+);
 
 const DISCORD_TEMPLATE_LOCALE_VALUES = ['en', 'ru'] as const;
 

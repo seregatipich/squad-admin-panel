@@ -18,27 +18,26 @@ function fakeSql(calls: string[]) {
 }
 
 describe('ensurePlayerSessionPartitions', () => {
-  it('creates the current and next month partitions of player_sessions', async () => {
+  it('creates the current month and three months ahead of player_sessions', async () => {
     const calls: string[] = [];
-    const { ensurePlayerSessionPartitions } = await import('../src/index.js');
+    const { ensurePlayerSessionPartitions, MONTHS_AHEAD } = await import('../src/index.js');
 
     await ensurePlayerSessionPartitions(fakeSql(calls));
 
-    const creates = calls.filter((s) => s.startsWith('CREATE TABLE IF NOT EXISTS'));
-    expect(creates).toHaveLength(2);
-    for (const stmt of creates) {
-      expect(stmt).toMatch(/player_sessions_\d{4}_\d{2} PARTITION OF player_sessions/);
-      expect(stmt).toMatch(
-        /FOR VALUES FROM \('\d{4}-\d{2}-01T00:00:00Z'\) TO \('\d{4}-\d{2}-01T00:00:00Z'\)/,
-      );
-    }
+    const attaches = calls.flatMap((s) => [
+      ...s.matchAll(
+        /ATTACH PARTITION (player_sessions_\d{4}_\d{2}) FOR VALUES FROM \('(\d{4}-\d{2}-01T00:00:00Z)'\) TO \('(\d{4}-\d{2}-01T00:00:00Z)'\)/g,
+      ),
+    ]);
+    expect(attaches).toHaveLength(MONTHS_AHEAD + 1);
+    expect(MONTHS_AHEAD).toBe(3);
 
     const now = new Date();
-    const thisMonth = `player_sessions_${now.getUTCFullYear()}_${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const nextMonth = `player_sessions_${next.getUTCFullYear()}_${String(next.getUTCMonth() + 1).padStart(2, '0')}`;
-    expect(creates.some((s) => s.includes(thisMonth))).toBe(true);
-    expect(creates.some((s) => s.includes(nextMonth))).toBe(true);
+    attaches.forEach((attach, offset) => {
+      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+      const name = `player_sessions_${month.getUTCFullYear()}_${String(month.getUTCMonth() + 1).padStart(2, '0')}`;
+      expect(attach[1]).toBe(name);
+    });
   });
 
   it('never drops a player_sessions partition — sessions are lifetime playtime history', async () => {
@@ -57,6 +56,6 @@ describe('ensurePlayerSessionPartitions', () => {
 
     await runPartitionTick({ sql: fakeSql(calls), diag: diag as never });
 
-    expect(calls.some((s) => s.includes('PARTITION OF player_sessions'))).toBe(true);
+    expect(calls.some((s) => s.includes('ATTACH PARTITION player_sessions_'))).toBe(true);
   });
 });

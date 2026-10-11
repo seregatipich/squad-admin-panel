@@ -56,6 +56,23 @@ export async function ensureDiagPartitions(sql: postgres.Sql): Promise<void> {
 /** Months of history kept on the `events` table before a partition is dropped. */
 const EVENTS_RETENTION_MONTHS = 24;
 
+/**
+ * How many months past the current one every monthly table gets a partition.
+ * With the DEFAULT partitions of migrations 0117 and 0143 a worker that stays
+ * down longer than this no longer loses writes: they are parked in the DEFAULT
+ * partition and moved into the month's partition when the worker is back.
+ */
+export const MONTHS_AHEAD = 3;
+
+/**
+ * Upper bound a statement waits for a table lock while a partition is added.
+ * The DDL needs ACCESS EXCLUSIVE on a DEFAULT partition, and everything that
+ * reads the parent queues behind it; failing after this and retrying on the
+ * next hourly tick is cheaper than stalling readers of the parent behind a
+ * long-running query.
+ */
+const PARTITION_LOCK_TIMEOUT = '5s';
+
 function monthPartitionName(date: Date): string {
   const year = date.getUTCFullYear();
   const month = String(date.getUTCMonth() + 1).padStart(2, '0');
@@ -64,36 +81,28 @@ function monthPartitionName(date: Date): string {
 
 /**
  * Hourly cron replacement for pg_partman's run_maintenance on the `events`
- * table. Ensures the current + next month partitions exist (so writes never
- * land without a partition) and drops partitions entirely older than the
- * 24-month retention window. Mirrors ensureDiagPartitions() above exactly —
- * no pg_partman.
+ * table. Ensures the current month and {@link MONTHS_AHEAD} months ahead have
+ * partitions (so writes never land without one, see
+ * {@link ensureDefaultBackedMonthlyPartitions}) and drops partitions entirely
+ * older than the 24-month retention window. Mirrors ensureDiagPartitions()
+ * above — no pg_partman.
  */
 export async function ensureMonthlyPartitions(sql: postgres.Sql): Promise<void> {
-  // Bounds are explicit UTC timestamps (see utcDayBound), so the session TimeZone does not matter.
-  const now = new Date();
-  for (const offset of [0, 1]) {
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
-    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset + 1, 1));
-    const partname = monthPartitionName(monthStart);
-    const from = utcDayBound(monthStart);
-    const to = utcDayBound(monthEnd);
-    await sql.unsafe(
-      `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF events FOR VALUES FROM ('${from}') TO ('${to}');`,
-    );
-    log.info({ partname }, 'ensured events partition');
-  }
+  await ensureDefaultBackedMonthlyPartitions(sql, EVENTS_TABLE);
 
+  const now = new Date();
   const cutoff = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - EVENTS_RETENTION_MONTHS, 1),
   );
   const cutoffName = monthPartitionName(cutoff);
+  // Only the monthly partitions: `events_default` is never retention-dropped.
   const stale = await sql<{ partname: string }[]>`
     SELECT p.relname AS partname
     FROM pg_inherits
     JOIN pg_class p  ON p.oid = inhrelid
     JOIN pg_class pp ON pp.oid = inhparent
     WHERE pp.relname = 'events'
+      AND p.relname ~ '^events_[0-9]{4}_[0-9]{2}$'
       AND p.relname < ${cutoffName}
   `;
   for (const { partname } of stale) {
@@ -102,14 +111,9 @@ export async function ensureMonthlyPartitions(sql: postgres.Sql): Promise<void> 
   }
 }
 
-function sessionPartitionName(date: Date): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  return `player_sessions_${year}_${month}`;
-}
-
 /**
- * Ensures the current + next month partitions of `player_sessions` exist.
+ * Ensures the current month and {@link MONTHS_AHEAD} months ahead have
+ * partitions of `player_sessions`.
  *
  * The initial partitions were created by the PRES-1 migration and run out on a
  * fixed calendar date; without this rotation the RCON presence projection
@@ -122,19 +126,7 @@ function sessionPartitionName(date: Date): string {
  * window.
  */
 export async function ensurePlayerSessionPartitions(sql: postgres.Sql): Promise<void> {
-  // Bounds are computed in UTC, matching ensureMonthlyPartitions above.
-  const now = new Date();
-  for (const offset of [0, 1]) {
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
-    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset + 1, 1));
-    const partname = sessionPartitionName(monthStart);
-    const from = utcDayBound(monthStart);
-    const to = utcDayBound(monthEnd);
-    await sql.unsafe(
-      `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF player_sessions FOR VALUES FROM ('${from}') TO ('${to}');`,
-    );
-    log.info({ partname }, 'ensured player_sessions partition');
-  }
+  await ensureDefaultBackedMonthlyPartitions(sql, PLAYER_SESSIONS_TABLE);
 }
 
 /** A monthly RANGE-partitioned table that has a `<name>_default` DEFAULT partition. */
@@ -145,12 +137,22 @@ export interface DefaultBackedMonthlyTable {
   keyColumn: string;
 }
 
+/** `events`: DEFAULT partition from migration 0144; retention in {@link ensureMonthlyPartitions}. */
+const EVENTS_TABLE: DefaultBackedMonthlyTable = { name: 'events', keyColumn: 'occurred_at' };
+
+/** `player_sessions`: DEFAULT partition from migration 0144; never dropped. */
+const PLAYER_SESSIONS_TABLE: DefaultBackedMonthlyTable = {
+  name: 'player_sessions',
+  keyColumn: 'connected_at',
+};
+
 /**
  * Monthly tables whose partitions exist only thanks to this worker. Their
  * migrations created a fixed window of months (the pg_partman rotation their
  * SQL files assumed was never installed), and migration 0117 gave each a
  * DEFAULT partition. Nothing is dropped: no retention policy has been adopted
- * for the chat log, the bonus ledger or the combat feed.
+ * for the chat log, the bonus ledger or the combat feed. `events` and
+ * `player_sessions` use the same rotation from their own steps.
  */
 export const DEFAULT_BACKED_MONTHLY_TABLES: readonly DefaultBackedMonthlyTable[] = [
   { name: 'chat_messages', keyColumn: 'sent_at' },
@@ -159,8 +161,8 @@ export const DEFAULT_BACKED_MONTHLY_TABLES: readonly DefaultBackedMonthlyTable[]
 ];
 
 /**
- * Ensures the current + next month partitions of a DEFAULT-backed monthly
- * table exist (issue #6).
+ * Ensures the current month and {@link MONTHS_AHEAD} months ahead have
+ * partitions of a DEFAULT-backed monthly table (issue #6).
  *
  * Without them `chat_messages` and `bonus_transactions` reject every insert
  * past the migration-created window ("no partition of relation … found for
@@ -172,13 +174,17 @@ export const DEFAULT_BACKED_MONTHLY_TABLES: readonly DefaultBackedMonthlyTable[]
  * DEFAULT partition's rows for its range and is then attached — all in one
  * `DO` block, i.e. one transaction. The ACCESS EXCLUSIVE lock on the DEFAULT
  * partition keeps concurrent inserts from landing rows there between the move
- * and the attach; it is taken at most once per table per month. Migration
- * 0117 runs the same steps. Bounds are computed in UTC, matching
- * {@link ensureMonthlyPartitions}.
+ * and the attach; it is taken at most once per table per month, and waits at
+ * most {@link PARTITION_LOCK_TIMEOUT} (a failed run is retried on the next
+ * tick). Migration 0117 runs the same steps. Bounds are computed in UTC.
+ *
+ * Rows parked in the DEFAULT partition for a month before the current one (the
+ * worker was down for longer than {@link MONTHS_AHEAD} months) stay there: they
+ * remain queryable, but no partition is created for a past month.
  *
  * @param sql - Connection to the panel database.
  * @param table - The table to rotate; its name and key column are trusted
- *   constants from {@link DEFAULT_BACKED_MONTHLY_TABLES}, interpolated into DDL.
+ *   constants, interpolated into DDL.
  * @throws The Postgres error when creating or attaching a partition fails.
  */
 export async function ensureDefaultBackedMonthlyPartitions(
@@ -187,7 +193,7 @@ export async function ensureDefaultBackedMonthlyPartitions(
 ): Promise<void> {
   const now = new Date();
   const defaultPartition = `${table.name}_default`;
-  for (const offset of [0, 1]) {
+  for (let offset = 0; offset <= MONTHS_AHEAD; offset += 1) {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset + 1, 1));
     const partname = `${table.name}_${monthStart.getUTCFullYear()}_${String(monthStart.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -199,6 +205,7 @@ export async function ensureDefaultBackedMonthlyPartitions(
         IF to_regclass('${partname}') IS NOT NULL THEN
           RETURN;
         END IF;
+        SET LOCAL lock_timeout = '${PARTITION_LOCK_TIMEOUT}';
         LOCK TABLE ${defaultPartition} IN ACCESS EXCLUSIVE MODE;
         CREATE TABLE ${partname} (LIKE ${table.name} INCLUDING DEFAULTS INCLUDING CONSTRAINTS);
         WITH moved AS (
