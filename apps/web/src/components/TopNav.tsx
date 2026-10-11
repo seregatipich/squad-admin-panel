@@ -1,11 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
-import { ThemeCustomizer } from '@/components/ThemeCustomizer';
-import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
+import { IconButton } from '@/components/ui/Button';
+import { KeyIcon, LogoutIcon, PaletteIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
 import { useTranslator } from '@/i18n/LocaleProvider';
@@ -15,6 +16,17 @@ import { openCommandPalette } from '@/lib/commandPalette';
 import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } from '@/lib/nav';
 import { fitNavEntries } from '@/lib/nav-overflow';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+
+// The customizer (preset tables, modal) is not needed to paint the page:
+// `/theme-init.js` already replays the saved theme before the first paint, so
+// the component loads after hydration and the button is inert until then.
+const ThemeCustomizer = dynamic(
+  () => import('@/components/ThemeCustomizer').then((mod) => mod.ThemeCustomizer),
+  {
+    ssr: false,
+    loading: () => <IconButton icon={<PaletteIcon />} label="Оформление панели" disabled />,
+  },
+);
 
 /** Filters an item's own gates, and — for a menu column — its children's too. */
 function visibleFor(item: NavItem, permissions: string[], economyEnabled: boolean): NavItem | null {
