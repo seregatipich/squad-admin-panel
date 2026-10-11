@@ -139,11 +139,15 @@ export const DISCORD_EMPTY_FIELD_VALUE = '—';
 const TRUNCATION_MARK = '…';
 
 const PLACEHOLDER_PATTERN = /\{([a-z0-9_]+)\}/gi;
-const MARKDOWN_ESCAPE_PATTERN = /[\\*_~`|>[\]()@#-]/g;
+const MARKDOWN_ESCAPE_PATTERN = /[\\*_~`|<>[\]()@#-]/g;
 
 /**
  * Backslash-escape the characters Discord treats as markdown or mention
- * control so substituted values render as literal text.
+ * control so substituted values render as literal text. `<` covers the
+ * angle-bracket syntaxes — user/role/channel mentions (`<@id>`, `<@&id>`,
+ * `<#id>`), custom emoji (`<:name:id>`), timestamps (`<t:…>`), slash-command
+ * mentions (`</name:id>`) and autolinks — and `@` the bare `@everyone`/`@here`
+ * (https://discord.com/developers/docs/reference#message-formatting).
  */
 export function escapeDiscordMarkdown(value: string): string {
   return value.replace(MARKDOWN_ESCAPE_PATTERN, (char) => `\\${char}`);
