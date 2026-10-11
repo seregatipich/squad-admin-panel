@@ -190,9 +190,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
-      if (!inserted) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule({
@@ -216,9 +214,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const existing = await loadRule(req.params.id);
-      if (!existing) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       const nextPattern =
         req.body.pattern !== undefined ? req.body.pattern.trim() : existing.pattern;
       const nextPatternType = (req.body.pattern_type ??
@@ -263,9 +259,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
-      if (!updated) {
-        return reply.code(500).send({ error: 'update_failed' });
-      }
+      if (!updated) return reply.code(500).send({ error: 'update_failed' });
       req.auditSnapshots = {
         targetId: updated.id,
         before: snapshot(existing),
@@ -292,9 +286,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const existing = await loadRule(req.params.id);
-      if (!existing) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       // The FK's ON DELETE SET NULL alone would leave is_flagged = true on
       // every message the rule matched (#346).
       await app.db.transaction(async (tx) => {
@@ -319,9 +311,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       const run = await withChatFlagReindexLock(app.redis, () =>
         reindexChatFlags(app.db, { days: req.body.days }),
       );
-      if (!run.acquired) {
-        return reply.code(409).send({ error: 'reindex_in_progress' });
-      }
+      if (!run.acquired) return reply.code(409).send({ error: 'reindex_in_progress' });
       const summary = run.result;
       req.auditSnapshots = { targetId: `days:${summary.days}`, before: null, after: summary };
       return summary;

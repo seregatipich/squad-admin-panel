@@ -200,9 +200,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.players.findFirst({
         where: eq(players.id, id),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const names = await app.db
         .select()
         .from(playerNameHistory)
@@ -372,9 +370,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(roles.id, newRoleId))
           .limit(1);
         const [target] = exists;
-        if (!target) {
-          return reply.code(404).send({ error: 'role_not_found' });
-        }
+        if (!target) return reply.code(404).send({ error: 'role_not_found' });
         if (target.isSystemRole && target.name === 'Owner') {
           return reply.code(403).send({ error: 'owner_assignment_forbidden' });
         }
@@ -393,9 +389,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (!current[0]) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!current[0]) return reply.code(404).send({ error: 'player_not_found' });
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId,
@@ -473,9 +467,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (current.length === 0) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (current.length === 0) return reply.code(404).send({ error: 'player_not_found' });
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId: null,

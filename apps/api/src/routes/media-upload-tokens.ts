@@ -39,9 +39,7 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
       }
       if (target_entity_type && target_entity_id) {
         const exists = await entityExists(app.db, target_entity_type, target_entity_id);
-        if (!exists) {
-          return reply.code(404).send({ error: 'entity_not_found' });
-        }
+        if (!exists) return reply.code(404).send({ error: 'entity_not_found' });
       }
 
       // A token can request a smaller cap but never a larger one than the

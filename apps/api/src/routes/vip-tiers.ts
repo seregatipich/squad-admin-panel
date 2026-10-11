@@ -151,9 +151,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const after = await loadRow(id);
-      if (!after) {
-        return reply.code(500).send({ error: 'persist_failed' });
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { targetId: id, before: null, after: serialize(after) };
 
@@ -173,9 +171,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const before = await loadRow(req.params.id);
-      if (!before) {
-        return reply.code(404).send({ error: 'vip_tier_not_found' });
-      }
+      if (!before) return reply.code(404).send({ error: 'vip_tier_not_found' });
 
       const body = req.body;
       const roleProblem = body.role_id !== undefined ? await tierRoleProblem(body.role_id) : null;
@@ -212,9 +208,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const after = await loadRow(req.params.id);
-      if (!after) {
-        return reply.code(500).send({ error: 'persist_failed' });
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { before: serialize(before), after: serialize(after) };
 
@@ -233,9 +227,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const before = await loadRow(req.params.id);
-      if (!before) {
-        return reply.code(404).send({ error: 'vip_tier_not_found' });
-      }
+      if (!before) return reply.code(404).send({ error: 'vip_tier_not_found' });
 
       // A tier grants its role via VIPSUB-1 (players.role_id + role_expires_at).
       // Refuse deletion while players still hold that role on a live grant, so
@@ -261,9 +253,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
         .from(vipSubscriptions)
         .where(eq(vipSubscriptions.tierId, req.params.id))
         .limit(1);
-      if (subscription) {
-        return reply.code(409).send({ error: 'vip_tier_has_subscriptions' });
-      }
+      if (subscription) return reply.code(409).send({ error: 'vip_tier_has_subscriptions' });
 
       try {
         await app.db.delete(vipTiers).where(eq(vipTiers.id, req.params.id));

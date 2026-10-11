@@ -132,9 +132,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       let keyset: SQL | undefined;
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
-        if (!parsed) {
-          return reply.code(400).send({ error: 'invalid_cursor' });
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         const cursorCreatedAt = sql`${parsed.createdAt}::timestamptz`;
         keyset = or(
           sql`${playerNotes.createdAt} < ${cursorCreatedAt}`,
@@ -181,9 +179,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (target.length === 0) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (target.length === 0) return reply.code(404).send({ error: 'player_not_found' });
 
       const id = uuidv7();
       await app.db.transaction(async (tx) => {
@@ -204,9 +200,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
 
       const dtoRows = await noteRowsQuery().where(eq(playerNotes.id, id)).limit(1);
       const row = dtoRows[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       const dto = toDto(row);
 
       app.liveBus.publish({
@@ -271,9 +265,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
 
       const dtoRows = await noteRowsQuery().where(eq(playerNotes.id, noteId)).limit(1);
       const row = dtoRows[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'update_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'update_failed' });
       const dto = toDto(row);
       app.liveBus.publish({
         type: 'note.updated',

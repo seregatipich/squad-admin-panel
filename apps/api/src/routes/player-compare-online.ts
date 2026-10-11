@@ -113,9 +113,7 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
           .limit(1)
           .then((rows) => rows[0]),
       ]);
-      if (!playerA || !playerB) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!playerA || !playerB) return reply.code(404).send({ error: 'player_not_found' });
 
       const [sessionRowsA, sessionRowsB] = await Promise.all([
         fetchSessionsInWindow(app, playerId, windowStart, windowEnd),

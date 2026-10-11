@@ -229,9 +229,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const required = missingActionRights(req, req.body.action_type, req.body.action);
-      if (required.length > 0) {
-        return reply.code(403).send({ error: 'forbidden', required });
-      }
+      if (required.length > 0) return reply.code(403).send({ error: 'forbidden', required });
       if (!(await serverExists(req.body.server_id))) {
         return reply.code(404).send({ error: 'server_not_found' });
       }
@@ -256,9 +254,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         if (!isForeignKeyViolation(err)) throw err;
         return reply.code(404).send({ error: 'server_not_found' });
       }
-      if (!row) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       req.auditSnapshots = { before: null, after: serializeRule(row), targetId: row.id };
       reply.code(201);
       return serializeRule(row);
@@ -289,9 +285,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .from(automationRules)
         .where(eq(automationRules.id, req.params.id))
         .limit(1);
-      if (!current) {
-        return reply.code(404).send({ error: 'automation_rule_not_found' });
-      }
+      if (!current) return reply.code(404).send({ error: 'automation_rule_not_found' });
 
       if (req.body.condition !== undefined) {
         const parsed = parseAutomationCondition(current.conditionType, req.body.condition);
@@ -314,9 +308,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         current.actionType,
         req.body.action ?? current.action,
       );
-      if (required.length > 0) {
-        return reply.code(403).send({ error: 'forbidden', required });
-      }
+      if (required.length > 0) return reply.code(403).send({ error: 'forbidden', required });
       if (req.body.server_id !== undefined && !(await serverExists(req.body.server_id))) {
         return reply.code(404).send({ error: 'server_not_found' });
       }
@@ -338,9 +330,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         if (!isForeignKeyViolation(err)) throw err;
         return reply.code(404).send({ error: 'server_not_found' });
       }
-      if (!row) {
-        return reply.code(404).send({ error: 'automation_rule_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'automation_rule_not_found' });
       req.auditSnapshots = { before: serializeRule(current), after: serializeRule(row) };
       return serializeRule(row);
     },
@@ -360,9 +350,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .delete(automationRules)
         .where(eq(automationRules.id, req.params.id))
         .returning();
-      if (!deleted) {
-        return reply.code(404).send({ error: 'automation_rule_not_found' });
-      }
+      if (!deleted) return reply.code(404).send({ error: 'automation_rule_not_found' });
       req.auditSnapshots = { before: serializeRule(deleted), after: null };
       return { ok: true };
     },
@@ -383,9 +371,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .from(automationRules)
         .where(eq(automationRules.id, req.params.id))
         .limit(1);
-      if (!row) {
-        return reply.code(404).send({ error: 'automation_rule_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'automation_rule_not_found' });
 
       const sample = req.body.sample;
       const player = sample.player

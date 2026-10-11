@@ -57,9 +57,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const canEdit = requestUser(req).permissions.squadPermissions.has('changemap');
 
@@ -152,9 +150,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       for (const name of req.body.layers) {
         if (!validateLayerName(name)) {

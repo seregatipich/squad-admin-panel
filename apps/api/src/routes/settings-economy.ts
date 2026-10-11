@@ -193,9 +193,7 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
           .from(roles)
           .where(eq(roles.id, rewardRoleId))
           .limit(1);
-        if (!rewardRole) {
-          return reply.code(422).send({ error: 'seed_reward_role_not_found' });
-        }
+        if (!rewardRole) return reply.code(422).send({ error: 'seed_reward_role_not_found' });
         if (rewardRole.panelAccess) {
           return reply.code(422).send({ error: 'seed_reward_role_requires_no_panel_access' });
         }

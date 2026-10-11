@@ -111,9 +111,7 @@ const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const clan = await loadActiveClan(req.params.id);
-      if (!clan) {
-        return reply.code(404).send({ error: 'clan_not_found' });
-      }
+      if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
       if (req.query.include === 'none') {
         const [counts] = await app.db
           .select({ priorityCount: sql<number>`count(*)::int` })
@@ -158,9 +156,7 @@ const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: clanIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const clan = await loadActiveClan(req.params.id);
-      if (!clan) {
-        return reply.code(404).send({ error: 'clan_not_found' });
-      }
+      if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
       const rows = await app.db
         .select({
           serverId: playerSessions.serverId,

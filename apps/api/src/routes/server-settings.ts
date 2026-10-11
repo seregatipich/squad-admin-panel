@@ -139,16 +139,12 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const currentSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, id),
       });
-      if (!currentSettings) {
-        return reply.code(404).send({ error: 'settings_not_found' });
-      }
+      if (!currentSettings) return reply.code(404).send({ error: 'settings_not_found' });
 
       // --- detect which ports (if any) are being changed ---
       const portChange: Partial<Record<PortField, number>> = {};
@@ -287,9 +283,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const updated = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, id),
       });
-      if (!updated) {
-        return reply.code(500).send({ error: 'settings_read_failed' });
-      }
+      if (!updated) return reply.code(500).send({ error: 'settings_read_failed' });
 
       // #331: config.audit-based routes write only the action, not what
       // changed — for security-sensitive fields (ports, UFW, resource
@@ -340,9 +334,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       // #331: config.audit records only the action by default; capture
       // before/after here so audit_log can show what a PATCH actually
@@ -402,9 +394,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const updated = await app.db.query.servers.findFirst({
         where: eq(servers.id, id),
       });
-      if (!updated) {
-        return reply.code(500).send({ error: 'server_read_failed' });
-      }
+      if (!updated) return reply.code(500).send({ error: 'server_read_failed' });
 
       const licenseAfter = await app.db.query.serverCredentials.findFirst({
         where: eq(serverCredentials.serverId, id),

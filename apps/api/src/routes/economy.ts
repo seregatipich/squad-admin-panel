@@ -75,9 +75,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       const player = rows[0];
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
       return { player_id: playerId, balance: player.balance };
     },
   );
@@ -265,14 +263,10 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         .innerJoin(roles, eq(roles.id, vipTiers.roleId))
         .where(eq(vipTiers.id, tierId))
         .limit(1);
-      if (!tier) {
-        return reply.code(404).send({ error: 'tier_not_found' });
-      }
+      if (!tier) return reply.code(404).send({ error: 'tier_not_found' });
       // A deactivated tier is hidden from /bonus-shop/tiers and must not stay
       // purchasable by id at its old price.
-      if (!tier.isActive) {
-        return reply.code(409).send({ error: 'tier_not_purchasable' });
-      }
+      if (!tier.isActive) return reply.code(409).send({ error: 'tier_not_purchasable' });
       // default_days is guaranteed by vip_tiers_price_requires_days_chk when a
       // price is set; the second condition is a defensive narrowing for TS.
       if (tier.priceBonuses == null || tier.defaultDays == null) {
@@ -331,9 +325,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       if (outcome.status === 'insufficient_balance') {
         return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
       }
-      if (outcome.status !== 'ok') {
-        return reply.code(409).send({ error: outcome.status });
-      }
+      if (outcome.status !== 'ok') return reply.code(409).send({ error: outcome.status });
 
       invalidatePermissionCache(playerId);
 

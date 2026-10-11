@@ -95,9 +95,7 @@ const vehicleCatalogRoutes: FastifyPluginAsync = async (app) => {
         });
 
       const after = await loadRow(assetId);
-      if (!after) {
-        return reply.code(500).send({ error: 'persist_failed' });
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = {
         targetId: assetId,

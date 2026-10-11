@@ -33,9 +33,7 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       if (row.status !== 'stopped' && row.status !== 'ready') {
         return reply.code(409).send({ error: 'server_must_be_stopped' });
       }
@@ -44,9 +42,7 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
         onRenewError: (error) =>
           app.log.error({ err: error, server_id: row.id }, 'failed to renew depot update lock'),
       });
-      if (!lock) {
-        return reply.code(409).send({ error: 'depot_update_in_progress' });
-      }
+      if (!lock) return reply.code(409).send({ error: 'depot_update_in_progress' });
 
       // The depot is one volume mounted into every Squad container, so this
       // "per-server" update rewrites the install under every server on the

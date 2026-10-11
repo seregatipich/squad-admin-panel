@@ -421,9 +421,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       const srv = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
-      if (!srv) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!srv) return reply.code(404).send({ error: 'not_found' });
       if (srv.status === 'installing') {
         return reply.code(409).send({ error: 'install_in_progress' });
       }
@@ -449,9 +447,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           where: and(eq(servers.id, id), isNull(servers.deletedAt)),
           columns: { status: true },
         });
-        if (!current) {
-          return reply.code(404).send({ error: 'not_found' });
-        }
+        if (!current) return reply.code(404).send({ error: 'not_found' });
         reply.code(409);
         return current.status === 'installing'
           ? { error: 'install_in_progress' }

@@ -56,9 +56,7 @@ const usersRoutes: FastifyPluginAsync = async (app) => {
       const roleId = req.query.role_id;
       const { limit } = req.query;
       const cursor = req.query.cursor ? parseLastSeenCursor(req.query.cursor) : null;
-      if (req.query.cursor && !cursor) {
-        return reply.code(400).send({ error: 'invalid_cursor' });
-      }
+      if (req.query.cursor && !cursor) return reply.code(400).send({ error: 'invalid_cursor' });
       const rows = await app.db.execute<UserRow>(sql`
         SELECT p.id, p.steam_id64::text AS steam_id64, p.canonical_name, p.last_seen_at,
                r.id AS role_id, r.name AS role_name, r.color AS role_color,

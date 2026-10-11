@@ -266,9 +266,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
 
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
-        if (!parsed) {
-          return reply.code(400).send({ error: 'invalid_cursor' });
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(
           or(
             lt(balancerProposals.generatedAt, parsed.generatedAt),
@@ -311,9 +309,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
         .from(balancerProposals)
         .where(eq(balancerProposals.id, req.params.id))
         .limit(1);
-      if (!row) {
-        return reply.code(404).send({ error: 'proposal_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'proposal_not_found' });
 
       const decisions = await app.db
         .select()

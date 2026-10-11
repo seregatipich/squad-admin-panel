@@ -118,9 +118,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       const { layer, confirm_deprecated } = req.body;
 
       const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
-      if (!layerRow) {
-        return reply.code(404).send({ error: 'unknown_layer' });
-      }
+      if (!layerRow) return reply.code(404).send({ error: 'unknown_layer' });
       if (layerRow.deprecated && !confirm_deprecated) {
         return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
       }
@@ -171,9 +169,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       const { layer, confirm_deprecated } = req.body;
 
       const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
-      if (!layerRow) {
-        return reply.code(404).send({ error: 'unknown_layer' });
-      }
+      if (!layerRow) return reply.code(404).send({ error: 'unknown_layer' });
       if (layerRow.deprecated && !confirm_deprecated) {
         return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
       }

@@ -91,9 +91,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const deletedByPlayer = row.deletedByPlayerId
         ? await app.db.query.players.findFirst({
             where: eq(players.id, row.deletedByPlayerId),
@@ -169,9 +167,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const archive = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
-      if (!archive) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!archive) return reply.code(404).send({ error: 'not_found' });
       const rows = await app.db
         .select({
           id: configVersions.id,
@@ -190,9 +186,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(desc(configVersions.createdAt))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       return {
         id: row.id,
         filename: req.params.filename,
@@ -229,9 +223,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const archive = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNotNull(servers.deletedAt)),
       });
-      if (!archive) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!archive) return reply.code(404).send({ error: 'not_found' });
       // An external archive has no config backup and its ports describe a
       // remote host: "restoring" it would mint a container row pointing at
       // nothing. Re-attach it through POST /api/v1/servers/external instead.
@@ -247,16 +239,12 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const existingActive = await app.db.query.servers.findFirst({
         where: and(eq(servers.slug, slug), isNull(servers.deletedAt)),
       });
-      if (existingActive) {
-        return reply.code(409).send({ error: 'slug_in_use' });
-      }
+      if (existingActive) return reply.code(409).send({ error: 'slug_in_use' });
 
       const archiveSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, archive.id),
       });
-      if (!archiveSettings) {
-        return reply.code(409).send({ error: 'archive_settings_missing' });
-      }
+      if (!archiveSettings) return reply.code(409).send({ error: 'archive_settings_missing' });
 
       const newId = uuidv7();
       const displayName = req.body.display_name ?? `${archive.displayName} (restored)`;
@@ -387,9 +375,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const target = await app.db.query.servers.findFirst({
         where: eq(servers.id, req.params.id),
       });
-      if (!target || target.deletedAt) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!target || target.deletedAt) return reply.code(404).send({ error: 'not_found' });
       // An external server's configs live on its remote host: overlaying an
       // archive would write local files it never reads and record
       // config_versions that describe nothing (same rule as server-configs.ts).
@@ -397,9 +383,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       const archive = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.body.from_archive_id), isNotNull(servers.deletedAt)),
       });
-      if (!archive) {
-        return reply.code(404).send({ error: 'archive_not_found' });
-      }
+      if (!archive) return reply.code(404).send({ error: 'archive_not_found' });
       const result = await restoreConfigsFromArchive(
         {
           db: app.db,

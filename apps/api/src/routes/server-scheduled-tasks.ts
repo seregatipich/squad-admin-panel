@@ -223,9 +223,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     { config: { permissions: ['server:view'], audit: false }, schema: { params: serverIdParams } },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const rows = await app.db
         .select()
@@ -259,9 +257,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const from = req.query.from ? new Date(req.query.from) : null;
       const to = req.query.to ? new Date(req.query.to) : null;
@@ -312,9 +308,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       if (denied) return denied;
 
       const server = await loadServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const scheduledAt = req.body.scheduled_at ?? null;
       const recurrence = req.body.recurrence ?? null;
@@ -339,9 +333,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         };
       }
       const resolvedParams = await resolveParams(req.body.task_type, req.body.params);
-      if ('error' in resolvedParams) {
-        return reply.code(400).send({ error: resolvedParams.error });
-      }
+      if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
 
       // #317: server_ids is documented as "additional target servers for a
       // broadcast fan-out" — reject it for every other task_type instead of
@@ -366,9 +358,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           .where(and(inArray(servers.id, extraTargetIds), isNull(servers.deletedAt)));
         const foundIds = new Set(foundRows.map((row) => row.id));
         const missing = extraTargetIds.find((id) => !foundIds.has(id));
-        if (missing) {
-          return reply.code(404).send({ error: 'not_found', server_id: missing });
-        }
+        if (missing) return reply.code(404).send({ error: 'not_found', server_id: missing });
       }
 
       const insertedRows = await app.db.transaction(async (tx) => {
@@ -423,9 +413,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const existing = await app.db.query.scheduledTasks.findFirst({
         where: and(
@@ -433,9 +421,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           eq(scheduledTasks.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);
       if (denied) return denied;
@@ -478,9 +464,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.name !== undefined) updateSet.name = req.body.name;
       if (req.body.params !== undefined) {
         const resolvedParams = await resolveParams(existing.taskType, req.body.params);
-        if ('error' in resolvedParams) {
-          return reply.code(400).send({ error: resolvedParams.error });
-        }
+        if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
         updateSet.params = resolvedParams.value;
       }
       if (req.body.scheduled_at !== undefined) {
@@ -524,9 +508,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const existing = await app.db.query.scheduledTasks.findFirst({
         where: and(
@@ -534,9 +516,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           eq(scheduledTasks.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);
       if (denied) return denied;

@@ -284,9 +284,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['role:view'], audit: false } },
     async (req, reply) => {
       const [found] = await listRolesWithCounts(app.db, req.params.id);
-      if (!found) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!found) return reply.code(404).send({ error: 'role_not_found' });
       reply.header('etag', `"${found.etag}"`);
       return found;
     },
@@ -300,9 +298,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const dep = ensureFlagDependency(req.body);
-      if (dep) {
-        return reply.code(400).send({ error: dep });
-      }
+      if (dep) return reply.code(400).send({ error: dep });
       const requested: RoleGrant = {
         panelAccess: req.body.panel_access,
         canViewIps: req.body.can_view_ips,
@@ -396,9 +392,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           });
         });
       } catch (err) {
-        if (isRoleNameTaken(err)) {
-          return reply.code(409).send({ error: 'role_name_taken' });
-        }
+        if (isRoleNameTaken(err)) return reply.code(409).send({ error: 'role_name_taken' });
         throw err;
       }
       reply.code(201);
@@ -417,9 +411,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
       const [roleRow] = target;
-      if (!roleRow) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!roleRow) return reply.code(404).send({ error: 'role_not_found' });
       if (roleRow.isSystemRole && roleRow.name === 'Owner') {
         return reply.code(400).send({ error: 'owner_role_immutable' });
       }
@@ -483,15 +475,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         can_manage_infrastructure:
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
       });
-      if (dep) {
-        return reply.code(400).send({ error: dep });
-      }
+      if (dep) return reply.code(400).send({ error: dep });
       // Privilege ceiling (#1237): whatever this edit newly grants must already
       // be held by the editor; capabilities the role had before are untouched.
       const beforeGrant = await loadRoleGrant(app.db, req.params.id);
-      if (!beforeGrant) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!beforeGrant) return reply.code(404).send({ error: 'role_not_found' });
       const afterGrant: RoleGrant = {
         panelAccess: merged.panel_access,
         canViewIps: merged.can_view_ips,
@@ -595,9 +583,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             .code(409)
             .send({ error: 'role_changed', role: await loadRoleSnapshot(app.db, req.params.id) });
         }
-        if (isRoleNameTaken(err)) {
-          return reply.code(409).send({ error: 'role_name_taken' });
-        }
+        if (isRoleNameTaken(err)) return reply.code(409).send({ error: 'role_name_taken' });
         throw err;
       }
       await invalidatePermissionCacheForRole(app.db, req.params.id);
@@ -623,9 +609,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
       const [deleteTarget] = target;
-      if (!deleteTarget) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!deleteTarget) return reply.code(404).send({ error: 'role_not_found' });
       if (deleteTarget.isSystemRole && deleteTarget.name === 'Owner') {
         return reply.code(400).send({ error: 'owner_role_immutable' });
       }

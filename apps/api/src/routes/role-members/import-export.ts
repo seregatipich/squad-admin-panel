@@ -92,9 +92,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(roles.id, req.params.id))
         .limit(1);
       const [role] = target;
-      if (!role) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!role) return reply.code(404).send({ error: 'role_not_found' });
       if (role.isSystemRole && role.name === 'Owner') {
         return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }

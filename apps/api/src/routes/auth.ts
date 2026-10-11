@@ -140,9 +140,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get('/api/v1/me/sessions', { config: { audit: false } }, async (req, reply) => {
     // Reachable: an API-token caller is authenticated but has no session.
-    if (!req.session) {
-      return reply.code(401).send({ error: 'unauthenticated' });
-    }
+    if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
     const user = requestUser(req);
     // Панель называет этот список «активными сессиями» и обещает «устройства,
     // с которых сейчас открыта панель», поэтому протухшие строки сюда не
@@ -183,9 +181,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         .from(sessionsTable)
         .where(and(eq(sessionsTable.id, req.params.id), eq(sessionsTable.playerId, user.playerId)))
         .limit(1);
-      if (target.length === 0) {
-        return reply.code(404).send({ error: 'session_not_found' });
-      }
+      if (target.length === 0) return reply.code(404).send({ error: 'session_not_found' });
       await revokeSession(app.db, app.redis, req.params.id);
       app.liveBus.publish({
         type: 'session.revoked',

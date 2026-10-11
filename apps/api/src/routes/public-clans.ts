@@ -103,9 +103,7 @@ const publicClansRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(clans.id, req.params.id), eq(clans.isPublic, true), isNull(clans.deletedAt)))
         .limit(1);
 
-      if (!clan) {
-        return reply.code(404).send({ error: 'clan_not_found' });
-      }
+      if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
 
       // Anonymous and unauthenticated, but every miss is five queries over the
       // clan's presence, stat and match history: the payload is shared per clan

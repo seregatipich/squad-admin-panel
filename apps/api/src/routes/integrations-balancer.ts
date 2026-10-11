@@ -103,9 +103,7 @@ const integrationsBalancerRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const secret = app.config.BALANCER_WEBHOOK_SECRET;
-      if (!secret) {
-        return reply.code(503).send({ error: 'balancer_webhook_disabled' });
-      }
+      if (!secret) return reply.code(503).send({ error: 'balancer_webhook_disabled' });
 
       const timestamp = headerValue(req.headers['x-balancer-timestamp']);
       const signature = headerValue(req.headers['x-balancer-signature']);
@@ -119,9 +117,7 @@ const integrationsBalancerRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, body.server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        return reply.code(404).send({ error: 'server_not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const now = new Date();
       const proposal: BalancerProposalEntry[] = (body.proposal ?? []).map((entry) => ({
@@ -231,9 +227,7 @@ const integrationsBalancerRoutes: FastifyPluginAsync = async (app) => {
         return { conflict: false as const, duplicate: false as const, id: created.id };
       });
 
-      if (result.conflict) {
-        return reply.code(409).send({ error: 'snapshot_identity_mismatch' });
-      }
+      if (result.conflict) return reply.code(409).send({ error: 'snapshot_identity_mismatch' });
       reply.code(result.duplicate ? 200 : 202);
       return { ok: true, duplicate: result.duplicate, proposal_id: result.id };
     },

@@ -157,15 +157,11 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       const actorId = requestUser(req).playerId;
 
       const mediaFile = await loadActiveMediaFile(app.db, req.params.id);
-      if (!mediaFile) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
+      if (!mediaFile) return reply.code(404).send({ error: 'media_not_found' });
 
       const { entity_type, entity_id } = req.body;
       const targetExists = await entityExists(app.db, entity_type, entity_id);
-      if (!targetExists) {
-        return reply.code(404).send({ error: 'entity_not_found' });
-      }
+      if (!targetExists) return reply.code(404).send({ error: 'entity_not_found' });
 
       const existingLink = await app.db
         .select({ id: mediaLinks.id })
@@ -178,9 +174,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (existingLink.length > 0) {
-        return reply.code(409).send({ error: 'already_linked' });
-      }
+      if (existingLink.length > 0) return reply.code(409).send({ error: 'already_linked' });
 
       const id = uuidv7();
       let inserted: (typeof mediaLinks.$inferSelect)[];
@@ -196,9 +190,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           })
           .returning();
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          return reply.code(409).send({ error: 'already_linked' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'already_linked' });
         throw err;
       }
       const row = inserted[0];
@@ -234,9 +226,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
         )
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'link_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'link_not_found' });
 
       const isOwnLink = row.linkedByPlayerId === actorId;
       if (!isOwnLink && !requestUser(req).permissions.canManageMedia) {

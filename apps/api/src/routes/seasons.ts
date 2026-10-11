@@ -130,9 +130,7 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const after = await loadRow(id);
-      if (!after) {
-        return reply.code(500).send({ error: 'persist_failed' });
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { before: null, after: serialize(after), targetId: id };
       reply.code(201);
@@ -156,15 +154,11 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const before = await loadRow(req.params.id);
-      if (!before) {
-        return reply.code(404).send({ error: 'season_not_found' });
-      }
+      if (!before) return reply.code(404).send({ error: 'season_not_found' });
       // A finalized season's materialised rows are frozen, so its window and
       // lifecycle must stop moving too — otherwise the stored slice would no
       // longer describe the season it belongs to.
-      if (before.finalized) {
-        return reply.code(422).send({ error: 'season_finalized' });
-      }
+      if (before.finalized) return reply.code(422).send({ error: 'season_finalized' });
 
       const body = req.body;
       const nextStartsAt = body.starts_at ? new Date(body.starts_at) : before.startsAt;
@@ -197,14 +191,10 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
         reply.code(conflict.code);
         return { error: conflict.error };
       }
-      if (updatedRows.length === 0) {
-        return reply.code(422).send({ error: 'season_finalized' });
-      }
+      if (updatedRows.length === 0) return reply.code(422).send({ error: 'season_finalized' });
 
       const after = await loadRow(req.params.id);
-      if (!after) {
-        return reply.code(500).send({ error: 'persist_failed' });
-      }
+      if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { before: serialize(before), after: serialize(after) };
       return serialize(after);

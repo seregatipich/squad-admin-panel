@@ -334,9 +334,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        return reply.code(404).send({ error: 'server_not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       // Repeated ids collapse: a player selected twice must be enforced once.
       const playerIds = [...new Set(req.body.player_ids)];

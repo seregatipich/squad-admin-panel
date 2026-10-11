@@ -175,9 +175,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['mod:unban'], audit: false } },
     async (req, reply) => {
       const row = await loadAppeal(req.params.id);
-      if (!row) {
-        return reply.code(404).send({ error: 'appeal_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'appeal_not_found' });
       return serializeAppeal(row);
     },
   );
@@ -203,16 +201,12 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
       const actor = requestUser(req);
 
       const existing = await loadAppeal(req.params.id);
-      if (!existing) {
-        return reply.code(404).send({ error: 'appeal_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'appeal_not_found' });
       const current = existing.status;
       if (!isAppealStatus(current)) throw new Error(`unknown ban_appeals.status: ${current}`);
 
       const allowed = APPEAL_TRANSITIONS[current];
-      if (allowed.length === 0) {
-        return reply.code(409).send({ error: 'appeal_already_decided' });
-      }
+      if (allowed.length === 0) return reply.code(409).send({ error: 'appeal_already_decided' });
       if (!allowed.includes(req.body.status)) {
         return reply.code(400).send({ error: 'invalid_transition' });
       }

@@ -83,18 +83,14 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (!isMarkTypeIcon(req.body.icon)) {
-        return reply.code(400).send({ error: 'unknown_icon' });
-      }
+      if (!isMarkTypeIcon(req.body.icon)) return reply.code(400).send({ error: 'unknown_icon' });
 
       const slugTaken = await app.db
         .select({ id: markTypes.id })
         .from(markTypes)
         .where(eq(markTypes.slug, req.body.slug))
         .limit(1);
-      if (slugTaken.length > 0) {
-        return reply.code(409).send({ error: 'slug_already_exists' });
-      }
+      if (slugTaken.length > 0) return reply.code(409).send({ error: 'slug_already_exists' });
 
       let row: MarkTypeRow;
       try {
@@ -166,9 +162,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(markTypes.id, req.params.id))
         .limit(1);
       const current = existing[0];
-      if (!current) {
-        return reply.code(404).send({ error: 'mark_type_not_found' });
-      }
+      if (!current) return reply.code(404).send({ error: 'mark_type_not_found' });
 
       const updates: Partial<typeof markTypes.$inferInsert> = {};
       if (req.body.label_en !== undefined) updates.labelEn = req.body.label_en;
@@ -183,9 +177,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(markTypes.id, req.params.id))
         .returning();
       const row = updated[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'update_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'update_failed' });
 
       req.auditSnapshots = {
         targetId: String(row.id),
@@ -234,9 +226,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         return tx.select().from(markTypes).orderBy(asc(markTypes.sortOrder));
       });
 
-      if (rows === null) {
-        return reply.code(400).send({ error: 'unknown_mark_type_id' });
-      }
+      if (rows === null) return reply.code(400).send({ error: 'unknown_mark_type_id' });
 
       req.auditSnapshots = {
         before: null,

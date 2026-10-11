@@ -157,9 +157,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
 
       if (req.query.cursor) {
         const cursor = cursorCodec.decode(req.query.cursor);
-        if (!cursor) {
-          return reply.code(400).send({ error: 'invalid_cursor' });
-        }
+        if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(keysetPredicate(order, cursor));
       }
 
@@ -212,9 +210,7 @@ const votesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const voteRows = await listSelection().where(eq(gameVotes.id, req.params.id)).limit(1);
       const vote = voteRows[0];
-      if (!vote) {
-        return reply.code(404).send({ error: 'vote_not_found' });
-      }
+      if (!vote) return reply.code(404).send({ error: 'vote_not_found' });
 
       const ballotRows = await app.db
         .select({

@@ -88,14 +88,10 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
       const actorId = requestUser(req).playerId;
 
       const media = await loadActiveMediaFile(app.db, req.params.id);
-      if (!media) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
+      if (!media) return reply.code(404).send({ error: 'media_not_found' });
       // An `external_link` row has no bytes of ours to upload anywhere; it is
       // already somebody else's public URL.
-      if (!media.storagePath) {
-        return reply.code(400).send({ error: 'not_a_stored_file' });
-      }
+      if (!media.storagePath) return reply.code(400).send({ error: 'not_a_stored_file' });
 
       const requested = Array.from(new Set(req.body.destinations));
       const unsupported = requested.filter(
@@ -206,9 +202,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: mediaIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const media = await loadActiveMediaFile(app.db, req.params.id);
-      if (!media) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
+      if (!media) return reply.code(404).send({ error: 'media_not_found' });
 
       const rows = await app.db
         .select()
@@ -236,9 +230,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const media = await loadActiveMediaFile(app.db, req.params.id);
-      if (!media) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
+      if (!media) return reply.code(404).send({ error: 'media_not_found' });
 
       const target = and(
         eq(mediaPublications.mediaId, media.id),
@@ -258,9 +250,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
           .from(mediaPublications)
           .where(target)
           .limit(1);
-        if (existing) {
-          return reply.code(409).send({ error: 'publication_in_progress' });
-        }
+        if (existing) return reply.code(409).send({ error: 'publication_in_progress' });
         return reply.code(404).send({ error: 'publication_not_found' });
       }
 

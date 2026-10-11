@@ -225,9 +225,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const existing = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
-      if (!existing) {
-        return reply.code(404).send({ error: 'settings_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'settings_not_found' });
 
       // Автовыбор без включённых кандидатов шедулер молча пропускает.
       if (body.enabled) {
@@ -236,9 +234,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
           .from(mapVoteCandidates)
           .where(and(eq(mapVoteCandidates.serverId, serverId), eq(mapVoteCandidates.enabled, true)))
           .limit(1);
-        if (!enabledCandidate) {
-          return reply.code(409).send({ error: 'no_enabled_candidates' });
-        }
+        if (!enabledCandidate) return reply.code(409).send({ error: 'no_enabled_candidates' });
       }
 
       await app.db
@@ -279,9 +275,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const existingSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
-      if (!existingSettings) {
-        return reply.code(404).send({ error: 'settings_not_found' });
-      }
+      if (!existingSettings) return reply.code(404).send({ error: 'settings_not_found' });
 
       const names = candidates.map((c) => c.layer);
       if (new Set(names).size !== names.length) {
@@ -294,9 +288,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const catalog = new Map(catalogRows.map((row) => [row.name, row]));
       for (const name of names) {
         const row = catalog.get(name);
-        if (!row) {
-          return reply.code(404).send({ error: 'unknown_layer', layer: name });
-        }
+        if (!row) return reply.code(404).send({ error: 'unknown_layer', layer: name });
         if (row.deprecated && !confirm_deprecated) {
           return reply
             .code(409)
@@ -440,9 +432,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: versionParams }, config: { permissions: ['server:view'], audit: false } },
     async (req, reply) => {
       const row = await loadVersionRow(req.params.serverId, req.params.versionId);
-      if (!row) {
-        return reply.code(404).send({ error: 'version_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'version_not_found' });
       return {
         id: row.id,
         created_at: row.createdAt.toISOString(),
@@ -467,20 +457,14 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const { serverId, versionId } = req.params;
 
       const row = await loadVersionRow(serverId, versionId);
-      if (!row) {
-        return reply.code(404).send({ error: 'version_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'version_not_found' });
       const snapshot = parseMapVoteSnapshot(row.content);
-      if (!snapshot) {
-        return reply.code(422).send({ error: 'version_unreadable' });
-      }
+      if (!snapshot) return reply.code(422).send({ error: 'version_unreadable' });
 
       const existing = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
-      if (!existing) {
-        return reply.code(404).send({ error: 'settings_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'settings_not_found' });
 
       // A layer can leave the catalog between the save and the restore. Such a
       // pool would be silently unusable — the scheduler drops candidates whose
