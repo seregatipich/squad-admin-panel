@@ -1,5 +1,6 @@
 import { type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, describeHttpError } from './api';
+import { isDeepEqual } from './deep-equal';
 
 export interface PolledResourceOptions {
   /** Poll period in milliseconds. Omitted: the resource is fetched once per key. */
@@ -28,7 +29,10 @@ export interface PolledResourceOptions {
 }
 
 export interface PolledResource<T> {
-  /** Latest successful result; it survives a failed refetch and resets when `key` changes. */
+  /**
+   * Latest successful result; it survives a failed refetch and resets when `key` changes.
+   * A refetch that returns the same JSON keeps this exact object and renders nothing.
+   */
   data: T | undefined;
   /** Error of the latest fetch, `null` once a later fetch succeeds. */
   error: Error | null;
@@ -110,9 +114,11 @@ export function usePolledResource<T>(
   });
   const fetcherRef = useRef(fetcher);
   const stopPollingRef = useRef(stopPolling);
+  const stateRef = useRef(state);
   useEffect(() => {
     fetcherRef.current = fetcher;
     stopPollingRef.current = stopPolling;
+    stateRef.current = state;
   });
   const inFlight = useRef<AbortController | null>(null);
   const stopped = useRef(false);
@@ -125,7 +131,25 @@ export function usePolledResource<T>(
       const value = await fetcherRef.current(controller.signal);
       if (controller.signal.aborted) return;
       stopped.current = false;
-      setState({ key, data: value, error: null, settled: true });
+      // An answer equal to what is on screen changes nothing, so a poll that
+      // found no news does not re-render its consumers. The check reads the
+      // committed state through a ref: a `setState` that returns the same
+      // object still renders the component once before React bails out.
+      const shown = stateRef.current;
+      if (
+        shown.key === key &&
+        shown.settled &&
+        shown.error === null &&
+        isDeepEqual(shown.data, value)
+      ) {
+        return;
+      }
+      setState((prev) => ({
+        key,
+        data: prev.key === key && isDeepEqual(prev.data, value) ? prev.data : value,
+        error: null,
+        settled: true,
+      }));
     } catch (thrown) {
       if (controller.signal.aborted) return;
       if (stopPollingRef.current?.(thrown)) stopped.current = true;
