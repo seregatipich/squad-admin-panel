@@ -118,7 +118,7 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
       />
 
       <form method="GET" className="flex flex-wrap items-center gap-2">
-        <label htmlFor="vips-role" className="text-xs text-ink-3">
+        <label htmlFor="vips-role" className="text-sm text-ink-3">
           Роль
         </label>
         {/* biome-ignore lint/correctness/useUniqueElementIds: id pairs with the label above; the filter form renders once per page */}
@@ -185,13 +185,24 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
                     <Td>
                       <Link
                         href={`/all-players/${r.id}`}
-                        className="text-accent no-underline hover:brightness-110"
+                        className="text-[15px] font-semibold text-ink no-underline hover:text-accent"
                       >
                         {r.canonical_name}
                       </Link>
                     </Td>
-                    <Td className="font-mono text-xs text-ink-2">
-                      {r.steam_id64 ?? r.eos_id ?? '—'}
+                    <Td className="font-mono text-sm text-ink-2">
+                      {r.steam_id64 ? (
+                        <a
+                          href={`https://steamcommunity.com/profiles/${r.steam_id64}`}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="text-ink-2 no-underline hover:text-accent"
+                        >
+                          {r.steam_id64}
+                        </a>
+                      ) : (
+                        (r.eos_id ?? '—')
+                      )}
                     </Td>
                     <Td className="whitespace-nowrap text-ink-2">
                       {formatVipExpiry(r.role_expires_at)}
@@ -205,14 +216,14 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
                     </Td>
                     <Td className="text-ink-3">
                       {r.role_comment ? (
-                        <span className="block max-w-56 truncate" title={r.role_comment}>
+                        <span className="block max-w-72 truncate text-sm" title={r.role_comment}>
                           {r.role_comment}
                         </span>
                       ) : (
                         '—'
                       )}
                     </Td>
-                    <Td className="whitespace-nowrap text-ink-3">
+                    <Td className="whitespace-nowrap text-sm text-ink-3">
                       {new Date(r.last_seen_at).toLocaleString('ru-RU', { timeZone: 'UTC' })}
                     </Td>
                   </TableRow>
