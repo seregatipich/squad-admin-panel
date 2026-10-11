@@ -138,8 +138,15 @@ describe('GET /api/v1/logs/export', () => {
     expect(text).not.toContain('unrelated failure');
     expect(text).toContain('===== AUDIT (last 24h) =====');
 
-    const row = await assertAuditRow(h, { action: 'logs.export', resource: 'panel_logs' });
-    expect(row.context).toMatchObject({ filter: { lvl: 'warn', q: 'rate-limit' } });
+    // The audit row is written after the response; the previous test's export row is
+    // still inside the lookup window, so wait for the row of this request.
+    await vi.waitFor(
+      async () => {
+        const row = await assertAuditRow(h, { action: 'logs.export', resource: 'panel_logs' });
+        expect(row.context).toMatchObject({ filter: { lvl: 'warn', q: 'rate-limit' } });
+      },
+      { timeout: 5_000, interval: 50 },
+    );
   });
 
   it('rejects an invalid filter value', async () => {
