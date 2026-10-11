@@ -277,6 +277,18 @@ describe('interval and backfill configuration (DOSSIER-4)', () => {
     );
   });
 
+  it('rejects an interval too large for a timer, which setInterval would run every millisecond', () => {
+    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '2147483647' })).toBe(
+      2_147_483_647,
+    );
+    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '2147483648' })).toBe(
+      15 * 60 * 1000,
+    );
+    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '1e12' })).toBe(
+      15 * 60 * 1000,
+    );
+  });
+
   it('parses LEADERBOARD_BACKFILL_MONTHS with a disabled default', () => {
     expect(resolveBackfillMonths({})).toBe(0);
     expect(resolveBackfillMonths({ LEADERBOARD_BACKFILL_MONTHS: '0' })).toBe(0);
