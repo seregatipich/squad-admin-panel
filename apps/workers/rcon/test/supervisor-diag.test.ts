@@ -153,7 +153,9 @@ describe('RconSupervisor diag emits', () => {
       log: makeLogger(),
     });
     await supervisor.reconcile([targetA]);
+    expect(supervisor.size()).toBe(1);
     await supervisor.reconcile([]);
+    expect(supervisor.size()).toBe(0);
     await supervisor.stop();
   });
 });

@@ -113,11 +113,6 @@ afterAll(() => {
 });
 
 describe('log-ingest index', () => {
-  it('is importable without throwing', async () => {
-    const mod = await import('../src/index.js');
-    expect(mod).toBeDefined();
-  });
-
   it('gates the heartbeat on loop progress: it stops once the worker has been silent for too long', async () => {
     // The progress gates capture `Date.now` when they are created, so the fake
     // clock has to be installed before the module is evaluated.

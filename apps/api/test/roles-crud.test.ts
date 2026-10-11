@@ -6,7 +6,12 @@ import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
-import { invalidatePermissionCache, invalidatePermissionCacheForRole } from '../src/lib/rbac.js';
+import {
+  invalidatePermissionCache,
+  invalidatePermissionCacheForRole,
+  loadUserPermissions,
+  permissionCacheSize,
+} from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import {
@@ -127,17 +132,36 @@ describeIfDb('roles — permission management', () => {
 });
 
 describeIfDb('roles — cache invalidation', () => {
-  it('invalidatePermissionCacheForRole resolves without error for empty role', async () => {
+  it('invalidatePermissionCacheForRole leaves the cache of other players alone for an empty role', async () => {
     const id = await createRole('CacheTestRole', 'lime', []);
-    await expect(invalidatePermissionCacheForRole(db, id)).resolves.not.toThrow();
+    const steamId = testSteamId(900003);
+    const stub = 'CacheBystander';
+    const [bystander] = await db
+      .insert(players)
+      .values({
+        steamId64: steamId,
+        canonicalName: stub,
+        canonicalNameNormalized: stub.toLowerCase(),
+      })
+      .onConflictDoUpdate({ target: players.steamId64, set: { roleId: null } })
+      .returning({ id: players.id });
+    if (!bystander) throw new Error('bystander was not inserted');
+    await loadUserPermissions(db, bystander.id);
+    const cachedEntries = permissionCacheSize();
+
+    await invalidatePermissionCacheForRole(db, id);
+
+    expect(permissionCacheSize()).toBe(cachedEntries);
+    invalidatePermissionCache(bystander.id);
+    await db.delete(players).where(eq(players.steamId64, steamId));
   });
 
-  it('invalidatePermissionCacheForRole runs for a role with users', async () => {
+  it('invalidatePermissionCacheForRole evicts the cached permissions of exactly the role members', async () => {
     const id = await createRole('CacheTestRoleWithUsers', 'pink', ['server:view']);
 
     const steamId = testSteamId(900001);
     const stub = 'CacheTestUser';
-    await db
+    const [member] = await db
       .insert(players)
       .values({
         steamId64: steamId,
@@ -145,9 +169,15 @@ describeIfDb('roles — cache invalidation', () => {
         canonicalNameNormalized: stub.toLowerCase(),
         roleId: id,
       })
-      .onConflictDoUpdate({ target: players.steamId64, set: { roleId: id } });
+      .onConflictDoUpdate({ target: players.steamId64, set: { roleId: id } })
+      .returning({ id: players.id });
+    if (!member) throw new Error('member was not inserted');
+    await loadUserPermissions(db, member.id);
+    const cachedEntries = permissionCacheSize();
 
-    await expect(invalidatePermissionCacheForRole(db, id)).resolves.not.toThrow();
+    await invalidatePermissionCacheForRole(db, id);
+
+    expect(permissionCacheSize()).toBe(cachedEntries - 1);
 
     await db.update(players).set({ roleId: null }).where(eq(players.steamId64, steamId));
     await db.delete(players).where(eq(players.steamId64, steamId));

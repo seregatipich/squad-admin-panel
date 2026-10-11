@@ -207,6 +207,7 @@ describe('redisSinkStream', () => {
   });
 
   it('serialises a non-Error redis xadd rejection by stringifying it', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const stream = redisSinkStream({
       redis: {
         xadd: vi.fn(async () => {
@@ -218,6 +219,8 @@ describe('redisSinkStream', () => {
     stream.write(`${JSON.stringify({ level: 30, msg: 'x' })}\n`);
     stream.end();
     await new Promise<void>((resolve) => stream.on('finish', resolve));
+    expect(stderr).toHaveBeenCalledWith('[log-stream-sink] redis xadd failed: string-failure\n');
+    stderr.mockRestore();
   });
 
   it('drops an unterminated line past the pending-size cap, through to its newline', async () => {

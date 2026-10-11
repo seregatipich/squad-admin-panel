@@ -81,7 +81,9 @@ describe('connection failure', () => {
   });
 
   it('connect() is a no-op when already connected', async () => {
+    let connectionCount = 0;
     server.on('connection', (conn) => {
+      connectionCount++;
       conn.on('data', (chunk: Buffer) => {
         const req = readReq(chunk);
         sendFrame(conn, {
@@ -95,7 +97,8 @@ describe('connection failure', () => {
     await client.connect();
     await client.connect();
     await client.connect();
-    await client.ping();
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    expect(connectionCount).toBe(1);
     await client.close();
   });
 });
@@ -162,8 +165,15 @@ describe('handleFrame edge cases', () => {
         });
       });
     });
-    const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const logs: string[] = [];
+    const client = new BridgeClient({ socketPath, onLog: (message) => logs.push(message) });
+    const rpcErrors: unknown[] = [];
+    client.on('rpc-error', (error) => rpcErrors.push(error));
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    expect((client as unknown as { pending: Map<string, unknown> }).pending.size).toBe(0);
+    expect(rpcErrors).toEqual([]);
+    expect(logs).not.toContain('malformed bridge frame');
+    expect(logs).not.toContain('bridge socket closed');
     await client.close();
   });
 
@@ -184,7 +194,12 @@ describe('handleFrame edge cases', () => {
       });
     });
     const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const rtts: string[] = [];
+    client.on('rtt', (_rttMs, method) => rtts.push(method));
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    // Only the real call's response is accounted; the orphan frame must not be.
+    expect(rtts).toEqual(['ping']);
+    expect((client as unknown as { pending: Map<string, unknown> }).pending.size).toBe(0);
     await client.close();
   });
 
@@ -203,8 +218,10 @@ describe('handleFrame edge cases', () => {
         });
       });
     });
-    const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const logs: string[] = [];
+    const client = new BridgeClient({ socketPath, onLog: (message) => logs.push(message) });
+    expect(await client.ping()).toEqual({ pong: true, version: 'v1', hostname: 'h' });
+    expect(logs).toContain('bridge frame invalid JSON');
     await client.close();
   });
 
@@ -236,7 +253,10 @@ describe('handleFrame edge cases', () => {
       });
     });
     const client = new BridgeClient({ socketPath });
-    await client.ping();
+    const connected: unknown[] = [];
+    client.on('connected', (info) => connected.push(info));
+    expect(await client.ping()).toBe('plain-string');
+    expect(connected).toEqual([]);
     await client.close();
   });
 
