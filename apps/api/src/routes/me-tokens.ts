@@ -33,7 +33,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   fast.get('/api/v1/me/tokens', { config: { audit: false } }, async (req, reply) => {
-    if (!req.user || !req.session) {
+    if (!req.session) {
       reply.code(401);
       return { error: 'unauthenticated' };
     }
@@ -87,7 +87,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (!req.user || !req.session) {
+      if (!req.session) {
         reply.code(401);
         return { error: 'unauthenticated' };
       }
@@ -160,7 +160,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'user.api_token.revoke', resource: 'api_token' } },
     },
     async (req, reply) => {
-      if (!req.user || !req.session) {
+      if (!req.session) {
         reply.code(401);
         return { error: 'unauthenticated' };
       }

@@ -112,10 +112,6 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       if (!req.isMultipart()) {
         reply.code(400);
@@ -208,10 +204,6 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const { external_url, title, description } = req.body;
       const id = uuidv7();
@@ -311,10 +303,6 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {

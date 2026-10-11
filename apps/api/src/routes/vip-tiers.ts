@@ -133,11 +133,6 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editRolesGuard(req, reply);
       if (denied) return denied;
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const body = req.body;
       const roleProblem = await tierRoleProblem(body.role_id);
@@ -195,11 +190,6 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editRolesGuard(req, reply);
       if (denied) return denied;
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const before = await loadRow(req.params.id);
       if (!before) {
@@ -264,11 +254,6 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editRolesGuard(req, reply);
       if (denied) return denied;
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const before = await loadRow(req.params.id);
       if (!before) {

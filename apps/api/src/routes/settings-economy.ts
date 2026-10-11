@@ -170,10 +170,6 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
       const denied = updateGuard(req, reply, req.body);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const before = serialize(await loadSettings());
       const body = req.body;

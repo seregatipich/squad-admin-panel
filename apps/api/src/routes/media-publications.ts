@@ -102,10 +102,6 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
       const denied = manageMediaGuard(req, reply);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
@@ -258,11 +254,6 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = manageMediaGuard(req, reply);
       if (denied) return denied;
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
@@ -335,10 +326,6 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
       const denied = manageMediaGuard(req, reply);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const before = await readReleaseLocalFile(app.db);
       const releaseLocalFile = req.body.release_local_file;

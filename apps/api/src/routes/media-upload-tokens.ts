@@ -32,10 +32,6 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const { target_entity_type, target_entity_id, expires_in_seconds, max_size_bytes } = req.body;
       if ((target_entity_type === undefined) !== (target_entity_id === undefined)) {

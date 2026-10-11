@@ -13,7 +13,6 @@ import {
   MARK_TYPE_SLUG_CONSTRAINT,
 } from '../lib/mark-types.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
-import { requestUser } from '../lib/request-user.js';
 
 const LABEL_MAX = 64;
 const SLUG_MAX = 40;
@@ -84,11 +83,6 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       if (!isMarkTypeIcon(req.body.icon)) {
         reply.code(400);
         return { error: 'unknown_icon' };
@@ -169,12 +163,6 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-
       const existing = await app.db
         .select()
         .from(markTypes)
@@ -231,11 +219,6 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       const orderedIds = req.body.ordered_ids;
       if (new Set(orderedIds).size !== orderedIds.length) {
         reply.code(400);

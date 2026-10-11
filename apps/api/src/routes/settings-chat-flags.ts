@@ -172,10 +172,6 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       const denied = editGuard(req, reply);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       const pattern = req.body.pattern.trim();
       const patternType = req.body.pattern_type as ChatFlagPatternType;
       const validation = validateChatFlagPattern(pattern, patternType);
