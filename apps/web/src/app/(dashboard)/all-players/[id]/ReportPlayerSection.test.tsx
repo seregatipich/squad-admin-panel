@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { json } from '@/test-support';
 import { ReportPlayerSection } from './ReportPlayerSection';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -28,10 +29,6 @@ function mockFetch(serversStatus = 200, handler: Handler = () => undefined) {
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
 }
 
 async function openModal() {

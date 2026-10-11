@@ -23,7 +23,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
-import { formatMatchDuration } from '@/lib/format';
+import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import type { MeResponse, ServerOption } from '../helpers';
@@ -118,18 +118,6 @@ const ROLE_LABELS: Record<string, string> = {
   deputy: 'Зам',
   member: 'Участник',
 };
-
-function formatMatchStart(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 /**
  * Победа и поражение подкрашиваются, но никогда не остаются одним лишь цветом:
@@ -578,7 +566,7 @@ function MatchHistoryRow({
   return (
     <>
       <TableRow interactive>
-        <Td className="whitespace-nowrap text-ink-2">{formatMatchStart(match.started_at)}</Td>
+        <Td className="whitespace-nowrap text-ink-2">{formatDateTimeRu(match.started_at)}</Td>
         <Td>
           <div className="flex items-center gap-2">
             <Link

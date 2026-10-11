@@ -6,7 +6,7 @@ import {
   MARK_TYPE_SEVERITY_MIN,
   type MarkTypeIcon,
 } from '@squad/shared-config/mark-types';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { MarkTypeIcon as MarkIconGlyph } from '@/components/MarkTypeIcon';
 import {
   Badge,
@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
+import { hasPermission, useMe } from '@/lib/me-context';
 import {
   isSameOrder,
   isValidSlug,
@@ -41,10 +42,6 @@ import {
 } from './helpers';
 
 const MARK_TYPES_WITH_INACTIVE = '/api/v1/mark-types?include_inactive=true';
-
-interface Me {
-  permissions: string[];
-}
 
 interface DraftForm {
   slug: string;
@@ -69,7 +66,7 @@ const SEVERITY_OPTIONS = Array.from(
 
 export default function MarkTypesPage() {
   const [types, setTypes] = useState<MarkType[]>([]);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{
@@ -88,7 +85,7 @@ export default function MarkTypesPage() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const slugId = useId();
-  const canEdit = useMemo(() => me?.permissions.includes('role:edit') ?? false, [me]);
+  const canEdit = hasPermission(me, 'role:edit');
 
   const loadTypes = useCallback(async () => {
     setTypes(sortByOrder(await apiFetch<MarkType[]>(MARK_TYPES_WITH_INACTIVE)));
@@ -97,19 +94,14 @@ export default function MarkTypesPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [loadedMe, loadedTypes] = await Promise.all([
-        apiFetch<Me>('/api/v1/me'),
-        apiFetch<MarkType[]>(MARK_TYPES_WITH_INACTIVE),
-      ]);
-      setMe(loadedMe);
-      setTypes(sortByOrder(loadedTypes));
+      await loadTypes();
       setMsg(null);
     } catch (e) {
       setMsg({ kind: 'err', text: requestFailureText(e), retryable: true });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadTypes]);
 
   useEffect(() => {
     void loadAll();

@@ -1,8 +1,4 @@
-import {
-  ANALYTICS_WINDOW_PRESETS,
-  analyticsWindowRange,
-  buildAnalyticsWindowQuery,
-} from '@/lib/analytics-window';
+import { ANALYTICS_WINDOW_PRESETS } from '@/lib/analytics-window';
 
 export interface DashboardAnalytics {
   server_id: string | null;
@@ -67,6 +63,3 @@ export function outcomeSegments(outcomes: DashboardAnalytics['match_outcomes']):
 }
 
 export { formatDurationRu, formatHours } from '@/lib/format';
-
-export const buildAnalyticsQuery = buildAnalyticsWindowQuery;
-export const windowRange = analyticsWindowRange;

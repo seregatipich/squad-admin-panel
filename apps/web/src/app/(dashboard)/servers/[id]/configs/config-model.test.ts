@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
+import { apiError } from '@/test-support';
 import {
   decodeFile,
   describeConfigError,
@@ -7,10 +8,6 @@ import {
   mixedEolNotice,
   writeBlockedReason,
 } from './config-model';
-
-function apiError(status: number, body: unknown): ApiError {
-  return new ApiError('/api/v1/servers/s/configs/Server.cfg', status, JSON.stringify(body));
-}
 
 describe('describeConfigError', () => {
   it('names the missing permission instead of showing the raw 403 body', () => {

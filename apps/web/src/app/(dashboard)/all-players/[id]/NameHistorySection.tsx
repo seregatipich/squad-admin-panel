@@ -13,7 +13,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import type { NameHistory } from './player-detail';
 
 /** Table of the names the panel has seen the player under; a ban-capable viewer can ban any of them. */
@@ -26,7 +25,6 @@ export function NameHistorySection({
   canBan: boolean;
   onBanName: (name: string) => void;
 }) {
-  const locale = useIntlLocale();
   return (
     <Card as="section" padding="none">
       <CardHeader title="История ников" count={names.length > 0 ? names.length : undefined} />
@@ -52,10 +50,10 @@ export function NameHistorySection({
                 <Td className="font-medium">{n.name}</Td>
                 <Td numeric>{n.observation_count}</Td>
                 <Td className="text-xs text-ink-3">
-                  <DateTime value={n.first_seen_at} locale={locale} />
+                  <DateTime value={n.first_seen_at} />
                 </Td>
                 <Td className="text-xs text-ink-3">
-                  <DateTime value={n.last_seen_at} locale={locale} />
+                  <DateTime value={n.last_seen_at} />
                 </Td>
                 {canBan ? (
                   <Td>

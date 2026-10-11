@@ -38,6 +38,7 @@ export default defineConfig({
         'src/**/*.d.ts',
         'src/**/types.ts',
         'src/test-setup.ts',
+        'src/test-support.ts',
       ],
       thresholds: {
         lines: 85,

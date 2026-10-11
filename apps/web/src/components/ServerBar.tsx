@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -56,7 +56,6 @@ const STATUS_DOT: Record<string, string> = {
  */
 export function ServerBar() {
   const pathname = usePathname() ?? '';
-  const t = useTranslator();
   const [servers, setServers] = useState<ServerChip[]>([]);
   const barRef = useRef<HTMLElement>(null);
 

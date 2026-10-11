@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
   Button,
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { ApplicationsSection } from './ApplicationsSection';
 
 /** Russian text for the machine codes the whitelist API answers with. */
@@ -77,10 +79,6 @@ interface ImportResult {
   skipped: ImportSkippedRow[];
 }
 
-interface Me {
-  permissions: string[];
-}
-
 const SKIP_REASON_LABEL: Record<ImportSkippedRow['reason'], string> = {
   malformed_row: 'некорректная строка',
   invalid_steam_id64: 'некорректный SteamID64',
@@ -94,7 +92,7 @@ const SKIP_REASON_LABEL: Record<ImportSkippedRow['reason'], string> = {
 export default function WhitelistSettingsPage() {
   const [settings, setSettings] = useState<WhitelistSettings | null>(null);
   const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [picked, setPicked] = useState('');
   const [saving, setSaving] = useState(false);
   const [csv, setCsv] = useState('');
@@ -112,10 +110,9 @@ export default function WhitelistSettingsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [settingsRes, rolesRes, meRes] = await Promise.all([
+      const [settingsRes, rolesRes] = await Promise.all([
         apiResult<WhitelistSettings>('/api/v1/whitelist/settings'),
         apiResult<RoleOption[]>('/api/v1/roles'),
-        apiResult<Me>('/api/v1/me'),
       ]);
       if (settingsRes.ok) {
         const loaded = settingsRes.data;
@@ -141,11 +138,6 @@ export default function WhitelistSettingsPage() {
       } else {
         setErr(`Не удалось загрузить настройки: ${rolesRes.error.status}`);
       }
-      if (meRes.ok) {
-        setMe(meRes.data);
-      } else {
-        setErr(`Не удалось загрузить настройки: ${meRes.error.status}`);
-      }
     } catch (e) {
       setErr(`Ошибка сети: ${describeLoadError(e)}`);
     }
@@ -155,10 +147,10 @@ export default function WhitelistSettingsPage() {
     void refresh();
   }, [refresh]);
 
-  const canEdit = me?.permissions.includes('whitelist:edit') ?? false;
+  const canEdit = hasPermission(me, 'whitelist:edit');
   // Choosing the whitelist role decides what every whitelist editor can hand
   // out, so the API requires user:manage_roles for it (#8).
-  const canManageRoles = me?.permissions.includes('user:manage_roles') ?? false;
+  const canManageRoles = hasPermission(me, 'user:manage_roles');
   const canPickRole = canEdit && canManageRoles;
   const assignableRoles = roleOptions.filter((r) => !(r.is_system_role && r.name === 'Owner'));
 
@@ -216,18 +208,7 @@ export default function WhitelistSettingsPage() {
         subtitle="Выберите роль, которая используется для whitelist. Добавление и снятие игрока с whitelist — это выдача/снятие этой роли (та же модель, что и обычные роли панели)."
       />
 
-      {err ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={err}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
+      {err ? <RequestErrorBanner message={err} onRetry={() => void refresh()} /> : null}
       {notice ? (
         <InlineBanner
           tone="good"

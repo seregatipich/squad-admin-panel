@@ -505,8 +505,6 @@ export default function DiscordIntegrationPage() {
             : ''
         }
         confirmLabel="Удалить вебхук"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && busyId === pendingDelete.id}
         onConfirm={() => {
           if (pendingDelete) void deleteWebhook(pendingDelete.id);

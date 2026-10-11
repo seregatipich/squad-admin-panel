@@ -71,10 +71,12 @@ plumbing and keeps the dictionary a single-owner file.
 
 ### Dates and times
 
-Every timestamp goes through `DateTime`, `formatAbsolute` or `formatClock`, and
-each of them **requires** an explicit BCP-47 locale — call sites read it from
-`useIntlLocale()` (`src/i18n/LocaleProvider.tsx`), which maps the (single) UI
-locale to the tag `Intl` wants (`ru` → `ru-RU`).
+Every timestamp goes through `DateTime`, `formatAbsolute` or `formatClock`; the
+panel has one language, so their `locale` argument defaults to `INTL_LOCALE`
+(`src/i18n/config.ts`, `ru-RU`) and call sites do not pass one. Where a value may
+be missing, `formatDateOrDash` (seconds), `formatDateTimeRu` (minutes) and
+`formatDateOnly` from `src/lib/format.ts` add the fallback text; a page does not
+declare its own date formatter.
 
 A bare `toLocaleString()` / `toLocaleDateString()` / `toLocaleTimeString()`
 formats in the *viewer's browser* locale, which has nothing to do with the

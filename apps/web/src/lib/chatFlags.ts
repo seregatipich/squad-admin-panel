@@ -33,12 +33,6 @@ export interface ReindexSummary {
   changed: number;
 }
 
-export function describeRule(rule: ChatFlagRule): string {
-  const parts = [PATTERN_TYPE_LABELS[rule.pattern_type], LOCALE_LABELS[rule.locale]];
-  parts.push(rule.enabled ? 'включено' : 'отключено');
-  return parts.join(' · ');
-}
-
 export function countEnabled(rules: ChatFlagRule[]): number {
   return rules.reduce((total, rule) => total + (rule.enabled ? 1 : 0), 0);
 }

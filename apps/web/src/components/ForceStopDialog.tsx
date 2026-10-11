@@ -56,7 +56,6 @@ export function ForceStopDialog({ open, onOpenChange, serverName, onConfirm }: P
       open
       onClose={() => onOpenChange(false)}
       title="Принудительная остановка"
-      tone="destructive"
       body={
         <>
           <p>
@@ -77,7 +76,6 @@ export function ForceStopDialog({ open, onOpenChange, serverName, onConfirm }: P
         hint: serverName,
       }}
       confirmLabel="Остановить принудительно"
-      cancelLabel="Отмена"
       busy={busy}
       onConfirm={handleConfirm}
     />

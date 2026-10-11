@@ -28,7 +28,6 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { describeLoadError } from '@/lib/load-error';
 import { highestSeverityTone, type MarkTone, type MarkTypeMini } from '@/lib/marks';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -120,7 +119,6 @@ export default function PlayersPage() {
 }
 
 function PlayersList() {
-  const locale = useIntlLocale();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -400,13 +398,13 @@ function PlayersList() {
                       {fmtDuration(p.total_time_played_seconds)}
                     </Td>
                     <Td className="text-xs text-ink-3">
-                      <DateTime value={p.first_seen_at} locale={locale} />
+                      <DateTime value={p.first_seen_at} />
                     </Td>
                     <Td className="text-xs text-ink-3">
                       {online ? (
                         <span className="text-good">сейчас на сервере</span>
                       ) : (
-                        <DateTime value={p.last_seen_at} locale={locale} />
+                        <DateTime value={p.last_seen_at} />
                       )}
                     </Td>
                   </TableRow>
