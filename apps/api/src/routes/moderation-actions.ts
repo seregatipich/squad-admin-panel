@@ -39,8 +39,13 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
   action_type: z.string().trim().min(1).max(64).optional(),
   server_id: z.guid().optional(),
+  /** `true` narrows the list to bans that are still in force (not reverted). */
+  active_bans: z.literal('true').optional(),
   cursor: z.guid().optional(),
 });
+
+/** Ledger action types that ban a player: Bans.cfg lines and nick/IP rule bans. */
+const BAN_ACTION_TYPES = ['ban', 'name_ban', 'ip_ban'];
 
 const actionBody = z.object({
   server_id: z.guid(),
@@ -427,11 +432,23 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       if (denied) return denied;
 
       const { playerId } = req.params;
-      const { limit, action_type: actionType, server_id: serverId, cursor } = req.query;
+      const {
+        limit,
+        action_type: actionType,
+        server_id: serverId,
+        active_bans: activeBans,
+        cursor,
+      } = req.query;
 
       const conditions: SQL[] = [eq(moderationActions.playerId, playerId)];
       if (actionType) conditions.push(eq(moderationActions.actionType, actionType));
       if (serverId) conditions.push(eq(moderationActions.serverId, serverId));
+      if (activeBans) {
+        conditions.push(
+          inArray(moderationActions.actionType, BAN_ACTION_TYPES),
+          isNull(moderationActions.revertedAt),
+        );
+      }
       if (cursor) {
         conditions.push(
           sql`(${moderationActions.createdAt}, ${moderationActions.id}) < (SELECT created_at, id FROM moderation_actions WHERE id = ${cursor})`,

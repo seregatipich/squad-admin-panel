@@ -279,18 +279,38 @@ function SquadGroupRows({
   );
 }
 
+/** Подписчики общего секундного тикера ростера. */
+const tickListeners = new Set<(now: number) => void>();
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+
 /**
- * Колонка «На сервере» со своим секундным таймером: тикает только эта ячейка,
- * а не весь ростер, и не тикает, пока вкладка скрыта.
+ * Подписывает колонку «На сервере» на один общий `setInterval` на весь ростер:
+ * по таймеру на строку это сотня одновременных таймеров на сервере с полным
+ * составом. Интервал стартует с первым подписчиком, останавливается с последним
+ * и не тикает, пока вкладка скрыта.
  */
+function subscribeToTick(listener: (now: number) => void): () => void {
+  tickListeners.add(listener);
+  if (tickTimer === null) {
+    tickTimer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      for (const notify of tickListeners) notify(now);
+    }, 1000);
+  }
+  return () => {
+    tickListeners.delete(listener);
+    if (tickListeners.size === 0 && tickTimer !== null) {
+      clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  };
+}
+
+/** Колонка «На сервере»: тикает от общего таймера {@link subscribeToTick}. */
 function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
   const [now, setNow] = useState<number>(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') setNow(Date.now());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  useEffect(() => subscribeToTick(setNow), []);
   return <>{formatTimeOnServer(firstSeenAt, now)}</>;
 }
 

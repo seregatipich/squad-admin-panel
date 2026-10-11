@@ -161,6 +161,8 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canChangeMap = me?.squad_permissions?.includes('changemap') ?? false;
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
+  // Лента чата читается через `GET /api/v1/chat/messages` и WS, обе требуют `events:view`.
+  const canViewChat = me?.permissions?.includes('events:view') ?? false;
   const canDownloadLogs = me?.permissions?.includes('server:download_logs') ?? false;
   const canSyncAdminsCfg = me?.permissions?.includes('admin_group:edit') ?? false;
   const modPermissions = useMemo(
@@ -487,7 +489,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       <MapWidget serverId={server.id} canChangeMap={canChangeMap} />
 
       {/* 3. Чат и объявления — то, что оператор отправляет в игру. */}
-      <ChatPanel serverId={id} canBan={canBan} />
+      {canViewChat ? <ChatPanel serverId={id} canBan={canBan} /> : null}
 
       <BroadcastComposer serverId={server.id} serverName={server.display_name} canChat={canChat} />
 

@@ -6,6 +6,7 @@ import {
   CardBody,
   CardHeader,
   EmptyState,
+  InlineBanner,
   Table,
   TableBody,
   TableHead,
@@ -13,7 +14,29 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import type { PickRow, PreviewResponse, VersionRow } from './helpers';
+import {
+  describePickFailure,
+  type PickRow,
+  type PreviewResponse,
+  type VersionRow,
+} from './helpers';
+
+/** Banner for a block whose request failed: an empty block would read as "nothing there". */
+function SectionLoadError({ title, onRetry }: { title: string; onRetry: () => void }) {
+  return (
+    <div className="p-4">
+      <InlineBanner
+        tone="warn"
+        title={title}
+        action={
+          <Button size="sm" onClick={onRetry}>
+            Повторить
+          </Button>
+        }
+      />
+    </div>
+  );
+}
 
 const EXCLUSION_LABELS: Record<string, string> = {
   disabled: 'выключен',
@@ -22,8 +45,29 @@ const EXCLUSION_LABELS: Record<string, string> = {
   map_cooldown: 'кулдаун карты',
 };
 
-/** Which layers the next auto-pick would draw from, which were excluded and why. */
-export function PreviewCard({ preview }: { preview: PreviewResponse | null }) {
+/**
+ * Which layers the next auto-pick would draw from, which were excluded and why.
+ *
+ * @param failed The preview request failed; shown instead of the empty-pool wording.
+ * @param onRetry Reloads the failed block.
+ */
+export function PreviewCard({
+  preview,
+  failed,
+  onRetry,
+}: {
+  preview: PreviewResponse | null;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  if (failed) {
+    return (
+      <Card padding="none">
+        <CardHeader title="Предпросмотр выбора" />
+        <SectionLoadError title="Не удалось загрузить предпросмотр выбора" onRetry={onRetry} />
+      </Card>
+    );
+  }
   return (
     <Card padding="none">
       <CardHeader
@@ -92,12 +136,27 @@ export function PreviewCard({ preview }: { preview: PreviewResponse | null }) {
   );
 }
 
-/** Log of the layers the panel picked on its own and whether each one was applied. */
-export function PicksCard({ picks }: { picks: PickRow[] }) {
+/**
+ * Log of the layers the panel picked on its own and whether each one was applied.
+ *
+ * @param failed The picks request failed; shown instead of "Выборов ещё не было".
+ * @param onRetry Reloads the failed block.
+ */
+export function PicksCard({
+  picks,
+  failed,
+  onRetry,
+}: {
+  picks: PickRow[];
+  failed: boolean;
+  onRetry: () => void;
+}) {
   return (
     <Card padding="none">
-      <CardHeader title="История выборов" count={picks.length} />
-      {picks.length === 0 ? (
+      <CardHeader title="История выборов" count={failed ? undefined : picks.length} />
+      {failed ? (
+        <SectionLoadError title="Не удалось загрузить историю выборов" onRetry={onRetry} />
+      ) : picks.length === 0 ? (
         <EmptyState
           title="Выборов ещё не было"
           description="Как только панель выберет слой, запись появится здесь."
@@ -123,7 +182,7 @@ export function PicksCard({ picks }: { picks: PickRow[] }) {
                     {pick.applied ? (
                       <Badge tone="good">Применён</Badge>
                     ) : (
-                      <Badge tone="warn">{pick.failure_reason ?? 'не применён'}</Badge>
+                      <Badge tone="warn">{describePickFailure(pick.failure_reason)}</Badge>
                     )}
                   </Td>
                 </TableRow>
@@ -144,6 +203,8 @@ export function PicksCard({ picks }: { picks: PickRow[] }) {
  * @param pendingRestore Version whose rollback was refused for layers missing from the catalog;
  *   it also offers «Откатить без них».
  * @param onRestore Rolls back to a version, optionally dropping the layers the catalog lost.
+ * @param failed The versions request failed; shown instead of "Изменений ещё не было".
+ * @param onRetry Reloads the failed block.
  */
 export function VersionsCard({
   versions,
@@ -151,21 +212,27 @@ export function VersionsCard({
   saving,
   pendingRestore,
   onRestore,
+  failed,
+  onRetry,
 }: {
   versions: VersionRow[];
   canRestore: boolean;
   saving: boolean;
   pendingRestore: string | null;
   onRestore: (versionId: string, dropUnknown?: boolean) => void;
+  failed: boolean;
+  onRetry: () => void;
 }) {
   return (
     <Card padding="none">
       <CardHeader
         title="История изменений"
-        count={versions.length}
+        count={failed ? undefined : versions.length}
         description="Каждое сохранение на этой странице попадает в ту же историю версий, что и правки конфигов: автор, время, отпечаток и откат."
       />
-      {versions.length === 0 ? (
+      {failed ? (
+        <SectionLoadError title="Не удалось загрузить историю изменений" onRetry={onRetry} />
+      ) : versions.length === 0 ? (
         <EmptyState
           title="Изменений ещё не было"
           description="Первая запись появится после сохранения правил или пула слоёв."

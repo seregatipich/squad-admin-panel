@@ -290,13 +290,15 @@ fallback — so a row carrying neither is rejected rather than mis-addressed.
 
 GAME-1 (#80). Panel-side layer auto-selection: no `.cfg` is written anywhere — the scheduler tick applies the pick over RCON with `AdminSetNextLayer`. Settings live in `server_settings.map_vote_*`, the pool in `map_vote_candidates`, the applied picks in `map_vote_picks`. Reads need `panelAccess`; writes need the `changemap` squad permission and are audited.
 
+One invariant holds on every write: auto-selection never stays on over a pool without an enabled candidate, because the scheduler would skip every pick silently. `PUT .../settings` (turning it on) and `PUT .../candidates` (leaving no enabled candidate while it is on) answer 409 `no_enabled_candidates`; a version restore that would end that way comes back with auto-selection off and says so in `auto_pick_disabled`.
+
 Every save is additionally versioned into **`config_versions` under the filename `map-vote.json`** — the same table, chain, author columns and sha256 the config editor uses, so a change to the screen is reviewable exactly like a change to a `.cfg`. The filename is deliberately not in `ALLOWED_CONFIG_FILES`, so `/configs` never lists, edits or drift-sweeps it. An unchanged save writes no row.
 
 | Method | Path | Purpose | Permissions |
 |---|---|---|---|
 | GET | `/api/v1/servers/:serverId/map-vote/versions` | Version list, newest first (`limit` 1..100, default 20). Returns `{ filename, can_restore, versions[] }` with `id`, `sha256`, `parent_version_id`, `author`, `message`, `created_at`. | `panelAccess` |
 | GET | `/api/v1/servers/:serverId/map-vote/versions/:versionId` | One version: raw `content` plus the parsed `snapshot` (`null` when unreadable). 404 `version_not_found` for another server's or another file's id. | `panelAccess` |
-| POST | `/api/v1/servers/:serverId/map-vote/versions/:versionId/restore` | Restores settings + pool from that version and records the rollback as a new version. 409 `unknown_layers_in_version` (with `layers`) when a candidate left the layer catalog; repeat with `{ drop_unknown_layers: true }` to restore the rest. 422 `version_unreadable`. Audit: `server.map_vote.restore`. | Squad `changemap` |
+| POST | `/api/v1/servers/:serverId/map-vote/versions/:versionId/restore` | Restores settings + pool from that version and records the rollback as a new version. 409 `unknown_layers_in_version` (with `layers`) when a candidate left the layer catalog; repeat with `{ drop_unknown_layers: true }` to restore the rest. Returns `{ ok, count, dropped_layers, auto_pick_disabled }`; `auto_pick_disabled: true` means the restored pool has no enabled candidate, so the version's auto-selection flag was not applied. 422 `version_unreadable`. Audit: `server.map_vote.restore`. | Squad `changemap` |
 
 The screen's own behaviour and what each field changes is documented in [web flows](../web/flows.md#map-auto-vote-serversidmap-vote).
 
@@ -336,6 +338,7 @@ accepts an offline SteamID64), `rcon_failed` (with the worker outcome in
 | Method | Path | Purpose | Permissions |
 |---|---|---|---|
 | POST | `/api/v1/moderation-actions/bulk` | Bulk warn/kick/ban. Body: `{ server_id, action_type: 'warn'\|'kick'\|'ban', player_ids (1..50 uuid, deduplicated), reason (1..300), ban_length? (default `'0'` = permanent), ban_subject? ('account'\|'eos'\|'steam'\|'nick'\|'ip', default `'account'`, ban only), confirm_bulk: true }`. `confirm_bulk` must be the literal `true` — the server half of the UI's double confirmation. `ban_subject` picks what a ban binds to (BANIP-1): `account`/`eos`/`steam` go through `AdminBan` (auto picks EOS, else SteamID64); `nick`/`ip` cannot live in `Bans.cfg`, so they create a `banned_name_rules`/`banned_ip_rules` row plus an immediate `AdminKick` and ledger as `name_ban`/`ip_ban` — the "до смены ника" bans enforced by log-ingest on every connect. Returns `{ bulk_group, action_type, ban_subject, server_id, requested, applied, failed, results: [{ player_id, status, moderation_action_id?, error?, detail? }] }`. Audit `moderation.bulk_action`: one row per target reached through RCON (`target_type='player'`) plus one summary row naming every target (`target_type='server'`). 404 `server_not_found`. | panel access + `mod:warn` / `mod:kick` / `mod:ban_temp` / `mod:ban_perm` (the key is chosen from `action_type`, `ban_subject` and `ban_length`; rule bans only ever kick, so `mod:ban_temp` gates them) |
+| GET | `/api/v1/players/:playerId/moderation-actions` | Per-player moderation ledger, newest first. Query: `limit` (1..200, default 50), `action_type`, `server_id`, `cursor` (id of the last row of the previous page), `active_bans=true` (only `ban`/`name_ban`/`ip_ban` rows that are not reverted — the player card uses it to find the ban to lift without paging through newer warns and kicks). | `player:view` |
 
 ## Banned IP rules (BANIP-1)
 
