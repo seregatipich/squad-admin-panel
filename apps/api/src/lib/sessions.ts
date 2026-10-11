@@ -8,6 +8,8 @@ import { v7 as uuidv7 } from 'uuid';
 export interface SessionRecord {
   id: string;
   playerId: string;
+  /** When the session was minted; the absolute lifetime cap counts from here. */
+  createdAt: Date;
   expiresAt: Date;
   lastActivityAt: Date;
   ip: string | null;
@@ -15,6 +17,13 @@ export interface SessionRecord {
   /** Authority the session carries; see `SESSION_SCOPES` in `@squad/db/schema`. */
   scope: SessionScope;
 }
+
+/**
+ * Default absolute session lifetime (30 days). The sliding TTL in `touchSession`
+ * alone lets a stolen cookie that keeps being used live forever (ASVS 3.3.2).
+ * Overridden by `SESSION_ABSOLUTE_TTL_SECONDS`.
+ */
+export const DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const REDIS_PREFIX = 'session:';
 const REDIS_TTL_SECONDS = 600;
@@ -95,6 +104,7 @@ export async function createSession(
   await db.insert(sessions).values({
     id: tokenId,
     playerId: params.playerId,
+    createdAt: now,
     expiresAt,
     lastActivityAt: now,
     ip: params.ip,
@@ -104,6 +114,7 @@ export async function createSession(
   const record: SessionRecord = {
     id: tokenId,
     playerId: params.playerId,
+    createdAt: now,
     expiresAt,
     lastActivityAt: now,
     ip: params.ip,
@@ -123,30 +134,43 @@ export async function createSession(
  * session that is still valid. Such an entry is dropped and the row re-read;
  * only a row that is expired in the database too is deleted (#52).
  *
- * @returns The session, or `null` when the token is unknown or expired.
+ * Independently of the sliding deadline, a session older than
+ * `absoluteTtlSeconds` (counted from `createdAt`) is revoked and rejected, so
+ * continuous use of a stolen cookie cannot keep it alive indefinitely.
+ *
+ * @param absoluteTtlSeconds - Hard cap on a session's age, whatever its activity.
+ * @returns The session, or `null` when the token is unknown, expired or past the cap.
  */
 export async function resolveSession(
   db: DatabaseClient,
   redis: Redis,
   token: string,
+  absoluteTtlSeconds: number = DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
 ): Promise<SessionRecord | null> {
   if (!token) return null;
   const tokenId = tokenIdFromToken(token);
+  const absoluteDeadline = (record: { createdAt: Date }) =>
+    record.createdAt.getTime() + absoluteTtlSeconds * 1000;
   const cached = await cacheGet(redis, tokenId);
   if (cached) {
+    if (absoluteDeadline(cached) <= Date.now()) {
+      await revokeSession(db, redis, tokenId);
+      return null;
+    }
     if (cached.expiresAt.getTime() >= Date.now()) return cached;
     await invalidateSessionCache(redis, tokenId);
   }
   const rows = await db.select().from(sessions).where(eq(sessions.id, tokenId)).limit(1);
   const row = rows[0];
   if (!row) return null;
-  if (row.expiresAt.getTime() <= Date.now()) {
+  if (row.expiresAt.getTime() <= Date.now() || absoluteDeadline(row) <= Date.now()) {
     await revokeSession(db, redis, tokenId);
     return null;
   }
   const record: SessionRecord = {
     id: row.id,
     playerId: row.playerId,
+    createdAt: row.createdAt,
     expiresAt: row.expiresAt,
     lastActivityAt: row.lastActivityAt,
     ip: row.ip ?? null,
@@ -276,6 +300,7 @@ export async function touchSession(input: TouchSessionInput): Promise<boolean> {
 async function cachePut(redis: Redis, record: SessionRecord): Promise<void> {
   const payload = JSON.stringify({
     playerId: record.playerId,
+    createdAt: record.createdAt.toISOString(),
     expiresAt: record.expiresAt.toISOString(),
     lastActivityAt: record.lastActivityAt.toISOString(),
     ip: record.ip,
@@ -306,15 +331,19 @@ async function cacheGet(redis: Redis, tokenId: string): Promise<SessionRecord | 
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
     const obj = JSON.parse(envelope.payload) as {
       playerId: string;
+      createdAt?: string;
       expiresAt: string;
       lastActivityAt: string;
       ip: string | null;
       userAgent: string | null;
       scope?: string;
     };
+    // An entry without `createdAt` predates the absolute cap: treat it as a miss.
+    if (!obj.createdAt) return null;
     return {
       id: tokenId,
       playerId: obj.playerId,
+      createdAt: new Date(obj.createdAt),
       expiresAt: new Date(obj.expiresAt),
       lastActivityAt: new Date(obj.lastActivityAt),
       ip: obj.ip,

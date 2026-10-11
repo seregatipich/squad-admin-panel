@@ -278,7 +278,6 @@ export function describeConfigError(error: unknown): string {
   }
   const body = error.jsonBody<{
     error?: unknown;
-    code?: unknown;
     required_permission?: unknown;
   }>();
   const code = typeof body?.error === 'string' ? body.error : null;
@@ -293,7 +292,7 @@ export function describeConfigError(error: unknown): string {
   if (error.status === 413) {
     return 'Файл слишком большой: сервер не принимает тело запроса такого размера.';
   }
-  if (body?.code === 'FST_ERR_VALIDATION') {
+  if (code === 'validation_failed') {
     return 'Запрос отклонён проверкой данных: файл не длиннее 1 048 576 символов, комментарий не длиннее 500.';
   }
   if (error.status >= 500) return `Ошибка сервера (HTTP ${error.status}). Повторите позже.`;

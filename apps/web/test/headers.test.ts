@@ -22,6 +22,36 @@ describe('next.config.mjs headers()', () => {
     );
   });
 
+  it('sets HSTS, Referrer-Policy, Permissions-Policy and COOP on every route', async () => {
+    const entries = await getHeaderEntries();
+    const base = entries.find((entry) => entry.source === '/(.*)');
+
+    expect(base?.headers).toEqual(
+      expect.arrayContaining([
+        { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        {
+          key: 'Permissions-Policy',
+          value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+        },
+        { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+      ]),
+    );
+  });
+
+  it('does not commit the whole domain to HSTS (no includeSubDomains / preload)', async () => {
+    const entries = await getHeaderEntries();
+    const hsts = entries
+      .flatMap((entry) => entry.headers)
+      .find((header) => header.key === 'Strict-Transport-Security');
+
+    expect(hsts?.value).not.toMatch(/includeSubDomains|preload/i);
+  });
+
+  it('does not advertise the framework through X-Powered-By', () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
+  });
+
   // The policy carries a per-request nonce, so the proxy owns it
   // (src/lib/csp.ts, test/proxy.test.ts). A static policy here would be
   // enforced alongside it, and one with 'unsafe-inline' is what #60 (finding

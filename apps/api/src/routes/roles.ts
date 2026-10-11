@@ -29,7 +29,7 @@ import {
 import { checkGrantsWithinActor, checkRoleWithinActor } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
 
-const colorSchema = z.string().refine(isRoleColor, { message: 'invalid color' });
+const colorSchema = z.string().max(16).refine(isRoleColor, { message: 'invalid color' });
 /** Role names become Admins.cfg group names verbatim, so they must not alter its syntax (#11). */
 const roleNameSchema = z
   .string()
@@ -42,7 +42,9 @@ const roleNameSchema = z
  * unique violation.
  */
 const squadPermissionsArraySchema = z
-  .array(z.string().refine(isSquadPermissionKey, { message: 'unknown squad permission key' }))
+  .array(
+    z.string().max(64).refine(isSquadPermissionKey, { message: 'unknown squad permission key' }),
+  )
   .max(SQUAD_PERMISSIONS.length)
   .transform((keys) => [...new Set(keys)]);
 
