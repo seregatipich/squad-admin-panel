@@ -137,8 +137,8 @@ describe('close before connect emits no disconnected event', () => {
     await client.connect();
     const sock = (client as unknown as { socket?: import('node:net').Socket }).socket;
     // synthesise an "error" event before any successful ping — wasConnected is still false
+    // The client's error handler runs synchronously inside emit(), so nothing is pending afterwards.
     sock?.emit('error', new Error('pre-connected-error'));
-    await new Promise((r) => setTimeout(r, 20));
     expect(reasons).not.toContain('socket-error');
     await client.close();
   });
@@ -355,10 +355,10 @@ describe('socket.write callback error path', () => {
     const onLog = vi.fn();
     (client as unknown as { onLog: (m: string, meta?: unknown) => void }).onLog = onLog;
     const atomicWritePromise = client.fileAtomicWrite({ path: '/x', content: 'y' }).catch((e) => e);
-    await new Promise((r) => setTimeout(r, 30));
     const pending = (
       client as unknown as { pending: Map<string, { reject: (e: unknown) => void }> }
     ).pending;
+    await vi.waitFor(() => expect(pending.size).toBe(1));
     for (const [, p] of pending) {
       p.reject('plain-string-rejection');
     }
@@ -558,7 +558,8 @@ describe('close() while a call is pending', () => {
     });
     const client = new BridgeClient({ socketPath, defaultTimeoutMs: 60_000 });
     const inFlight = client.fileAtomicWrite({ path: '/x', content: 'y' }).catch((err) => err);
-    await new Promise((r) => setTimeout(r, 50));
+    const pending = (client as unknown as { pending: Map<string, unknown> }).pending;
+    await vi.waitFor(() => expect(pending.size).toBe(1));
     await client.close();
     const err = await inFlight;
     expect((err as { code?: string }).code).toBe('transport');
@@ -583,7 +584,6 @@ describe('socket "error" after a successful connect emits disconnected("socket-e
     const reasons: string[] = [];
     client.on('disconnected', (r) => reasons.push(r));
     await client.ping();
-    await new Promise((r) => setTimeout(r, 10));
     // Synthesise an "error" event on the server-facing connection. The
     // client's socket is the symmetric peer so it raises 'error' too via
     // 'close' — but to definitively trip the 'error' branch we emit on
@@ -591,8 +591,7 @@ describe('socket "error" after a successful connect emits disconnected("socket-e
     const clientSock = (client as unknown as { socket?: Socket }).socket;
     expect(clientSock).toBeDefined();
     clientSock?.emit('error', new Error('synthetic-rst'));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(reasons).toContain('socket-error');
+    await vi.waitFor(() => expect(reasons).toContain('socket-error'));
     connSeen?.destroy();
     await client.close();
   });
@@ -617,8 +616,7 @@ describe('socket "close" after a successful connect emits disconnected("socket-c
     client.on('disconnected', (r) => reasons.push(r));
     await client.ping();
     connSeen?.end();
-    await new Promise((r) => setTimeout(r, 30));
-    expect(reasons).toContain('socket-closed');
+    await vi.waitFor(() => expect(reasons).toContain('socket-closed'));
     await client.close();
   });
 });
@@ -640,8 +638,16 @@ describe('pause / resume (stream backpressure)', () => {
     await vi.waitFor(() => expect(requestId).not.toBe(''));
 
     client.pause();
-    sendFrame(conn as Socket, { id: requestId, stream: 'stdout', data: 'while-paused' });
-    await new Promise((r) => setTimeout(r, 100));
+    // The frame is in the kernel buffer (the write callback fired) but a paused
+    // client socket does not read it, whatever time passes.
+    await new Promise<void>((resolve) =>
+      (conn as Socket).write(
+        encodeFrame({ id: requestId, stream: 'stdout', data: 'while-paused' }),
+        () => resolve(),
+      ),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((client as unknown as { socket: Socket }).socket.isPaused()).toBe(true);
     expect(frames).toEqual([]);
 
     client.resume();
