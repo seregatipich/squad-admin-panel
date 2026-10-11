@@ -20,6 +20,7 @@ import { decryptString, deserialize } from '../lib/crypto.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
+import { sendUnlessStalled } from '../lib/ws-send.js';
 
 const paramsSchema = z.object({ id: z.guid() });
 
@@ -493,7 +494,10 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
             app,
             id,
             (line) => {
-              app.log.info({ server_id: id, ...line }, 'install progress');
+              // SteamCMD output is hundreds of lines; only the step markers
+              // (no stream) are worth an info record each.
+              if (line.stream) app.log.debug({ server_id: id, ...line }, 'install progress');
+              else app.log.info({ server_id: id, ...line }, 'install progress');
               app.installProgress.publish(id, line);
             },
             { diag: installDiag, actorPlayerId },
@@ -612,9 +616,12 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
         })
         .catch(() => undefined);
 
+      // A viewer that stops reading is dropped rather than buffering the
+      // install output in the API process (the same limit as the other push
+      // sockets, see `ws-send.ts`).
       const snapshot = app.installProgress.snapshot(id);
       for (const line of snapshot) {
-        socket.send(JSON.stringify(line));
+        if (!sendUnlessStalled(socket, JSON.stringify(line))) return;
       }
       // #292: an install that ended before the socket connected publishes no
       // further line, so the terminal frame must come from the snapshot.
@@ -626,7 +633,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       }
       const unsubscribe = app.installProgress.subscribe(id, (line) => {
         try {
-          socket.send(JSON.stringify(line));
+          if (!sendUnlessStalled(socket, JSON.stringify(line))) return;
           if (line.step === 'done' || line.step === 'error') {
             socket.send(JSON.stringify({ done: true, final: line.step }));
             socket.close();
