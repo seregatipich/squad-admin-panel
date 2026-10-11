@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -202,18 +203,13 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
    */
   async function approxTotal(query: FilterQuery, where: SQL | undefined): Promise<number | null> {
     if (!hasActiveFilters(query)) return estimateTotal();
-    try {
-      return await app.db.transaction(async (tx) => {
-        await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${COUNT_TIMEOUT_MS}`));
-        const rows = await tx
-          .select({ total: sql<number>`count(*)::int` })
-          .from(combatEvents)
-          .where(where);
-        return rows[0]?.total ?? 0;
-      });
-    } catch {
-      return null;
-    }
+    return boundedCount(app.db, COUNT_TIMEOUT_MS, async (tx) => {
+      const rows = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(combatEvents)
+        .where(where);
+      return rows[0]?.total ?? 0;
+    });
   }
 
   fast.get(

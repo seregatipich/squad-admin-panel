@@ -591,6 +591,13 @@ describe('EventsBrowser — счётчик событий', () => {
     expect(await screen.findByText('Всего: 42')).toBeInTheDocument();
   });
 
+  it('показывает «…», когда API не уложился в лимит времени подсчёта (total: null)', async () => {
+    vi.stubGlobal('fetch', countFetch({ total: null, estimated: false }));
+    render(<EventsBrowser />);
+    expect(await screen.findByText('Всего: …')).toBeInTheDocument();
+    expect(screen.queryByText('Всего: 0')).not.toBeInTheDocument();
+  });
+
   it('помечает оценку планировщика знаком «≈»', async () => {
     vi.stubGlobal('fetch', countFetch({ total: 12345678, estimated: true }));
     render(<EventsBrowser />);
