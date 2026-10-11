@@ -49,9 +49,27 @@ Any other JSON — including a subscription frame whose `events` is not an array
 
 Each modelled event type is either `broadcast` or `opt_in` (`EVENT_DELIVERY` in `apps/api/src/routes/live.ts`; the TypeScript `Record` forces a choice for every new `LiveEvent` type):
 
-- `broadcast` types reach every connection, subject to the per-event filters (`combat:view`, role assignment, own session/upload).
+- `broadcast` types reach every connection, subject to the per-event access filter below.
 - `opt_in` types — `chat.message`, `combat.event`, `rcon.roster`, `externalban.matched` — and every worker-published type the API union does not model (`banname.matched`, `bansync.*`, `match.*`, …) reach a socket only after it sent `subscribe` for that type, until `unsubscribe`.
-- Subscribing to `chat.message` replays the chat ring buffer (last 100 per server, all servers); subscribing to `combat.event` replays the combat buffer when the connection has `combat:view`. Nothing is replayed on connect. A `server.deleted` event drops that server's buffered tail.
+- Subscribing to `chat.message` replays the chat ring buffer (last 100 per server, all servers) when the connection has `events:view`; subscribing to `combat.event` replays the combat buffer when the connection has `combat:view`. Nothing is replayed on connect. A `server.deleted` event drops that server's buffered tail.
+
+#### Per-event access
+
+Every frame, live or replayed and whatever its delivery mode, first passes `canReceiveLiveEvent` (`apps/api/src/lib/live-event-access.ts`). A frame reaches a socket only when the connection holds the permission the REST route serving the same data requires (`LIVE_EVENT_REQUIRED_PERMISSION`, which must list every `LiveEvent` type):
+
+| Event types | Required permission | Mirrors |
+|---|---|---|
+| `note.*`, `report.*`, `mark.changed`, `mark_type.changed` | `player:view` | `GET /api/v1/players/:playerId/notes`, `GET /api/v1/reports`, `GET /api/v1/players/:playerId/marks`, `GET /api/v1/mark-types` |
+| `issue.*` | `issue:view` | `GET /api/v1/issues` |
+| `appeal.*` | `mod:unban` | `GET /api/v1/appeals` |
+| `chat.message`, `vote.ended` | `events:view` | `GET /api/v1/chat/messages`, `GET /api/v1/votes` |
+| `externalban.matched` | `ban_source:view` | `GET /api/v1/external-bans` |
+| `alert.triggered` | `trigger:view`, except: personal seed notifications (`seed.call_sent`, `server.seeding_started`) reach only their `player_id`; `role_expiring` / `subscription_expired` need `can_assign_roles` | `GET /api/v1/alerts` |
+| `combat.*` (also unmodelled ones) | `combat:view` role flag | combat routes |
+| `session.revoked`, `media.uploaded` | the named player only | — |
+| everything else (`server.*`, `rcon.*`, `bridge.connection`, `server.events.appended`) | `server:view` (the route's own) | — |
+
+`server.events.appended` carries only a server id and event kinds; the lists it invalidates refetch through their own permission-checked routes.
 
 The web client (`apps/web/src/lib/live-bus.ts`) subscribes to every type a mounted `useLiveSubscription` consumer listens to, reference-counted, and re-sends the set after each reconnect.
 
@@ -69,7 +87,7 @@ The server never relies on the client to honour a revocation:
 - Every **30 s** (`DEFAULT_REVALIDATE_INTERVAL_MS`, the `revalidateIntervalMs` plugin option) the socket re-resolves its session (or, for a Bearer connection, its API token) and reloads the player's permissions:
   - session gone, expired or revoked, or token revoked → close `4001`, reason `"session revoked"`;
   - no `server:view` any more (for a `self_service` session: no `panel_access`) → close `4003`, reason `"forbidden"`;
-  - otherwise the `combat:view` and role-assignment filters are updated from the fresh permissions — for a Bearer connection narrowed to the token's scopes (`narrowToTokenScopes`), so a token never gains `combat:view` or role-assignment alerts its scopes do not delegate.
+  - otherwise the per-event access filter is updated from the fresh permissions — for a Bearer connection narrowed to the token's scopes (`narrowToTokenScopes`), so a token never gains a frame its scopes do not delegate.
 - A re-check that fails because Postgres or Redis is unavailable keeps the socket and retries on the next tick.
 
 ## Fastify decorations
