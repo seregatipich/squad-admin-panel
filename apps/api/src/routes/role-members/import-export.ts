@@ -212,7 +212,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         }
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.import',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

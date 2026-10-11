@@ -164,7 +164,7 @@ export function parseStoredSquads(raw: string | null): StoredSquads | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as StoredSquads;
-    return Array.isArray(parsed?.squads) ? parsed : null;
+    return Array.isArray(parsed.squads) ? parsed : null;
   } catch {
     return null;
   }
@@ -220,12 +220,12 @@ export function buildSquadMeta(stored: StoredSquads | null): {
   const teams = new Map<number, string>();
   const squads: RosterApiSquad[] = [];
   for (const squad of stored.squads) {
-    if (typeof squad?.team_id !== 'number' || typeof squad.squad_id !== 'number') continue;
-    if (!teams.has(squad.team_id)) teams.set(squad.team_id, squad.team_name ?? '');
+    if (typeof squad.team_id !== 'number' || typeof squad.squad_id !== 'number') continue;
+    if (!teams.has(squad.team_id)) teams.set(squad.team_id, squad.team_name);
     squads.push({
       team_id: squad.team_id,
       squad_id: squad.squad_id,
-      name: squad.name ?? '',
+      name: squad.name,
       size: typeof squad.size === 'number' ? squad.size : 0,
       locked: squad.locked === true,
       is_command_squad: squad.is_command_squad === true,
@@ -249,8 +249,8 @@ export function buildRosterResponse(
 ): RosterApiResponse {
   const meta = { ...buildSquadMeta(storedSquads), team_factions: teamFactions };
   if (!stored) return { polled_at: null, players: [], ...meta };
-  const entries = stored.players ?? [];
-  if (entries.length === 0) return { polled_at: stored.polled_at ?? null, players: [], ...meta };
+  const entries = stored.players;
+  if (entries.length === 0) return { polled_at: stored.polled_at, players: [], ...meta };
 
   const idByEos = new Map<string, string>();
   const idBySteam = new Map<string, string>();
@@ -264,7 +264,7 @@ export function buildRosterResponse(
   }
 
   return {
-    polled_at: stored.polled_at ?? null,
+    polled_at: stored.polled_at,
     players: entries.map((entry) => {
       const playerId =
         idByEos.get(entry.eos_id) ??
@@ -278,9 +278,9 @@ export function buildRosterResponse(
         name: entry.name,
         team_id: entry.team_id ?? null,
         squad_id: entry.squad_id ?? null,
-        is_leader: entry.is_leader ?? false,
+        is_leader: entry.is_leader,
         role: entry.role ?? null,
-        first_seen_at: entry.first_seen_at ?? null,
+        first_seen_at: entry.first_seen_at,
         squad_crown: crowns.get(entry.eos_id) ?? null,
         played_seconds: playerId ? (playedById.get(playerId) ?? null) : null,
         ...(panelRole ? { panel_role: panelRole } : {}),

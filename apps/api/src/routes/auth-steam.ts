@@ -61,7 +61,7 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
       const returnTo = allowedReturnPath((req.query as { return_to?: unknown }).return_to);
       await app.redis.set(
         `${NONCE_REDIS_PREFIX}${nonce}`,
-        JSON.stringify({ ts: Date.now(), ip: req.ip ?? null, ...(returnTo ? { returnTo } : {}) }),
+        JSON.stringify({ ts: Date.now(), ip: req.ip, ...(returnTo ? { returnTo } : {}) }),
         'EX',
         NONCE_TTL_SECONDS,
       );

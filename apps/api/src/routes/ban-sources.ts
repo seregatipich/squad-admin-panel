@@ -460,7 +460,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         'job',
         JSON.stringify({
           source_id: req.params.id,
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           request_id: req.id,
           enqueued_at: enqueuedAt,
         }),

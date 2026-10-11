@@ -266,7 +266,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
               players?: { steam_id64?: string; name?: string }[];
             };
             for (const p of roster.players ?? []) {
-              if (p?.steam_id64 && /^\d{17}$/.test(p.steam_id64)) {
+              if (p.steam_id64 && /^\d{17}$/.test(p.steam_id64)) {
                 rosterNames.set(p.steam_id64, p.name ?? p.steam_id64);
               }
             }

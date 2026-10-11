@@ -393,7 +393,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           // as the DB write; the relay publishes it only after commit.
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.create',
-            actor_player_id: requestUser(req).playerId ?? null,
+            actor_player_id: requestUser(req).playerId,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });
@@ -593,7 +593,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           if (affectsAdminsCfg) {
             await publishAdminsCfgSyncForAllServers(tx, {
               reason: 'role.update',
-              actor_player_id: requestUser(req).playerId ?? null,
+              actor_player_id: requestUser(req).playerId,
               enqueued_at: new Date().toISOString(),
               request_id: req.id,
             });
@@ -673,7 +673,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           await tx.delete(roles).where(eq(roles.id, req.params.id));
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.delete',
-            actor_player_id: requestUser(req).playerId ?? null,
+            actor_player_id: requestUser(req).playerId,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });

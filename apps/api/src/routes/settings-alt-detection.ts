@@ -150,8 +150,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
     async (req) => ({
       settings: serializeSettings(await loadSettings()),
       ignored_ips: await loadIgnoredIps(),
-      can_edit:
-        requestUser(req).permissions.permissions.has('player:manage_alt_detection') ?? false,
+      can_edit: requestUser(req).permissions.permissions.has('player:manage_alt_detection'),
     }),
   );
 
@@ -266,7 +265,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         cidr: inserted.cidr,
         note: inserted.note,
         created_by: inserted.createdBy,
-        author_name: requestUser(req).canonicalName ?? null,
+        author_name: requestUser(req).canonicalName,
         created_at: inserted.createdAt.toISOString(),
       };
     },

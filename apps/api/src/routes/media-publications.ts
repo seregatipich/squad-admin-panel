@@ -240,7 +240,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
       // to them instead of failing on submit (#440).
       return {
         items: rows.map(serializeMediaPublication),
-        can_manage_media: requestUser(req).permissions.canManageMedia ?? false,
+        can_manage_media: requestUser(req).permissions.canManageMedia,
       };
     },
   );

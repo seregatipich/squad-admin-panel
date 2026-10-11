@@ -291,7 +291,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         })),
         profiles: profileRows.map(serializeProfile),
         warnings: Object.fromEntries(warningGroups),
-        can_edit: requestUser(req).permissions.squadPermissions.has('changemap') ?? false,
+        can_edit: requestUser(req).permissions.squadPermissions.has('changemap'),
       };
     },
   );

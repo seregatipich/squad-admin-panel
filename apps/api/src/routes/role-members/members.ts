@@ -159,7 +159,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.add',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -229,7 +229,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         if (updated.length === 0) return false;
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.remove',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

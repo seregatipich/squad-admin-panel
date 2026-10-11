@@ -377,7 +377,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
           decision: body.decision,
           vetoReasonKind: body.veto_reason_kind ?? null,
           vetoReason: body.veto_reason ?? null,
-          decidedByPlayerId: requestUser(req).playerId ?? null,
+          decidedByPlayerId: requestUser(req).playerId,
         });
         await tx
           .update(balancerProposals)

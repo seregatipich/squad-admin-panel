@@ -67,7 +67,7 @@ function snapshot(row: typeof bannedIpRules.$inferSelect) {
 }
 
 function hasBanPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('ban') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('ban');
 }
 
 function toRuleRow(row: typeof bannedIpRules.$inferSelect, authorName: string | null): RuleRow {

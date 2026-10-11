@@ -200,7 +200,7 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       if (search) {
-        const rateKey = `${SEARCH_RATE_LIMIT_PREFIX}${req.ip}:${requestUser(req).playerId ?? ''}`;
+        const rateKey = `${SEARCH_RATE_LIMIT_PREFIX}${req.ip}:${requestUser(req).playerId}`;
         // INCR and EXPIRE NX in one MULTI: the key can never be left without a
         // TTL (which would lock search for this caller forever), and NX keeps a
         // live window from being extended by every further search.

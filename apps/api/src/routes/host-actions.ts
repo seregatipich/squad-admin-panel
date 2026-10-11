@@ -42,8 +42,8 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         db: app.db,
         bridge: app.bridge,
         log: req.log,
-        actorPlayerId: requestUser(req).playerId ?? null,
-        actorIp: req.ip ?? null,
+        actorPlayerId: requestUser(req).playerId,
+        actorIp: req.ip,
       });
     },
   );

@@ -83,9 +83,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             queryPort: body.query_port,
             beaconPort: body.beacon_port,
             rconPort: body.rcon_port,
-            maxPlayers: body.max_players ?? 100,
-            tickrate: body.tickrate ?? 50,
-            multihome: body.multihome ?? '0.0.0.0',
+            maxPlayers: body.max_players,
+            tickrate: body.tickrate,
+            multihome: body.multihome,
             extraArgs: body.extra_args ?? '',
             launchArgsOverride: body.launch_args_override ?? null,
             cpuAffinity: body.cpu_affinity ?? null,
@@ -189,7 +189,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: id, status: 'running', source: 'external' },
@@ -312,8 +312,8 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             db: app.db,
             bridge: app.bridge,
             log: req.log,
-            actorPlayerId: requestUser(req).playerId ?? null,
-            actorIp: req.ip ?? null,
+            actorPlayerId: requestUser(req).playerId,
+            actorIp: req.ip,
             actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
             redis: app.redis,
           },
@@ -326,7 +326,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           data: {
             server_id: row.id,
             deleted_at: new Date().toISOString(),
-            by: requestUser(req).playerId ?? null,
+            by: requestUser(req).playerId,
           },
         });
         await req.diag.emit({
@@ -347,12 +347,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         // dangling images that the squad-server stack left behind. Fire
         // and forget — the response to the operator returns immediately
         // and the prune logs/audits when it completes.
-        fireAutoPrune(
-          app,
-          `server.delete:${row.id}`,
-          requestUser(req).playerId ?? null,
-          req.ip ?? null,
-        );
+        fireAutoPrune(app, `server.delete:${row.id}`, requestUser(req).playerId, req.ip);
         return { ok: true, ...result };
       } catch (err) {
         const errorMessage = (err as Error).message;

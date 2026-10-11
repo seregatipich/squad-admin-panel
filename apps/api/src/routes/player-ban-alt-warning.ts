@@ -16,7 +16,7 @@ const playerBanAltWarningRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const warning = await loadBanAltWarning(app, {
         playerId: req.params.playerId,
-        canViewIps: requestUser(req).permissions.permissions.has('player:view_ips') ?? false,
+        canViewIps: requestUser(req).permissions.permissions.has('player:view_ips'),
       });
       if (!warning) {
         reply.code(404);

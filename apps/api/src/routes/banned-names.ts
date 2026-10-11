@@ -99,7 +99,7 @@ function snapshot(row: typeof bannedNameRules.$inferSelect) {
 }
 
 function hasBanPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('ban') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('ban');
 }
 
 const bannedNamesRoutes: FastifyPluginAsync = async (app) => {

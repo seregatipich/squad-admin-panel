@@ -64,7 +64,7 @@ const forceStopRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'server_status_changed' };
       }
 
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: s.id, status: 'stopped', source: 'force_stop' },

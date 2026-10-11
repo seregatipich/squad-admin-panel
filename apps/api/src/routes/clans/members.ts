@@ -230,7 +230,7 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
         if (removed?.hasPriority) {
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'clan.member.remove',
-            actor_player_id: user.playerId ?? null,
+            actor_player_id: user.playerId,
             enqueued_at: new Date().toISOString(),
             request_id: req.id,
           });

@@ -36,7 +36,7 @@ interface RecipientOutcome {
 }
 
 function hasChatPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('chat') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('chat');
 }
 
 const serverMessagingRoutes: FastifyPluginAsync = async (app) => {

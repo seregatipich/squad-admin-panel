@@ -128,7 +128,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const ip = req.ip ?? null;
+      const ip = req.ip;
       // The global auth hook already answers 401 without a session.
       // biome-ignore lint/style/noNonNullAssertion: the route is not `public`
       const user = req.user!;

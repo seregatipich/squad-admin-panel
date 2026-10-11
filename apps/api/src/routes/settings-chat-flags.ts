@@ -157,7 +157,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         items: rows.map(serializeRule),
-        can_mutate: requestUser(req).permissions.canEditRoles ?? false,
+        can_mutate: requestUser(req).permissions.canEditRoles,
       };
     },
   );
@@ -213,7 +213,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         ...inserted,
         pattern_type: inserted.patternType,
         created_by: inserted.createdBy,
-        author_name: requestUser(req).canonicalName ?? null,
+        author_name: requestUser(req).canonicalName,
         created_at: inserted.createdAt,
       });
     },

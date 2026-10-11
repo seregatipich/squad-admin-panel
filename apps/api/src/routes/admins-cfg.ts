@@ -95,7 +95,7 @@ const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
       }
       await publishAdminsCfgSyncForServer(app.db, req.query.server_id, {
         reason: 'force_sync',
-        actor_player_id: requestUser(req).playerId ?? null,
+        actor_player_id: requestUser(req).playerId,
         enqueued_at: new Date().toISOString(),
         request_id: req.requestId,
       });

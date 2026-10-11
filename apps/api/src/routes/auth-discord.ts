@@ -191,7 +191,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
 
       await writeAuditEntry(app.db, {
         actor: { kind: 'steam', playerId, tokenId: req.apiTokenId ?? null },
-        actorIp: req.ip ?? null,
+        actorIp: req.ip,
         actionType: AUDIT_LINK,
         targetType: AUDIT_RESOURCE,
         targetId: playerId,

@@ -258,7 +258,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
         const outcome = await revertAppellantBans(
           existing,
           { playerId: actor.playerId, canonicalName: actor.canonicalName },
-          req.ip ?? null,
+          req.ip,
           `Апелляция #${Number(existing.number)} одобрена`,
         );
         if (!outcome.ok) {

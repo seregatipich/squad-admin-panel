@@ -315,7 +315,7 @@ async function reconcileServer(
       restart_count: res.restart_count,
       oom_killed: res.oom_killed,
       exit_code: res.exit_code,
-      finished_at: res.finished_at ?? '',
+      finished_at: res.finished_at,
     },
     knownRestartCounts,
   );
@@ -375,7 +375,7 @@ async function emitContainerExitDiag(
       'reconciler: failed to read stop fence; treating exit as unexpected',
     );
   }
-  const exitCode = res.exit_code ?? -1;
+  const exitCode = res.exit_code;
   const oomKilled = !!res.oom_killed;
   const errorString = res.error ?? '';
   const signal = errorString === '' ? null : errorString;
@@ -566,7 +566,7 @@ export default fp(async (app) => {
         ),
       );
     for (const row of stale) {
-      const updatedAt = row.updatedAt ?? new Date();
+      const updatedAt = row.updatedAt;
       await app.db
         .update(servers)
         .set({ status: 'failed', updatedAt: new Date() })
@@ -576,7 +576,7 @@ export default fp(async (app) => {
         { serverId: row.id, ageMs: Date.now() - new Date(updatedAt).getTime() },
         "reconciler: stale install flipped 'installing' → 'failed'",
       );
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: row.id, status: 'failed', source: 'reconciler' },
@@ -619,7 +619,7 @@ export default fp(async (app) => {
         .update(servers)
         .set({ status: mapped.status, updatedAt: new Date() })
         .where(eq(servers.id, serverId));
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: serverId, status: mapped.status, source: 'reconciler' },
@@ -655,7 +655,7 @@ export default fp(async (app) => {
     const now = Date.now();
     const stuck = candidates
       .map((c) => {
-        const updatedAt = c.updatedAt ?? new Date();
+        const updatedAt = c.updatedAt;
         const age = now - new Date(updatedAt).getTime();
         return {
           id: c.id,

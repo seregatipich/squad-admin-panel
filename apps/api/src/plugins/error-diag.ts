@@ -104,7 +104,7 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
       const status = replyStatus || err.statusCode || 500;
       if (status >= 500) {
         app.diag
-          ?.emit({
+          .emit({
             component: 'api',
             kind: 'http.5xx',
             severity: 'error',
@@ -120,7 +120,7 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
             },
           })
           .catch(() => undefined);
-        reply.code(status).send({ error: 'internal_error', request_id: req.requestId ?? req.id });
+        reply.code(status).send({ error: 'internal_error', request_id: req.requestId });
         return;
       }
       reply.code(status).send(clientErrorBody(err, status));
@@ -133,16 +133,15 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
     async function reportFatalRejection(reason: unknown): Promise<void> {
       const reasonStr = String(reason);
       app.log.fatal({ reason: reasonStr.slice(0, REASON_TRUNCATE_LIMIT) }, 'unhandled rejection');
-      const emitted =
-        app.diag
-          ?.emit({
-            component: 'api',
-            kind: 'http.unhandled_rejection',
-            severity: 'fatal',
-            message: reasonStr.slice(0, MESSAGE_TRUNCATE_LIMIT),
-            payload: { reason: reasonStr.slice(0, REASON_TRUNCATE_LIMIT) },
-          })
-          .catch(() => undefined) ?? Promise.resolve();
+      const emitted = app.diag
+        .emit({
+          component: 'api',
+          kind: 'http.unhandled_rejection',
+          severity: 'fatal',
+          message: reasonStr.slice(0, MESSAGE_TRUNCATE_LIMIT),
+          payload: { reason: reasonStr.slice(0, REASON_TRUNCATE_LIMIT) },
+        })
+        .catch(() => undefined);
       let timer: NodeJS.Timeout | undefined;
       const timeout = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, FATAL_DIAG_TIMEOUT_MS);

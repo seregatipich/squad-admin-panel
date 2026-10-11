@@ -50,7 +50,7 @@ function toObservations(rows: IpRow[]): GeoObservation[] {
  * IP visibility, and an API token needs the `player:view_ips` scope (#10).
  */
 function canViewIps(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.permissions.has('player:view_ips') ?? false;
+  return requestUser(req).permissions.permissions.has('player:view_ips');
 }
 
 /**

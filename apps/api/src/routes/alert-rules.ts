@@ -178,7 +178,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
           config: req.body.config,
           channels: req.body.channels,
           enabled: req.body.enabled,
-          createdBy: requestUser(req).playerId ?? null,
+          createdBy: requestUser(req).playerId,
         })
         .returning();
       const row = inserted[0];
@@ -275,10 +275,10 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
     async (req) => {
       // `role_expiring` reminders are admin-audience alerts: hidden unless the
       // caller holds can_assign_roles (mirrors the live-bus frame gating).
-      const canAssignRoles = requestUser(req).permissions.canAssignRoles ?? false;
+      const canAssignRoles = requestUser(req).permissions.canAssignRoles;
       // `admin_login_new_ip` alerts (#19) record the admin's address; it is
       // an IP like any other and stays behind player:view_ips.
-      const canViewIps = requestUser(req).permissions.permissions.has('player:view_ips') ?? false;
+      const canViewIps = requestUser(req).permissions.permissions.has('player:view_ips');
       const ruleFilter = req.query.rule_id ? eq(alertEvents.ruleId, req.query.rule_id) : undefined;
       const visibilityFilter = canAssignRoles
         ? undefined

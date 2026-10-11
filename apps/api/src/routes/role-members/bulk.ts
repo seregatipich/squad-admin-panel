@@ -96,7 +96,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         removedIds = updated.map((u) => u.id);
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.bulk_remove',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -202,7 +202,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         movedIds = updated.map((u) => u.id);
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.move',
-          actor_player_id: requestUser(req).playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

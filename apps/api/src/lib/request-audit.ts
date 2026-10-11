@@ -27,7 +27,7 @@ export async function writeRequestAudit(
   statusCode: number,
   durationMs?: number,
 ): Promise<boolean> {
-  const auditCfg = req.routeOptions?.config?.audit;
+  const auditCfg = req.routeOptions.config.audit;
   if (auditCfg === undefined || auditCfg === false || auditCfg === 'manual') return false;
   const actor: AuditActor =
     req.auditSnapshots?.actor ??
@@ -36,7 +36,7 @@ export async function writeRequestAudit(
       : { kind: 'system', label: 'http-anonymous' });
   await writeAuditEntry(db, {
     actor,
-    actorIp: req.ip ?? null,
+    actorIp: req.ip,
     actionType: req.auditSnapshots?.action ?? auditCfg.action,
     targetType: auditCfg.resource,
     targetId: req.auditSnapshots?.targetId ?? extractTargetId(req.params),

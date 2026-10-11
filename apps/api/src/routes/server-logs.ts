@@ -205,7 +205,7 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
             message: `ws ${req.url} closed code=${code}`,
             payload: {
               code,
-              reason: reason?.toString().slice(0, 200) ?? '',
+              reason: reason.toString().slice(0, 200),
               url: req.url,
               serverId: id,
             },

@@ -14,7 +14,7 @@ function serialize(row: LayerDbRow): LayerRow {
     gamemode: row.gamemode,
     version: row.version,
     is_seed: row.isSeed,
-    teams: (row.teams ?? {}) as LayerTeams,
+    teams: row.teams as LayerTeams,
     depot_version: row.depotVersion,
     deprecated: row.deprecated,
     created_at: row.createdAt.toISOString(),
