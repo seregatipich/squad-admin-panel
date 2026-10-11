@@ -7,6 +7,7 @@ export * from './chat-flag-rules.js';
 export * from './diag.js';
 export * from './discord-redaction.js';
 export * from './discord-template.js';
+export * from './encryption.js';
 export * from './graceful-shutdown.js';
 export * from './heartbeat.js';
 export * from './interval.js';
