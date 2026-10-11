@@ -105,7 +105,7 @@ All events use `component: 'worker-role-expirer'`.
 |---|---|---|
 | `role_expirer.started` | `info` | Startup, with payload `{ pid }`. |
 | `role_expirer.stopped` | `info` | On SIGINT or SIGTERM, with payload `{ sig }`. |
-| `role_expirer.run_ok` | `info` | Every expiry pass that finishes, including an empty one. Payload `{ expired, enqueued }`. |
+| `role_expirer.run_ok` | `info` | An expiry pass that cleared at least one assignment; an idle pass emits nothing. Payload `{ expired, enqueued }`. |
 | `role_expirer.run_failed` | `error` | The expiry pass threw; the error is rethrown to the runner. |
 | `role_expirer.session_notify_failed` | `warn` | The Redis fan-out for one player failed after the commit. |
 | `role_expirer.reminders_ok` | `info` | A reminder pass finished. Payload `{ notified, windows }`. |
