@@ -417,3 +417,86 @@ describe('#664 retry, open server and permission pre-check', () => {
     expect(routerPush).toHaveBeenCalledWith('/servers/new-1');
   });
 });
+
+describe('порты при восстановлении из архива', () => {
+  const archiveBody = {
+    server: { id: 'abc', display_name: 'EU Main', slug: 'eu-main' },
+    settings: { game_port: 7787, query_port: 27165, beacon_port: 15000, rcon_port: 21114 },
+  };
+
+  function stubArchive(restoreResponse: Response) {
+    const restoreBodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url === '/api/v1/servers/archive/abc' && !init?.method) {
+          return Promise.resolve(new Response(JSON.stringify(archiveBody), { status: 200 }));
+        }
+        if (url === '/api/v1/servers/archive/abc/restore' && init?.method === 'POST') {
+          restoreBodies.push(JSON.parse(String(init.body)));
+          return Promise.resolve(restoreResponse);
+        }
+        return Promise.reject(new Error(`unexpected fetch: ${url} ${init?.method ?? 'GET'}`));
+      }),
+    );
+    return restoreBodies;
+  }
+
+  it('предзаполняет порты из архива и отправляет изменённые значения', async () => {
+    const bodies = stubArchive(
+      new Response(JSON.stringify({ error: 'port_conflict' }), { status: 409 }),
+    );
+    await renderPage();
+    const user = userEvent.setup();
+    await screen.findByLabelText(/^Идентификатор нового сервера/);
+
+    expect(screen.getByLabelText('Game (UDP)')).toHaveValue(7787);
+    expect(screen.getByLabelText('RCON (TCP)')).toHaveValue(21114);
+
+    fireEvent.change(screen.getByLabelText('Game (UDP)'), { target: { value: '7800' } });
+    await user.click(screen.getByRole('button', { name: 'Создать новый сервер из бэкапа' }));
+
+    await screen.findByRole('alert');
+    expect(bodies).toEqual([
+      {
+        slug: 'eu-main-restored',
+        display_name: 'EU Main (restored)',
+        game_port: 7800,
+        query_port: 27165,
+        beacon_port: 15000,
+        rcon_port: 21114,
+      },
+    ]);
+  });
+
+  it.each([
+    ['port_conflict', 'Один или несколько портов уже заняты другим сервером.'],
+    ['duplicate_ports', 'Все четыре порта сервера должны различаться.'],
+  ])('%s показывается по-русски и оставляет форму для правки', async (code, text) => {
+    stubArchive(
+      new Response(JSON.stringify({ error: code, message: 'English API text' }), { status: 409 }),
+    );
+    await renderPage();
+    const user = userEvent.setup();
+    await screen.findByLabelText(/^Идентификатор нового сервера/);
+    await user.click(screen.getByRole('button', { name: 'Создать новый сервер из бэкапа' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByText(/English API text/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Game (UDP)')).toBeInTheDocument();
+  });
+
+  it('пустой порт не отправляется нулём', async () => {
+    const bodies = stubArchive(new Response('{}', { status: 201 }));
+    await renderPage();
+    const user = userEvent.setup();
+    await screen.findByLabelText(/^Идентификатор нового сервера/);
+
+    fireEvent.change(screen.getByLabelText('Query (UDP)'), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Создать новый сервер из бэкапа' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('«Query (UDP)»: поле не заполнено.');
+    expect(bodies).toEqual([]);
+  });
+});
