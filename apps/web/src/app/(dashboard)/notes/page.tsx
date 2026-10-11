@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
 import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { useCursorList } from '@/lib/use-cursor-list';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface FeedNote {
@@ -57,6 +59,8 @@ interface Author {
 }
 
 const NO_AUTHORS: Author[] = [];
+
+const noteId = (note: FeedNote) => note.id;
 const BODY_TRUNCATE = 160;
 /** Rows `GET /api/v1/notes/export` stops at (`EXPORT_MAX` in the API route). */
 const EXPORT_MAX_ROWS = 10_000;
@@ -103,14 +107,10 @@ function buildParams(filters: {
 }
 
 export default function NotesFeedPage() {
-  const [rows, setRows] = useState<FeedNote[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [canViewDeleted, setCanViewDeleted] = useState(false);
   const authorsResource = useApiResource<{ items: Author[] }>('/api/v1/notes/authors');
   const authors = authorsResource.data?.items ?? NO_AUTHORS;
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const [q, setQ] = useState('');
@@ -128,71 +128,27 @@ export default function NotesFeedPage() {
     () => ({ q, player, author, dateFrom, dateTo, includeDeleted }),
     [q, player, author, dateFrom, dateTo, includeDeleted],
   );
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
-
-  // Отменяет предыдущую загрузку ленты при смене фильтров или размонтировании,
-  // чтобы устаревший ответ не перезаписал rows поверх более новой выборки.
-  const loadAbortRef = useRef<AbortController | null>(null);
-
-  const load = useCallback(async () => {
-    loadAbortRef.current?.abort();
-    const controller = new AbortController();
-    loadAbortRef.current = controller;
-    setLoading(true);
-    setBusy(false);
-    setError(null);
-    // The rows and cursor belong to the previous query; keeping the cursor would let
-    // "Показать ещё" fetch a page of the old feed under the new filters.
-    setRows([]);
-    setNextCursor(null);
-    try {
+  const fetchPage = useCallback(
+    (cursor: string | null) => {
       const params = buildParams(filters);
-      const body = await apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`, {
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      setRows(body.items);
-      setNextCursor(body.next_cursor);
-      setCanViewDeleted(body.can_view_deleted);
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      setError(describeLoadError(e));
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
-  }, [filters]);
-
-  useEffect(() => {
-    void load();
-    return () => loadAbortRef.current?.abort();
-  }, [load]);
-
-  async function loadMore() {
-    if (!nextCursor || busy) return;
-    // `load` bumps this ref whenever the filters change; if that happens while
-    // this page is in flight, its response belongs to a superseded query and
-    // must not be appended on top of the freshly reloaded first page.
-    const requestFilters = filters;
-    const feedLoad = loadAbortRef.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const params = buildParams(requestFilters);
-      params.set('cursor', nextCursor);
-      const body = await apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`);
-      if (requestFilters !== filtersRef.current || feedLoad !== loadAbortRef.current) return;
-      setRows((prev) => [...prev, ...body.items]);
-      setNextCursor(body.next_cursor);
-    } catch (e) {
-      if (feedLoad === loadAbortRef.current) setError(describeLoadError(e));
-    } finally {
-      if (feedLoad === loadAbortRef.current) setBusy(false);
-    }
-  }
+      if (cursor) params.set('cursor', cursor);
+      return apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`).then((body) => ({
+        items: body.items,
+        nextCursor: body.next_cursor,
+        canViewDeleted: body.can_view_deleted,
+      }));
+    },
+    [filters],
+  );
+  const list = useCursorList({
+    fetchPage,
+    getId: noteId,
+    onFirstPage: (page) => setCanViewDeleted(page.canViewDeleted),
+  });
+  const { items: rows, loading, error, setError } = list;
 
   async function exportCsv() {
-    setBusy(true);
+    setExporting(true);
     setError(null);
     try {
       const params = buildParams(filters);
@@ -216,7 +172,7 @@ export default function NotesFeedPage() {
     } catch (e) {
       setError(describeLoadError(e));
     } finally {
-      setBusy(false);
+      setExporting(false);
     }
   }
 
@@ -264,7 +220,7 @@ export default function NotesFeedPage() {
           title="Не удалось загрузить заметки"
           description={error}
           action={
-            <Button size="sm" onClick={() => void load()}>
+            <Button size="sm" onClick={list.loadFirstPage}>
               Повторить
             </Button>
           }
@@ -335,7 +291,7 @@ export default function NotesFeedPage() {
         {...resetProps}
         summary={`Экспорт CSV: не более ${EXPORT_MAX_ROWS.toLocaleString('ru-RU')} заметок`}
         actions={
-          <Button onClick={() => void exportCsv()} loading={busy}>
+          <Button onClick={() => void exportCsv()} loading={exporting}>
             Экспорт CSV
           </Button>
         }
@@ -433,13 +389,11 @@ export default function NotesFeedPage() {
         )}
       </Card>
 
-      {nextCursor ? (
-        <div className="flex justify-center">
-          <Button onClick={() => void loadMore()} loading={busy}>
-            Показать ещё
-          </Button>
-        </div>
-      ) : null}
+      <LoadMoreFooter
+        hasMore={list.nextCursor !== null}
+        loadingMore={list.loadingMore}
+        onLoadMore={list.requestMore}
+      />
     </PageContainer>
   );
 }
