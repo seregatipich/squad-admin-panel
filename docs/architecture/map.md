@@ -77,7 +77,7 @@ Docs: [components/workers](../components/workers/README.md).
 
 ## Messaging
 
-Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent twice over (a Redis `SET NX` dedup key plus a `processed_events` insert) and `XACK` only after the side effect commits; consumer groups are named `<service>:v<n>`. Browser updates go through one WebSocket fed by Redis pub/sub. The RNSquadJS sidecar (`docker/rnsquadjs/plugins/panelBridge`) is a second, per-server log pipeline running beside `log-ingest`; its cutover state and open phases are in [the migration spec](../superpowers/specs/2026-04-24-rnsquadjs-migration-design.md) and [decisions.md](decisions.md). Flow detail: [data-flow.md](data-flow.md).
+Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent through a per-group Redis `SET NX` dedup key and `XACK` only after the side effect commits; consumer groups are named `<service>:v<n>`. Browser updates go through one WebSocket fed by Redis pub/sub. The RNSquadJS sidecar (`docker/rnsquadjs/plugins/panelBridge`) is a second, per-server log pipeline running beside `log-ingest`; its cutover state and open phases are in [the migration spec](../superpowers/specs/2026-04-24-rnsquadjs-migration-design.md) and [decisions.md](decisions.md). Flow detail: [data-flow.md](data-flow.md).
 
 ## Database (`packages/db`)
 

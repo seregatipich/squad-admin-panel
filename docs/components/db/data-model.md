@@ -294,9 +294,7 @@ Monthly-partitioned table for Squad event envelopes produced by `worker-rcon` an
 
 ## `processed_events`
 
-Idempotency table for event consumers. Before a worker processes an event it inserts `event_id` here. ON CONFLICT means the event was already handled by this consumer group. Rows older than 30 days are deleted hourly by `worker-event-partition` (`pruneProcessedEvents`, issue #50).
-
-Retention: `worker-event-partition` deletes rows whose `processed_at` falls before the `events` retention cutoff (24 months, UTC month boundary), served by `processed_events_processed_at_idx` (migration 0128, which also dropped the never-queried `processed_events_group_idx`).
+Legacy idempotency table for event consumers. Nothing writes it since #62 (consumers dedup through a Redis key per group) and nothing prunes it any more: the leftover rows stay until the table is dropped. It is kept only so the previous release can still read and prune it on a rollback; it is scheduled for removal in the release after next (see [migrations.md](../../operations/migrations.md#schema-scheduled-for-removal)). `processed_events_processed_at_idx` is the index of migration 0128.
 
 **Columns**
 

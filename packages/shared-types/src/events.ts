@@ -6,22 +6,11 @@ const joinLinkSchema = httpUrlSchema(512, ['http:', 'https:', 'steam:']);
 
 export const EVENT_TYPES = [
   'server.ready',
-  'server.starting',
-  'server.running',
-  'server.stopping',
   'server.stopped',
   'server.crashed',
-  'server.restarted',
-  'server.updated',
-  'server.installed',
-  'server.install.started',
-  'server.install.progress',
-  'server.install.failed',
-  'server.install.completed',
 
   'player.connected',
   'player.disconnected',
-  'player.name_changed',
   'player_report',
 
   'moderation.ban',
@@ -36,9 +25,6 @@ export const EVENT_TYPES = [
   'rcon.admin_command',
   'rcon.disconnected',
   'rcon.players_polled',
-
-  'bridge.connected',
-  'bridge.disconnected',
 
   'performance.degraded',
 
@@ -309,9 +295,6 @@ export const PAYLOAD_SCHEMAS = {
   'match.started': matchStateChangedPayload,
   'match.ended': matchStateChangedPayload,
   'server.ready': serverLifecyclePayload,
-  'server.starting': serverLifecyclePayload,
-  'server.running': serverLifecyclePayload,
-  'server.stopping': serverLifecyclePayload,
   'server.stopped': serverLifecyclePayload,
   'server.crashed': serverLifecyclePayload,
   'banname.matched': bannameMatchedPayload,

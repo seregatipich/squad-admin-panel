@@ -48,7 +48,6 @@ describe('mapEventToDiscordType', () => {
   it('returns null for event types with no configured Discord notification', () => {
     expect(mapEventToDiscordType('player.connected')).toBeNull();
     expect(mapEventToDiscordType('rcon.connected')).toBeNull();
-    expect(mapEventToDiscordType('bridge.connected')).toBeNull();
     expect(mapEventToDiscordType('performance.degraded')).toBeNull();
   });
 });

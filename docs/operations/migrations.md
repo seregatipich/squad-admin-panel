@@ -111,6 +111,10 @@ For every month it has to create (the current UTC month and three ahead, per tab
 
 A database that is already current (its months exist, `worker-event-partition` keeps them) skips every month and takes no lock. On a database that is missing months, for example one restored from an older dump, the lock blocks every read and write that has to look at the default partition: chat inserts, bonus accruals, VIP grants and the unpruned reads of those tables wait until the migration commits, and the migration itself waits for in-flight transactions on them. Apply it in a quiet window, and stop the api and the workers when the default partitions are large. The migrator's `lock_timeout` (see "Lock timeout") turns a long wait behind a running transaction into a failed deploy instead of an unbounded stall; re-run it when the blocking transaction is gone.
 
+## Schema scheduled for removal
+
+- `processed_events` (table and `processed_events_processed_at_idx`): nothing writes it since #62 and, as of this release, nothing prunes it either (the `event-partition` prune is gone). It stays in the schema because the previous release still reads and prunes it, so a rollback must find it. **Drop in the release after next.**
+
 ## Applying migrations manually
 
 ```bash

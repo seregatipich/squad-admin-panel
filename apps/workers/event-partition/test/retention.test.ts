@@ -1,19 +1,16 @@
-import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
-  PROCESSED_EVENTS_RETENTION_MONTHS,
   runPartitionTick,
   SCHEDULED_TASK_RUNS_MAX_PER_TASK,
   SCHEDULED_TASK_RUNS_RETENTION_DAYS,
 } from '../src/index.js';
 
 /**
- * Issue #52: `processed_events` gained a row for every persisted event and
- * `scheduled_task_runs` one per scheduler attempt (every 30 s for a task whose
- * dispatch keeps failing), and nothing ever deleted either. The hourly tick
- * must bound both.
+ * Issue #52: `scheduled_task_runs` gained one row per scheduler attempt (every
+ * 30 s for a task whose dispatch keeps failing) and nothing ever deleted them.
+ * The hourly tick must bound the table.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -50,27 +47,6 @@ afterAll(async () => {
   if (!sql) return;
   await sql`DELETE FROM servers WHERE slug = ${SERVER_SLUG}`;
   await sql.end();
-});
-
-describeIfDb('processed_events retention', () => {
-  it('deletes claims older than the events retention window and keeps newer ones', async () => {
-    const expired = randomUUID();
-    const kept = randomUUID();
-    const now = new Date();
-    const beyond = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - PROCESSED_EVENTS_RETENTION_MONTHS - 1, 1),
-    );
-    const within = new Date(now.getTime() - 30 * DAY_MS);
-    await sql`
-      INSERT INTO processed_events (event_id, group_name, processed_at)
-      VALUES (${expired}, 'issue-52', ${beyond}), (${kept}, 'issue-52', ${within})`;
-
-    await tick();
-
-    const rows = await sql<{ event_id: string }[]>`
-      SELECT event_id FROM processed_events WHERE event_id IN (${expired}, ${kept})`;
-    expect(rows.map((r) => r.event_id)).toEqual([kept]);
-  });
 });
 
 describeIfDb('scheduled_task_runs retention', () => {
