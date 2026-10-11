@@ -82,7 +82,7 @@ export function parseBattlemetrics(
     throw new Error(`battlemetrics_json: invalid JSON (${(err as Error).message})`);
   }
 
-  const list = resolveListPath(root, config.list_path ?? DEFAULT_LIST_PATH);
+  const list = resolveListPath('battlemetrics_json', root, config.list_path ?? DEFAULT_LIST_PATH);
   const fields = config.fields ?? {};
   const records: ParsedBan[] = [];
   let skipped = 0;

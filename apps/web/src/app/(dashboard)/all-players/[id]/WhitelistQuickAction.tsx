@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertDialog, Button, Card, CardBody, CardHeader, InlineBanner } from '@/components/ui';
 import { ApiError, apiFetch, apiSend, nullOnHttpError } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import type { SingleRole } from './player-detail';
 
 interface WhitelistSettings {
@@ -12,6 +13,10 @@ interface WhitelistSettings {
 
 const WHITELIST_ERROR_TEXT: Record<string, string> = {
   owner_role_protected: 'Роль владельца панели нельзя заменить через whitelist.',
+  owner_role_forbidden: 'Роль владельца панели нельзя выдать через whitelist.',
+  owner_assignment_forbidden: 'Роль владельца панели нельзя выдать или заменить через whitelist.',
+  player_not_found: 'Игрок не найден.',
+  role_not_found: 'Роль whitelist не найдена — обновите страницу.',
   role_assignment_forbidden:
     'Заменить роль игрока может только пользователь с правом управления ролями.',
   whitelist_role_not_configured: 'Роль whitelist не настроена.',
@@ -24,7 +29,9 @@ const WHITELIST_ERROR_TEXT: Record<string, string> = {
  * role. The API never replaces an Owner's role here and requires
  * `user:manage_roles` to replace any other role (#8), so the add button is
  * offered only for a roleless player, or — after a confirmation naming the
- * role being replaced — to a role manager.
+ * role being replaced — to a role manager. Reading the player's role needs
+ * `user:view`; without it the card says so instead of pretending the player
+ * has no role.
  */
 export function WhitelistQuickAction({
   playerId,
@@ -45,17 +52,22 @@ export function WhitelistQuickAction({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [loadErr, setLoadErr] = useState(false);
+  const [roleForbidden, setRoleForbidden] = useState(false);
 
   const reload = useCallback(async () => {
     try {
       const [loadedSettings, loadedRole] = await Promise.all([
         apiFetch<WhitelistSettings>('/api/v1/whitelist/settings').catch(nullOnHttpError),
         apiFetch<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`).catch(
-          nullOnHttpError,
+          (e: unknown) => {
+            if (e instanceof ApiError && e.status === 403) return 'forbidden' as const;
+            throw e;
+          },
         ),
       ]);
       if (loadedSettings) setSettings(loadedSettings);
-      if (loadedRole) setCurrent(loadedRole.role);
+      setRoleForbidden(loadedRole === 'forbidden');
+      setCurrent(loadedRole === 'forbidden' ? null : loadedRole.role);
       setLoadErr(false);
     } catch {
       setLoadErr(true);
@@ -67,7 +79,7 @@ export function WhitelistQuickAction({
     void reload();
   }, [reload, roleRefreshKey]);
 
-  if (loadErr && !settings) {
+  if (loadErr) {
     return (
       <Card as="section" padding="none">
         <CardHeader title="Whitelist" />
@@ -91,10 +103,14 @@ export function WhitelistQuickAction({
   const isWhitelisted = current?.id === settings.whitelist_role_id;
   const otherRole = current && !isWhitelisted ? current : null;
   const otherRoleIsOwner = otherRole?.is_system_role === true && otherRole.name === 'Owner';
-  const canToggle = canEdit && (!otherRole || (canManageRoles && !otherRoleIsOwner));
+  const canToggle =
+    canEdit && !roleForbidden && (!otherRole || (canManageRoles && !otherRoleIsOwner));
 
   let description = isWhitelisted ? 'Игрок в whitelist.' : 'Игрок не в whitelist.';
-  if (otherRole && otherRoleIsOwner) {
+  if (roleForbidden) {
+    description =
+      'Нет доступа к роли игрока: для просмотра нужно право просмотра пользователей, поэтому статус whitelist неизвестен.';
+  } else if (otherRole && otherRoleIsOwner) {
     description = `Игрок не в whitelist: у него роль «${otherRole.name}», её нельзя заменить через whitelist.`;
   } else if (otherRole && canEdit && !canManageRoles) {
     description = `Игрок не в whitelist: у него роль «${otherRole.name}». Заменить её может только пользователь с правом управления ролями.`;
@@ -116,15 +132,17 @@ export function WhitelistQuickAction({
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
         const body = e.jsonBody<{ error?: string }>() ?? {};
-        throw new Error(
-          (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? body.error ?? `HTTP ${e.status}`,
-        );
+        setMsg({
+          kind: 'err',
+          text: (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? describeHttpStatus(e.status),
+        });
+        return;
       }
       await reload();
       onRoleChanged();
       setMsg({ kind: 'ok', text: isWhitelisted ? 'Убран из whitelist.' : 'Добавлен в whitelist.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: (e as Error).message });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setBusy(false);
     }

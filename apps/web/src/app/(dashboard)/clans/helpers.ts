@@ -42,3 +42,41 @@ export function priorityBadge(
 
 export type ClanSortField = 'name' | 'members' | 'priority';
 export type SortOrder = 'asc' | 'desc';
+
+/**
+ * Russian reasons for the `error` codes the clan routes answer with
+ * (`apps/api/src/routes/clans/`), phrased to follow a prefix such as
+ * «Не удалось сохранить изменения: ».
+ */
+const CLAN_ERROR_REASONS: Record<string, string> = {
+  forbidden: 'недостаточно прав',
+  unauthenticated: 'сессия истекла, войдите заново',
+  invalid_body: 'некорректные данные',
+  clan_not_found: 'клан не найден',
+  clan_name_taken: 'название уже занято',
+  clan_tag_taken: 'один из тегов уже занят другим кланом',
+  name_not_single_line: 'название должно быть в одну строку',
+  tag_contains_comma: 'тег не может содержать запятую',
+  invalid_primary_server: 'выбран недопустимый сервер',
+  priority_capacity_exceeded: 'слотов приоритета меньше, чем уже выдано участникам',
+  player_not_found: 'игрок не найден',
+  player_already_in_clan: 'игрок уже состоит в клане',
+  member_not_found: 'участник не найден в клане',
+  cannot_demote_leader: 'главу нельзя понизить — сначала передайте лидерство',
+  sole_leader_removal: 'единственного главу нельзя удалить — сначала передайте лидерство',
+  already_leader: 'игрок уже глава клана',
+  leader_conflict: 'у клана уже есть глава',
+  leadership_conflict: 'лидерство только что изменилось — обновите страницу и повторите',
+  update_failed: 'сервер не смог сохранить изменение',
+};
+
+/**
+ * Russian reason for an API error code. An unmapped code is reported as an
+ * unknown error rather than echoed: a raw code never reaches the operator.
+ *
+ * @param code The `error` field of the response body, or the HTTP status when
+ *   the body carried none.
+ */
+export function clanErrorReason(code: string | number | undefined): string {
+  return (code !== undefined && CLAN_ERROR_REASONS[String(code)]) || 'неизвестная ошибка';
+}

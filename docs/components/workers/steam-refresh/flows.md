@@ -10,9 +10,13 @@
 4. Ownership requests run with concurrency four because Steam accepts one
    account per request.
 5. A complete snapshot updates the player and advances `steam_checked_at`.
-   A player with missing or failed profile, ban or ownership data counts as
-   `failed`: only `steam_checked_at` is advanced (no profile data changes), so
-   the player is retried once it is again seven days old.
+   A player with missing profile or ban data, or whose save the database
+   rejects, counts as `failed`: only `steam_checked_at` is advanced (no profile
+   data changes), so the player is retried once it is again seven days old. A
+   failed ownership lookup (rate limit, outage) counts as `failed` too but backs
+   `steam_checked_at` off to one hour from being due, so the player is retried
+   on a later sweep instead of after a week. One failing player never aborts the
+   sweep for the others.
 6. If the shared profile or ban request fails with nothing recovered, the tick
    throws before any write or ownership request, emits `steam_refresh.run_failed`
    and leaves every selected player untouched, so the next tick selects them again.

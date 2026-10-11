@@ -323,6 +323,9 @@ fi
 echo "==> Local health probe (through Caddy on 443)"
 # Caddy serves TLS only for the APP_DOMAIN SNI (DNS-01 cert), so probe
 # 127.0.0.1 with the real host name via --resolve instead of https://localhost.
+# The certificate comes from a public CA, so the probe verifies it (no -k):
+# whatever answers on 127.0.0.1:443 must present a valid certificate for
+# APP_DOMAIN, not just speak TLS.
 #
 # Retry rather than probe once: a recreated caddy needs a moment to bind 443
 # and finish its TLS handshake, and a recreated api is only routed again after
@@ -334,7 +337,7 @@ probe_status=0
 body=""
 for _ in $(seq 1 20); do
   probe_status=0
-  body="$(curl -fsk --resolve "${app_domain}:443:127.0.0.1" "https://${app_domain}/health" \
+  body="$(curl -fs --resolve "${app_domain}:443:127.0.0.1" "https://${app_domain}/health" \
     --max-time 10)" || probe_status=$?
   if [[ "$probe_status" -eq 0 ]]; then
     [[ "$body" == *"\"version\":\"${app_version}\""* ]] && break

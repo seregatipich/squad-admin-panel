@@ -39,7 +39,17 @@ export interface AutomationRuntimeDeps {
     steamId64: string | null;
     eosId: string | null;
   }) => Promise<string[]>;
-  runMatch: (match: AutomationMatch, opts: { dryRun: boolean }) => Promise<AutomationRunDraft>;
+  /**
+   * Executes one match. `eventId` is the envelope that triggered it, from
+   * which the worker derives the firing's RCON request id
+   * (`automationRconRequestId`), so a redelivered envelope cannot run the
+   * same action twice.
+   */
+  runMatch: (
+    match: AutomationMatch,
+    opts: { dryRun: boolean },
+    eventId: string,
+  ) => Promise<AutomationRunDraft>;
   redis: Pick<Redis, 'set' | 'del' | 'expire'>;
   now?: () => Date;
   timeOfDayCooldownSeconds?: number;
@@ -201,7 +211,7 @@ async function fireMatch(
   if (edgeTriggered && !(await claimPlayerCountEdge(deps, match))) return null;
   const latchKey = playerCountLatchKey(match.ruleId, match.serverId);
   try {
-    const draft = await deps.runMatch(match, { dryRun: false });
+    const draft = await deps.runMatch(match, { dryRun: false }, eventId);
     if (gated && draft.status === 'failed') await deps.redis.del(timeOfDayCooldownKey(match));
     if (edgeTriggered && draft.status === 'failed') await deps.redis.del(latchKey);
     return draft;

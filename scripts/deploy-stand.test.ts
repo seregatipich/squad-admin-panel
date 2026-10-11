@@ -687,6 +687,18 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.ok(probes.every((line) => line.includes('|--resolve|stand.example:443:127.0.0.1|')));
   });
 
+  it('verifies the Caddy certificate instead of trusting whatever answers on 443', async () => {
+    const fixture = deployFixture();
+    const result = await deploy(fixture);
+    assert.equal(result.status, 0, result.stderr);
+    const probes = logLines(fixture.log).filter((line) => line.startsWith('curl|'));
+    assert.ok(probes.length > 0);
+    for (const probe of probes) {
+      const flags = probe.split('|').slice(1);
+      assert.ok(!flags.some((flag) => flag === '--insecure' || /^-[a-zA-Z]*k/.test(flag)), probe);
+    }
+  });
+
   it('still fails closed, preserving the curl exit code, when the probe never recovers', async () => {
     const fixture = deployFixture();
     const result = await deploy(fixture, { CURL_EXIT: '35' });

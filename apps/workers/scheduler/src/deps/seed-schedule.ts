@@ -110,9 +110,12 @@ async function resolveSeedJoinLink(
  * cooldown key (#1003): a deleted/misconfigured server or an unreachable
  * bridge returns early without touching Redis, so the operator's next manual
  * `POST /seed-call` is not blocked by a cooldown that was claimed but never
- * actually notified anyone. Once claimed, an error while inserting the event
- * or notifying subscribers releases the cooldown key again rather than
- * silently burning the 2-hour window with zero notifications sent.
+ * actually notified anyone. Once claimed, an error before the event reaches
+ * the server's stream releases the cooldown key again rather than silently
+ * burning the 2-hour window with zero notifications sent. An error after that
+ * keeps the key: the stream's subscribers are already being notified, and a
+ * released key would let the next tick inside the notification window publish
+ * the call a second time.
  */
 export async function notifyScheduledSeeders(
   db: DatabaseClient,
@@ -142,6 +145,7 @@ export async function notifyScheduledSeeders(
   );
   if (!claimed) return;
 
+  let published = false;
   try {
     const payload = seedCallSentPayload.parse({
       server_name: server.displayName,
@@ -183,6 +187,7 @@ export async function notifyScheduledSeeders(
       'envelope',
       JSON.stringify(envelope),
     );
+    published = true;
     const notified = await notifySeedSubscribers(db, redis, {
       serverId: entry.serverId,
       eventKind: 'seed.call_sent',
@@ -201,10 +206,9 @@ export async function notifyScheduledSeeders(
       },
     });
   } catch (err) {
-    // The notification never went out — release the cooldown so a manual
-    // seed-call or the next scheduled occurrence isn't blocked for 2 hours
-    // over nothing sent.
-    await redis.del(key).catch(() => undefined);
+    // Nothing went out yet — release the cooldown so a manual seed-call or the
+    // next scheduled occurrence isn't blocked for 2 hours over nothing sent.
+    if (!published) await redis.del(key).catch(() => undefined);
     throw err;
   }
 }
@@ -218,10 +222,11 @@ export function createSeedScheduleDeps(
     loadEnabledEntries: () => loadEnabledSeedScheduleEntries(db),
     isDepotUpdating: () => isDepotUpdating(redis),
     getSeedingLiveness: (serverId) => getSeedingLiveness(redis, serverId),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     notifySeeders: (entry, occurrence) =>
       notifyScheduledSeeders(db, redis, bridge, entry, occurrence),
     setLastExecutedAt: (entryId, executedAt) => setLastExecutedAt(db, entryId, executedAt),
     writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    auditedDepotSkips: new Set<string>(),
   };
 }

@@ -24,6 +24,11 @@ export interface FetchSteamFriendCheckDeps {
   fetch?: typeof fetch;
   /** Per-request timeout for the Steam call; defaults to {@link STEAM_FRIENDS_TIMEOUT_MS}. */
   timeoutMs?: number;
+  /**
+   * Skip the cached answer and ask Steam again (an explicit re-check). A
+   * definitive answer still refreshes the cache.
+   */
+  bypassCache?: boolean;
 }
 
 const CACHE_PREFIX = 'steam-friend-check:';
@@ -80,9 +85,10 @@ async function fetchFriendList(
  * either list answers the question for the symmetric cache key.
  *
  * Definitive answers (friend / not friend / both lists private) are cached for
- * 24 hours so a button click does not repeatedly hit Steam; a transient Steam
- * failure yields `steam_unavailable` and is not cached. An empty key never
- * makes an external request.
+ * 24 hours so a button click does not repeatedly hit Steam, unless the caller
+ * asks to bypass the cache; a transient Steam failure yields
+ * `steam_unavailable` and is not cached. An empty key never makes an external
+ * request.
  */
 export async function fetchSteamFriendCheck(
   firstSteamId64: bigint,
@@ -94,7 +100,7 @@ export async function fetchSteamFriendCheck(
   }
 
   const key = cacheKey(firstSteamId64, secondSteamId64);
-  const cached = await deps.redis.get(key);
+  const cached = deps.bypassCache ? null : await deps.redis.get(key);
   if (cached) {
     try {
       const result = JSON.parse(cached) as Omit<SteamFriendCheckResult, 'cached'>;

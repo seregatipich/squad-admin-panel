@@ -39,7 +39,15 @@ const RUN = {
   status: 'executed',
 };
 
-function mockFetch(opts: { permissions?: string[]; rules?: unknown[]; runs?: unknown[] } = {}) {
+function mockFetch(
+  opts: {
+    permissions?: string[];
+    rules?: unknown[];
+    runs?: unknown[];
+    /** Answers every rule mutation with this status and JSON body instead of 200. */
+    mutationReply?: { status: number; body: unknown };
+  } = {},
+) {
   const permissions = opts.permissions ?? ['trigger:edit'];
   const calls: { url: string; init?: RequestInit }[] = [];
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -49,7 +57,12 @@ function mockFetch(opts: { permissions?: string[]; rules?: unknown[]; runs?: unk
       return Promise.resolve(new Response(JSON.stringify({ matched: true }), { status: 200 }));
     }
     if (url.startsWith('/api/v1/automation-rules')) {
-      if (init?.method) return Promise.resolve(new Response('{}', { status: 200 }));
+      if (init?.method) {
+        const reply = opts.mutationReply;
+        return Promise.resolve(
+          new Response(reply ? JSON.stringify(reply.body) : '{}', { status: reply?.status ?? 200 }),
+        );
+      }
       return Promise.resolve(new Response(JSON.stringify(opts.rules ?? [RULE]), { status: 200 }));
     }
     if (url.startsWith('/api/v1/automation-runs')) {
@@ -104,7 +117,7 @@ describe('AutomationPage', () => {
   );
 
   it(
-    'shows the API validation message instead of the bare status text on create failure',
+    'shows Russian text instead of the English validator message on a schema rejection',
     async () => {
       const { fn } = mockFetch();
       const base = fn.getMockImplementation() as (
@@ -129,7 +142,8 @@ describe('AutomationPage', () => {
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
 
-      expect(await screen.findByText(/body\/condition\/threshold too big/)).toBeInTheDocument();
+      expect(await screen.findByText(/введённые значения не прошли проверку/)).toBeInTheDocument();
+      expect(screen.queryByText(/threshold too big/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );
@@ -269,6 +283,57 @@ describe('AutomationPage', () => {
       expect(await screen.findByText('Не удалось загрузить автоматизацию')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
       await waitFor(() => expect(fn.mock.calls.length).toBeGreaterThan(3));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'sends the desired state when toggling a rule',
+    async () => {
+      const { calls } = mockFetch({ rules: [{ ...RULE, enabled: false }] });
+      render(<AutomationPage />);
+
+      fireEvent.click(await screen.findByRole('switch', { name: /Кик за спам/ }));
+
+      await waitFor(() => {
+        const put = calls.find((call) => call.init?.method === 'PUT');
+        expect(JSON.parse(String(put?.init?.body))).toEqual({ enabled: true });
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text, not the raw API message, when creating a rule fails',
+    async () => {
+      mockFetch({
+        mutationReply: {
+          status: 400,
+          body: { error: 'invalid_condition', message: 'body/condition must have keyword' },
+        },
+      });
+      render(<AutomationPage />);
+      fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
+
+      expect(await screen.findByText(/условие правила заполнено некорректно/)).toBeInTheDocument();
+      expect(screen.queryByText(/must have keyword|invalid_condition/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'falls back to the HTTP status in Russian when deleting a rule fails with an unknown code',
+    async () => {
+      mockFetch({ mutationReply: { status: 500, body: { error: 'db_exploded' } } });
+      render(<AutomationPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Удалить правило Кик за спам' }));
+      const dialog = await screen.findByRole('dialog', { name: /Удалить/ });
+      fireEvent.click(within(dialog).getByRole('button', { name: /Удалить/ }));
+
+      expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 500|db_exploded/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

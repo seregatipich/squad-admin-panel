@@ -30,14 +30,14 @@ Outcome-deciding stages, in one `try`:
 
 1. Decrypt `auth_header_encrypted` when present.
 2. `fetchBanList(url, authHeader)`.
-3. `parseBanList(format, text, parser_config)`; an unknown format throws `unsupported ban source format: <format>`.
+3. `parseBanList(format, text, parser_config)`; an unknown format throws `unsupported ban source format: <format>`, and a body with rows of which none parsed into a ban throws `<format>: none of the <n> rows parsed into a ban; ...`.
 4. Load the source's existing `external_bans` rows and compute `planMerge`.
-5. `applyMergePlan` (one transaction).
-6. Update the source row to `ok`.
+5. Mass-revoke guard (`assertNoMassRevoke`): refuse the plan when the list is empty while the source still has active bans (`refusing to apply: the source returned no bans while <n> are active`), or when it would revoke at least `MASS_REVOKE_MIN_ROWS` (50) bans and more than `MASS_REVOKE_MAX_RATIO` (half) of the active ones (`refusing to apply: the sync would revoke <x> of <n> active bans`). A refused plan is a failed sync, so the failure streak and the AUTO-3 alert pick it up. There is no per-source override yet: a source that really did drop most of its bans keeps failing until it is fixed, disabled or deleted.
+6. `applyMergePlan` (one transaction).
 
 `skipped` in the report is the adapter's skipped count plus `plan.skippedDuplicateKeys`.
 
-After a success, best-effort steps run (a failure is logged at `warn` as `ban-sync side effect failed` with `{ step, sourceId }` and never changes the outcome, #856): `INCR external-bans:version`, persist and publish `bansync.completed`, emit `ban_sync.completed`.
+After a success, best-effort steps run (a failure is logged at `warn` as `ban-sync side effect failed` with `{ step, sourceId }` and never changes the outcome, #856): update the source row to `ok` (`status_ok`; the merge is already committed, so a failed write must not grow the failure streak), `INCR external-bans:version`, persist and publish `bansync.completed`, emit `ban_sync.completed`.
 
 After any failure in stages 1 to 6, `recordFailure` runs the best-effort steps: write the error status and increment `consecutive_failures`, persist and publish `bansync.failed`, emit `ban_sync.failed`, and, when the new failure count is exactly 3, raise the alert. `syncSource` never throws; it returns a `SyncReport` (`ok`, counts, `durationMs`, `bytes`, `error`).
 
@@ -60,7 +60,7 @@ After any failure in stages 1 to 6, `recordFailure` runs the best-effort steps: 
 | `json_generic` | `parser_config = { list_path?, fields? }`. Default field names `steam_id64`, `eos_id`, `nickname`, `reason`, `admin_name`, `issued_at`, `expires_at`, each remappable by a dot-path. `list_path` defaults to the root array. `raw` is the whole record. |
 | `csv` | `parser_config.csv = { delimiter?, has_header?, columns }`. Delimiter is one character (default `,`), `has_header` defaults to true, each column is a numeric index or a header name. Quoted fields with `""` escapes are supported; an unterminated quote skips the row. Fields are trimmed and empty values become null. `raw` is `{ fields }`. |
 
-Common rules: a record with neither `steam_id64` nor `eos_id` is skipped; numeric timestamps are unix seconds and strings are parsed as dates (out-of-range values become null); invalid JSON throws `<format>: invalid JSON (...)`; a malformed `parser_config` throws a descriptive error such as `json_generic: parser_config.list_path must be a string`.
+Common rules: a record with neither `steam_id64` nor `eos_id` is skipped; numeric timestamps are unix seconds and strings are parsed as dates (an ISO date-time without an offset, such as `2026-01-02 03:04:05`, is read as UTC; out-of-range values become null); a `list_path` (or root) that is not an array throws `<format>: parser_config.list_path "<path>" is not an array`; invalid JSON throws `<format>: invalid JSON (...)`; a malformed `parser_config` throws a descriptive error such as `json_generic: parser_config.list_path must be a string`.
 
 ## Merge (`planMerge`, `applyMergePlan`)
 
@@ -77,10 +77,11 @@ Common rules: a record with neither `steam_id64` nor `eos_id` is skipped; numeri
 
 `runManualQueueLoop` runs until shutdown:
 
-1. Create the group `ban-sync` on `bansync:manual` (`$`, `MKSTREAM`); retry every second while creation fails; recreate it after a `NOGROUP` read error.
-2. `XREADGROUP ... BLOCK 5000 ... >` on the dedicated connection; on a read error (other than during shutdown) log at `warn` and retry after 1 s.
-3. For each entry: parse the `job`, load the source by id, run `syncExclusively` (the sync is skipped, logged `manual ban-sync skipped: source already syncing`, when the scheduled tick is syncing that source), clear the source's backoff entry when the sync succeeded, log `manual ban-sync`. The entry is then acknowledged with `XACK`, whatever the outcome: a failed manual sync is recorded on the source like any other and the scheduled tick retries it.
-4. If `XACK` fails the loop logs it and continues; that entry stays pending for the consumer. Only new entries (`>`) are read, so pending entries are not re-read by this worker.
+1. Create the group `ban-sync` on `bansync:manual` (`0`, `MKSTREAM`, so jobs queued before the group existed are still run); retry every second while creation fails; recreate it after a `NOGROUP` error.
+2. `XAUTOCLAIM` jobs pending for at least 60 s (left by a consumer that stopped before acking them) and handle each as in step 4; a job whose `XACK` fails is logged and left pending without stopping the others.
+3. `XREADGROUP ... BLOCK 5000 ... >` on the dedicated connection; on a read error (other than during shutdown) log at `warn` and retry after 1 s.
+4. For each entry: parse the `job`, load the source by id, ack it without syncing when the source's `last_sync_at` is not older than the job's `enqueued_at` (a later sync already satisfied it, logged `manual ban-sync already satisfied`), run `syncExclusively` (the sync is skipped, logged `manual ban-sync skipped: source already syncing`, when the scheduled tick is syncing that source), clear the source's backoff entry when the sync succeeded, log `manual ban-sync`. The entry is then acknowledged with `XACK`, whatever the outcome: a failed manual sync is recorded on the source like any other and the scheduled tick retries it.
+5. If `XACK` fails the loop logs it and continues; that entry stays pending and is reclaimed by step 2 once it has been idle for 60 s.
 
 A manual sync ignores the due time and the backoff window and works for a disabled source. If the loop itself rejects (a bug, since it contains its own failures), the worker logs `fatal` and exits with code 1 rather than heartbeat while manual jobs go unconsumed (#1292).
 

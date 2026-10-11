@@ -1,5 +1,5 @@
 import { isValidBanLength } from '@squad/shared-config/ban-length';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiFetch, apiSend, describeHttpError } from '@/lib/api';
 import type { ReportListItem } from '@/lib/live-bus';
 import { REASON_MAX, type ReportActionType, type ReporterNotifyTemplate } from './helpers';
@@ -11,16 +11,18 @@ export function useLinkedActions(reportId: string) {
   const [open, setOpen] = useState(false);
   const [actions, setActions] = useState<LinkedModerationAction[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const body = await apiFetch<{ actions: LinkedModerationAction[] }>(
         `/api/v1/reports/${reportId}/actions`,
       );
       setActions(body.actions);
-    } catch {
-      setActions([]);
+    } catch (e) {
+      setError(describeReportError(e));
     } finally {
       setLoading(false);
     }
@@ -32,7 +34,37 @@ export function useLinkedActions(reportId: string) {
     if (next && actions === null) void load();
   }
 
-  return { open, actions, loading, load, toggle };
+  return { open, actions, loading, error, load, toggle };
+}
+
+let squadPermissionsRequest: Promise<string[] | null> | null = null;
+
+/**
+ * The signed-in operator's live-Squad permissions from `/api/v1/me`, or `null`
+ * while loading or when the lookup failed (callers then leave controls enabled
+ * and let the API enforce). Cards mounting together share one in-flight
+ * request instead of each fetching the profile.
+ */
+export function useSquadPermissions(): string[] | null {
+  const [permissions, setPermissions] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    squadPermissionsRequest ??= apiFetch<{ squad_permissions?: string[] }>('/api/v1/me')
+      .then((me) => me.squad_permissions ?? [])
+      .catch(() => null)
+      .finally(() => {
+        squadPermissionsRequest = null;
+      });
+    void squadPermissionsRequest.then((loaded) => {
+      if (!cancelled) setPermissions(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return permissions;
 }
 
 /**

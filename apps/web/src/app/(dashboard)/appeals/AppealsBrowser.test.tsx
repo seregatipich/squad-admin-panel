@@ -367,3 +367,111 @@ describe('AppealsBrowser', () => {
     TEST_TIMEOUT_MS,
   );
 });
+
+describe('AppealsBrowser — failures and ordering', () => {
+  function listResponse(items: unknown[]): Response {
+    return new Response(JSON.stringify({ items, total: items.length, page: 1, page_size: 20 }), {
+      status: 200,
+    });
+  }
+
+  it(
+    'reports an expired session as such, not as missing permissions',
+    async () => {
+      vi.stubGlobal('fetch', stubFetch({ listStatus: 401 }).fn);
+      render(<AppealsBrowser />);
+
+      expect(
+        await screen.findByText('Сессия истекла. Войдите в панель заново.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/недостаточно прав/i)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows the error, not the empty queue, when the list request fails',
+    async () => {
+      vi.stubGlobal('fetch', stubFetch({ listStatus: 500 }).fn);
+      render(<AppealsBrowser />);
+
+      expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+      expect(screen.queryByText('Апелляций нет')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // Regression: a refused decision left the queue as it was and reported a
+  // raw HTTP status for the unmapped appeal_status_changed.
+  it(
+    'reloads the queue and explains a decision another moderator got to first',
+    async () => {
+      let listCalls = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (init?.method === 'PATCH') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ error: 'appeal_status_changed' }), { status: 409 }),
+            );
+          }
+          if (url.startsWith('/api/v1/appeals')) {
+            listCalls += 1;
+            return Promise.resolve(
+              listResponse(
+                listCalls === 1 ? [PENDING_APPEAL] : [{ ...PENDING_APPEAL, status: 'in_review' }],
+              ),
+            );
+          }
+          return Promise.reject(new Error(`unexpected fetch: ${url}`));
+        }),
+      );
+      render(<AppealsBrowser />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Одобрить' }));
+
+      expect(
+        await screen.findByText('Статус заявки уже изменил другой модератор. Список обновлён.'),
+      ).toBeInTheDocument();
+      expect(listCalls).toBe(2);
+      expect(screen.queryByRole('button', { name: 'В работу' })).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'ignores a slow older list response that arrives after a newer one',
+    async () => {
+      let resolveFirst!: (value: Response) => void;
+      const firstResponse = new Promise<Response>((resolve) => {
+        resolveFirst = resolve;
+      });
+      let listCalls = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = String(input);
+          if (!url.startsWith('/api/v1/appeals')) {
+            return Promise.reject(new Error(`unexpected fetch: ${url}`));
+          }
+          listCalls += 1;
+          return listCalls === 1
+            ? firstResponse
+            : Promise.resolve(listResponse([{ ...PENDING_APPEAL, id: 'appeal-new', number: 9 }]));
+        }),
+      );
+      render(<AppealsBrowser />);
+      await waitFor(() => expect(listCalls).toBe(1));
+
+      liveHandlers['appeal.updated']?.();
+      expect(await screen.findByText('#9')).toBeInTheDocument();
+
+      resolveFirst(listResponse([PENDING_APPEAL]));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(screen.getByText('#9')).toBeInTheDocument();
+      expect(screen.queryByText('#7')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

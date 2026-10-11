@@ -169,9 +169,11 @@ async function reclaimPendingEntries(
  * next iteration, a `NOGROUP` read error forgets every created group so they are
  * re-created (Redis lost its data), and a failing entry stays pending.
  *
- * The first discovery creates groups at `'$'`, so a first start against an
- * existing install does not replay stream history; a stream first seen later
- * starts at `'0'`, so the entry that created it is delivered.
+ * Groups for the streams that exist when the first discovery succeeds are
+ * created at `'$'`, so a first start against an existing install does not
+ * replay stream history. Every other stream, including each one found after a
+ * first discovery that saw none, starts at `'0'`, so the entry that created it
+ * is delivered.
  */
 export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<void> {
   const {
@@ -190,7 +192,9 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
   } = opts;
 
   const groupsCreated = new Set<string>();
-  let initialDiscovery = true;
+  // Streams present at the first successful discovery whose group is still to
+  // be created; their existing history is skipped.
+  let bootStreams: Set<string> | null = null;
   let streams: string[] = [];
   let nextDiscoveryAt = Number.NEGATIVE_INFINITY;
   let nextReclaimAt = Number.NEGATIVE_INFINITY;
@@ -199,6 +203,7 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
     if (now() >= nextDiscoveryAt) {
       try {
         streams = await opts.discoverStreams(redis);
+        bootStreams ??= new Set(streams);
         nextDiscoveryAt = now() + streamRefreshMs;
       } catch (err) {
         log.error({ err: (err as Error).message, group }, 'stream discovery failed');
@@ -213,8 +218,9 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
     for (const stream of streams) {
       if (!groupsCreated.has(stream)) {
         try {
-          await ensureConsumerGroup(redis, stream, group, initialDiscovery ? '$' : '0');
+          await ensureConsumerGroup(redis, stream, group, bootStreams?.has(stream) ? '$' : '0');
           groupsCreated.add(stream);
+          bootStreams?.delete(stream);
         } catch (err) {
           log.error(
             { err: (err as Error).message, stream, group },
@@ -236,7 +242,6 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
         await reclaimPendingEntries(opts, stream, reclaimMinIdleMs, reclaimBatchSize);
       }
     }
-    initialDiscovery = false;
 
     try {
       const res = (await redis.xreadgroup(

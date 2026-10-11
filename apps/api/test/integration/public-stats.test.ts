@@ -294,6 +294,19 @@ describeIfDb('GET /api/v1/public/stats — anonymous load bounds (#30, finding #
     expect(await h.redis.keys('public-stats:*')).toHaveLength(1);
   });
 
+  it('serves every limit of one window from one cache entry, cut to the requested size', async () => {
+    await h.redis.del(...(await h.redis.keys('public-stats:*')), 'public-stats:none');
+    const full = await fetchPublicStats(`?from=${WINDOW_FROM}&to=${WINDOW_TO}&limit=50`);
+    const top = await fetchPublicStats(`?from=${WINDOW_FROM}&to=${WINDOW_TO}&limit=1`);
+    const fullBody = full.json() as PublicStatsBody;
+    const topBody = top.json() as PublicStatsBody;
+
+    expect(fullBody.popular_maps.length).toBeGreaterThan(1);
+    expect(topBody.popular_maps).toEqual(fullBody.popular_maps.slice(0, 1));
+    expect(topBody.popular_layers).toEqual(fullBody.popular_layers.slice(0, 1));
+    expect(await h.redis.keys('public-stats:*')).toHaveLength(1);
+  });
+
   it('applies a dedicated per-IP rate limit to both routes', async () => {
     const app = Fastify();
     app.setValidatorCompiler(validatorCompiler);

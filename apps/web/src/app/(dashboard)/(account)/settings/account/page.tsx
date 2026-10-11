@@ -22,8 +22,9 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { AccountIdentity } from './AccountIdentity';
 import {
@@ -102,7 +103,7 @@ export default function AccountSettings() {
       }
     } catch (e) {
       lastFailedRef.current = 'profile';
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     }
   }, []);
 
@@ -121,7 +122,7 @@ export default function AccountSettings() {
       if (sessionsRevisionRef.current !== revision) return;
       setSessionsLoaded(true);
       lastFailedRef.current = 'sessions';
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     }
   }, []);
 
@@ -154,7 +155,7 @@ export default function AccountSettings() {
       setSessions((prev) => prev.filter((s) => s.id !== id));
       setMsg({ kind: 'ok', text: 'Сессия завершена.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setBusyId(null);
       setPendingRevoke(null);
@@ -168,7 +169,7 @@ export default function AccountSettings() {
       await apiSend('/api/v1/me/sessions', { method: 'DELETE' });
       window.location.href = '/login';
     } catch (e) {
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
       setRevokingAll(false);
       setPendingRevoke(null);
     }

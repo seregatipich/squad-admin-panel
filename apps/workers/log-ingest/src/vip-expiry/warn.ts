@@ -1,6 +1,6 @@
 import { type DatabaseClient, economySettings, expiryNotifications, players } from '@squad/db';
 import type { EventEnvelope, PlayerConnectedPayload } from '@squad/shared-types';
-import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { type RconEnqueue, sendRconCommand } from '../chat/commands.js';
 
 export type VipExpiryWarnOutcome =
@@ -39,6 +39,10 @@ async function isWarnInGameEnabled(db: DatabaseClient): Promise<boolean> {
  * — and every pending row is stamped `queued_at` so the next connect does not
  * re-warn. With `vip_expiry_warn_in_game=false` nothing is sent, but the rows
  * are still stamped to avoid an infinite pending queue.
+ *
+ * The rows are stamped first, atomically (`UPDATE … RETURNING`), and sent
+ * after: concurrent connects of one player cannot both warn. When sending
+ * fails the stamp is undone so the next connect retries.
  */
 export async function handleVipExpiryWarnConnect(
   db: DatabaseClient,
@@ -50,9 +54,11 @@ export async function handleVipExpiryWarnConnect(
   const playerId = await findConnectingPlayerId(db, payload);
   if (!playerId) return { outcome: 'player_not_found' };
 
-  const pending = await db
-    .select({ id: expiryNotifications.id, windowDays: expiryNotifications.windowDays })
-    .from(expiryNotifications)
+  // Claimed in one statement, so two connects racing for the same pending rows
+  // cannot both read them as unsent: only the UPDATE that stamps a row gets it.
+  const claimed = await db
+    .update(expiryNotifications)
+    .set({ queuedAt: new Date() })
     .where(
       and(
         eq(expiryNotifications.playerId, playerId),
@@ -60,30 +66,36 @@ export async function handleVipExpiryWarnConnect(
         isNull(expiryNotifications.queuedAt),
       ),
     )
-    .orderBy(asc(expiryNotifications.windowDays));
-  if (pending.length === 0) return { outcome: 'no_pending' };
+    .returning({ id: expiryNotifications.id, windowDays: expiryNotifications.windowDays });
+  if (claimed.length === 0) return { outcome: 'no_pending' };
 
-  const windowDays = (pending[0] as { windowDays: number }).windowDays;
-  const enabled = await isWarnInGameEnabled(db);
-  if (enabled) {
-    await sendRconCommand(redis, {
-      serverId,
-      command: 'AdminWarn',
-      args: [payload.eos_id ?? payload.steam_id64, `VIP истекает через ${windowDays} дн.`],
-    });
+  const windowDays = Math.min(...claimed.map((row) => row.windowDays));
+  let enabled: boolean;
+  try {
+    enabled = await isWarnInGameEnabled(db);
+    if (enabled) {
+      await sendRconCommand(redis, {
+        serverId,
+        command: 'AdminWarn',
+        args: [payload.eos_id ?? payload.steam_id64, `VIP истекает через ${windowDays} дн.`],
+      });
+    }
+  } catch (err) {
+    // Nothing was sent: give the rows back so the next connect warns.
+    await db
+      .update(expiryNotifications)
+      .set({ queuedAt: null })
+      .where(
+        inArray(
+          expiryNotifications.id,
+          claimed.map((row) => row.id),
+        ),
+      )
+      .catch(() => undefined);
+    throw err;
   }
 
-  await db
-    .update(expiryNotifications)
-    .set({ queuedAt: new Date() })
-    .where(
-      inArray(
-        expiryNotifications.id,
-        pending.map((row) => row.id),
-      ),
-    );
-
   return enabled
-    ? { outcome: 'warned', windowDays, stamped: pending.length }
-    : { outcome: 'warn_disabled', stamped: pending.length };
+    ? { outcome: 'warned', windowDays, stamped: claimed.length }
+    : { outcome: 'warn_disabled', stamped: claimed.length };
 }

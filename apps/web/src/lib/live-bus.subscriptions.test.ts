@@ -166,4 +166,33 @@ describe('live bus reconnect after an expired session (browser)', () => {
 
     expect(FakeSocket.instances.length).toBeGreaterThan(before);
   });
+  it('drops a session probe that resolves after a manual reconnect opened a socket', async () => {
+    let answerProbe: (response: { status: number }) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<{ status: number }>((resolve) => {
+            answerProbe = resolve;
+          }),
+      ),
+    );
+    const bus = await freshBus();
+    bus.subscribe(() => {}, 'chat.message');
+
+    // The third failed reconnect starts the /me probe, which stays pending.
+    await failSockets(3);
+    bus.forceReconnect();
+    const forced = FakeSocket.instances.at(-1) as FakeSocket;
+    forced.open();
+    const socketsAfterForce = FakeSocket.instances.length;
+
+    answerProbe({ status: 200 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(FakeSocket.instances.length).toBe(socketsAfterForce);
+    expect(forced.readyState).toBe(FakeSocket.OPEN);
+    expect(subscriptionFrames(forced)).toEqual([{ type: 'subscribe', events: ['chat.message'] }]);
+    expect(bus.state()).toBe('open');
+  });
 });

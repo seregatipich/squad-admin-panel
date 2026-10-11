@@ -1,6 +1,14 @@
 import type { ServerLicenseState } from '@squad/shared-types';
 import { useEffect, useState } from 'react';
-import { Badge, Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import {
+  AlertDialog,
+  Badge,
+  Button,
+  GroupedList,
+  GroupedRow,
+  InlineBanner,
+  TextInput,
+} from '@/components/ui';
 import { apiSend } from '@/lib/api';
 import { describeSettingsError, licenseRestartRequired } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
@@ -20,6 +28,7 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
   const [licenseBusy, setLicenseBusy] = useState(false);
   const [licenseErr, setLicenseErr] = useState<string | null>(null);
   const [licenseSaved, flashLicenseSaved] = useSavedFlag();
+  const [detachOpen, setDetachOpen] = useState(false);
   const restartRequired = licenseRestartRequired(
     license?.updated_at ?? null,
     container?.running ?? false,
@@ -104,10 +113,24 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
           }
         />
       </GroupedList>
+      <AlertDialog
+        open={detachOpen}
+        onClose={() => setDetachOpen(false)}
+        title="Отвязать лицензию"
+        body="Сохранённые ID и ключ лицензии будут стёрты из панели, License.cfg перестанет записываться. Чтобы привязать лицензию снова, ключ придётся ввести заново — панель его не покажет."
+        confirmLabel="Отвязать"
+        cancelLabel="Отмена"
+        tone="destructive"
+        busy={licenseBusy}
+        onConfirm={async () => {
+          await detachLicense();
+          setDetachOpen(false);
+        }}
+      />
       <div className="flex justify-end gap-2">
-        {/* Отвязка обратима — лицензию можно привязать снова, поэтому кнопка
-              вторичная, а не критическая (§5). */}
-        <Button disabled={licenseBusy} onClick={detachLicense}>
+        {/* Отвязка стирает сохранённый ключ, а показать его панель уже не
+            сможет, поэтому она идёт через подтверждение. */}
+        <Button disabled={licenseBusy} onClick={() => setDetachOpen(true)}>
           Отвязать
         </Button>
         <Button

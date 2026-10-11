@@ -10,13 +10,21 @@ import {
   TextInput,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
+import { describeApiError } from '@/lib/api-error-text';
+import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on POST /api/v1/servers/:serverId/broadcast
 // (apps/api/src/routes/server-messaging.ts).
 const BROADCAST_MIN = 2;
 const BROADCAST_MAX = 300;
+
+/** Russian texts for the machine error codes of `POST /api/v1/servers/:id/broadcast`. */
+const SEND_ERROR_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Сессия истекла: войдите в панель заново',
+  forbidden: 'Недостаточно прав для отправки объявлений',
+  broadcast_failed: 'Не удалось доставить объявление на сервер',
+};
 
 /**
  * Inline composer for sending a server-wide RCON `AdminBroadcast`. Renders
@@ -84,8 +92,10 @@ export function BroadcastComposer({
       setMessage('');
     } catch (err) {
       if (err instanceof ApiError) {
-        const body = err.jsonBody<{ error?: string }>();
-        setFeedback({ kind: 'err', text: body?.error ?? `HTTP ${err.status}` });
+        setFeedback({
+          kind: 'err',
+          text: describeApiError(err, SEND_ERROR_MESSAGES, 'Не удалось отправить объявление'),
+        });
       } else {
         setFeedback({ kind: 'err', text: (err as Error).message });
       }
@@ -113,7 +123,7 @@ export function BroadcastComposer({
             templates={templates.filter((template) => !template.body.includes('{player}'))}
             context={{ server: serverName }}
             onSelect={(text) => {
-              setMessage(text.slice(0, BROADCAST_MAX));
+              setMessage(toSingleLine(text).slice(0, BROADCAST_MAX));
               setShowTemplates(false);
             }}
           />

@@ -1,4 +1,5 @@
 import { Writable } from 'node:stream';
+import { redactDiscordSecrets } from './discord-redaction.js';
 import {
   encodeLogEntry,
   LOG_SOURCES,
@@ -54,20 +55,93 @@ const PINO_META_KEYS = new Set([
   'responseTime',
 ]);
 
+/**
+ * Longest unterminated line the sink holds while waiting for its newline. A
+ * writer that never sends one (or a runaway log line) would otherwise grow the
+ * buffer without bound; past this the partial line is dropped — it could not
+ * be parsed as a whole JSON record anyway — together with the rest of that
+ * line up to its newline.
+ */
+export const LOG_SINK_MAX_PENDING_CHARS = 1024 * 1024;
+
+const REDACTED_VALUE = '[redacted]';
+
+/** Normalised key fragments whose value is treated as a secret wherever they appear. */
+const SECRET_KEY_FRAGMENTS = [
+  'password',
+  'passwd',
+  'passphrase',
+  'secret',
+  'token',
+  'authorization',
+  'cookie',
+  'credential',
+];
+
+/** Normalised key suffixes naming a secret key (but not `cacheKey`, `streamKey`, …). */
+const SECRET_KEY_SUFFIXES = [
+  'apikey',
+  'privatekey',
+  'encryptionkey',
+  'licensekey',
+  'accesskey',
+  'sessionkey',
+  'signingkey',
+  'secretkey',
+];
+
+function isSecretKey(key: string): boolean {
+  const normalised = key.toLowerCase().replace(/[_-]/g, '');
+  return (
+    normalised === 'key' ||
+    SECRET_KEY_FRAGMENTS.some((fragment) => normalised.includes(fragment)) ||
+    SECRET_KEY_SUFFIXES.some((suffix) => normalised.endsWith(suffix))
+  );
+}
+
+/**
+ * Copies a log context with the value of every secret-looking key (password,
+ * token, secret, authorization, cookie, credential, `*ApiKey`, `key`, …)
+ * replaced by `[redacted]`, at any depth. The panel log stream is readable
+ * from the web UI, a far wider audience than the host's container logs, and
+ * the workers' pino instances have no `redact` paths of their own.
+ */
+function redactContext(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactContext);
+  if (typeof value !== 'object' || value === null) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value)) {
+    out[key] = isSecretKey(key) ? REDACTED_VALUE : redactContext(inner);
+  }
+  return out;
+}
+
+/**
+ * Pino destination that copies every log line into the `panel:logs` Redis
+ * stream. Context fields are forwarded with secret-looking keys redacted and
+ * Discord webhook tokens masked; unterminated input is bounded by
+ * {@link LOG_SINK_MAX_PENDING_CHARS}.
+ *
+ * @param opts - Redis client, fallback source and minimum level.
+ * @returns A `Writable` to pass to `pino.multistream`.
+ */
 export function redisSinkStream(opts: RedisSinkOptions): Writable {
   const { redis, defaultSource, minLevel = 'debug' } = opts;
   const minRank = LEVEL_RANK[minLevel];
   let warned = false;
   let buffer = '';
+  let discardingOversizedLine = false;
 
   const writeLine = async (line: string): Promise<void> => {
     if (line.length === 0) return;
-    let obj: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      obj = JSON.parse(line) as Record<string, unknown>;
+      parsed = JSON.parse(redactDiscordSecrets(line));
     } catch {
       return;
     }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return;
+    const obj = parsed as Record<string, unknown>;
     const level = pinoLevelToLog(typeof obj.level === 'number' ? obj.level : 30);
     if (LEVEL_RANK[level] < minRank) return;
     const source = isLogSource(obj.src) ? obj.src : defaultSource;
@@ -76,7 +150,7 @@ export function redisSinkStream(opts: RedisSinkOptions): Writable {
     const ctx: Record<string, unknown> = {};
     for (const k of Object.keys(obj)) {
       if (PINO_META_KEYS.has(k)) continue;
-      ctx[k] = obj[k];
+      ctx[k] = isSecretKey(k) ? REDACTED_VALUE : redactContext(obj[k]);
     }
     const fields = encodeLogEntry({
       source,
@@ -100,9 +174,23 @@ export function redisSinkStream(opts: RedisSinkOptions): Writable {
 
   return new Writable({
     write(chunk, _enc, cb) {
-      buffer += String(chunk);
+      let text = String(chunk);
+      if (discardingOversizedLine) {
+        const newline = text.indexOf('\n');
+        if (newline === -1) {
+          cb();
+          return;
+        }
+        discardingOversizedLine = false;
+        text = text.slice(newline + 1);
+      }
+      buffer += text;
       const lines = buffer.split('\n');
       buffer = lines.pop() as string;
+      if (buffer.length > LOG_SINK_MAX_PENDING_CHARS) {
+        buffer = '';
+        discardingOversizedLine = true;
+      }
       Promise.all(lines.map((line) => writeLine(line))).then(
         () => cb(),
         () => cb(),

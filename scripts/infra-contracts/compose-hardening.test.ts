@@ -268,6 +268,12 @@ describe('container hardening (#1268)', () => {
       expect(block(file, 'web')).toContain('      - /app/apps/web/.next/cache:uid=1000,gid=1000');
     });
 
+    it(`${file}: web probes the Next.js server on /dashboard without rendering a page`, () => {
+      const web = block(file, 'web');
+      expect(web).toContain('healthcheck:');
+      expect(web).toContain("fetch('http://127.0.0.1:3000/dashboard',{redirect:'manual'})");
+    });
+
     for (const name of panelServices(file)) {
       it(`${file}: ${name} drops all capabilities and cannot gain privileges`, () => {
         expect(block(file, name)).toMatch(

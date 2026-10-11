@@ -87,15 +87,36 @@ export async function handleAltBanConnect(
     return { outcome: 'no_active_ban', connectingPlayerId };
   }
 
-  const claimed = await redis.set(
-    `altban:cooldown:${connectingPlayerId}`,
-    '1',
-    'EX',
-    ALT_BAN_EVASION_COOLDOWN_SECONDS,
-    'NX',
-  );
+  const cooldownKey = `altban:cooldown:${connectingPlayerId}`;
+  const claimed = await redis.set(cooldownKey, '1', 'EX', ALT_BAN_EVASION_COOLDOWN_SECONDS, 'NX');
   if (!claimed) return { outcome: 'cooldown', connectingPlayerId };
 
+  try {
+    return await raiseEvasionSignal(db, redis, event, {
+      connectingPlayerId,
+      bannedPlayerIds,
+    });
+  } catch (err) {
+    // The signal did not go out; keeping the cooldown would silence the next
+    // reconnects for its whole window.
+    await redis.del(cooldownKey).catch(() => undefined);
+    throw err;
+  }
+}
+
+/**
+ * Persists and publishes the ALT-7 domain event for one evasion and raises its
+ * configured alerts. The caller holds the evasion cooldown.
+ */
+async function raiseEvasionSignal(
+  db: DatabaseClient,
+  redis: Redis,
+  event: EventEnvelope,
+  {
+    connectingPlayerId,
+    bannedPlayerIds,
+  }: { connectingPlayerId: string; bannedPlayerIds: string[] },
+): Promise<AltBanConnectOutcome> {
   const signalEventId = uuidv7();
   const signalPayload: AltBanEvasionSuspectedPayload = {
     target_player_id: connectingPlayerId,

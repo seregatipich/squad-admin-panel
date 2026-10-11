@@ -17,6 +17,13 @@ import { panelGuard } from '../lib/panel-guard.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
+/**
+ * Largest raw `pattern` the body schema accepts. Above this the request is a
+ * plain 400; between `BANNED_NAME_PATTERN_MAX` and this the domain validator
+ * answers with a descriptive 422.
+ */
+const PATTERN_INPUT_MAX = 1024;
+
 const matchTypeSchema = z.enum(BANNED_NAME_MATCH_TYPES);
 const actionSchema = z.enum(BANNED_NAME_ACTIONS);
 const idParam = z.object({ id: z.guid() });
@@ -30,7 +37,7 @@ const listQuery = z.object({
 });
 
 const createBody = z.object({
-  pattern: z.string(),
+  pattern: z.string().max(PATTERN_INPUT_MAX),
   match_type: matchTypeSchema.default('exact'),
   reason: z.string().trim().max(512).nullish(),
   action: actionSchema.default('kick'),
@@ -42,7 +49,7 @@ const checkQuery = z.object({
 });
 
 const updateBody = z.object({
-  pattern: z.string().optional(),
+  pattern: z.string().max(PATTERN_INPUT_MAX).optional(),
   match_type: matchTypeSchema.optional(),
   reason: z.string().trim().max(512).nullish(),
   action: actionSchema.optional(),

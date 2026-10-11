@@ -24,6 +24,11 @@ export class BoundedChain {
     return this.depth;
   }
 
+  /** Resolves once everything enqueued so far has settled; never rejects. */
+  idle(): Promise<void> {
+    return this.tail;
+  }
+
   /**
    * Queues `work`, running it after every previously enqueued item settles.
    * If the queue is already at `maxDepth`, the item is dropped and `onDrop`

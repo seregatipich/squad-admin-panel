@@ -217,6 +217,26 @@ describeIfDb('Discord templates — edit, render, reset', () => {
     expect(body.missing_placeholders).toEqual(['not_a_placeholder']);
   });
 
+  it('rejects a preview context with an oversized placeholder name or value', async () => {
+    const cookie = await loginAsOwner(h);
+    const template: DiscordEmbedTemplate = {
+      title: 'Ban',
+      url: null,
+      description: 'ok {player_name}',
+      color: 0,
+      fields: [],
+    };
+    for (const context of [{ player_name: 'x'.repeat(1025) }, { ['k'.repeat(65)]: 'x' }]) {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/integrations/discord/templates/ban_issued/preview',
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ template, context }),
+      });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
   it('resets an edited template back to the default and records it', async () => {
     const cookie = await loginAsOwner(h);
     const res = await h.app.inject({

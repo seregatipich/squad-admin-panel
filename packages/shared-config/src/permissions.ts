@@ -174,7 +174,14 @@ export const PERMISSIONS = [
     label: 'Создавать API tokens',
     dangerous: true,
   },
-  { key: 'api_token:revoke', category: 'api_tokens', label: 'Ревокать tokens' },
+  // No route revokes another player's token: DELETE /me/tokens/:id is
+  // ownership-only, so this key gates nothing until an admin revoke exists.
+  {
+    key: 'api_token:revoke',
+    category: 'api_tokens',
+    label: 'Ревокать tokens',
+    unimplemented: true,
+  },
   { key: 'discord:link', category: 'discord', label: 'Привязать Discord', unimplemented: true },
   {
     key: 'integration:manage',

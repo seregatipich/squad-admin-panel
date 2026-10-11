@@ -146,13 +146,33 @@ describe('SteamProfileSection', () => {
     stubFetch(418, { error: 'teapot' });
     renderSection(FULL);
     fireEvent.click(screen.getByRole('button', { name: 'Обновить из Steam' }));
-    expect(await screen.findByText('Ошибка HTTP 418')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 418).')).toBeInTheDocument();
   });
 
   it('surfaces a network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     renderSection(FULL);
     fireEvent.click(screen.getByRole('button', { name: 'Обновить из Steam' }));
-    expect(await screen.findByText('offline')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Не удалось связаться с сервером. Проверьте подключение.'),
+    ).toBeInTheDocument();
+  });
+
+  // Regression: the snapshot was copied into state once, so a reloaded player
+  // card kept showing the Steam data of the first render.
+  it('follows a newer snapshot passed by the parent', () => {
+    const { rerender } = render(
+      <SteamProfileSection playerId="player-a" steamId64="76561197999981002" snapshot={FULL} />,
+    );
+    expect(screen.getByTestId('steam-persona')).toHaveTextContent('Стим Ник');
+
+    rerender(
+      <SteamProfileSection
+        playerId="player-a"
+        steamId64="76561197999981002"
+        snapshot={{ ...FULL, persona_name: 'Новый Ник' }}
+      />,
+    );
+    expect(screen.getByTestId('steam-persona')).toHaveTextContent('Новый Ник');
   });
 });

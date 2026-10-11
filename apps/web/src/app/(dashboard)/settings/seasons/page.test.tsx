@@ -101,6 +101,13 @@ function fillForm(values: { name?: string; start?: string; end?: string }) {
   }
 }
 
+/** Opens the «Закрыть» confirmation for the active season and confirms it. */
+async function confirmClose() {
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Закрыть сезон' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть сезон' }));
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -290,6 +297,13 @@ describe('seasons settings page', () => {
       await screen.findByText('Лето 2026');
 
       fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      await screen.findByRole('dialog', { name: 'Закрыть сезон' });
+      expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(false);
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Закрыть сезон' })).getByRole('button', {
+          name: 'Закрыть сезон',
+        }),
+      );
 
       await waitFor(() => expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(true));
       const patch = calls.find((c) => c.init?.method === 'PATCH');
@@ -305,7 +319,7 @@ describe('seasons settings page', () => {
       await renderPage({ items: [ACTIVE], mutationStatus: 422, mutationError: 'season_finalized' });
       await screen.findByText('Лето 2026');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      await confirmClose();
 
       expect(
         await screen.findByText('Сезон финализирован и больше не редактируется.'),
@@ -333,7 +347,7 @@ describe('seasons settings page', () => {
       await screen.findByText('Лето 2026');
 
       const closeButton = screen.getByRole('button', { name: 'Закрыть' });
-      fireEvent.click(closeButton);
+      await confirmClose();
       await waitFor(() => expect(closeButton).toBeDisabled());
       fireEvent.click(closeButton);
       expect(calls.filter((c) => c.init?.method === 'PATCH')).toHaveLength(1);
@@ -375,11 +389,27 @@ describe('seasons settings page', () => {
       await renderPage({ items: [ACTIVE], mutationStatus: 403 });
       await screen.findByText('Лето 2026');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      await confirmClose();
 
       expect(
         await screen.findByText('Управление сезонами требует права на редактирование ролей.'),
       ).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not close the season when the confirmation is cancelled',
+    async () => {
+      const { calls } = await renderPage({ items: [ACTIVE] });
+      await screen.findByText('Лето 2026');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Закрыть сезон' });
+      fireEvent.click(within(dialog).getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement);
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(false);
     },
     TEST_TIMEOUT_MS,
   );

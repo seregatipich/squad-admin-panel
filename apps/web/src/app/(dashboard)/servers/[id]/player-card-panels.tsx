@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { formatAbsolute, Select, Skeleton, Spinner, Switch } from '@/components/ui';
+import { Button, formatAbsolute, Select, Skeleton, Spinner, Switch } from '@/components/ui';
+import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { cachedApiGet } from '@/lib/read-cache';
 
 /**
@@ -11,8 +13,16 @@ import { cachedApiGet } from '@/lib/read-cache';
 
 type PanelState<T> = { status: 'loading' } | { status: 'error' } | { status: 'ok'; data: T };
 
-/** Загружает данные вкладки один раз на открытого игрока; `null` — не грузить. */
-function usePanelData<T>(playerId: string | null, path: string | null, pick: (body: unknown) => T) {
+/**
+ * Загружает данные вкладки один раз на открытого игрока; `null` — не грузить.
+ * Смена `reloadToken` перечитывает вкладку (после действия, поменявшего данные).
+ */
+function usePanelData<T>(
+  playerId: string | null,
+  path: string | null,
+  pick: (body: unknown) => T,
+  reloadToken = 0,
+) {
   const [state, setState] = useState<PanelState<T>>({ status: 'loading' });
   // pick пересоздаётся на каждый рендер — держать его в deps эффекта значило бы
   // перезапрашивать вкладку бесконечно. Свежий вызов идёт через ref.
@@ -20,6 +30,8 @@ function usePanelData<T>(playerId: string | null, path: string | null, pick: (bo
   pickRef.current = pick;
   useEffect(() => {
     if (!playerId || !path) return;
+    // Токен нужен только как повод перезапустить эффект.
+    void reloadToken;
     let cancelled = false;
     setState({ status: 'loading' });
     cachedApiGet<unknown>(path)
@@ -32,7 +44,7 @@ function usePanelData<T>(playerId: string | null, path: string | null, pick: (bo
     return () => {
       cancelled = true;
     };
-  }, [playerId, path]);
+  }, [playerId, path, reloadToken]);
   return state;
 }
 
@@ -279,20 +291,75 @@ function authorLabel(entry: HistoryEntry): string {
   return entry.author.label ?? 'система';
 }
 
-export function HistoryPanel({ playerId }: { playerId: string }) {
+/** Строк в странице журнала; полная страница значит, что старее могут быть ещё записи. */
+const HISTORY_PAGE_SIZE = 50;
+
+/**
+ * Вкладка «История»: журнал наказаний игрока с фильтром по типу, скрытием
+ * отменённых и подгрузкой более старых записей по курсору (id последней строки).
+ *
+ * @param playerId Игрок открытой карточки.
+ * @param reloadToken Любая смена значения перечитывает журнал с первой страницы —
+ *   карточка меняет его после разбана.
+ */
+export function HistoryPanel({
+  playerId,
+  reloadToken = 0,
+}: {
+  playerId: string;
+  reloadToken?: number;
+}) {
   const [typeFilter, setTypeFilter] = useState('');
   // «Считать только действующие»: наказания с реверсом не должны решать судьбу
   // игрока — переключатель прячет их, пока оператор не попросит полный журнал.
   const [hideReverted, setHideReverted] = useState(true);
+  const [older, setOlder] = useState<{
+    scope: string;
+    entries: HistoryEntry[];
+    hasMore: boolean;
+  } | null>(null);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
 
-  const path = `/api/v1/players/${playerId}/moderation-actions?limit=50${
+  const path = `/api/v1/players/${playerId}/moderation-actions?limit=${HISTORY_PAGE_SIZE}${
     typeFilter ? `&action_type=${typeFilter}` : ''
   }`;
   const state = usePanelData(
     playerId,
     path,
     (body) => (body as { actions?: HistoryEntry[] }).actions ?? [],
+    reloadToken,
   );
+
+  // Подгруженные страницы относятся к одной выдаче; смена фильтра, игрока или
+  // перезагрузка делает их неактуальными без отдельного эффекта сброса.
+  const scope = `${path}#${reloadToken}`;
+  const loadedOlder = older?.scope === scope ? older : null;
+  const firstPage = state.status === 'ok' ? state.data : [];
+  const loaded = [...firstPage, ...(loadedOlder?.entries ?? [])];
+  const hasMore = loadedOlder ? loadedOlder.hasMore : firstPage.length >= HISTORY_PAGE_SIZE;
+  const combined: PanelState<HistoryEntry[]> =
+    state.status === 'ok' ? { status: 'ok', data: loaded } : state;
+
+  async function loadOlder() {
+    const last = loaded[loaded.length - 1];
+    if (!last || olderBusy) return;
+    setOlderBusy(true);
+    setOlderError(null);
+    try {
+      const body = await apiFetch<{ actions?: HistoryEntry[] }>(`${path}&cursor=${last.id}`);
+      const page = body.actions ?? [];
+      setOlder((current) => ({
+        scope,
+        entries: [...(current?.scope === scope ? current.entries : []), ...page],
+        hasMore: page.length >= HISTORY_PAGE_SIZE,
+      }));
+    } catch (error) {
+      setOlderError(describeLoadError(error));
+    } finally {
+      setOlderBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-2">
@@ -314,15 +381,16 @@ export function HistoryPanel({ playerId }: { playerId: string }) {
       </div>
       {/* Пустой список после фильтра — не то же, что пустая история: PanelBody
           видит сырой массив, поэтому «всё отменено» подписываем сами. */}
-      {state.status === 'ok' &&
+      {combined.status === 'ok' &&
       hideReverted &&
-      state.data.length > 0 &&
-      state.data.every((a) => a.reverted_at) ? (
+      combined.data.length > 0 &&
+      combined.data.every((a) => a.reverted_at) ? (
         <p className="py-6 text-center text-xs text-ink-3">
-          Все записи отменены — выключите фильтр.
+          Все загруженные записи отменены — выключите фильтр
+          {hasMore ? ' или покажите более ранние' : ''}.
         </p>
       ) : (
-        <PanelBody state={state} emptyText="История пуста.">
+        <PanelBody state={combined} emptyText="История пуста.">
           {(actions) => (
             <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="История наказаний">
               {(hideReverted ? actions.filter((a) => !a.reverted_at) : actions).map((entry) => (
@@ -350,6 +418,16 @@ export function HistoryPanel({ playerId }: { playerId: string }) {
           )}
         </PanelBody>
       )}
+      {olderError ? (
+        <p role="alert" className="text-2xs text-crit">
+          {olderError}
+        </p>
+      ) : null}
+      {combined.status === 'ok' && hasMore ? (
+        <Button size="sm" onClick={() => void loadOlder()} loading={olderBusy}>
+          Показать более ранние
+        </Button>
+      ) : null}
     </div>
   );
 }

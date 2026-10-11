@@ -3,8 +3,19 @@ import { RCON_CHAT_STREAM_MAXLEN, type RconChatEntry, rconChatStream } from '@sq
 import { parseRconChatLine } from '../chat.js';
 import { RconClient } from '../client.js';
 import { parseSquadCreatedBroadcast } from '../squad-broadcast.js';
+import { BoundedChain } from './bounded-chain.js';
 import { ServerPoller } from './server-poller.js';
 import type { SupervisorOptions, Target } from './types.js';
+
+/**
+ * Chat lines that may wait behind the one being ingested. A message costs
+ * several identity queries plus an insert, so a database slower than the chat
+ * rate would otherwise grow the queue until the worker runs out of memory.
+ */
+const CHAT_QUEUE_MAX_DEPTH = 500;
+
+/** A session this long counts as healthy: the next reconnect starts from the initial backoff again. */
+const DEFAULT_STABLE_CONNECTION_MS = 60_000;
 
 /**
  * The connection lifecycle of one server: dials RCON, hands the live
@@ -13,6 +24,8 @@ import type { SupervisorOptions, Target } from './types.js';
  */
 export class PerServerSupervisor extends ServerPoller {
   private backoffMs: number;
+  /** How long a connection must stay up before the reconnect backoff starts over. */
+  private readonly stableConnectionMs: number;
   /** The in-flight `connectLoop()` call; `stop()` awaits it so a replacement supervisor never races its teardown. */
   private connectLoopPromise?: Promise<void>;
   /**
@@ -22,12 +35,18 @@ export class PerServerSupervisor extends ServerPoller {
    */
   private readonly stopSignal: Promise<void>;
   private resolveStopSignal!: () => void;
-  /** Serialises chat ingestion for this server; see {@link ingestBroadcast}. */
-  private chatQueue: Promise<void> = Promise.resolve();
+  /** Serialises chat ingestion for this server and caps its backlog; see {@link ingestBroadcast}. */
+  private readonly chatQueue = new BoundedChain(CHAT_QUEUE_MAX_DEPTH, (queued) =>
+    this.opts.log.warn(
+      { serverId: this.target.serverId, queued },
+      'rcon chat queue full, dropping chat line',
+    ),
+  );
 
   constructor(target: Target, opts: SupervisorOptions) {
     super(target, opts);
     this.backoffMs = opts.initialBackoffMs ?? 1000;
+    this.stableConnectionMs = opts.stableConnectionMs ?? DEFAULT_STABLE_CONNECTION_MS;
     this.stopSignal = new Promise((resolve) => {
       this.resolveStopSignal = resolve;
     });
@@ -80,7 +99,9 @@ export class PerServerSupervisor extends ServerPoller {
    * costs several identity queries plus an insert, and a chat flood would
    * otherwise open them all at once and let the archive rows land out of
    * order. The queue is per server and never awaited by the caller, so a slow
-   * database cannot stall the socket's read loop or the poll timers.
+   * database cannot stall the socket's read loop or the poll timers. It holds at
+   * most `CHAT_QUEUE_MAX_DEPTH` lines; beyond that the newest line is dropped
+   * with a warning instead of growing memory without bound.
    */
   private ingestBroadcast(body: string): void {
     const receivedAt = new Date().toISOString();
@@ -91,10 +112,10 @@ export class PerServerSupervisor extends ServerPoller {
     }
     const chat = parseRconChatLine(body, receivedAt);
     if (!chat) return;
-    this.chatQueue = this.chatQueue
-      .then(() => this.publishChatFeed(chat))
-      .then(() =>
-        handleChat(
+    this.chatQueue.enqueue(
+      async () => {
+        await this.publishChatFeed(chat);
+        await handleChat(
           this.opts.db,
           this.opts.redis,
           {
@@ -119,16 +140,14 @@ export class PerServerSupervisor extends ServerPoller {
             playerIds: this.opts.playerIds,
           },
           this.opts.chatFlagDetector ?? null,
+        );
+      },
+      (err) =>
+        this.opts.log.warn(
+          { err: (err as Error).message, serverId: this.target.serverId },
+          'rcon chat ingest failed',
         ),
-      )
-      .then(
-        () => undefined,
-        (err: Error) =>
-          this.opts.log.warn(
-            { err: err.message, serverId: this.target.serverId },
-            'rcon chat ingest failed',
-          ),
-      );
+    );
   }
 
   /**
@@ -185,6 +204,7 @@ export class PerServerSupervisor extends ServerPoller {
   private async connectLoop(): Promise<void> {
     while (!this.stopped) {
       let lastDisconnectReason: string | undefined;
+      let connectedAt: number | null = null;
       try {
         await this.publisher.writeStatus('connecting', { backoffMs: this.backoffMs });
         const disconnected = new Promise<void>((resolve) => {
@@ -216,7 +236,7 @@ export class PerServerSupervisor extends ServerPoller {
           },
           'connect: rcon authenticated',
         );
-        this.backoffMs = this.opts.initialBackoffMs ?? 1000;
+        connectedAt = Date.now();
         this.lastKitAccrualAt = null;
         // Squads may have changed while the connection was down: the first
         // refresh on this connection is a baseline, never a burst of events.
@@ -285,6 +305,13 @@ export class PerServerSupervisor extends ServerPoller {
         });
       }
       if (!this.stopped) {
+        // Authenticating proves nothing about a session: a server that accepts
+        // auth and then drops us (failing polls, restart loop) would reset the
+        // backoff on every cycle and be redialled about once a second. Only a
+        // session that stayed up for stableConnectionMs earns a fresh backoff.
+        if (connectedAt !== null && Date.now() - connectedAt >= this.stableConnectionMs) {
+          this.backoffMs = this.opts.initialBackoffMs ?? 1000;
+        }
         // Stay in 'connecting' (not 'disconnected') during backoff so the
         // panel UI shows the amber dot continuously instead of flashing red
         // between retries. Retry attempts are expected transient.

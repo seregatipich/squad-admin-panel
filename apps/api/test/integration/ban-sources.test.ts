@@ -412,6 +412,10 @@ describeIfDb('ban-sources update / disable / sync', () => {
     ['empty csv delimiter', { csv: { delimiter: '' } }],
     ['non-boolean csv has_header', { csv: { has_header: 'yes' } }],
     ['non-scalar csv column', { csv: { columns: { steam_id64: [1] } } }],
+    ['oversized list_path', { list_path: 'a'.repeat(257) }],
+    ['oversized field path', { fields: { steam_id64: 'a'.repeat(257) } }],
+    ['oversized csv column name', { csv: { columns: { ['a'.repeat(257)]: 1 } } }],
+    ['oversized csv column path', { csv: { columns: { steam_id64: 'a'.repeat(257) } } }],
   ])(
     'rejects a malformed parser_config (%s) on create and update with 400',
     async (_name, parserConfig) => {

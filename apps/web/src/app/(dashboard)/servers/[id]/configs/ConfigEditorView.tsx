@@ -13,6 +13,10 @@ import { MonacoEditor } from './monaco';
  *
  * @param editing Правка разрешена оператором для текущего файла.
  * @param onStartEditing Снять режим только для чтения.
+ * @param saving Идёт сохранение: редактор заперт, чтобы набранное за время запроса
+ *   не потерялось, когда страница примет сохранённый текст за актуальный.
+ * @param editBlockedReason Почему оператору нельзя править файл (нет права):
+ *   «Изменить» остаётся, но заблокирована, а причина показана рядом.
  * @param locked Файл неизменяем в принципе (managed-сегмент): кнопки
  *   «Изменить» нет вообще, потому что нажимать её было бы не на что.
  */
@@ -28,9 +32,10 @@ export function EditorView(props: {
   editing: boolean;
   onStartEditing: () => void;
   locked?: boolean;
+  editBlockedReason?: string | null;
   onMount?: OnMount;
 }) {
-  const readOnly = props.locked || !props.editing;
+  const readOnly = props.locked || !props.editing || props.saving;
 
   return (
     <>
@@ -74,9 +79,19 @@ export function EditorView(props: {
             readOnly,
           }}
         />
-        {readOnly && !props.locked ? (
-          <div className="absolute right-4 bottom-4 z-10">
-            <Button variant="success" size="sm" onClick={props.onStartEditing}>
+        {!props.editing && !props.locked ? (
+          <div className="absolute right-4 bottom-4 z-10 flex items-center gap-2">
+            {props.editBlockedReason ? (
+              <span className="rounded bg-surface px-2 py-1 text-xs text-ink-2">
+                {props.editBlockedReason}
+              </span>
+            ) : null}
+            <Button
+              variant="success"
+              size="sm"
+              onClick={props.onStartEditing}
+              disabled={Boolean(props.editBlockedReason)}
+            >
               Изменить
             </Button>
           </div>

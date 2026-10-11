@@ -33,4 +33,9 @@ describe('ClanWidget', () => {
     const { container } = render(<ClanWidget clan={null} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('leaves out a role label it does not know instead of printing the raw value', () => {
+    render(<ClanWidget clan={{ id: 'clan-1', name: 'Альфа', tags: [], member_role: 'warlord' }} />);
+    expect(screen.getByRole('link')).not.toHaveTextContent('warlord');
+  });
 });

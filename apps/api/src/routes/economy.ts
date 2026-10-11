@@ -16,6 +16,7 @@ import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 
 const COMMENT_MAX = 512;
 const DEFAULT_LIMIT = 50;
@@ -346,6 +347,17 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       if (tier.rolePanelAccess || tier.roleIsSystem) {
         reply.code(403);
         return { error: 'role_grants_panel_access' };
+      }
+      // Same role-hierarchy rule as `PUT /api/v1/players/:playerId/role`: the
+      // tier's role (including its in-game Squad permissions, which reach
+      // Admins.cfg) must fit inside the actor's own grants.
+      const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
+        playerIds: [playerId],
+        newRoleId: tier.roleId,
+      });
+      if (hierarchyRefusal) {
+        reply.code(403);
+        return hierarchyRefusal;
       }
 
       // Bound outside the transaction callback: property narrowing from the

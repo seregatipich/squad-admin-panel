@@ -73,3 +73,33 @@ describe('COMMON_DATE_PRESETS', () => {
     ]);
   });
 });
+
+describe('resolveDateRange with exact UTC instants', () => {
+  it('uses a custom UTC instant as is instead of widening it to a local day', () => {
+    expect(
+      resolveDateRange({
+        preset: 'custom',
+        from: '2026-07-04T00:00:00.000Z',
+        to: '2026-07-04T23:59:59.999Z',
+      }),
+    ).toEqual({
+      dateFrom: new Date('2026-07-04T00:00:00.000Z'),
+      dateTo: new Date('2026-07-04T23:59:59.999Z'),
+    });
+  });
+
+  it('accepts an instant without milliseconds and mixes it with a plain day', () => {
+    expect(
+      resolveDateRange({ preset: 'custom', from: '2026-01-02T03:04:05Z', to: '2026-01-03' }, NOW),
+    ).toEqual({
+      dateFrom: new Date('2026-01-02T03:04:05Z'),
+      dateTo: new Date(2026, 0, 3, 23, 59, 59, 999),
+    });
+  });
+
+  it('ignores an instant with an impossible date', () => {
+    expect(
+      resolveDateRange({ preset: 'custom', from: '2026-13-45T00:00:00.000Z', to: '' }, NOW),
+    ).toEqual({});
+  });
+});

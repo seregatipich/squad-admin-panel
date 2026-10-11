@@ -5,7 +5,9 @@
 #
 # This is a DESTRUCTIVE operation: it drops the database, Redis, Caddy certs,
 # per-server configs/saves, uploaded media, and the ~12 GB SteamCMD depot cache.
-# Only .env secrets and the host bridge are preserved.
+# Only .env secrets, the host bridge and the local backups (data/backup-repo, the
+# restic repository, and data/backup-dump) are preserved; a second, explicit
+# confirmation is required to delete the backups too, as in uninstall.sh.
 
 set -Eeuo pipefail
 
@@ -39,13 +41,20 @@ ${C_BOLD}${C_RED}║${C_RST}     - Per-server configs and saves                 
 ${C_BOLD}${C_RED}║${C_RST}     - Uploaded media                                           ${C_BOLD}${C_RED}║${C_RST}
 ${C_BOLD}${C_RED}║${C_RST}     - SteamCMD depot cache (~12 GB)                            ${C_BOLD}${C_RED}║${C_RST}
 ${C_BOLD}${C_RED}║${C_RST}                                                                ${C_BOLD}${C_RED}║${C_RST}
-${C_BOLD}${C_RED}║${C_RST}   ${C_DIM}Preserved: .env secrets, host bridge.${C_RST}                       ${C_BOLD}${C_RED}║${C_RST}
+${C_BOLD}${C_RED}║${C_RST}   ${C_DIM}Preserved: .env secrets, host bridge, local backups${C_RST}         ${C_BOLD}${C_RED}║${C_RST}
+${C_BOLD}${C_RED}║${C_RST}   ${C_DIM}(backup-repo/ and backup-dump/) unless you confirm below.${C_RST}    ${C_BOLD}${C_RED}║${C_RST}
 ${C_BOLD}${C_RED}▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀${C_RST}
 
 WARN
 
 read -r -p "  Type 'rebuild' to confirm: " answer
 [[ "$answer" == "rebuild" ]] || { echo "  Aborted."; exit 0; }
+
+# The restic repository is the only disaster-recovery copy of the panel:
+# it survives unless the operator explicitly asks for it to go as well.
+WIPE_BACKUPS=0
+read -r -p "  ALSO delete the local backups (backup-repo/, backup-dump/ — cannot be undone)? Type 'delete-backups' or press Enter to keep them: " backup_answer || backup_answer=""
+[[ "$backup_answer" == "delete-backups" ]] && WIPE_BACKUPS=1
 
 echo
 
@@ -65,7 +74,8 @@ docker compose down -v 2>/dev/null || true
 log "compose volumes removed"
 
 # ── step 3: wipe data directories ──────────────────────────────────────────
-# Destroys everything, depot included (the banner above says so); servers/
+# Destroys everything, depot included, but keeps backup-repo/ and backup-dump/
+# unless WIPE_BACKUPS=1 (the banner above says so); servers/
 # is recreated with the permissions install-host-bridge.sh gives it (0750)
 # so a fresh stack doesn't start against directories with the wrong mode.
 
@@ -73,6 +83,15 @@ log "compose volumes removed"
 # empty even when it did not exist yet: a missing bind source stops the stack.
 printf '%b[3/6]%b Wiping all data directories...\n' "${C_CYAN}${C_BOLD}" "${C_RST}"
 for sub in postgres18 redis caddy-data caddy-config backup-repo backup-dump depot media; do
+  case "${sub}" in
+    backup-repo | backup-dump)
+      if [[ "${WIPE_BACKUPS}" -ne 1 ]]; then
+        mkdir -p "${DATA_DIR}/${sub}"
+        log "kept ${sub}/ (local backups)"
+        continue
+      fi
+      ;;
+  esac
   rm -rf "${DATA_DIR:?}/${sub:?}"
   mkdir -p "${DATA_DIR}/${sub}"
   log "wiped ${sub}/"

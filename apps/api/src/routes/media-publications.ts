@@ -8,7 +8,7 @@ import {
   mediaPublishInput,
   mediaPublishingSettingsInput,
 } from '@squad/shared-types';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
@@ -40,6 +40,20 @@ function manageMediaGuard(
     return { error: 'forbidden', required: 'can_manage_media' };
   }
   return null;
+}
+
+type PublishOutcome =
+  | { conflicts: MediaPublicationDestination[] }
+  | { rows: (typeof mediaPublications.$inferSelect)[] };
+
+/**
+ * Whether the destination can take this media kind. The media-publisher worker
+ * fails an image queued to YouTube with the unrecoverable
+ * `youtube_unsupported_kind`, so the API refuses it up front (the web
+ * `destinationsForKind` hides it for the same reason).
+ */
+function destinationAcceptsKind(destination: MediaPublicationDestination, kind: string): boolean {
+  return !(destination === 'youtube' && kind === 'image');
 }
 
 export function serializeMediaPublication(
@@ -108,36 +122,86 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const requested = Array.from(new Set(req.body.destinations));
-      const existing = await app.db
-        .select({ destination: mediaPublications.destination })
-        .from(mediaPublications)
-        .where(eq(mediaPublications.mediaId, media.id));
-      const taken = new Set(existing.map((row) => row.destination));
-      const conflicts = requested.filter((destination) => taken.has(destination));
-      if (conflicts.length > 0) {
-        // All-or-nothing: a partially applied batch would make the caller's
-        // retry ambiguous. The unique index below is the race backstop.
-        reply.code(409);
-        return { error: 'already_queued', destinations: conflicts };
+      const unsupported = requested.filter(
+        (destination) => !destinationAcceptsKind(destination, media.kind),
+      );
+      if (unsupported.length > 0) {
+        reply.code(400);
+        return { error: 'destination_unsupported_for_kind', destinations: unsupported };
       }
 
+      // A `failed` publication does not hold its destination slot: queuing the
+      // destination again resets that row for another run instead of
+      // answering 409, which would leave the operator unable to retry.
       const now = new Date();
-      let inserted: (typeof mediaPublications.$inferSelect)[];
+      let outcome: PublishOutcome;
       try {
-        inserted = await app.db
-          .insert(mediaPublications)
-          .values(
-            requested.map((destination) => ({
-              id: uuidv7(),
-              mediaId: media.id,
-              destination,
-              status: 'queued',
-              attempts: 0,
-              nextAttemptAt: now,
-              requestedByPlayerId: actorId,
-            })),
-          )
-          .returning();
+        outcome = await app.db.transaction(async (tx) => {
+          const existing = await tx
+            .select({
+              destination: mediaPublications.destination,
+              status: mediaPublications.status,
+            })
+            .from(mediaPublications)
+            .where(eq(mediaPublications.mediaId, media.id))
+            .for('update');
+          const statusByDestination = new Map(existing.map((row) => [row.destination, row.status]));
+          const conflicts = requested.filter(
+            (destination) => (statusByDestination.get(destination) ?? 'failed') !== 'failed',
+          );
+          if (conflicts.length > 0) {
+            // All-or-nothing: a partially applied batch would make the
+            // caller's retry ambiguous. The unique index is the race backstop.
+            return { conflicts };
+          }
+
+          const retried = requested.filter((destination) => statusByDestination.has(destination));
+          const fresh = requested.filter((destination) => !statusByDestination.has(destination));
+          const rows: (typeof mediaPublications.$inferSelect)[] = [];
+          if (retried.length > 0) {
+            rows.push(
+              ...(await tx
+                .update(mediaPublications)
+                .set({
+                  status: 'queued',
+                  attempts: 0,
+                  error: null,
+                  externalId: null,
+                  externalUrl: null,
+                  uploadSessionUrl: null,
+                  nextAttemptAt: now,
+                  requestedByPlayerId: actorId,
+                  updatedAt: now,
+                })
+                .where(
+                  and(
+                    eq(mediaPublications.mediaId, media.id),
+                    inArray(mediaPublications.destination, retried),
+                  ),
+                )
+                .returning()),
+            );
+          }
+          if (fresh.length > 0) {
+            rows.push(
+              ...(await tx
+                .insert(mediaPublications)
+                .values(
+                  fresh.map((destination) => ({
+                    id: uuidv7(),
+                    mediaId: media.id,
+                    destination,
+                    status: 'queued',
+                    attempts: 0,
+                    nextAttemptAt: now,
+                    requestedByPlayerId: actorId,
+                  })),
+                )
+                .returning()),
+            );
+          }
+          return { rows };
+        });
       } catch (err) {
         if (isUniqueViolation(err)) {
           reply.code(409);
@@ -145,6 +209,11 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
+      if ('conflicts' in outcome) {
+        reply.code(409);
+        return { error: 'already_queued', destinations: outcome.conflicts };
+      }
+      const inserted = outcome.rows;
 
       req.auditSnapshots = {
         targetId: media.id,

@@ -46,6 +46,8 @@ export type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'>
   /** Значение не проходит проверку: критическая рамка плюс `aria-invalid`. */
   invalid?: boolean;
   size?: FieldSize;
+  /** Ссылка на сам `<input>`: React 19 передаёт `ref` обычным пропсом. */
+  ref?: Ref<HTMLInputElement>;
 };
 
 /**

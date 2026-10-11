@@ -9,7 +9,7 @@ import {
   serverSettingsView,
   sidecarIntegrationResponse,
 } from '@squad/shared-types';
-import { use, useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { TagInput } from '@/components/TagInput';
 import {
   Badge,
@@ -26,6 +26,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiSend, describeHttpError } from '@/lib/api';
+import { parseWholeNumber } from '../../form-numbers';
 import { ConnectionSection } from './ConnectionSection';
 import {
   describeSettingsError,
@@ -50,6 +51,24 @@ const SIDECAR_PILL_TONE: Record<'green' | 'amber' | 'neutral', BadgeTone> = {
   green: 'good',
   amber: 'warn',
   neutral: 'neutral',
+};
+
+type NumberKey =
+  | 'game_port'
+  | 'query_port'
+  | 'beacon_port'
+  | 'rcon_port'
+  | 'max_players'
+  | 'tickrate';
+
+/** Подпись и допустимый диапазон числовых настроек (те же границы, что в схеме API). */
+const NUMBER_SPECS: Record<NumberKey, readonly [label: string, min: number, max: number]> = {
+  game_port: ['Игровой порт', 1024, 65_535],
+  query_port: ['Порт запросов', 1024, 65_535],
+  beacon_port: ['Порт маяка', 1024, 65_535],
+  rcon_port: ['Порт RCON', 1024, 65_535],
+  max_players: ['Максимум игроков', 1, 100],
+  tickrate: ['Тикрейт', 10, 60],
 };
 
 /** Сетевые порты сервера: ключ настройки и подпись строки. */
@@ -78,7 +97,15 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const [saved, flashSaved, clearSaved] = useSavedFlag();
 
   const [draft, setDraft] = useState<Partial<Settings>>({});
+  // Raw text of the number inputs: `Number('')` is 0, so an emptied field would
+  // be saved as port 0. The text is parsed and range-checked when saving.
+  const [numberDraft, setNumberDraft] = useState<Partial<Record<NumberKey, string>>>({});
   const [tags, setTags] = useState<string[]>([]);
+  // Tag saves can overlap and finish out of order. `confirmedTags` is what the
+  // server last accepted; a failed save rolls back to it (and only when it is
+  // the newest request), never to a snapshot taken when it started.
+  const confirmedTagsRef = useRef<{ tags: string[]; seq: number }>({ tags: [], seq: 0 });
+  const tagSaveSeq = useRef(0);
   const [license, setLicense] = useState<ServerLicenseState | null>(null);
   const [container, setContainer] = useState<{
     running: boolean;
@@ -102,6 +129,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           connection: data.connection ?? null,
         });
         setTags(data.server.tags ?? []);
+        confirmedTagsRef.current = { tags: data.server.tags ?? [], seq: tagSaveSeq.current };
         setLicense(data.server.license ?? null);
         setContainer(
           data.container
@@ -110,7 +138,10 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
         );
         setSettings(data.settings);
         setErr(null);
-        if (resetDraft) setDraft({});
+        if (resetDraft) {
+          setDraft({});
+          setNumberDraft({});
+        }
       } catch (e) {
         setErr(describeHttpError(e));
       }
@@ -155,17 +186,33 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     clearSaved();
   }
 
+  function setNumberField(key: NumberKey, raw: string) {
+    setNumberDraft((prev) => ({ ...prev, [key]: raw }));
+    clearSaved();
+  }
+
   async function saveSettings() {
+    const numbers: Partial<Record<NumberKey, number>> = {};
+    for (const key of Object.keys(numberDraft) as NumberKey[]) {
+      const [label, min, max] = NUMBER_SPECS[key];
+      const parsed = parseWholeNumber(numberDraft[key] ?? '', label, min, max);
+      if (!parsed.ok) {
+        setErr(parsed.message);
+        return;
+      }
+      numbers[key] = parsed.value;
+    }
     setBusy(true);
     setErr(null);
     try {
       setSettings(
         await fetchValidated(`/api/v1/servers/${id}/settings`, serverSettingsView, 'настройки', {
           method: 'PUT',
-          json: draft,
+          json: { ...draft, ...numbers },
         }),
       );
       setDraft({});
+      setNumberDraft({});
       flashSaved();
     } catch (e) {
       setErr(describeSettingsError(e));
@@ -220,7 +267,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const val = <K extends keyof Settings>(key: K) =>
     draft[key] !== undefined ? draft[key] : settings[key];
 
-  const dirty = Object.keys(draft).length > 0;
+  const numberValue = (key: NumberKey) => numberDraft[key] ?? String(settings[key]);
+  const dirty = Object.keys(draft).length > 0 || Object.keys(numberDraft).length > 0;
   const external = serverInfo?.runtime === 'external';
 
   return (
@@ -235,15 +283,20 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           <TagInput
             tags={tags}
             onChange={async (newTags) => {
-              const previousTags = tags;
+              const seq = ++tagSaveSeq.current;
               setTags(newTags);
               try {
                 await apiSend(`/api/v1/servers/${id}`, {
                   method: 'PATCH',
                   json: { tags: newTags },
                 });
+                if (seq > confirmedTagsRef.current.seq) {
+                  confirmedTagsRef.current = { tags: newTags, seq };
+                }
               } catch (e) {
-                setTags(previousTags);
+                // A newer edit is already on screen and in flight, and carries
+                // the full tag list: its outcome decides what stays.
+                if (seq === tagSaveSeq.current) setTags(confirmedTagsRef.current.tags);
                 setErr(`Не удалось сохранить теги: ${describeSettingsError(e)}`);
               }
             }}
@@ -281,8 +334,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
                   <TextInput
                     type="number"
                     aria-label={label}
-                    value={val(key) as number}
-                    onChange={(e) => setField(key, Number(e.target.value))}
+                    value={numberValue(key)}
+                    onChange={(e) => setNumberField(key, e.target.value)}
                     disabled={!!isRunning}
                     min={1024}
                     max={65535}
@@ -302,8 +355,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               <TextInput
                 type="number"
                 aria-label="Максимум игроков"
-                value={val('max_players') as number}
-                onChange={(e) => setField('max_players', Number(e.target.value))}
+                value={numberValue('max_players')}
+                onChange={(e) => setNumberField('max_players', e.target.value)}
                 min={1}
                 max={100}
               />
@@ -317,8 +370,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               <TextInput
                 type="number"
                 aria-label="Тикрейт"
-                value={val('tickrate') as number}
-                onChange={(e) => setField('tickrate', Number(e.target.value))}
+                value={numberValue('tickrate')}
+                onChange={(e) => setNumberField('tickrate', e.target.value)}
                 min={10}
                 max={60}
               />

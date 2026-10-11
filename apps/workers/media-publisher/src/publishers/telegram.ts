@@ -15,11 +15,40 @@ export const TELEGRAM_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const TELEGRAM_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 /**
- * Upper bound for one Bot API request. A stalled connection (api.telegram.org
- * is commonly blocked by dropping packets) would otherwise hold the whole tick
- * forever; a timeout surfaces as a retryable transport error.
+ * Upper bound for one Bot API request. A stalled connection would otherwise
+ * hold the whole tick forever. A connection that never opens fails earlier with
+ * a connect error and is retried; this timeout only fires once the upload has
+ * started, which makes its outcome unknown (see {@link TELEGRAM_DELIVERY_UNKNOWN_ERROR}).
  */
 const TELEGRAM_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Error recorded when the request may have reached Telegram but no response
+ * did. Telegram's Bot API has no idempotency key, so sending again could post
+ * the media to the channel twice; the publication is failed instead, and an
+ * operator who checked the channel deletes it and publishes again.
+ */
+export const TELEGRAM_DELIVERY_UNKNOWN_ERROR = 'telegram_delivery_unknown';
+
+/**
+ * `fetch` failure codes that prove the request body never left this host, so a
+ * retry cannot duplicate a post. Any other transport failure (a timeout or a
+ * reset mid-upload) leaves the delivery unknown.
+ */
+const NOT_SENT_ERROR_CODES: ReadonlySet<string> = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/** Whether `err` is a `fetch` failure raised before any request bytes were sent. */
+function failedBeforeSending(err: unknown): boolean {
+  const cause = (err as { cause?: { code?: unknown } } | null)?.cause;
+  return typeof cause?.code === 'string' && NOT_SENT_ERROR_CODES.has(cause.code);
+}
 
 export interface TelegramPublisherConfig {
   botToken?: string;
@@ -86,9 +115,19 @@ export function createTelegramPublisher(config: TelegramPublisherConfig): MediaP
     const field = isVideo ? 'video' : sendAsDocument ? 'document' : 'photo';
     const absolutePath = path.join(config.mediaBaseDir, job.storagePath);
 
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = await readMedia(absolutePath);
+    } catch (err) {
+      return {
+        ok: false,
+        retryable: true,
+        error: scrub(`telegram_transport_error: ${(err as Error).message}`),
+      };
+    }
+
     let response: Response;
     try {
-      const bytes = await readMedia(absolutePath);
       const form = new FormData();
       form.set('chat_id', chatId);
       form.set('caption', job.title ?? job.originalFilename);
@@ -99,10 +138,15 @@ export function createTelegramPublisher(config: TelegramPublisherConfig): MediaP
         signal: AbortSignal.timeout(TELEGRAM_REQUEST_TIMEOUT_MS),
       });
     } catch (err) {
+      const safeToRetry = failedBeforeSending(err);
       return {
         ok: false,
-        retryable: true,
-        error: scrub(`telegram_transport_error: ${(err as Error).message}`),
+        retryable: safeToRetry,
+        error: scrub(
+          safeToRetry
+            ? `telegram_transport_error: ${(err as Error).message}`
+            : `${TELEGRAM_DELIVERY_UNKNOWN_ERROR}: ${(err as Error).message}`,
+        ),
       };
     }
 

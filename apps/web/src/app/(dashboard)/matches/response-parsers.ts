@@ -1,8 +1,27 @@
 import { isArrayOf, isFiniteNumber, isNullableString, isRecord } from '@/lib/json-guards';
+import { describeLoadError } from '@/lib/load-error';
 import type { MatchDetail, MatchListItem, MatchListResponse, ServerOption } from './helpers';
 
 /** Shown when an API body does not have the shape the page renders from. */
 export const MALFORMED_RESPONSE_MESSAGE = 'Сервер вернул некорректный ответ.';
+
+/** Shown when the match detail request answers 404. */
+export const MATCH_NOT_FOUND_MESSAGE = 'Матч не найден';
+
+/**
+ * Russian text for a failed matches request: this page's own messages
+ * ({@link MALFORMED_RESPONSE_MESSAGE}, {@link MATCH_NOT_FOUND_MESSAGE}) pass
+ * through, anything else is described by status code or as a connection problem.
+ */
+export function describeMatchError(error: unknown): string {
+  if (
+    error instanceof Error &&
+    (error.message === MALFORMED_RESPONSE_MESSAGE || error.message === MATCH_NOT_FOUND_MESSAGE)
+  ) {
+    return error.message;
+  }
+  return describeLoadError(error);
+}
 
 function malformed(): never {
   throw new Error(MALFORMED_RESPONSE_MESSAGE);

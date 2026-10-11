@@ -5,6 +5,7 @@ import {
   runSeedScheduleTick,
   type SeedScheduleEntry,
   type SeedScheduleTickDeps,
+  seedScheduleRequestId,
 } from '../src/seed-schedule-tick.js';
 
 function makeEntry(overrides: Partial<SeedScheduleEntry> = {}): SeedScheduleEntry {
@@ -108,11 +109,10 @@ describe('runSeedScheduleTick', () => {
     const result = await runSeedScheduleTick(deps);
 
     expect(result).toEqual({ executed: 1, skippedDepotUpdate: 0 });
-    expect(deps.sendRconCommand).toHaveBeenCalledWith({
-      serverId: entry.serverId,
-      command: 'AdminSetNextLayer',
-      args: [entry.seedLayer],
-    });
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      { serverId: entry.serverId, command: 'AdminSetNextLayer', args: [entry.seedLayer] },
+      `seed-schedule:${entry.id}:2026-07-11T10:00:00.000Z:layer`,
+    );
     expect(deps.setLastExecutedAt).toHaveBeenCalledWith(entry.id, entry.startsAt);
     expect(deps.writeAuditEntry).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -136,6 +136,7 @@ describe('runSeedScheduleTick', () => {
 
     expect(deps.sendRconCommand).toHaveBeenCalledWith(
       expect.objectContaining({ command: 'AdminChangeLayer' }),
+      expect.any(String),
     );
   });
 
@@ -151,6 +152,7 @@ describe('runSeedScheduleTick', () => {
 
     expect(deps.sendRconCommand).toHaveBeenCalledWith(
       expect.objectContaining({ command: 'AdminChangeLayer' }),
+      expect.any(String),
     );
   });
 
@@ -168,11 +170,11 @@ describe('runSeedScheduleTick', () => {
     await runSeedScheduleTick(deps);
 
     expect(deps.sendRconCommand).toHaveBeenCalledTimes(2);
-    expect(deps.sendRconCommand).toHaveBeenNthCalledWith(2, {
-      serverId: entry.serverId,
-      command: 'AdminBroadcast',
-      args: [entry.broadcastText],
-    });
+    expect(deps.sendRconCommand).toHaveBeenNthCalledWith(
+      2,
+      { serverId: entry.serverId, command: 'AdminBroadcast', args: [entry.broadcastText] },
+      `seed-schedule:${entry.id}:2026-07-11T10:00:00.000Z:broadcast`,
+    );
   });
 
   it('fires a recurring entry across two consecutive ticks for two consecutive matching cron occurrences, and not again on a third tick with no new occurrence', async () => {
@@ -327,5 +329,60 @@ describe('runSeedScheduleTick', () => {
     expect(result).toEqual({ executed: 0, skippedDepotUpdate: 0 });
     expect(notifySeeders).toHaveBeenCalledWith(entry, entry.startsAt);
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
+  });
+
+  it('re-sends an occurrence whose cursor write failed under the same request ids', async () => {
+    const entry = makeEntry({
+      startsAt: new Date('2026-07-11T10:00:00.000Z'),
+      broadcastText: 'Сид!',
+    });
+    const other = makeEntry({
+      id: '019f46a1-0000-7000-8000-000000000009',
+      startsAt: new Date('2026-07-11T10:00:00.000Z'),
+    });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([entry, other]),
+      getSeedingLiveness: vi.fn().mockResolvedValue('seeding'),
+      setLastExecutedAt: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('connection reset'))
+        .mockResolvedValue(undefined),
+    });
+
+    const first = await runSeedScheduleTick(deps);
+    expect(first.executed).toBe(1);
+    expect(deps.setLastExecutedAt).toHaveBeenCalledWith(other.id, other.startsAt);
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'seed_schedule.entry_failed' }),
+    );
+
+    vi.mocked(deps.loadEnabledEntries).mockResolvedValue([entry]);
+    await runSeedScheduleTick(deps);
+
+    const entryRequestIds = vi
+      .mocked(deps.sendRconCommand)
+      .mock.calls.map(([, requestId]) => requestId)
+      .filter((requestId) => requestId.includes(entry.id));
+    const layerId = seedScheduleRequestId(entry.id, entry.startsAt, 'layer');
+    const broadcastId = seedScheduleRequestId(entry.id, entry.startsAt, 'broadcast');
+    expect(entryRequestIds).toEqual([layerId, layerId, broadcastId]);
+  });
+
+  it('audits a depot-update skip once per occurrence across ticks', async () => {
+    const entry = makeEntry({ startsAt: new Date('2026-07-11T10:00:00.000Z') });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([entry]),
+      isDepotUpdating: vi.fn().mockResolvedValue(true),
+      auditedDepotSkips: new Set<string>(),
+    });
+
+    await runSeedScheduleTick(deps);
+    const second = await runSeedScheduleTick(deps);
+
+    expect(second.skippedDepotUpdate).toBe(1);
+    expect(deps.writeAuditEntry).toHaveBeenCalledTimes(1);
+    expect(deps.setLastExecutedAt).not.toHaveBeenCalled();
   });
 });

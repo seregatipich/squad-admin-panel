@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cachedApiGet } from '@/lib/read-cache';
 import { logout } from './LogoutButton';
 
 const originalLocation = window.location;
@@ -45,5 +46,20 @@ describe('LogoutButton', () => {
 
     await expect(logout()).resolves.toBeUndefined();
     expect(location.href).toBe('/login');
+  });
+
+  it('drops the cached reads of the ended session', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('{"n":1}')));
+    vi.stubGlobal('fetch', fetchMock);
+    captureRedirect();
+    await cachedApiGet('/api/v1/logout-cache-probe');
+    await cachedApiGet('/api/v1/logout-cache-probe');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await logout();
+    await cachedApiGet('/api/v1/logout-cache-probe');
+
+    // One call for the probe, one for the logout request, one refetch after the clear.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -17,7 +17,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend, nullOnHttpError } from '@/lib/api';
+import { ApiError, apiResult, apiSend } from '@/lib/api';
 import {
   buildRoleAssignPayload,
   DEFAULT_VIP_EXPIRY_WINDOWS_DAYS,
@@ -35,11 +35,26 @@ const ROLE_ACTION_ERROR_TEXT: Record<string, string> = {
   cannot_remove_last_owner:
     'Это последний Owner панели — сначала назначьте другого Owner, прежде чем снимать роль.',
   forbidden: 'Недостаточно прав для этого действия.',
+  role_expiry_must_be_future: 'Срок действия роли должен быть в будущем.',
+  role_not_found: 'Роль не найдена — обновите страницу.',
+  player_not_found: 'Игрок не найден.',
 };
 
+/**
+ * Russian text for a refused role change: a known API error code first, then
+ * a generic "no rights" for 403/409, then the bare status.
+ */
 function roleActionErrorText(error: string | undefined, status: number): string {
   if (error && ROLE_ACTION_ERROR_TEXT[error]) return ROLE_ACTION_ERROR_TEXT[error];
-  return `Недостаточно прав для этого действия (HTTP ${status}).`;
+  if (status === 403 || status === 409) {
+    return `Недостаточно прав для этого действия (HTTP ${status}).`;
+  }
+  return `HTTP ${status}`;
+}
+
+/** 401/403: the caller may not read this resource, which is not the same as "it is empty". */
+function isAccessDenied(status: number): boolean {
+  return status === 401 || status === 403;
 }
 
 /**
@@ -47,6 +62,10 @@ function roleActionErrorText(error: string | undefined, status: number): string 
  * expiry and comment, and lets a role manager assign, change or remove it.
  * `roleRefreshKey` is bumped by the whitelist action so both cards agree on
  * the role (#477).
+ *
+ * A refused read is shown as such: without `user:view` the card says it has
+ * no access instead of a false «Роль не выдана», and without `role:view` the
+ * editor explains why the role list is empty.
  */
 export function PanelAccessSection({
   playerId,
@@ -69,21 +88,35 @@ export function PanelAccessSection({
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [loadErr, setLoadErr] = useState(false);
+  const [roleDenied, setRoleDenied] = useState(false);
+  const [rolesDenied, setRolesDenied] = useState(false);
   const commentHintId = useId();
 
   const reload = useCallback(async () => {
     try {
-      const [loadedRole, loadedRoles] = await Promise.all([
-        apiFetch<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`).catch(
-          nullOnHttpError,
-        ),
+      const [roleRes, rolesRes] = await Promise.all([
+        apiResult<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`),
         // Only managers need the full role list; viewers don't query it.
-        canManage
-          ? apiFetch<SingleRole[]>('/api/v1/roles').catch(nullOnHttpError)
-          : Promise.resolve(null),
+        canManage ? apiResult<SingleRole[]>('/api/v1/roles') : Promise.resolve(null),
       ]);
-      if (loadedRole) setCurrent(loadedRole.role);
-      if (loadedRoles) setAllRoles(loadedRoles);
+      if (roleRes.ok) {
+        setCurrent(roleRes.data.role);
+        setRoleDenied(false);
+      } else if (isAccessDenied(roleRes.error.status)) {
+        setCurrent(null);
+        setRoleDenied(true);
+      } else {
+        throw roleRes.error;
+      }
+      if (rolesRes?.ok) {
+        setAllRoles(rolesRes.data);
+        setRolesDenied(false);
+      } else if (rolesRes && isAccessDenied(rolesRes.error.status)) {
+        setAllRoles([]);
+        setRolesDenied(true);
+      } else if (rolesRes) {
+        throw rolesRes.error;
+      }
       setLoadErr(false);
     } catch {
       setLoadErr(true);
@@ -121,12 +154,12 @@ export function PanelAccessSection({
           });
         }
       } catch (e) {
-        if (e instanceof ApiError && (e.status === 409 || e.status === 403)) {
+        if (e instanceof ApiError) {
           const body = e.jsonBody<{ error?: string }>() ?? {};
           setMsg({ kind: 'err', text: roleActionErrorText(body.error, e.status) });
           return;
         }
-        throw e instanceof ApiError ? new Error(`HTTP ${e.status}`) : e;
+        throw e;
       }
       await reload();
       onRoleChanged();
@@ -208,11 +241,22 @@ export function PanelAccessSection({
                 </Badge>
               ) : null}
             </div>
+          ) : roleDenied ? (
+            <p className="text-[13px] text-ink-3">
+              Нет доступа к роли игрока: нужно право «Список пользователей панели».
+            </p>
           ) : (
             <p className="text-[13px] text-ink-3">Роль не выдана.</p>
           )
         ) : (
           <div className="space-y-3">
+            {rolesDenied ? (
+              <InlineBanner
+                tone="warn"
+                title="Нет доступа к списку ролей"
+                description="Чтобы выбрать роль, нужно право «Видеть роли»."
+              />
+            ) : null}
             <div className="grid gap-3 md:grid-cols-[1fr_320px]">
               <FieldRow label="Новая роль" htmlFor={`role-select-${playerId}`}>
                 <Select

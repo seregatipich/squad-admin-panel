@@ -57,6 +57,9 @@ export default function RotationPage({ params }: { params: Promise<{ id: string 
   const [pool, setPool] = useState<LayerRow[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
+  // `canEdit` and `entries` default to "no rights" and "empty": without this
+  // flag a failed load would read as a missing privilege and an empty rotation.
+  const [loaded, setLoaded] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -80,6 +83,7 @@ export default function RotationPage({ params }: { params: Promise<{ id: string 
       setEntries(rotation.entries);
       setPool(layersBody.rows.filter((layer) => !layer.deprecated));
       setDirty(false);
+      setLoaded(true);
     } catch (e) {
       setErr(describeHttpError(e));
     } finally {
@@ -173,6 +177,23 @@ export default function RotationPage({ params }: { params: Promise<{ id: string 
     return (
       <PageContainer width="wide">
         <Skeleton variant="row" count={8} label="Ротация загружается" />
+      </PageContainer>
+    );
+  }
+
+  if (!loaded) {
+    return (
+      <PageContainer width="wide">
+        <InlineBanner
+          tone="crit"
+          title="Не удалось загрузить ротацию"
+          description={err ?? undefined}
+          action={
+            <Button size="sm" onClick={() => void load()}>
+              Повторить
+            </Button>
+          }
+        />
       </PageContainer>
     );
   }

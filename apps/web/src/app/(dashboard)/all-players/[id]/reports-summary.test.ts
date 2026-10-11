@@ -12,6 +12,10 @@ describe('excerpt', () => {
     expect(result).toBe(`${'a'.repeat(10)}…`);
   });
 
+  it('never cuts an emoji in half', () => {
+    expect(excerpt('😀😀😀😀', 2)).toBe('😀😀…');
+  });
+
   it('trims surrounding whitespace', () => {
     expect(excerpt('  Cheating  ')).toBe('Cheating');
   });

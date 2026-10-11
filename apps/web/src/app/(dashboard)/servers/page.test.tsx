@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
@@ -23,8 +23,8 @@ function makeServer(overrides: {
     status: 'running',
     created_at: '2026-07-01T00:00:00.000Z',
     updated_at: '2026-07-01T00:00:00.000Z',
-    rcon_state: null,
-    player_count: null,
+    rcon_state: null as string | null,
+    player_count: null as number | null,
     last_poll_at: null,
     seeding: null,
     ...overrides,
@@ -181,7 +181,7 @@ describe('ServersPage — внешний сервер', () => {
       vi.fn((_url: string, init?: RequestInit) => {
         if (init?.method === 'POST') {
           return Promise.resolve(
-            new Response(JSON.stringify({ error: 'busy', message: 'Сервер занят' }), {
+            new Response(JSON.stringify({ error: 'busy', message: 'Server is busy' }), {
               status: 409,
             }),
           );
@@ -195,9 +195,16 @@ describe('ServersPage — внешний сервер', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Стоп' }));
     });
+    const dialogButton = await screen.findByRole('button', { name: 'Остановить' });
+    await act(async () => {
+      fireEvent.click(dialogButton);
+    });
     expect(
-      await screen.findByText('Не удалось выполнить «Стоп»: Сервер занят'),
+      await screen.findByText(
+        'Не удалось выполнить «Стоп»: Действие конфликтует с текущим состоянием сервера.',
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Server is busy/)).not.toBeInTheDocument();
     expect(screen.queryByText('Не удалось получить список серверов')).not.toBeInTheDocument();
   });
 
@@ -216,8 +223,140 @@ describe('ServersPage — внешний сервер', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Стоп' }));
     });
+    const dialogButton = await screen.findByRole('button', { name: 'Остановить' });
+    await act(async () => {
+      fireEvent.click(dialogButton);
+    });
     expect(
-      await screen.findByText('Не удалось выполнить «Стоп»: network down'),
+      await screen.findByText(
+        'Не удалось выполнить «Стоп»: Не удалось связаться с API. Проверьте соединение.',
+      ),
     ).toBeInTheDocument();
+  });
+});
+
+describe('ServersPage — подтверждение, права и установка', () => {
+  const lifecyclePermissions = ['server:start', 'server:stop', 'server:restart', 'server:install'];
+
+  function mockFetch(
+    getItems: () => ReturnType<typeof makeServer>[],
+    permissions: string[],
+    onPost?: (url: string) => Response,
+  ) {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/me') {
+        return Promise.resolve(new Response(JSON.stringify({ permissions }), { status: 200 }));
+      }
+      if (init?.method === 'POST') {
+        return Promise.resolve(onPost?.(url) ?? new Response('{}', { status: 202 }));
+      }
+      const items = getItems();
+      return Promise.resolve(
+        new Response(JSON.stringify({ items, total: items.length }), { status: 200 }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  const posts = (fetchMock: ReturnType<typeof mockFetch>) =>
+    fetchMock.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === 'POST');
+
+  it('стоп спрашивает подтверждение с числом игроков и не шлёт запрос до него', async () => {
+    const running = {
+      ...makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] }),
+      player_count: 37,
+    };
+    const fetchMock = mockFetch(() => [running], lifecyclePermissions);
+    await renderPage();
+    await screen.findByText('EU Main');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Стоп' }));
+    });
+    expect(await screen.findByText(/Сейчас на сервере игроков: 37/)).toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Остановить' }));
+    });
+    expect(posts(fetchMock).map((call) => call[0])).toEqual(['/api/v1/servers/srv-1/stop']);
+  });
+
+  it('отмена подтверждения рестарта ничего не отправляет', async () => {
+    const fetchMock = mockFetch(
+      () => [makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] })],
+      lifecyclePermissions,
+    );
+    await renderPage();
+    await screen.findByText('EU Main');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Рестарт' }));
+    });
+    await screen.findByText(/будет перезапущен/);
+    const dialogButton = screen.getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement;
+    await act(async () => {
+      fireEvent.click(dialogButton);
+    });
+
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('скрывает кнопки действий, на которые у пользователя нет права', async () => {
+    mockFetch(
+      () => [makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] })],
+      ['server:view', 'server:restart'],
+    );
+    await renderPage();
+    await screen.findByText('EU Main');
+
+    expect(await screen.findByRole('button', { name: 'Рестарт' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Пуск' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Стоп' })).not.toBeInTheDocument();
+  });
+
+  it('после «Пуск» список обновляется и кнопка пуска недоступна, пока сервер стартует', async () => {
+    let status = 'stopped';
+    const fetchMock = mockFetch(
+      () => [{ ...makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] }), status }],
+      lifecyclePermissions,
+      () => {
+        status = 'starting';
+        return new Response('{}', { status: 202 });
+      },
+    );
+    await renderPage();
+    await screen.findByText('EU Main');
+    const listReads = () =>
+      fetchMock.mock.calls.filter((call) => call[0] === '/api/v1/servers').length;
+    const before = listReads();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Пуск' }));
+    });
+
+    await waitFor(() => expect(listReads()).toBeGreaterThan(before));
+    expect(screen.getByRole('button', { name: 'Пуск' })).toBeDisabled();
+  });
+
+  it('для сервера после неудачной установки вместо «Пуск» предлагает повторить установку', async () => {
+    mockFetch(
+      () => [
+        {
+          ...makeServer({ id: 'srv-1', display_name: 'Broken', tags: [] }),
+          status: 'failed',
+        },
+      ],
+      lifecyclePermissions,
+    );
+    await renderPage();
+    await screen.findByText('Broken');
+
+    expect(screen.queryByRole('button', { name: 'Пуск' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Повторить установку' })).toHaveAttribute(
+      'href',
+      '/servers/new?retry=srv-1',
+    );
   });
 });

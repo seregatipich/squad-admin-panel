@@ -33,7 +33,12 @@ import {
 import { PlayerRef } from './PlayerRef';
 import { ReportActionModal } from './ReportActionModal';
 import { ReportEvidenceBlock } from './ReportEvidenceBlock';
-import { useLinkedActions, useReportActionModal, useReporterNotify } from './report-card-hooks';
+import {
+  useLinkedActions,
+  useReportActionModal,
+  useReporterNotify,
+  useSquadPermissions,
+} from './report-card-hooks';
 import { describeReportError } from './report-errors';
 
 /**
@@ -50,6 +55,20 @@ const STATUS_STATE: Record<ReportStatus, StatusState> = {
   rejected: 'idle',
 };
 
+/**
+ * The live-Squad permission a moderation action needs on the API side (`ban`
+ * for a ban, `kick` for a warning or kick) when the operator lacks it; `null`
+ * when it is held or the operator's permissions are not known yet.
+ */
+function missingSquadPermission(
+  type: ReportActionType,
+  squadPermissions: string[] | null,
+): 'ban' | 'kick' | null {
+  if (squadPermissions === null) return null;
+  const required = type === 'ban' ? 'ban' : 'kick';
+  return squadPermissions.includes(required) ? null : required;
+}
+
 export function ReportCard({
   report,
   canHandle,
@@ -60,8 +79,18 @@ export function ReportCard({
   onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [status, setStatus] = useState<ReportStatus>(report.status);
-  const [note, setNote] = useState(report.resolution_note ?? '');
+  // The editor shows the live report until the handler changes a field: a
+  // `report.updated` from another handler then flows into untouched fields,
+  // and Save sends only what this handler actually edited.
+  // `base` is the status the handler saw when picking, sent as `expected_status`
+  // so the API refuses to overwrite a change made in the meantime.
+  const [statusDraft, setStatusDraft] = useState<{
+    value: ReportStatus;
+    base: ReportStatus;
+  } | null>(null);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const status = statusDraft?.value ?? report.status;
+  const note = noteDraft ?? report.resolution_note ?? '';
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,16 +99,29 @@ export function ReportCard({
     if (linked.open) void linked.load();
   });
   const notify = useReporterNotify(report.id);
+  const squadPermissions = useSquadPermissions();
+
+  function toggleEditing() {
+    setStatusDraft(null);
+    setNoteDraft(null);
+    setError(null);
+    setEditing((v) => !v);
+  }
 
   async function save() {
     setSaving(true);
     setError(null);
     try {
       const body: Record<string, unknown> = {};
-      if (status !== report.status) body.status = status;
-      const trimmedNote = note.trim();
-      if (trimmedNote !== (report.resolution_note ?? ''))
-        body.resolution_note = trimmedNote || null;
+      if (statusDraft !== null && statusDraft.value !== report.status) {
+        body.status = statusDraft.value;
+        body.expected_status = statusDraft.base;
+      }
+      if (noteDraft !== null) {
+        const trimmedNote = noteDraft.trim();
+        if (trimmedNote !== (report.resolution_note ?? ''))
+          body.resolution_note = trimmedNote || null;
+      }
       if (Object.keys(body).length === 0) {
         setEditing(false);
         return;
@@ -149,11 +191,20 @@ export function ReportCard({
       {canHandle ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
           {report.target_player_id
-            ? (Object.keys(ACTION_LABELS) as ReportActionType[]).map((type) => (
-                <Button key={type} size="sm" onClick={() => actionModal.open(type)}>
-                  {ACTION_LABELS[type]}
-                </Button>
-              ))
+            ? (Object.keys(ACTION_LABELS) as ReportActionType[]).map((type) => {
+                const missing = missingSquadPermission(type, squadPermissions);
+                return (
+                  <Button
+                    key={type}
+                    size="sm"
+                    disabled={missing !== null}
+                    title={missing ? `Нужно право Squad «${missing}»` : undefined}
+                    onClick={() => actionModal.open(type)}
+                  >
+                    {ACTION_LABELS[type]}
+                  </Button>
+                );
+              })
             : null}
           {report.reporter_player_id ? (
             <>
@@ -177,7 +228,7 @@ export function ReportCard({
           <Button size="sm" onClick={linked.toggle} aria-expanded={linked.open}>
             Связанные действия
           </Button>
-          <Button size="sm" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+          <Button size="sm" onClick={toggleEditing} aria-expanded={editing}>
             Обработать
           </Button>
         </div>
@@ -196,6 +247,17 @@ export function ReportCard({
         <div className="border-t border-line pt-3">
           {linked.loading ? (
             <Skeleton variant="text" count={2} label="Загрузка связанных действий" />
+          ) : linked.error ? (
+            <InlineBanner
+              tone="crit"
+              title="Не удалось загрузить связанные действия"
+              description={linked.error}
+              action={
+                <Button size="sm" onClick={() => void linked.load()}>
+                  Повторить
+                </Button>
+              }
+            />
           ) : !linked.actions || linked.actions.length === 0 ? (
             <p className="text-xs text-ink-3">Связанных действий пока нет.</p>
           ) : (
@@ -221,7 +283,12 @@ export function ReportCard({
       {editing ? (
         <div className="space-y-3 border-t border-line pt-3">
           <FieldRow label="Статус жалобы">
-            <Select value={status} onChange={(e) => setStatus(e.target.value as ReportStatus)}>
+            <Select
+              value={status}
+              onChange={(e) =>
+                setStatusDraft({ value: e.target.value as ReportStatus, base: report.status })
+              }
+            >
               {(Object.keys(STATUS_LABELS) as ReportStatus[]).map((value) => (
                 <option key={value} value={value}>
                   {STATUS_LABELS[value]}
@@ -232,7 +299,7 @@ export function ReportCard({
           <FieldRow label="Заметка обработчика">
             <Textarea
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => setNoteDraft(e.target.value)}
               rows={2}
               maxLength={NOTE_MAX}
               placeholder="Заметка обработчика"

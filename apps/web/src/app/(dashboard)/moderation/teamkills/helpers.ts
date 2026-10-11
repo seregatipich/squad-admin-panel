@@ -6,6 +6,7 @@ import {
   isRecord,
 } from '@/lib/json-guards';
 import { moderationActionLabel } from '@/lib/moderation-actions';
+import { isUuid } from '@/lib/uuid';
 
 const TEAMKILL_SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
 export type TeamkillSort = (typeof TEAMKILL_SORTS)[number];
@@ -132,11 +133,17 @@ function isOrder(value: string | null): value is TeamkillOrder {
   return value !== null && orderSet.has(value as TeamkillOrder);
 }
 
+/**
+ * Reads the filters out of the page's search params. A `server` value that is
+ * not a UUID falls back to «all servers»: the API rejects anything else with a
+ * 400 while the select would keep showing «Все серверы».
+ */
 export function parseTeamkillFilters(params: ParamsLike): TeamkillFilters {
   const sort = params.get('sort');
   const order = params.get('order');
+  const server = params.get('server');
   return {
-    serverId: params.get('server') || 'all',
+    serverId: server && isUuid(server) ? server : 'all',
     sort: isSort(sort) ? sort : 'tk_7d',
     order: isOrder(order) ? order : 'desc',
   };

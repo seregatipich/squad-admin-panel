@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -18,6 +18,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { type ClanGuardSettings, formatUpdatedAt, validateGracePeriod } from './helpers';
 
 interface Me {
@@ -35,6 +36,9 @@ export default function ClanGuardSettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const graceId = useId();
+  // Set once the form took the server values: a retry after a failed request
+  // must not overwrite what the operator has typed since.
+  const formInitialised = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -46,8 +50,11 @@ export default function ClanGuardSettingsPage() {
       if (settingsRes.ok) {
         const loaded = settingsRes.data;
         setSettings(loaded);
-        setEnabled(loaded.enabled);
-        setGracePeriodInput(String(loaded.grace_period_seconds));
+        if (!formInitialised.current) {
+          formInitialised.current = true;
+          setEnabled(loaded.enabled);
+          setGracePeriodInput(String(loaded.grace_period_seconds));
+        }
       } else {
         loadErr = `Не удалось загрузить настройки: ${settingsRes.error.status}`;
       }
@@ -85,7 +92,7 @@ export default function ClanGuardSettingsPage() {
         json: { enabled, grace_period_seconds: validation.value },
       });
       if (!res.ok) {
-        setGlobalErr(`Ошибка сохранения: ${res.error.codeOrStatus()}`);
+        setGlobalErr(`Ошибка сохранения: ${describeHttpStatus(res.error.status)}`);
         return;
       }
       const fresh = res.data;
@@ -94,7 +101,7 @@ export default function ClanGuardSettingsPage() {
       setGracePeriodInput(String(fresh.grace_period_seconds));
       setNotice('Настройки защиты клан-тегов сохранены.');
     } catch (err) {
-      setGlobalErr(`Ошибка сети: ${(err as Error).message}`);
+      setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setSaving(false);
     }

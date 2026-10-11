@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createTelegramPublisher,
+  TELEGRAM_DELIVERY_UNKNOWN_ERROR,
   TELEGRAM_MAX_UPLOAD_BYTES,
   telegramMessageUrl,
 } from '../src/publishers/telegram.js';
@@ -200,14 +201,50 @@ describe('createTelegramPublisher — failure classification', () => {
     expect(outcome).toMatchObject({ ok: false, retryable: false });
   });
 
-  it('treats a transport failure as retryable', async () => {
+  it('retries a failure that happened before any request bytes were sent', async () => {
     const publisher = makePublisher(async () => {
-      throw new Error('ECONNRESET');
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
     });
 
     const outcome = await publisher(makeJob());
 
     expect(outcome).toMatchObject({ ok: false, retryable: true });
+    expect(outcome).toMatchObject({ error: expect.stringContaining('telegram_transport_error') });
+  });
+
+  it('retries when the connection could not be opened in time', async () => {
+    const publisher = makePublisher(async () => {
+      throw Object.assign(new TypeError('fetch failed'), {
+        cause: { code: 'UND_ERR_CONNECT_TIMEOUT' },
+      });
+    });
+
+    await expect(publisher(makeJob())).resolves.toMatchObject({ ok: false, retryable: true });
+  });
+
+  it('does not retry a reset mid-request: the post may already be in the channel', async () => {
+    const publisher = makePublisher(async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    });
+
+    const outcome = await publisher(makeJob());
+
+    expect(outcome).toMatchObject({ ok: false, retryable: false });
+    expect(outcome).toMatchObject({
+      error: expect.stringContaining(TELEGRAM_DELIVERY_UNKNOWN_ERROR),
+    });
+  });
+
+  it('retries a file that could not be read, since nothing was sent', async () => {
+    const fetchImpl = vi.fn();
+    const publisher = makePublisher(fetchImpl as unknown as typeof fetch, {
+      readMedia: async () => {
+        throw new Error('EBUSY');
+      },
+    });
+
+    await expect(publisher(makeJob())).resolves.toMatchObject({ ok: false, retryable: true });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
 
@@ -268,7 +305,7 @@ describe('createTelegramPublisher — secret hygiene', () => {
     });
   });
 
-  it('bounds the request with an abort signal and retries a timeout', async () => {
+  it('bounds the request with an abort signal and does not retry a timeout', async () => {
     let signal: AbortSignal | null | undefined;
     const publisher = makePublisher(async (_input, init) => {
       signal = init?.signal;
@@ -278,6 +315,10 @@ describe('createTelegramPublisher — secret hygiene', () => {
     const outcome = await publisher(makeJob());
 
     expect(signal).toBeInstanceOf(AbortSignal);
-    expect(outcome).toMatchObject({ ok: false, retryable: true });
+    expect(outcome).toMatchObject({
+      ok: false,
+      retryable: false,
+      error: expect.stringContaining(TELEGRAM_DELIVERY_UNKNOWN_ERROR),
+    });
   });
 });

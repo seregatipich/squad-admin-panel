@@ -83,7 +83,8 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
    each second until it is running and, where it has a healthcheck (`api`, `web`,
    `postgres`, `redis`), healthy — `HEALTH_TIMEOUT`, default 180 s — probes
    `$STAND_URL/health` through Caddy on `127.0.0.1` until it
-   answers with the expected version, prints which services it recreated, moves
+   answers with the expected version (the probe verifies Caddy's publicly issued
+   certificate for the host name; it does not use `curl -k`), prints which services it recreated, moves
    `.release.env` to `.release.prev.env` and writes the new one, and removes panel
    images other than those of the running and the previous release. A deploy that
    fails at any step keeps `.release.env` untouched, so the next one redoes
@@ -389,8 +390,8 @@ All named volumes are bind-mounted from `${DATA_DIR}` (set in `.env`). `install-
 | `redis_data` | `${DATA_DIR}/redis` | Redis AOF. |
 | `caddy_data` | `${DATA_DIR}/caddy-data` | TLS certificates. |
 | `caddy_config` | `${DATA_DIR}/caddy-config` | Caddy auto-config. |
-| `backup_repo` | `${DATA_DIR}/backup-repo` | Restic repository (optional). |
-| `backup_dump` | `${DATA_DIR}/backup-dump` | Logical dumps the backup service snapshots; `restore.sh` stages restored dumps under `restore/`. |
+| `backup_repo` | `${DATA_DIR}/backup-repo` | Restic repository (optional). `rebuild.sh` and `uninstall.sh` keep it, and `backup-dump/`, unless the operator gives a second explicit confirmation. |
+| `backup_dump` | `${DATA_DIR}/backup-dump` | Logical dumps the backup service snapshots; `restore.sh` stages restored dumps under `restore/`. Mode `0700` (dumps are `0600`): they hold password hashes, sessions and encrypted secrets. |
 | `media_data` | `${DATA_DIR}/media` | Uploaded media shared by `api` and `worker-media-publisher`. |
 | `squad-depot` | `${DATA_DIR}/depot` | Steam-fetched Squad game files (~45 GB). Populated once by `depot_update`. Created by `install-host-bridge.sh` and re-created with the same bind by `rebuild.sh`, never implicitly by Docker. |
 
@@ -549,6 +550,8 @@ curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 
 The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
+Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) and the appeal tracking token (`/appeal/<token>`, `/api/v1/public/appeals/<token>`) are written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in `docker/Caddyfile` and `docker/Caddyfile.stand`; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added to both Caddyfiles; `scripts/infra-contracts/caddy-log-redaction.test.ts` pins the current set.
+
 ## Backup (optional)
 
 Enable the `backup` profile:
@@ -588,7 +591,7 @@ scripts/restore.sh --apply                # destructive — overwrites live Post
 scripts/restore.sh --apply --snapshot ID  # destructive — restore a specific restic snapshot id
 ```
 
-`--apply` restores the selected snapshot (default `latest`; `--snapshot` takes a restic short/long id or `latest` and is regex-validated so it cannot smuggle arguments): it waits for `postgres` to be healthy, stages the snapshot's `admin.dump` and `dump.rdb` under `${DATA_DIR}/backup-dump/restore` and stops if either is missing — before anything live changes — then stops the running `worker-*` services, runs `pg_restore --single-transaction --exit-on-error --clean --if-exists` (a failure rolls the whole restore back instead of leaving a half-dropped schema), and reloads the Redis dataset. The workers start again when the script exits, whether it succeeded or not. The api stays up: the bridge runs the restore for the api's request and cancels it if that connection drops. The reload runs inside a one-off container of the `redis` service, so it works for the bind-mounted `${DATA_DIR}/redis` and for the stand's named volume `redisdata` alike. The live Redis files are moved aside to `/data/pre-restore` inside that volume rather than deleted, put back if loading the new dataset fails, and removed once it succeeds; the one-off load and the AOF rewrite give up after `REDIS_READY_ATTEMPTS` (600) and `REDIS_REWRITE_ATTEMPTS` (2000) polls 0.3 s apart, or as soon as that `redis-server` exits. A `pre-restore` directory left in the Redis volume by an interrupted restore blocks the next one until an operator inspects and removes it. The one-off container runs as root, so `--apply` needs no host permissions on the Redis data. Redis is loaded via a one-off `redis-server` that reads the restored `dump.rdb` and rewrites it into an AOF, because the `redis` service runs with `--appendonly yes` and would otherwise ignore a bare `dump.rdb`.
+`--apply` restores the selected snapshot (default `latest`; `--snapshot` takes a restic short/long id or `latest` and is regex-validated so it cannot smuggle arguments): it waits for `postgres` to be healthy, stages the snapshot's `admin.dump` and `dump.rdb` under `${DATA_DIR}/backup-dump/restore` and stops if either is missing — before anything live changes — then stops the running `worker-*` services, saves a safety `pg_dump` of the live database to `${DATA_DIR}/backup-dump/pre-restore/admin-<UTC time>.dump` (owner-only; the newest 3 are kept, and the path is printed; the restore stops here if the dump fails, before anything is dropped), runs `pg_restore --single-transaction --exit-on-error --clean --if-exists` (a failure rolls the whole restore back instead of leaving a half-dropped schema), and reloads the Redis dataset. The workers start again when the script exits, whether it succeeded or not. The api stays up: the bridge runs the restore for the api's request and cancels it if that connection drops. The reload runs inside a one-off container of the `redis` service, so it works for the bind-mounted `${DATA_DIR}/redis` and for the stand's named volume `redisdata` alike. The live Redis files are moved aside to `/data/pre-restore` inside that volume rather than deleted, put back if loading the new dataset fails, and removed once it succeeds; the one-off load and the AOF rewrite give up after `REDIS_READY_ATTEMPTS` (600) and `REDIS_REWRITE_ATTEMPTS` (2000) polls 0.3 s apart, or as soon as that `redis-server` exits. A `pre-restore` directory left in the Redis volume by an interrupted restore blocks the next one until an operator inspects and removes it. The one-off container runs as root, so `--apply` needs no host permissions on the Redis data. Redis is loaded via a one-off `redis-server` that reads the restored `dump.rdb` and rewrites it into an AOF, because the `redis` service runs with `--appendonly yes` and would otherwise ignore a bare `dump.rdb`.
 
 ### Backup/restore from the panel UI (INFRA-8-P1)
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, apiFetch } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { type Member, type MembersResponse, PAGE_SIZE } from './members-shared';
 
 /**
@@ -34,7 +35,7 @@ export function useRoleMembers(roleId: string) {
       setData(body);
     } catch (e) {
       if (requestId !== latestLoad.current) return;
-      setErr(e instanceof ApiError ? `HTTP ${e.status}` : 'Сетевая ошибка');
+      setErr(describeLoadError(e));
     }
   }, [roleId, offset, q]);
 

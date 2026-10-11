@@ -770,7 +770,13 @@ partition-dropped — they are the dossier's multi-year history and survive
 PK `(player_id, weapon)`. Columns: `player_id uuid` (FK → `players.id` ON DELETE
 CASCADE), `weapon text`, `kills int`, `teamkills int`, `damage numeric NULL`,
 `shots_events int` (count of damage events), `last_used_at timestamptz`. CHECK
-`kills, teamkills, shots_events >= 0`. Index `(player_id, kills DESC)`.
+`kills, teamkills, shots_events >= 0`. Index `(player_id, kills DESC)`. A death
+whose victim is the attacker (a suicide) counts as neither a kill nor a teamkill
+here nor in `player_vehicle_stats.kills`, on the incremental path and in the
+reconcile/rebuild SQL alike (`attacker_player_id IS DISTINCT FROM victim_player_id`).
+Rows aggregated before that rule may still include suicides as kills; a full
+`reconcileDossierAggregates(sql)` reports them and `{ repair: true }` rebuilds
+from the retained events.
 
 ### `player_vehicle_stats`
 

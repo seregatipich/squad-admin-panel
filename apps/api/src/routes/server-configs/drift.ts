@@ -23,7 +23,7 @@ import {
   driftGuardError,
   readTipVersion,
 } from '../../lib/server-configs/drift.js';
-import { writeVersion } from '../../lib/server-configs/write.js';
+import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
 import { depotConfigDir, rewriteRconCfg, rewriteServerCfg } from '../server-install.js';
 
 /** Config drift detection and resolution, and reset to the depot default. */
@@ -182,16 +182,26 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'no_drift' };
       }
       // writeVersion re-applies the identical bytes via fileAtomicWrite, so
-      // the disk content is untouched while history gains the new row.
-      return writeVersion(
-        app,
-        req.params.id,
-        req.params.name as AllowedConfigFile,
-        disk,
-        req.body?.message ?? 'accept out-of-band disk change',
-        req.user?.playerId ?? null,
-        req.ip ?? null,
-      );
+      // the disk content is untouched while history gains the new row. The
+      // base digest makes it re-check, under the write lock, that the file
+      // still holds the bytes read above: otherwise a write that landed in
+      // between would be overwritten with the stale copy.
+      try {
+        return await writeVersion(
+          app,
+          req.params.id,
+          req.params.name as AllowedConfigFile,
+          disk,
+          req.body?.message ?? 'accept out-of-band disk change',
+          req.user?.playerId ?? null,
+          req.ip ?? null,
+          { baseSha256: hex(sha256(disk)) ?? undefined },
+        );
+      } catch (err) {
+        if (!(err instanceof ConfigStaleBaseError)) throw err;
+        reply.code(409);
+        return { error: 'stale_base', current_sha256: err.currentSha256 };
+      }
     },
   );
 

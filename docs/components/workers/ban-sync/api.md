@@ -8,9 +8,10 @@ Appended to by the API's `POST /api/v1/ban-sources/:id/sync` (`XADD bansync:manu
 
 | Aspect | Value |
 |---|---|
-| Consumer group | `ban-sync` (created with `XGROUP CREATE ... $ MKSTREAM`; `BUSYGROUP` is ignored) |
+| Consumer group | `ban-sync` (created with `XGROUP CREATE ... 0 MKSTREAM`; `BUSYGROUP` is ignored) |
 | Consumer name | `ban-sync-<pid>` |
 | Read | `XREADGROUP ... BLOCK 5000 STREAMS bansync:manual >` on a dedicated duplicate connection |
+| Reclaim | `XAUTOCLAIM bansync:manual ban-sync <consumer> 60000 0-0 COUNT 20` before each read |
 | Entry field | `job`, a JSON object |
 | Acknowledgement | `XACK` after every handled job, whatever the outcome |
 

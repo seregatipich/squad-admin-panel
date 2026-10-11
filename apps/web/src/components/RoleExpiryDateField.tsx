@@ -2,7 +2,7 @@
 
 import { useRef } from 'react';
 import { Button } from '@/components/ui';
-import { formatRoleExpiryDate } from '@/lib/role-expiry';
+import { formatRoleExpiryDate, minRoleExpiryDateValue } from '@/lib/role-expiry';
 
 interface RoleExpiryDateFieldProps {
   id: string;
@@ -19,6 +19,9 @@ interface RoleExpiryDateFieldProps {
  * отрисовка отличается в каждом браузере, а порядок полей зависит от локали
  * системы, и оператор в одной и той же панели видел бы то ДД/ММ/ГГГГ, то
  * ММ/ДД/ГГГГ. Кнопка поверх него показывает одну и ту же запись всегда.
+ * Календарь не предлагает дни раньше сегодняшнего по UTC: срок — конец дня
+ * по UTC, и такой день уже прошёл, даже если в часовом поясе оператора ещё
+ * «сегодня».
  *
  * @param id Идентификатор видимой кнопки; на него ссылается подпись поля.
  * @param value Выбранный день в формате `ГГГГ-ММ-ДД`; пустая строка — бессрочно.
@@ -70,6 +73,7 @@ export function RoleExpiryDateField({ id, value, onChange }: RoleExpiryDateField
         ref={calendarRef}
         type="date"
         value={value}
+        min={minRoleExpiryDateValue()}
         onChange={(event) => onChange(event.target.value)}
         tabIndex={-1}
         aria-hidden="true"

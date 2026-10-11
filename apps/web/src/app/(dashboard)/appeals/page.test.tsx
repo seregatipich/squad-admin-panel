@@ -107,7 +107,7 @@ describe('AppealsPage', () => {
     render(<AppealsPage />);
 
     expect(await screen.findByText('Ошибка запроса')).toBeInTheDocument();
-    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
+    expect(screen.getByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
   });
 

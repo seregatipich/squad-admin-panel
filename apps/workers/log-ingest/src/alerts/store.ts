@@ -264,28 +264,44 @@ async function recordConnect(
 /**
  * Applies the per-rule firing policy on top of the engine's verdict:
  * `unusual_activity` fires at most once per window per server (otherwise every
- * further connect in a flood would raise another alert), and a `custom`
- * threshold counter restarts after each firing so the rule fires once per
- * `threshold` matching events.
+ * further connect in a flood would raise another alert). A `custom` threshold
+ * counter restarts after each firing, once the alert is stored
+ * ({@link restartCustomCount}), so a failed firing is retried with its count
+ * intact.
  */
 async function claimFiring(
   redis: Redis,
   event: EventEnvelope,
   rule: AlertRuleInput,
 ): Promise<boolean> {
+  if (rule.type !== 'unusual_activity') return true;
   const serverId = event.server_id ?? 'global';
-  if (rule.type === 'unusual_activity') {
-    const claimed = await redis.set(
-      cooldownKey(rule.id, serverId),
-      '1',
-      'PX',
-      windowMs(rule),
-      'NX',
-    );
-    return claimed === 'OK';
-  }
-  if (rule.type === 'custom') await redis.del(customCountKey(rule.id, serverId));
-  return true;
+  const claimed = await redis.set(cooldownKey(rule.id, serverId), '1', 'PX', windowMs(rule), 'NX');
+  return claimed === 'OK';
+}
+
+/**
+ * Gives back the cooldown {@link claimFiring} took for an alert that could not
+ * be raised, so the retry of the event is not suppressed by its own failed
+ * attempt.
+ */
+async function releaseFiring(
+  redis: Redis,
+  event: EventEnvelope,
+  rule: AlertRuleInput,
+): Promise<void> {
+  if (rule.type !== 'unusual_activity') return;
+  await redis.del(cooldownKey(rule.id, event.server_id ?? 'global'));
+}
+
+/** Restarts a `custom` rule's threshold counter after it fired, so it fires once per `threshold` events. */
+async function restartCustomCount(
+  redis: Redis,
+  event: EventEnvelope,
+  rule: AlertRuleInput,
+): Promise<void> {
+  if (rule.type !== 'custom') return;
+  await redis.del(customCountKey(rule.id, event.server_id ?? 'global'));
 }
 
 /**
@@ -327,12 +343,23 @@ async function raiseAlert(
 }
 
 /**
+ * Event ids being evaluated right now. The dedup key is only set once the
+ * evaluation succeeded, so this keeps two concurrent calls for one event (an
+ * identical line twice in a chunk) from both raising its alerts.
+ */
+const evaluatingEvents = new Set<string>();
+
+/**
  * Evaluates every enabled alert rule against one parsed log event and raises
  * the ones that fire.
  *
  * Idempotent per `event_id`: the container tail replays its last lines on
- * every reattach, so the first call claims a Redis dedup key and replays
- * return `duplicate` without side effects.
+ * every reattach, so once an event was evaluated successfully a Redis dedup
+ * key is set and replays return `duplicate` without side effects. The key is
+ * set after the alerts are stored, never before: an evaluation that fails
+ * midway leaves no key, so the stream reader's retry (or the next replay)
+ * evaluates the event again instead of losing its alerts. A per-rule cooldown
+ * taken for an alert that then failed to store is released for the same reason.
  *
  * @param db - panel database (rules, admin/IP lookups, `alert_events` writes)
  * @param redis - dedup, connect-window, cooldown and counter keys; live-bus publish
@@ -352,35 +379,41 @@ export async function handleAlertEvent(
   const enabled = await rules.enabledRules();
   if (enabled.length === 0) return { outcome: 'no_rules' };
 
-  const claim = await redis.set(
-    DEDUP_KEY(ALERT_DEDUP_GROUP, event.event_id),
-    '1',
-    'EX',
-    DEDUP_TTL_SECONDS,
-    'NX',
-  );
-  if (!claim) return { outcome: 'duplicate' };
+  const dedupKey = DEDUP_KEY(ALERT_DEDUP_GROUP, event.event_id);
+  if (evaluatingEvents.has(event.event_id)) return { outcome: 'duplicate' };
+  evaluatingEvents.add(event.event_id);
+  try {
+    if ((await redis.exists(dedupKey)) === 1) return { outcome: 'duplicate' };
+    await recordConnect(redis, event, enabled);
 
-  await recordConnect(redis, event, enabled);
+    let adminContext: Promise<AdminContext | null> | null = null;
+    const loadAdmin = () => {
+      adminContext ??= loadAdminContext(db, event);
+      return adminContext;
+    };
 
-  let adminContext: Promise<AdminContext | null> | null = null;
-  const loadAdmin = () => {
-    adminContext ??= loadAdminContext(db, event);
-    return adminContext;
-  };
-
-  let raised = 0;
-  let suppressed = 0;
-  for (const rule of enabled) {
-    const context = await contextFor(redis, event, rule, loadAdmin);
-    const [draft] = evaluate(event, [rule], context);
-    if (!draft) continue;
-    if (!(await claimFiring(redis, event, rule))) {
-      suppressed += 1;
-      continue;
+    let raised = 0;
+    let suppressed = 0;
+    for (const rule of enabled) {
+      const context = await contextFor(redis, event, rule, loadAdmin);
+      const [draft] = evaluate(event, [rule], context);
+      if (!draft) continue;
+      if (!(await claimFiring(redis, event, rule))) {
+        suppressed += 1;
+        continue;
+      }
+      try {
+        await raiseAlert(db, redis, event, rule, draft, sink);
+      } catch (err) {
+        await releaseFiring(redis, event, rule).catch(() => undefined);
+        throw err;
+      }
+      await restartCustomCount(redis, event, rule);
+      raised += 1;
     }
-    await raiseAlert(db, redis, event, rule, draft, sink);
-    raised += 1;
+    await redis.set(dedupKey, '1', 'EX', DEDUP_TTL_SECONDS);
+    return { outcome: 'evaluated', raised, suppressed };
+  } finally {
+    evaluatingEvents.delete(event.event_id);
   }
-  return { outcome: 'evaluated', raised, suppressed };
 }

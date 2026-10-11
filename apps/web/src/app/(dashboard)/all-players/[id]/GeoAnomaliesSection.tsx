@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, DateTime, InlineBanner, Skeleton, StatusBadge } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { CHART_FRAME, CHART_GRID, CHART_SURFACE } from '@/lib/chart-tokens';
+import { describeLoadError } from '@/lib/load-error';
 import { countryCodeLabel } from './geo';
 
 interface CountrySwitch {
@@ -138,7 +139,7 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
         if (!cancelled) setData(body);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
+        if (!cancelled) setError(describeLoadError(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

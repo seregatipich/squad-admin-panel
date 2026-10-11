@@ -101,7 +101,67 @@ describe('SettingsPage tags', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'add tag' }));
 
-    expect(await screen.findByText('Не удалось сохранить теги: HTTP 400')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Не удалось сохранить теги: Некорректные данные: проверьте введённые значения.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('tags').textContent).toBe('old');
+  });
+});
+
+describe('SettingsPage tags — overlapping saves', () => {
+  it('keeps the newest tags when an older save fails after a newer one succeeded', async () => {
+    let patches = 0;
+    let failFirst: () => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/v1/servers/srv-1' && init?.method === 'PATCH') {
+          patches += 1;
+          if (patches === 1) {
+            return new Promise<Response>((resolve) => {
+              failFirst = () => resolve(new Response('{}', { status: 400 }));
+            });
+          }
+          return new Response('{}', { status: 200 });
+        }
+        if (url === '/api/v1/servers/srv-1') {
+          return new Response(
+            JSON.stringify({
+              server: {
+                status: 'running',
+                display_name: 'RAAS #1',
+                tags: ['old'],
+                runtime: 'container',
+                license: null,
+              },
+              settings,
+              container: null,
+              host: null,
+              connection: null,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/v1/me') {
+          return new Response(JSON.stringify({ squad_permissions: [] }), { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+      }),
+    );
+    render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
+    await waitFor(() => expect(screen.getByTestId('tags')).toHaveTextContent('old'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'add tag' }));
+    await waitFor(() => expect(screen.getByTestId('tags')).toHaveTextContent('old,new'));
+    fireEvent.click(screen.getByRole('button', { name: 'add tag' }));
+    await waitFor(() => expect(screen.getByTestId('tags')).toHaveTextContent('old,new,new'));
+    await waitFor(() => expect(patches).toBe(2));
+
+    failFirst();
+
+    expect(await screen.findByText(/Не удалось сохранить теги/)).toBeInTheDocument();
+    expect(screen.getByTestId('tags').textContent).toBe('old,new,new');
   });
 });

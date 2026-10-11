@@ -359,6 +359,19 @@ describeIfDb('recomputeServerDailyStats population', () => {
     expect(Number((await rowFor(SERVER_1, '2026-07-04')).online_seconds)).toBe(3600);
     expect(Number((await rowFor(SERVER_2, '2026-07-04')).online_seconds)).toBe(7200);
   });
+
+  it('counts a closed session that connected days before the window', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-06-28T00:00:00.000Z',
+      disconnectedAt: '2026-07-04T06:00:00.000Z',
+    });
+
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+
+    expect(Number((await rowFor(SERVER_1, '2026-07-04')).online_seconds)).toBe(6 * 3600);
+  });
 });
 
 describeIfDb('recomputeServerDailyStats matches', () => {

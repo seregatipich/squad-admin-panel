@@ -142,7 +142,7 @@ export function createScheduledTaskDeps(
     retries: new Map(),
     loadEnabledTasks: () => loadEnabledScheduledTasks(db),
     isDepotUpdating: () => isDepotUpdating(redis),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     restartServer: async (serverId) => {
       // A scheduled restart drives the panel's own container; an external
       // server's process is not ours to bounce, and a soft-deleted server's
@@ -163,10 +163,12 @@ export function createScheduledTaskDeps(
         );
       }
       await restartServerContainer(bridge, serverId);
+      // A server soft-deleted while its container restarted must not be set
+      // live again: `servers_deleted_not_live_chk` would reject the update.
       await db
         .update(servers)
         .set({ status: 'starting', updatedAt: new Date() })
-        .where(eq(servers.id, serverId));
+        .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)));
     },
     setLastExecutedAt: (taskId, executedAt) =>
       setScheduledTaskLastExecutedAt(db, taskId, executedAt),

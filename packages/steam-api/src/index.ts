@@ -35,6 +35,13 @@ export interface SteamApiDeps {
    * api.steampowered.com.
    */
   timeoutMs?: number;
+  /**
+   * Skip the Redis cache read and always ask Steam (fresh results are still
+   * written back). For an explicit user-requested refresh, where a cached ban
+   * list up to {@link BANS_CACHE_TTL_SECONDS} old would make "refresh" a
+   * no-op; background refreshes keep the cache to spare the API key's quota.
+   */
+  bypassCache?: boolean;
 }
 
 export const STEAM_BATCH_SIZE = 100;
@@ -45,9 +52,18 @@ export const STEAM_REQUEST_TIMEOUT_MS = 10_000;
 const PROFILE_CACHE_PREFIX = 'steam-profile:';
 const PROFILE_CACHE_TTL_SECONDS = 60 * 60;
 const BANS_CACHE_PREFIX = 'steam-bans:';
-const BANS_CACHE_TTL_SECONDS = 6 * 60 * 60;
+/** How long a fetched ban list is served from Redis. */
+export const BANS_CACHE_TTL_SECONDS = 6 * 60 * 60;
 const OWNED_GAMES_CACHE_PREFIX = 'steam-owned-games:';
-const OWNED_GAMES_CACHE_TTL_SECONDS = 24 * 60 * 60;
+/** How long a known owned-games answer (Squad owned or not) is served from Redis. */
+export const OWNED_GAMES_CACHE_TTL_SECONDS = 24 * 60 * 60;
+/**
+ * How long an unknown owned-games answer (`ownsSquad: null` — a private game
+ * library or an empty response) is served from Redis: short, so a player who
+ * makes the library public, or a one-off empty answer, is picked up within
+ * the hour instead of a day later.
+ */
+export const OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS = 60 * 60;
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -137,9 +153,9 @@ export async function fetchSteamProfiles(
   const cold: string[] = [];
   const ids = uniqueIds(steamIds);
   // Issued together so ioredis sends them as one pipelined burst, not one round trip per id.
-  const cachedProfiles = await Promise.all(
-    ids.map((id) => deps.redis.get(`${PROFILE_CACHE_PREFIX}${id}`)),
-  );
+  const cachedProfiles = deps.bypassCache
+    ? []
+    : await Promise.all(ids.map((id) => deps.redis.get(`${PROFILE_CACHE_PREFIX}${id}`)));
   for (const [index, id] of ids.entries()) {
     const cached = cachedProfiles[index];
     if (cached) {
@@ -250,9 +266,9 @@ export async function fetchSteamBans(
   const result = new Map<string, SteamBanInfo>();
   const cold: string[] = [];
   const ids = uniqueIds(steamIds);
-  const cachedBans = await Promise.all(
-    ids.map((id) => deps.redis.get(`${BANS_CACHE_PREFIX}${id}`)),
-  );
+  const cachedBans = deps.bypassCache
+    ? []
+    : await Promise.all(ids.map((id) => deps.redis.get(`${BANS_CACHE_PREFIX}${id}`)));
   for (const [index, id] of ids.entries()) {
     const cached = cachedBans[index];
     const info = cached ? parseCachedBan(cached) : null;
@@ -298,6 +314,17 @@ export async function fetchSteamBans(
   return result;
 }
 
+/**
+ * Whether a player owns Squad and their Squad playtime, from
+ * `IPlayerService/GetOwnedGames`, cached in Redis: a known answer for
+ * {@link OWNED_GAMES_CACHE_TTL_SECONDS}, an unknown one (`ownsSquad: null`,
+ * a private library) only for {@link OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS}.
+ * A failed request is never cached.
+ *
+ * @param steamId64 - The player's SteamID64.
+ * @param deps - API key, Redis, and request options (`bypassCache` skips the read).
+ * @returns The ownership answer, or `null` without an API key or on a failed request.
+ */
 export async function fetchSteamOwnedGames(
   steamId64: bigint,
   deps: SteamApiDeps,
@@ -305,7 +332,7 @@ export async function fetchSteamOwnedGames(
   if (!deps.apiKey) return null;
 
   const key = `${OWNED_GAMES_CACHE_PREFIX}${steamId64}`;
-  const cached = await deps.redis.get(key);
+  const cached = deps.bypassCache ? null : await deps.redis.get(key);
   if (cached) {
     const info = parseCachedOwnedGames(cached);
     if (info) return info;
@@ -340,6 +367,10 @@ export async function fetchSteamOwnedGames(
       }
     : { ownsSquad: null, playtimeMinutes: null };
 
-  await deps.redis.set(key, JSON.stringify(result), 'EX', OWNED_GAMES_CACHE_TTL_SECONDS);
+  const ttlSeconds =
+    result.ownsSquad === null
+      ? OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS
+      : OWNED_GAMES_CACHE_TTL_SECONDS;
+  await deps.redis.set(key, JSON.stringify(result), 'EX', ttlSeconds);
   return result;
 }

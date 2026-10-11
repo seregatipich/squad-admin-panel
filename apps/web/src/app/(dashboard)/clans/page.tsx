@@ -30,10 +30,11 @@ import {
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch, apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import type { ClanSortField, MeResponse, ServerOption, SortOrder } from './helpers';
-import { priorityBadge } from './helpers';
+import { clanErrorReason, priorityBadge } from './helpers';
 import { PRIORITY_TONE } from './priority-tone';
 
 const NO_SERVERS: ServerOption[] = [];
@@ -99,7 +100,7 @@ export default function ClansPage() {
     } catch (e) {
       if (latestLoadRef.current !== requestId) return;
       setErr(
-        e instanceof ApiError ? `Не удалось загрузить кланы (${e.status})` : describeHttpError(e),
+        e instanceof ApiError ? `Не удалось загрузить кланы (${e.status})` : describeLoadError(e),
       );
     }
   }, [q, sort, order, page]);
@@ -358,6 +359,9 @@ function CreateClanModal({
   }, [open]);
 
   const submit = useCallback(async () => {
+    // Enter in a field submits the form without the footer button's own
+    // `loading` guard, so a second press would create the clan twice.
+    if (submitting) return;
     const name = form.name.trim();
     if (!name) {
       setError('Название не может быть пустым.');
@@ -384,16 +388,16 @@ function CreateClanModal({
         },
       });
       if (!result.ok) {
-        setError(`Не удалось создать клан: ${result.error.codeOrStatus()}`);
+        setError(`Не удалось создать клан: ${clanErrorReason(result.error.codeOrStatus())}`);
         return;
       }
       onCreated(result.data.id);
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setSubmitting(false);
     }
-  }, [form, onCreated]);
+  }, [form, onCreated, submitting]);
 
   return (
     <Modal

@@ -5,6 +5,7 @@ import {
   bonusTransactions,
   economySettings,
   players,
+  roleSquadPermissions,
   roles,
   servers,
   vipSubscriptions,
@@ -804,6 +805,62 @@ describeIfDb('VIPSUB-5 admin subscription grant', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ required: 'can_assign_roles' });
     expect(await storedSubscriptions(playerId)).toHaveLength(0);
+  });
+
+  it('refuses a manager to grant a tier whose role carries Squad permissions they lack', async () => {
+    const managerRoleId = randomUUID();
+    const squadBanRoleId = randomUUID();
+    await h.db.insert(roles).values([
+      {
+        id: managerRoleId,
+        name: 'SubsManager',
+        panelAccess: true,
+        canManageEconomy: true,
+        canAssignRoles: true,
+      },
+      { id: squadBanRoleId, name: 'SubsSquadBan', panelAccess: false },
+    ]);
+    await h.db
+      .insert(roleSquadPermissions)
+      .values({ roleId: squadBanRoleId, squadPermissionKey: 'ban' });
+    const squadBanTierId = uuidv7();
+    await h.db.insert(vipTiers).values({
+      id: squadBanTierId,
+      name: 'Subs SquadBan',
+      roleId: squadBanRoleId,
+      defaultDays: TIER_DAYS,
+      priceBonuses: 10,
+      sortOrder: 60,
+    });
+    const managerId = await seedPlayer('SubsManager', { roleId: managerRoleId });
+    const managerCookie = await loginPanel(managerId);
+    const playerId = await seedPlayer('SubsHierarchyTarget');
+    await credit(playerId, 500);
+
+    const refused = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/players/${playerId}/subscriptions`,
+      headers: { cookie: managerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ tier_id: squadBanTierId, price_bonuses: 0 }),
+    });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({
+      error: 'role_exceeds_actor_permissions',
+      missing: ['squad:ban'],
+    });
+    expect(await storedSubscriptions(playerId)).toHaveLength(0);
+    const after = await storedPlayer(playerId);
+    expect(after.roleId).toBeNull();
+    expect(after.balance).toBe(500);
+
+    const allowed = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/players/${playerId}/subscriptions`,
+      headers: { cookie: managerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ tier_id: tierId }),
+    });
+    expect(allowed.statusCode).toBe(201);
+    expect((await storedPlayer(playerId)).roleId).toBe(vipRoleId);
   });
 
   it('lists the subscriptions of a player to a panel reader', async () => {

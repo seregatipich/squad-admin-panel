@@ -73,7 +73,9 @@ function formatDate(value: string): string {
  * be purchasable (#459).
  *
  * A failed read and a refused grant are separate states: the first offers
- * «Повторить», the second is translated through `purchaseErrorText` (#460).
+ * «Повторить», the second is translated through `purchaseErrorText` (#460),
+ * including the role-hierarchy refusals (the tier's role must fit inside the
+ * actor's own grants), which `/api/v1/me` cannot predict per tier.
  */
 export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
   const tierSelectId = useId();
@@ -146,12 +148,14 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
       });
       if (!res.ok) {
         if (res.error.status === 403) {
-          const body = res.error.jsonBody<{ required?: string }>();
-          setError(
-            body?.required
-              ? `Недостаточно прав: требуется ${body.required}.`
-              : 'Недостаточно прав для выдачи подписки.',
-          );
+          const body = res.error.jsonBody<{ error?: string; required?: string }>();
+          if (body?.required) {
+            setError(`Недостаточно прав: требуется ${body.required}.`);
+          } else if (body?.error) {
+            setError(purchaseErrorText(body.error));
+          } else {
+            setError('Недостаточно прав для выдачи подписки.');
+          }
           return;
         }
         const body = res.error.jsonBody<{ error?: string }>();

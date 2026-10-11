@@ -133,6 +133,7 @@ describe('SeedNotificationsPage', () => {
     );
     render(<SeedNotificationsPage />);
     expect(await screen.findByText('Сервер вернул ошибку (код 503).')).toBeInTheDocument();
+    expect(screen.queryByText('Серверов пока нет')).not.toBeInTheDocument();
   });
 
   it('shows a load error when subscriptions cannot be fetched', async () => {
@@ -154,5 +155,36 @@ describe('SeedNotificationsPage', () => {
     );
     render(<SeedNotificationsPage />);
     expect(await screen.findByText('Сервер вернул ошибку (код 503).')).toBeInTheDocument();
+  });
+
+  it('recovers from a failed load through «Повторить»', async () => {
+    let failing = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.endsWith('/servers')) {
+          return failing
+            ? Promise.resolve(new Response('{}', { status: 503 }))
+            : Promise.resolve(
+                new Response(
+                  JSON.stringify({
+                    items: [{ id: 'server-1', display_name: 'RU #1', status: 'running' }],
+                  }),
+                  { status: 200 },
+                ),
+              );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ subscriptions: [] }), { status: 200 }),
+        );
+      }),
+    );
+    render(<SeedNotificationsPage />);
+    await screen.findByText('Сервер вернул ошибку (код 503).');
+
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('RU #1')).toBeInTheDocument();
   });
 });
