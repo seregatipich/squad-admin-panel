@@ -341,16 +341,29 @@ describe('ChatHistorySection — 30-day badge and live messages', () => {
     render(<ChatHistorySection playerId={PLAYER_ID} />);
     await screen.findByText('10 / 30д');
 
-    const ts = new Date().toISOString();
-    act(() => {
-      liveHandlers['chat.message']?.(liveEvent('0192c1e4-0000-7c31-8f2e-000000000001', ts));
-      liveHandlers['chat.message']?.(liveEvent('0192c1e4-0000-7c31-8f2e-000000000001', ts));
-    });
+    // Only the timers are faked, and only after the initial load, so the
+    // 2-second recount delay is driven by hand while fetches stay real.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const ts = new Date().toISOString();
+      act(() => {
+        liveHandlers['chat.message']?.(liveEvent('0192c1e4-0000-7c31-8f2e-000000000001', ts));
+        liveHandlers['chat.message']?.(liveEvent('0192c1e4-0000-7c31-8f2e-000000000001', ts));
+      });
 
-    expect(screen.getByText('10 / 30д')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText('8 / 30д')).toBeInTheDocument(), {
-      timeout: 4000,
-    });
-    expect(countCalls).toBe(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1900);
+      });
+      expect(screen.getByText('10 / 30д')).toBeInTheDocument();
+      expect(countCalls).toBe(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(screen.getByText('8 / 30д')).toBeInTheDocument();
+      expect(countCalls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
