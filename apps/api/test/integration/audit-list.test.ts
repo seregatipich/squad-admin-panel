@@ -124,20 +124,39 @@ describe('GET /api/v1/audit — actor_ip visibility', () => {
 });
 
 describe('GET /api/v1/audit — cached total', () => {
-  it('serves the total from Redis within the TTL without recounting', async () => {
+  it('serves the total from Redis while no row has been appended', async () => {
     const first = await list('page_size=1');
     expect(first.total).toBe(await exactCount());
-
-    await appendAuditRows(3);
-    const second = await list('page_size=1');
-    expect(second.total).toBe(first.total);
-    expect(second.total).toBeLessThan(await exactCount());
-    // The page itself is never cached: the newest row is already there.
-    expect(second.items[0]?.id).toBe((await allIdsNewestFirst())[0]);
 
     const ttl = await h.redis.ttl(AUDIT_TOTAL_CACHE_KEY);
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(30);
+
+    // Plant a recognisable total at the current newest id: only a cache hit can return it.
+    const [newestId] = await allIdsNewestFirst();
+    await h.redis.set(
+      AUDIT_TOTAL_CACHE_KEY,
+      JSON.stringify({ total: 4242, isEstimate: false, newestId: String(newestId) }),
+      'EX',
+      30,
+    );
+    expect((await list('page_size=1')).total).toBe(4242);
+  });
+
+  it('counts again as soon as a row has been appended', async () => {
+    const [newestId] = await allIdsNewestFirst();
+    await h.redis.set(
+      AUDIT_TOTAL_CACHE_KEY,
+      JSON.stringify({ total: 4242, isEstimate: false, newestId: String(newestId) }),
+      'EX',
+      30,
+    );
+    await appendAuditRows(3);
+
+    const second = await list('page_size=1');
+    expect(second.total).toBe(await exactCount());
+    // The page itself is never cached: the newest row is already there.
+    expect(second.items[0]?.id).toBe((await allIdsNewestFirst())[0]);
   });
 
   it('recounts once the cached entry has expired', async () => {

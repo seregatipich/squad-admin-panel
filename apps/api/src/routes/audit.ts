@@ -27,12 +27,14 @@ const AUDIT_VERIFY_BATCH_SIZE = 5_000;
 export const AUDIT_EXACT_COUNT_CAP = 10_000;
 
 /**
- * Redis key holding the last `GET /api/v1/audit` total as `{ total, isEstimate }`.
- * The list takes no filters, so there is exactly one total; the key carries no
- * user data and every caller shares it.
+ * Redis key holding the last `GET /api/v1/audit` total as
+ * `{ total, isEstimate, newestId }`. The list takes no filters, so there is
+ * exactly one total; the key carries no user data and every caller shares it.
+ * `newestId` is the newest `audit_log.id` the total was counted at: the log is
+ * append-only, so an entry is valid exactly while that is still the newest row.
  */
 export const AUDIT_TOTAL_CACHE_KEY = 'audit:list:total';
-/** How long a cached total is served; it also bounds how stale `total` can be. */
+/** How long a cached total is kept; a new audit row invalidates it sooner. */
 const AUDIT_TOTAL_CACHE_TTL_SECONDS = 30;
 
 interface AuditTotal {
@@ -40,14 +42,20 @@ interface AuditTotal {
   isEstimate: boolean;
 }
 
-function parseCachedTotal(raw: string | null): AuditTotal | null {
+interface CachedAuditTotal extends AuditTotal {
+  newestId: string;
+}
+
+function parseCachedTotal(raw: string | null): CachedAuditTotal | null {
   if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return null;
-    const { total, isEstimate } = parsed as Partial<AuditTotal>;
-    return typeof total === 'number' && typeof isEstimate === 'boolean'
-      ? { total, isEstimate }
+    const { total, isEstimate, newestId } = parsed as Partial<CachedAuditTotal>;
+    return typeof total === 'number' &&
+      typeof isEstimate === 'boolean' &&
+      typeof newestId === 'string'
+      ? { total, isEstimate, newestId }
       : null;
   } catch {
     return null;
@@ -149,26 +157,44 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * {@link countAuditLog} behind a short Redis cache: the list is polled every
-   * few seconds by every open tab, and the count (up to
+   * {@link countAuditLog} behind a Redis cache: the list is polled every few
+   * seconds by every open tab, and the count (up to
    * {@link AUDIT_EXACT_COUNT_CAP} rows) would otherwise run on each poll. The
-   * entry expires after {@link AUDIT_TOTAL_CACHE_TTL_SECONDS} and is never
-   * invalidated otherwise, so `total` may lag new rows by that long. A Redis
+   * entry is served only while the newest `audit_log.id` (an index lookup) is
+   * the one it was counted at, so `total` is never stale: the first row
+   * appended after it was cached makes the next request count again. The
+   * entry also expires after {@link AUDIT_TOTAL_CACHE_TTL_SECONDS}. A Redis
    * failure only costs the cache: the count is computed and served anyway.
    */
   async function auditTotal(): Promise<AuditTotal> {
+    const newestId = await newestAuditId();
     const cached = parseCachedTotal(
       await app.redis.get(AUDIT_TOTAL_CACHE_KEY).catch((err: unknown) => {
         app.log.warn({ err }, 'audit total cache read failed');
         return null;
       }),
     );
-    if (cached) return cached;
+    if (cached && cached.newestId === newestId) {
+      return { total: cached.total, isEstimate: cached.isEstimate };
+    }
     const counted = await countAuditLog();
     await app.redis
-      .set(AUDIT_TOTAL_CACHE_KEY, JSON.stringify(counted), 'EX', AUDIT_TOTAL_CACHE_TTL_SECONDS)
+      .set(
+        AUDIT_TOTAL_CACHE_KEY,
+        JSON.stringify({ ...counted, newestId }),
+        'EX',
+        AUDIT_TOTAL_CACHE_TTL_SECONDS,
+      )
       .catch((err: unknown) => app.log.warn({ err }, 'audit total cache write failed'));
     return counted;
+  }
+
+  /** Newest `audit_log.id` as text (`'0'` for an empty log); a primary-key index lookup. */
+  async function newestAuditId(): Promise<string> {
+    const [row] = await app.db.execute<{ id: string | null }>(
+      sql`SELECT max(id)::text AS id FROM audit_log`,
+    );
+    return row?.id ?? '0';
   }
 
   /**
