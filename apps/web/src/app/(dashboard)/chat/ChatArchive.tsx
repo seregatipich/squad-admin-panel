@@ -47,6 +47,7 @@ import {
   hasDateFilter,
   liveMessageToRow,
   liveRowMatchesFilters,
+  mergeHeadRows,
   parseFilters,
   playerHref,
   prependLiveRow,
@@ -75,6 +76,9 @@ interface ServerOption {
  * Цвет только различает соседние категории (§5) — смысл несёт подпись.
  */
 const NO_SERVERS: ServerOption[] = [];
+
+/** Delay between a live frame and the archive head refetch used while a player filter is active. */
+const HEAD_REFETCH_DELAY_MS = 1000;
 
 const SCOPE_TONE: Record<ChatScope, BadgeTone> = {
   all: 'accent',
@@ -107,6 +111,10 @@ export function ChatArchive() {
   // load()) can never be clobbered by a slower loadMore() (or an even older
   // load()) that resolves after it — see finding #504.
   const requestIdRef = useRef(0);
+  // The filters a pending/in-flight head refetch is valid for; null while the
+  // live feed is off. A refetch whose filters no longer match is discarded.
+  const headRefetchFiltersRef = useRef<ChatFilters | null>(null);
+  const headRefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const serversResource = useApiResource<{ items?: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
@@ -184,14 +192,47 @@ export function ChatArchive() {
     }
   }, [cursor, filters]);
 
+  useEffect(() => {
+    headRefetchFiltersRef.current = liveOn ? filters : null;
+    return () => {
+      headRefetchFiltersRef.current = null;
+      if (headRefetchTimerRef.current) clearTimeout(headRefetchTimerRef.current);
+      headRefetchTimerRef.current = null;
+    };
+  }, [liveOn, filters]);
+
+  // The archive matches the player filter against past nicknames, SteamID64 and
+  // EOS ID, which a live frame cannot be checked against. While it is active the
+  // frame only triggers a throttled refetch of the archive head through the same
+  // endpoint and filters, and the new rows are merged into the list.
+  const scheduleHeadRefetch = useCallback(() => {
+    if (headRefetchTimerRef.current) return;
+    headRefetchTimerRef.current = setTimeout(async () => {
+      headRefetchTimerRef.current = null;
+      try {
+        const data = await apiFetch<ChatListResponse>(
+          `/api/v1/chat/messages?${buildApiQuery(filters)}`,
+        );
+        if (headRefetchFiltersRef.current !== filters) return;
+        setPageRows((prev) => mergeHeadRows(prev, data.items.map(apiItemToRow)));
+      } catch {
+        // The next live frame schedules another refetch; a failed one needs no banner.
+      }
+    }, HEAD_REFETCH_DELAY_MS);
+  }, [filters]);
+
   const onChat = useCallback(
     (event: Extract<LiveEvent, { type: 'chat.message' }>) => {
       if (!liveOn) return;
       const row = liveMessageToRow(event.data);
       if (!liveRowMatchesFilters(row, filters)) return;
+      if (filters.playerQuery) {
+        scheduleHeadRefetch();
+        return;
+      }
       setLiveRows((prev) => prependLiveRow(prev, row));
     },
-    [liveOn, filters],
+    [liveOn, filters, scheduleHeadRefetch],
   );
   useLiveSubscription('chat.message', onChat);
 
@@ -503,12 +544,6 @@ function FilterSidebar({
           <p className="text-xs text-ink-3">
             Живой поток недоступен при фильтре по дате — очистите даты, чтобы получать новые
             сообщения.
-          </p>
-        ) : null}
-        {liveEnabled && liveAvailable && filters.playerQuery ? (
-          <p className="text-xs text-ink-3">
-            Новые сообщения сверяются с запросом по текущему нику, SteamID64 и EOS ID. Сообщения
-            игрока под прежним ником в потоке не появятся — они попадут в список после обновления.
           </p>
         ) : null}
       </div>

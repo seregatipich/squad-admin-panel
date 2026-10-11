@@ -176,6 +176,25 @@ async function request(path: string, opts: RequestOptions<unknown>): Promise<Res
   return res;
 }
 
+/** Decodes (and optionally validates) a 2xx response body; see {@link apiFetch}. */
+async function decodeBody<T>(res: Response, path: string, opts: RequestOptions<T>): Promise<T> {
+  if (opts.discardBody) return undefined as T;
+  let body: unknown;
+  if (res.status !== 204) {
+    try {
+      body = await res.json();
+    } catch {
+      throw new ApiResponseError(path, 'body is not valid JSON');
+    }
+  }
+  if (!opts.parse) return body as T;
+  try {
+    return opts.parse(body);
+  } catch (error) {
+    throw new ApiResponseError(path, error instanceof Error ? error.message : String(error));
+  }
+}
+
 /**
  * Fetches a JSON API endpoint.
  *
@@ -200,22 +219,31 @@ async function request(path: string, opts: RequestOptions<unknown>): Promise<Res
  * @throws {ApiResponseError} The body is not JSON or `opts.parse` rejected it.
  */
 export async function apiFetch<T>(path: string, opts: RequestOptions<T> = {}): Promise<T> {
+  return decodeBody(await request(path, opts), path, opts);
+}
+
+/** A decoded API answer together with its response headers; see {@link apiFetchWithMeta}. */
+export interface ApiResponseWithMeta<T> {
+  data: T;
+  headers: Headers;
+}
+
+/**
+ * {@link apiFetch} for a caller that also needs response headers, such as a
+ * list endpoint that reports the unpaged total in `x-total-count`. It runs on
+ * the same transport, so timeouts, cookie handling, body decoding and errors
+ * are identical to {@link apiFetch}.
+ *
+ * @throws {ApiError} The API answered with a non-2xx status.
+ * @throws {DOMException} `TimeoutError`/`AbortError` when the request was aborted.
+ * @throws {ApiResponseError} The body is not JSON or `opts.parse` rejected it.
+ */
+export async function apiFetchWithMeta<T>(
+  path: string,
+  opts: RequestOptions<T> = {},
+): Promise<ApiResponseWithMeta<T>> {
   const res = await request(path, opts);
-  if (opts.discardBody) return undefined as T;
-  let body: unknown;
-  if (res.status !== 204) {
-    try {
-      body = await res.json();
-    } catch {
-      throw new ApiResponseError(path, 'body is not valid JSON');
-    }
-  }
-  if (!opts.parse) return body as T;
-  try {
-    return opts.parse(body);
-  } catch (error) {
-    throw new ApiResponseError(path, error instanceof Error ? error.message : String(error));
-  }
+  return { data: await decodeBody(res, path, opts), headers: res.headers };
 }
 
 /** Outcome of {@link apiResult}: the decoded body, or the API's error answer. */

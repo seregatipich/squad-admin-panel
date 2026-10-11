@@ -20,13 +20,37 @@ vi.mock('@/lib/dal', () => ({
   }),
   SESSION_COOKIE: '__Host-sid',
 }));
-vi.mock('@/lib/api', () => ({ apiFetch: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/lib/api', () => ({
+  apiFetch: vi.fn().mockResolvedValue([]),
+  apiFetchWithMeta: vi.fn(),
+}));
 
-import { apiFetch } from '@/lib/api';
+import { formatAbsolute } from '@/components/ui';
+import { apiFetch, apiFetchWithMeta } from '@/lib/api';
 import VipsPage from './page';
+
+function assignmentsAnswer(rows: unknown[], total?: number) {
+  const headers = new Headers();
+  if (total !== undefined) headers.set('x-total-count', String(total));
+  return { data: rows, headers };
+}
+
+function roleAssignmentRow(index: number, lastSeenAt = '2026-07-01T23:30:00.000Z') {
+  return {
+    id: `a${index}`,
+    steam_id64: null,
+    eos_id: `eos-${index}`,
+    canonical_name: `Player ${index}`,
+    role: { id: 'r1', name: 'VIP', color: 'gray' },
+    role_expires_at: null,
+    role_comment: null,
+    last_seen_at: lastSeenAt,
+  };
+}
 
 beforeEach(() => {
   vi.mocked(apiFetch).mockReset().mockResolvedValue([]);
+  vi.mocked(apiFetchWithMeta).mockReset().mockResolvedValue(assignmentsAnswer([], 0));
 });
 afterEach(cleanup);
 
@@ -69,10 +93,7 @@ describe('VipsPage', () => {
   });
 
   it('shows an error banner, not the empty registry, when the assignments request fails', async () => {
-    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-      if (path.startsWith('/api/v1/role-assignments')) throw new Error('API 500');
-      return [];
-    });
+    vi.mocked(apiFetchWithMeta).mockRejectedValue(new Error('API 500'));
     render(await VipsPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByText('Не удалось загрузить реестр.')).toBeInTheDocument();
@@ -86,39 +107,22 @@ describe('VipsPage', () => {
       }),
     );
 
-    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith(
+    expect(vi.mocked(apiFetchWithMeta)).toHaveBeenCalledWith(
       '/api/v1/role-assignments?role_id=role-a',
       expect.anything(),
     );
   });
 
-  it('shows "Был(а)" in UTC regardless of the server time zone (#747)', async () => {
-    const originalTz = process.env.TZ;
-    process.env.TZ = 'Asia/Tokyo';
-    try {
-      vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-        if (!path.startsWith('/api/v1/role-assignments')) return [];
-        return [
-          {
-            id: 'a1',
-            steam_id64: '76561198000000001',
-            eos_id: null,
-            canonical_name: 'Player',
-            role: { id: 'r1', name: 'VIP', color: 'gray' },
-            role_expires_at: null,
-            role_comment: null,
-            last_seen_at: '2026-07-01T23:30:00.000Z',
-          },
-        ];
-      });
-      render(await VipsPage({ searchParams: Promise.resolve({}) }));
+  it('shows "Был(а)" in the viewer\'s local time with the UTC instant in a tooltip', async () => {
+    vi.mocked(apiFetchWithMeta).mockResolvedValue(assignmentsAnswer([roleAssignmentRow(1)], 1));
+    render(await VipsPage({ searchParams: Promise.resolve({}) }));
 
-      expect(screen.getByText('01.07.2026, 23:30:00')).toBeInTheDocument();
-      expect(screen.getByText('Был(а) (UTC)')).toBeInTheDocument();
-    } finally {
-      if (originalTz === undefined) delete process.env.TZ;
-      else process.env.TZ = originalTz;
-    }
+    // A vitest worker cannot move its time zone, so the local text is the
+    // environment's own formatting of the same instant.
+    const time = screen.getByText(formatAbsolute('2026-07-01T23:30:00.000Z', 'ru-RU') as string);
+    expect(time.tagName).toBe('TIME');
+    expect(time).toHaveAttribute('title', '01.07.2026, 23:30:00 UTC');
+    expect(screen.getByText('Был(а)')).toBeInTheDocument();
   });
 
   // Regression: the «Истекают скоро» filter used the API's fixed 7-day window
@@ -130,7 +134,7 @@ describe('VipsPage', () => {
     });
     await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
 
-    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith(
+    expect(vi.mocked(apiFetchWithMeta)).toHaveBeenCalledWith(
       '/api/v1/role-assignments?expiring_soon=true&within_days=14',
       expect.anything(),
     );
@@ -143,32 +147,47 @@ describe('VipsPage', () => {
     });
     await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
 
-    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith(
+    expect(vi.mocked(apiFetchWithMeta)).toHaveBeenCalledWith(
       '/api/v1/role-assignments?expiring_soon=true&within_days=7',
       expect.anything(),
     );
   });
 
-  it('warns that the registry was cut when a full page comes back', async () => {
-    const row = (index: number) => ({
-      id: `a${index}`,
-      steam_id64: null,
-      eos_id: `eos-${index}`,
-      canonical_name: `Player ${index}`,
-      role: { id: 'r1', name: 'VIP', color: 'gray' },
-      role_expires_at: null,
-      role_comment: null,
-      last_seen_at: '2026-07-01T23:30:00.000Z',
-    });
-    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-      if (!path.startsWith('/api/v1/role-assignments')) return [];
-      return Array.from({ length: 1000 }, (_, index) => row(index));
-    });
+  it('shows the real total and a truncation notice when the registry is longer than the page', async () => {
+    vi.mocked(apiFetchWithMeta).mockResolvedValue(
+      assignmentsAnswer(
+        Array.from({ length: 1000 }, (_, index) => roleAssignmentRow(index)),
+        1500,
+      ),
+    );
     render(await VipsPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.getByText('Показаны первые 1000 игроков.')).toBeInTheDocument();
-    expect(screen.getByText('Игроков: 1000+')).toBeInTheDocument();
+    expect(screen.getByText('Показаны первые 1000 из 1500 игроков.')).toBeInTheDocument();
+    expect(screen.getByText('Игроков: 1500')).toBeInTheDocument();
   }, 30_000);
+
+  it('shows no truncation notice for a registry that exactly fills a page', async () => {
+    vi.mocked(apiFetchWithMeta).mockResolvedValue(
+      assignmentsAnswer(
+        Array.from({ length: 1000 }, (_, index) => roleAssignmentRow(index)),
+        1000,
+      ),
+    );
+    render(await VipsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.queryByText(/Показаны первые/)).not.toBeInTheDocument();
+    expect(screen.getByText('Игроков: 1000')).toBeInTheDocument();
+  }, 30_000);
+
+  it('falls back to the row count when the total header is missing', async () => {
+    vi.mocked(apiFetchWithMeta).mockResolvedValue(
+      assignmentsAnswer([roleAssignmentRow(1), roleAssignmentRow(2)]),
+    );
+    render(await VipsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText('Игроков: 2')).toBeInTheDocument();
+    expect(screen.queryByText(/Показаны первые/)).not.toBeInTheDocument();
+  });
 
   it('shows no truncation warning for a short registry', async () => {
     render(await VipsPage({ searchParams: Promise.resolve({}) }));
