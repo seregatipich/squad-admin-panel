@@ -54,10 +54,3 @@ export type RoleOptionResponse = z.infer<typeof roleOptionResponse>;
 
 /** Body of GET `/api/v1/roles`. */
 export const roleOptionListResponse = z.array(roleOptionResponse);
-
-/** The `/api/v1/me` fields the economy page reads. */
-export const economyMeResponse = z.object({
-  can_manage_economy: z.boolean(),
-  permissions: z.array(z.string()),
-});
-export type EconomyMeResponse = z.infer<typeof economyMeResponse>;
