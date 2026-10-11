@@ -25,13 +25,13 @@ Next.js 16 (App Router) + React 19 + Tailwind CSS 4. UI is in Russian. Server co
 | `/servers/[id]/*` (section frame) | `src/app/(dashboard)/servers/[id]/layout.tsx` | Owns the server name as the section's single `<h1>` and renders the subsection tabs (`SegmentedNav`) with `aria-current`. Subpages render section titles only, never their own `<h1>`. Replaced the row of nine `Конфиги →` (Configs →)-style links that had no active state and no way back. |
 | `/servers/[id]` | `src/app/(dashboard)/servers/[id]/page.tsx` | Detail: status, container stats, RCON, action buttons (start/stop/restart/delete), live `/logs/ws` console. Delete confirm copy explains: "Файлы будут стёрты с диска. Бэкап `.cfg` сохранится в архиве (раздел Архив серверов)." (Files will be erased from disk. The `.cfg` backup is kept in the archive (the Server archive section).) The chat panel renders only with `events:view`, the key `GET /chat/messages` and the chat WebSocket require. The roster takes hours played from `played_seconds` in `GET /servers/:id/roster` (no separate player-list requests) and drives the «На сервере» column from one shared 1 s timer. The player-card drawer (`PlayerActionCard.tsx`) opens on the «История» tab, loads the activity chart for `30 \| 90 \| 365` days (the values `presence/daily` accepts) with an error state and retry instead of an empty chart, finds the ban to lift through `moderation-actions?active_bans=true`, and prefetches on hover (debounced, failures not retried for a minute) only the sections the viewer's permissions allow. |
 | `/servers/[id]/configs` | `src/app/(dashboard)/servers/[id]/configs/page.tsx` | Monaco editor with three tabs: Editor / История (History: versions, restore, diff) / Blame. `Admins.cfg`'s `//SQUAD-PANEL` managed segment is highlighted and made read-only inside the editor via a decorations overlay + undo-guard (`managed-segment.ts`; monaco 0.56.0 has no read-only-range API) — the rest of the file stays editable and a banner links to `/settings/groups`. `requires_restart` files show a "Рестарт сервера" (Restart server) button (needs `server:restart` from `/api/v1/me`). CRLF line endings are preserved on save. |
-| `/servers/[id]/events` | `src/app/(dashboard)/servers/[id]/events/page.tsx` | Newest envelopes from `events:server:{id}` via `GET /servers/:id/events`. |
+| `/servers/[id]/events` | `src/app/(dashboard)/servers/[id]/events/page.tsx` | The shared events browser scoped to the server (`GET /api/v1/events`). |
 | `/servers/[id]/schedule` | `src/app/(dashboard)/servers/[id]/schedule/page.tsx` | AUTO-2 scheduled tasks (restart / layer / broadcast) on a one-off instant or 5-field UTC cron, plus a read-only run history. Actions the caller lacks permission for (per the API `capabilities`) are hidden. MSG-4 (#187): a `broadcast` task shows the `TemplatePicker` (`{server}` substituted at rule-creation) feeding an ordered rotation list (up to 10 messages, free-text fallback), a server multi-select ("all servers") posting `server_ids`, and a client-side 5-minute floor via `minCron5IntervalMinutes` that disables submit with an inline hint; each broadcast task lists its rotation and highlights the current `rotation_index`. |
 | `/servers/archive` | `src/app/(dashboard)/servers/archive/page.tsx` | Soft-deleted servers table (`GET /api/v1/servers/archive`): display name, slug, deleted_at, deleted_by. Row click → archive detail. |
 | `/servers/archive/[id]` | `src/app/(dashboard)/servers/archive/[id]/page.tsx` | Archive detail: settings snapshot + per-file backup browser. Each cfg row opens a read-only Monaco viewer fed by `GET /api/v1/servers/archive/:id/configs/:filename`. "Восстановить" (Restore) CTA navigates to the restore wizard. |
 | `/servers/archive/[id]/restore` | `src/app/(dashboard)/servers/archive/[id]/restore/page.tsx` | Restore wizard: enter slug + display_name → POST /restore (handles 409 inline) → POST /install → tail install WS → POST /restore-configs (shows `files_restored` / `files_skipped` / `files_missing` summary) → POST /start → "Открыть сервер" (Open server). |
 | `/players` | `src/app/(dashboard)/players/page.tsx` | Recently-seen players. |
-| `/all-players/[id]` | `src/app/(dashboard)/all-players/[id]/page.tsx` | Player card with name, location and activity history. The role section (gated by `user:manage_roles`) shows the current assignment, removes it through `DELETE /api/v1/players/:id/role`, and opens the same locale-independent `ДД/ММ/ГГГГ` (DD/MM/YYYY) expiry field and explained optional grant comment as `/users`. Owner is excluded from assignment; 409 "last Owner" errors surface inline. |
+| `/all-players/[id]` | `src/app/(dashboard)/all-players/[id]/page.tsx` | Player card with name, location and activity history. The role section (gated by `user:manage_roles`) shows the current assignment, removes it through `DELETE /api/v1/players/:id/role`, and opens the same locale-independent `ДД/ММ/ГГГГ` (DD/MM/YYYY) expiry field and explained optional grant comment as `/users`. Owner is excluded from assignment; 409 "last Owner" errors surface inline. The sections live in tabs (`ProfileTabs.tsx`); a tab's panel mounts, and starts its reads, the first time it is opened («Все» opens every tab), so opening a card costs about six reads instead of thirty; the shared reads (`/api/v1/servers`, the player's role) go through `cachedApiGet` and the session comes from `useMe()`. |
 | `/audit` | `src/app/(dashboard)/audit/page.tsx` | Page-paginated audit log; live indicator showing freshness. |
 | `/logs` | `src/app/(dashboard)/logs/page.tsx` | Panel-wide connector logs with filters (source, level, server, free-text). Server component that pre-fetches the server list, hands off to the `LogList` client component which polls `GET /logs`. |
 | `/roles` | `src/app/(dashboard)/roles/page.tsx` | List all roles with color dot, Системная (System) badge, user count, edit/delete actions. Delete blocked for Owner; confirm dialog shows affected user count. |
@@ -71,10 +71,12 @@ plumbing and keeps the dictionary a single-owner file.
 
 ### Dates and times
 
-Every timestamp goes through `DateTime`, `formatAbsolute` or `formatClock`, and
-each of them **requires** an explicit BCP-47 locale — call sites read it from
-`useIntlLocale()` (`src/i18n/LocaleProvider.tsx`), which maps the (single) UI
-locale to the tag `Intl` wants (`ru` → `ru-RU`).
+Every timestamp goes through `DateTime`, `formatAbsolute` or `formatClock`; the
+panel has one language, so their `locale` argument defaults to `INTL_LOCALE`
+(`src/i18n/config.ts`, `ru-RU`) and call sites do not pass one. Where a value may
+be missing, `formatDateOrDash` (seconds), `formatDateTimeRu` (minutes) and
+`formatDateOnly` from `src/lib/format.ts` add the fallback text; a page does not
+declare its own date formatter.
 
 A bare `toLocaleString()` / `toLocaleDateString()` / `toLocaleTimeString()`
 formats in the *viewer's browser* locale, which has nothing to do with the
@@ -92,7 +94,7 @@ if a locale-less call comes back.
 |---|---|
 | `LiveIndicator.tsx` | Shared "fresh / stale / disconnected" pill used by every polling surface. Hover shows last-success age. |
 | `connection-banner.tsx` | Sticky top banner rendered by the dashboard layout. Reads `useLiveBusState()` + `useBridgeState()` from `src/lib/use-live-bus.ts`. Renders nothing when WS is `open` and bridge state is not `down`; renders red "Связь с панелью потеряна — переподключаемся…" (Connection to the panel lost — reconnecting…) when WS is not open; renders amber "Bridge не отвечает — операции с сервером временно недоступны" (Bridge is not responding — server operations are temporarily unavailable) when the bridge is down. |
-| `LogConsole.tsx` | Per-server live log viewer over `/api/v1/servers/:id/logs/ws`. Auto-scroll, ANSI stripping, error/`done` frames. |
+| `LogConsole.tsx` | Sticky-to-bottom log viewer; the server page feeds it from `/api/v1/servers/:id/logs/ws` through `servers/[id]/ContainerLogPanel.tsx`, which batches frames every 250 ms and keeps the last 500 lines. |
 | `LogList.tsx` | Panel-wide connector-logs client component used by `/logs`. Cursor-paginated against `GET /logs`, filter pills, "live tail" toggle. |
 | `LogoutButton.tsx` | `POST /auth/logout`, redirect to `/login`. |
 | `RestartBridgeButton.tsx` | `POST /host/restart`, requires `host:bridge_control`. |

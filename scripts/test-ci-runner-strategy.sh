@@ -5,8 +5,8 @@
 #
 # History: verification first ran hosted beside a self-hosted production deploy
 # runner (#286), then on an organization runner group; the repository now lives
-# on a personal account (no runner groups at all) and is public (hosted minutes
-# are free). the stand host is a development stand: a `dev` push builds the images on
+# on a personal account (no runner groups at all) and was public until 2026-10-06, since
+# when it is private (hosted minutes count against the plan). the stand host is a development stand: a `dev` push builds the images on
 # hosted VMs, pushes them to GHCR, and hands the stand host the commit and digests over a
 # forced-command SSH key, so no job runs on the host and no runner lives there.
 # CI runs only on `master` and on dispatch.
@@ -169,7 +169,7 @@ contracts_runner="$repo_root/scripts/test-repo-contracts.sh"
 for suite in test-git-guard test-verify-done test-pre-push-checklist test-workflow-pins \
   test-dependency-pins test-migration-lint test-gitignore-patterns test-workflow-security \
   test-codeql-default-setup test-ci-runner-strategy test-ci-test-shard \
-  test-image-preserve-labels test-rnsquadjs-runtime-copy test-bridge-package-scripts \
+  test-rnsquadjs-runtime-copy test-bridge-package-scripts \
   test-compose-env-passthrough test-postgres-max-connections test-local-dev-isolation \
   test-ci-reuse-deploy-images; do
   has_line "$(sed -n '/^SUITES=($/,/^)$/p' "$contracts_runner")" "  ${suite}" ||
@@ -240,6 +240,10 @@ ecosystems=$(grep -Ec '^  - package-ecosystem:' "$dependabot")
 dev_targets=$(grep -Ec '^    target-branch: "?dev"?$' "$dependabot")
 [ "$ecosystems" -gt 0 ] && [ "$dev_targets" -eq "$ecosystems" ] ||
   fail "dependabot targets dev for ${dev_targets} of ${ecosystems} ecosystem(s)"
+# Every ecosystem lets a release age before Dependabot proposes it (zizmor dependabot-cooldown).
+cooldowns=$(grep -Ec '^      default-days: [1-9][0-9]*$' "$dependabot")
+[ "$cooldowns" -eq "$ecosystems" ] ||
+  fail "dependabot sets a cooldown for ${cooldowns} of ${ecosystems} ecosystem(s)"
 
 # --- Test slices. ---
 # Postgres/Redis data stays on bounded tmpfs mounts so an interrupted job never
@@ -270,10 +274,10 @@ check_sharded_slice() {
     fail "${job} does not run its shard of ${count} through ci-test-shard.sh"
   has_line "$block" "          name: vitest-blob-${package}-\${{ matrix.shard }}" ||
     fail "${job} does not upload its blob report under the name the gate downloads"
-  has_line "$block" "          path: ${dir}/.vitest-reports/blob-\${{ matrix.shard }}-${count}.json" ||
+  has_line "$block" "          path: ${dir}/.vitest/blob/blob-\${{ matrix.shard }}-${count}.json" ||
     fail "${job} does not upload the exact blob file ci-test-shard.sh writes"
   has_line "$block" '          include-hidden-files: true' ||
-    fail "${job} would drop the blob report: .vitest-reports is a hidden directory"
+    fail "${job} would drop the blob report: .vitest/blob is a hidden directory"
   has_line "$block" '          if-no-files-found: error' ||
     fail "${job} tolerates a missing blob report"
   if printf '%s\n' "$block" | grep -Eq 'run: pnpm turbo run build|run: pnpm --filter @squad/db migrate'; then

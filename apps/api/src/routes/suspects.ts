@@ -25,7 +25,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { encodeLastSeenCursor, parseLastSeenCursor } from '../lib/last-seen-cursor.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 const PAGE_SIZE_DEFAULT = 50;
@@ -167,13 +166,9 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/suspects',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const markTypeIds = parseMarkTypeIds(req.query.mark_type_ids);
       if (markTypeIds === 'invalid') {
-        reply.code(400);
-        return { error: 'invalid_mark_type_ids' };
+        return reply.code(400).send({ error: 'invalid_mark_type_ids' });
       }
 
       const sort: SortOption = req.query.sort;
@@ -186,10 +181,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
 
       if (req.query.cursor) {
         const parsed = parseLastSeenCursor(req.query.cursor);
-        if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         const cursorAt = sql`(timestamptz 'epoch' + ${parsed.lastSeenMicros}::bigint * interval '1 microsecond')`;
         clauses.push(
           sql`(${players.lastSeenAt}, ${players.id}) ${sql.raw(descending ? '<' : '>')} (${cursorAt}, ${parsed.id}::uuid)`,

@@ -1,7 +1,7 @@
 import type { BridgeClient } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import type { SessionScope } from '@squad/db/schema';
-import type { PermissionKey } from '@squad/shared-config';
+import type { PermissionKey, SquadPermissionKey } from '@squad/shared-config';
 import type Redis from 'ioredis';
 import type { AppConfig } from '../config.js';
 import type { AuditActor } from '../lib/audit.js';
@@ -19,6 +19,13 @@ declare module 'fastify' {
      */
     roleFlags?: readonly RoleFlagName[];
     /**
+     * Live-Squad permissions (`ban`, `kick`, `changemap`, …) the caller's role
+     * must all hold; they have no catalogue key. Enforced by the global hook in
+     * `plugins/auth.ts` right after `roleFlags`; a miss answers 403
+     * `{ error: 'forbidden', required }` with the missing permission.
+     */
+    squadPermissions?: readonly SquadPermissionKey[];
+    /**
      * Audit policy of the route (TZ §17.12, enforced by
      * `test/audit-coverage.test.ts` for every mutating route):
      * - `{ action, resource }` — `plugins/audit.ts` writes one audit_log row
@@ -28,7 +35,6 @@ declare module 'fastify' {
      * - `false` — not audited: reads, or an allowlisted machine integration.
      */
     audit?: { action: string; resource: string } | 'manual' | false;
-    requireSetupComplete?: boolean;
     /**
      * Opts the route into being reachable by a `self_service`-scoped session
      * (VIPSUB-5, #171) — a Steam login for a player whose role has no

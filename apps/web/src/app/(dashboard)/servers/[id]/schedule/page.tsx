@@ -1,7 +1,7 @@
 'use client';
 
 import { isValidCron5, minCron5IntervalMinutes } from '@squad/shared-types';
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 import { TemplatePicker } from '@/components/TemplatePicker';
 import {
   AlertDialog,
@@ -26,8 +26,9 @@ import {
   TextInput,
   Th,
 } from '@/components/ui';
-import { apiFetch, apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult, apiSend } from '@/lib/api';
 import type { MessageTemplate } from '@/lib/messageTemplates';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import { describeServerApiError } from '../../server-errors';
 
 type TaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
@@ -138,24 +139,46 @@ function formatRunTime(value: string): string {
 export default function SchedulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
 
-  const [tasks, setTasks] = useState<ScheduledTask[]>([]);
-  const [runs, setRuns] = useState<TaskRun[]>([]);
-  const [caps, setCaps] = useState<Capabilities>(EMPTY_CAPS);
-  const [pool, setPool] = useState<LayerRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  // Distinguishes "the load failed" from "there is nothing": caps and tasks
-  // default to empty, which must never be read as a permission problem or an
-  // empty schedule.
-  const [loaded, setLoaded] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  // The whole screen is one resource keyed by server: a response of another
+  // server, or of a refresh that lost the race, never reaches the page.
+  const schedule = usePolledResource(`schedule:${id}`, async (signal) => {
+    const [tasksBody, historyBody, layersBody] = await Promise.all([
+      apiFetch<{ tasks: ScheduledTask[]; capabilities: Capabilities }>(
+        `/api/v1/servers/${id}/scheduled-tasks`,
+        { signal },
+      ),
+      apiFetch<{ runs: TaskRun[] }>(`/api/v1/servers/${id}/scheduled-tasks/history`, { signal }),
+      apiFetch<{ rows: LayerRow[] }>('/api/v1/layers', { signal }),
+    ]);
+    // Broadcast extras (templates + servers) are best-effort: a failure here
+    // only disables the template picker / server multi-select, never the page.
+    const extras = await Promise.all([
+      apiResult<MessageTemplate[]>('/api/v1/message-templates', { signal }),
+      apiResult<{ items: ServerRow[] }>('/api/v1/servers', { signal }),
+    ]).catch(() => null);
+    return {
+      tasks: tasksBody.tasks,
+      caps: tasksBody.capabilities,
+      runs: historyBody.runs,
+      pool: layersBody.rows,
+      templates: extras?.[0].ok ? extras[0].data : [],
+      serverList: extras?.[1].ok ? (extras[1].data.items ?? []) : [],
+    };
+  });
+  const { data, refresh } = schedule;
+  const tasks = data?.tasks ?? [];
+  const runs = data?.runs ?? [];
+  const caps = data?.caps ?? EMPTY_CAPS;
+  const pool = data?.pool ?? [];
+  const templates = data?.templates ?? [];
+  const serverList = data?.serverList ?? [];
+  // An action error and a failed reload share one banner.
+  const [actionError, setErr] = useState<string | null>(null);
+  const err = actionError ?? schedule.errorMessage;
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<ScheduledTask | null>(null);
-  // Generation of the newest load: a response of an older one (another server,
-  // or a refresh that lost the race) never reaches state.
-  const loadSeq = useRef(0);
-
   const [name, setName] = useState('');
   const [taskType, setTaskType] = useState<TaskType>('restart');
   const [layer, setLayer] = useState('');
@@ -165,67 +188,8 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [recurrence, setRecurrence] = useState('');
 
   // MSG-4 (#187): broadcast rotation + fan-out targets.
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [serverList, setServerList] = useState<ServerRow[]>([]);
   const [rotation, setRotation] = useState<string[]>([]);
   const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
-
-  const load = useCallback(async () => {
-    const seq = ++loadSeq.current;
-    setErr(null);
-    try {
-      const [tasksBody, historyBody, layersBody] = await Promise.all([
-        apiFetch<{ tasks: ScheduledTask[]; capabilities: Capabilities }>(
-          `/api/v1/servers/${id}/scheduled-tasks`,
-        ),
-        apiFetch<{ runs: TaskRun[] }>(`/api/v1/servers/${id}/scheduled-tasks/history`),
-        apiFetch<{ rows: LayerRow[] }>('/api/v1/layers'),
-      ]);
-      if (seq !== loadSeq.current) return;
-      setTasks(tasksBody.tasks);
-      setCaps(tasksBody.capabilities);
-      setRuns(historyBody.runs);
-      setPool(layersBody.rows);
-      setLoaded(true);
-
-      // Broadcast extras (templates + servers) are best-effort: a failure here
-      // only disables the template picker / server multi-select, never the page.
-      try {
-        const [templatesRes, serversRes] = await Promise.all([
-          apiResult<MessageTemplate[]>('/api/v1/message-templates'),
-          apiResult<{ items: ServerRow[] }>('/api/v1/servers'),
-        ]);
-        if (seq !== loadSeq.current) return;
-        if (templatesRes.ok) setTemplates(templatesRes.data);
-        if (serversRes.ok) setServerList(serversRes.data.items ?? []);
-      } catch {
-        // ignore — broadcast extras stay empty
-      }
-    } catch (e) {
-      if (seq === loadSeq.current) setErr(describeHttpError(e));
-    } finally {
-      if (seq === loadSeq.current) setLoading(false);
-    }
-  }, [id]);
-
-  // Mutations reload through this ref: a closure captured at click time would
-  // reload the server the page showed then, not the one it shows now.
-  const loadRef = useRef(load);
-  useEffect(() => {
-    loadRef.current = load;
-  }, [load]);
-
-  useEffect(() => {
-    setLoading(true);
-    setLoaded(false);
-    setTasks([]);
-    setRuns([]);
-    setCaps(EMPTY_CAPS);
-    void load();
-    return () => {
-      loadSeq.current += 1;
-    };
-  }, [load]);
 
   const allowedTypes = useMemo(() => ALL_TASK_TYPES.filter((t) => caps[t]), [caps]);
   const canEditAny = allowedTypes.length > 0;
@@ -346,7 +310,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
           ? `Задача создана. Копии созданы на серверах: ${copies.join(', ')}. Каждая копия редактируется и удаляется отдельно, на странице расписания своего сервера.`
           : 'Задача создана',
       );
-      await loadRef.current();
+      await refresh();
     } catch (e) {
       setErr(describeServerApiError(e));
     } finally {
@@ -363,7 +327,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         method: 'PATCH',
         json: { enabled: !task.enabled },
       });
-      await loadRef.current();
+      await refresh();
     } catch (e) {
       setErr(describeServerApiError(e));
     } finally {
@@ -377,7 +341,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     setErr(null);
     try {
       await apiSend(`/api/v1/servers/${id}/scheduled-tasks/${task.id}`, { method: 'DELETE' });
-      await loadRef.current();
+      await refresh();
     } catch (e) {
       setErr(describeServerApiError(e));
     } finally {
@@ -394,7 +358,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     void remove(task);
   }
 
-  if (loading) {
+  if (schedule.loading) {
     return (
       <PageContainer width="wide">
         <Skeleton variant="row" count={6} label="Планировщик загружается" />
@@ -402,7 +366,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     );
   }
 
-  if (!loaded) {
+  if (!data) {
     return (
       <PageContainer width="wide">
         <InlineBanner
@@ -410,7 +374,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
           title="Не удалось загрузить расписание"
           description={err ?? undefined}
           action={
-            <Button size="sm" onClick={() => void load()}>
+            <Button size="sm" onClick={() => void refresh()}>
               Повторить
             </Button>
           }
@@ -431,7 +395,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
           tone="crit"
           title={err}
           action={
-            <Button size="sm" onClick={() => void load()}>
+            <Button size="sm" onClick={() => void refresh()}>
               Повторить
             </Button>
           }
@@ -725,8 +689,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         title="Удалить оповещение"
         body={`Задача «${taskToDelete?.name ?? ''}» будет удалена только на этом сервере. Если оповещение создавалось сразу для нескольких серверов, его копии на других серверах останутся — удалите их на страницах расписания этих серверов.`}
         confirmLabel="Удалить"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busyTaskId !== null}
         onConfirm={async () => {
           if (!taskToDelete) return;

@@ -6,7 +6,7 @@ import {
   MARK_TYPE_SEVERITY_MIN,
   type MarkTypeIcon,
 } from '@squad/shared-config/mark-types';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { MarkTypeIcon as MarkIconGlyph } from '@/components/MarkTypeIcon';
 import {
   Badge,
@@ -30,6 +30,8 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
+import { hasPermission, useMe } from '@/lib/me-context';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import {
   isSameOrder,
   isValidSlug,
@@ -40,10 +42,12 @@ import {
   sortByOrder,
 } from './helpers';
 
-const MARK_TYPES_WITH_INACTIVE = '/api/v1/mark-types?include_inactive=true';
+const NO_TYPES: MarkType[] = [];
 
-interface Me {
-  permissions: string[];
+function fetchTypes(signal?: AbortSignal): Promise<MarkType[]> {
+  return apiFetch<MarkType[]>('/api/v1/mark-types?include_inactive=true', { signal }).then(
+    sortByOrder,
+  );
 }
 
 interface DraftForm {
@@ -68,11 +72,15 @@ const SEVERITY_OPTIONS = Array.from(
 );
 
 export default function MarkTypesPage() {
-  const [types, setTypes] = useState<MarkType[]>([]);
-  const [me, setMe] = useState<Me | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Mutations and live `mark_type.changed` events re-read through `loadTypes`;
+  // the first read (and its retry) goes through the resource.
+  const typesRead = usePolledResource('mark-types', fetchTypes);
+  const { setData: setTypes } = typesRead;
+  const types = typesRead.data ?? NO_TYPES;
+  const loading = typesRead.loading;
+  const { me } = useMe();
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{
+  const [actionMsg, setMsg] = useState<{
     kind: 'ok' | 'err' | 'invalid';
     text: string;
     retryable?: boolean;
@@ -88,32 +96,11 @@ export default function MarkTypesPage() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const slugId = useId();
-  const canEdit = useMemo(() => me?.permissions.includes('role:edit') ?? false, [me]);
+  const canEdit = hasPermission(me, 'role:edit');
 
   const loadTypes = useCallback(async () => {
-    setTypes(sortByOrder(await apiFetch<MarkType[]>(MARK_TYPES_WITH_INACTIVE)));
-  }, []);
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [loadedMe, loadedTypes] = await Promise.all([
-        apiFetch<Me>('/api/v1/me'),
-        apiFetch<MarkType[]>(MARK_TYPES_WITH_INACTIVE),
-      ]);
-      setMe(loadedMe);
-      setTypes(sortByOrder(loadedTypes));
-      setMsg(null);
-    } catch (e) {
-      setMsg({ kind: 'err', text: requestFailureText(e), retryable: true });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    setTypes(await fetchTypes());
+  }, [setTypes]);
 
   useEffect(() => {
     const bus = getLiveBus();
@@ -124,6 +111,10 @@ export default function MarkTypesPage() {
       );
     });
   }, [loadTypes]);
+
+  const msg: typeof actionMsg = typesRead.error
+    ? { kind: 'err', text: requestFailureText(typesRead.error), retryable: true }
+    : actionMsg;
 
   /**
    * Re-reads the list after a successful mutation. The mutation already
@@ -141,7 +132,7 @@ export default function MarkTypesPage() {
     }
   }
 
-  async function createType(e: React.FormEvent) {
+  async function createType(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!isValidSlug(draft.slug)) {
       setMsg({
@@ -321,7 +312,7 @@ export default function MarkTypesPage() {
           description={msg.text}
           action={
             msg.retryable ? (
-              <Button size="sm" onClick={() => void loadAll()}>
+              <Button size="sm" onClick={() => void typesRead.refresh()}>
                 Повторить
               </Button>
             ) : undefined

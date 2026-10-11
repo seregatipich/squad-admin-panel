@@ -75,10 +75,6 @@ export function buildDailyBars(
   });
 }
 
-export function maxTotalSeconds(bars: DailyBar[]): number {
-  return bars.reduce((max, bar) => (bar.total_seconds > max ? bar.total_seconds : max), 0);
-}
-
 export function niceHourMax(maxSeconds: number): number {
   const hours = maxSeconds / 3600;
   if (hours <= 1) return 1;

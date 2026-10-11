@@ -1,6 +1,12 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { recomputeCoplayForAllSessions, recomputeCoplayWindow } from '../src/coplay/aggregate.js';
+import {
+  COPLAY_WINDOW_DAYS,
+  pruneCoplayOutsideWindow,
+  recentCoplayWindow,
+  recomputeCoplayForAllSessions,
+  recomputeCoplayWindow,
+} from '../src/coplay/aggregate.js';
 import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
@@ -211,6 +217,44 @@ describeIfDb('recomputeCoplayWindow', () => {
     expect(await coplayRows()).toEqual([]);
   });
 
+  it('does not pair sessions that only touch end to start', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T10:00:00.000Z',
+      disconnectedAt: '2026-07-05T11:00:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T11:00:00.000Z',
+      disconnectedAt: '2026-07-05T12:00:00.000Z',
+    });
+
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-05', toDay: '2026-07-05', now: NOW });
+
+    expect(await coplayRows()).toEqual([]);
+  });
+
+  it('clips the overlap to the shorter session when one contains the other', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T12:00:00.000Z',
+      disconnectedAt: '2026-07-05T12:30:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T10:00:00.000Z',
+      disconnectedAt: '2026-07-05T15:00:00.000Z',
+    });
+
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-05', toDay: '2026-07-05', now: NOW });
+
+    expect((await coplayRows()).map((r) => r.overlap_seconds)).toEqual([1800]);
+  });
+
   it('splits a cross-midnight overlap into one bucket per UTC day', async () => {
     await seedSession({
       playerId: PLAYER_A,
@@ -370,5 +414,190 @@ describeIfDb('recomputeCoplayWindow', () => {
     const row = defined((await coplayRows())[0]);
     expect(row.overlap_seconds).toBe(3600);
     expect(row.window_start).toBe('2026-07-01');
+  });
+});
+
+describeIfDb('recomputeCoplayWindow rewrites only what changed', () => {
+  const rowVersions = async () =>
+    sql<{ window_start: string; xmin: string; overlap_seconds: string }[]>`
+      SELECT window_start::text AS window_start, xmin::text AS xmin, overlap_seconds::text AS overlap_seconds
+      FROM player_coplay ORDER BY window_start
+    `;
+
+  it('leaves unchanged buckets untouched, updates changed ones and deletes vanished ones', async () => {
+    for (const day of ['2026-07-01', '2026-07-02']) {
+      await seedSession({
+        playerId: PLAYER_A,
+        serverId: SERVER_1,
+        connectedAt: `${day}T10:00:00.000Z`,
+        disconnectedAt: `${day}T12:00:00.000Z`,
+      });
+      await seedSession({
+        playerId: PLAYER_B,
+        serverId: SERVER_1,
+        connectedAt: `${day}T11:00:00.000Z`,
+        disconnectedAt: `${day}T13:00:00.000Z`,
+      });
+    }
+    const window = { fromDay: '2026-07-01', toDay: '2026-07-02', now: NOW };
+    await recomputeCoplayWindow(sql, window);
+    const first = await rowVersions();
+    expect(first).toHaveLength(2);
+
+    // Nothing changed: no row may be rewritten (a delete + insert gives a new xmin).
+    await recomputeCoplayWindow(sql, window);
+    expect(await rowVersions()).toEqual(first);
+
+    // One day changes: only that bucket is rewritten.
+    await sql`
+      UPDATE player_sessions SET disconnected_at = '2026-07-02T12:30:00.000Z'
+      WHERE player_id = ${PLAYER_A} AND connected_at = '2026-07-02T10:00:00.000Z'
+    `;
+    await recomputeCoplayWindow(sql, window);
+    const changed = await rowVersions();
+    expect(changed[0]).toEqual(first[0]);
+    expect(changed[1]?.xmin).not.toBe(first[1]?.xmin);
+    expect(changed[1]?.overlap_seconds).toBe('5400');
+
+    // A bucket the sessions no longer produce is removed.
+    await sql`DELETE FROM player_sessions WHERE connected_at >= '2026-07-01T00:00:00Z' AND connected_at < '2026-07-02T00:00:00Z'`;
+    expect(await recomputeCoplayWindow(sql, window)).toBe(1);
+    expect((await rowVersions()).map((row) => row.window_start)).toEqual(['2026-07-02']);
+  });
+});
+
+describeIfDb('pruneCoplayOutsideWindow', () => {
+  async function seedBucket(windowStart: string) {
+    await sql`
+      INSERT INTO player_coplay
+        (player_a_id, player_b_id, server_id, window_start, overlap_seconds, shared_session_count)
+      VALUES (${PLAYER_A}, ${PLAYER_B}, ${SERVER_1}, ${windowStart}::date, 60, 1)
+    `;
+  }
+
+  it('deletes only the buckets older than the read window and reports how many', async () => {
+    // NOW is 2026-07-10: the cutoff day is NOW - COPLAY_WINDOW_DAYS = 2026-04-11.
+    expect(COPLAY_WINDOW_DAYS).toBe(90);
+    await seedBucket('2026-04-09');
+    await seedBucket('2026-04-10');
+    await seedBucket('2026-04-11');
+    await seedBucket('2026-07-10');
+
+    expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(2);
+    expect((await coplayRows()).map((row) => row.window_start)).toEqual([
+      '2026-04-11',
+      '2026-07-10',
+    ]);
+  });
+
+  it('is idempotent', async () => {
+    await seedBucket('2026-01-01');
+    expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(1);
+    expect(await pruneCoplayOutsideWindow(sql, NOW)).toBe(0);
+  });
+});
+
+describeIfDb('recomputeCoplayWindow driven by recentCoplayWindow (the worker tick)', () => {
+  const TODAY = new Date('2026-07-10T12:00:00.000Z');
+
+  async function seedPair(
+    day: string,
+    options: { openB?: boolean; connectedA?: string; disconnectedA?: string } = {},
+  ) {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: `${day}T${options.connectedA ?? '10:00:00'}.000Z`,
+      disconnectedAt: `${day}T${options.disconnectedA ?? '11:00:00'}.000Z`,
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: `${day}T10:30:00.000Z`,
+      ...(options.openB ? {} : { disconnectedAt: `${day}T11:30:00.000Z` }),
+    });
+  }
+
+  it('rebuilds yesterday and today and leaves older days alone', async () => {
+    await seedPair('2026-07-08');
+    await seedPair('2026-07-09');
+    await seedPair('2026-07-10');
+    // A stale bucket on an older day must survive: only the two recent days are reconciled.
+    await sql`
+      INSERT INTO player_coplay
+        (player_a_id, player_b_id, server_id, window_start, overlap_seconds, shared_session_count)
+      VALUES (${PLAYER_A}, ${PLAYER_B}, ${SERVER_1}, '2026-07-01'::date, 999, 9)
+    `;
+
+    const written = await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+
+    expect(written).toBe(2);
+    expect((await coplayRows()).map((row) => [row.window_start, row.overlap_seconds])).toEqual([
+      ['2026-07-01', 999],
+      ['2026-07-09', 1800],
+      ['2026-07-10', 1800],
+    ]);
+  });
+
+  it('counts a session that is still open up to the reference clock', async () => {
+    await seedPair('2026-07-10', {
+      openB: true,
+      connectedA: '10:00:00',
+      disconnectedA: '14:00:00',
+    });
+
+    await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+
+    // B is open and capped at 12:00; A is online until 14:00: overlap 10:30-12:00.
+    expect((await coplayRows()).map((row) => row.overlap_seconds)).toEqual([5400]);
+  });
+
+  it('uses the current time for open sessions when no clock is passed', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-10T10:00:00.000Z',
+      disconnectedAt: '2026-07-10T11:00:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-10T10:30:00.000Z',
+      disconnectedAt: '2026-07-10T11:30:00.000Z',
+    });
+
+    const written = await recomputeCoplayWindow(sql, {
+      fromDay: '2026-07-10',
+      toDay: '2026-07-10',
+    });
+
+    expect(written).toBe(1);
+  });
+
+  it('returns 0 and changes nothing for an inverted day range', async () => {
+    await seedPair('2026-07-10');
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-10', toDay: '2026-07-10', now: TODAY });
+    const before = await coplayRows();
+
+    const written = await recomputeCoplayWindow(sql, {
+      fromDay: '2026-07-10',
+      toDay: '2026-07-09',
+      now: TODAY,
+    });
+
+    expect(written).toBe(0);
+    expect(await coplayRows()).toEqual(before);
+  });
+
+  it('removes a bucket of the window whose sessions no longer overlap', async () => {
+    await seedPair('2026-07-10');
+    await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+    expect(await coplayRows()).toHaveLength(1);
+
+    await sql`DELETE FROM player_sessions WHERE player_id = ${PLAYER_B}`;
+    const written = await recomputeCoplayWindow(sql, { ...recentCoplayWindow(TODAY), now: TODAY });
+
+    expect(written).toBe(0);
+    expect(await coplayRows()).toEqual([]);
   });
 });

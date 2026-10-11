@@ -66,8 +66,8 @@ function makeRedis() {
       };
       return chain;
     }),
-    publish: vi.fn(async () => 1),
-    xadd: vi.fn(async () => 'stream-id'),
+    publish: vi.fn(async (_channel: string, _frame: string) => 1),
+    xadd: vi.fn(async (..._args: string[]) => 'stream-id'),
     /** Test-only: simulate the 60s cooldown TTL elapsing. */
     __clearCooldowns: () => {
       for (const key of [...store.keys()]) {
@@ -228,7 +228,7 @@ describeIfDb('handleBannedIpConnect', () => {
         await handleBannedIpConnect(
           db,
           redis,
-          { serverId: SERVER_ID, event: { ...rest, type: 'player.name_changed' } },
+          { serverId: SERVER_ID, event: { ...rest, type: 'player.disconnected' } },
           cache,
         )
       ).outcome,

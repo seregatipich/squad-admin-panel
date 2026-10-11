@@ -399,7 +399,7 @@ describe('RconCommandQueue', () => {
         blockMs: 1,
       });
       await queue.processOnce();
-      consumers.add(redis.xreadgroup.mock.calls[0][2] as string);
+      consumers.add(redis.xreadgroup.mock.calls[0]![2] as string);
     }
     expect(consumers.size).toBe(1);
   });

@@ -10,11 +10,10 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
+import { formatDateOnly } from '@/lib/format';
 import type { BlameResponse } from './config-model';
 
 export function BlameView({ blame }: { blame: BlameResponse | null }) {
-  const locale = useIntlLocale();
   if (!blame) {
     return (
       <div className="p-4">
@@ -64,7 +63,7 @@ export function BlameView({ blame }: { blame: BlameResponse | null }) {
                 </Td>
                 <Td className="whitespace-nowrap tabular-nums text-ink-3">
                   <time dateTime={l.created_at} suppressHydrationWarning>
-                    {new Date(l.created_at).toLocaleDateString(locale)}
+                    {formatDateOnly(l.created_at)}
                   </time>
                 </Td>
                 <Td numeric className="text-ink-3">

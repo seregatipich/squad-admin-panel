@@ -20,8 +20,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 import { loadActiveMediaFile, serializeMediaFile } from './media.js';
 import { serializeMediaPublication } from './media-publications.js';
 
@@ -34,12 +34,6 @@ export const PLAYER_MEDIA_LIMIT = 500;
 const mediaIdParams = z.object({ id: z.guid() });
 const playerIdParams = z.object({ playerId: z.guid() });
 const moderationActionIdParams = z.object({ id: z.guid() });
-
-/**
- * Detects Postgres `23505` (unique violation). Drizzle wraps driver errors in a
- * `DrizzleQueryError`, so the SQLSTATE lives on `cause`, not on the thrown
- * error itself — the chain has to be walked.
- */
 
 function serializeMediaLink(row: typeof mediaLinks.$inferSelect): MediaLinkResponse {
   return {
@@ -154,26 +148,14 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
 
       const mediaFile = await loadActiveMediaFile(app.db, req.params.id);
-      if (!mediaFile) {
-        reply.code(404);
-        return { error: 'media_not_found' };
-      }
+      if (!mediaFile) return reply.code(404).send({ error: 'media_not_found' });
 
       const { entity_type, entity_id } = req.body;
       const targetExists = await entityExists(app.db, entity_type, entity_id);
-      if (!targetExists) {
-        reply.code(404);
-        return { error: 'entity_not_found' };
-      }
+      if (!targetExists) return reply.code(404).send({ error: 'entity_not_found' });
 
       const existingLink = await app.db
         .select({ id: mediaLinks.id })
@@ -186,10 +168,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (existingLink.length > 0) {
-        reply.code(409);
-        return { error: 'already_linked' };
-      }
+      if (existingLink.length > 0) return reply.code(409).send({ error: 'already_linked' });
 
       const id = uuidv7();
       let inserted: (typeof mediaLinks.$inferSelect)[];
@@ -205,10 +184,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           })
           .returning();
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'already_linked' };
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'already_linked' });
         throw err;
       }
       const row = inserted[0];
@@ -217,8 +193,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       const response = serializeMediaLink(row);
       req.auditSnapshots = { targetId: row.id, after: response, context: { request_id: req.id } };
 
-      reply.code(201);
-      return response;
+      return reply.code(201).send(response);
     },
   );
 
@@ -229,13 +204,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'media.link.detach', resource: 'media_link' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
 
       const { entity_type, entity_id } = req.query;
       const rows = await app.db
@@ -250,15 +219,11 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
         )
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'link_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'link_not_found' });
 
       const isOwnLink = row.linkedByPlayerId === actorId;
-      if (!isOwnLink && !req.user?.permissions.canManageMedia) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_media' };
+      if (!isOwnLink && !requestUser(req).permissions.canManageMedia) {
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
       }
 
       await app.db.delete(mediaLinks).where(eq(mediaLinks.id, row.id));
@@ -276,10 +241,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/media',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const rows = await app.db
         .select({ link: mediaLinks, media: mediaFiles })
@@ -318,7 +280,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           media: serializeMediaFile(row.media),
           publications: publications.get(row.media.id) ?? [],
         })),
-        can_manage_media: req.user?.permissions.canManageMedia ?? false,
+        can_manage_media: requestUser(req).permissions.canManageMedia,
       };
     },
   );
@@ -329,10 +291,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: moderationActionIdParams },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const links = await app.db
         .select()
         .from(mediaLinks)

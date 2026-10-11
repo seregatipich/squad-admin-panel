@@ -9,4 +9,5 @@ export const INTEGRATION_PERMISSION = 'integration:manage' as const;
 /** A known Discord event type. */
 export const eventTypeSchema = z
   .string()
+  .max(64)
   .refine(isDiscordEventType, { message: 'unknown event type' });

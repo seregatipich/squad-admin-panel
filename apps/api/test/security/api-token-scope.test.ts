@@ -363,7 +363,6 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['player:view', 200, () => '/api/v1/reports'],
     ['player:view', 404, () => `/api/v1/reports/${missing()}`],
     ['player:view', 404, () => `/api/v1/reports/${missing()}/actions`],
-    ['player:view', 200, () => '/api/v1/settings/coplay'],
     ['player:view', 200, () => '/api/v1/settings/economy'],
     ['player:view', 200, () => '/api/v1/suspects'],
     ['player:view', 200, () => `/api/v1/players/${missing()}/vote-stats`],
@@ -386,12 +385,8 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['server:view', 200, () => `/api/v1/servers/${missing()}/map-vote/picks`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation-schedule`],
-    ['server:view', 404, () => `/api/v1/servers/${missing()}/seeding`],
-    ['server:view', 404, () => `/api/v1/servers/${missing()}/seed-schedule`],
-    ['server:view', 404, () => `/api/v1/servers/${missing()}/seed-schedule/history`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks/history`],
-    ['server:view', 404, () => `/api/v1/servers/${missing()}/seed-call`],
     ['server:view', 200, () => '/api/v1/seed-subscriptions'],
     // ban_source:view — external bans come from ban sources
     ['ban_source:view', 200, () => '/api/v1/external-bans'],
@@ -454,33 +449,58 @@ describeIfDb('panel reads narrow to their catalogue scope (#89/#101/#114)', () =
 /**
  * Issue #99 — writes whose only guard was `panelAccess` (or a clan membership
  * the token owner holds) now also need the module's catalogue scope. Probes
- * send an empty body: a request that clears the guard answers 400/404, never
- * 403, and nothing is mutated.
+ * send an empty body: a request that clears the guard reaches the handler and
+ * answers `clears` (400 for a body that fails validation, 404 for an unknown
+ * id, 201 for the one route that needs no body), never 403.
  */
 const SCOPE_GATED_WRITES: Array<{
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   url: () => string;
   scope: string;
+  /** Status a request that clears the scope guard answers with an empty body. */
+  clears: number;
 }> = [
-  { method: 'POST', url: () => '/api/v1/clans', scope: 'player:view' },
-  { method: 'PATCH', url: () => `/api/v1/clans/${randomUUID()}`, scope: 'player:view' },
-  { method: 'DELETE', url: () => `/api/v1/clans/${randomUUID()}`, scope: 'player:view' },
+  { method: 'POST', url: () => '/api/v1/clans', scope: 'player:view', clears: 400 },
+  {
+    method: 'PATCH',
+    url: () => `/api/v1/clans/${randomUUID()}`,
+    scope: 'player:view',
+    clears: 400,
+  },
+  {
+    method: 'DELETE',
+    url: () => `/api/v1/clans/${randomUUID()}`,
+    scope: 'player:view',
+    clears: 404,
+  },
   {
     method: 'POST',
     url: () => `/api/v1/clans/${randomUUID()}/members`,
     scope: 'player:view',
+    clears: 400,
   },
   {
     method: 'PUT',
     url: () => `/api/v1/clans/${randomUUID()}/members/${randomUUID()}/priority`,
     scope: 'player:view',
+    clears: 400,
   },
-  { method: 'POST', url: () => '/api/v1/reports', scope: 'player:view' },
-  { method: 'POST', url: () => '/api/v1/media/link', scope: 'player:view' },
-  { method: 'POST', url: () => '/api/v1/media/upload-tokens', scope: 'player:view' },
-  { method: 'POST', url: () => '/api/v1/issues', scope: 'issue:view' },
-  { method: 'PATCH', url: () => `/api/v1/issues/${randomUUID()}`, scope: 'issue:view' },
-  { method: 'POST', url: () => `/api/v1/issues/${randomUUID()}/comments`, scope: 'issue:view' },
+  { method: 'POST', url: () => '/api/v1/reports', scope: 'player:view', clears: 400 },
+  { method: 'POST', url: () => '/api/v1/media/link', scope: 'player:view', clears: 400 },
+  { method: 'POST', url: () => '/api/v1/media/upload-tokens', scope: 'player:view', clears: 201 },
+  { method: 'POST', url: () => '/api/v1/issues', scope: 'issue:view', clears: 400 },
+  {
+    method: 'PATCH',
+    url: () => `/api/v1/issues/${randomUUID()}`,
+    scope: 'issue:view',
+    clears: 400,
+  },
+  {
+    method: 'POST',
+    url: () => `/api/v1/issues/${randomUUID()}/comments`,
+    scope: 'issue:view',
+    clears: 400,
+  },
 ];
 
 describeIfDb('panel writes narrow to their catalogue scope (#99)', () => {
@@ -504,8 +524,7 @@ describeIfDb('panel writes narrow to their catalogue scope (#99)', () => {
         headers: { authorization: `Bearer ${token}` },
         payload: {},
       });
-      expect(res.statusCode, res.body).not.toBe(403);
-      expect(res.statusCode, res.body).toBeLessThan(500);
+      expect(res.statusCode, res.body).toBe(write.clears);
     });
   }
 });

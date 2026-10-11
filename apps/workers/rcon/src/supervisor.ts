@@ -61,15 +61,13 @@ export class RconSupervisor {
     }
     if ((added.length || removed.length || redialed.length) && this.opts.diag) {
       const total = this.supervisors.size;
-      this.opts.diag
-        .emit({
-          component: 'worker-rcon',
-          kind: 'rcon.targets.changed',
-          severity: 'info',
-          message: `targets changed: +${added.length}, -${removed.length}, ~${redialed.length}, total=${total}`,
-          payload: { added, removed, redialed, total },
-        })
-        .catch(() => undefined);
+      void this.opts.diag.emit({
+        component: 'worker-rcon',
+        kind: 'rcon.targets.changed',
+        severity: 'info',
+        message: `targets changed: +${added.length}, -${removed.length}, ~${redialed.length}, total=${total}`,
+        payload: { added, removed, redialed, total },
+      });
     }
   }
 

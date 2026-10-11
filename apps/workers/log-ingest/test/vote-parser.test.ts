@@ -135,14 +135,14 @@ describe('VoteAssembler', () => {
     });
     expect(commands).toHaveLength(1);
     const record = commands[0];
-    expect(record.result).toBe('passed');
-    expect(record.votesCollected).toBe(2);
-    expect(record.ballots).toHaveLength(2);
-    const alpha = record.ballots.find((b) => b.voter.eosId === VOTER_A_EOS);
+    expect(record!.result).toBe('passed');
+    expect(record!.votesCollected).toBe(2);
+    expect(record!.ballots).toHaveLength(2);
+    const alpha = record!.ballots.find((b) => b.voter.eosId === VOTER_A_EOS);
     expect(alpha?.choice).toBe('yes');
-    expect(record.startedAt).toBe('2026-04-23T11:30:20.000Z');
-    expect(record.endedAt).toBe('2026-04-23T11:31:00.000Z');
-    expect(assembler.hasOpenVote()).toBe(false);
+    expect(record!.startedAt).toBe('2026-04-23T11:30:20.000Z');
+    expect(record!.endedAt).toBe('2026-04-23T11:31:00.000Z');
+    expect(assembler.onServerDown('2026-04-23T11:31:30.000Z')).toHaveLength(0);
   });
 
   it('closes an open vote as cancelled on server-down without a dangling vote', () => {
@@ -163,10 +163,9 @@ describe('VoteAssembler', () => {
     });
     const commands = assembler.onServerDown('2026-04-23T11:30:40.000Z');
     expect(commands).toHaveLength(1);
-    expect(commands[0].result).toBe('cancelled');
-    expect(commands[0].votesCollected).toBe(1);
-    expect(commands[0].ballots).toHaveLength(1);
-    expect(assembler.hasOpenVote()).toBe(false);
+    expect(commands[0]!.result).toBe('cancelled');
+    expect(commands[0]!.votesCollected).toBe(1);
+    expect(commands[0]!.ballots).toHaveLength(1);
     expect(assembler.onServerDown('2026-04-23T11:31:00.000Z')).toHaveLength(0);
   });
 
@@ -191,9 +190,9 @@ describe('VoteAssembler', () => {
       votesRequired: 30,
     });
     expect(commands).toHaveLength(1);
-    expect(commands[0].result).toBe('cancelled');
-    expect(commands[0].voteType).toBe('map_skip');
-    expect(assembler.hasOpenVote()).toBe(true);
+    expect(commands[0]!.result).toBe('cancelled');
+    expect(commands[0]!.voteType).toBe('map_skip');
+    expect(assembler.onServerDown('2026-04-23T11:36:00.000Z')).toHaveLength(1);
   });
 });
 
@@ -214,10 +213,10 @@ describe('LogIngestor vote wiring', () => {
     for (const line of [startLine, ballotYes, ballotNo, endLine]) ingestor.ingest(line);
     expect(commands).toHaveLength(1);
     const record = commands[0];
-    expect(record.voteType).toBe('map_skip');
-    expect(record.result).toBe('passed');
-    expect(record.ballots).toHaveLength(2);
-    expect(record.initiator?.eosId).toBe(INITIATOR_EOS);
+    expect(record!.voteType).toBe('map_skip');
+    expect(record!.result).toBe('passed');
+    expect(record!.ballots).toHaveLength(2);
+    expect(record!.initiator?.eosId).toBe(INITIATOR_EOS);
   });
 
   it('cancels an open vote when a new world is brought up mid-vote', () => {
@@ -233,8 +232,8 @@ describe('LogIngestor vote wiring', () => {
       '[2026.04.23-11.30.50:000][260]LogWorld: Bringing World /Game/Maps/Narva/Gameplay_Layers/Narva_AAS_v2 up for play (max tick rate 50) at 2026.04.23-11.30.50',
     );
     expect(commands).toHaveLength(1);
-    expect(commands[0].result).toBe('cancelled');
-    expect(commands[0].ballots).toHaveLength(1);
+    expect(commands[0]!.result).toBe('cancelled');
+    expect(commands[0]!.ballots).toHaveLength(1);
   });
 
   it('cancels an open vote when the server process exits mid-vote', () => {
@@ -249,6 +248,6 @@ describe('LogIngestor vote wiring', () => {
       '[2026.04.23-11.30.55:000][270]LogCore: FUnixPlatformMisc::RequestExit(bForce=false, ReturnCode=1)',
     );
     expect(commands).toHaveLength(1);
-    expect(commands[0].result).toBe('cancelled');
+    expect(commands[0]!.result).toBe('cancelled');
   });
 });

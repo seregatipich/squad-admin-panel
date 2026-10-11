@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
+import { json } from '@/test-support';
 import { CompareOnlineView } from './CompareOnlineView';
 
 const PLAYER_A = 'a1e2c3d4-0000-0000-0000-00000000000a';
@@ -20,14 +20,27 @@ function compareBody(otherId: string, otherName: string) {
   };
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
-}
-
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+/**
+ * Types into the player picker and lets its 250 ms search debounce elapse on a
+ * fake clock. Timers are real again on return: testing-library's `findBy*`
+ * waits on a real `setTimeout` and would hang while it is faked.
+ */
+async function typeSearchAndWaitForDebounce(input: HTMLElement, value: string) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    fireEvent.change(input, { target: { value } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 describe('CompareOnlineView', () => {
   // Regression (#471): «Повторить» dropped load()'s cancel function, so its
@@ -55,8 +68,8 @@ describe('CompareOnlineView', () => {
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Pla' } });
-    fireEvent.click(await screen.findByRole('option', { name: 'PlayerC' }, { timeout: 3000 }));
+    await typeSearchAndWaitForDebounce(screen.getByRole('combobox'), 'Pla');
+    fireEvent.click(await screen.findByRole('option', { name: 'PlayerC' }));
     await screen.findByText(/Игрок B \(PlayerC\)/);
 
     await act(async () => {
@@ -146,8 +159,8 @@ describe('CompareOnlineView', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<CompareOnlineView playerId={PLAYER_A} />);
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Pla' } });
-    fireEvent.click(await screen.findByRole('option', { name: 'PlayerA' }, { timeout: 3000 }));
+    await typeSearchAndWaitForDebounce(screen.getByRole('combobox'), 'Pla');
+    fireEvent.click(await screen.findByRole('option', { name: 'PlayerA' }));
 
     expect(await screen.findByText('Нельзя сравнивать игрока с самим собой.')).toBeInTheDocument();
     expect(screen.getByText('Второй игрок не выбран')).toBeInTheDocument();

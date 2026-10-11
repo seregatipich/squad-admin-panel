@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import Fastify, { type FastifyInstance, type FastifyPluginAsync } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyPluginAsync, type RouteOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +22,10 @@ export interface RouteRecord {
   method: string;
   url: string;
   config: Record<string, unknown>;
+  /** Whether the route is a websocket route (`websocket: true` on the route options). */
+  websocket: boolean;
+  /** The route's schema as registered, after any `onRoute` hooks passed to {@link collectRoutes}. */
+  schema: Record<string, unknown>;
   /** Route module file name under src/routes/. */
   file: string;
 }
@@ -63,9 +67,13 @@ function inertDb(): unknown {
 /**
  * Registers every route module on its own Fastify instance and records the routes.
  *
+ * @param options.onRoute - An `onRoute` hook installed before the recording one, so a hook under
+ *   test (one that edits the route options) is reflected in the records.
  * @returns One record per method and URL, in `registerRoutes()` order.
  */
-export async function collectRoutes(): Promise<RouteRecord[]> {
+export async function collectRoutes(
+  options: { onRoute?: (route: RouteOptions) => void } = {},
+): Promise<RouteRecord[]> {
   const rows: RouteRecord[] = [];
   for (const file of registeredRouteFiles()) {
     const app: FastifyInstance = Fastify({ logger: false });
@@ -85,6 +93,7 @@ export async function collectRoutes(): Promise<RouteRecord[]> {
     ]) {
       app.decorate(name, inert);
     }
+    if (options.onRoute) app.addHook('onRoute', options.onRoute);
     app.addHook('onRoute', (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       for (const m of methods) {
@@ -92,6 +101,8 @@ export async function collectRoutes(): Promise<RouteRecord[]> {
           method: String(m).toUpperCase(),
           url: route.url,
           config: (route.config ?? {}) as Record<string, unknown>,
+          websocket: (route as { websocket?: boolean }).websocket === true,
+          schema: (route.schema ?? {}) as Record<string, unknown>,
           file,
         });
       }

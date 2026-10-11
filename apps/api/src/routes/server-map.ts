@@ -1,11 +1,11 @@
 import { layers, matches } from '@squad/db/schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type Redis from 'ioredis';
 import { z } from 'zod';
-import { requireSquadPermission } from '../lib/map-guards.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestUser } from '../lib/request-user.js';
 
 const serverIdParams = z.object({ serverId: z.guid() });
 const mapActionBody = z.object({
@@ -33,13 +33,6 @@ interface MapSide {
   map: string | null;
   gamemode: string | null;
   deprecated: boolean;
-}
-
-function requireChangemap(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required_squad_permission?: string } | null {
-  return requireSquadPermission(req, reply, 'changemap');
 }
 
 async function readRconStatus(redis: Redis, serverId: string): Promise<RconStatus> {
@@ -87,15 +80,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:serverId/map',
     { schema: { params: serverIdParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
 
       const status = await readRconStatus(app.redis, serverId);
@@ -121,25 +106,21 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map/next',
     {
       schema: { params: serverIdParams, body: mapActionBody },
-      config: { audit: { action: 'server.map.set_next', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map.set_next', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
 
       const { serverId } = req.params;
       const { layer, confirm_deprecated } = req.body;
 
       const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
-      if (!layerRow) {
-        reply.code(404);
-        return { error: 'unknown_layer' };
-      }
+      if (!layerRow) return reply.code(404).send({ error: 'unknown_layer' });
       if (layerRow.deprecated && !confirm_deprecated) {
-        reply.code(409);
-        return { error: 'deprecated_layer_confirmation_required' };
+        return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
       }
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
@@ -150,12 +131,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (!outcome.attempted) {
-        reply.code(502);
-        return { error: 'rcon_unavailable', reason: outcome.reason };
+        return reply.code(502).send({ error: 'rcon_unavailable', reason: outcome.reason });
       }
       if (!outcome.ok) {
-        reply.code(502);
-        return { error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail };
+        return reply
+          .code(502)
+          .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
       await patchNextLayer(app.redis, serverId, layer);
@@ -176,25 +157,21 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map/change',
     {
       schema: { params: serverIdParams, body: mapActionBody },
-      config: { audit: { action: 'server.map.change', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map.change', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
 
       const { serverId } = req.params;
       const { layer, confirm_deprecated } = req.body;
 
       const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
-      if (!layerRow) {
-        reply.code(404);
-        return { error: 'unknown_layer' };
-      }
+      if (!layerRow) return reply.code(404).send({ error: 'unknown_layer' });
       if (layerRow.deprecated && !confirm_deprecated) {
-        reply.code(409);
-        return { error: 'deprecated_layer_confirmation_required' };
+        return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
       }
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
@@ -205,12 +182,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (!outcome.attempted) {
-        reply.code(502);
-        return { error: 'rcon_unavailable', reason: outcome.reason };
+        return reply.code(502).send({ error: 'rcon_unavailable', reason: outcome.reason });
       }
       if (!outcome.ok) {
-        reply.code(502);
-        return { error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail };
+        return reply
+          .code(502)
+          .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
       req.auditSnapshots = { after: { layer } };
@@ -229,13 +206,13 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map/end-match',
     {
       schema: { params: serverIdParams },
-      config: { audit: { action: 'server.map.end_match', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map.end_match', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
       const { serverId } = req.params;
 
       const status = await readRconStatus(app.redis, serverId);
@@ -248,12 +225,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (!outcome.attempted) {
-        reply.code(502);
-        return { error: 'rcon_unavailable', reason: outcome.reason };
+        return reply.code(502).send({ error: 'rcon_unavailable', reason: outcome.reason });
       }
       if (!outcome.ok) {
-        reply.code(502);
-        return { error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail };
+        return reply
+          .code(502)
+          .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
       req.auditSnapshots = { after: { layer: status.current_map ?? null } };

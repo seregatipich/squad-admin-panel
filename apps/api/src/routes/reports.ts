@@ -12,10 +12,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { idParam } from '../lib/id-param.js';
 import { notifyReporter } from '../lib/report-notify.js';
 import { recomputeReporterStats } from '../lib/reporter-stats.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { requestUser } from '../lib/request-user.js';
+import { containsPattern } from '../lib/sql-like.js';
 import type { ReportLiveView } from '../plugins/live-bus.js';
 
 const PAGE_SIZE_DEFAULT = 20;
@@ -39,8 +40,6 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 const createBody = z.object({
   server_id: z.guid(),
@@ -116,8 +115,8 @@ function serializeReport(row: ReportRow, evidence: EvidenceItem[] = []) {
     handler_name: row.handlerName,
     resolution_note: row.resolutionNote,
     created_at: row.createdAt.toISOString(),
-    claimed_at: row.claimedAt ? row.claimedAt.toISOString() : null,
-    resolved_at: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    claimed_at: row.claimedAt?.toISOString() ?? null,
+    resolved_at: row.resolvedAt?.toISOString() ?? null,
     evidence,
     evidence_count: evidence.length,
     reporter_trusted: row.reporterTrusted,
@@ -139,8 +138,8 @@ function toLiveView(row: ReportRow): ReportLiveView {
     handler_player_id: row.handlerPlayerId,
     resolution_note: row.resolutionNote,
     created_at: row.createdAt.toISOString(),
-    claimed_at: row.claimedAt ? row.claimedAt.toISOString() : null,
-    resolved_at: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    claimed_at: row.claimedAt?.toISOString() ?? null,
+    resolved_at: row.resolvedAt?.toISOString() ?? null,
   };
 }
 
@@ -203,7 +202,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     if (query.reporter_player_id) {
       clauses.push(eq(playerReports.reporterPlayerId, query.reporter_player_id));
     }
-    if (query.q) clauses.push(ilike(playerReports.body, `%${escapeLike(query.q)}%`));
+    if (query.q) clauses.push(ilike(playerReports.body, containsPattern(query.q)));
     if (query.created_from) clauses.push(gte(playerReports.createdAt, query.created_from));
     if (query.created_to) clauses.push(lte(playerReports.createdAt, query.created_to));
     return clauses;
@@ -259,10 +258,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/reports',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { page, page_size: pageSize } = req.query;
       const clauses = buildFilters(req.query);
       const whereClause = clauses.length > 0 ? and(...clauses) : undefined;
@@ -294,14 +290,8 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id',
     { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const report = await loadReport(req.params.id);
-      if (!report) {
-        reply.code(404);
-        return { error: 'report_not_found' };
-      }
+      if (!report) return reply.code(404).send({ error: 'report_not_found' });
       const evidenceByReport = await loadEvidenceForReports([report.id]);
       return serializeReport(report, evidenceByReport.get(report.id) ?? []);
     },
@@ -317,10 +307,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: panelGuard() above guarantees req.user
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
 
       const { server_id, target_player_id, body, evidence_media_ids } = req.body;
 
@@ -329,20 +316,14 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        reply.code(400);
-        return { error: 'server_not_found' };
-      }
+      if (!server) return reply.code(400).send({ error: 'server_not_found' });
 
       const [targetRow] = await app.db
         .select({ id: players.id })
         .from(players)
         .where(eq(players.id, target_player_id))
         .limit(1);
-      if (!targetRow) {
-        reply.code(400);
-        return { error: 'target_not_found' };
-      }
+      if (!targetRow) return reply.code(400).send({ error: 'target_not_found' });
 
       const evidenceIds = Array.from(new Set(evidence_media_ids));
       if (evidenceIds.length > 0) {
@@ -352,10 +333,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
           .where(and(inArray(mediaFiles.id, evidenceIds), isNull(mediaFiles.deletedAt)));
         const activeIds = new Set(activeMedia.map((row) => row.id));
         const missing = evidenceIds.find((id) => !activeIds.has(id));
-        if (missing) {
-          reply.code(400);
-          return { error: 'media_not_found', id: missing };
-        }
+        if (missing) return reply.code(400).send({ error: 'media_not_found', id: missing });
       }
 
       // The report and its evidence rows commit together: an evidence insert
@@ -393,8 +371,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         data: { report: toLiveView(created) },
       });
 
-      reply.code(201);
-      return after;
+      return reply.code(201).send(after);
     },
   );
 
@@ -402,24 +379,16 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id',
     {
       schema: { params: idParam, body: patchBody },
-      config: { audit: { action: 'report.update', resource: 'report' } },
+      config: {
+        roleFlags: ['canHandleReports'],
+        audit: { action: 'report.update', resource: 'report' },
+      },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!req.user?.permissions.canHandleReports) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_handle_reports' };
-      }
-
       const existing = await loadReport(req.params.id);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'report_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'report_not_found' });
       if (req.body.expected_status !== undefined && req.body.expected_status !== existing.status) {
-        reply.code(409);
-        return { error: 'report_status_changed', status: existing.status };
+        return reply.code(409).send({ error: 'report_status_changed', status: existing.status });
       }
       const evidenceByReport = await loadEvidenceForReports([existing.id]);
       const evidence = evidenceByReport.get(existing.id) ?? [];
@@ -428,7 +397,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       const updates: Partial<typeof playerReports.$inferInsert> = {};
       if (req.body.status !== undefined && req.body.status !== existing.status) {
         updates.status = req.body.status;
-        updates.handlerPlayerId = req.user.playerId;
+        updates.handlerPlayerId = requestUser(req).playerId;
         if (req.body.status === 'in_review' && !existing.claimedAt) {
           updates.claimedAt = new Date();
         }
@@ -444,7 +413,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       }
       if (req.body.resolution_note !== undefined) {
         updates.resolutionNote = req.body.resolution_note;
-        updates.handlerPlayerId = req.user.playerId;
+        updates.handlerPlayerId = requestUser(req).playerId;
       }
 
       if (Object.keys(updates).length > 0) {
@@ -466,10 +435,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const updated = await loadReport(existing.id);
-      if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
-      }
+      if (!updated) return reply.code(500).send({ error: 'update_failed' });
       const after = serializeReport(updated, evidence);
 
       // Best-effort reporter notification on claim/resolve/reject (REPORT-3,
@@ -491,7 +457,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
             serverId: updated.serverId,
             reporterPlayerId: updated.reporterPlayerId,
             template: notifyTemplate,
-            actorPlayerId: req.user.playerId,
+            actorPlayerId: requestUser(req).playerId,
           });
           notified = outcome.notified;
         } catch (err) {

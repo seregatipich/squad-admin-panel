@@ -16,6 +16,7 @@ import {
 import { apiFetch, apiSend } from '@/lib/api';
 import type { LiveEvent, PlayerNote } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { hasPermission } from '@/lib/me-context';
 import {
   formatRelativeNote,
   type NotesPage,
@@ -69,7 +70,7 @@ export function NotesSection({ playerId, me }: { playerId: string; me: Viewer | 
   const liveCreatedRef = useRef<PlayerNote[]>([]);
   const liveDeletedRef = useRef<Set<string>>(new Set());
 
-  const canModerate = me?.permissions.includes('role:edit') ?? false;
+  const canModerate = hasPermission(me, 'role:edit');
 
   const applyPage = useCallback((response: NotesPage, append: boolean) => {
     const deleted = liveDeletedRef.current;
@@ -413,8 +414,6 @@ function NoteItem({
         title="Удалить заметку"
         body="Заметка исчезнет у всех, кто видит карточку игрока. Отменить удаление нельзя."
         confirmLabel="Удалить заметку"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busy}
         onConfirm={remove}
       />

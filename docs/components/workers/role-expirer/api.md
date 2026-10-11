@@ -20,11 +20,8 @@ and written by the API; this worker only reacts to the stored dates.
 | [`src/renewal.ts`](../../../../apps/workers/role-expirer/src/renewal.ts) | `runSubscriptionRenewalTick(deps)` | One renewal pass. Returns `{ renewed, expired, enqueued }`. |
 | `src/renewal.ts` | `createSubscriptionRenewalDeps(db, redis, { batchSize? })` | `batchSize` defaults to 500. |
 | `src/renewal.ts` | `findDueSubscriptions`, `chargeRenewal`, `expireSubscription`, `notifySubscriptionExpired` | The renewal queries and writes. |
-| [`src/env.ts`](../../../../apps/workers/role-expirer/src/env.ts) | `positiveIntEnv(value)`, `requiredTickIntervalMs(name, value, fallback)` | Interval parsing; an invalid non-empty value throws at startup. |
-| [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) | `writeSystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | Shared audit insert and live-bus publish. |
-
-`src/index.ts` re-exports `guardAgainstOverlap` from `@squad/worker-kit` for the
-overlap regression test.
+| `@squad/worker-kit` | `positiveIntEnv(name, fallback)` | Interval parsing; an invalid non-empty value throws at startup. |
+| [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) | `SystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | The audit entry shape and the live-bus publish; audit rows are written with `appendAuditEntry` from `@squad/db`. |
 
 ## Redis surfaces
 
@@ -105,7 +102,7 @@ All events use `component: 'worker-role-expirer'`.
 |---|---|---|
 | `role_expirer.started` | `info` | Startup, with payload `{ pid }`. |
 | `role_expirer.stopped` | `info` | On SIGINT or SIGTERM, with payload `{ sig }`. |
-| `role_expirer.run_ok` | `info` | Every expiry pass that finishes, including an empty one. Payload `{ expired, enqueued }`. |
+| `role_expirer.run_ok` | `info` | An expiry pass that cleared at least one assignment; an idle pass emits nothing. Payload `{ expired, enqueued }`. |
 | `role_expirer.run_failed` | `error` | The expiry pass threw; the error is rethrown to the runner. |
 | `role_expirer.session_notify_failed` | `warn` | The Redis fan-out for one player failed after the commit. |
 | `role_expirer.reminders_ok` | `info` | A reminder pass finished. Payload `{ notified, windows }`. |

@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
  * Every `worker-*` service must declare `stop_grace_period`. Docker's default
  * is 10 s, after which the container is SIGKILLed; a worker drains its
  * in-flight tick on SIGTERM (`shutdownTickWaitMs` in `@squad/worker-kit`), so
- * without a longer grace period the drain is cut off mid side effect.
+ * without a longer grace period the drain is cut off mid side effect. The
+ * same holds for the api and web (in-flight requests) and for postgres, which
+ * stops on SIGINT and needs a checkpoint after shutting down with
+ * shared_buffers=1GB, and redis (the final AOF fsync).
  */
 
 const REPO_ROOT = resolve(__dirname, '../..');
@@ -50,5 +53,22 @@ describe.each(COMPOSE_FILES)('%s worker stop_grace_period', (file) => {
     const minimum = MIN_GRACE_SECONDS[service] ?? DEFAULT_MIN_GRACE_SECONDS;
     expect(seconds, `${service} in ${file} needs stop_grace_period >= ${minimum}s`).not.toBeNull();
     expect(seconds).toBeGreaterThanOrEqual(minimum);
+  });
+});
+
+const INFRASTRUCTURE_GRACE_SECONDS: Record<string, number> = {
+  postgres: 60,
+  redis: 30,
+  api: 30,
+  web: 30,
+};
+
+describe.each(COMPOSE_FILES)('%s stop_grace_period of the infrastructure services', (file) => {
+  const yaml = readFileSync(resolve(REPO_ROOT, file), 'utf-8');
+
+  it.each(Object.entries(INFRASTRUCTURE_GRACE_SECONDS))('%s waits %i s', (service, seconds) => {
+    const body = new RegExp(`^ {2}${service}:\\n((?: {4}.*\\n|\\n)*)`, 'm').exec(yaml)?.[1] ?? '';
+    expect(body, `${service} not found in ${file}`).not.toBe('');
+    expect(body).toMatch(new RegExp(`^ {4}stop_grace_period: ${seconds}s$`, 'm'));
   });
 });

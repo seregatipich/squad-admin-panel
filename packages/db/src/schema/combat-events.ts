@@ -54,37 +54,46 @@ export const combatEvents = pgTable(
     isTeamkill: boolean('is_teamkill').notNull().default(false),
     occurredAt: timestamp('occurred_at', { withTimezone: true, mode: 'date' }).notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.id, table.occurredAt] }),
-    serverOccurredIdx: index('combat_events_server_occurred_idx').on(
-      table.serverId,
-      table.occurredAt.desc(),
-    ),
-    attackerOccurredIdx: index('combat_events_attacker_occurred_idx').on(
+  (table) => [
+    primaryKey({ columns: [table.id, table.occurredAt] }),
+    index('combat_events_server_occurred_idx').on(table.serverId, table.occurredAt.desc()),
+    index('combat_events_attacker_occurred_idx').on(
       table.attackerPlayerId,
       table.occurredAt.desc(),
     ),
-    victimOccurredIdx: index('combat_events_victim_occurred_idx').on(
-      table.victimPlayerId,
-      table.occurredAt.desc(),
-    ),
-    teamkillVictimIdx: index('combat_events_teamkill_victim_idx')
+    index('combat_events_victim_occurred_idx').on(table.victimPlayerId, table.occurredAt.desc()),
+    index('combat_events_teamkill_victim_idx')
       .on(table.victimPlayerId, table.occurredAt.desc())
       .where(sql`is_teamkill`),
-    teamkillAttackerIdx: index('combat_events_teamkill_attacker_idx')
+    index('combat_events_teamkill_attacker_idx')
       .on(table.attackerPlayerId, table.occurredAt.desc())
       .where(sql`is_teamkill`),
-    matchOccurredIdx: index('combat_events_match_uuid_occurred_idx')
+    index('combat_events_match_uuid_occurred_idx')
       .on(table.matchUuid, table.occurredAt.desc())
       .where(sql`match_uuid IS NOT NULL`),
-    occurredAtBrinIdx: index('combat_events_occurred_at_brin_idx')
+    // Unfiltered log, newest first (`ORDER BY occurred_at DESC, id DESC`, migration 0147).
+    index('combat_events_occurred_at_id_idx').on(
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+    // `sort=damage` over events that carry a damage value (migration 0147).
+    index('combat_events_damage_idx')
+      .on(table.damage.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`damage IS NOT NULL`),
+    // The same ordering within one server (`serverId` filter, migration 0149).
+    index('combat_events_server_damage_idx')
+      .on(table.serverId, table.damage.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`damage IS NOT NULL`),
+    // Substring search on the weapon filter (`ILIKE '%x%'`, migration 0147).
+    index('combat_events_weapon_trgm_idx').using('gin', sql`${table.weapon} gin_trgm_ops`),
+    index('combat_events_occurred_at_brin_idx')
       .using('brin', table.occurredAt)
       .with({ pages_per_range: 32 }),
-    eventTypeChk: check(
+    check(
       'combat_events_event_type_chk',
       sql`event_type IN ('death','damage','wound','revive','vehicle_destroyed')`,
     ),
-  }),
+  ],
 );
 
 export type CombatEventRow = typeof combatEvents.$inferSelect;

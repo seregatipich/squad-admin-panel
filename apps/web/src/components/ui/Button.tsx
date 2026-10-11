@@ -66,13 +66,38 @@ function cx(...parts: Array<string | false | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+interface ButtonStyle {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** Действие выполняется: кнопка блокируется, но остаётся на своём месте. */
-  loading?: boolean;
   fullWidth?: boolean;
-};
+  className?: string | undefined;
+}
+
+/**
+ * Классы {@link Button} для элемента, который не может быть ни кнопкой, ни
+ * `next/link` (например, `<a>` с полной навигацией внутри нативного
+ * `<dialog>`): вид остаётся единым без копии классов.
+ */
+export function buttonClassName({
+  variant = 'secondary',
+  size = 'md',
+  fullWidth = false,
+  className,
+}: ButtonStyle = {}): string {
+  return cx(
+    BASE,
+    variant === 'plain' ? PLAIN_SIZE[size] : SIZE[size],
+    VARIANT[variant],
+    fullWidth && 'w-full',
+    className,
+  );
+}
+
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
+  ButtonStyle & {
+    /** Действие выполняется: кнопка блокируется, но остаётся на своём месте. */
+    loading?: boolean;
+  };
 
 /**
  * Кнопка панели.
@@ -108,13 +133,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cx(
-        BASE,
-        variant === 'plain' ? PLAIN_SIZE[size] : SIZE[size],
-        VARIANT[variant],
-        fullWidth && 'w-full',
-        className,
-      )}
+      className={buttonClassName({ variant, size, fullWidth, className })}
       {...rest}
     >
       {loading && <Spinner />}
@@ -123,11 +142,7 @@ export function Button({
   );
 }
 
-export type ButtonLinkProps = ComponentProps<typeof Link> & {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-  fullWidth?: boolean;
-};
+export type ButtonLinkProps = ComponentProps<typeof Link> & ButtonStyle;
 
 /**
  * Ссылка, выглядящая как {@link Button}.
@@ -147,14 +162,12 @@ export function ButtonLink({
 }: ButtonLinkProps) {
   return (
     <Link
-      className={cx(
-        BASE,
-        'no-underline',
-        variant === 'plain' ? PLAIN_SIZE[size] : SIZE[size],
-        VARIANT[variant],
-        fullWidth && 'w-full',
-        className,
-      )}
+      className={buttonClassName({
+        variant,
+        size,
+        fullWidth,
+        className: cx('no-underline', className),
+      })}
       {...rest}
     >
       {children}

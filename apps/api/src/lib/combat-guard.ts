@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { requestUser } from './request-user.js';
 
 /**
  * Authorises a read of one player's combat numbers (kills, deaths, K/D,
@@ -12,24 +13,18 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
  *
  * Shared by `/dossier` so the same data cannot be read through a less guarded route (#40, #215).
  *
- * @param req - The request; `req.user` is set by the auth plugin.
+ * @param req - The request of an authenticated route.
  * @param reply - The reply; its status code is set on denial.
  * @param subjectPlayerId - The player whose combat numbers are requested.
- * @returns An error body to return (401/403 already set), or null when allowed.
+ * @returns The 403 body to return (status already set), or null when allowed.
  */
 export function combatGuard(
   req: FastifyRequest,
   reply: FastifyReply,
   subjectPlayerId: string,
 ): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (req.user.playerId === subjectPlayerId) return null;
-  if (!req.user.permissions.combatView) {
-    reply.code(403);
-    return { error: 'forbidden' };
-  }
-  return null;
+  const user = requestUser(req);
+  if (user.playerId === subjectPlayerId || user.permissions.combatView) return null;
+  reply.code(403);
+  return { error: 'forbidden' };
 }

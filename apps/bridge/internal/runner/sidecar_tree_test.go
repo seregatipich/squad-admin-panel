@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -22,9 +23,9 @@ const sidecarTreeServerID = "0196f0a2-1111-2222-3333-444444444444"
 
 // sidecarTreeFixture prepares temp socket/saved roots with an empty per-server
 // dir, the state the API leaves before it renders config.json.
-func sidecarTreeFixture(t *testing.T) (*DockerRunner, *Fake, RNSquadJSRunSpec, string) {
+func sidecarTreeFixture(t *testing.T) (*DockerRunner, *runnertest.Fake, RNSquadJSRunSpec, string) {
 	t.Helper()
-	f := &Fake{Stdout: []byte("rns\n")}
+	f := &runnertest.Fake{Stdout: []byte("rns\n")}
 	d := NewDocker(f)
 	d.SocketRoot = t.TempDir()
 	d.SavedRoot = t.TempDir()
@@ -179,7 +180,7 @@ func TestSidecarConfigTreeOwnershipAsRoot(t *testing.T) {
 	if err := os.Chmod(root, 0o770); err != nil {
 		t.Fatal(err)
 	}
-	f := &Fake{Stdout: []byte("rns\n")}
+	f := &runnertest.Fake{Stdout: []byte("rns\n")}
 	d := NewDocker(f)
 	d.SocketRoot = root
 	d.SavedRoot = t.TempDir()

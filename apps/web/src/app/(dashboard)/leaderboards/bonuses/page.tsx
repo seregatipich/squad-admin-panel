@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo } from 'react';
 import {
   Badge,
   Button,
@@ -21,7 +21,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { describeLeaderboardError, formatCount, formatDuration, rankBadgeTone } from '../helpers';
 import {
   BONUS_PERIODS,
@@ -35,6 +35,10 @@ import {
 } from './helpers';
 
 const MALFORMED_BODY_MESSAGE = 'Некорректный ответ сервера';
+
+function isBonusLeaderboardBody(body: unknown): body is BonusLeaderboardBody {
+  return Array.isArray((body as BonusLeaderboardBody | null)?.rows);
+}
 
 export default function BonusLeaderboardPage() {
   return (
@@ -61,15 +65,6 @@ function BonusLeaderboardBrowser() {
   const searchParams = useSearchParams();
   const period = useMemo(() => parsePeriod(searchParams), [searchParams]);
 
-  const [data, setData] = useState<BonusLeaderboardBody | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  /**
-   * Номер последнего запроса: «Повторить» ходит тем же путём, что и обычная
-   * загрузка, а ответ на отменённый запрос в состояние не попадает.
-   */
-  const requestRef = useRef(0);
-
   const selectPeriod = useCallback(
     (next: BonusPeriod) => {
       const qs = buildQueryString(next);
@@ -78,40 +73,16 @@ function BonusLeaderboardBrowser() {
     [pathname, router],
   );
 
-  const load = useCallback(() => {
-    requestRef.current += 1;
-    const requestId = requestRef.current;
-    const current = () => requestRef.current === requestId;
-    setLoading(true);
-    setError(null);
-    apiFetch<BonusLeaderboardBody>(`/api/v1/leaderboards/bonuses?${buildApiQuery(period)}`)
-      .then((body) => {
-        if (!Array.isArray(body?.rows)) throw new Error(MALFORMED_BODY_MESSAGE);
-        return body;
-      })
-      .then((body) => {
-        if (current()) setData(body);
-      })
-      .catch((err: unknown) => {
-        if (!current()) return;
-        setError(
-          err instanceof Error && err.message === MALFORMED_BODY_MESSAGE
-            ? MALFORMED_BODY_MESSAGE
-            : describeLeaderboardError(err),
-        );
-        setData(null);
-      })
-      .finally(() => {
-        if (current()) setLoading(false);
-      });
-  }, [period]);
-
-  useEffect(() => {
-    load();
-    return () => {
-      requestRef.current += 1;
-    };
-  }, [load]);
+  const board = useApiResource<BonusLeaderboardBody>(
+    `/api/v1/leaderboards/bonuses?${buildApiQuery(period)}`,
+    { parse: (body) => (isBonusLeaderboardBody(body) ? body : null) },
+  );
+  const { data, loading, refresh } = board;
+  const error = board.error
+    ? board.error.message === MALFORMED_BODY_MESSAGE
+      ? MALFORMED_BODY_MESSAGE
+      : describeLeaderboardError(board.error)
+    : null;
 
   const rows = data?.rows ?? [];
   const available = data?.available ?? true;
@@ -139,7 +110,7 @@ function BonusLeaderboardBrowser() {
           title="Не удалось загрузить лидерборд бонусов"
           description={error}
           action={
-            <Button size="sm" onClick={load}>
+            <Button size="sm" onClick={() => void refresh()}>
               Повторить
             </Button>
           }

@@ -1,10 +1,7 @@
-import {
-  meSquadPermissionsResponse,
-  type SeedingSettingsResponse,
-  seedingSettingsResponse,
-} from '@squad/shared-types';
-import { useEffect, useState } from 'react';
+import { type SeedingSettingsResponse, seedingSettingsResponse } from '@squad/shared-types';
+import { useState } from 'react';
 import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import { useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
@@ -29,7 +26,7 @@ export function SeedingSection({
   seedHysteresis,
   onSaved,
 }: SeedingSectionProps) {
-  const [canManageServer, setCanManageServer] = useState(false);
+  const canManageServer = useMe().me?.squad_permissions?.includes('manageserver') ?? false;
   // Raw text of the inputs: an emptied field must be reported, not sent as 0.
   const [seedingDraft, setSeedingDraft] = useState<{
     seed_live_at?: string;
@@ -38,21 +35,6 @@ export function SeedingSection({
   const [seedingBusy, setSeedingBusy] = useState(false);
   const [seedingErr, setSeedingErr] = useState<string | null>(null);
   const [seedingSaved, flashSeedingSaved, clearSeedingSaved] = useSavedFlag();
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const me = await fetchValidated('/api/v1/me', meSquadPermissionsResponse, 'профиль');
-        if (!cancelled) setCanManageServer(me.squad_permissions?.includes('manageserver') ?? false);
-      } catch {
-        // permission fetch is best-effort; the section simply stays hidden
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function saveSeedingSettings() {
     const payload: { seed_live_at?: number; seed_hysteresis?: number } = {};

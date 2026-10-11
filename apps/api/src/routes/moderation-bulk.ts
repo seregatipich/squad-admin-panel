@@ -16,15 +16,16 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastif
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { type AuditActor, writeAuditEntry } from '../lib/audit.js';
+import { writeAuditEntry } from '../lib/audit.js';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import {
   type EnforceActionType,
   enforceModerationAction,
   type PlayerIdentity,
 } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestAuditActor } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 
 /** Hard ceiling on targets per request — see the deadline note below. */
@@ -40,6 +41,8 @@ const REASON_MAX = 300;
  * attempted, and the partial result is still returned.
  */
 const BULK_DEADLINE_MS = 25_000;
+/** Targets processed at once; see the lanes in the handler. */
+const BULK_CONCURRENCY = 4;
 
 /**
  * What a `ban` binds to (BANIP-1). `account`/`eos`/`steam` go through
@@ -56,7 +59,7 @@ const bulkBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
   player_ids: z.array(z.guid()).min(1).max(BULK_MOD_MAX),
   reason: z.string().trim().min(1).max(REASON_MAX),
-  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').default('0'),
+  ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').default('0'),
   ban_subject: z.enum(BAN_SUBJECTS).default('account'),
   /**
    * Server half of the UI's double confirmation. A literal `true` is the only
@@ -111,15 +114,6 @@ function requiredKeyFor(
   return permanent ? 'mod:ban_perm' : 'mod:ban_temp';
 }
 
-function auditActor(req: FastifyRequest): AuditActor {
-  return {
-    kind: 'steam',
-    // biome-ignore lint/style/noNonNullAssertion: panelGuard rejects unauthenticated callers first
-    playerId: req.user!.playerId,
-    tokenId: req.apiTokenId ?? null,
-  };
-}
-
 /**
  * Bulk moderation (MOD-4, #61): applies one warn/kick/ban to a list of
  * players picked from the live roster in a single request.
@@ -153,8 +147,8 @@ async function auditBulkTarget(
 ): Promise<void> {
   try {
     await writeAuditEntry(req.server.db, {
-      actor: auditActor(req),
-      actorIp: req.ip ?? null,
+      actor: requestAuditActor(req),
+      actorIp: req.ip,
       actionType: 'moderation.bulk_action',
       targetType: 'player',
       targetId: params.playerId,
@@ -321,9 +315,6 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.bulk_action', resource: 'server' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const {
         server_id: serverId,
         action_type: actionType,
@@ -333,11 +324,9 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       } = req.body;
 
       const required = requiredKeyFor(actionType, banLength, banSubject);
-      // biome-ignore lint/style/noNonNullAssertion: panelGuard rejects unauthenticated callers first
-      const actor = req.user!;
+      const actor = requestUser(req);
       if (!actor.permissions.permissions.has(required)) {
-        reply.code(403);
-        return { error: 'forbidden', required };
+        return reply.code(403).send({ error: 'forbidden', required });
       }
 
       const [server] = await app.db
@@ -345,10 +334,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       // Repeated ids collapse: a player selected twice must be enforced once.
       const playerIds = [...new Set(req.body.player_ids)];
@@ -383,41 +369,32 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       const bulkGroup = uuidv7();
       const bulkSize = playerIds.length;
       const deadline = Date.now() + BULK_DEADLINE_MS;
-      const results: BulkTargetResult[] = [];
 
-      for (const [index, playerId] of playerIds.entries()) {
+      const processTarget = async (playerId: string, index: number): Promise<BulkTargetResult> => {
         if (Date.now() > deadline) {
-          results.push({ player_id: playerId, status: 'failed', error: 'bulk_deadline_exceeded' });
-          continue;
+          return { player_id: playerId, status: 'failed', error: 'bulk_deadline_exceeded' };
         }
 
         const row = byId.get(playerId);
-        if (!row) {
-          results.push({ player_id: playerId, status: 'failed', error: 'player_not_found' });
-          continue;
-        }
+        if (!row) return { player_id: playerId, status: 'failed', error: 'player_not_found' };
 
         const steamId64 = row.steamId64 !== null ? row.steamId64.toString() : null;
         const identity: PlayerIdentity = { eosId: row.eosId, steamId64, name: row.name };
         if (!identity.eosId && !identity.steamId64) {
-          results.push({ player_id: playerId, status: 'failed', error: 'target_identity_missing' });
-          continue;
+          return { player_id: playerId, status: 'failed', error: 'target_identity_missing' };
         }
 
         if (actionType === 'ban') {
           // Per-subject identifier checks happen before RCON so a missing
           // identifier is a clean per-target failure, not an enforce throw.
           if (banSubject === 'eos' && !identity.eosId) {
-            results.push({ player_id: playerId, status: 'failed', error: 'eos_missing' });
-            continue;
+            return { player_id: playerId, status: 'failed', error: 'eos_missing' };
           }
           if (banSubject === 'steam' && !identity.steamId64) {
-            results.push({ player_id: playerId, status: 'failed', error: 'steam_missing' });
-            continue;
+            return { player_id: playerId, status: 'failed', error: 'steam_missing' };
           }
           if (banSubject === 'ip' && !row.lastKnownIp) {
-            results.push({ player_id: playerId, status: 'failed', error: 'ip_missing' });
-            continue;
+            return { player_id: playerId, status: 'failed', error: 'ip_missing' };
           }
         }
 
@@ -425,10 +402,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
           const online =
             (identity.eosId !== null && onlineEos.has(identity.eosId)) ||
             (identity.steamId64 !== null && onlineSteam.has(identity.steamId64));
-          if (!online) {
-            results.push({ player_id: playerId, status: 'failed', error: 'target_offline' });
-            continue;
-          }
+          if (!online) return { player_id: playerId, status: 'failed', error: 'target_offline' };
         }
 
         let result: BulkTargetResult;
@@ -456,50 +430,39 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
                   error: 'rcon_failed',
                   detail: ruleOutcome.detail,
                 };
-            results.push(result);
-            await auditBulkTarget(req, reply, {
-              bulkGroup,
-              bulkSize,
+          } else {
+            const outcome = await enforceModerationAction(app, {
+              serverId: server.id,
               playerId,
+              identity,
               actionType,
-              banSubject,
               reason,
               banLength,
-              result,
+              banTarget: banSubject === 'eos' ? 'eos' : banSubject === 'steam' ? 'steam' : 'auto',
+              actorPlayerId: actor.playerId,
+              actorName: actor.canonicalName,
+              source: 'live_players',
+              extraContext: {
+                bulk_group: bulkGroup,
+                bulk_size: bulkSize,
+                bulk_index: index,
+                ban_subject: banSubject,
+              },
             });
-            continue;
-          }
-          const outcome = await enforceModerationAction(app, {
-            serverId: server.id,
-            playerId,
-            identity,
-            actionType,
-            reason,
-            banLength,
-            banTarget: banSubject === 'eos' ? 'eos' : banSubject === 'steam' ? 'steam' : 'auto',
-            actorPlayerId: actor.playerId,
-            actorName: actor.canonicalName,
-            source: 'live_players',
-            extraContext: {
-              bulk_group: bulkGroup,
-              bulk_size: bulkSize,
-              bulk_index: index,
-              ban_subject: banSubject,
-            },
-          });
-          if (outcome.ok) {
-            result = {
-              player_id: playerId,
-              status: 'applied',
-              moderation_action_id: outcome.actionId,
-            };
-          } else {
-            // `enforceModerationAction` only reports `ok: false` for an outcome
-            // that was not attempted or not ok, but that invariant does not
-            // survive the return-type boundary — re-narrow to read `reason`.
-            const rcon = outcome.outcome;
-            const detail = !rcon.attempted || !rcon.ok ? rcon.reason : undefined;
-            result = { player_id: playerId, status: 'failed', error: 'rcon_failed', detail };
+            if (outcome.ok) {
+              result = {
+                player_id: playerId,
+                status: 'applied',
+                moderation_action_id: outcome.actionId,
+              };
+            } else {
+              // `enforceModerationAction` only reports `ok: false` for an outcome
+              // that was not attempted or not ok, but that invariant does not
+              // survive the return-type boundary — re-narrow to read `reason`.
+              const rcon = outcome.outcome;
+              const detail = !rcon.attempted || !rcon.ok ? rcon.reason : undefined;
+              result = { player_id: playerId, status: 'failed', error: 'rcon_failed', detail };
+            }
           }
         } catch (err) {
           // The command may already have landed in game (the ledger insert or
@@ -509,7 +472,6 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
           req.log.error({ err, playerId, bulkGroup }, 'moderation bulk: target failed');
           result = { player_id: playerId, status: 'failed', error: 'internal_error' };
         }
-        results.push(result);
 
         // Audit every target the route actually reached through RCON,
         // applied or not: a command the panel saw time out may still have
@@ -526,7 +488,22 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
           banLength,
           result,
         });
-      }
+        return result;
+      };
+
+      // A few targets run at once: each is an RCON round trip plus a ledger
+      // transaction and an audit insert, so strictly one after another a full
+      // 50-target selection is mostly waiting. worker-rcon still runs one
+      // server's commands in stream order; the lanes only overlap the waits.
+      // `results` is positional, so the response keeps the request's order.
+      const results = new Array<BulkTargetResult>(playerIds.length);
+      const queue = playerIds.entries();
+      const runLane = async (): Promise<void> => {
+        for (const [index, playerId] of queue) {
+          results[index] = await processTarget(playerId, index);
+        }
+      };
+      await Promise.all(Array.from({ length: BULK_CONCURRENCY }, runLane));
 
       const applied = results.filter((row) => row.status === 'applied').length;
 

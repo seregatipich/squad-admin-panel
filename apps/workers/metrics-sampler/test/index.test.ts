@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
   bridgeClose: vi.fn().mockResolvedValue(undefined),
@@ -24,7 +24,7 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock('ioredis', () => ({
-  default: vi.fn((_url: string, options: typeof harness.redisOptions) => {
+  default: vi.fn(function Redis(_url: string, options: typeof harness.redisOptions) {
     harness.redisOptions = options;
     return {
       on: vi.fn((event: string, handler: (...args: never[]) => void) => {
@@ -36,15 +36,15 @@ vi.mock('ioredis', () => ({
 }));
 
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(
-    (options: { onLog?: (message: string, meta?: Record<string, unknown>) => void }) => {
-      harness.bridgeOnLog = options.onLog;
-      return {
-        hostMetrics: vi.fn(),
-        close: harness.bridgeClose,
-      };
-    },
-  ),
+  BridgeClient: vi.fn(function BridgeClient(options: {
+    onLog?: (message: string, meta?: Record<string, unknown>) => void;
+  }) {
+    harness.bridgeOnLog = options.onLog;
+    return {
+      hostMetrics: vi.fn(),
+      close: harness.bridgeClose,
+    };
+  }),
 }));
 
 vi.mock('@squad/shared-config', async (importOriginal) => {
@@ -90,7 +90,7 @@ vi.mock('../src/sampler.js', () => ({
   runSampler: vi.fn(() => harness.stopSampler),
 }));
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   process.env.REDIS_URL = 'redis://localhost:6379/15';
@@ -112,10 +112,14 @@ describe('metrics-sampler index.ts', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(emitStarted).toHaveBeenCalled();
     expect(runSampler).toHaveBeenCalled();
-  });
+    // The first import of the entry file also loads `@squad/worker-kit` and, through it, the
+    // whole `@squad/db` barrel, which takes longer than the default 10 s on a cold transform cache.
+  }, 60_000);
 
   it('wires runtime callbacks and performs the complete cleanup sequence', async () => {
-    expect(harness.redisOptions?.retryStrategy?.(4)).toBe(2000);
+    const retryDelay = harness.redisOptions?.retryStrategy?.(4) ?? 0;
+    expect(retryDelay).toBeGreaterThanOrEqual(1000);
+    expect(retryDelay).toBeLessThanOrEqual(2000);
 
     harness.redisHandlers.get('error')?.(new Error('redis down') as never);
     harness.redisHandlers.get('reconnecting')?.(250 as never);

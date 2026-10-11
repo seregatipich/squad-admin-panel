@@ -1,3 +1,6 @@
+import { formatAbsolute } from '@/components/ui/DateTime';
+import { INTL_LOCALE } from '@/i18n/config';
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
@@ -15,10 +18,10 @@ export function formatBytesPerSec(bytes: number): string {
   return `${formatBytes(bytes)}/s`;
 }
 
-export function formatPercent(used: number, total: number, decimals = 1): string {
+export function formatPercent(used: number, total: number): string {
   if (!Number.isFinite(total) || total <= 0) return '—';
   const pct = (used / total) * 100;
-  return `${pct.toFixed(decimals)}%`;
+  return `${pct.toFixed(1)}%`;
 }
 
 export function ratio(used: number, total: number): number {
@@ -89,6 +92,29 @@ export function dateInputToIso(value: string, endOfDay: boolean): string | null 
 }
 
 /**
+ * Date without a time of day (`20.07.2026`) in the panel's locale.
+ *
+ * @param value ISO timestamp; `null`, `undefined` or an unparsable value yields `fallback`.
+ * @param fallback What to show when there is no valid timestamp; defaults to an em dash.
+ */
+export function formatDateOnly(value: string | null | undefined, fallback = '—'): string {
+  if (!value) return fallback;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? fallback : date.toLocaleDateString(INTL_LOCALE);
+}
+
+/**
+ * The panel's absolute date-time (`09.07.2026, 13:05:00`, see {@link formatAbsolute}),
+ * for a value that may be missing.
+ *
+ * @param value ISO timestamp; `null`, `undefined` or an unparsable value yields `fallback`.
+ * @param fallback What to show when there is no valid timestamp; defaults to an em dash.
+ */
+export function formatDateOrDash(value: string | null | undefined, fallback = '—'): string {
+  return (value ? formatAbsolute(value) : null) ?? fallback;
+}
+
+/**
  * The panel's single `ru-RU` date-time format (`09.07.2026, 13:05`), rendered
  * in the browser's zone.
  *
@@ -99,7 +125,7 @@ export function formatDateTimeRu(iso: string | null | undefined, fallback = '—
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return fallback;
-  return date.toLocaleString('ru-RU', {
+  return date.toLocaleString(INTL_LOCALE, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

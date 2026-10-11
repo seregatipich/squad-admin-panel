@@ -28,23 +28,20 @@ export const playerReports = pgTable(
     claimedAt: timestamp('claimed_at', { withTimezone: true, mode: 'date' }),
     resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    statusCreatedIdx: index('player_reports_status_created_idx').on(table.status, table.createdAt),
+  (table) => [
+    index('player_reports_status_created_idx').on(table.status, table.createdAt),
     // Report analytics filter by a created_at window across every status (#71).
-    createdAtIdx: index('player_reports_created_at_idx').on(table.createdAt),
-    targetPlayerIdx: index('player_reports_target_player_idx').on(table.targetPlayerId),
-    serverIdx: index('player_reports_server_idx').on(table.serverId),
-    reporterCreatedIdx: index('player_reports_reporter_created_idx').on(
-      table.reporterPlayerId,
-      table.createdAt,
-    ),
-    handlerPlayerIdx: index('player_reports_handler_player_idx').on(table.handlerPlayerId),
-    sourceCheck: check('player_reports_source_enum', sql`source IN ('ingame','ui')`),
-    statusCheck: check(
+    index('player_reports_created_at_idx').on(table.createdAt),
+    index('player_reports_target_player_idx').on(table.targetPlayerId),
+    index('player_reports_server_idx').on(table.serverId),
+    index('player_reports_reporter_created_idx').on(table.reporterPlayerId, table.createdAt),
+    index('player_reports_handler_player_idx').on(table.handlerPlayerId),
+    check('player_reports_source_enum', sql`source IN ('ingame','ui')`),
+    check(
       'player_reports_status_enum',
       sql`status IN ('pending','in_review','resolved','rejected')`,
     ),
-  }),
+  ],
 );
 
 export type PlayerReportRow = typeof playerReports.$inferSelect;

@@ -1,4 +1,5 @@
 import { DEDUP_KEY, DEDUP_TTL_SECONDS } from '@squad/shared-types';
+import { reclaimPendingEntries } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
@@ -52,6 +53,11 @@ export interface StreamConsumerOptions {
   reclaimMinIdleMs?: number;
   reclaimBatchSize?: number;
   reclaimIntervalMs?: number;
+  /**
+   * Deliveries after which an entry whose handler keeps failing is moved to the `events:dlq`
+   * stream and acknowledged; see `reclaimPendingEntries` in `@squad/worker-kit`.
+   */
+  maxDeliveries?: number;
   streamRefreshMs?: number;
   /** Clock of the discovery and reclaim timers; injectable for tests. */
   now?: () => number;
@@ -137,32 +143,32 @@ async function processEntrySafely(
   }
 }
 
-async function reclaimPendingEntries(
+async function reclaimStreamPending(
   opts: StreamConsumerOptions,
   stream: string,
   minIdleMs: number,
   batchSize: number,
 ): Promise<void> {
-  let claimed: [string, string[]][];
   try {
-    const result = (await opts.redis.xautoclaim(
-      stream,
-      opts.group,
-      opts.consumer,
-      minIdleMs,
-      '0-0',
-      'COUNT',
-      batchSize,
-    )) as [string, [string, string[]][], string[]];
-    claimed = result?.[1] ?? [];
+    await reclaimPendingEntries(
+      opts.redis,
+      opts.log,
+      {
+        stream,
+        group: opts.group,
+        consumer: opts.consumer,
+        minIdleMs,
+        batchSize,
+        maxDeliveries: opts.maxDeliveries,
+      },
+      (id, fields) => processEntry(opts, stream, id, fields),
+    );
   } catch (err) {
     const message = (err as Error).message;
     if (!message.includes('NOGROUP')) {
       opts.log.warn({ stream, group: opts.group, err: message }, 'xautoclaim failed');
     }
-    return;
   }
-  for (const [id, fields] of claimed) await processEntrySafely(opts, stream, id, fields);
 }
 
 /**
@@ -248,7 +254,7 @@ export async function runStreamConsumer(opts: StreamConsumerOptions): Promise<vo
     if (now() >= nextReclaimAt) {
       nextReclaimAt = now() + reclaimIntervalMs;
       for (const stream of readable) {
-        await reclaimPendingEntries(opts, stream, reclaimMinIdleMs, reclaimBatchSize);
+        await reclaimStreamPending(opts, stream, reclaimMinIdleMs, reclaimBatchSize);
       }
     }
 

@@ -1,12 +1,16 @@
 import { playerDiscordLinks, players, roles, servers } from '@squad/db/schema';
-import { and, eq, gt, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { normalizePlayerName } from '@squad/shared-config';
+import { lenientOptional, parseJson } from '@squad/shared-types';
+import { and, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 
 import type { AuditActor } from '../lib/audit.js';
 import {
   buildPlayerCardContent,
   buildStatusContent,
   type StatusSnapshot,
+  statusSnapshotSchema,
   verifyInteractionSignature,
 } from '../lib/discord-interactions.js';
 import { loadUserPermissions } from '../lib/rbac.js';
@@ -39,17 +43,27 @@ const INTERACTION_APPLICATION_COMMAND = 2;
  */
 const SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 
-interface InteractionOption {
-  name?: string;
-  value?: unknown;
-}
+const interactionUserSchema = z.object({
+  id: lenientOptional(z.string()),
+  username: lenientOptional(z.string()),
+});
 
-interface InteractionBody {
-  type?: number;
-  data?: { name?: string; options?: InteractionOption[] };
-  member?: { user?: { id?: string; username?: string } };
-  user?: { id?: string; username?: string };
-}
+/** The part of Discord's interaction payload the commands read; the rest is ignored. */
+const interactionBodySchema = z.object({
+  type: lenientOptional(z.number()),
+  data: lenientOptional(
+    z.object({
+      name: lenientOptional(z.string()),
+      options: lenientOptional(
+        z.array(z.object({ name: lenientOptional(z.string()), value: z.unknown() }).nullable()),
+      ),
+    }),
+  ),
+  member: lenientOptional(z.object({ user: lenientOptional(interactionUserSchema) })),
+  user: lenientOptional(interactionUserSchema),
+});
+
+type InteractionBody = z.infer<typeof interactionBodySchema>;
 
 /** What this plugin's JSON content-type parser hands the route. */
 interface ParsedInteraction {
@@ -90,7 +104,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
     try {
       const parsed: ParsedInteraction = {
         raw: String(body),
-        parsed: JSON.parse(String(body)) as InteractionBody,
+        parsed: parseJson(interactionBodySchema, String(body), 'discord interaction'),
       };
       done(null, parsed);
     } catch {
@@ -105,13 +119,14 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
       config: {
         audit: { action: 'discord.interaction', resource: 'discord_command' },
         public: true,
+        // Counted before the signature check, so it also bounds a flood of forged requests.
+        rateLimit: { max: 120, timeWindow: '1 minute' },
       },
     },
     async (req, reply) => {
       const publicKeyHex = app.config.DISCORD_PUBLIC_KEY;
       if (!publicKeyHex) {
-        reply.code(503);
-        return { error: 'discord_interactions_not_configured' };
+        return reply.code(503).send({ error: 'discord_interactions_not_configured' });
       }
 
       const rawBody = isParsedInteraction(req.body) ? req.body.raw : '';
@@ -120,18 +135,15 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
       const signature = req.headers['x-signature-ed25519'];
       const timestamp = req.headers['x-signature-timestamp'];
       if (typeof signature !== 'string' || typeof timestamp !== 'string') {
-        reply.code(401);
-        return { error: 'invalid_signature' };
+        return reply.code(401).send({ error: 'invalid_signature' });
       }
       if (
         !verifyInteractionSignature({ publicKeyHex, signatureHex: signature, timestamp, rawBody })
       ) {
-        reply.code(401);
-        return { error: 'invalid_signature' };
+        return reply.code(401).send({ error: 'invalid_signature' });
       }
       if (!isFreshTimestamp(timestamp, Date.now())) {
-        reply.code(401);
-        return { error: 'stale_timestamp' };
+        return reply.code(401).send({ error: 'stale_timestamp' });
       }
 
       if (body.type === INTERACTION_PING) return { type: PONG };
@@ -153,9 +165,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
       // Same gate as a panel session: loadUserPermissions ignores a role whose
       // role_expires_at has passed even before the role-expirer tick strips it.
       const actorPermissions = await loadUserPermissions(app.db, link.playerId);
-      if (!actorPermissions.panelAccess) {
-        return ephemeral('У вашей роли нет доступа к панели.');
-      }
+      if (!actorPermissions.panelAccess) return ephemeral('У вашей роли нет доступа к панели.');
 
       const auditActor: AuditActor = { kind: 'steam', playerId: link.playerId, tokenId: null };
       const name = body.data?.name ?? '';
@@ -179,7 +189,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
             let status: StatusSnapshot | null = null;
             if (raw) {
               try {
-                status = JSON.parse(raw) as StatusSnapshot;
+                status = parseJson(statusSnapshotSchema, raw, 'rcon status snapshot');
               } catch {
                 status = null;
               }
@@ -195,6 +205,9 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
         const query = (optionValue(body, 'query') ?? '').trim();
         if (!query) return ephemeral('Укажите имя или SteamID64.');
         const digits = /^\d{17}$/.test(query);
+        // Names are matched on the normalised column, the one the pg_trgm index
+        // serves (migration 0126); `canonical_name` has no trigram index.
+        const normalizedName = normalizePlayerName(query);
         const [found] = digits
           ? await app.db
               .select({
@@ -212,7 +225,11 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
                 steamId64: players.steamId64,
               })
               .from(players)
-              .where(ilike(players.canonicalName, containsPattern(query)))
+              .where(
+                normalizedName
+                  ? like(players.canonicalNameNormalized, containsPattern(normalizedName))
+                  : sql`false`,
+              )
               .limit(1);
         audit('discord.command.player');
         if (!found) return ephemeral('Игрок не найден.');
@@ -243,7 +260,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
               players?: { steam_id64?: string; name?: string }[];
             };
             for (const p of roster.players ?? []) {
-              if (p?.steam_id64 && /^\d{17}$/.test(p.steam_id64)) {
+              if (p.steam_id64 && /^\d{17}$/.test(p.steam_id64)) {
                 rosterNames.set(p.steam_id64, p.name ?? p.steam_id64);
               }
             }

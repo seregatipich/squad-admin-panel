@@ -357,41 +357,4 @@ describe('CombatLog — ошибки и пагинация', () => {
       expect(combatListCalls(fetchMock).some((u) => u.includes('cursor=c2'))).toBe(true),
     );
   });
-
-  it('не повторяет провалившуюся подгрузку сама, пока не нажата «Показать ещё»', async () => {
-    let observerCallback: IntersectionObserverCallback | undefined;
-    class CapturingIntersectionObserver {
-      constructor(callback: IntersectionObserverCallback) {
-        observerCallback = callback;
-      }
-      observe() {}
-      disconnect() {}
-      unobserve() {}
-    }
-    vi.stubGlobal('IntersectionObserver', CapturingIntersectionObserver);
-    const fetchMock = combatFetch((url) =>
-      url.includes('cursor=')
-        ? Promise.resolve(new Response(null, { status: 500 }))
-        : listResponse([historyRow(1)], 'c1'),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    render(<CombatLog />);
-    await vi.waitFor(() => expect(observerCallback).toBeDefined());
-    const moreCalls = () => combatListCalls(fetchMock).filter((u) => u.includes('cursor=')).length;
-
-    await act(async () => {
-      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
-    });
-    await vi.waitFor(() => expect(moreCalls()).toBe(1));
-    await screen.findByText('Сервер вернул ошибку (код 500).');
-
-    await act(async () => {
-      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(moreCalls()).toBe(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
-    await vi.waitFor(() => expect(moreCalls()).toBe(2));
-  });
 });

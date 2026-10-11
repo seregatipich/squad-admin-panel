@@ -128,6 +128,34 @@ describe('LogList', () => {
     );
   });
 
+  it('requests the 1000 entries the subtitle promises (LOGS: subtitle vs. the API default of 500)', async () => {
+    const fetchMock = stubFetch();
+    render(<LogList servers={SERVERS} canExport={true} />);
+    await screen.findByText('запрос обработан');
+
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(new URL(url, 'http://localhost').searchParams.get('limit')).toBe('1000');
+  });
+
+  it('keeps polling for the first entry when the initial load returned none', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let call = 0;
+    const fetchMock = vi.fn(() => {
+      call += 1;
+      // Первый запрос (без after=) пуст, второй — с записью: без курсора
+      // опрос не должен был бы вовсе повториться.
+      const entries = call === 1 ? [] : [ENTRIES[1]];
+      return Promise.resolve(new Response(JSON.stringify({ entries }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LogList servers={SERVERS} canExport={true} />);
+
+    await vi.waitFor(() => expect(screen.getByText('Записей нет')).toBeInTheDocument());
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(screen.getByText('запрос обработан')).toBeInTheDocument());
+  });
+
   // #781: config-sync is a real source; it must be listed and survive a narrowed filter.
   it('offers config-sync as a source and keeps it in a narrowed filter', async () => {
     const fetchMock = stubFetch();
@@ -149,22 +177,25 @@ describe('LogList', () => {
   // #778: an empty first page (fresh stream, or a filter matching none of the
   // recent entries) used to leave no cursor, so polling never started.
   it('keeps tailing after an empty first response', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(new Response(JSON.stringify({ entries: [], newest_scanned_id: '0-0' }))),
     );
     vi.stubGlobal('fetch', fetchMock);
     render(<LogList servers={SERVERS} canExport={true} />);
+    await vi.waitFor(() => expect(screen.getByText('Записей нет')).toBeInTheDocument());
 
-    await waitFor(
-      () =>
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('after=0-0'))).toBe(true),
-      { timeout: 3000 },
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('after=0-0'))).toBe(true),
     );
   });
 
   // Regression (#186): the live tail advanced only past matching entries, so a
   // run of filtered-out entries was re-read forever and later matches never came.
   it('advances the live-tail cursor to the newest scanned id even when nothing matched', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn((url: string) => {
       const body = url.includes('after=')
         ? { entries: [], newest_scanned_id: '200-0' }
@@ -173,15 +204,16 @@ describe('LogList', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<LogList servers={SERVERS} canExport={true} />);
+    await vi.waitFor(() => expect(screen.getByText('Записей нет')).toBeInTheDocument());
 
-    await waitFor(
-      () => {
-        const urls = fetchMock.mock.calls.map(([url]) => url);
-        expect(urls.some((u) => u.includes('after=100-0'))).toBe(true);
-        expect(urls.some((u) => u.includes('after=200-0'))).toBe(true);
-      },
-      { timeout: 4000 },
-    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await vi.waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([url]) => url);
+      expect(urls.some((u) => u.includes('after=100-0'))).toBe(true);
+      expect(urls.some((u) => u.includes('after=200-0'))).toBe(true);
+    });
   });
 
   it('hides the export link without the host:metrics permission', async () => {

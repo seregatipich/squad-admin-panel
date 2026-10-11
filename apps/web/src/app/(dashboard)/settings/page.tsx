@@ -1,19 +1,8 @@
 'use client';
 
-import {
-  Button,
-  GroupedList,
-  GroupedRow,
-  InlineBanner,
-  PageHeader,
-  Skeleton,
-} from '@/components/ui';
+import { GroupedList, GroupedRow, PageHeader, Skeleton } from '@/components/ui';
+import { useMe } from '@/lib/me-context';
 import { NAV_GROUPS, type NavItem } from '@/lib/nav';
-import { useApiResource } from '@/lib/use-polled-resource';
-
-interface Me {
-  permissions: string[];
-}
 
 /**
  * Колонки раздела «Настройки» ровно в том виде, в каком их показывает верхняя
@@ -39,8 +28,7 @@ const SETTINGS_COLUMNS: NavItem[] =
  * экономики, поэтому фильтр по `requiresEconomy` здесь не нужен.
  */
 export default function SettingsIndexPage() {
-  const { data, errorMessage: error, refresh } = useApiResource<Me>('/api/v1/me');
-  const me = data ?? null;
+  const { me } = useMe();
 
   const visibleColumns = me
     ? SETTINGS_COLUMNS.map((column) => ({
@@ -60,23 +48,8 @@ export default function SettingsIndexPage() {
         subtitle="Панель, модерация, игровые правила, автоматика и интеграции."
       />
 
-      {error ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось загрузить список настроек"
-          description={error}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
-
       {me === null ? (
-        error ? null : (
-          <Skeleton variant="card" count={4} label="Загрузка списка настроек" />
-        )
+        <Skeleton variant="card" count={4} label="Загрузка списка настроек" />
       ) : (
         visibleColumns.map((column) => (
           <GroupedList key={column.label} title={column.label}>

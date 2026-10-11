@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 /** Default lookback window (in days) applied when a caller omits `from`. */
 const DEFAULT_WINDOW_DAYS = 7;
@@ -14,6 +14,9 @@ export const POPULAR_LIMIT_DEFAULT = 10;
 /** Hard cap on the `limit` query parameter for popular-maps/popular-layers. */
 export const POPULAR_LIMIT_MAX = 50;
 const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
+/** How long a panel dashboard payload is served from Redis. */
+const DASHBOARD_CACHE_TTL_SECONDS = 60;
 
 const dashboardQuery = z.object({
   server_id: z.guid().optional(),
@@ -107,7 +110,9 @@ export async function computeAnalyticsAggregates(
         AND m.started_at < ${toIso}::timestamptz
         AND (${serverId}::uuid IS NULL OR m.server_id = ${serverId}::uuid)`;
 
-  const summaryRows = await app.db.execute<{
+  // The six aggregates are independent reads, so they run concurrently: the
+  // request costs the slowest of them (the peak-hour sweep), not their sum.
+  const summaryQuery = app.db.execute<{
     total_matches: number;
     avg_duration: number | null;
   }>(sql`
@@ -116,11 +121,10 @@ export async function computeAnalyticsAggregates(
         FROM matches m
         WHERE ${matchFilter}
       `);
-  const summaryRow = summaryRows[0];
 
   // `sum(...)::bigint` arrives as a decimal string (postgres-js keeps int8
   // precision), hence the Number() conversion below.
-  const presenceRows = await app.db.execute<{
+  const presenceQuery = app.db.execute<{
     online_seconds: string;
     unique_players: number;
   }>(sql`
@@ -131,25 +135,15 @@ export async function computeAnalyticsAggregates(
           AND p.day <= ${toIso}::date
           AND (${serverId}::uuid IS NULL OR p.server_id = ${serverId}::uuid)
       `);
-  const presenceRow = presenceRows[0];
 
-  const outcomeRows = await app.db.execute<{ winner: string | null; count: number }>(sql`
+  const outcomeQuery = app.db.execute<{ winner: string | null; count: number }>(sql`
         SELECT m.winner AS winner, count(*)::int AS count
         FROM matches m
         WHERE ${matchFilter}
         GROUP BY m.winner
       `);
-  const outcomes = { team1: 0, team2: 0, draw: 0, unknown: 0, total: 0 };
-  for (const row of outcomeRows) {
-    const count = Number(row.count);
-    outcomes.total += count;
-    if (row.winner === 'team1') outcomes.team1 += count;
-    else if (row.winner === 'team2') outcomes.team2 += count;
-    else if (row.winner === 'draw') outcomes.draw += count;
-    else outcomes.unknown += count;
-  }
 
-  const mapRows = await app.db.execute<{ map: string; matches: number }>(sql`
+  const mapQuery = app.db.execute<{ map: string; matches: number }>(sql`
         SELECT m.map AS map, count(*)::int AS matches
         FROM matches m
         WHERE ${matchFilter} AND m.map IS NOT NULL
@@ -158,7 +152,7 @@ export async function computeAnalyticsAggregates(
         LIMIT ${limit}
       `);
 
-  const layerRows = await app.db.execute<{ layer: string; matches: number }>(sql`
+  const layerQuery = app.db.execute<{ layer: string; matches: number }>(sql`
         SELECT m.layer AS layer, count(*)::int AS matches
         FROM matches m
         WHERE ${matchFilter} AND m.layer IS NOT NULL
@@ -179,7 +173,7 @@ export async function computeAnalyticsAggregates(
   // re-scanned the whole session history once per tick (~2 200 times for a
   // 92-day window), which let the anonymous /api/v1/public/stats route pin
   // Postgres (#9).
-  const peakRows = await app.db.execute<{ hour: number; peak: number }>(sql`
+  const peakQuery = app.db.execute<{ hour: number; peak: number }>(sql`
         WITH bounds AS (
           SELECT date_trunc('hour', ${fromIso}::timestamptz AT TIME ZONE 'UTC') AS first_tick,
                  ${toIso}::timestamptz AT TIME ZONE 'UTC' AS last_wall
@@ -223,6 +217,27 @@ export async function computeAnalyticsAggregates(
         FROM samples
         GROUP BY 1
       `);
+  const [summaryRows, presenceRows, outcomeRows, mapRows, layerRows, peakRows] = await Promise.all([
+    summaryQuery,
+    presenceQuery,
+    outcomeQuery,
+    mapQuery,
+    layerQuery,
+    peakQuery,
+  ]);
+  const summaryRow = summaryRows[0];
+  const presenceRow = presenceRows[0];
+
+  const outcomes = { team1: 0, team2: 0, draw: 0, unknown: 0, total: 0 };
+  for (const row of outcomeRows) {
+    const count = Number(row.count);
+    outcomes.total += count;
+    if (row.winner === 'team1') outcomes.team1 += count;
+    else if (row.winner === 'team2') outcomes.team2 += count;
+    else if (row.winner === 'draw') outcomes.draw += count;
+    else outcomes.unknown += count;
+  }
+
   const peakByHourMap = new Map<number, number>();
   for (const row of peakRows) {
     peakByHourMap.set(Number(row.hour), Number(row.peak));
@@ -286,21 +301,22 @@ const analyticsRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: dashboardQuery },
     },
     async (req, reply) => {
-      const guard = panelGuard(req, reply);
-      if (guard) return guard;
-
       const serverId = req.query.server_id ?? null;
-      const { from, to } = resolveWindow(req.query.from, req.query.to);
+      // An omitted `to` means "now"; floored to the minute so the dashboard's
+      // polling lands on one cache entry instead of a new key every call.
+      const toRaw =
+        req.query.to ?? new Date(Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS).toISOString();
+      const { from, to } = resolveWindow(req.query.from, toRaw);
       const fromIso = from.toISOString();
       const toIso = to.toISOString();
       const limit = req.query.limit;
 
-      const aggregates = await computeAnalyticsAggregates(app, {
-        serverId,
-        fromIso,
-        toIso,
-        limit,
-      });
+      const aggregates = await readThroughJsonCache(
+        app,
+        `analytics-dashboard:v1:${serverId ?? 'all'}:${fromIso}:${toIso}:${limit}`,
+        DASHBOARD_CACHE_TTL_SECONDS,
+        () => computeAnalyticsAggregates(app, { serverId, fromIso, toIso, limit }),
+      );
 
       const payload: DashboardPayload = {
         server_id: serverId,

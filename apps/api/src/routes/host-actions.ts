@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { cleanupOrphans } from '../lib/cleanup-orphans.js';
+import { requestUser } from '../lib/request-user.js';
 
 const hostActionsRoutes: FastifyPluginAsync = async (app) => {
   app.post(
@@ -16,11 +17,8 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         return { status: res.status };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        if (/closed|reset|EPIPE/i.test(message)) {
-          return { status: 'restarting' };
-        }
-        reply.code(502);
-        return { error: 'bridge_unreachable', detail: message };
+        if (/closed|reset|EPIPE/i.test(message)) return { status: 'restarting' };
+        return reply.code(502).send({ error: 'bridge_unreachable', detail: message });
       }
     },
   );
@@ -41,8 +39,8 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         db: app.db,
         bridge: app.bridge,
         log: req.log,
-        actorPlayerId: req.user?.playerId ?? null,
-        actorIp: req.ip ?? null,
+        actorPlayerId: requestUser(req).playerId,
+        actorIp: req.ip,
       });
     },
   );
@@ -88,8 +86,7 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         req.log.error({ err: message }, 'docker_prune failed');
-        reply.code(502);
-        return { error: 'docker_prune_failed', detail: message };
+        return reply.code(502).send({ error: 'docker_prune_failed', detail: message });
       }
     },
   );

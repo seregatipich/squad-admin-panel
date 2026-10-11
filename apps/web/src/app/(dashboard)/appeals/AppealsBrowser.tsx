@@ -5,7 +5,6 @@ import {
   appealErrorResponseSchema,
   appealListResponseSchema,
 } from '@squad/shared-types';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -27,21 +26,19 @@ import {
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { buildQueueApiQuery, buildQueueQueryString, totalPages } from '@/lib/queue-filters';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { backToFirstPage, useUrlFilters } from '@/lib/use-url-filters';
 import {
-  type AppealFilters,
   type AppealStatus,
   allowedTransitions,
   appealNumberLabel,
-  buildApiQuery,
-  buildQueryString,
   formatDateTime,
   isTerminal,
   NOTE_MAX,
   parseFilters,
   STATUS_FILTERS,
   STATUS_LABELS,
-  totalPages,
 } from './helpers';
 
 const ACTION_LABELS: Record<AppealStatus, string> = {
@@ -116,10 +113,7 @@ const PAGINATION_LABELS = {
  * заявитель на странице `/appeal/<token>`, `internal_note` — только панель.
  */
 export function AppealsBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = parseFilters(searchParams);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueueQueryString, backToFirstPage);
 
   const [items, setItems] = useState<AppealItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -132,14 +126,6 @@ export function AppealsBrowser() {
   const [decisionNote, setDecisionNote] = useState<Record<string, string>>({});
   const [internalNote, setInternalNote] = useState<Record<string, string>>({});
 
-  const navigate = useCallback(
-    (partial: Partial<AppealFilters>) => {
-      const next = { ...filters, ...partial, page: partial.page ?? 1 };
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
   // `navigate` is recreated on every render (it closes over the freshly
   // parsed `filters`), so `load` reads it through a ref instead of listing it
   // as a dependency — otherwise the mount/poll effect below would refire on
@@ -167,7 +153,7 @@ export function AppealsBrowser() {
       setError(null);
       try {
         const result = await apiResult<unknown>(
-          `/api/v1/appeals?${buildApiQuery({ status: filterStatus, page: filterPage })}`,
+          `/api/v1/appeals?${buildQueueApiQuery({ status: filterStatus, page: filterPage })}`,
         );
         if (generation !== loadGeneration.current) return;
         if (!result.ok) {

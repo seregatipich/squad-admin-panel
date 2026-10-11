@@ -112,6 +112,8 @@ export default fp(async (app) => {
   // Events tagged with another instance's id (or untagged, e.g. published
   // directly by a worker) are still emitted for cross-process fan-out.
   const instanceId = randomUUID();
+  // How `publish` serialises the tag below: `JSON.stringify` emits no spaces.
+  const ownOriginTag = `"_origin":"${instanceId}"`;
 
   const localEmit = (event: LiveEvent) => emitter.emit('event', event);
   // Types already reported as dropped, so a worker publishing an unknown type
@@ -127,6 +129,9 @@ export default fp(async (app) => {
     });
     subscriber.on('message', (channel: string, raw: string) => {
       if (channel === LIVE_BUS_CHANNEL) {
+        // The echo of this instance's own publish carries its origin tag and is
+        // dropped below; checking the raw text first spares parsing it.
+        if (raw.includes(ownOriginTag)) return;
         const parsed = parseJson(raw);
         const frame = toLiveFrame(parsed);
         if (!frame) {

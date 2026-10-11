@@ -1,6 +1,6 @@
 import { servers } from '@squad/db/schema';
 import { type HeartbeatPayload, heartbeatKey, MONITORED_WORKERS } from '@squad/shared-config';
-import { sql } from 'drizzle-orm';
+import { isNull, sql } from 'drizzle-orm';
 import fp from 'fastify-plugin';
 
 /** Default upper bound for each `/ready` dependency probe. */
@@ -11,13 +11,6 @@ const READY_CHECK_TIMEOUT_MS = 1_000;
  * and the dashboard all poll it, so the probes run at most once per window.
  */
 const READY_CACHE_TTL_MS = 2_000;
-
-/**
- * Workers that publish a heartbeat but have no compose service, so they are
- * not in `MONITORED_WORKERS` (nothing alerts when they stop) yet still show on
- * `/api/v1/health/workers` while they run.
- */
-export const UNMONITORED_WORKER_HEARTBEATS = ['backup', 'stats'] as const;
 
 interface HealthPluginOptions {
   /** Per-check timeout for `/ready`; defaults to {@link READY_CHECK_TIMEOUT_MS}. */
@@ -139,12 +132,11 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
       // replaces a SCAN of the whole keyspace plus a GET per key. Each
       // server's RNSquadJS sidecar publishes `rnsquadjs:<server id>`
       // (docker/rnsquadjs/plugins/panelBridge/src/heartbeat.ts).
-      const serverRows = await app.db.select({ id: servers.id }).from(servers);
-      const names = [
-        ...MONITORED_WORKERS,
-        ...UNMONITORED_WORKER_HEARTBEATS,
-        ...serverRows.map((row) => `rnsquadjs:${row.id}`),
-      ];
+      const serverRows = await app.db
+        .select({ id: servers.id })
+        .from(servers)
+        .where(isNull(servers.deletedAt));
+      const names = [...MONITORED_WORKERS, ...serverRows.map((row) => `rnsquadjs:${row.id}`)];
       const values = await app.redis.mget(names.map(heartbeatKey));
 
       const now = Date.now();

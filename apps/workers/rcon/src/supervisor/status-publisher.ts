@@ -21,6 +21,34 @@ const PUBLISHED_STATUS_FIELDS = [
   'roster_parse_error',
 ] as const;
 
+/** TTL of the `rcon:roster` / `rcon:squads` snapshots: a stopped worker's data disappears after this. */
+const SNAPSHOT_TTL_SECONDS = 90;
+
+/**
+ * Refreshes a cached snapshot whose content did not change without resending
+ * it: overwrites only the fixed-width `polled_at` timestamp (`SETRANGE`) and
+ * renews the TTL. A roster is ~25 KB and Redis appends every `SET` to the AOF
+ * in full, so rewriting it every 2 s was ~1 GB/day per server; this logs a few
+ * dozen bytes. Returns 0 (and writes nothing) when the key is gone, because
+ * `SETRANGE` on a missing key would create a zero-padded, unparsable value.
+ *
+ * KEYS[1] snapshot key; ARGV[1] byte offset of `polled_at`; ARGV[2] new
+ * `polled_at`; ARGV[3] TTL in seconds.
+ */
+const REFRESH_SNAPSHOT_SCRIPT = `
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('SETRANGE', KEYS[1], ARGV[1], ARGV[2])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 1`;
+
+/** What the last successful full `SET` of a snapshot stored, to tell a refresh from a rewrite. */
+interface CachedSnapshot {
+  content: string;
+  polledAtLength: number;
+}
+
+type SnapshotField = 'players' | 'squads';
+
 type ConnectedStatus = Partial<
   Record<(typeof PUBLISHED_STATUS_FIELDS)[number] | 'last_poll_at' | 'tickrate_rt', unknown>
 >;
@@ -41,6 +69,11 @@ export class StatusPublisher {
   private lastPublishedStatus: string | null = null;
   /** Signature of the last `rcon.roster` composition actually published; see {@link writeRoster}. */
   private lastPublishedRoster: string | null = null;
+  /** The `rcon:roster` / `rcon:squads` content currently in Redis, per snapshot field; null when unknown. */
+  private readonly cachedSnapshots: Record<SnapshotField, CachedSnapshot | null> = {
+    players: null,
+    squads: null,
+  };
 
   constructor(
     private readonly target: Target,
@@ -100,18 +133,15 @@ export class StatusPublisher {
     }
   }
 
+  /**
+   * Caches the roster in `rcon:roster:{id}` and announces a changed
+   * composition on the live bus. Every call keeps `polled_at` and the TTL
+   * fresh (readers treat the key as "polled this recently"), but the ~25 KB
+   * body is only resent when the roster itself changed; see {@link cacheSnapshot}.
+   */
   async writeRoster(entries: RosterEntry[], polledAt: string): Promise<void> {
-    const key = `rcon:roster:${this.target.serverId}`;
-    try {
-      await this.opts.redis.set(
-        key,
-        JSON.stringify({ server_id: this.target.serverId, polled_at: polledAt, players: entries }),
-        'EX',
-        90,
-      );
-    } catch {
-      // roster cache is telemetry; the live event below still fans out
-    }
+    // Telemetry only: a failed cache write must not stop the live event below.
+    await this.cacheSnapshot('players', entries, polledAt);
     // `scheduleRosterRefresh` calls this on every tick (every
     // rosterIntervalMs, default 2s) even when nobody joined, left, or moved
     // squads. Publishing unconditionally turned every open server page into
@@ -148,17 +178,50 @@ export class StatusPublisher {
     }
   }
 
+  /** Caches the squads in `rcon:squads:{id}`; see {@link cacheSnapshot}. Never throws. */
   async writeSquads(squads: RconSquad[], polledAt: string): Promise<void> {
-    const key = `rcon:squads:${this.target.serverId}`;
+    await this.cacheSnapshot('squads', squads, polledAt);
+  }
+
+  /**
+   * Writes `rcon:{roster|squads}:{id}` as `{server_id, polled_at, <field>}`.
+   * The body is sent with a full `SET` only when `items` differ from what the
+   * last `SET` stored (or that is unknown); otherwise only `polled_at` and the
+   * TTL are refreshed in place ({@link REFRESH_SNAPSHOT_SCRIPT}), so readers
+   * still see a fresh `polled_at` while Redis logs a few bytes instead of the
+   * whole snapshot. A Redis failure is swallowed and makes the next call
+   * rewrite the body.
+   */
+  private async cacheSnapshot(
+    field: SnapshotField,
+    items: unknown[],
+    polledAt: string,
+  ): Promise<void> {
+    const key = `rcon:${field === 'players' ? 'roster' : 'squads'}:${this.target.serverId}`;
+    const content = JSON.stringify(items);
+    const cached = this.cachedSnapshots[field];
+    const prefix = `{"server_id":${JSON.stringify(this.target.serverId)},"polled_at":"`;
     try {
+      if (cached?.content === content && cached.polledAtLength === polledAt.length) {
+        const refreshed = await this.opts.redis.eval(
+          REFRESH_SNAPSHOT_SCRIPT,
+          1,
+          key,
+          Buffer.byteLength(prefix),
+          polledAt,
+          SNAPSHOT_TTL_SECONDS,
+        );
+        if (refreshed === 1) return;
+      }
       await this.opts.redis.set(
         key,
-        JSON.stringify({ server_id: this.target.serverId, polled_at: polledAt, squads }),
+        `${prefix}${polledAt}","${field}":${content}}`,
         'EX',
-        90,
+        SNAPSHOT_TTL_SECONDS,
       );
+      this.cachedSnapshots[field] = { content, polledAtLength: polledAt.length };
     } catch {
-      // squad cache is telemetry; it must not derail player identity polling
+      this.cachedSnapshots[field] = null;
     }
   }
 }

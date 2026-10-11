@@ -198,6 +198,23 @@ describe('runScheduledTaskTick', () => {
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
     expect(deps.setLastExecutedAt).not.toHaveBeenCalled();
     expect(deps.recordRun).not.toHaveBeenCalled();
+    expect(deps.diag.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'scheduled_task.run_ok' }),
+    );
+  });
+
+  it('emits scheduled_task.run_ok when a task was executed', async () => {
+    const entry = makeEntry({ scheduledAt: new Date('2026-07-11T10:00:00.000Z') });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
+    });
+
+    await runScheduledTaskTick(deps);
+
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'scheduled_task.run_ok', severity: 'info' }),
+    );
   });
 
   it('skips a due task (without advancing the cursor) and records skipped_depot_update when depot:updating is set', async () => {

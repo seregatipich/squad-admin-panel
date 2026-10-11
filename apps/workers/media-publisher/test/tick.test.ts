@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 import {
   computeBackoffMs,
   MEDIA_PUBLISH_BACKOFF_BASE_MS,
@@ -31,11 +31,11 @@ function makeJob(overrides: Partial<MediaPublicationJob> = {}): MediaPublication
 }
 
 interface RecordedDeps extends MediaPublisherTickDeps {
-  markPublished: ReturnType<typeof vi.fn>;
-  markRetry: ReturnType<typeof vi.fn>;
-  markFailed: ReturnType<typeof vi.fn>;
-  deferUnconfigured: ReturnType<typeof vi.fn>;
-  releaseIfEnabled: ReturnType<typeof vi.fn>;
+  markPublished: Mock<MediaPublisherTickDeps['markPublished']>;
+  markRetry: Mock<MediaPublisherTickDeps['markRetry']>;
+  markFailed: Mock<MediaPublisherTickDeps['markFailed']>;
+  deferUnconfigured: Mock<MediaPublisherTickDeps['deferUnconfigured']>;
+  releaseIfEnabled: Mock<MediaPublisherTickDeps['releaseIfEnabled']>;
   emitted: { kind: string; payload?: Record<string, unknown> }[];
 }
 
@@ -107,6 +107,7 @@ describe('runMediaPublisherTick', () => {
     expect(deps.markFailed).not.toHaveBeenCalled();
     expect(deps.markRetry).toHaveBeenCalledTimes(1);
     const patch = deps.markRetry.mock.calls[0]?.[1];
+    if (!patch) throw new Error('markRetry was not called');
     expect(patch.error).toBe('quota_exceeded');
     // A quota wall is not the job's fault: the attempt counter must not advance,
     // otherwise a long outage would burn the job's retry budget and fail it.
@@ -143,6 +144,7 @@ describe('runMediaPublisherTick', () => {
     await runMediaPublisherTick(deps);
 
     const patch = deps.markRetry.mock.calls[0]?.[1];
+    if (!patch) throw new Error('markRetry was not called');
     expect(patch.attempts).toBe(3);
     expect(patch.error).toBe('telegram_5xx');
     expect(patch.nextAttemptAt.getTime()).toBe(NOW.getTime() + computeBackoffMs(3));
@@ -206,6 +208,7 @@ describe('runMediaPublisherTick', () => {
     expect(deps.deferUnconfigured).toHaveBeenCalledTimes(1);
     const [id, nextAttemptAt] = deps.deferUnconfigured.mock.calls[0] ?? [];
     expect(id).toBe(job.id);
+    if (!nextAttemptAt) throw new Error('deferUnconfigured got no next attempt time');
     expect(nextAttemptAt.getTime()).toBeGreaterThan(NOW.getTime());
     expect(deps.emitted.map((e) => e.kind)).toContain('media_publish.skipped');
   });
@@ -344,5 +347,16 @@ describe('computeBackoffMs', () => {
       previous = delay;
     }
     expect(computeBackoffMs(40)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+  });
+
+  it('stays at the maximum for an attempt count whose power overflows', () => {
+    expect(computeBackoffMs(2_000)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+    expect(computeBackoffMs(Number.MAX_SAFE_INTEGER)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+    expect(computeBackoffMs(Number.POSITIVE_INFINITY)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+  });
+
+  it('uses the base delay for a zero or negative attempt count', () => {
+    expect(computeBackoffMs(0)).toBe(MEDIA_PUBLISH_BACKOFF_BASE_MS);
+    expect(computeBackoffMs(-5)).toBe(MEDIA_PUBLISH_BACKOFF_BASE_MS);
   });
 });

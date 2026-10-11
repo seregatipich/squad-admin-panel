@@ -2,6 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { players, rolePermissions, roleSquadPermissions, roles } from '@squad/db/schema';
 import {
   isPermissionKey,
+  isSquadPermissionKey,
   PERMISSION_KEYS,
   type PermissionKey,
   SQUAD_PERMISSION_KEYS,
@@ -10,24 +11,52 @@ import {
 import { eq, sql } from 'drizzle-orm';
 import { intersectScopes } from './api-tokens.js';
 
-export interface PermissionContext {
+/**
+ * The role capability flags a {@link PermissionContext} carries, in the order
+ * `grantsBeyond` reports them. Adding a flag starts here: the context, the
+ * `roles` columns the auth query reads, the role-hierarchy check and the token
+ * narrowing all derive from this list. `can_manage_infrastructure` is not in
+ * it: it only gates catalogue keys and never reaches `req.user`.
+ */
+const ROLE_FLAGS = [
+  'panelAccess',
+  'canViewIps',
+  'canAssignRoles',
+  'canEditRoles',
+  'canManageIssues',
+  'canManageBanSources',
+  'canManageIntegrations',
+  'canManageClans',
+  'canManageEconomy',
+  'canManageMedia',
+  'canHandleReports',
+  'combatView',
+] as const;
+type RoleFlag = (typeof ROLE_FLAGS)[number];
+
+/** Flags that only count while the role also has `panel_access` (Owner excepted). */
+const PANEL_GATED_FLAGS: ReadonlySet<RoleFlag> = new Set<RoleFlag>([
+  'canManageBanSources',
+  'canManageEconomy',
+  'canManageMedia',
+  'combatView',
+]);
+
+export type PermissionContext = Record<RoleFlag | 'isOwner', boolean> & {
   permissions: Set<PermissionKey>;
   squadPermissions: Set<SquadPermissionKey>;
   roleId: string | null;
   roleName: string | null;
-  panelAccess: boolean;
-  canViewIps: boolean;
-  canAssignRoles: boolean;
-  canEditRoles: boolean;
-  canManageIssues: boolean;
-  canManageBanSources: boolean;
-  canManageIntegrations: boolean;
-  canManageClans: boolean;
-  canManageEconomy: boolean;
-  canManageMedia: boolean;
-  canHandleReports: boolean;
-  combatView: boolean;
-  isOwner: boolean;
+};
+
+/** `canManageClans` → `can_manage_clans`: the spelling of role flags in SQL and in the API. */
+export function toSnakeCase(flag: string): string {
+  return flag.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+
+/** Builds a flag record from `value`; the one place the key list is trusted to cover the type. */
+function mapFlags<K extends string>(keys: readonly K[], value: (key: K) => boolean) {
+  return Object.fromEntries(keys.map((key) => [key, value(key)])) as Record<K, boolean>;
 }
 
 /** Boolean capabilities of a {@link PermissionContext} that a route can require via `config.roleFlags`. */
@@ -76,6 +105,9 @@ interface CacheEntry {
  * order and both sweeps stop at the first live entry.
  */
 const cache = new Map<string, CacheEntry>();
+
+/** Loads in progress, by player id; see {@link loadCacheEntry}. */
+const inflight = new Map<string, Promise<CacheEntry>>();
 const TTL_MS = 30_000;
 
 /** Upper bound on cached permission contexts. */
@@ -102,14 +134,10 @@ export function permissionCacheSize(): number {
   return cache.size;
 }
 
-const PANEL_PERMS_GATED_BY_ASSIGN: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'user:manage_roles',
-]);
-const PANEL_PERMS_GATED_BY_EDIT: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'role:create',
-  'role:edit',
-  'role:delete',
-]);
+const gatedKeys = (...keys: PermissionKey[]): ReadonlySet<PermissionKey> => new Set(keys);
+
+const PANEL_PERMS_GATED_BY_ASSIGN = gatedKeys('user:manage_roles');
+const PANEL_PERMS_GATED_BY_EDIT = gatedKeys('role:create', 'role:edit', 'role:delete');
 /**
  * Automation rules run RCON actions as the system actor on every server
  * (#111), so `trigger:edit` is never handed to every `panel_access` user.
@@ -117,77 +145,66 @@ const PANEL_PERMS_GATED_BY_EDIT: ReadonlySet<PermissionKey> = new Set<Permission
  * role gets it only through an explicit `role_permissions` row, and an API
  * token only when `trigger:edit` itself is a delegated scope.
  */
-const PANEL_PERMS_GATED_BY_TRIGGER_EDIT: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'trigger:edit',
-]);
+const PANEL_PERMS_GATED_BY_TRIGGER_EDIT = gatedKeys('trigger:edit');
 /**
  * Message templates were edited under `role:edit` before they had their own
  * key, so a role holds `message_template:manage` implicitly only while it may
  * edit roles; any other role gets it through an explicit `role_permissions`
  * grant, without receiving role management with it.
  */
-const PANEL_PERMS_GATED_BY_EDIT_OR_GRANT: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'message_template:manage',
-]);
-const PANEL_PERMS_GATED_BY_INTEGRATIONS: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'integration:manage',
-]);
-const PANEL_PERMS_GATED_BY_VIEW_IPS: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'player:view_ips',
-]);
+const PANEL_PERMS_GATED_BY_EDIT_OR_GRANT = gatedKeys('message_template:manage');
+const PANEL_PERMS_GATED_BY_INTEGRATIONS = gatedKeys('integration:manage');
+const PANEL_PERMS_GATED_BY_VIEW_IPS = gatedKeys('player:view_ips');
 // Tuning alt detection (weights, thresholds, ignored IP ranges) can switch a
 // panel-wide security check off, so IP-history read access alone must not
 // grant it: it takes both `can_view_ips` and `can_edit_roles`. Kept out of the
 // two sets above so token narrowing of those flags is unchanged.
-const PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'player:manage_alt_detection',
-]);
-const PANEL_PERMS_GATED_BY_SQUAD_KICK: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'mod:kick',
-  'mod:warn',
-]);
-const PANEL_PERMS_GATED_BY_SQUAD_BAN: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  'mod:ban_temp',
-  'mod:ban_perm',
-  'mod:unban',
-]);
+const PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT = gatedKeys('player:manage_alt_detection');
+const PANEL_PERMS_GATED_BY_SQUAD_KICK = gatedKeys('mod:kick', 'mod:warn');
+const PANEL_PERMS_GATED_BY_SQUAD_BAN = gatedKeys('mod:ban_temp', 'mod:ban_perm', 'mod:unban');
 /**
  * Keys that change the host or the servers' files rather than moderate
  * players: the privileged host daemon, the server lifecycle, config and
  * Admins.cfg writes, and API-token minting. `panel_access` alone does not
  * grant them; the role also needs `can_manage_infrastructure` (#36).
  */
-export const PANEL_PERMS_GATED_BY_INFRASTRUCTURE: ReadonlySet<PermissionKey> =
-  new Set<PermissionKey>([
-    'host:manage',
-    'server:install',
-    'server:delete',
-    'server:force_stop',
-    'server:update',
-    'config:edit',
-    'config:rollback',
-    'admin_group:edit',
-    'api_token:create',
-    'backup:restore',
-  ]);
+export const PANEL_PERMS_GATED_BY_INFRASTRUCTURE = gatedKeys(
+  'host:manage',
+  'server:install',
+  'server:delete',
+  'server:force_stop',
+  'server:update',
+  'config:edit',
+  'config:rollback',
+  'admin_group:edit',
+  'api_token:create',
+  'backup:restore',
+);
+
+/** Each gated key set with the condition on a role's flags that lets it hold the keys. */
+const FLAG_GATES: ReadonlyArray<
+  readonly [ReadonlySet<PermissionKey>, (flags: RoleFlagGates) => boolean]
+> = [
+  [PANEL_PERMS_GATED_BY_ASSIGN, (flags) => flags.canAssignRoles],
+  [PANEL_PERMS_GATED_BY_EDIT, (flags) => flags.canEditRoles],
+  [PANEL_PERMS_GATED_BY_TRIGGER_EDIT, (flags) => flags.canEditRoles],
+  [PANEL_PERMS_GATED_BY_EDIT_OR_GRANT, (flags) => flags.canEditRoles],
+  [PANEL_PERMS_GATED_BY_INTEGRATIONS, (flags) => flags.canManageIntegrations],
+  [PANEL_PERMS_GATED_BY_VIEW_IPS, (flags) => flags.canViewIps],
+  [PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT, (flags) => flags.canViewIps && flags.canEditRoles],
+  [PANEL_PERMS_GATED_BY_SQUAD_KICK, (flags) => flags.squadPermissions.has('kick')],
+  [PANEL_PERMS_GATED_BY_SQUAD_BAN, (flags) => flags.squadPermissions.has('ban')],
+  [PANEL_PERMS_GATED_BY_INFRASTRUCTURE, (flags) => flags.canManageInfrastructure],
+];
 
 /**
  * Every key that needs a role flag on top of `panel_access`. Each `dangerous`
  * catalogue key must be in here; `rbac-infrastructure-gate.test.ts` fails when
  * a new dangerous key is added without a gate.
  */
-export const PANEL_PERMS_WITH_FLAG_GATE: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
-  ...PANEL_PERMS_GATED_BY_ASSIGN,
-  ...PANEL_PERMS_GATED_BY_EDIT,
-  ...PANEL_PERMS_GATED_BY_TRIGGER_EDIT,
-  ...PANEL_PERMS_GATED_BY_EDIT_OR_GRANT,
-  ...PANEL_PERMS_GATED_BY_INTEGRATIONS,
-  ...PANEL_PERMS_GATED_BY_VIEW_IPS,
-  ...PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT,
-  ...PANEL_PERMS_GATED_BY_SQUAD_KICK,
-  ...PANEL_PERMS_GATED_BY_SQUAD_BAN,
-  ...PANEL_PERMS_GATED_BY_INFRASTRUCTURE,
-]);
+export const PANEL_PERMS_WITH_FLAG_GATE: ReadonlySet<PermissionKey> = new Set(
+  FLAG_GATES.flatMap(([keys]) => [...keys]),
+);
 
 const ALL_PANEL_PERMS: ReadonlySet<PermissionKey> = new Set<PermissionKey>(PERMISSION_KEYS);
 
@@ -201,14 +218,13 @@ const EXPLICITLY_GRANTABLE_GATED_KEYS: ReadonlySet<PermissionKey> = new Set<Perm
 ]);
 
 /** The role flags {@link keyPassesFlagGates} checks a key against. */
-interface RoleFlagGates {
-  canAssignRoles: boolean;
-  canEditRoles: boolean;
-  canManageIntegrations: boolean;
-  canViewIps: boolean;
+type RoleFlagGates = Pick<
+  PermissionContext,
+  'canAssignRoles' | 'canEditRoles' | 'canManageIntegrations' | 'canViewIps'
+> & {
   canManageInfrastructure: boolean;
   squadPermissions: ReadonlySet<string>;
-}
+};
 
 /**
  * Whether a role's flags allow it to hold `key` at all, whatever the source
@@ -223,26 +239,7 @@ interface RoleFlagGates {
  * /api/v1/external-bans` (`localBanGuard` in `external-bans.ts`).
  */
 function keyPassesFlagGates(key: PermissionKey, flags: RoleFlagGates): boolean {
-  if (PANEL_PERMS_GATED_BY_ASSIGN.has(key) && !flags.canAssignRoles) return false;
-  if (PANEL_PERMS_GATED_BY_EDIT.has(key) && !flags.canEditRoles) return false;
-  if (PANEL_PERMS_GATED_BY_TRIGGER_EDIT.has(key) && !flags.canEditRoles) return false;
-  if (PANEL_PERMS_GATED_BY_EDIT_OR_GRANT.has(key) && !flags.canEditRoles) return false;
-  if (PANEL_PERMS_GATED_BY_INTEGRATIONS.has(key) && !flags.canManageIntegrations) return false;
-  if (PANEL_PERMS_GATED_BY_VIEW_IPS.has(key) && !flags.canViewIps) return false;
-  if (
-    PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT.has(key) &&
-    !(flags.canViewIps && flags.canEditRoles)
-  ) {
-    return false;
-  }
-  if (PANEL_PERMS_GATED_BY_SQUAD_KICK.has(key) && !flags.squadPermissions.has('kick')) {
-    return false;
-  }
-  if (PANEL_PERMS_GATED_BY_SQUAD_BAN.has(key) && !flags.squadPermissions.has('ban')) return false;
-  if (PANEL_PERMS_GATED_BY_INFRASTRUCTURE.has(key) && !flags.canManageInfrastructure) {
-    return false;
-  }
-  return true;
+  return FLAG_GATES.every(([keys, passes]) => !keys.has(key) || passes(flags));
 }
 
 /**
@@ -264,6 +261,10 @@ function derivePanelPermissions(
   return out;
 }
 
+/** The `roles` boolean columns the auth query reads: the context flags plus `can_manage_infrastructure`. */
+const ROLE_FLAG_COLUMNS = [...ROLE_FLAGS, 'canManageInfrastructure'].map(toSnakeCase);
+
+/** One row of the auth query; the role columns are null for a player without a live role. */
 interface AuthContextRow extends Record<string, unknown> {
   player_id: string;
   /** `bigint` read as text: the raw query bypasses drizzle's column mapping. */
@@ -272,20 +273,9 @@ interface AuthContextRow extends Record<string, unknown> {
   role_id: string | null;
   role_name: string | null;
   is_system_role: boolean | null;
-  panel_access: boolean | null;
-  can_view_ips: boolean | null;
-  can_assign_roles: boolean | null;
-  can_edit_roles: boolean | null;
-  can_manage_issues: boolean | null;
-  can_manage_ban_sources: boolean | null;
-  can_manage_integrations: boolean | null;
-  can_manage_clans: boolean | null;
-  can_manage_economy: boolean | null;
-  can_manage_media: boolean | null;
-  can_handle_reports: boolean | null;
-  can_manage_infrastructure: boolean | null;
-  combat_view: boolean | null;
   squad_permissions: string[] | null;
+  /** The role's `role_permissions` keys; unset by queries that predate the subselect. */
+  explicit_permissions?: string[] | null;
 }
 
 /**
@@ -319,11 +309,41 @@ export async function loadAuthContext(
   return entry.player ? { player: entry.player, permissions: entry.permissions } : null;
 }
 
+/**
+ * Returns the cached entry, or loads it. Concurrent misses for one player share
+ * a single query: a page load fires a dozen parallel requests, and without this
+ * each of them ran its own copy of the query when the entry expired.
+ */
 async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<CacheEntry> {
   const hit = cache.get(playerId);
   if (hit && hit.expiresAt > Date.now()) return hit;
   if (hit) cache.delete(playerId);
 
+  const pending = inflight.get(playerId);
+  if (pending) return pending;
+
+  const load: Promise<CacheEntry> = queryAuthContext(db, playerId).then(
+    (fresh) => {
+      // An invalidation during the query removed this load from the map: the
+      // waiters still get the result, but it must not be cached.
+      if (inflight.get(playerId) !== load) return { ...fresh, expiresAt: 0 };
+      inflight.delete(playerId);
+      return storeCacheEntry(playerId, fresh.player, fresh.permissions);
+    },
+    (error: unknown) => {
+      if (inflight.get(playerId) === load) inflight.delete(playerId);
+      throw error;
+    },
+  );
+  inflight.set(playerId, load);
+  return load;
+}
+
+/** Reads a player's identity and permission context from Postgres in one query. */
+async function queryAuthContext(
+  db: DatabaseClient,
+  playerId: string,
+): Promise<{ player: AuthPlayer | null; permissions: PermissionContext }> {
   const rows = await db.execute<AuthContextRow>(sql`
     SELECT
       p.id               AS player_id,
@@ -332,24 +352,20 @@ async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<Cac
       r.id   AS role_id,
       r.name AS role_name,
       r.is_system_role,
-      r.panel_access,
-      r.can_view_ips,
-      r.can_assign_roles,
-      r.can_edit_roles,
-      r.can_manage_issues,
-      r.can_manage_ban_sources,
-      r.can_manage_integrations,
-      r.can_manage_clans,
-      r.can_manage_economy,
-      r.can_manage_media,
-      r.can_handle_reports,
-      r.can_manage_infrastructure,
-      r.combat_view,
+      ${sql.join(
+        ROLE_FLAG_COLUMNS.map((column) => sql`r.${sql.identifier(column)}`),
+        sql`, `,
+      )},
       COALESCE(
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
          FROM role_squad_permissions rsp WHERE rsp.role_id = r.id),
         ARRAY[]::text[]
-      ) AS squad_permissions
+      ) AS squad_permissions,
+      COALESCE(
+        (SELECT array_agg(rp.permission_key ORDER BY rp.permission_key)
+         FROM role_permissions rp WHERE rp.role_id = r.id),
+        ARRAY[]::text[]
+      ) AS explicit_permissions
     FROM players p
     LEFT JOIN roles r
       ON r.id = p.role_id
@@ -372,76 +388,38 @@ async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<Cac
       squadPermissions: new Set(),
       roleId: null,
       roleName: null,
-      panelAccess: false,
-      canViewIps: false,
-      canAssignRoles: false,
-      canEditRoles: false,
-      canManageIssues: false,
-      canManageBanSources: false,
-      canManageIntegrations: false,
-      canManageClans: false,
-      canManageEconomy: false,
-      canManageMedia: false,
-      canHandleReports: false,
-      combatView: false,
       isOwner: false,
+      ...mapFlags(ROLE_FLAGS, () => false),
     };
-    return storeCacheEntry(playerId, player, empty);
+    return { player, permissions: empty };
   }
-
-  const explicit = await db
-    .select({ key: rolePermissions.permissionKey })
-    .from(rolePermissions)
-    .where(eq(rolePermissions.roleId, row.role_id));
 
   const value = buildRolePermissionContext(
     row.role_id,
     {
       name: row.role_name ?? '',
       isSystemRole: row.is_system_role ?? false,
-      panelAccess: row.panel_access ?? false,
-      canViewIps: row.can_view_ips ?? false,
-      canAssignRoles: row.can_assign_roles ?? false,
-      canEditRoles: row.can_edit_roles ?? false,
-      canManageIssues: row.can_manage_issues ?? false,
-      canManageBanSources: row.can_manage_ban_sources ?? false,
-      canManageIntegrations: row.can_manage_integrations ?? false,
-      canManageClans: row.can_manage_clans ?? false,
-      canManageEconomy: row.can_manage_economy ?? false,
-      canManageMedia: row.can_manage_media ?? false,
-      canHandleReports: row.can_handle_reports ?? false,
-      canManageInfrastructure: row.can_manage_infrastructure ?? false,
-      combatView: row.combat_view ?? false,
       squadPermissions: row.squad_permissions ?? [],
+      ...mapFlags(ROLE_GRANT_FLAGS, (flag) => row[toSnakeCase(flag)] === true),
     },
-    explicit.map((entry) => entry.key),
+    row.explicit_permissions ?? [],
   );
-  return storeCacheEntry(playerId, player, value);
+  return { player, permissions: value };
 }
+
+const ROLE_GRANT_FLAGS = [...ROLE_FLAGS, 'canManageInfrastructure'] as const;
+type RoleGrantFlag = (typeof ROLE_GRANT_FLAGS)[number];
 
 /**
  * The grant-bearing columns of a `roles` row plus its live-Squad permissions
  * (`role_squad_permissions`). A drizzle `select()` of `roles` satisfies every
  * field but `squadPermissions`.
  */
-export interface RoleGrantDefinition {
+export type RoleGrantDefinition = Record<RoleGrantFlag, boolean> & {
   name: string;
   isSystemRole: boolean;
-  panelAccess: boolean;
-  canViewIps: boolean;
-  canAssignRoles: boolean;
-  canEditRoles: boolean;
-  canManageIssues: boolean;
-  canManageBanSources: boolean;
-  canManageIntegrations: boolean;
-  canManageClans: boolean;
-  canManageEconomy: boolean;
-  canManageMedia: boolean;
-  canHandleReports: boolean;
-  canManageInfrastructure: boolean;
-  combatView: boolean;
   squadPermissions: readonly string[];
-}
+};
 
 /**
  * Derives the permission context every holder of a role receives — the same
@@ -461,24 +439,21 @@ export function buildRolePermissionContext(
 ): PermissionContext {
   const isOwner = role.name === 'Owner' && role.isSystemRole;
   const panelAccess = isOwner || role.panelAccess;
-  const canViewIps = isOwner || role.canViewIps;
-  const canAssignRoles = isOwner || role.canAssignRoles;
-  const canEditRoles = isOwner || role.canEditRoles;
-  const canManageIntegrations = isOwner || role.canManageIntegrations;
-  const squadPermissions = isOwner
-    ? new Set<SquadPermissionKey>(SQUAD_PERMISSION_KEYS)
-    : new Set<SquadPermissionKey>((role.squadPermissions as SquadPermissionKey[]).filter(Boolean));
+  const flags = mapFlags(
+    ROLE_FLAGS,
+    (flag) => isOwner || (role[flag] && (panelAccess || !PANEL_GATED_FLAGS.has(flag))),
+  );
+  const squadPermissions = new Set<SquadPermissionKey>(
+    isOwner ? SQUAD_PERMISSION_KEYS : role.squadPermissions.filter(isSquadPermissionKey),
+  );
 
-  const flags: RoleFlagGates = {
-    canAssignRoles,
-    canEditRoles,
-    canManageIntegrations,
-    canViewIps,
+  const gates: RoleFlagGates = {
+    ...flags,
     canManageInfrastructure: isOwner || role.canManageInfrastructure,
     squadPermissions,
   };
 
-  const permissions = derivePanelPermissions(panelAccess, isOwner, flags);
+  const permissions = derivePanelPermissions(panelAccess, isOwner, gates);
   // Explicit rows pass the same flag gates as the derived set, so a stray row
   // can never grant a key the role's flags withhold (#36). The two keys whose
   // gate is documented as "or an explicit grant" — `trigger:edit` (#111) and
@@ -486,30 +461,12 @@ export function buildRolePermissionContext(
   // their intended way to reach a role without also handing it role editing.
   for (const key of explicitKeys) {
     if (!isPermissionKey(key)) continue;
-    if (EXPLICITLY_GRANTABLE_GATED_KEYS.has(key) || keyPassesFlagGates(key, flags)) {
+    if (EXPLICITLY_GRANTABLE_GATED_KEYS.has(key) || keyPassesFlagGates(key, gates)) {
       permissions.add(key);
     }
   }
 
-  return {
-    permissions,
-    squadPermissions,
-    roleId,
-    roleName: role.name,
-    panelAccess,
-    canViewIps,
-    canAssignRoles,
-    canEditRoles,
-    canManageIssues: isOwner || role.canManageIssues,
-    canManageBanSources: isOwner || (panelAccess && role.canManageBanSources),
-    canManageIntegrations,
-    canManageClans: isOwner || role.canManageClans,
-    canManageEconomy: isOwner || (panelAccess && role.canManageEconomy),
-    canManageMedia: isOwner || (panelAccess && role.canManageMedia),
-    canHandleReports: isOwner || role.canHandleReports,
-    combatView: isOwner || (panelAccess && role.combatView),
-    isOwner,
-  };
+  return { permissions, squadPermissions, roleId, roleName: role.name, isOwner, ...flags };
 }
 
 /**
@@ -540,21 +497,10 @@ export async function loadRolePermissions(
   );
 }
 
-const HIERARCHY_FLAGS = [
+const HIERARCHY_FLAGS: ReadonlyArray<readonly [RoleFlag | 'isOwner', string]> = [
   ['isOwner', 'owner'],
-  ['panelAccess', 'panel_access'],
-  ['canViewIps', 'can_view_ips'],
-  ['canAssignRoles', 'can_assign_roles'],
-  ['canEditRoles', 'can_edit_roles'],
-  ['canManageIssues', 'can_manage_issues'],
-  ['canManageBanSources', 'can_manage_ban_sources'],
-  ['canManageIntegrations', 'can_manage_integrations'],
-  ['canManageClans', 'can_manage_clans'],
-  ['canManageEconomy', 'can_manage_economy'],
-  ['canManageMedia', 'can_manage_media'],
-  ['canHandleReports', 'can_handle_reports'],
-  ['combatView', 'combat_view'],
-] as const satisfies ReadonlyArray<readonly [keyof PermissionContext, string]>;
+  ...ROLE_FLAGS.map((flag) => [flag, toSnakeCase(flag)] as const),
+];
 
 /**
  * Lists every grant `target` carries that `actor` lacks — the role-hierarchy
@@ -627,30 +573,30 @@ export function narrowToTokenScopes(
   if (role.squadPermissions.has('ban') && delegates(PANEL_PERMS_GATED_BY_SQUAD_BAN)) {
     squadPermissions.add('ban');
   }
+  const delegatedBy: Partial<Record<RoleFlag, ReadonlySet<PermissionKey>>> = {
+    canViewIps: PANEL_PERMS_GATED_BY_VIEW_IPS,
+    canAssignRoles: PANEL_PERMS_GATED_BY_ASSIGN,
+    canEditRoles: PANEL_PERMS_GATED_BY_EDIT,
+    canManageIntegrations: PANEL_PERMS_GATED_BY_INTEGRATIONS,
+  };
+  const flags = mapFlags(ROLE_FLAGS, (flag) => {
+    if (flag === 'panelAccess') return role.panelAccess && permissions.size > 0;
+    const keys = delegatedBy[flag];
+    return keys !== undefined && role[flag] && delegates(keys);
+  });
   return {
     permissions,
     squadPermissions,
     roleId: role.roleId,
     roleName: role.roleName,
-    panelAccess: role.panelAccess && permissions.size > 0,
-    canViewIps: role.canViewIps && delegates(PANEL_PERMS_GATED_BY_VIEW_IPS),
-    canAssignRoles: role.canAssignRoles && delegates(PANEL_PERMS_GATED_BY_ASSIGN),
-    canEditRoles: role.canEditRoles && delegates(PANEL_PERMS_GATED_BY_EDIT),
-    canManageIssues: false,
-    canManageBanSources: false,
-    canManageIntegrations:
-      role.canManageIntegrations && delegates(PANEL_PERMS_GATED_BY_INTEGRATIONS),
-    canManageClans: false,
-    canManageEconomy: false,
-    canManageMedia: false,
-    canHandleReports: false,
-    combatView: false,
     isOwner: false,
+    ...flags,
   };
 }
 
 export function invalidatePermissionCache(playerId: string): void {
   cache.delete(playerId);
+  inflight.delete(playerId);
 }
 
 export async function invalidatePermissionCacheForRole(
@@ -658,9 +604,13 @@ export async function invalidatePermissionCacheForRole(
   roleId: string,
 ): Promise<void> {
   const rows = await db.select({ id: players.id }).from(players).where(eq(players.roleId, roleId));
-  for (const r of rows) cache.delete(r.id);
+  for (const r of rows) {
+    cache.delete(r.id);
+    inflight.delete(r.id);
+  }
 }
 
 export function invalidateAllPermissionCaches(): void {
   cache.clear();
+  inflight.clear();
 }

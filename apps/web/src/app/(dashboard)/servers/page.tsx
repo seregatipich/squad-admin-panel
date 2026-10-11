@@ -23,7 +23,6 @@ import {
   Toolbar,
   UsersIcon,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiResult } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -134,7 +133,6 @@ function onlinePlayers(server: Server): number | null {
 }
 
 export default function ServersPage() {
-  const locale = useIntlLocale();
   const {
     data,
     errorMessage: err,
@@ -430,7 +428,6 @@ export default function ServersPage() {
               key={row.id}
               server={row}
               actingId={actingId}
-              locale={locale}
               can={can}
               onAction={requestAction}
             />
@@ -452,8 +449,6 @@ export default function ServersPage() {
             : ''
         }
         confirmLabel={pendingConfirm?.action === 'restart' ? 'Перезапустить' : 'Остановить'}
-        cancelLabel="Отмена"
-        tone="destructive"
         onConfirm={() => {
           if (!pendingConfirm) return;
           const { server, action } = pendingConfirm;
@@ -473,13 +468,11 @@ export default function ServersPage() {
 function ServerListCard({
   server,
   actingId,
-  locale,
   can,
   onAction,
 }: {
   server: Server;
   actingId: string | null;
-  locale: string;
   can: (permission: string) => boolean;
   onAction: (server: Server, action: LifecycleAction) => void;
 }) {
@@ -496,11 +489,10 @@ function ServerListCard({
 
   return (
     <li className="flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2">
-      <Link
-        href={`/servers/${server.id}`}
-        aria-label={`Сервер ${server.display_name}`}
-        className="block no-underline"
-      >
+      <Link href={`/servers/${server.id}`} className="block no-underline">
+        {/* Видимые подписи (карта, статус) остаются частью имени ссылки (WCAG 2.5.3):
+            aria-label заменил бы их, поэтому имя сервера добавлено скрытым текстом. */}
+        <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
         <MapArt map={server.a2s_status?.map} className="h-36 w-full">
           {/* Градиент для читаемости подписей поверх пейзажа. */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -613,7 +605,7 @@ function ServerListCard({
             />
           ) : null}
           {server.last_poll_at ? (
-            <span>опрос {formatClock(server.last_poll_at, locale) ?? '—'}</span>
+            <span>опрос {formatClock(server.last_poll_at) ?? '—'}</span>
           ) : null}
           {server.seeding?.state === 'seeding' ? (
             <span className="font-medium text-warn-ink">

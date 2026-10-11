@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { DatabaseClient } from '@squad/db';
 import { banlistPublicationSettings, moderationActions, players } from '@squad/db/schema';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -13,9 +12,13 @@ import {
   formatSquadBansCfg,
   type ModerationBanRow,
 } from '../lib/banlist-publish.js';
+import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
+import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 const SINGLETON_ID = 1;
 const RATE_LIMIT_MAX = 30;
+/** How long the built banlist is shared between requests. */
+const BANLIST_CACHE_TTL_SECONDS = 15;
 
 const querystring = z.object({
   format: z.enum(['squad_cfg', 'json']).default('squad_cfg'),
@@ -107,28 +110,9 @@ function toJsonEntry(entry: BanlistEntry): JsonBanEntry {
     nickname: entry.nickname,
     reason: entry.reason,
     issued_at: entry.issuedAt.toISOString(),
-    expires_at: entry.expiresAt ? entry.expiresAt.toISOString() : null,
+    expires_at: entry.expiresAt?.toISOString() ?? null,
     admin: entry.admin,
   };
-}
-
-function computeEtag(body: string): string {
-  return `"${createHash('sha256').update(body).digest('hex')}"`;
-}
-
-/**
- * RFC 9110 §13.1.2 `If-None-Match` evaluation: the header is a
- * comma-separated list (or `*`) and uses weak comparison, so a `W/` prefix
- * on either side is ignored.
- */
-function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
-  if (!header) return false;
-  const strip = (tag: string) => tag.trim().replace(/^W\//, '');
-  const target = strip(etag);
-  return header.split(',').some((candidate) => {
-    const tag = candidate.trim();
-    return tag === '*' || strip(tag) === target;
-  });
 }
 
 /**
@@ -168,15 +152,6 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.permissions.has('banlist:read')) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'banlist:read' };
-      }
-
       const settingsRows = await app.db
         .select()
         .from(banlistPublicationSettings)
@@ -184,27 +159,39 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const settings = settingsRows[0];
       if (!settings?.enabled) {
-        reply.code(404);
-        return { error: 'banlist_publication_disabled' };
+        return reply.code(404).send({ error: 'banlist_publication_disabled' });
       }
       const scope = settings.publishScope === 'permanent_only' ? 'permanent_only' : 'all_active';
 
-      const now = new Date();
-      const banRows = await loadPublishableBanRows(app.db, now);
-      const entries = buildBanlistEntries(banRows, scope, now);
-
-      const lastModifiedMs = entries.reduce(
-        (latest, entry) => Math.max(latest, entry.issuedAt.getTime()),
-        0,
+      // Loading every active ban and parsing its length is the whole cost of a
+      // request, and the consumers poll (ban-sync every >= 15 minutes): the
+      // built list is shared per scope for a few seconds. Disabling publication
+      // is checked above on every request, so it still takes effect at once.
+      const { bans, cfgBody, lastModified } = await readThroughJsonCache(
+        app,
+        `public-banlist:v1:${scope}`,
+        BANLIST_CACHE_TTL_SECONDS,
+        async () => {
+          const now = new Date();
+          const banRows = await loadPublishableBanRows(app.db, now);
+          const entries = buildBanlistEntries(banRows, scope, now);
+          const lastModifiedMs = entries.reduce(
+            (latest, entry) => Math.max(latest, entry.issuedAt.getTime()),
+            0,
+          );
+          return {
+            bans: entries.map(toJsonEntry),
+            cfgBody: formatSquadBansCfg(entries),
+            lastModified: new Date(lastModifiedMs).toUTCString(),
+          };
+        },
       );
-      const lastModified = new Date(lastModifiedMs).toUTCString();
       // Revalidation by ETag stays available to the caller, but the list is
       // served to `banlist:read` credentials only, so no shared cache may
       // keep it (the global cache-control plugin adds `Vary`).
       void reply.header('cache-control', BANLIST_CACHE_CONTROL);
 
       if (req.query.format === 'json') {
-        const bans = entries.map(toJsonEntry);
         // The ETag covers only the ban set: `generated_at` changes on every
         // request and would otherwise make If-None-Match never match.
         const etag = computeEtag(JSON.stringify(bans));
@@ -218,7 +205,7 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
         return JSON.stringify({ generated_at: new Date().toISOString(), bans });
       }
 
-      const body = formatSquadBansCfg(entries);
+      const body = cfgBody;
       const etag = computeEtag(body);
       void reply.header('etag', etag);
       void reply.header('last-modified', lastModified);

@@ -5,7 +5,6 @@ import {
   rotationSchedule,
   scheduledTaskRuns,
   scheduledTasks,
-  seedSchedule,
   servers,
 } from '@squad/db';
 import { eq, sql } from 'drizzle-orm';
@@ -16,7 +15,6 @@ import {
   createScheduledTaskDeps,
   loadEnabledRotationScheduleEntries,
   loadEnabledScheduledTasks,
-  loadEnabledSeedScheduleEntries,
   pruneScheduledTaskRuns,
   withLayerRotationLock,
 } from '../src/deps.js';
@@ -69,21 +67,6 @@ beforeAll(async () => {
     },
   ]);
 
-  await db.insert(seedSchedule).values([
-    {
-      serverId: liveServerId,
-      startsAt: new Date('2026-01-01T00:00:00.000Z'),
-      seedLayer: 'Sumari_Seed_v1',
-      enabled: true,
-    },
-    {
-      serverId: deletedServerId,
-      startsAt: new Date('2026-01-01T00:00:00.000Z'),
-      seedLayer: 'Sumari_Seed_v1',
-      enabled: true,
-    },
-  ]);
-
   await db.insert(rotationSchedule).values([
     {
       serverId: liveServerId,
@@ -121,8 +104,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!db) return;
-  await db.delete(seedSchedule).where(eq(seedSchedule.serverId, liveServerId));
-  await db.delete(seedSchedule).where(eq(seedSchedule.serverId, deletedServerId));
   await db.delete(rotationSchedule).where(eq(rotationSchedule.serverId, liveServerId));
   await db.delete(rotationSchedule).where(eq(rotationSchedule.serverId, deletedServerId));
   await db.delete(scheduledTasks).where(eq(scheduledTasks.serverId, liveServerId));
@@ -134,14 +115,6 @@ afterAll(async () => {
 });
 
 describeIfDb('scheduler loaders exclude soft-deleted servers (#1001)', () => {
-  it('loadEnabledSeedScheduleEntries drops rows for a soft-deleted server', async () => {
-    if (!db) throw new Error('database not configured');
-    const rows = await loadEnabledSeedScheduleEntries(db);
-    const serverIds = rows.map((row) => row.serverId);
-    expect(serverIds).toContain(liveServerId);
-    expect(serverIds).not.toContain(deletedServerId);
-  });
-
   it('loadEnabledRotationScheduleEntries drops rows for a soft-deleted server', async () => {
     if (!db) throw new Error('database not configured');
     const rows = await loadEnabledRotationScheduleEntries(db);

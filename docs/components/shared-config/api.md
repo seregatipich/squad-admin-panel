@@ -16,8 +16,9 @@ import { ... } from '@squad/shared-config/role-colors';   // browser-safe
 
 | Export | Type | Value |
 |---|---|---|
-| `BRIDGE_METHODS` | `readonly string[]` | 27-element tuple of all allowed RPC method names |
-| `BRIDGE_STREAMING_METHODS` | `readonly BridgeMethod[]` | `['container_logs_follow', 'depot_update', 'docker_prune', 'backup_run', 'backup_restore', 'file_read_stream']` |
+| `BRIDGE_METHODS` | `readonly string[]` | Tuple of all allowed RPC method names |
+| `BRIDGE_METHOD_POLICY` | `Record<BridgeMethod, BridgeMethodPolicy>` | Per-method client policy in one table: `timeoutMs?`, `retry` (retried once on a transport failure), `outcomeUnknown` (a timeout may still have taken effect), `streaming`. Keyed by `BridgeMethod`, so a method without a policy fails the type check |
+| `BRIDGE_STREAMING_METHODS` | `readonly BridgeMethod[]` | derived from `BRIDGE_METHOD_POLICY`: `['container_logs_follow', 'depot_update', 'docker_prune', 'backup_run', 'backup_restore', 'file_read_stream']` |
 | `BRIDGE_SOCKET_DEFAULT` | `string` | `/run/panel-host-bridge/bridge.sock` |
 | `BRIDGE_MAX_FRAME_BYTES` | `number` | `16777216` (16 MiB) |
 | `SQUAD_APP_ID` | `number` | `403240` (Steam app ID) |
@@ -37,7 +38,8 @@ import { ... } from '@squad/shared-config/role-colors';   // browser-safe
 
 | Export | Description |
 |---|---|
-| `BridgeMethod` | Union of the 27 method name strings |
+| `BridgeMethod` | Union of the method name strings in `BRIDGE_METHODS` |
+| `BridgeMethodPolicy` | Shape of one `BRIDGE_METHOD_POLICY` entry |
 | `AllowedConfigFile` | Union of the 19 allowed `.cfg` filenames |
 
 ### `configFileClass(name: AllowedConfigFile): 'hot_reload' | 'rotation' | 'requires_restart'`
@@ -51,6 +53,19 @@ configFileClass('Admins.cfg');      // 'hot_reload'
 configFileClass('LayerRotation.cfg'); // 'rotation'
 configFileClass('Server.cfg');      // 'requires_restart'
 ```
+
+---
+
+## `encryption.ts`
+
+Decryption half of the AES-256-GCM secret envelope the API writes (`apps/api/src/lib/crypto.ts` `encrypt()` + `serialize()`) into `*_encrypted` `bytea` columns. The API and every worker that reads such a column use these functions. Node-only (`node:crypto`): exported from the package index for services, not for the web bundle.
+
+| Export | Description |
+|---|---|
+| `EncryptedBlob` | `{ v: 1, kv, iv, tag, ct }`, the base64 fields of one encryption. |
+| `loadEncryptionKey(base64)` | Decodes `APP_ENCRYPTION_KEY`; throws unless it is exactly 32 bytes. |
+| `deserializeBlob(buf)` | Parses the column value; throws `invalid encrypted blob: ...` for non-JSON bytes, a non-object, a version other than 1, a non-integer `kv` or a field that is not canonical base64. |
+| `decryptString(key, blob)` | Returns the UTF-8 plaintext; throws on an unsupported version, an IV that is not 12 bytes, a tag that is not 16 bytes, or a failed authentication (wrong key, tampered data). |
 
 ---
 
@@ -94,8 +109,6 @@ stop();
 | `redis` | `HeartbeatRedis` | required | Minimal Redis interface: `set(key, value, 'EX', ttl)` |
 | `name` | `string` | required | Worker name (e.g. `worker-rcon`) |
 | `intervalMs` | `number` | `HEARTBEAT_INTERVAL_MS` | Publish frequency |
-| `ttlSeconds` | `number` | `HEARTBEAT_TTL_SECONDS` | Redis key TTL |
-| `version` | `string` | undefined | Binary version published in the heartbeat |
 | `onError` | `(err: Error) => void` | undefined | Called on Redis set failure |
 | `statusFn` | `() => string \| undefined` | undefined | Returns a short ad-hoc status string |
 | `shouldPublish` | `() => boolean` | always publish | Evaluated before every beat; a beat is skipped while it returns `false`, so a worker whose loop is stuck lets the key age out |
@@ -106,7 +119,7 @@ A heartbeat timer runs independently of the work loop. A worker marks progress e
 
 | Export | Description |
 |---|---|
-| `createProgressGate({ staleAfterMs, now? })` | Returns `{ markProgress(), isStale(), shouldPublish() }`. Starts fresh, goes stale after `staleAfterMs` without `markProgress()` and becomes fresh again on the next call. |
+| `createProgressGate({ staleAfterMs })` | Returns `{ markProgress(), shouldPublish() }`. Starts fresh, goes stale after `staleAfterMs` without `markProgress()` and becomes fresh again on the next call. |
 | `tickStaleAfterMs(intervalMs, allowanceMs = DEFAULT_ITERATION_ALLOWANCE_MS)` | `intervalMs × 3 + allowanceMs` (the allowance defaults to 10 min, the worker statement timeout). |
 | `allProgressing(gates)` | A single `shouldPublish` that is `true` only while every gate is fresh, for workers with several loops (`log-ingest`: reconcile + two stream consumers; `discord`: notify + role sync). The array is read on every beat, so gates added later count. |
 
@@ -162,10 +175,6 @@ Throws if `fields.s` or `fields.l` are unknown codes.
 ### `sourceCode(s: LogSource): string`
 
 Maps a source name to its single-letter code. `bridge → 'B'`, `rcon → 'R'`, `log-ingest → 'L'`, `worker → 'W'`, `depot → 'D'`, `install → 'I'`, `api → 'A'`.
-
-### `sourceFromCode(c: string): LogSource`
-
-Reverse lookup. Throws on unknown code.
 
 ---
 

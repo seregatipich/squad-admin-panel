@@ -49,7 +49,7 @@ apps/workers/diag-flush/
 
 ## Components that depend on it
 
-- Diagnostic bundle (designed in the [spec](../../../superpowers/specs/2026-04-28-diagnostic-bundle-and-panel-disk-breakdown-design.md), endpoint not implemented yet) — would select from `diagnostic_events`, so it depends on this worker staying alive.
+- Diagnostic bundle (the endpoint is not implemented) — would select from `diagnostic_events`, so it depends on this worker staying alive.
 - The API health surface — `/api/v1/health/workers` aggregates the heartbeat key `worker:heartbeat:diag-flush`.
 
 ## Components it depends on

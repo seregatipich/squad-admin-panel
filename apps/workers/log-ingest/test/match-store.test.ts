@@ -77,18 +77,18 @@ describeIfDb('match store', () => {
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
     const match = rows[0];
-    expect(match.layer).toBe('Harju_RAAS_v1');
-    expect(match.map).toBe('Harju');
-    expect(match.gameMode).toBe('RAAS');
-    expect(match.team1Faction).toBe('Russian Ground Forces');
-    expect(match.team2Faction).toBe('United States Army');
-    expect(match.team1Tickets).toBe(342);
-    expect(match.team2Tickets).toBe(0);
-    expect(match.winner).toBe('team1');
-    expect(match.isSeed).toBe(false);
-    expect(match.endReason).toBe('ended');
-    expect(match.durationSeconds).toBe(2700);
-    expect(match.endedAt?.toISOString()).toBe(END);
+    expect(match!.layer).toBe('Harju_RAAS_v1');
+    expect(match!.map).toBe('Harju');
+    expect(match!.gameMode).toBe('RAAS');
+    expect(match!.team1Faction).toBe('Russian Ground Forces');
+    expect(match!.team2Faction).toBe('United States Army');
+    expect(match!.team1Tickets).toBe(342);
+    expect(match!.team2Tickets).toBe(0);
+    expect(match!.winner).toBe('team1');
+    expect(match!.isSeed).toBe(false);
+    expect(match!.endReason).toBe('ended');
+    expect(match!.durationSeconds).toBe(2700);
+    expect(match!.endedAt?.toISOString()).toBe(END);
   });
 
   it('closes an interrupted round as server_crashed with a null winner', async () => {
@@ -109,10 +109,10 @@ describeIfDb('match store', () => {
     expect(result.closed).toBe(true);
 
     const rows = await rowsForServer();
-    expect(rows[0].endReason).toBe('server_crashed');
-    expect(rows[0].winner).toBeNull();
-    expect(rows[0].durationSeconds).toBe(600);
-    expect(rows[0].endedAt?.toISOString()).toBe(crashTs);
+    expect(rows[0]!.endReason).toBe('server_crashed');
+    expect(rows[0]!.winner).toBeNull();
+    expect(rows[0]!.durationSeconds).toBe(600);
+    expect(rows[0]!.endedAt?.toISOString()).toBe(crashTs);
   });
 
   it('closes an open match by open-match lookup when the start offset is unknown', async () => {
@@ -131,8 +131,8 @@ describeIfDb('match store', () => {
     });
     expect(result.closed).toBe(true);
     const rows = await rowsForServer();
-    expect(rows[0].endReason).toBe('server_restarted');
-    expect(rows[0].durationSeconds).toBe(2700);
+    expect(rows[0]!.endReason).toBe('server_restarted');
+    expect(rows[0]!.durationSeconds).toBe(2700);
   });
 
   it('does not duplicate on offset-recovery replay of the same match.started', async () => {
@@ -178,7 +178,7 @@ describeIfDb('match store', () => {
     expect((await closeMatch(db, params)).closed).toBe(false);
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
-    expect(rows[0].winner).toBe('team1');
+    expect(rows[0]!.winner).toBe('team1');
   });
 
   // Regression: after a worker restart mid-round the assembler has no open
@@ -201,12 +201,12 @@ describeIfDb('match store', () => {
     );
 
     const [stale, current] = await rowsForServer();
-    expect(stale.endedAt?.toISOString()).toBe(END);
-    expect(stale.endReason).toBe('server_restarted');
-    expect(stale.winner).toBeNull();
-    expect(stale.durationSeconds).toBe(45 * 60);
-    expect(current.layer).toBe('Gorodok_RAAS_v1');
-    expect(current.endedAt).toBeNull();
+    expect(stale!.endedAt?.toISOString()).toBe(END);
+    expect(stale!.endReason).toBe('server_restarted');
+    expect(stale!.winner).toBeNull();
+    expect(stale!.durationSeconds).toBe(45 * 60);
+    expect(current!.layer).toBe('Gorodok_RAAS_v1');
+    expect(current!.endedAt).toBeNull();
   });
 
   it('does not close a newer open match when an older match.started is replayed', async () => {
@@ -226,9 +226,9 @@ describeIfDb('match store', () => {
     );
 
     const [replayed, live] = await rowsForServer();
-    expect(replayed.startedAt.toISOString()).toBe(START);
-    expect(live.startedAt.toISOString()).toBe(END);
-    expect(live.endedAt).toBeNull();
+    expect(replayed!.startedAt.toISOString()).toBe(START);
+    expect(live!.startedAt.toISOString()).toBe(END);
+    expect(live!.endedAt).toBeNull();
   });
 
   it('flags a Seed layer as is_seed regardless of population', async () => {
@@ -240,8 +240,8 @@ describeIfDb('match store', () => {
       seedThreshold: SEED_THRESHOLD,
     });
     const rows = await rowsForServer();
-    expect(rows[0].gameMode).toBe('Seed');
-    expect(rows[0].isSeed).toBe(true);
+    expect(rows[0]!.gameMode).toBe('Seed');
+    expect(rows[0]!.isSeed).toBe(true);
   });
 
   it('flags a low-population round as is_seed via the rcon online count', async () => {
@@ -252,7 +252,7 @@ describeIfDb('match store', () => {
       { seedThreshold: SEED_THRESHOLD },
     );
     const rows = await rowsForServer();
-    expect(rows[0].isSeed).toBe(true);
+    expect(rows[0]!.isSeed).toBe(true);
   });
 });
 
@@ -284,14 +284,14 @@ describeIfDb('LogIngestor → match store pipeline', () => {
     ]);
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
-    expect(rows[0].layer).toBe('Harju_RAAS_v1');
-    expect(rows[0].gameMode).toBe('RAAS');
-    expect(rows[0].winner).toBe('team1');
-    expect(rows[0].team1Faction).toBe('Russian Ground Forces');
-    expect(rows[0].team2Faction).toBe('United States Army');
-    expect(rows[0].team2Tickets).toBe(0);
-    expect(rows[0].endReason).toBe('ended');
-    expect(rows[0].durationSeconds).toBe(2691);
+    expect(rows[0]!.layer).toBe('Harju_RAAS_v1');
+    expect(rows[0]!.gameMode).toBe('RAAS');
+    expect(rows[0]!.winner).toBe('team1');
+    expect(rows[0]!.team1Faction).toBe('Russian Ground Forces');
+    expect(rows[0]!.team2Faction).toBe('United States Army');
+    expect(rows[0]!.team2Tickets).toBe(0);
+    expect(rows[0]!.endReason).toBe('ended');
+    expect(rows[0]!.durationSeconds).toBe(2691);
   });
 
   it('persists a server crash mid-round as server_crashed', async () => {
@@ -302,9 +302,9 @@ describeIfDb('LogIngestor → match store pipeline', () => {
     ]);
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
-    expect(rows[0].gameMode).toBe('Invasion');
-    expect(rows[0].endReason).toBe('server_crashed');
-    expect(rows[0].winner).toBeNull();
+    expect(rows[0]!.gameMode).toBe('Invasion');
+    expect(rows[0]!.endReason).toBe('server_crashed');
+    expect(rows[0]!.winner).toBeNull();
   });
 
   // Regression for #63 finding 933: a clean stop (exit code 0/143) must close
@@ -318,7 +318,7 @@ describeIfDb('LogIngestor → match store pipeline', () => {
     ]);
     const rows = await rowsForServer();
     expect(rows).toHaveLength(1);
-    expect(rows[0].endReason).toBe('server_restarted');
-    expect(rows[0].winner).toBeNull();
+    expect(rows[0]!.endReason).toBe('server_restarted');
+    expect(rows[0]!.winner).toBeNull();
   });
 });

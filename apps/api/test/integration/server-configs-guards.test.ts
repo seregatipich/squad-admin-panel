@@ -222,7 +222,7 @@ describe('writes require a live server and a panel-owned message (#281)', () => 
     const write = vi.spyOn(h.bridge, 'fileAtomicWrite');
     const res = await put(unknownId, 'MOTD.cfg', { content: 'hello\n' });
     expect(res.statusCode, res.body).toBe(404);
-    expect(res.json()).toMatchObject({ message: 'not_found' });
+    expect(res.json()).toMatchObject({ error: 'not_found' });
     expect(write).not.toHaveBeenCalled();
     expect(readDisk(unknownId, 'MOTD.cfg')).toBeUndefined();
   });
@@ -430,26 +430,14 @@ describe('history and diff read only what they return (#284)', () => {
       Buffer.byteLength('Привет\n', 'utf-8'),
     );
   });
-
-  it('diff only resolves versions of the requested file', async () => {
-    const id = await createServer();
-    const motd = await put(id, 'MOTD.cfg', { content: 'one\n' });
-    const other = await put(id, 'ServerMessages.cfg', { content: 'two\n' });
-    const res = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${id}/configs/MOTD.cfg/diff?from=${motd.json<{ version_id: string }>().version_id}&to=${other.json<{ version_id: string }>().version_id}`,
-      headers: { cookie: ownerCookie },
-    });
-    expect(res.statusCode, res.body).toBe(404);
-  });
 });
 
-describe('diff and blame are bounded (#283)', () => {
+describe('blame is bounded (#283)', () => {
   function unrelatedLines(prefix: string, count: number): string {
     return Array.from({ length: count }, (_, i) => `${prefix}${i}`).join('\n');
   }
 
-  it('answers 422 diff_too_large instead of blocking on two unrelated 1 MiB versions', async () => {
+  it('answers 422 diff_too_large instead of blocking on blaming two unrelated 1 MiB versions', async () => {
     const id = await createServer();
     const inserted = await h.db
       .insert(configVersions)
@@ -467,14 +455,6 @@ describe('diff and blame are bounded (#283)', () => {
       .returning({ id: configVersions.id });
 
     const started = Date.now();
-    const diff = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${id}/configs/MOTD.cfg/diff?from=${inserted[0]?.id}&to=${inserted[1]?.id}`,
-      headers: { cookie: ownerCookie },
-    });
-    expect(diff.statusCode, diff.body.slice(0, 200)).toBe(422);
-    expect(diff.json()).toMatchObject({ error: 'diff_too_large' });
-
     const blame = await h.app.inject({
       method: 'GET',
       url: `/api/v1/servers/${id}/configs/MOTD.cfg/blame`,
@@ -483,5 +463,22 @@ describe('diff and blame are bounded (#283)', () => {
     expect(blame.statusCode, blame.body.slice(0, 200)).toBe(422);
     expect(blame.json()).toMatchObject({ error: 'diff_too_large' });
     expect(Date.now() - started).toBeLessThan(15_000);
+
+    // The verdict is remembered per tip: a repeat does not read the versions'
+    // content again, let alone blame it (a content read is a db.select).
+    expect(await h.redis.exists(`config-blame-too-large:v1:${inserted[1]?.id}`)).toBe(1);
+    const select = vi.spyOn(h.db, 'select');
+    try {
+      const blameAgain = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/servers/${id}/configs/MOTD.cfg/blame`,
+        headers: { cookie: ownerCookie },
+      });
+      expect(blameAgain.statusCode).toBe(422);
+      // Only the tip lookup; the version window and the authors are not loaded.
+      expect(select).toHaveBeenCalledTimes(1);
+    } finally {
+      select.mockRestore();
+    }
   }, 30_000);
 });

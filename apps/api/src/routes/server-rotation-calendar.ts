@@ -4,15 +4,13 @@ import {
   ROTATION_SCHEDULE_MODES,
   rotationProfiles,
   rotationSchedule,
-  seedSchedule,
   servers,
 } from '@squad/db/schema';
-import { expandCron5Occurrences, isValidCron5 } from '@squad/shared-types';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { validateLayerName } from '../lib/rotation-segment.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
@@ -115,21 +113,6 @@ function serializeProfile(row: typeof rotationProfiles.$inferSelect): RotationPr
   };
 }
 
-function changemapGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required_squad_permission?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.squadPermissions.has('changemap')) {
-    reply.code(403);
-    return { error: 'forbidden', required_squad_permission: 'changemap' };
-  }
-  return null;
-}
-
 function dateRange(query: z.infer<typeof calendarQuery>): { from: Date; to: Date } {
   const now = Date.now();
   return {
@@ -148,79 +131,25 @@ async function knownLayerNames(app: Parameters<FastifyPluginAsync>[0], names: st
 }
 
 interface RotationWarning {
-  type: 'seed_schedule_overlap' | 'depot_update_window';
+  type: 'depot_update_window';
   message: string;
-  seed_schedule_id?: string;
-  seed_layer?: string;
-  starts_at?: string;
-}
-
-/** Inputs every warning check needs, loaded once per request. */
-interface WarningContext {
-  seedRows: Array<typeof seedSchedule.$inferSelect>;
-  depotUpdating: boolean;
 }
 
 /**
- * Loads the server's enabled seed-schedule rows and the depot-update flag.
- * One call serves any number of `scheduleWarnings` evaluations, so a calendar
- * read costs one query and one Redis GET regardless of how many entries it
- * returns.
+ * Warnings for a planned layer change: a running depot update, which makes the
+ * scheduler retry the change later. One Redis GET serves any number of rows, so
+ * a calendar read costs a single lookup however many entries it returns.
  */
-async function loadWarningContext(
+async function scheduleWarnings(
   app: Parameters<FastifyPluginAsync>[0],
-  serverId: string,
-): Promise<WarningContext> {
-  const [seedRows, depotFlag] = await Promise.all([
-    app.db
-      .select()
-      .from(seedSchedule)
-      .where(and(eq(seedSchedule.serverId, serverId), eq(seedSchedule.enabled, true))),
-    app.redis.get('depot:updating'),
-  ]);
-  return { seedRows, depotUpdating: Boolean(depotFlag) };
-}
-
-/**
- * Warnings for a layer change planned at `scheduledAt`: every seed start
- * within an hour either side, plus a running depot update.
- */
-function scheduleWarnings(context: WarningContext, scheduledAt: Date): RotationWarning[] {
-  const warnings: RotationWarning[] = [];
-  const from = new Date(scheduledAt.getTime() - 60 * 60_000);
-  const to = new Date(scheduledAt.getTime() + 60 * 60_000);
-  for (const seed of context.seedRows) {
-    let conflict = false;
-    let occurrence = seed.startsAt;
-    if (seed.recurrence && isValidCron5(seed.recurrence)) {
-      const scanFrom = new Date(Math.max(seed.startsAt.getTime(), from.getTime()));
-      const occurrences =
-        scanFrom <= to ? expandCron5Occurrences(seed.recurrence, scanFrom, to) : [];
-      const matching = occurrences.find(
-        (candidate) => Math.abs(candidate.getTime() - scheduledAt.getTime()) <= 60 * 60_000,
-      );
-      if (matching) occurrence = matching;
-      conflict = matching !== undefined;
-    } else {
-      conflict = Math.abs(seed.startsAt.getTime() - scheduledAt.getTime()) <= 60 * 60_000;
-    }
-    if (conflict) {
-      warnings.push({
-        type: 'seed_schedule_overlap',
-        message: `Пересечение с сид-стартом ${seed.seedLayer}`,
-        seed_schedule_id: seed.id,
-        seed_layer: seed.seedLayer,
-        starts_at: occurrence.toISOString(),
-      });
-    }
-  }
-  if (context.depotUpdating) {
-    warnings.push({
+): Promise<RotationWarning[]> {
+  if (!(await app.redis.get('depot:updating'))) return [];
+  return [
+    {
       type: 'depot_update_window',
       message: 'Сейчас выполняется обновление депо; смена будет повторена планировщиком позже.',
-    });
-  }
-  return warnings;
+    },
+  ];
 }
 
 /** ROT-4 calendar API: planned layer changes, match history, and weekly profiles. */
@@ -240,12 +169,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: calendarQuery },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const range = dateRange(req.query);
       const [scheduleRows, historyRows, profileRows] = await Promise.all([
         app.db
@@ -288,13 +212,8 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       ]);
       // Executed entries are history: they need no warnings.
       const pendingRows = scheduleRows.filter((row) => row.lastExecutedAt === null);
-      const warningContext =
-        pendingRows.length > 0 ? await loadWarningContext(app, req.params.id) : null;
-      const warningGroups = warningContext
-        ? pendingRows.map(
-            (row) => [row.id, scheduleWarnings(warningContext, row.scheduledAt)] as const,
-          )
-        : [];
+      const pendingWarnings = pendingRows.length > 0 ? await scheduleWarnings(app) : [];
+      const warningGroups = pendingRows.map((row) => [row.id, pendingWarnings] as const);
       return {
         entries: scheduleRows.map(serializeSchedule),
         history: historyRows.map((row) => ({
@@ -309,7 +228,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         })),
         profiles: profileRows.map(serializeProfile),
         warnings: Object.fromEntries(warningGroups),
-        can_edit: req.user?.permissions.squadPermissions.has('changemap') ?? false,
+        can_edit: requestUser(req).permissions.squadPermissions.has('changemap'),
       };
     },
   );
@@ -318,27 +237,20 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation-schedule',
     {
       config: {
+        squadPermissions: ['changemap'],
         audit: { action: 'server.rotation_schedule.create', resource: 'rotation_schedule' },
       },
       schema: { params: serverIdParams, body: scheduleBody },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
-      if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
-      const actor = req.user;
-      if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      const actor = requestUser(req);
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       if (!validateLayerName(req.body.layer)) {
-        reply.code(400);
-        return { error: 'invalid_layer_name', layer: req.body.layer };
+        return reply.code(400).send({ error: 'invalid_layer_name', layer: req.body.layer });
       }
       const known = await knownLayerNames(app, [req.body.layer]);
       if (!known.has(req.body.layer)) {
-        reply.code(400);
-        return { error: 'unknown_layer', layer: req.body.layer };
+        return reply.code(400).send({ error: 'unknown_layer', layer: req.body.layer });
       }
       const [row] = await app.db
         .insert(rotationSchedule)
@@ -352,14 +264,8 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         })
         .returning();
       if (!row) throw new Error('rotation_schedule insert returned no row');
-      const warnings = scheduleWarnings(
-        await loadWarningContext(app, req.params.id),
-        row.scheduledAt,
-      );
-      // #316: writeAuditEntry used to run before reply.code(201), so audit_log
-      // recorded statusCode 200 for a route that actually replied 201 —
-      // reply.code() must be called first for statusCode to reflect what the
-      // client received.
+      const warnings = await scheduleWarnings(app);
+      // reply.code() first, so audit_log records the 201 the client receives.
       reply.code(201);
       req.auditSnapshots = {
         targetId: row.id,
@@ -374,37 +280,27 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation-schedule/:entryId',
     {
       config: {
+        squadPermissions: ['changemap'],
         audit: { action: 'server.rotation_schedule.update', resource: 'rotation_schedule' },
       },
       schema: { params: entryParams, body: scheduleUpdateBody },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
-      if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
-      if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const existing = await app.db.query.rotationSchedule.findFirst({
         where: and(
           eq(rotationSchedule.id, req.params.entryId),
           eq(rotationSchedule.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
       if (req.body.layer !== undefined) {
         if (!validateLayerName(req.body.layer)) {
-          reply.code(400);
-          return { error: 'invalid_layer_name', layer: req.body.layer };
+          return reply.code(400).send({ error: 'invalid_layer_name', layer: req.body.layer });
         }
         const known = await knownLayerNames(app, [req.body.layer]);
         if (!known.has(req.body.layer)) {
-          reply.code(400);
-          return { error: 'unknown_layer', layer: req.body.layer };
+          return reply.code(400).send({ error: 'unknown_layer', layer: req.body.layer });
         }
       }
       const updates: Partial<typeof rotationSchedule.$inferInsert> = { updatedAt: new Date() };
@@ -432,10 +328,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(rotationSchedule.id, existing.id))
         .returning();
       if (!row) throw new Error('rotation_schedule update returned no row');
-      const warnings = scheduleWarnings(
-        await loadWarningContext(app, req.params.id),
-        row.scheduledAt,
-      );
+      const warnings = await scheduleWarnings(app);
       req.auditSnapshots = {
         targetId: row.id,
         before: serializeSchedule(existing),
@@ -450,28 +343,20 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation-schedule/:entryId',
     {
       config: {
+        squadPermissions: ['changemap'],
         audit: { action: 'server.rotation_schedule.delete', resource: 'rotation_schedule' },
       },
       schema: { params: entryParams },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
-      if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
-      if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const existing = await app.db.query.rotationSchedule.findFirst({
         where: and(
           eq(rotationSchedule.id, req.params.entryId),
           eq(rotationSchedule.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
       await app.db.delete(rotationSchedule).where(eq(rotationSchedule.id, existing.id));
       req.auditSnapshots = {
         targetId: existing.id,
@@ -485,41 +370,32 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
   fast.put(
     '/api/v1/servers/:id/rotation-profiles',
     {
-      config: { audit: { action: 'server.rotation_profiles.replace', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.rotation_profiles.replace', resource: 'server' },
+      },
       schema: { params: serverIdParams, body: profilesBody },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
-      if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
-      const actor = req.user;
-      if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      const actor = requestUser(req);
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const weekdays = req.body.profiles.map((profile) => profile.weekday);
       if (new Set(weekdays).size !== weekdays.length) {
-        reply.code(400);
-        return { error: 'duplicate_weekday' };
+        return reply.code(400).send({ error: 'duplicate_weekday' });
       }
       const names = req.body.profiles.map((profile) => profile.name.toLowerCase());
       if (new Set(names).size !== names.length) {
-        reply.code(400);
-        return { error: 'duplicate_profile_name' };
+        return reply.code(400).send({ error: 'duplicate_profile_name' });
       }
       const allLayers = req.body.profiles.flatMap((profile) => profile.layers);
       for (const layer of allLayers) {
         if (!validateLayerName(layer)) {
-          reply.code(400);
-          return { error: 'invalid_layer_name', layer };
+          return reply.code(400).send({ error: 'invalid_layer_name', layer });
         }
       }
       const known = await knownLayerNames(app, allLayers);
       const unknown = allLayers.find((layer) => !known.has(layer));
-      if (unknown) {
-        reply.code(400);
-        return { error: 'unknown_layer', layer: unknown };
-      }
+      if (unknown) return reply.code(400).send({ error: 'unknown_layer', layer: unknown });
       const before = await app.db
         .select()
         .from(rotationProfiles)

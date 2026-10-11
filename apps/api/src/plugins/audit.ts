@@ -17,7 +17,7 @@ import { writeRequestAudit } from '../lib/request-audit.js';
  */
 export default fp(async (app) => {
   app.addHook('onResponse', async (req, reply) => {
-    const auditCfg = req.routeOptions?.config?.audit;
+    const auditCfg = req.routeOptions.config.audit;
     if (auditCfg === undefined) return;
     if (auditCfg === false || auditCfg === 'manual') return;
     if (req.auditWritten) return;

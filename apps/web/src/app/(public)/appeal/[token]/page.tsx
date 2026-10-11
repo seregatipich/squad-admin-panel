@@ -15,6 +15,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 
 interface AppealStatusView {
   number: number;
@@ -41,19 +42,6 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   approved: 'good',
   rejected: 'neutral',
 };
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 /** Служебный ярлык над значением — единственное место, где допустим капслок (§1). */
 function Fact({ label, value }: { label: string; value: string }) {
@@ -161,8 +149,8 @@ export default function AppealStatusPage() {
             </div>
 
             <dl className="grid grid-cols-2 gap-3">
-              <Fact label="Подана" value={formatDate(appeal.created_at)} />
-              <Fact label="Решение" value={formatDate(appeal.decided_at)} />
+              <Fact label="Подана" value={formatDateTimeRu(appeal.created_at)} />
+              <Fact label="Решение" value={formatDateTimeRu(appeal.decided_at)} />
             </dl>
 
             {appeal.decision_note ? (

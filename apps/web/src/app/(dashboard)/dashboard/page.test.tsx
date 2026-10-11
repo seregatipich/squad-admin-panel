@@ -354,10 +354,26 @@ describe('DashboardPage', () => {
     await renderDashboard();
 
     const grid = screen.getByRole('list', { name: 'Серверы' });
-    const names = within(grid)
-      .getAllByRole('link', { name: /^Сервер / })
-      .map((link) => link.getAttribute('aria-label'));
-    expect(names).toEqual(['Сервер Первый', 'Сервер Второй']);
+    const cardLinks = within(grid).getAllByRole('link', { name: /^Сервер / });
+    expect(cardLinks.map((link) => link.getAttribute('href'))).toEqual([
+      '/servers/s1',
+      '/servers/s2',
+    ]);
+    expect(cardLinks[0]).toHaveAccessibleName(/^Сервер Первый: /);
+    expect(cardLinks[1]).toHaveAccessibleName(/^Сервер Второй: /);
+  });
+
+  // WCAG 2.5.3: an aria-label on the map link replaced its visible map and
+  // status text, so a voice-control user saying what they see found nothing.
+  it('keeps the visible map and status text inside the card link name', async () => {
+    stubFetch({});
+    await renderDashboard();
+
+    const grid = screen.getByRole('list', { name: 'Серверы' });
+    const link = within(grid).getAllByRole('link', { name: /^Сервер / })[0] as HTMLElement;
+    expect(link).not.toHaveAttribute('aria-label');
+    expect(link).toHaveAccessibleName(/Карта не выбрана/);
+    expect(link).toHaveAccessibleName(/Работает/);
   });
 
   it('confirms a restart in a dialog instead of window.confirm', async () => {
@@ -677,10 +693,11 @@ describe('DashboardPage', () => {
       const before = calls.filter((c) => c.url.startsWith('/api/v1/servers')).length;
       expect(before).toBe(1);
 
-      // Two more ticks pass while the first /api/v1/servers request is still
-      // unresolved: a second in-flight load() must not be started.
+      // The server list polls every 15 s. Two ticks pass while the first
+      // /api/v1/servers request is still unresolved: a second request must
+      // not be started.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(4000 * 2);
+        await vi.advanceTimersByTimeAsync(15_000 * 2);
       });
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBe(1);
 
@@ -689,9 +706,9 @@ describe('DashboardPage', () => {
         await vi.advanceTimersByTimeAsync(0);
       });
 
-      // Now that the in-flight load finished, the next tick is free to poll again.
+      // Now that the in-flight request finished, the next tick is free to poll again.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(4000);
+        await vi.advanceTimersByTimeAsync(15_000);
       });
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });

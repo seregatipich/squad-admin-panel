@@ -15,6 +15,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { fireAutoPrune } from '../../lib/auto-prune.js';
 import { encrypt, serialize } from '../../lib/crypto.js';
 import { isUniqueViolation } from '../../lib/pg-errors.js';
+import { requestUser } from '../../lib/request-user.js';
 import { softDeleteServer } from '../../lib/server-delete.js';
 import { hasContainerPortConflict } from '../../lib/server-ports.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
@@ -82,9 +83,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             queryPort: body.query_port,
             beaconPort: body.beacon_port,
             rconPort: body.rcon_port,
-            maxPlayers: body.max_players ?? 100,
-            tickrate: body.tickrate ?? 50,
-            multihome: body.multihome ?? '0.0.0.0',
+            maxPlayers: body.max_players,
+            tickrate: body.tickrate,
+            multihome: body.multihome,
             extraArgs: body.extra_args ?? '',
             // The request schema accepts only null for these (#53, #157): creation
             // never stores a launch-arg or cgroup knob.
@@ -118,8 +119,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         }
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'slug_in_use', message: 'An active server already uses this slug.' };
+          return reply
+            .code(409)
+            .send({ error: 'slug_in_use', message: 'An active server already uses this slug.' });
         }
         throw err;
       }
@@ -148,8 +150,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const id = uuidv7();
       const body = req.body;
       if (!isRconHostPermitted(app.config.EXTERNAL_HOST_PRIVATE_ALLOWLIST, body.rcon_host)) {
-        reply.code(400);
-        return PRIVATE_RCON_HOST_REFUSED;
+        return reply.code(400).send(PRIVATE_RCON_HOST_REFUSED);
       }
       try {
         await app.db.transaction(async (tx) => {
@@ -185,12 +186,13 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'slug_in_use', message: 'An active server already uses this slug.' };
+          return reply
+            .code(409)
+            .send({ error: 'slug_in_use', message: 'An active server already uses this slug.' });
         }
         throw err;
       }
-      app.liveBus?.publish({
+      app.liveBus.publish({
         type: 'server.status',
         ts: new Date().toISOString(),
         data: { server_id: id, status: 'running', source: 'external' },
@@ -219,10 +221,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       if (!isExternalRuntime(row.runtime)) {
         reply.code(409);
         return {
@@ -235,8 +234,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         body.rcon_host !== undefined &&
         !isRconHostPermitted(app.config.EXTERNAL_HOST_PRIVATE_ALLOWLIST, body.rcon_host)
       ) {
-        reply.code(400);
-        return PRIVATE_RCON_HOST_REFUSED;
+        return reply.code(400).send(PRIVATE_RCON_HOST_REFUSED);
       }
       await app.db.transaction(async (tx) => {
         const creds: Partial<typeof serverCredentials.$inferInsert> = {};
@@ -292,11 +290,8 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
-      const actorPlayerId = req.user?.playerId;
+      if (!row) return reply.code(404).send({ error: 'not_found' });
+      const actorPlayerId = requestUser(req).playerId;
       const softDeleteT0 = Date.now();
       await req.diag.emit({
         component: 'api',
@@ -313,9 +308,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             db: app.db,
             bridge: app.bridge,
             log: req.log,
-            actorPlayerId: req.user?.playerId ?? null,
-            actorIp: req.ip ?? null,
-            actorLabel: req.user ? `player:${req.user.playerId}` : 'system',
+            actorPlayerId: requestUser(req).playerId,
+            actorIp: req.ip,
+            actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
             redis: app.redis,
           },
           row.id,
@@ -327,7 +322,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           data: {
             server_id: row.id,
             deleted_at: new Date().toISOString(),
-            by: req.user?.playerId ?? null,
+            by: requestUser(req).playerId,
           },
         });
         await req.diag.emit({
@@ -348,7 +343,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         // dangling images that the squad-server stack left behind. Fire
         // and forget — the response to the operator returns immediately
         // and the prune logs/audits when it completes.
-        fireAutoPrune(app, `server.delete:${row.id}`, req.user?.playerId ?? null, req.ip ?? null);
+        fireAutoPrune(app, `server.delete:${row.id}`, requestUser(req).playerId, req.ip);
         return { ok: true, ...result };
       } catch (err) {
         const errorMessage = (err as Error).message;
@@ -361,8 +356,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           message: `soft-delete failed: ${errorMessage}`,
           payload: { errorMessage, durationMs: Date.now() - softDeleteT0 },
         });
-        reply.code(500);
-        return { error: 'delete_failed', message: errorMessage };
+        return reply.code(500).send({ error: 'delete_failed', message: errorMessage });
       }
     },
   );

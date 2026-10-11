@@ -222,9 +222,7 @@ export async function computeClanStats(
     .where(eq(clanMembers.clanId, clanId));
   const roster = rosterRows.map((row) => row.playerId);
 
-  if (roster.length === 0) {
-    return emptyClanStatsPayload(clanId, fromDay, toDay);
-  }
+  if (roster.length === 0) return emptyClanStatsPayload(clanId, fromDay, toDay);
 
   const presenceRows = await db
     .select({

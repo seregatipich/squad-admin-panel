@@ -34,9 +34,9 @@ describe('publish', () => {
     await publish(redis as never, makeEnvelope());
 
     expect(redis.xadd).toHaveBeenCalledOnce();
-    expect(redis.xadd.mock.calls[0][0]).toBe(`events:server:${SERVER_ID}`);
+    expect(redis.xadd.mock.calls[0]![0]).toBe(`events:server:${SERVER_ID}`);
     expect(redis.set).toHaveBeenCalledOnce();
-    expect(redis.set.mock.calls[0][0]).toContain(EVENT_ID);
+    expect(redis.set.mock.calls[0]![0]).toContain(EVENT_ID);
   });
 
   it('skips XADD when the dedup key is already set (duplicate)', async () => {
@@ -52,7 +52,7 @@ describe('publish', () => {
     const redis = makeRedis();
     await publish(redis as never, makeEnvelope({ server_id: null }));
 
-    expect(redis.xadd.mock.calls[0][0]).toBe('events:global');
+    expect(redis.xadd.mock.calls[0]![0]).toBe('events:global');
   });
 
   it('uses MAXLEN ~ 10000 cap on XADD', async () => {

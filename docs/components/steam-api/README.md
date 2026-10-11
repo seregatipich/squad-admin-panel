@@ -32,11 +32,11 @@ Small TypeScript package (`@squad/steam-api`) that reads three Steam Web API res
 | [`apps/api/src/routes/player-steam-refresh.ts`](../../../apps/api/src/routes/player-steam-refresh.ts) | `fetchSteamProfile`, `fetchSteamBans`, `fetchSteamOwnedGames` | `POST /api/v1/players/:playerId/steam-refresh`, the three calls in parallel with the default timeout; rate-limited to 20 per minute per user; any `null` becomes HTTP 502 `steam_api_error` |
 | [`apps/workers/steam-refresh/src/tick.ts`](../../../apps/workers/steam-refresh/src/tick.ts) | `fetchSteamProfiles`, `fetchSteamBans`, `fetchSteamOwnedGames`, `STEAM_BATCH_SIZE`, the three result types | Background sweep; see [`worker-steam-refresh`](../workers/steam-refresh/README.md) |
 
-API tests that import the package: `apps/api/test/steam-bans.test.ts`, `steam-profile.test.ts`, `steam-owned-games.test.ts`, `integration/steam-refresh.test.ts`, and `routes-graph.test.ts` (which wraps the module in `vi.mock` with `importOriginal`).
+The API test that exercises the package through its route is `apps/api/test/integration/steam-refresh.test.ts`; the package's own unit tests live in `packages/steam-api/test/`.
 
 ## Dependencies
 
-`ioredis` is listed under `dependencies` in [`package.json`](../../../packages/steam-api/package.json) but the source only does `import type Redis from 'ioredis'`, so the package never imports ioredis at runtime. There are no workspace dependencies.
+`ioredis` is listed under `dependencies` in [`package.json`](../../../packages/steam-api/package.json) but the source only does `import type Redis from 'ioredis'`, so the package never imports ioredis at runtime. The one workspace dependency is `@squad/shared-types`, for `parseResponseJson` / `parseJson` / `lenientOptional`; with `zod` it validates every Steam response and cache entry against a schema instead of casting it.
 
 ## See also
 

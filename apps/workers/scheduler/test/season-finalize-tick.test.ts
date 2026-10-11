@@ -57,8 +57,8 @@ describe('runSeasonFinalizeTick', () => {
     expect(result).toEqual({ finalized: 0, failed: 0 });
     expect(deps.finalizeSeason).not.toHaveBeenCalled();
     expect(deps.invalidateLeaderboardCache).not.toHaveBeenCalled();
-    expect(deps.diag.emit).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'season_finalize.run_ok', severity: 'info' }),
+    expect(deps.diag.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'season_finalize.run_ok' }),
     );
   });
 

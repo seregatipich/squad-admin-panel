@@ -3,7 +3,7 @@ import { describeLoadError } from '@/lib/load-error';
 
 const DAY_MS = 86_400_000;
 /** Longest window the API serves; a wider one is silently cut to its last 92 days. */
-export const MAX_RANGE_DAYS = 92;
+const MAX_RANGE_DAYS = 92;
 const DAY_INPUT_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 interface SeriesPoint {

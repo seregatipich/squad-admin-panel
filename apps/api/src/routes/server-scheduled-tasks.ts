@@ -12,7 +12,7 @@ import { and, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
 const serverIdParams = z.object({ id: z.guid() });
@@ -101,7 +101,7 @@ function serialize(row: typeof scheduledTasks.$inferSelect): ScheduledTaskOut {
     server_id: row.serverId,
     name: row.name,
     task_type: row.taskType,
-    params: row.params ?? {},
+    params: row.params,
     scheduled_at: row.scheduledAt?.toISOString() ?? null,
     recurrence: row.recurrence,
     enabled: row.enabled,
@@ -129,23 +129,19 @@ function taskTypeGuard(
   reply: FastifyReply,
   taskType: ScheduledTaskType,
 ): { error: string; required_permission?: string; required_squad_permission?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
   if (taskType === 'restart') {
-    if (!req.user.permissions.permissions.has('server:restart')) {
+    if (!requestUser(req).permissions.permissions.has('server:restart')) {
       reply.code(403);
       return { error: 'forbidden', required_permission: 'server:restart' };
     }
     return null;
   }
   const squadPermission = taskType === 'broadcast' ? 'chat' : 'changemap';
-  if (!req.user.permissions.squadPermissions.has(squadPermission)) {
+  if (!requestUser(req).permissions.squadPermissions.has(squadPermission)) {
     reply.code(403);
     return { error: 'forbidden', required_squad_permission: squadPermission };
   }
-  if (taskType === 'broadcast' && !req.user.permissions.permissions.has('role:edit')) {
+  if (taskType === 'broadcast' && !requestUser(req).permissions.permissions.has('role:edit')) {
     reply.code(403);
     return { error: 'forbidden', required_permission: 'role:edit' };
   }
@@ -210,7 +206,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         if (messages && messages.length > 0) {
           if (messages.length === 1) return { value: { message: messages[0] } };
           const value: ScheduledTaskParams = { messages };
-          if (params?.template_ids && params.template_ids.length > 0) {
+          if (params.template_ids && params.template_ids.length > 0) {
             value.templateIds = params.template_ids;
           }
           return { value };
@@ -226,14 +222,8 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/scheduled-tasks',
     { config: { permissions: ['server:view'], audit: false }, schema: { params: serverIdParams } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const server = await loadServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const rows = await app.db
         .select()
@@ -241,21 +231,19 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(scheduledTasks.serverId, req.params.id))
         .orderBy(desc(scheduledTasks.createdAt));
 
-      const panelPermissions = req.user?.permissions.permissions;
-      const squadPermissions = req.user?.permissions.squadPermissions;
+      const panelPermissions = requestUser(req).permissions.permissions;
+      const squadPermissions = requestUser(req).permissions.squadPermissions;
       return {
         tasks: rows.map(serialize),
         capabilities: {
-          restart: panelPermissions?.has('server:restart') ?? false,
-          set_next_layer: squadPermissions?.has('changemap') ?? false,
-          change_layer: squadPermissions?.has('changemap') ?? false,
+          restart: panelPermissions.has('server:restart'),
+          set_next_layer: squadPermissions.has('changemap'),
+          change_layer: squadPermissions.has('changemap'),
           // #315: taskTypeGuard requires both the 'chat' squad permission and
           // the 'role:edit' panel permission for broadcast (MSG-4, #187);
           // capabilities must match or a caller with 'chat' but not
           // 'role:edit' sees the create form and only then gets a 403.
-          broadcast:
-            (squadPermissions?.has('chat') ?? false) &&
-            (panelPermissions?.has('role:edit') ?? false),
+          broadcast: squadPermissions.has('chat') && panelPermissions.has('role:edit'),
         },
       };
     },
@@ -268,14 +256,8 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: historyQuery },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const server = await loadServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const from = req.query.from ? new Date(req.query.from) : null;
       const to = req.query.to ? new Date(req.query.to) : null;
@@ -326,24 +308,18 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       if (denied) return denied;
 
       const server = await loadServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const scheduledAt = req.body.scheduled_at ?? null;
       const recurrence = req.body.recurrence ?? null;
       if (scheduledAt === null && recurrence === null) {
-        reply.code(400);
-        return { error: 'missing_schedule' };
+        return reply.code(400).send({ error: 'missing_schedule' });
       }
       if (scheduledAt !== null && recurrence === null && isInPast(scheduledAt)) {
-        reply.code(400);
-        return { error: 'schedule_in_past' };
+        return reply.code(400).send({ error: 'schedule_in_past' });
       }
       if (recurrence !== null && !isValidCron5(recurrence)) {
-        reply.code(400);
-        return { error: 'invalid_recurrence', recurrence };
+        return reply.code(400).send({ error: 'invalid_recurrence', recurrence });
       }
       if (
         req.body.task_type === 'broadcast' &&
@@ -357,18 +333,12 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         };
       }
       const resolvedParams = await resolveParams(req.body.task_type, req.body.params);
-      if ('error' in resolvedParams) {
-        reply.code(400);
-        return { error: resolvedParams.error };
-      }
+      if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
 
-      // #317: server_ids is documented as "additional target servers for a
-      // broadcast fan-out" — reject it for every other task_type instead of
-      // silently letting one POST create e.g. a restart or change_layer on
-      // up to MAX_FANOUT_SERVERS servers at once, undocumented.
+      // `server_ids` is the extra fan-out of a broadcast; accepting it for other task
+      // types would let one POST create e.g. a restart on MAX_FANOUT_SERVERS servers.
       if (req.body.task_type !== 'broadcast' && (req.body.server_ids?.length ?? 0) > 0) {
-        reply.code(400);
-        return { error: 'server_ids_only_for_broadcast' };
+        return reply.code(400).send({ error: 'server_ids_only_for_broadcast' });
       }
 
       // MSG-4 (#187): fan-out — create one row per unique target server (the
@@ -378,18 +348,14 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const targetIds = [...new Set([req.params.id, ...(req.body.server_ids ?? [])])];
       const extraTargetIds = targetIds.filter((id) => id !== req.params.id);
       if (extraTargetIds.length > 0) {
-        // #317: this used to be up to MAX_FANOUT_SERVERS sequential
-        // findFirst() round trips; one inArray query resolves them all.
+        // One query resolves every extra target.
         const foundRows = await app.db
           .select({ id: servers.id })
           .from(servers)
           .where(and(inArray(servers.id, extraTargetIds), isNull(servers.deletedAt)));
         const foundIds = new Set(foundRows.map((row) => row.id));
         const missing = extraTargetIds.find((id) => !foundIds.has(id));
-        if (missing) {
-          reply.code(404);
-          return { error: 'not_found', server_id: missing };
-        }
+        if (missing) return reply.code(404).send({ error: 'not_found', server_id: missing });
       }
 
       const insertedRows = await app.db.transaction(async (tx) => {
@@ -405,7 +371,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
               scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
               recurrence,
               enabled: req.body.enabled ?? true,
-              createdBy: req.user?.playerId ?? null,
+              createdBy: requestUser(req).playerId,
             })
             .returning();
           if (!inserted) throw new Error('scheduled_tasks insert returned no row');
@@ -444,10 +410,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const existing = await app.db.query.scheduledTasks.findFirst({
         where: and(
@@ -455,10 +418,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           eq(scheduledTasks.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);
       if (denied) return denied;
@@ -470,20 +430,19 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const nextRecurrence =
         req.body.recurrence !== undefined ? req.body.recurrence : existing.recurrence;
       if (nextScheduledAt === null && nextRecurrence === null) {
-        reply.code(400);
-        return { error: 'missing_schedule' };
+        return reply.code(400).send({ error: 'missing_schedule' });
       }
       if (req.body.scheduled_at && nextRecurrence === null && isInPast(req.body.scheduled_at)) {
-        reply.code(400);
-        return { error: 'schedule_in_past' };
+        return reply.code(400).send({ error: 'schedule_in_past' });
       }
       if (
         req.body.recurrence !== undefined &&
         req.body.recurrence !== null &&
         !isValidCron5(req.body.recurrence)
       ) {
-        reply.code(400);
-        return { error: 'invalid_recurrence', recurrence: req.body.recurrence };
+        return reply
+          .code(400)
+          .send({ error: 'invalid_recurrence', recurrence: req.body.recurrence });
       }
       if (
         existing.taskType === 'broadcast' &&
@@ -502,10 +461,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.name !== undefined) updateSet.name = req.body.name;
       if (req.body.params !== undefined) {
         const resolvedParams = await resolveParams(existing.taskType, req.body.params);
-        if ('error' in resolvedParams) {
-          reply.code(400);
-          return { error: resolvedParams.error };
-        }
+        if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
         updateSet.params = resolvedParams.value;
       }
       if (req.body.scheduled_at !== undefined) {
@@ -549,10 +505,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
 
       const existing = await app.db.query.scheduledTasks.findFirst({
         where: and(
@@ -560,10 +513,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           eq(scheduledTasks.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);
       if (denied) return denied;

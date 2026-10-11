@@ -21,11 +21,11 @@ import {
 } from '@/components/ui';
 import { ApiError, apiResult, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import {
   type AltCandidate,
   formatRejectedMark,
   LINK_TYPE_LABELS_RU,
-  type PlayerLink,
   parseCandidateResponse,
   parseLinksResponse,
   splitCandidates,
@@ -62,49 +62,45 @@ function formatElapsed(seconds: number | null): string {
  */
 export function AltsSection({ playerId }: { playerId: string }) {
   const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [links, setLinks] = useState<PlayerLink[]>([]);
-  const [candidates, setCandidates] = useState<AltCandidate[]>([]);
-  const [totalCandidates, setTotalCandidates] = useState(0);
+  const [actionError, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [savingCandidate, setSavingCandidate] = useState<string | null>(null);
 
-  const load = useCallback(
-    async (force = false) => {
-      if ((loaded && !force) || loading) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [linksRes, candidatesRes] = await Promise.all([
-          apiResult<unknown>(`/api/v1/players/${playerId}/links`),
-          apiResult<unknown>(`/api/v1/players/${playerId}/alt-candidates?limit=100`),
-        ]);
-        const forbidden = (res: typeof linksRes) =>
-          !res.ok && (res.error.status === 401 || res.error.status === 403);
-        if (forbidden(linksRes) || forbidden(candidatesRes)) {
-          setHidden(true);
-          return;
-        }
-        if (!linksRes.ok) throw linksRes.error;
-        if (!candidatesRes.ok) throw candidatesRes.error;
-        const linksBody = parseLinksResponse(linksRes.data);
-        const candidatesBody = parseCandidateResponse(candidatesRes.data);
-        if (!linksBody || !candidatesBody) throw new Error('invalid response shape');
-        setLinks(linksBody.links);
-        setCandidates(candidatesBody.candidates);
-        setTotalCandidates(candidatesBody.total);
-        setLoaded(true);
-      } catch (err) {
-        setError(describeLoadError(err));
-      } finally {
-        setLoading(false);
+  // IP-derived data is not requested until the operator expands the section.
+  const altsRead = usePolledResource(
+    `alts:${playerId}`,
+    async (signal) => {
+      const [linksRes, candidatesRes] = await Promise.all([
+        apiResult<unknown>(`/api/v1/players/${playerId}/links`, { signal }),
+        apiResult<unknown>(`/api/v1/players/${playerId}/alt-candidates?limit=100`, { signal }),
+      ]);
+      // A refusal on either endpoint wins over any other failure: it hides the section.
+      for (const res of [linksRes, candidatesRes]) {
+        if (!res.ok && (res.error.status === 401 || res.error.status === 403)) throw res.error;
       }
+      if (!linksRes.ok) throw linksRes.error;
+      if (!candidatesRes.ok) throw candidatesRes.error;
+      const linksBody = parseLinksResponse(linksRes.data);
+      const candidatesBody = parseCandidateResponse(candidatesRes.data);
+      if (!linksBody || !candidatesBody) throw new Error('invalid response shape');
+      return {
+        links: linksBody.links,
+        candidates: candidatesBody.candidates,
+        total: candidatesBody.total,
+      };
     },
-    [loaded, loading, playerId],
+    { enabled: open },
   );
+  const { refresh: load } = altsRead;
+  const links = altsRead.data?.links ?? [];
+  const candidates = altsRead.data?.candidates ?? [];
+  const totalCandidates = altsRead.data?.total ?? 0;
+  const loading = altsRead.loading;
+  const hidden =
+    altsRead.error instanceof ApiError &&
+    (altsRead.error.status === 401 || altsRead.error.status === 403);
+  const error =
+    actionError ?? (altsRead.error && !hidden ? describeLoadError(altsRead.error) : null);
 
   const saveDecision = useCallback(
     async (candidate: AltCandidate, status: 'confirmed' | 'rejected') => {
@@ -125,11 +121,11 @@ export function AltsSection({ playerId }: { playerId: string }) {
             json: { other_player_id: candidate.player_id, link_type: linkType, status },
           });
         }
-        await load(true);
+        await load();
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
           // Another admin decided this pair first: the reload shows their verdict.
-          await load(true);
+          await load();
           return;
         }
         setError(describeLoadError(err));
@@ -146,18 +142,12 @@ export function AltsSection({ playerId }: { playerId: string }) {
   const { unresolved, rejected } = splitCandidates(candidates);
   const candidateRows = showAll ? [...unresolved, ...rejected] : unresolved.slice(0, 5);
 
-  function toggleOpen() {
-    const next = !open;
-    setOpen(next);
-    if (next) void load();
-  }
-
   return (
     <Card as="section" padding="none">
       <CardHeader
         title="Возможные альты"
         actions={
-          <Button size="sm" aria-expanded={open} onClick={toggleOpen}>
+          <Button size="sm" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
             {open ? 'Скрыть' : 'Показать'}
           </Button>
         }
@@ -171,7 +161,7 @@ export function AltsSection({ playerId }: { playerId: string }) {
               title="Не удалось загрузить возможные альты"
               description={error}
               action={
-                <Button size="sm" onClick={() => void load(true)}>
+                <Button size="sm" onClick={() => void load()}>
                   Повторить
                 </Button>
               }

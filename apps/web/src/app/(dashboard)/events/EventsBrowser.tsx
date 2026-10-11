@@ -1,7 +1,8 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
+import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import {
   Badge,
   Button,
@@ -9,36 +10,33 @@ import {
   CloseIcon,
   IconButton,
   InlineBanner,
-  Modal,
   SearchField,
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { apiFetch, apiResult, nullOnHttpError } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { apiFetch, apiResult } from '@/lib/api';
+import { mergeServerOptions, type ServerOption } from '@/lib/list-filters';
+import { mergeById, useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import { EnvelopeModal } from './EnvelopeModal';
 import { FilterPanel } from './EventFilterPanel';
 import { EventList } from './EventList';
 import {
-  appendEventPage,
   buildCountApiQuery,
   buildExportApiQuery,
   buildListApiQuery,
   buildQueryString,
-  type EventFilters,
   type EventListItem,
   type EventListResponse,
   type EventsAppendedBatch,
   EXPORT_ROW_LIMIT,
+  eventServer,
   eventsBatchAffectsList,
   kindOptionsFromEvents,
-  mergeEventPage,
   PAGE_LIMIT,
   parseFilters,
-  type ServerOption,
-  serverOptionsFromEvents,
 } from './helpers';
 
 /** Минимальный промежуток между живыми перечитываниями первой страницы. */
@@ -49,16 +47,12 @@ const MAX_CATCHUP_PAGES = 10;
 const ITEMS_CAP = 1000;
 
 interface ServersResponse {
-  items: Array<{ id: string; display_name: string | null; slug: string | null }>;
+  items: ServerOption[];
 }
 
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `md` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
+const NO_SERVERS: ServerOption[] = [];
+
+const eventId = (event: EventListItem) => event.event_id;
 
 /**
  * Журнал событий: список конвертов с фильтрами и постраничной подгрузкой.
@@ -73,168 +67,57 @@ const DOWNLOAD_LINK_CLASS =
  *   серверов в фильтрах и включает заголовок раздела.
  */
 export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
-  const [items, setItems] = useState<EventListItem[]>([]);
-  const itemsRef = useRef<EventListItem[]>(items);
-  useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
-  const [totalEstimated, setTotalEstimated] = useState(false);
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers', {
-    enabled: !lockedServerId,
-  });
-  const fetchedServers = useMemo<ServerOption[]>(
-    () =>
-      (serversResource.data?.items ?? []).map((entry) => ({
-        id: entry.id,
-        display_name: entry.display_name,
-        slug: entry.slug,
-      })),
-    [serversResource.data],
-  );
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const fetchedServers =
+    useApiResource<ServersResponse>('/api/v1/servers', { enabled: !lockedServerId }).data?.items ??
+    NO_SERVERS;
   const [selected, setSelected] = useState<EventListItem | null>(null);
 
-  /**
-   * Bumped every time `filters`/`lockedServerId` change (a new first page is
-   * requested). `loadMore` and `refreshHead` capture the generation active
-   * when they start and discard their response if it no longer matches by
-   * the time it arrives — otherwise a `loadMore`/`refreshHead` begun under
-   * the old filters could splice stale-filter rows or an old cursor into the
-   * list the new first page already replaced (EVENTS-553).
-   */
-  const requestGenerationRef = useRef(0);
-  // Mirrors `loadingMore` without being a `loadMore` dependency: putting the
-  // state value itself in the deps recreated `loadMore` on every toggle,
-  // which re-ran the IntersectionObserver effect below and could re-trigger
-  // it immediately with no backoff (EVENTS-552).
-  const loadingMoreRef = useRef(false);
-  // Set on a failed `loadMore`; the IntersectionObserver skips auto-retrying
-  // while it's set; only the visible "Показать ещё" button clears it.
-  const loadMoreFailedRef = useRef(false);
-
-  const navigate = useCallback(
-    (partial: Partial<EventFilters>) => {
-      const nextFilters: EventFilters = { ...filters, ...partial };
-      const qs = buildQueryString(nextFilters);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
-
-  // Live-refresh bookkeeping. Declared before `loadFirstPage` because a new
-  // first page cancels the pending refresh of the previous query.
+  // Live-refresh bookkeeping. A new first page cancels the pending refresh of the previous query.
   const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
   const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set when a live frame arrives while the first page is loading: that frame
   // may postdate the response, so the head is refetched once loading ends.
   const missedWhileLoadingRef = useRef(false);
 
-  const loadFirstPage = useCallback(() => {
-    requestGenerationRef.current += 1;
-    const generation = requestGenerationRef.current;
-    const current = () => requestGenerationRef.current === generation;
-    loadMoreFailedRef.current = false;
-    loadingMoreRef.current = false;
-    missedWhileLoadingRef.current = false;
-    // A refresh scheduled under the previous query would merge that query's
-    // rows into the list this first page is about to replace.
-    if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
-    liveTimerRef.current = null;
-    liveRef.current = { inFlight: false, again: false, lastAt: 0 };
-    setLoading(true);
-    setError(null);
-    // Keyset cursors are bound to the position and filters they were issued
-    // for: the previous query's cursor sent with the new filters would skip
-    // rows, and its rows must not sit on screen while the new page loads.
-    setNextCursor(null);
-    setItems((prev) => (prev.length === 0 ? prev : []));
-    setLoadingMore(false);
-    apiFetch<EventListResponse>(
-      `/api/v1/events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, lockedServerId })}`,
-    )
-      .then((data) => {
-        if (!current()) return;
-        setItems(data.items);
-        setNextCursor(data.next_cursor);
-      })
-      .catch((err: unknown) => {
-        if (current()) setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (current()) setLoading(false);
-      });
-  }, [filters, lockedServerId]);
-
+  const fetchPage = useCallback(
+    (cursor: string | null) =>
+      apiFetch<EventListResponse>(
+        `/api/v1/events?${buildListApiQuery(filters, { cursor, limit: PAGE_LIMIT, lockedServerId })}`,
+      ).then((data) => ({ items: data.items, nextCursor: data.next_cursor })),
+    [filters, lockedServerId],
+  );
+  const list = useCursorList({
+    fetchPage,
+    getId: eventId,
+    onRestart: () => {
+      missedWhileLoadingRef.current = false;
+      // A refresh scheduled under the previous query would merge that query's
+      // rows into the list this first page is about to replace.
+      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = null;
+      liveRef.current = { inFlight: false, again: false, lastAt: 0 };
+    },
+  });
+  const { items, setItems, loading, error, track, replaceList } = list;
+  const itemsRef = useRef(items);
   useEffect(() => {
-    loadFirstPage();
-    return () => {
-      requestGenerationRef.current += 1;
-    };
-  }, [loadFirstPage]);
+    itemsRef.current = items;
+  }, [items]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setTotal(null);
-    apiFetch<{ total: number; estimated?: boolean } | null>(
-      `/api/v1/events/count?${buildCountApiQuery(filters, { lockedServerId })}`,
-    )
-      // A failed count is unknown, not zero: `total: 0` would render "Всего: 0"
-      // and read as "there are no events" instead of "count unavailable".
-      .catch(nullOnHttpError)
-      .then((data) => {
-        if (cancelled) return;
-        setTotal(data ? data.total : null);
-        setTotalEstimated(data?.estimated === true);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [filters, lockedServerId]);
-
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMoreRef.current) return;
-    const generation = requestGenerationRef.current;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    try {
-      const data = await apiFetch<EventListResponse>(
-        `/api/v1/events?${buildListApiQuery(filters, { cursor: nextCursor, limit: PAGE_LIMIT, lockedServerId })}`,
-      );
-      // The filters/server may have changed while this request was in
-      // flight — the first-page effect already replaced `items` under the
-      // new filters, so an old-generation response must not be appended to
-      // it (EVENTS-553).
-      if (requestGenerationRef.current !== generation) return;
-      setItems((prev) => appendEventPage(prev, data.items));
-      setNextCursor(data.next_cursor);
-      setError(null);
-      loadMoreFailedRef.current = false;
-    } catch (err) {
-      if (requestGenerationRef.current !== generation) return;
-      setError(describeLoadError(err));
-      // Stop the IntersectionObserver from firing again on its own; only the
-      // visible "Показать ещё" click clears this (EVENTS-552).
-      loadMoreFailedRef.current = true;
-    } finally {
-      // A superseded request leaves the busy state to whoever superseded it:
-      // clearing it here would unlock a newer load already in flight.
-      if (requestGenerationRef.current === generation) {
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
-      }
-    }
-  }, [filters, nextCursor, lockedServerId]);
+  // A failed count is unknown, not zero: `total: 0` would read as "there are no events".
+  const count = usePolledResource<{ total: number | null; estimated?: boolean }>(
+    `events-count:${lockedServerId ?? ''}:${buildQueryString(filters)}`,
+    (signal) =>
+      apiFetch(`/api/v1/events/count?${buildCountApiQuery(filters, { lockedServerId })}`, {
+        signal,
+      }),
+  );
+  const total = count.data?.total ?? null;
+  const totalEstimated = count.data?.estimated === true;
+  const addToTotal = count.setData;
 
   // Живая лента: API шлёт `server.events.appended`, как только в `events`
   // появилась строка, и список подтягивает свежую первую страницу сверху, не
@@ -249,7 +132,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     }
     live.inFlight = true;
     live.lastAt = Date.now();
-    const generation = requestGenerationRef.current;
+    const isCurrent = track();
     try {
       // A single first-page refresh only ever sees PAGE_LIMIT=50 new rows: in
       // a busy match, more than 50 events between two live refreshes used to
@@ -257,7 +140,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       // Walk forward page by page (bounded) until a row already in the list
       // is found, so a burst larger than one page is still caught up on
       // instead of leaving a permanent gap (EVENTS-1336).
-      const known = new Set(itemsRef.current.map((event) => event.event_id));
+      const known = new Set(itemsRef.current.map(eventId));
       let collected: EventListItem[] = [];
       let cursor: string | undefined;
       // Cursor after the last collected row: it resumes paging from there when
@@ -283,9 +166,13 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         }
         cursor = data.next_cursor;
       }
-      if (requestGenerationRef.current !== generation) return;
+      if (!isCurrent()) return;
       const added = collected.filter((event) => !known.has(event.event_id)).length;
-      if (added > 0) setTotal((current) => (current === null ? current : current + added));
+      if (added > 0) {
+        addToTotal((current) =>
+          current?.total == null ? current : { ...current, total: current.total + added },
+        );
+      }
       // Rows between the fetched prefix and the list's old head are missing
       // when the walk neither met a known row nor reached the end of the data
       // (the page budget ran out, or a page failed). Splicing would leave a
@@ -294,23 +181,17 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       // A long-lived tab must not grow this list forever (EVENTS-1336). The
       // paging cursor points past the loaded tail, so trimming the tail would
       // lose the trimmed rows for good; restart paging from the fetched prefix.
-      const overflows = mergeEventPage(collected, itemsRef.current).length > ITEMS_CAP;
+      const overflows = mergeById(collected, itemsRef.current, eventId).length > ITEMS_CAP;
       if (hasGap || overflows) {
-        // A load-more still in flight carries a cursor into the old list.
-        requestGenerationRef.current += 1;
-        loadingMoreRef.current = false;
-        loadMoreFailedRef.current = false;
-        setLoadingMore(false);
-        setItems(collected);
-        setNextCursor(tailCursor);
+        replaceList(collected, tailCursor);
         return;
       }
-      setItems((prev) => mergeEventPage(collected, prev));
+      setItems((prev) => mergeById(collected, prev, eventId));
     } catch {
       // Живое обновление — надбавка; при ошибке список просто ждёт следующего кадра.
     } finally {
       live.inFlight = false;
-      if (live.again && requestGenerationRef.current === generation) {
+      if (live.again && isCurrent()) {
         live.again = false;
         liveTimerRef.current = setTimeout(() => {
           // Without this reset, `onEventsAppended`'s
@@ -322,7 +203,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         }, LIVE_REFRESH_MS);
       }
     }
-  }, [filters, lockedServerId]);
+  }, [filters, lockedServerId, track, replaceList, setItems, addToTotal]);
 
   const scheduleHeadRefresh = useCallback(() => {
     if (liveTimerRef.current) return;
@@ -358,42 +239,12 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     [],
   );
 
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !nextCursor) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (loadMoreFailedRef.current) return;
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [loadMore, nextCursor]);
-
-  const serverOptions = useMemo(() => {
-    const merged = new Map<string, ServerOption>();
-    for (const option of fetchedServers) merged.set(option.id, option);
-    for (const option of serverOptionsFromEvents(items)) {
-      if (!merged.has(option.id)) merged.set(option.id, option);
-    }
-    return Array.from(merged.values()).sort((left, right) =>
-      (left.display_name ?? left.slug ?? '').localeCompare(right.display_name ?? right.slug ?? ''),
-    );
-  }, [fetchedServers, items]);
+  const serverOptions = useMemo(
+    () => mergeServerOptions(fetchedServers, items, eventServer),
+    [fetchedServers, items],
+  );
 
   const kindOptions = useMemo(() => kindOptionsFromEvents(items), [items]);
-
-  // A failed page after the first keeps the rows already shown: retrying it
-  // must resume paging, not throw the list away.
-  const retry = () => {
-    if (items.length > 0 && nextCursor) {
-      loadMoreFailedRef.current = false;
-      setError(null);
-      void loadMore();
-      return;
-    }
-    loadFirstPage();
-  };
 
   const exportHref = `/api/v1/events/export?${buildExportApiQuery(filters, { lockedServerId })}`;
 
@@ -442,7 +293,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
           title="Не удалось загрузить события"
           description={error}
           action={
-            <Button size="sm" onClick={retry}>
+            <Button size="sm" onClick={list.retry}>
               Повторить
             </Button>
           }
@@ -473,9 +324,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
                 В выгрузку попадут первые {EXPORT_ROW_LIMIT.toLocaleString('ru-RU')} событий
               </span>
             ) : null}
-            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
-              Экспорт CSV
-            </a>
+            <DownloadLink href={exportHref}>Экспорт CSV</DownloadLink>
           </>
         }
       />
@@ -506,43 +355,22 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
               onResetFilters={resetFilters}
             />
 
-            <div ref={sentinelRef} />
+            <div ref={list.sentinelRef} />
 
-            {nextCursor ? (
-              <div className="flex justify-center border-t border-line p-3">
-                <Button
-                  onClick={() => {
-                    loadMoreFailedRef.current = false;
-                    void loadMore();
-                  }}
-                  loading={loadingMore}
-                >
-                  Показать ещё
-                </Button>
-              </div>
-            ) : !loading && items.length > 0 ? (
-              <p className="border-t border-line p-3 text-center text-xs text-ink-3">
-                Больше событий нет
-              </p>
-            ) : null}
+            <LoadMoreFooter
+              bordered
+              hasMore={list.nextCursor !== null}
+              loadingMore={list.loadingMore}
+              onLoadMore={list.requestMore}
+              endLabel={!loading && items.length > 0 ? 'Больше событий нет' : undefined}
+            />
           </Card>
         </div>
       </div>
 
-      <Modal
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="Фильтры"
-        closeLabel="Закрыть фильтры"
-        size="sm"
-        footer={
-          <Button variant="primary" onClick={() => setDrawerOpen(false)}>
-            Готово
-          </Button>
-        }
-      >
+      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         {filterPanel}
-      </Modal>
+      </FilterDrawer>
 
       <EnvelopeModal event={selected} onClose={() => setSelected(null)} />
     </div>

@@ -1,4 +1,6 @@
+import { parseJson, parseResponseJson } from '@squad/shared-types';
 import type Redis from 'ioredis';
+import { z } from 'zod';
 
 /**
  * Why a friend check has no yes/no answer:
@@ -6,17 +8,33 @@ import type Redis from 'ioredis';
  * - `steam_unavailable` — Steam failed, timed out or answered garbage; retry later;
  * - `no_steam_id` / `api_key_missing` — the check could not be attempted.
  */
-type SteamFriendCheckReason =
-  | 'private_profile'
-  | 'steam_unavailable'
-  | 'no_steam_id'
-  | 'api_key_missing';
+const steamFriendCheckReasonSchema = z.enum([
+  'private_profile',
+  'steam_unavailable',
+  'no_steam_id',
+  'api_key_missing',
+]);
+
+type SteamFriendCheckReason = z.infer<typeof steamFriendCheckReasonSchema>;
 
 export interface SteamFriendCheckResult {
   inFriend: boolean | null;
   reason: SteamFriendCheckReason | null;
   cached: boolean;
 }
+
+/** Shape of a cached verdict; a cache entry that does not fit is refetched, never trusted. */
+const cachedFriendCheckSchema = z.object({
+  inFriend: z.boolean().nullable(),
+  reason: steamFriendCheckReasonSchema.nullable(),
+});
+
+/** The part of `ISteamUser/GetFriendList` the check reads; Steam omits `friendslist` for hidden profiles. */
+const friendListResponseSchema = z.object({
+  friendslist: z
+    .object({ friends: z.array(z.object({ steamid: z.string().optional() })).optional() })
+    .optional(),
+});
 
 export interface FetchSteamFriendCheckDeps {
   apiKey: string;
@@ -65,9 +83,11 @@ async function fetchFriendList(
     });
     if (response.status === 401) return { kind: 'private' };
     if (!response.ok) return { kind: 'unavailable' };
-    const body = (await response.json()) as {
-      friendslist?: { friends?: Array<{ steamid?: string }> };
-    };
+    const body = await parseResponseJson(
+      friendListResponseSchema,
+      response,
+      'steam ISteamUser/GetFriendList response',
+    );
     const friends = body.friendslist?.friends;
     if (!friends) return { kind: 'private' };
     return {
@@ -95,18 +115,14 @@ export async function fetchSteamFriendCheck(
   secondSteamId64: bigint,
   deps: FetchSteamFriendCheckDeps,
 ): Promise<SteamFriendCheckResult> {
-  if (!deps.apiKey) {
-    return { inFriend: null, reason: 'api_key_missing', cached: false };
-  }
+  if (!deps.apiKey) return { inFriend: null, reason: 'api_key_missing', cached: false };
 
   const key = cacheKey(firstSteamId64, secondSteamId64);
   const cached = deps.bypassCache ? null : await deps.redis.get(key);
   if (cached) {
     try {
-      const result = JSON.parse(cached) as Omit<SteamFriendCheckResult, 'cached'>;
-      if (typeof result.inFriend === 'boolean' || result.inFriend === null) {
-        return { ...result, cached: true };
-      }
+      const result = parseJson(cachedFriendCheckSchema, cached, 'steam friend-check cache entry');
+      return { ...result, cached: true };
     } catch {
       // Corrupt cache — fall through and refetch.
     }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 vi.mock('ioredis', () => {
   const connection = () => ({
@@ -10,7 +10,9 @@ vi.mock('ioredis', () => {
     scan: vi.fn().mockResolvedValue(['0', []]),
   });
   return {
-    default: vi.fn(() => ({ ...connection(), duplicate: vi.fn(connection) })),
+    default: vi.fn(function Redis() {
+      return { ...connection(), duplicate: vi.fn(connection) };
+    }),
   };
 });
 vi.mock('@squad/db', () => ({
@@ -48,28 +50,32 @@ vi.mock('@squad/db', () => ({
   serverSettings: { serverId: 'serverId', logsEnabled: 'logsEnabled' },
 }));
 vi.mock('../src/geoip/provider.js', () => ({
-  GeoIpProvider: vi.fn(() => ({
-    refreshIfDue: vi.fn().mockResolvedValue(false),
-    getLookup: vi.fn().mockResolvedValue(null),
-  })),
+  GeoIpProvider: vi.fn(function GeoIpProvider() {
+    return {
+      refreshIfDue: vi.fn().mockResolvedValue(false),
+      getLookup: vi.fn().mockResolvedValue(null),
+    };
+  }),
 }));
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(() => ({
-    connect: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue(undefined),
-    containerLogsFollow: vi.fn().mockResolvedValue({ stop: vi.fn() }),
-    squadLogRetentionSweep: vi.fn().mockResolvedValue({
-      retention_days: 10,
-      cutoff: '2026-06-27T12:00:00Z',
-      servers_scanned: 0,
-      log_dirs_scanned: 0,
-      files_scanned: 0,
-      deleted_count: 0,
-      deleted_bytes: 0,
-      error_count: 0,
-      errors: [],
-    }),
-  })),
+  BridgeClient: vi.fn(function BridgeClient() {
+    return {
+      connect: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+      containerLogsFollow: vi.fn().mockResolvedValue({ stop: vi.fn() }),
+      squadLogRetentionSweep: vi.fn().mockResolvedValue({
+        retention_days: 10,
+        cutoff: '2026-06-27T12:00:00Z',
+        servers_scanned: 0,
+        log_dirs_scanned: 0,
+        files_scanned: 0,
+        deleted_count: 0,
+        deleted_bytes: 0,
+        error_count: 0,
+        errors: [],
+      }),
+    };
+  }),
 }));
 vi.mock('@squad/shared-config', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@squad/shared-config')>();
@@ -83,7 +89,9 @@ vi.mock('@squad/shared-config', async (importOriginal) => {
 vi.mock('@squad/diag', () => ({
   createDiag: vi.fn(() => ({ emit: vi.fn().mockResolvedValue(undefined) })),
 }));
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  // worker-kit loads the @squad/db schema, which needs the real `sql`/column builders.
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   and: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
   inArray: vi.fn(() => ({})),
@@ -97,7 +105,7 @@ vi.mock('pino', () => {
   return { default: pinoFn, multistream: vi.fn(() => ({})) };
 });
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   process.env.DATABASE_URL = 'postgres://localhost/test';
@@ -113,11 +121,6 @@ afterAll(() => {
 });
 
 describe('log-ingest index', () => {
-  it('is importable without throwing', async () => {
-    const mod = await import('../src/index.js');
-    expect(mod).toBeDefined();
-  });
-
   it('gates the heartbeat on loop progress: it stops once the worker has been silent for too long', async () => {
     // The progress gates capture `Date.now` when they are created, so the fake
     // clock has to be installed before the module is evaluated.

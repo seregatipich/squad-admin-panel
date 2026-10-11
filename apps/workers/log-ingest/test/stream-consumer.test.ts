@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import { runStreamConsumer, scanStreams } from '../src/stream-consumer.js';
 
 const REDIS_URL = process.env.REDIS_URL;
@@ -24,14 +25,6 @@ function streamKey(name: string): string {
   const key = `test:stream-consumer:${RUN}:${name}`;
   keysToDelete.push(key);
   return key;
-}
-
-async function waitFor(probe: () => boolean | Promise<boolean>, ms = 6000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await probe())) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(20);
-  }
 }
 
 beforeAll(async () => {
@@ -121,6 +114,60 @@ describeIfDbAndRedis('runStreamConsumer', () => {
     );
   });
 
+  it('dead-letters an entry whose handler keeps rejecting instead of retrying it forever', async () => {
+    const stream = streamKey('poison');
+    await redis.xadd(stream, '*', 'k', 'seed');
+    let attempts = 0;
+    const consumer = start(
+      stream,
+      async () => {
+        attempts += 1;
+        throw new Error('poison payload');
+      },
+      { reclaimMinIdleMs: 20, reclaimIntervalMs: 20, maxDeliveries: 3 },
+    );
+    await waitFor(async () => ((await redis.xinfo('GROUPS', stream)) as unknown[][]).length === 1);
+    const poisonId = (await redis.xadd(stream, '*', 'k', 'poison')) as string;
+    await waitFor(
+      async () => ((await redis.xpending(stream, `test-group-${RUN}`)) as [number])[0] === 0,
+    );
+    await sleep(150);
+    await consumer.stop();
+
+    expect(attempts).toBe(3);
+    const dead = (await redis.xrevrange('events:dlq', '+', '-', 'COUNT', 200)).find(([, fields]) =>
+      fields.includes(poisonId),
+    );
+    expect(dead?.[1]).toEqual(
+      expect.arrayContaining(['stream', stream, 'reason', 'poison payload']),
+    );
+  });
+
+  it('still retries a transiently failed entry queued behind a window of poison entries', async () => {
+    const stream = streamKey('poison-window');
+    await redis.xadd(stream, '*', 'k', 'seed');
+    const handled: string[] = [];
+    let flakyAttempts = 0;
+    const consumer = start(
+      stream,
+      async (_s, _id, fields) => {
+        const name = fields[1] as string;
+        if (name.startsWith('poison')) throw new Error('poison payload');
+        flakyAttempts += 1;
+        if (flakyAttempts === 1) throw new Error('database down');
+        handled.push(name);
+      },
+      { reclaimMinIdleMs: 20, reclaimIntervalMs: 20, reclaimBatchSize: 10, maxDeliveries: 1_000 },
+    );
+    await waitFor(async () => ((await redis.xinfo('GROUPS', stream)) as unknown[][]).length === 1);
+    for (let i = 0; i < 60; i += 1) await redis.xadd(stream, '*', 'k', `poison-${i}`);
+    await redis.xadd(stream, '*', 'k', 'flaky');
+    await waitFor(() => handled.includes('flaky'));
+    await consumer.stop();
+
+    expect(handled).toEqual(['flaky']);
+  });
+
   it('skips and acks an entry an earlier delivery already handled when dedupeByEntry is set', async () => {
     const stream = streamKey('dedupe');
     await redis.xadd(stream, '*', 'k', 'seed');
@@ -184,6 +231,7 @@ describeIfDbAndRedis('runStreamConsumer', () => {
     await redis.xadd(stream, '*', 'k', 'reborn');
     await waitFor(() => seen.includes('reborn'), 8000);
     await consumer.stop();
+    expect(seen).toEqual(['reborn']);
   }, 12_000);
 });
 

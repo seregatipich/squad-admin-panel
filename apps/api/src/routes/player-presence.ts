@@ -142,7 +142,7 @@ const playerPresenceRoutes: FastifyPluginAsync = async (app) => {
         server_slug: row.serverSlug,
         mode: row.mode,
         connected_at: row.connectedAt.toISOString(),
-        disconnected_at: row.disconnectedAt ? row.disconnectedAt.toISOString() : null,
+        disconnected_at: row.disconnectedAt?.toISOString() ?? null,
       }));
 
       return {

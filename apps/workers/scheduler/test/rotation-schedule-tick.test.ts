@@ -122,6 +122,23 @@ describe('runRotationScheduleTick', () => {
     expect(deps.sendRconCommand).toHaveBeenCalled();
   });
 
+  it('emits rotation_schedule.run_ok only when an entry was executed or skipped', async () => {
+    const idle = makeDeps({ loadEnabledEntries: vi.fn().mockResolvedValue([]) });
+    await runRotationScheduleTick(idle);
+    expect(idle.diag.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'rotation_schedule.run_ok' }),
+    );
+
+    const busy = makeDeps({
+      now: new Date('2026-07-13T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([makeEntry()]),
+    });
+    await runRotationScheduleTick(busy);
+    expect(busy.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'rotation_schedule.run_ok', severity: 'info' }),
+    );
+  });
+
   it('does not advance a schedule while a depot update is active', async () => {
     const entry = makeEntry();
     const deps = makeDeps({
@@ -202,5 +219,54 @@ describe('runRotationScheduleTick', () => {
       rotationScheduleRequestId(first.id, first.scheduledAt),
       rotationScheduleRequestId(first.id, first.scheduledAt),
     ]);
+  });
+
+  // regression: failures were rendered with String(error), which gave
+  // 'Error: connection reset' in the message and the err payload.
+  it('reports a failure with its message alone, not prefixed by the error name', async () => {
+    const entry = makeEntry();
+    const deps = makeDeps({
+      now: new Date('2026-07-13T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([entry]),
+      setLastExecutedAt: vi.fn().mockRejectedValue(new Error('connection reset')),
+    });
+
+    await runRotationScheduleTick(deps);
+
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'rotation_schedule.entry_failed',
+        message: `rotation_schedule ${entry.id} failed: connection reset`,
+        payload: expect.objectContaining({ err: 'connection reset' }),
+      }),
+    );
+  });
+
+  it('reports an enqueue failure and a failing entry load with their messages alone', async () => {
+    const entry = makeEntry();
+    const enqueueFailure = makeDeps({
+      now: new Date('2026-07-13T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([entry]),
+      sendRconCommand: vi.fn().mockRejectedValue(new Error('redis down')),
+    });
+    await runRotationScheduleTick(enqueueFailure);
+    expect(enqueueFailure.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'rotation_schedule.rcon_failed',
+        message: `rotation_schedule ${entry.id} rcon enqueue failed: redis down`,
+      }),
+    );
+
+    const loadFailure = makeDeps({
+      loadEnabledEntries: vi.fn().mockRejectedValue(new Error('db down')),
+    });
+    await expect(runRotationScheduleTick(loadFailure)).rejects.toThrow('db down');
+    expect(loadFailure.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'rotation_schedule.run_failed',
+        message: 'rotation schedule tick failed: db down',
+        payload: { err: 'db down' },
+      }),
+    );
   });
 });

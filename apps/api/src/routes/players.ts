@@ -8,17 +8,18 @@ import {
   roles,
 } from '@squad/db/schema';
 import { isAdminsCfgSingleLineText, normalizePlayerName } from '@squad/shared-config';
-import { and, asc, count, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { publishDiscordRoleSync } from '../lib/discord-role-sync.js';
-import { steamId64Equals } from '../lib/player-search.js';
+import { playerSearchMatch } from '../lib/player-search.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 const roleAssignBody = z.object({
@@ -116,20 +117,8 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const q = req.query.q?.trim();
       const clauses: SQL[] = [];
       if (q) {
-        const exactMatch = q.toLowerCase();
-        const nameMatch = normalizePlayerName(q);
-        const namePattern = `%${escapeLike(nameMatch)}%`;
-        const nameHistoryMatch = sql`EXISTS (
-          SELECT 1 FROM player_name_history h
-          WHERE h.player_id = players.id AND h.name_normalized LIKE ${namePattern}
-        )`;
-        const searchClause = or(
-          sql`canonical_name_normalized LIKE ${namePattern}`,
-          steamId64Equals(players.steamId64, q),
-          sql`eos_id = ${exactMatch}`,
-          nameHistoryMatch,
-        );
-        if (searchClause) clauses.push(searchClause);
+        const namePattern = containsPattern(normalizePlayerName(q));
+        clauses.push(playerSearchMatch(players.id, q, namePattern, q.toLowerCase()));
       }
       if (req.query.filter === 'new') {
         clauses.push(sql`first_seen_at >= now() - interval '7 days'`);
@@ -170,18 +159,10 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: searchQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const q = req.query.q.trim();
       const exactMatch = q.toLowerCase();
-      const namePattern = `%${escapeLike(normalizePlayerName(q))}%`;
+      const namePattern = containsPattern(normalizePlayerName(q));
       const rows = await app.db.execute<PlayerSearchRow>(sql`
         SELECT p.id, p.steam_id64::text AS steam_id64, p.canonical_name, p.eos_id,
                p.last_seen_at::text AS last_seen_at,
@@ -189,13 +170,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         FROM players p
         LEFT JOIN clan_members cm ON cm.player_id = p.id
         LEFT JOIN clans c ON c.id = cm.clan_id AND c.deleted_at IS NULL
-        WHERE p.canonical_name_normalized LIKE ${namePattern}
-           OR ${steamId64Equals(sql`p.steam_id64`, q)}
-           OR p.eos_id = ${exactMatch}
-           OR EXISTS (
-             SELECT 1 FROM player_name_history h
-             WHERE h.player_id = p.id AND h.name_normalized LIKE ${namePattern}
-           )
+        WHERE ${playerSearchMatch(sql`p.id`, q, namePattern, exactMatch)}
         ORDER BY p.last_seen_at DESC
         LIMIT 25
       `);
@@ -225,10 +200,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.players.findFirst({
         where: eq(players.id, id),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const names = await app.db
         .select()
         .from(playerNameHistory)
@@ -238,7 +210,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       // ALT-8 (#126): IP history requires the dedicated player:view_ips
       // permission (gated by the role's can_view_ips flag), not just
       // panel_access — panel_access alone no longer implies IP visibility.
-      const ipsVisible = req.user?.permissions.permissions.has('player:view_ips') ?? false;
+      const ipsVisible = requestUser(req).permissions.permissions.has('player:view_ips');
 
       const ipRows = await app.db
         .select()
@@ -382,8 +354,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const roleComment = comment === '' ? null : comment;
 
       if (roleExpiresAt && roleExpiresAt <= new Date()) {
-        reply.code(400);
-        return { error: 'role_expiry_must_be_future' };
+        return reply.code(400).send({ error: 'role_expiry_must_be_future' });
       }
 
       let newRolePanelAccess = false;
@@ -398,15 +369,10 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .from(roles)
           .where(eq(roles.id, newRoleId))
           .limit(1);
-        if (exists.length === 0) {
-          reply.code(404);
-          return { error: 'role_not_found' };
-        }
-        // biome-ignore lint/style/noNonNullAssertion: guarded by length check
-        const target = exists[0]!;
+        const [target] = exists;
+        if (!target) return reply.code(404).send({ error: 'role_not_found' });
         if (target.isSystemRole && target.name === 'Owner') {
-          reply.code(403);
-          return { error: 'owner_assignment_forbidden' };
+          return reply.code(403).send({ error: 'owner_assignment_forbidden' });
         }
         newRolePanelAccess = target.panelAccess;
       }
@@ -423,19 +389,13 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (!current[0]) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!current[0]) return reply.code(404).send({ error: 'player_not_found' });
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
-      const wasOwner = current[0]?.roleId === ownerId && ownerId !== null;
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
+      const wasOwner = current[0].roleId === ownerId && ownerId !== null;
       const willBeOwner = newRoleId === ownerId && ownerId !== null;
 
       if (wasOwner && !willBeOwner) {
@@ -444,8 +404,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.roleId, ownerId));
         if ((ownerCount[0]?.c ?? 0) <= 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
 
@@ -460,7 +419,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: newRoleId === null ? 'player.role.unassign' : 'player.role.assign',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -505,18 +464,12 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (current.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (current.length === 0) return reply.code(404).send({ error: 'player_not_found' });
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId: null,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       const wasOwner = current[0]?.roleId === ownerId && ownerId !== null;
       if (wasOwner) {
         const ownerCount = await app.db
@@ -524,8 +477,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.roleId, ownerId));
         if ((ownerCount[0]?.c ?? 0) <= 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
       await app.db.transaction(async (tx) => {
@@ -535,7 +487,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'player.role.unassign',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

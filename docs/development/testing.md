@@ -1,6 +1,6 @@
 # Testing
 
-The non-negotiable rule: **every piece of functionality must be exercisable by a single test suite, end-to-end, against real infrastructure.** Fakes belong inside unit tests; the critical path (install a server, boot Squad, auth RCON, edit a config, stop, delete) is validated against a live panel stack with real Docker, Postgres, Redis, and the real Go bridge. If a change cannot be covered by a test that drives the system the way a human would, the change is not done.
+The target: **every piece of functionality is exercisable end-to-end against real infrastructure.** Fakes belong inside unit tests; the critical path (install a server, boot Squad, auth RCON, edit a config, stop, delete) has live-stack tests against real Docker, Postgres, Redis and the real Go bridge. What actually gates a change is the unit and integration tiers: they run on every push and in `ci` on `master`. The live-stack (e2e) tier is a manual, post-deploy check that no workflow runs (see Tier 3).
 
 ## Three tiers + property-based
 
@@ -129,6 +129,10 @@ TEST_REDIS_URL=<isolated-redis>/15 \
 pnpm test:scripts
 ```
 
+The TypeScript files under `scripts/` (the tests included) have their own `scripts/tsconfig.json`,
+checked with `pnpm typecheck:scripts` (`tsc --noEmit`, strict like the packages); run it after
+editing them, because `pnpm typecheck` only covers the Turbo workspaces.
+
 ### Repository contract tests
 
 `scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API shards behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so the CI `scripts` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
@@ -141,7 +145,9 @@ A change under `docker/` is therefore checked by the `scripts` job, not by the A
 
 ### Tier 3 — end-to-end (e2e)
 
-Drives the **live panel** over HTTPS, uses the **real host bridge** RPC surface, creates an actual Docker container, boots Squad, verifies RCON AUTH succeeds with a real `ShowServerInfo` JSON response, edits configs, gracefully stops. This is the suite the project bets correctness on. Excluded from `pnpm turbo run test`.
+Drives the **live panel** over HTTPS, uses the **real host bridge** RPC surface, creates an actual Docker container, boots Squad, verifies RCON AUTH succeeds with a real `ShowServerInfo` JSON response, edits configs, gracefully stops. Excluded from `pnpm turbo run test`.
+
+**This tier is a manual, post-deploy check; no workflow runs it.** Neither `ci` nor `deploy` calls `test:e2e` (the 11 files under `apps/api/test/e2e/`, about 65 tests, need a live panel with Docker, the real bridge and an Owner session cookie, which GitHub-hosted runners do not have). Without `PANEL_TEST_COOKIE` (and `PANEL_TEST_URL`) the `describe.skipIf` guards skip the files silently, so a green `pnpm --filter @squad/api test:e2e` on a machine without the variables proves nothing: check that the output reports executed tests, not only skipped ones. Run it by hand against the development stand after a deploy that touches the install/start/stop flow, the bridge RPC surface or config writes, and record the result in the task's completion evidence.
 
 Locations:
 
@@ -181,16 +187,16 @@ CI (`ci.yml`, on `master` pushes and dispatches) runs the workspace's vitest pac
 
 Sharding is by file, not by duration, so one slow file lands on one shard whole: the permission-matrix sweep (about 5,200 sequential requests) is therefore split over `permission-matrix.part-1..4.test.ts`, and a new suite of that size should be split the same way (see [permission-matrix.*.test.ts](../components/api/testing.md)).
 
-No coverage report is uploaded as an artifact. To reproduce one shard locally, run `bash scripts/ci-test-shard.sh api 1 4` with the database variables set; it writes `apps/api/.vitest-reports/blob-1-4.json` (git-ignored), and `pnpm exec vitest run --merge-reports --coverage` inside `apps/api` merges whatever blobs are there.
+No coverage report is uploaded as an artifact. To reproduce one shard locally, run `bash scripts/ci-test-shard.sh api 1 4` with the database variables set; it writes `apps/api/.vitest/blob/blob-1-4.json` (git-ignored), and `pnpm exec vitest run --merge-reports --coverage` inside `apps/api` merges whatever blobs are there.
 
 Merged **branch** percentages are not comparable with an unsharded run of the same suite: on 2026-09-26 the API suite measured 92.7 % merged against 77.0 % unsharded, while lines, statements and functions agreed within 0.3 pp (web: 84.7 % against 84.2 %). Ratchet a branch threshold against an unsharded `pnpm --filter <package> exec vitest run --coverage`.
 
-Threshold values reflect the measured baseline at the time coverage was introduced, minus a 5 pp safety margin. They are intentional floors, not targets — ratchet them upward as new tests are added.
+Threshold values reflect the measured baseline at the time coverage was introduced, minus a 5 pp safety margin. They are intentional floors, not targets — ratchet them upward as new tests are added. Vitest 4 replaced the V8 coverage remapping with an AST-aware one, so percentages differ from the Vitest 3 numbers the floors were first set from; the web branch floor was re-based on the merged Vitest 5 measurement (80.55 % merged, against 87.18 % unsharded on Vitest 3 for the same suite) and is 80.
 
 | Package | lines | funcs | branches | stmts |
 |---|---|---|---|---|
 | `@squad/api` | 70 | 70 | 60 | 70 |
-| `@squad/web` | 85 | 72 | 83 | 85 |
+| `@squad/web` | 85 | 72 | 80 | 85 |
 | `@squad/db` | 72 | 12 | 45 | 72 |
 | `@squad/shared-config` | 68 | 80 | 65 | 68 |
 | `@squad/shared-types` | 48 | 10 | 45 | 48 |
@@ -203,7 +209,7 @@ Web page tests are behavioural: every `page.tsx` has a `page.test.tsx` next to i
 
 ## Definition of "fixed"
 
-If you claim a bug is fixed or a feature is shipped, the corresponding test is in the right tier and passes on your machine. "Works on my manual retry" is not fixed. `pnpm turbo run test` green AND `pnpm --filter @squad/api test:e2e` green is fixed.
+If you claim a bug is fixed or a feature is shipped, the corresponding test is in the right tier and passes on your machine, and `ci` is green on the promoted `master` tip. "Works on my manual retry" is not fixed. For a change to the install/start/stop flow, the bridge RPC surface or config writes, also run the e2e tier by hand against the stand (see Tier 3) and report what it executed.
 
 ## Adding tests
 
@@ -211,6 +217,11 @@ If you claim a bug is fixed or a feature is shipped, the corresponding test is i
 - A new bridge RPC method → unit (Go) for the validator + e2e case in `bridge-rpc.e2e.test.ts` covering success AND forbidden paths.
 - A change to the install/start/stop flow → an updated `install-lifecycle.e2e.test.ts`.
 - A new event type → a unit test for the producer + a consumer test that exercises idempotency.
+- A new permissioned route → nothing to register: the permission matrix (`apps/api/test/security/permission-matrix.*`) is built from the real route table and probes it automatically (403 without the permission, a pass-through status with it). A route whose handler adds its own 403 on top of `config.permissions` goes into `HANDLER_FORBIDDEN_ROUTES` in `permission-matrix.shared.ts`.
+- A new `sql.raw(...)` or `.unsafe(...)` call in `apps/api/src` or `packages/db/src` → review that its argument cannot carry request data, then add it with the reason to `REVIEWED_SITES` in `apps/api/test/security/sql-raw-allowlist.test.ts`; otherwise bind a parameter.
+- Audit assertions in integration tests: `assertAuditRow` takes a `targetId` or a `since` mark from `auditLogMark(h.db)` taken before the request, never the action alone, so a row left by an earlier test cannot satisfy it.
+- Seeding players, servers and roles in API tests: `apps/api/test/helpers/seed.ts` (`seedPlayer`, `seedServer`, `seedRole`) instead of a local copy.
+- Waiting in tests: poll an observable condition (`vi.waitFor`, or `waitFor` from `apps/workers/_test-shared/wait-for.ts` in worker tests) or use fake timers; a fixed `sleep` is not synchronisation. An absence proof ("nothing was published") is made after a later marker the code produces (another poll), not after a guessed delay.
 
 ## Test isolation
 
@@ -221,6 +232,20 @@ Locally, `eval "$(bash scripts/new-test-db.sh <slug>)"` provisions everything th
 Database-heavy package suites — `@squad/db` and the workers `automation`, `clan-guard`, `event-partition`, `log-ingest`, `rcon`, `role-expirer` and `seed-reward` — run their files in parallel, each Vitest worker slot on its own copy of one migrated database. The package's `globalSetup` calls `setupPackageTemplateDatabase()` (`packages/db/test/helpers/package-template.ts`), which migrates a `sqworker_<run>_<package>` template once per run and hands its URL to the workers through Vitest `provide`/`inject`, so no test ever connects to the template itself. The `clone-per-worker.ts` setup file then points `DATABASE_URL` and `TEST_DATABASE_URL` at `<template>__w<VITEST_POOL_ID>`, created with `CREATE DATABASE … TEMPLATE` by the slot's first file and reused by the files that run after it in that slot — files that run at the same time never share rows. Teardown drops the template together with its clones, and the next run of the same package sweeps whatever a crashed run left behind.
 
 The worker packages add `apps/workers/_test-shared/redis-per-worker.ts`, which gives each slot its own Redis logical database (1–7; 0 belongs to the local stack, 8–15 to the API suite) through `REDIS_URL`, `TEST_REDIS_URL` and `TEST_REDIS_DB`, so the worker a contract test spawns never shares streams, consumer groups or heartbeat keys with another file. `worker-ban-sync`, which has no database of its own, uses only this Redis setup; its DB-backed files (`events.test.ts`, `merge.integration.test.ts`, `merge-apply.integration.test.ts` and `merge-batching.integration.test.ts`) use `DATABASE_URL` and work on uniquely named rows (for example an `external_ban_sources` row and its bans) that they delete afterwards. `VITEST_MAX_FORKS` (default 4) bounds the number of slots in all of these packages, and with it the clones and connections a run holds.
+
+### Vitest 5 settings the suites depend on
+
+The workspace runs Vitest 5 (`@squad/shared-config` is the one exception, see below). Three settings in the `vitest.config.ts` files keep the suites behaving as they did before the upgrade:
+
+- **Worker count.** Each config reads `VITEST_MAX_FORKS` and passes it as the top-level `maxWorkers` option (Vitest 4 removed `poolOptions.forks.maxForks`/`minForks`; the API config still caps it at 8). `VITEST_POOL_ID` is the slot number in `1..maxWorkers`; the per-slot database clones and Redis databases are keyed on it.
+- **`clearMocks: false`.** Vitest 5 defaults `clearMocks` to `true`, which clears every mock's calls before each test. The suites record calls outside test bodies, so each config sets it back to `false` (the worker packages through `workerTestBase`).
+- **Run artifacts.** Blob reports and the json/junit reporter output live under `.vitest/` (ignored by the repository); `ci-test-shard.sh` writes shard blobs to `.vitest/blob/` and `vitest --merge-reports` reads that directory by default.
+
+#### `@squad/shared-config` stays on Vitest 4
+
+Every workspace package runs Vitest 5 except `@squad/shared-config`, which pins `vitest` and `@vitest/coverage-v8` to `4.1.11` (the `V4` dist-tag) in its own `devDependencies`, next to its own `@fast-check/vitest` so the property tests resolve the same Vitest as the runner. It is the only package with Stryker mutation tests (`pnpm turbo run test:mutation --filter=@squad/shared-config`), and `@stryker-mutator/vitest-runner` 9.6.1 and 10.0.0 kill no mutant on Vitest 5: its per-test filter does not match Vitest 5's `suite > test` names and per-test coverage is misattributed ([stryker-js#6210](https://github.com/stryker-mutator/stryker-js/issues/6210), [#6240](https://github.com/stryker-mutator/stryker-js/issues/6240), fix proposed in [#6214](https://github.com/stryker-mutator/stryker-js/pull/6214); tracked here as [#159](https://github.com/seregatipich/squad-admin-panel/issues/159)). On 4.1.11 the mutation run scores 75.78 % (break threshold 70). The package's unit tests and its 100 % coverage thresholds run on 4.1.11 as well, with the same config options as the Vitest 5 packages.
+
+When a Stryker release that supports Vitest 5 ships: bump `@stryker-mutator/core` and `@stryker-mutator/vitest-runner`, set `vitest` and `@vitest/coverage-v8` in `packages/shared-config/package.json` back to `^5.0.3`, drop its own `@fast-check/vitest` entry, run `pnpm install`, and confirm `pnpm turbo run test:mutation --filter=@squad/shared-config` scores above the threshold (a score of 0 with "Ran 0.00 tests per mutant" means the runner still matches no tests).
 
 ### Harness lifetime
 
@@ -297,10 +322,11 @@ Treat as part of the test suite. The pre-commit hook runs Biome on the staged fi
 ```bash
 pnpm exec biome check .                                 # lint + format
 pnpm turbo run typecheck                                # TS strict + `go build` on the bridge
+pnpm typecheck:scripts                                  # TS strict over scripts/*.ts (scripts/tsconfig.json); not part of turbo or ci yet
 cd apps/bridge && GOOS=linux GOARCH=amd64 go vet ./...  # also enforced by pre-commit
 ```
 
-Where a package has a `tsconfig.test.json` (`@squad/api`, `@squad/bridge-client`, `@squad/chat-ingest`, `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/steam-api`), `typecheck` is one incremental `tsc -p tsconfig.test.json` over `src` and `test`, not a pass over `src` followed by one over everything. It keeps `declaration: true`, so declaration-emit errors in `src` still fail it; the `rootDir`/composite checks of `tsconfig.json` still run in `build`. The build info is written to `.cache/typecheck.tsbuildinfo` (git-ignored) and is a Turbo output of the task.
+Where a package has a `tsconfig.test.json` (`@squad/api`, `@squad/bridge-client`, `@squad/chat-ingest`, `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/steam-api`), `typecheck` is one incremental `tsc -p tsconfig.test.json` over `src` and `test`, not a pass over `src` followed by one over everything. Every worker has a `tsconfig.test.json` too (a one-line `extends` of `apps/workers/tsconfig.test.base.json`, which covers `src`, `test`, `*.config.ts`, `_test-shared` and the `packages/db` template helper) and its `typecheck` script runs `tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json`, so worker test code is type-checked under the same strict flags as `src`. It keeps `declaration: true`, so declaration-emit errors in `src` still fail it; the `rootDir`/composite checks of `tsconfig.json` still run in `build`. The build info is written to `.cache/typecheck.tsbuildinfo` (git-ignored) and is a Turbo output of the task.
 
 ### Turbo caching of builds and tests
 

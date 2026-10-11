@@ -6,6 +6,7 @@ import {
   type DiscordRoleSyncRequest,
   discordRoleSyncRequest,
 } from '@squad/shared-types';
+import { reclaimPendingEntries } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import type { DiscordFailure } from './discord-rest.js';
@@ -232,26 +233,18 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
 
     const reclaimBatch: BatchState = { reconciled: false };
     try {
-      const claimed = (await redis.xautoclaim(
-        DISCORD_ROLE_SYNC_STREAM,
-        group,
-        consumer,
-        reclaimMinIdleMs,
-        '0-0',
-        'COUNT',
-        reclaimBatchSize,
-      )) as [string, [string, string[]][], string[]];
-      for (const [id, fields] of claimed?.[1] ?? []) {
-        // One entry that keeps throwing must not wedge the reclaimed entries after it.
-        try {
-          await processEntry(id, fields, reclaimBatch);
-        } catch (err) {
-          log.error(
-            { err: (err as Error).message, id },
-            'reclaimed role-sync request failed; left pending for the next reclaim',
-          );
-        }
-      }
+      await reclaimPendingEntries(
+        redis,
+        log,
+        {
+          stream: DISCORD_ROLE_SYNC_STREAM,
+          group,
+          consumer,
+          minIdleMs: reclaimMinIdleMs,
+          batchSize: reclaimBatchSize,
+        },
+        (id, fields) => processEntry(id, fields, reclaimBatch),
+      );
     } catch (err) {
       const message = (err as Error).message;
       if (message.includes('NOGROUP')) groupReady = false;

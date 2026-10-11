@@ -2,9 +2,16 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mapEvent } from '../src/eventMap.js';
 import type { PanelBridgeContext } from '../src/index.js';
-import { startPanelBridge } from '../src/index.js';
+import {
+  PRODUCTION_SOURCE_EVENTS,
+  PRODUCTION_TYPES,
+  RN_EVENTS,
+  startPanelBridge,
+} from '../src/index.js';
 
 const redis = vi.hoisted(() => ({
   xadd: vi.fn(),
@@ -14,7 +21,9 @@ const redis = vi.hoisted(() => ({
 }));
 
 vi.mock('ioredis', () => ({
-  Redis: vi.fn(() => redis),
+  Redis: vi.fn(function Redis() {
+    return redis;
+  }),
 }));
 
 const SERVER_ID = '019dbaa5-1234-7abc-8def-0123456789ab';
@@ -332,14 +341,67 @@ describe('production mode exposes no RCON channel (#75, audit 1045)', () => {
 
   it('starts when the legacy socket directory does not exist', async () => {
     process.env.PANEL_BRIDGE_MODE = 'production';
-    process.env.PANEL_BRIDGE_SOCKET = join(
-      mkdtempSync(join(tmpdir(), 'panelbridge-index-')),
-      'no-such-dir',
-      'rcon.sock',
-    );
+    const missingDir = join(mkdtempSync(join(tmpdir(), 'panelbridge-index-')), 'no-such-dir');
+    process.env.PANEL_BRIDGE_SOCKET = join(missingDir, 'rcon.sock');
 
     const bridge = await startPanelBridge(makeContext(new EventEmitter(), vi.fn()));
 
+    // Production mode must neither fail on the missing directory nor create it.
+    expect(existsSync(missingDir)).toBe(false);
     await bridge.stop();
   });
 });
+
+describe('production-mode subscriptions', () => {
+  beforeEach(() => {
+    redis.xadd.mockResolvedValue('0-1');
+    redis.set.mockResolvedValue('OK');
+    redis.quit.mockResolvedValue('OK');
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    delete process.env.PANEL_BRIDGE_MODE;
+  });
+
+  it('PRODUCTION_SOURCE_EVENTS are exactly the events that map to PRODUCTION_TYPES', () => {
+    const typeOf = (event: string): string | undefined =>
+      mapEvent(SERVER_ID, event, { ...connectRaw, ...disconnectRaw, steamID: STEAM_ID }, () => ({
+        steamID: STEAM_ID,
+        name: 'Sergei',
+      }))?.type;
+    for (const event of RN_EVENTS) {
+      const producesProductionType = PRODUCTION_TYPES.has(typeOf(event) ?? '');
+      expect(PRODUCTION_SOURCE_EVENTS.includes(event), event).toBe(producesProductionType);
+    }
+  });
+
+  it('listens only to the source events of the published types, shadow mode to all of them', async () => {
+    process.env.PANEL_BRIDGE_MODE = 'production';
+    const prodEmitter = new EventEmitter();
+    const prodBridge = await startPanelBridge(makeContext(prodEmitter, vi.fn()));
+    const listened = (emitter: EventEmitter) =>
+      RN_EVENTS.filter((event) => emitter.listenerCount(event) > 0);
+    expect(listened(prodEmitter)).toEqual([...PRODUCTION_SOURCE_EVENTS].sort(byRnEventOrder));
+    await prodBridge.stop();
+
+    process.env.PANEL_BRIDGE_MODE = 'shadow';
+    const shadowEmitter = new EventEmitter();
+    const shadowBridge = await startPanelBridge(makeContext(shadowEmitter, vi.fn()));
+    expect(listened(shadowEmitter)).toEqual([...RN_EVENTS]);
+    await shadowBridge.stop();
+  });
+
+  it('batches Redis commands with auto-pipelining', async () => {
+    const bridge = await startPanelBridge(makeContext(new EventEmitter(), vi.fn()));
+    expect(vi.mocked(Redis)).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ enableAutoPipelining: true, enableOfflineQueue: false }),
+    );
+    await bridge.stop();
+  });
+});
+
+const byRnEventOrder = (a: string, b: string): number =>
+  RN_EVENTS.indexOf(a as (typeof RN_EVENTS)[number]) -
+  RN_EVENTS.indexOf(b as (typeof RN_EVENTS)[number]);

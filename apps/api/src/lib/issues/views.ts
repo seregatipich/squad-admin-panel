@@ -74,7 +74,7 @@ export function serializeIssue(
     labels,
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
-    closed_at: row.closedAt ? row.closedAt.toISOString() : null,
+    closed_at: row.closedAt?.toISOString() ?? null,
   };
 }
 

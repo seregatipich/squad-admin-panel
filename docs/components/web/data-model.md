@@ -14,7 +14,7 @@ The cookie value is an opaque session token. The web app never decodes it — it
 
 ## `Me` type
 
-Returned by `GET /api/v1/me` and used in both server components (via `getSession` / `requireSession`) and client components (via direct `fetch('/api/v1/me')`).
+Returned by `GET /api/v1/me` and used in both server components (via `getSession` / `requireSession`) and client components (via `useMe()` / `useCan()` from `lib/me-context.tsx`, fed by the dashboard layout's `MeProvider`).
 
 ```ts
 interface Me {
@@ -96,7 +96,7 @@ interface RoleFormData {
   name: string;               // 1–64 characters
   color: RoleColor;           // one of 16 Tailwind color names
   description: string | null; // max 256 characters
-  permissions: string[];      // subset of keys from GET /api/v1/permissions
+  permissions: string[];      // subset of the keys in SQUAD_PERMISSIONS (@squad/shared-config)
 }
 ```
 

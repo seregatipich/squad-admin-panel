@@ -5,7 +5,13 @@ interface LayerSeedLookup {
   resolveLayerIsSeed(name: string): Promise<boolean | null>;
 }
 
-const target: Target = { serverId: 'srv-layer', host: '127.0.0.1', port: 29100, password: 'pw' };
+const target: Target = {
+  serverId: 'srv-layer',
+  host: '127.0.0.1',
+  port: 29100,
+  queryPort: 27165,
+  password: 'pw',
+};
 
 /** Builds the per-server supervisor through the public reconcile path, backed by a fake catalog. */
 async function makeLookup(limit: ReturnType<typeof vi.fn>) {

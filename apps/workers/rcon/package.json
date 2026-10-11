@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "node --enable-source-maps dist/index.js",
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "clean": "rm -rf dist .turbo"
   },
@@ -17,6 +17,7 @@
     "@squad/diag": "workspace:*",
     "@squad/shared-config": "workspace:*",
     "@squad/shared-types": "workspace:*",
+    "@squad/worker-kit": "workspace:*",
     "drizzle-orm": "^0.45.3",
     "ioredis": "^6.0.0",
     "pino": "^10.4.0",
@@ -28,6 +29,6 @@
     "postgres": "^3.4.5",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
-    "vitest": "^3.2.7"
+    "vitest": "^5.0.3"
   }
 }

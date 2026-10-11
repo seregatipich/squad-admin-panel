@@ -20,11 +20,11 @@ export function clanSnapshot(row: ClanRow) {
     tags: row.tags,
     description: row.description,
     max_priority_slots: row.maxPrioritySlots,
-    priority_expires_at: row.priorityExpiresAt ? row.priorityExpiresAt.toISOString() : null,
+    priority_expires_at: row.priorityExpiresAt?.toISOString() ?? null,
     is_tag_protected: row.isTagProtected,
     is_public: row.isPublic,
     primary_server_id: row.primaryServerId,
-    deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+    deleted_at: row.deletedAt?.toISOString() ?? null,
   };
 }
 
@@ -36,7 +36,7 @@ export function toClanDto(row: ClanRow) {
     tags: row.tags,
     description: row.description,
     max_priority_slots: row.maxPrioritySlots,
-    priority_expires_at: row.priorityExpiresAt ? row.priorityExpiresAt.toISOString() : null,
+    priority_expires_at: row.priorityExpiresAt?.toISOString() ?? null,
     is_tag_protected: row.isTagProtected,
     is_public: row.isPublic,
     primary_server_id: row.primaryServerId,

@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**'],
     testTimeout: 10_000,
     coverage: {

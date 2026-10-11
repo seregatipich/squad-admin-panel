@@ -401,11 +401,12 @@ describe('UTC period keys in a browser west of UTC', () => {
   async function importInLosAngeles() {
     const RealDateTimeFormat = Intl.DateTimeFormat;
     vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
-      ((locales?: string | string[], options?: Intl.DateTimeFormatOptions) =>
-        new RealDateTimeFormat(locales, {
-          timeZone: 'America/Los_Angeles',
-          ...options,
-        })) as unknown as typeof Intl.DateTimeFormat,
+      // A class, not an arrow: Vitest 4+ constructs mocks that are called with `new`.
+      class extends RealDateTimeFormat {
+        constructor(locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+          super(locales, { timeZone: 'America/Los_Angeles', ...options });
+        }
+      },
     );
     vi.resetModules();
     return import('./helpers');

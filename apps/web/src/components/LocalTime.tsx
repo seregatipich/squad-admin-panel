@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from 'react';
 import { formatAbsolute } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 
 const subscribeNever = () => () => {};
 const isHydrated = () => true;
@@ -27,13 +26,12 @@ interface LocalTimeProps {
  * sides by construction.
  */
 export function LocalTime({ value, fallback = '—', className }: LocalTimeProps) {
-  const locale = useIntlLocale();
   const hydrated = useSyncExternalStore(subscribeNever, isHydrated, isServerRender);
 
-  const utc = formatAbsolute(value, locale, 'UTC');
+  const utc = formatAbsolute(value, undefined, 'UTC');
   if (utc === null) return <span className={className}>{fallback}</span>;
 
-  const text = hydrated ? formatAbsolute(value, locale) : utc;
+  const text = hydrated ? formatAbsolute(value) : utc;
   return (
     <time dateTime={new Date(value).toISOString()} title={`${utc} UTC`} className={className}>
       {text}

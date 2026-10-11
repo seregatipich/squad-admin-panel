@@ -21,6 +21,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { splitUuidCursor } from '../lib/cursor.js';
+import { idParam } from '../lib/id-param.js';
+import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
 const PAGE_SIZE_DEFAULT = 25;
@@ -61,8 +64,6 @@ const listQuery = z.object({
   cursor: z.string().min(1).max(128).optional(),
   limit: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).optional(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 const decisionBody = z.object({
   decision: z.enum(BALANCER_DECISIONS),
@@ -154,12 +155,10 @@ function encodeCursor(row: { generatedAt: Date; id: string }): string {
 }
 
 function parseCursor(raw: string): { generatedAt: Date; id: string } | null {
-  const sep = raw.indexOf('_');
-  if (sep === -1) return null;
-  const millis = Number(raw.slice(0, sep));
-  const id = raw.slice(sep + 1);
-  if (!Number.isFinite(millis) || !/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return { generatedAt: new Date(millis), id };
+  const parts = splitUuidCursor(raw);
+  const millis = Number(parts?.head);
+  if (!parts || !Number.isFinite(millis)) return null;
+  return { generatedAt: new Date(millis), id: parts.id };
 }
 
 /**
@@ -209,12 +208,8 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
         audit: { action: 'balancer.settings.update', resource: 'balancer_settings' },
       },
     },
-    async (req, reply) => {
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+    async (req) => {
+      const actorId = requestUser(req).playerId;
 
       const body = req.body;
       const updates: Partial<typeof balancerSettings.$inferInsert> = {
@@ -271,10 +266,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
 
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
-        if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(
           or(
             lt(balancerProposals.generatedAt, parsed.generatedAt),
@@ -317,10 +309,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
         .from(balancerProposals)
         .where(eq(balancerProposals.id, req.params.id))
         .limit(1);
-      if (!row) {
-        reply.code(404);
-        return { error: 'proposal_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'proposal_not_found' });
 
       const decisions = await app.db
         .select()
@@ -354,8 +343,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const body = req.body;
       if (body.decision === 'veto' && !body.veto_reason) {
-        reply.code(400);
-        return { error: 'veto_reason_required' };
+        return reply.code(400).send({ error: 'veto_reason_required' });
       }
 
       const status = STATUS_AFTER_DECISION[body.decision];
@@ -380,7 +368,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
           decision: body.decision,
           vetoReasonKind: body.veto_reason_kind ?? null,
           vetoReason: body.veto_reason ?? null,
-          decidedByPlayerId: req.user?.playerId ?? null,
+          decidedByPlayerId: requestUser(req).playerId,
         });
         await tx
           .update(balancerProposals)

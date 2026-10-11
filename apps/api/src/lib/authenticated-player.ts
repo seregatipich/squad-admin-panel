@@ -84,7 +84,7 @@ export async function establishAuthenticatedPlayerSession(
   const scope = permissions.panelAccess ? 'panel' : 'self_service';
   const { token } = await createSession(app.db, app.redis, {
     playerId,
-    ip: req.ip ?? null,
+    ip: req.ip,
     userAgent: req.headers['user-agent'] ?? null,
     ttlMs: app.config.SESSION_TTL_SECONDS * 1000,
     scope,

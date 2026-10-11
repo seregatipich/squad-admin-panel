@@ -105,32 +105,6 @@ describe('enforceOnNewEvent', () => {
     for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
   });
 
-  it('runs only the banned-name check for a new player.name_changed', async () => {
-    await enforceOnNewEvent(
-      makeDeps(),
-      SERVER_ID,
-      envelope('player.name_changed'),
-      Promise.resolve(true),
-    );
-
-    expect(handlers.bannedName).toHaveBeenCalledTimes(1);
-    expect(handlers.altBan).not.toHaveBeenCalled();
-    expect(handlers.bannedIp).not.toHaveBeenCalled();
-    expect(handlers.externalBan).not.toHaveBeenCalled();
-    expect(handlers.vipWarn).not.toHaveBeenCalled();
-  });
-
-  it('skips a replayed player.name_changed', async () => {
-    await enforceOnNewEvent(
-      makeDeps(),
-      SERVER_ID,
-      envelope('player.name_changed'),
-      Promise.resolve(false),
-    );
-
-    expect(handlers.bannedName).not.toHaveBeenCalled();
-  });
-
   it('ignores other event kinds', async () => {
     await enforceOnNewEvent(
       makeDeps(),

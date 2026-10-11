@@ -1,25 +1,14 @@
-import { playerNameHistory, playerNotes, players, roles } from '@squad/db/schema';
-import {
-  and,
-  desc,
-  eq,
-  exists,
-  gte,
-  ilike,
-  isNotNull,
-  isNull,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { playerNotes, players, roles } from '@squad/db/schema';
+import { and, desc, eq, gte, ilike, isNotNull, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { splitUuidCursor } from '../lib/cursor.js';
+import { playerNameMatch } from '../lib/player-name-search.js';
+import { requestUser } from '../lib/request-user.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const PAGE_SIZE_DEFAULT = 50;
 const PAGE_SIZE_MAX = 100;
@@ -94,10 +83,10 @@ function toDto(row: FeedRow): FeedDto {
     },
     body: row.body,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
+    updated_at: row.updatedAt?.toISOString() ?? null,
     edited: row.updatedAt != null,
     deleted: row.deletedAt != null,
-    deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+    deleted_at: row.deletedAt?.toISOString() ?? null,
     deleted_by: row.deletedAt ? { id: row.deletedById ?? '', name: row.deletedByName } : null,
   };
 }
@@ -111,13 +100,11 @@ function encodeCursor(row: { createdAt: Date; id: string }): string {
 }
 
 function parseCursor(raw: string): { createdAt: Date; id: string } | null {
-  const sep = raw.indexOf('_');
-  if (sep === -1) return null;
-  const millis = Number(raw.slice(0, sep));
-  const id = raw.slice(sep + 1);
+  const parts = splitUuidCursor(raw);
+  if (!parts) return null;
+  const millis = Number(parts.head);
   if (!Number.isInteger(millis) || Math.abs(millis) > 8.64e15) return null;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return { createdAt: new Date(millis), id };
+  return { createdAt: new Date(millis), id: parts.id };
 }
 
 const CSV_COLUMNS = [
@@ -176,33 +163,20 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
       .leftJoin(deleterPlayer, eq(deleterPlayer.id, playerNotes.deletedBy));
   }
 
-  function nameHistoryExists(pattern: string): SQL {
-    return exists(
-      app.db
-        .select({ one: sql`1` })
-        .from(playerNameHistory)
-        .where(
-          and(
-            eq(playerNameHistory.playerId, playerNotes.playerId),
-            ilike(playerNameHistory.name, pattern),
-          ),
-        ),
-    );
-  }
-
   function filters(query: FilterInput, canEditRoles: boolean): SQL[] {
     const clauses: SQL[] = [];
     if (!(canEditRoles && query.includeDeleted === 'true')) {
       clauses.push(isNull(playerNotes.deletedAt));
     }
-    if (query.q) clauses.push(ilike(playerNotes.body, `%${escapeLike(query.q)}%`));
+    if (query.q) clauses.push(ilike(playerNotes.body, containsPattern(query.q)));
     if (query.author) clauses.push(eq(playerNotes.authorId, query.author));
     if (query.dateFrom) clauses.push(gte(playerNotes.createdAt, query.dateFrom));
     if (query.dateTo) clauses.push(lte(playerNotes.createdAt, query.dateTo));
     if (query.player) {
-      const pattern = `%${escapeLike(query.player)}%`;
-      const match = or(ilike(targetPlayer.canonicalName, pattern), nameHistoryExists(pattern));
-      if (match) clauses.push(match);
+      // The normalised-name search the other feeds share: served by the
+      // pg_trgm indexes on both name columns (migration 0126), where the old
+      // ILIKE on `canonical_name` / `player_name_history.name` had none.
+      clauses.push(playerNameMatch(playerNotes.playerId, query.player) ?? sql`false`);
     }
     return clauses;
   }
@@ -211,19 +185,13 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/notes',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
-      const canEditRoles = req.user?.permissions.canEditRoles ?? false;
+      const canEditRoles = requestUser(req).permissions.canEditRoles;
       const limit = req.query.limit ?? PAGE_SIZE_DEFAULT;
       const clauses = filters(req.query, canEditRoles);
 
       if (req.query.cursor) {
         const parsed = parseCursor(req.query.cursor);
-        if (!parsed) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         // The cursor's millisecond timestamp cannot represent `created_at`'s
         // microseconds, so the cursor row's own timestamp is read back from
         // the table; the millisecond value is only a fallback for a vanished
@@ -254,10 +222,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/notes/authors',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async () => {
       const rows = await app.db
         .selectDistinct({
           id: authorPlayer.id,
@@ -289,13 +254,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) {
-        reply.header('content-type', 'application/json; charset=utf-8');
-        return denied;
-      }
-
-      const canEditRoles = req.user?.permissions.canEditRoles ?? false;
+      const canEditRoles = requestUser(req).permissions.canEditRoles;
       const clauses = filters(req.query, canEditRoles);
       const rows = await feedSelection()
         .where(and(...clauses))

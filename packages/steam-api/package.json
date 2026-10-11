@@ -18,11 +18,13 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "ioredis": "^6.0.0"
+    "@squad/shared-types": "workspace:*",
+    "ioredis": "^6.0.0",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",
     "typescript": "^5.7.2",
-    "vitest": "^3.2.7"
+    "vitest": "^5.0.3"
   }
 }

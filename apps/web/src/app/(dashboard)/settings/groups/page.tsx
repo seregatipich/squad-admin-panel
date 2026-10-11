@@ -35,6 +35,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -63,10 +64,6 @@ interface RoleRow {
    * чтобы чужая правка не затёрлась молча (#157). Старый API его не отдаёт.
    */
   etag?: string;
-}
-
-interface Me {
-  permissions: string[];
 }
 
 /** Флаги доступа роли в панели. `panel_access` — ворота ко всем остальным. */
@@ -129,7 +126,7 @@ function chunk<T>(arr: readonly T[], cols: number): T[][] {
 
 export default function GroupsPage() {
   const [rows, setRows] = useState<RoleRow[] | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [globalErr, setGlobalErr] = useState<string | null>(null);
   const [savingByRole, setSavingByRole] = useState<Record<string, boolean>>({});
   const [presetRoleId, setPresetRoleId] = useState('');
@@ -144,41 +141,27 @@ export default function GroupsPage() {
   const conflictGenerationByRole = useRef<Record<string, number>>({});
 
   const refresh = useCallback(async () => {
-    const [rolesResult, meResult] = await Promise.allSettled([
-      apiFetch<RoleRow[]>('/api/v1/roles'),
-      apiFetch<Me>('/api/v1/me'),
-    ]);
-    // A transport failure of either read voids the whole load, as before; an
-    // error status only fails its own half.
-    const transportFailure = [rolesResult, meResult].some(
-      (result) => result.status === 'rejected' && !(result.reason instanceof ApiError),
-    );
-    if (transportFailure) {
-      setGlobalErr('Не удалось загрузить список ролей: ошибка сети.');
-      return;
+    try {
+      const roles = await apiFetch<RoleRow[]>('/api/v1/roles');
+      for (const role of roles) etagByRole.current[role.id] = role.etag;
+      setRows(roles);
+      setGlobalErr(null);
+    } catch (error) {
+      setGlobalErr(
+        error instanceof ApiError
+          ? `Не удалось загрузить список ролей: ${error.status}`
+          : 'Не удалось загрузить список ролей: ошибка сети.',
+      );
     }
-    let loadErr: string | null = null;
-    if (rolesResult.status === 'fulfilled') {
-      for (const role of rolesResult.value) etagByRole.current[role.id] = role.etag;
-      setRows(rolesResult.value);
-    } else {
-      loadErr = `Не удалось загрузить список ролей: ${(rolesResult.reason as ApiError).status}`;
-    }
-    if (meResult.status === 'fulfilled') {
-      setMe(meResult.value);
-    } else {
-      loadErr ??= `Не удалось загрузить данные пользователя: ${(meResult.reason as ApiError).status}`;
-    }
-    setGlobalErr(loadErr);
   }, []);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  const canEdit = me?.permissions.includes('role:edit') ?? false;
-  const canCreate = me?.permissions.includes('role:create') ?? false;
-  const canDelete = me?.permissions.includes('role:delete') ?? false;
+  const canEdit = hasPermission(me, 'role:edit');
+  const canCreate = hasPermission(me, 'role:create');
+  const canDelete = hasPermission(me, 'role:delete');
 
   function applyLocalUpdate(roleId: string, patch: Partial<RoleRow>) {
     setRows((prev) => (prev ? prev.map((r) => (r.id === roleId ? { ...r, ...patch } : r)) : prev));
@@ -443,8 +426,6 @@ export default function GroupsPage() {
             : ''
         }
         confirmLabel="Удалить роль"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={deleting}
         challenge={
           pendingDelete

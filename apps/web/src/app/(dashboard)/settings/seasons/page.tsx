@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertDialog,
   Badge,
@@ -24,7 +24,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { useSectionResource } from '@/lib/use-section-resource';
 
 /** Mirrors the `Season` payload of `GET /api/v1/seasons` (LEAD-7, #178). */
 export interface Season {
@@ -107,41 +107,21 @@ function formatRange(season: Season): string {
  * `settings/ban-sources/PublicationSection.tsx`: the management controls render
  * optimistically and disappear for good the first time the API answers 403.
  */
+const NO_SEASONS: Season[] = [];
+
 export default function SeasonsSettingsPage() {
-  const [seasons, setSeasons] = useState<Season[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
+  const seasonsRead = useSectionResource<{ items: Season[] }>('/api/v1/seasons');
+  const { hidden, loading, refresh: load } = seasonsRead;
+  const seasons = seasonsRead.data?.items ?? NO_SEASONS;
   const [canManage, setCanManage] = useState(true);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [pendingClose, setPendingClose] = useState<Season | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? seasonsRead.errorMessage;
   const [notice, setNotice] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await apiResult<{ items: Season[] }>('/api/v1/seasons');
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return;
-        }
-        throw res.error;
-      }
-      setSeasons(res.data.items);
-    } catch (err) {
-      setError(describeLoadError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   function resetForm() {
     setForm(EMPTY_FORM);
@@ -166,7 +146,7 @@ export default function SeasonsSettingsPage() {
     });
   }
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.name.trim() || !form.startsAt || !form.endsAt) {
       setError('Заполните название и обе даты.');
@@ -319,8 +299,6 @@ export default function SeasonsSettingsPage() {
             : ''
         }
         confirmLabel="Закрыть сезон"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={closingId !== null}
         onConfirm={() => {
           if (pendingClose) void closeSeason(pendingClose);

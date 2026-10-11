@@ -50,22 +50,23 @@ export const expiryNotifications = pgTable(
     queuedAt: timestamp('queued_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    assignmentWindowRecipientKey: uniqueIndex(
-      'expiry_notifications_assignment_window_recipient_key',
-    ).on(table.playerId, table.roleId, table.expiresAt, table.windowDays, table.recipient),
-    pendingPlayerIdx: index('expiry_notifications_pending_player_idx')
+  (table) => [
+    uniqueIndex('expiry_notifications_assignment_window_recipient_key').on(
+      table.playerId,
+      table.roleId,
+      table.expiresAt,
+      table.windowDays,
+      table.recipient,
+    ),
+    index('expiry_notifications_pending_player_idx')
       .on(table.playerId)
       .where(sql`recipient = 'player' AND queued_at IS NULL`),
-    recipientChk: check(
-      'expiry_notifications_recipient_chk',
-      sql`${table.recipient} IN ('admin','player')`,
-    ),
-    windowDaysChk: check(
+    check('expiry_notifications_recipient_chk', sql`${table.recipient} IN ('admin','player')`),
+    check(
       'expiry_notifications_window_days_chk',
       sql`${table.windowDays} >= 1 AND ${table.windowDays} <= 90`,
     ),
-  }),
+  ],
 );
 
 export type ExpiryNotificationRow = typeof expiryNotifications.$inferSelect;

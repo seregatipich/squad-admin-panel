@@ -52,22 +52,20 @@ export const servers = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    slugActiveKey: uniqueIndex('servers_slug_active_key')
-      .on(table.slug)
-      .where(sql`deleted_at IS NULL`),
-    statusIdx: index('servers_status_idx').on(table.status),
-    deletedAtIdx: index('servers_deleted_at_idx').on(table.deletedAt),
-    statusCheck: check(
+  (table) => [
+    uniqueIndex('servers_slug_active_key').on(table.slug).where(sql`deleted_at IS NULL`),
+    index('servers_status_idx').on(table.status),
+    index('servers_deleted_at_idx').on(table.deletedAt),
+    check(
       'servers_status_check',
       sql`status IN ('pending','installing','ready','starting','running','stopping','stopped','failed')`,
     ),
-    deletedNotLiveCheck: check(
+    check(
       'servers_deleted_not_live_chk',
       sql`deleted_at IS NULL OR status NOT IN ('starting','running','stopping','installing')`,
     ),
-    runtimeCheck: check('servers_runtime_enum', sql`runtime IN ('container','external')`),
-  }),
+    check('servers_runtime_enum', sql`runtime IN ('container','external')`),
+  ],
 );
 
 export type ServerRow = typeof servers.$inferSelect;

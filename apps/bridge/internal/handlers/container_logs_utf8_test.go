@@ -9,12 +9,13 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 // chunkedRunner replays fixed stdout/stderr chunks through Stream, the way the
 // real runner delivers 8 KiB pipe reads.
 type chunkedRunner struct {
-	runner.Fake
+	runnertest.Fake
 	stdout [][]byte
 	stderr [][]byte
 }

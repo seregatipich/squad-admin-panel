@@ -5,7 +5,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import '../styles/globals.css';
 import type { Metadata } from 'next';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
+import { TITLE_TEMPLATE } from '@/lib/page-title';
 
 /**
  * Every page renders per request. The Content-Security-Policy allows inline
@@ -18,7 +18,8 @@ export const dynamic = 'force-dynamic';
 
 export function generateMetadata(): Metadata {
   return {
-    title: 'Squad Admin Panel',
+    // A page's own title comes from its `metadata` (`pageTitle`) and is slotted into the template.
+    title: { default: 'Squad Admin Panel', template: TITLE_TEMPLATE },
     description: 'Опенсорсная self-hosted админ-панель для выделенных серверов Squad',
   };
 }
@@ -31,9 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Ставит сохранённую тему до первой отрисовки, без вспышки тёмного фона. */}
         <script src="/theme-init.js" />
       </head>
-      <body>
-        <LocaleProvider>{children}</LocaleProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

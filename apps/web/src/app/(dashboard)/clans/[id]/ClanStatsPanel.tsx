@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import {
   Button,
   Card,
@@ -20,7 +21,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { ApiError, describeHttpError } from '@/lib/api';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 interface ClanStatsChartPoint {
   day: string;
@@ -94,14 +96,6 @@ const PEAK_COLOR = '#c99a3e';
 const PRIMETIME_BAR_COLOR = '#7f9a6b';
 const DAY_MS = 86_400_000;
 
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `sm` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
-
 function todayUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -148,44 +142,25 @@ function isPeakHour(hour: number, range: ClanStatsPrimetimeRange | null): boolea
 /** Fetches and renders aggregated clan stats: activity chart, totals, primetime, and combat leaders. */
 export default function ClanStatsPanel({ clanId }: { clanId: string }) {
   const [range, setRange] = useState<RangePreset>(30);
-  const [data, setData] = useState<ClanStatsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [hoverDay, setHoverDay] = useState<string | null>(null);
-
-  const latestLoadRef = useRef(0);
 
   const statsWindow = useMemo(() => {
     const to = todayUtcDay();
     return { from: subtractDays(to, range - 1), to };
   }, [range]);
 
-  const load = useCallback(async () => {
-    const requestId = ++latestLoadRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const query = new URLSearchParams({ from: statsWindow.from, to: statsWindow.to });
-      const body = await apiFetch<unknown>(`/api/v1/clans/${clanId}/stats?${query.toString()}`);
-      if (!isClanStatsResponse(body)) throw new Error('Некорректный ответ сервера');
-      // Ответ на устаревший период (7/30/90) не должен перезаписать актуальный.
-      if (requestId !== latestLoadRef.current) return;
-      setData(body);
-    } catch (e) {
-      if (requestId !== latestLoadRef.current) return;
-      setError(
-        e instanceof ApiError
-          ? `Не удалось загрузить статистику (${e.status})`
-          : describeHttpError(e),
-      );
-    } finally {
-      if (requestId === latestLoadRef.current) setLoading(false);
-    }
-  }, [clanId, statsWindow]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // The window is part of the key: an answer for a superseded period (7/30/90)
+  // never overwrites the current one.
+  const query = new URLSearchParams({ from: statsWindow.from, to: statsWindow.to });
+  const stats = useApiResource<ClanStatsResponse>(`/api/v1/clans/${clanId}/stats?${query}`, {
+    parse: (body) => (isClanStatsResponse(body) ? body : null),
+  });
+  const { data, loading, refresh } = stats;
+  const error = stats.error
+    ? stats.error instanceof ApiError
+      ? `Не удалось загрузить статистику (${stats.error.status})`
+      : describeHttpError(stats.error)
+    : null;
 
   const exportHref = `/api/v1/clans/${clanId}/stats/export?from=${statsWindow.from}&to=${statsWindow.to}&format=csv`;
   const maxDaySeconds = useMemo(
@@ -219,9 +194,9 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
                 label: RANGE_LABELS[preset],
               }))}
             />
-            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
+            <DownloadLink href={exportHref} size="sm">
               Экспорт CSV
-            </a>
+            </DownloadLink>
           </>
         }
       />
@@ -233,7 +208,7 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
             title="Не удалось загрузить статистику"
             description={error}
             action={
-              <Button size="sm" onClick={() => void load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

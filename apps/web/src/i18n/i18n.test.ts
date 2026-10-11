@@ -1,20 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LOCALE, LOCALES } from './config';
 import { ru } from './dictionaries/ru';
-import {
-  createTranslator,
-  createTranslatorForLocale,
-  type Dictionary,
-  getDictionary,
-  interpolate,
-} from './translate';
-
-describe('config', () => {
-  it('is Russian-only', () => {
-    expect(DEFAULT_LOCALE).toBe('ru');
-    expect(LOCALES).toEqual(['ru']);
-  });
-});
+import { interpolate, t } from './translate';
 
 describe('dictionary completeness', () => {
   it('has no empty translations', () => {
@@ -39,27 +25,14 @@ describe('interpolate', () => {
   });
 });
 
-describe('translator', () => {
-  it('resolves keys for the RU dictionary', () => {
-    const t = createTranslatorForLocale('ru');
+describe('t', () => {
+  it('resolves keys from the Russian dictionary', () => {
     expect(t('login.steamButton')).toBe('Войти через Steam');
   });
 
   it('interpolates params into the resolved string', () => {
-    const t = createTranslatorForLocale('ru');
     expect(t('login.error.notAuthorized', { steamId: '765611' })).toBe(
       'Steam ID 765611 не имеет доступа к панели. Обратитесь к администратору.',
     );
-  });
-
-  it('returns the key itself when a key is missing at runtime', () => {
-    // An empty dictionary (cast past the typed signature) exercises the
-    // runtime `?? key` fallback for a key with no translation.
-    const t = createTranslator({} as unknown as Dictionary);
-    expect(t('login.heading')).toBe('login.heading');
-  });
-
-  it('getDictionary returns the locale dictionary', () => {
-    expect(getDictionary('ru')).toBe(ru);
   });
 });

@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { MONITORED_WORKERS } from '@squad/shared-config';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import healthPlugin, { UNMONITORED_WORKER_HEARTBEATS } from '../src/plugins/health.js';
+import healthPlugin from '../src/plugins/health.js';
 
 function buildFakes() {
   const serverIds: string[] = [];
@@ -10,7 +10,7 @@ function buildFakes() {
     serverIds,
     db: {
       execute: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
-      select: () => ({ from: async () => serverIds.map((id) => ({ id })) }),
+      select: () => ({ from: () => ({ where: async () => serverIds.map((id) => ({ id })) }) }),
     },
     redis: {
       ping: vi.fn().mockResolvedValue('PONG'),
@@ -247,7 +247,6 @@ describe('GET /api/v1/health/workers', () => {
     expect(fakes.redis.mget).toHaveBeenCalledTimes(1);
     expect(fakes.redis.mget.mock.calls[0]?.[0]).toEqual([
       ...MONITORED_WORKERS.map(keyOf),
-      ...UNMONITORED_WORKER_HEARTBEATS.map(keyOf),
       keyOf('rnsquadjs:srv-1'),
       keyOf('rnsquadjs:srv-2'),
     ]);
@@ -294,7 +293,7 @@ describe('GET /api/v1/health/workers', () => {
     const workerNames = readdirSync(workersDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
       .map((entry) => entry.name);
-    const known = new Set<string>([...MONITORED_WORKERS, ...UNMONITORED_WORKER_HEARTBEATS]);
+    const known = new Set<string>(MONITORED_WORKERS);
     expect(workerNames.filter((name) => !known.has(name))).toEqual([]);
   });
 });

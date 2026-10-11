@@ -68,20 +68,35 @@ For each line:
 3. If `parseLine` returned null AND the line started with `[` AND `detectSquadFatal` did not match, fire-and-forget `diag.emit({ kind: 'parser_error', severity: 'warn' })` with `{ lineSample, regex: 'PREFIX', errorMessage }`. Otherwise drop silently.
 4. `LogIngestor.handleMessage(category, message, ts)` → returns zero or more `EventEnvelope` objects. Wrapped in try/catch — any throw becomes a `parser_error` diag emit with `regex` set to the failing category name.
 5. For each envelope: `persistIsNewEvent` stores it in `events` (the primary key makes a replayed line a no-op) and `publish(redis, envelope)` appends it to the stream: it checks the `dedup:log-ingest:v1:<event_id>` key, runs the `XADD`, and only then sets the key, so a failed `XADD` leaves nothing that would suppress the replay (a failed key write can publish an envelope twice, which the consumers' own dedup absorbs).
-6. For a `player.connected` or `player.name_changed`, the moderation handlers (alt-ban, banned name, banned IP, external ban, VIP expiry warning) run only when the `events` insert reported a **new** row. A restart (`tail: 100`) or an SSH reconnect (`tail -n 200`) replays old lines; replayed joins would otherwise re-kick and re-write `moderation_actions` rows once their cooldowns have lapsed. A failed insert counts as new, so a join never escapes enforcement because the `events` table hiccuped.
+6. For a `player.connected`, the moderation handlers (alt-ban, banned name, banned IP, external ban, VIP expiry warning) run only when the `events` insert reported a **new** row. A restart (`tail: 100`) or an SSH reconnect (`tail -n 200`) replays old lines; replayed joins would otherwise re-kick and re-write `moderation_actions` rows once their cooldowns have lapsed. A failed insert counts as new, so a join never escapes enforcement because the `events` table hiccuped.
 7. The identity handler (`handlePlayerConnected`) is replay-safe on its own, independent of the `events` insert. It orders the line (`ts`, capped at now) against the player's stored `last_seen_at`: a line that is newer applies as before (`last_seen_at` takes the line time and never moves backwards, name change and history, steam link or conflict, IP observation); a line that is not newer is a replay and only back-fills an `eos_id` / `steam_id64` the row still lacks. It does not roll `canonical_name` or a stored steam id back, flag a conflict or write name history, and its IP observation (stamped with the line time) is ignored by `recordIpObservation` when the pair was already seen at or after that time, so `observation_count` does not grow and `last_known_ip` stays on the latest IP. worker-rcon's poll also stamps `last_seen_at` with its own clock; a connect that lands before such a poll but is processed after it counts as a replay and defers its name and conflict update to the next connect or poll.
 7. Alert rules (`handleAlertEvent`) set their per-event dedup key after the alerts were stored, and release a rule cooldown whose alert could not be stored, so a transient failure is retried by the stream reader instead of losing the alert.
 
 ## Combat & vehicle events (DOSSIER-2)
 
 Combat (`combat_death`/`combat_damage`/`combat_wound`/`combat_revive`) and vehicle
-(`vehicle_destroyed`/`vehicle_damage`) commands are handled by `src/combat/store.ts`
-(`handleCombat` / `handleVehicle`), chained per server so lines apply in order.
+(`vehicle_destroyed`/`vehicle_damage`) commands are recorded by `src/combat/store.ts`
+(`recordCombatBatch`; `handleCombat` / `handleVehicle` are its one-line forms).
+A busy server logs 5-15 damage lines a second, so each server's lines are
+collected by a `CombatBatcher` (`src/combat/batcher.ts`) and written together:
+when 100 lines are waiting or 200 ms after the first of them, one batch at a time,
+oldest first. While a batch is being written, new lines collect for the next one.
+Once 500 lines wait for a write, further lines are dropped and counted; the drops
+are logged as one `combat backlog full, dropped events` warning per 10 s window
+(`dropped` count included), not one warning per line.
 
-For each command:
+For each batch (`flushCombatLines`; if the batch fails, every line is retried on
+its own, so one bad line costs only itself):
 
-1. Resolve (or create) the attacker/victim `players` rows, detect teamkill from the
-   RCON roster cache, and resolve the open `matches` row — all before the transaction.
+1. For each line, in order: resolve (or create) the attacker/victim `players` rows,
+   detect teamkill from the RCON roster cache, and resolve the open `matches` row —
+   all before the transaction, through the caches of `CombatLookups`
+   (`src/combat/lookups.ts`): the server's `rcon:roster:{id}` snapshot is read and
+   parsed once per 1.5 s, a player id (by EOS id or SteamID) once per minute
+   (the `PlayerIdCache` chat shares), and the open match (or the absence of one) for
+   5 s, dropped as soon as a match event for the server is seen. A join or squad
+   change therefore reaches the teamkill flag up to 1.5 s later than the roster
+   itself.
    The log names a victim without ids, so its ids come from the `rcon:roster:{id}`
    snapshot when exactly one roster member carries that name; several roster
    members with the name, two players currently holding it, or (with no current
@@ -91,19 +106,33 @@ For each command:
    attempted; a backfill that loses a race on the unique index is skipped, so
    the event is still recorded.
 2. In one `db.transaction`:
-   - Insert the generic `events` envelope (`onConflictDoNothing` on `(event_id, occurred_at)`).
-   - **Only if that insert actually inserted:** insert the typed `combat_events` row
-     (command kind mapped to `event_type`: `combat_death→death`, `combat_damage→damage`,
-     `combat_wound→wound`, `combat_revive→revive`, `vehicle_destroyed→vehicle_destroyed`,
-     `vehicle_damage→damage`), then fold it into the dossier aggregates with
-     `applyCombatEventToDossier(tx, …)`.
-3. After the transaction commits, if the envelope was newly inserted, publish the
-   `combat.event` / `combat.vehicle` frame on the `live-bus` Redis channel. The API
-   delivers every `combat.*` frame only to sockets with `combat:view`.
+   - One multi-row insert of the generic `events` envelopes (`onConflictDoNothing` on
+     `(event_id, occurred_at)`; a line repeated inside the batch counts as a replay).
+   - **Only for the lines that insert actually inserted:** one multi-row insert of the
+     typed `combat_events` rows (command kind mapped to `event_type`:
+     `combat_death→death`, `combat_damage→damage`, `combat_wound→wound`,
+     `combat_revive→revive`, `vehicle_destroyed→vehicle_destroyed`,
+     `vehicle_damage→damage`), then one fold into the dossier aggregates with
+     `applyCombatEventsToDossier(tx, …)`, which sums the batch per (player, weapon),
+     (player, vehicle) and (player, victim vehicle, weapon) and upserts each row once.
+3. After the transaction commits, publish the `combat.event` / `combat.vehicle` frame of
+   every newly inserted line, in line order, on the `live-bus` Redis channel. The API
+   delivers every `combat.*` frame only to sockets with `combat:view`. A failed
+   publish is logged and does not undo the recorded events.
 
-Idempotency: on offset replay the envelope conflicts, `wasInserted` is false, and
+The generic `events` row stays: it is the idempotency anchor (`combat_events` has no
+unique key, and adding one to a partitioned table of this size cannot be done in a
+migration), the match-end roster reads kills, deaths, wounds and revives back from
+it (`src/match-roster/combat.ts`), and the events journal shows combat kinds.
+
+Cost of 95 damage lines of one server (`test/combat-batch.integration.test.ts`): one
+line at a time, 760 SQL statements (BEGIN/COMMIT included) and 190 Redis commands (a
+roster GET and a PUBLISH per line); as one batch, 20 statements and 96 Redis
+commands (one roster GET, a PUBLISH per line).
+
+Idempotency: on offset replay the envelope conflicts, the line is not inserted, and
 the `combat_events` insert, the aggregate fold **and** the live-bus publish are all
-skipped — a redelivered line never double-counts. Atomicity: any error in the
+skipped for it — a redelivered line never double-counts. Atomicity: any error in the
 transaction rolls back the envelope, the `combat_events` row and the aggregate delta
 together. `match_id` is written `NULL` (a `bigint` column that log-ingest's `uuid`
 match id cannot fill — a COMBAT-2/DOSSIER-1 schema gap; the aggregates and the

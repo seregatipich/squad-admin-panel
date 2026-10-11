@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 
+import { deferred } from '@/test-support';
 import ClanDetailPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -54,6 +55,7 @@ function mockFetch() {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -66,8 +68,40 @@ describe('ClanDetailPage', () => {
   it(
     'keeps the clan settings draft across the page’s one-second session ticker',
     async () => {
-      vi.stubGlobal('fetch', mockFetch());
-      const params = Promise.resolve({ id: '00000000-0000-0000-0000-0000000000c1' });
+      // The ticker only runs while somebody is online, so one member is. The
+      // clock starts five minutes into their session and is advanced by hand.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date('2026-07-01T10:05:00.000Z'));
+      const defaultFetch = mockFetch();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url === `/api/v1/clans/${CLAN.id}/online`) {
+            return json({
+              clan_id: CLAN.id,
+              servers: [
+                {
+                  server_id: 'srv-1',
+                  server_name: 'Сервер 1',
+                  server_slug: 'srv-1',
+                  members: [
+                    {
+                      player_id: 'p-1',
+                      name: 'Рядовой',
+                      team: null,
+                      squad: null,
+                      session_started_at: '2026-07-01T10:00:00.000Z',
+                    },
+                  ],
+                },
+              ],
+            });
+          }
+          return defaultFetch(input);
+        }),
+      );
+      const params = Promise.resolve({ id: CLAN.id });
       await act(async () => {
         render(
           <Suspense fallback={null}>
@@ -77,11 +111,15 @@ describe('ClanDetailPage', () => {
       });
 
       const nameInput = await screen.findByDisplayValue('Альфа');
+      const sessionBefore = (await screen.findByText(/^\d{2}:\d{2}$/)).textContent;
       fireEvent.change(nameInput, { target: { value: 'Альфа Прайм' } });
 
       // Тикер длительности сессий перерисовывает страницу раз в секунду.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 1_300)));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000);
+      });
 
+      expect(screen.getByText(/^\d{2}:\d{2}$/).textContent).not.toBe(sessionBefore);
       expect(screen.getByDisplayValue('Альфа Прайм')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -126,14 +164,6 @@ describe('ClanDetailPage', () => {
     expect(clanUrls).toEqual([]);
   });
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 function matchItem(overrides: Record<string, unknown>): Record<string, unknown> {
   return {

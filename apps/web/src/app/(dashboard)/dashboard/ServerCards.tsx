@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { FactionFlag } from '@/components/FactionFlag';
 import { layerGamemode, MapArt, mapBaseName } from '@/components/MapArt';
 import {
@@ -56,7 +56,7 @@ const RCON_STATUS: Record<string, StatusStyle> = {
  * раньше приходилось открывать страницу сервера. Плитки сортируются как
  * ответ API (по имени).
  */
-export function ServerCards({
+export const ServerCards = memo(function ServerCards({
   servers,
   loading,
   error,
@@ -135,7 +135,7 @@ export function ServerCards({
       )}
     </Card>
   );
-}
+});
 
 function ServerCard({
   server,
@@ -201,11 +201,10 @@ function ServerCard({
 
   return (
     <li className="overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2">
-      <Link
-        href={`/servers/${server.id}`}
-        aria-label={`Сервер ${server.display_name}`}
-        className="block no-underline"
-      >
+      <Link href={`/servers/${server.id}`} className="block no-underline">
+        {/* Видимые подписи (карта, статус) остаются частью имени ссылки (WCAG 2.5.3):
+            aria-label заменил бы их, поэтому имя сервера добавлено скрытым текстом. */}
+        <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
         <MapArt map={server.a2s_status?.map} className="h-28 w-full">
           {/* Градиент для читаемости подписей поверх пейзажа. */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -341,7 +340,6 @@ function ServerCard({
         title="Перезапустить сервер"
         body={`«${server.display_name}» перезапустится, все игроки будут отключены. Сохранённые данные не пострадают.`}
         confirmLabel="Перезапустить"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={restart}

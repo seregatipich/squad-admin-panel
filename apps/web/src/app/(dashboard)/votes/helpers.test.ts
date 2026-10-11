@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  appendVotePage,
   buildCountApiQuery,
   buildListApiQuery,
   buildQueryString,
@@ -8,15 +7,13 @@ import {
   formatDuration,
   INITIATOR_QUERY_MAX_LENGTH,
   mapChain,
-  mergeVotePage,
   parseFilters,
-  resolveDateRange,
   resultLabel,
   resultTone,
-  serverOptionsFromVotes,
   shortServerName,
   type VoteFilters,
   type VoteListItem,
+  voteServer,
   voteTypeLabel,
 } from './helpers';
 
@@ -57,17 +54,6 @@ describe('parseFilters', () => {
   it('caps the initiator query at the API limit', () => {
     const parsed = parseFilters(params(`q=${'x'.repeat(200)}`));
     expect(parsed.initiatorQuery).toHaveLength(INITIATOR_QUERY_MAX_LENGTH);
-  });
-
-  it('ignores custom dates that do not exist on the calendar', () => {
-    const range = resolveDateRange({
-      ...defaultFilters(),
-      preset: 'custom',
-      from: '2024-02-31',
-      to: '2024-02-29',
-    });
-    expect(range.dateFrom).toBeUndefined();
-    expect(range.dateTo?.getDate()).toBe(29);
   });
 
   it('returns defaults for empty params', () => {
@@ -150,23 +136,6 @@ describe('buildListApiQuery', () => {
   });
 });
 
-describe('resolveDateRange', () => {
-  it('returns an empty range for the "all" preset', () => {
-    expect(resolveDateRange({ ...defaultFilters(), preset: 'all' })).toEqual({});
-  });
-
-  it('bounds the custom preset by parsed dates', () => {
-    const range = resolveDateRange({
-      ...defaultFilters(),
-      preset: 'custom',
-      from: '2026-07-01',
-      to: '2026-07-02',
-    });
-    expect(range.dateFrom?.getFullYear()).toBe(2026);
-    expect(range.dateTo?.getHours()).toBe(23);
-  });
-});
-
 describe('label + tone helpers', () => {
   it('maps vote types to Russian labels', () => {
     expect(voteTypeLabel('map_skip')).toBe('Скип карты');
@@ -209,27 +178,14 @@ describe('shortServerName', () => {
   });
 });
 
-describe('serverOptionsFromVotes', () => {
-  it('deduplicates servers from a vote list', () => {
-    const options = serverOptionsFromVotes([
-      makeVote({ id: 'v1', server_id: 's1' }),
-      makeVote({ id: 'v2', server_id: 's1' }),
-      makeVote({ id: 'v3', server_id: 's2' }),
-    ]);
-    expect(options.map((entry) => entry.id)).toEqual(['s1', 's2']);
-  });
-});
-
-describe('mergeVotePage / appendVotePage', () => {
-  it('prepends fresh votes and de-dupes the tail', () => {
-    const existing = [makeVote({ id: 'v1' }), makeVote({ id: 'v2' })];
-    const fresh = [makeVote({ id: 'v3' }), makeVote({ id: 'v1' })];
-    expect(mergeVotePage(fresh, existing).map((vote) => vote.id)).toEqual(['v3', 'v1', 'v2']);
-  });
-
-  it('appends only new votes on pagination', () => {
-    const existing = [makeVote({ id: 'v1' })];
-    const incoming = [makeVote({ id: 'v1' }), makeVote({ id: 'v2' })];
-    expect(appendVotePage(existing, incoming).map((vote) => vote.id)).toEqual(['v1', 'v2']);
+describe('voteServer', () => {
+  it('names the server a vote was held on', () => {
+    expect(
+      voteServer(makeVote({ server_id: 's1', server_name: 'One', server_slug: 'one' })),
+    ).toEqual({
+      id: 's1',
+      display_name: 'One',
+      slug: 'one',
+    });
   });
 });

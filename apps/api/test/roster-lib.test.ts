@@ -123,6 +123,15 @@ describe('parseStoredSquads', () => {
     const parsed = parseStoredSquads(JSON.stringify(storedSquads([squad({})])));
     expect(parsed?.squads).toHaveLength(1);
   });
+
+  it('skips rows without numeric ids instead of failing the whole roster', () => {
+    const broken = storedSquads([
+      { ...squad({}), team_id: 'x' as unknown as number },
+      squad({ squad_id: 3 }),
+    ]);
+    const parsed = parseStoredSquads(JSON.stringify(broken));
+    expect(parsed?.squads.map((row) => row.squad_id)).toEqual([3]);
+  });
 });
 
 describe('buildSquadMeta', () => {
@@ -158,14 +167,6 @@ describe('buildSquadMeta', () => {
       expect(row).not.toHaveProperty('creator_eos_id');
       expect(row).not.toHaveProperty('creator_steam_id64');
     }
-  });
-
-  it('skips rows without numeric ids instead of failing the whole roster', () => {
-    const broken = storedSquads([
-      { ...squad({}), team_id: 'x' as unknown as number },
-      squad({ squad_id: 3 }),
-    ]);
-    expect(buildSquadMeta(broken).squads.map((row) => row.squad_id)).toEqual([3]);
   });
 });
 

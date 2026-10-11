@@ -244,6 +244,44 @@ describeIfDb('POST /api/v1/integrations/discord/interactions', () => {
     expect(body.data.content).toContain('4');
   });
 
+  it('shows a server as offline when its status snapshot has no usable state', async () => {
+    await h.redis.set(`rcon:status:${serverId}`, JSON.stringify({ state: 5 }), 'EX', 300);
+
+    const res = await signedInject(command('status', ADMIN_DISCORD_ID));
+
+    const body = res.json() as { data: { content: string } };
+    expect(body.data.content).toContain('офлайн');
+  });
+
+  it('ignores display fields of the wrong type in a status snapshot', async () => {
+    await h.redis.set(
+      `rcon:status:${serverId}`,
+      JSON.stringify({
+        state: 'connected',
+        current_map: 'Gorodok_RAAS_v1',
+        player_count: 'many',
+        public_queue: { queued: 4 },
+      }),
+      'EX',
+      300,
+    );
+
+    const res = await signedInject(command('status', ADMIN_DISCORD_ID));
+
+    const body = res.json() as { data: { content: string } };
+    expect(body.data.content).toContain('Gorodok_RAAS_v1');
+    expect(body.data.content).toContain('игроков: 0 · очередь: 0');
+  });
+
+  it('answers a validly signed body that is not a JSON object instead of failing', async () => {
+    const res = await signedInject(null);
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { data: { content: string; flags: number } };
+    expect(body.data.flags).toBe(EPHEMERAL);
+    expect(body.data.content).toContain('Неизвестный тип запроса');
+  });
+
   it('finds a player by name and links to the panel page', async () => {
     const res = await signedInject(
       command('player', ADMIN_DISCORD_ID, [{ name: 'query', value: 'DiscordCmdTarget' }]),

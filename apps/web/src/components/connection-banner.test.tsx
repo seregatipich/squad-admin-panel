@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
 
 // Isolate the banner from the live-bus WebSocket machinery.
+let busState: 'open' | 'closed' = 'closed';
 vi.mock('@/lib/live-bus', () => ({
-  getLiveBus: () => ({ retain: () => () => {} }),
+  getLiveBus: () => ({ retain: () => () => {}, state: () => busState }),
 }));
 
 import { ConnectionBanner } from './connection-banner';
@@ -13,6 +13,7 @@ import { ConnectionBanner } from './connection-banner';
 const PROBE_INTERVAL_MS = 30_000;
 
 beforeEach(() => {
+  busState = 'closed';
   vi.useFakeTimers();
   // Every /api/v1/me probe fails, driving the banner past its failure threshold.
   vi.stubGlobal(
@@ -41,20 +42,12 @@ async function driveToUnreachable(): Promise<void> {
 
 describe('ConnectionBanner', () => {
   it('is hidden until the panel is confirmed unreachable', () => {
-    render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    render(<ConnectionBanner />);
     expect(screen.queryByTestId('connection-banner')).not.toBeInTheDocument();
   });
 
   it('shows the unavailable toast in Russian', async () => {
-    render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    render(<ConnectionBanner />);
     await driveToUnreachable();
     expect(screen.getByText('Панель временно недоступна.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
@@ -68,11 +61,7 @@ describe('ConnectionBanner', () => {
     );
     const location = { href: '' };
     vi.stubGlobal('location', location);
-    render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    render(<ConnectionBanner />);
     await driveToUnreachable();
 
     expect(location.href).toBe('/login');
@@ -88,11 +77,7 @@ describe('ConnectionBanner', () => {
         }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const { unmount } = render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    const { unmount } = render(<ConnectionBanner />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS);
     });
@@ -105,5 +90,56 @@ describe('ConnectionBanner', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('probe economy', () => {
+    function renderBanner() {
+      return render(<ConnectionBanner />);
+    }
+
+    it('does not probe while the live-bus socket is open', async () => {
+      busState = 'open';
+      const fetchMock = vi.mocked(fetch);
+      renderBanner();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 4);
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('connection-banner')).not.toBeInTheDocument();
+    });
+
+    it('does not probe on a hidden tab and resumes when it returns', async () => {
+      const fetchMock = vi.mocked(fetch);
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      try {
+        renderBanner();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 3);
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      }
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears a visible toast once the live-bus socket opens', async () => {
+      renderBanner();
+      await driveToUnreachable();
+      expect(screen.getByTestId('connection-banner')).toBeInTheDocument();
+
+      busState = 'open';
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS);
+      });
+
+      expect(screen.queryByTestId('connection-banner')).not.toBeInTheDocument();
+    });
   });
 });

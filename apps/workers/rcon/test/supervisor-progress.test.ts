@@ -1,6 +1,7 @@
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import {
   encodePacket,
   RconPacketStream,
@@ -29,7 +30,7 @@ function makeGameServer(options: { silent: boolean }): Promise<{ server: Server;
       };
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             reply(packet.id, '');
             reply(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -50,6 +51,7 @@ function makeGameServer(options: { silent: boolean }): Promise<{ server: Server;
 function makeRedis() {
   return {
     set: vi.fn().mockResolvedValue('OK'),
+    eval: vi.fn().mockResolvedValue(1),
     publish: vi.fn().mockResolvedValue(0),
     xadd: vi.fn().mockResolvedValue('0-0'),
     get: vi.fn().mockResolvedValue(null),
@@ -71,14 +73,6 @@ const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()?.();
 });
-
-async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(10);
-  }
-}
 
 /** Starts a supervisor over the given servers; `null` stands for a port nobody listens on. */
 async function start(servers: Array<{ id: string; silent: boolean } | null>) {
@@ -128,8 +122,13 @@ function connected(redis: ReturnType<typeof makeRedis>, serverId: string): boole
   );
 }
 
+/** Roster cache writes: full SETs plus in-place refreshes of an unchanged roster. */
 function rosterWrites(redis: ReturnType<typeof makeRedis>, serverId: string): number {
-  return redis.set.mock.calls.filter(([key]) => key === `rcon:roster:${serverId}`).length;
+  const key = `rcon:roster:${serverId}`;
+  return (
+    redis.set.mock.calls.filter(([setKey]) => setKey === key).length +
+    redis.eval.mock.calls.filter((call) => call[2] === key).length
+  );
 }
 
 describe('RconSupervisor.isPolling', () => {

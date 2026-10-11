@@ -9,14 +9,24 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/servers/abc'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
-vi.mock('@/components/AdminsCfgDriftBanner', () => ({ AdminsCfgDriftBanner: () => null }));
+const pageRenders = vi.hoisted(() => ({ count: 0 }));
+// The banner is rendered by the page itself on every pass, so its render count
+// is the page's render count.
+vi.mock('@/components/AdminsCfgDriftBanner', () => ({
+  AdminsCfgDriftBanner: () => {
+    pageRenders.count += 1;
+    return null;
+  },
+}));
 vi.mock('@/components/BroadcastComposer', () => ({ BroadcastComposer: () => null }));
 const logConsoleProps: { current: { lines: unknown[]; live?: boolean } | null } = {
   current: null,
 };
+const logConsoleRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/components/LogConsole', () => ({
   LogConsole: (props: { lines: unknown[]; live?: boolean }) => {
     logConsoleProps.current = props;
+    logConsoleRenders.count += 1;
     return null;
   },
 }));
@@ -420,6 +430,13 @@ describe('ServerDetailPage — живой лог контейнера (#1239)', 
   });
 });
 
+/** Lets the panel's frame batch (250 ms) reach state. */
+async function flushLogFrames() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+}
+
 class FakeLogSocket {
   static instances: FakeLogSocket[] = [];
   static readonly CONNECTING = 0;
@@ -472,6 +489,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
       first.simulateMessage({ ts: '2026-01-01T00:00:00Z', message: 'line-1' });
       first.simulateMessage({ ts: '2026-01-01T00:00:01Z', message: 'line-2' });
     });
+    await flushLogFrames();
     expect(logConsoleProps.current?.lines).toHaveLength(2);
 
     // A reconnect always re-backfills the last 200 lines server-side; the
@@ -496,6 +514,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
     await act(async () => {
       second.simulateMessage({ ts: '2026-01-01T00:00:02Z', message: 'line-1-again' });
     });
+    await flushLogFrames();
     expect(logConsoleProps.current?.lines).toHaveLength(1);
   });
 
@@ -541,9 +560,93 @@ describe('ServerDetailPage — поток журнала контейнера', 
       staleOnMessage?.({ data: JSON.stringify({ message: 'from stale socket' }) });
       staleOnClose?.({ code: 1000, wasClean: true });
     });
+    await flushLogFrames();
     expect(logConsoleProps.current?.live).toBe(true);
     expect(logConsoleProps.current?.lines).toHaveLength(0);
     expect(FakeLogSocket.instances).toHaveLength(2);
+  });
+
+  it('batches a burst of frames into one console render and leaves the page alone', async () => {
+    stubServerFetch('running', {}, ['server:download_logs']);
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <ServerDetailPage params={Promise.resolve({ id: SERVER_ID })} />
+        </Suspense>,
+      );
+    });
+    await screen.findByRole('region', { name: 'Игроки онлайн' });
+    const socket = FakeLogSocket.instances[0];
+    if (!socket) throw new Error('no WebSocket instance opened');
+    await act(async () => {
+      socket.simulateOpen();
+    });
+    await flushLogFrames();
+    const pageRendersBefore = pageRenders.count;
+    const consoleRendersBefore = logConsoleRenders.count;
+
+    await act(async () => {
+      for (let index = 0; index < 100; index++) {
+        socket.simulateMessage({ ts: '2026-01-01T00:00:00Z', message: `line-${index}` });
+      }
+    });
+    expect(logConsoleProps.current?.lines).toHaveLength(0);
+    await flushLogFrames();
+
+    expect(logConsoleProps.current?.lines).toHaveLength(100);
+    expect(logConsoleRenders.count - consoleRendersBefore).toBe(1);
+    expect(pageRenders.count).toBe(pageRendersBefore);
+  });
+
+  it('keeps only the newest 500 lines in the console', async () => {
+    stubServerFetch('running', {}, ['server:download_logs']);
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <ServerDetailPage params={Promise.resolve({ id: SERVER_ID })} />
+        </Suspense>,
+      );
+    });
+    await screen.findByRole('region', { name: 'Игроки онлайн' });
+    const socket = FakeLogSocket.instances[0];
+    if (!socket) throw new Error('no WebSocket instance opened');
+    await act(async () => {
+      socket.simulateOpen();
+      for (let index = 0; index < 650; index++) {
+        socket.simulateMessage({ ts: '2026-01-01T00:00:00Z', message: `line-${index}` });
+      }
+    });
+    await flushLogFrames();
+
+    const lines = logConsoleProps.current?.lines as { message: string }[];
+    expect(lines).toHaveLength(500);
+    expect(lines[0]?.message).toBe('line-150');
+    expect(lines[499]?.message).toBe('line-649');
+  });
+
+  it('shows a log-stream error frame as a stderr line', async () => {
+    stubServerFetch('running', {}, ['server:download_logs']);
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <ServerDetailPage params={Promise.resolve({ id: SERVER_ID })} />
+        </Suspense>,
+      );
+    });
+    await screen.findByRole('region', { name: 'Игроки онлайн' });
+    const socket = FakeLogSocket.instances[0];
+    if (!socket) throw new Error('no WebSocket instance opened');
+    await act(async () => {
+      socket.simulateOpen();
+      socket.simulateMessage({ error: 'container gone' });
+      socket.simulateMessage({ heartbeat: true });
+      socket.simulateMessage({ done: true });
+    });
+    await flushLogFrames();
+
+    expect(logConsoleProps.current?.lines).toEqual([
+      expect.objectContaining({ stream: 'stderr', message: '[log-stream] container gone' }),
+    ]);
   });
 });
 

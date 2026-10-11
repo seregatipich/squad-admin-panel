@@ -97,20 +97,4 @@ describeIfDb('BannedNameRuleCache', () => {
     expect(await cache.match('ProCheater')).toMatchObject({ ruleId: RULE_A });
     selectSpy.mockRestore();
   });
-
-  it('invalidate() forces an immediate reload on the next match', async () => {
-    const cache = new BannedNameRuleCache(db, 30_000);
-    expect(await cache.match('NewRuleUser')).toBeNull();
-
-    await db.insert(bannedNameRules).values({
-      id: RULE_B,
-      pattern: 'newruleuser',
-      matchType: 'exact',
-      action: 'alert',
-      isActive: true,
-    });
-    cache.invalidate();
-
-    expect(await cache.match('NewRuleUser')).toMatchObject({ ruleId: RULE_B });
-  });
 });

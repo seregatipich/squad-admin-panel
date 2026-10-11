@@ -61,8 +61,12 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
   would SIGKILL mid side effect). `scripts/infra-contracts/compose-stop-grace.test.ts` enforces it.
   Importing a worker's entry file from a test does not start it.
 
-`positiveIntEnv(name, fallback)` and `guardAgainstOverlap(tick, onSkip?)` are exported for workers
-that run their own loops. Worker `tsconfig.json` files extend
+`positiveIntEnv(name, fallback)`, `integerEnv(name, fallback, { min, max })` (both fail fast on a
+malformed value), `requiredEnv(name, log?)` (exits 1 when unset), `createWorkerRedis(url, { commandTimeout, log? })`
+(the shared ioredis options; its reconnect delay is exponential from 400 ms to 2 s with half of each
+step randomised so workers do not reconnect in lockstep) are exported for workers that run their own loops, and so is `BoundedChain(maxDepth, onDrop)`: a
+serialized promise chain that drops (and reports) new work past `maxDepth` instead of growing
+without bound (worker-rcon's per-server chat queue). `publishEnvelope(redis, envelope)` appends a domain event to `events:server:<id>` (or `events:global`) capped at `EVENT_STREAM_MAXLEN`; `publishEnvelopeOnce(redis, envelope, dedupGroup)` adds the producer-side `dedup:<group>:<event_id>` key, written only after the XADD so a failed publish can be retried. Worker `tsconfig.json` files extend
 [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json), and the plain
 worker `vitest.config.ts` files spread
 [`_test-shared/vitest.base.ts`](../../../apps/workers/_test-shared/vitest.base.ts).
@@ -78,7 +82,7 @@ timeout):
 
 | Client | `commandTimeout` | Reason |
 | --- | --- | --- |
-| `runWorker` default client, `metrics-sampler`, `config-sync` main | 5 s | No blocking reads; same as the API. |
+| `runWorker` default client, `metrics-sampler`, `scheduler`, `config-sync` main | 5 s | No blocking reads; same as the API. `config-sync` reads its streams with `XREADGROUP ... BLOCK 5000` on a `duplicate()` (`duplicateForBlockingRead`) whose timeout is the block window plus 10 s: ioredis applies `commandTimeout` client-side, so the same read on the 5 s client timed out on every idle pass. |
 | `automation`, `diag-flush`, `rcon`, `log-ingest`, `ban-sync`, `discord` main client and the connections they `duplicate()` | 15 s | These issue `XREADGROUP ... BLOCK` (at most 5 s). The timeout must stay above the longest block window, and `duplicate()` inherits it; raise it first if a block window grows. |
 | `config-sync` outbox relay client | 5 s (`ADMINS_CFG_RELAY_XADD_TIMEOUT_MS`) | Already set before this change. |
 
@@ -91,11 +95,14 @@ heartbeat, sends `SIGTERM` twice and requires a clean exit with code `0`.
 Workers that read the domain event streams as a consumer group (worker-discord, worker-automation)
 share `parseStreamEnvelope`, `ensureConsumerGroup`, `discoverEventStreams` and `LIVE_SERVER_STREAM`
 from the same package (`src/event-streams.ts`); the sidecar's `:shadow` stream is excluded in
-exactly one place.
+exactly one place. Their reclaim sweep (worker-log-ingest, worker-automation and both worker-discord
+loops) is `reclaimPendingEntries` from `src/stream-reclaim.ts`: it follows the `XAUTOCLAIM` cursor to
+the end and moves an entry whose handler keeps failing to the capped `events:dlq` stream after 10
+deliveries (see [data flow](../../architecture/data-flow.md#reclaim-and-retries)).
 
 ## Implemented workers
 
-Every directory under `apps/workers/` (except `_test-shared`) has a row here, 21 in total. Nineteen of them have a `worker-<name>` service in `docker/compose.yml`; `stats` is implemented but has no compose service, and `backup` is a placeholder (see below).
+Every directory under `apps/workers/` (except `_test-shared`) has a row here, 19 in total, each with a `worker-<name>` service in `docker/compose.yml`.
 
 | Worker | Purpose | Directory |
 |---|---|---|
@@ -115,16 +122,14 @@ Every directory under `apps/workers/` (except `_test-shared`) has a row here, 21
 | [worker-diag-flush](./worker-diag-flush/README.md) | Reads `diag:queue` Redis Stream via `XREADGROUP`, batches inserts into `diagnostic_events` Postgres table | [`apps/workers/diag-flush/`](../../../apps/workers/diag-flush/) |
 | [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube daily-quota deferral | [`apps/workers/media-publisher/`](../../../apps/workers/media-publisher/) |
 | [discord](./discord/README.md) | Three loops: relays Squad server events to Discord webhooks (DISCORD-2), syncs panel roles to a Discord guild (DISCORD-5), and renames a live status channel plus registers read-only slash commands (DISCORD-6) | [`apps/workers/discord/`](../../../apps/workers/discord/) |
-| [automation](./automation/README.md) | Event-hook plugin host (INT-4) and the AUTO-1 trigger-rule engine: evaluates `automation_rules` against events and executes the matching action | [`apps/workers/automation/`](../../../apps/workers/automation/) |
-| [scheduler](./scheduler/README.md) | Seed schedules (SEED-3), rotation calendar (ROT-4), scheduled tasks (AUTO-2), map auto-selection (GAME-1) and season finalisation (LEAD-7), ticking every 30 s by default | [`apps/workers/scheduler/`](../../../apps/workers/scheduler/) |
-| [stats](./stats/README.md) | Nightly dossier-aggregate reconcile guard (DOSSIER-2): recomputes per-weapon/per-vehicle stats from recent `combat_events` and alerts on drift, report-only; no compose service | [`apps/workers/stats/`](../../../apps/workers/stats/) |
+| [automation](./automation/README.md) | AUTO-1 trigger-rule engine: evaluates `automation_rules` against events and executes the matching action | [`apps/workers/automation/`](../../../apps/workers/automation/) |
+| [scheduler](./scheduler/README.md) | Rotation calendar (ROT-4), scheduled tasks (AUTO-2), map auto-selection (GAME-1) and season finalisation (LEAD-7), ticking every 30 s by default | [`apps/workers/scheduler/`](../../../apps/workers/scheduler/) |
 
 ## Stubs and placeholders
 
 | Worker | Status | Directory |
 |---|---|---|
 | [audit-archiver](./audit-archiver/README.md) | Deployed, but a stub: it publishes a heartbeat whose status says archiving is not implemented (cold-archiving `audit_log` rows older than 90 days is planned) | [`apps/workers/audit-archiver/`](../../../apps/workers/audit-archiver/) |
-| [backup](./backup/README.md) | Placeholder, not deployed (no compose service): scheduled backups run in the restic `backup` compose profile, not in this worker | [`apps/workers/backup/`](../../../apps/workers/backup/) |
 
 ## Adding a worker
 

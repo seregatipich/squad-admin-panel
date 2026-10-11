@@ -15,7 +15,7 @@
  * `AUTOMATION_CHAT_COOLDOWN_SECONDS`: a player repeating the keyword must not
  * grow the append-only `audit_log` or flood worker-rcon's capped stream.
  */
-import { auditLog, automationRules, automationRuns, type DatabaseClient } from '@squad/db';
+import { appendAuditEntry, automationRules, automationRuns, type DatabaseClient } from '@squad/db';
 import {
   type AutomationRunDraft,
   evaluate,
@@ -110,25 +110,17 @@ function createDeps(db: DatabaseClient, redis: RconEnqueue | null): RunMatchDeps
       });
     },
     writeAudit: async (draft) => {
-      await db.insert(auditLog).values({
-        actorKind: 'system',
-        actorPlayerId: null,
-        actorTokenId: null,
-        actorSystemLabel: 'automation-chat',
-        actorIp: null,
+      await appendAuditEntry(db, {
+        actor: { kind: 'system', label: 'automation-chat' },
         actionType: 'automation_rule.fire',
         targetType: 'automation_rule',
         targetId: draft.ruleId,
-        beforeSnapshot: null,
-        afterSnapshot: null,
         context: {
           serverId: draft.serverId,
           status: draft.status,
           actionType: draft.actionType,
           intent: draft.intent,
         },
-        statusCode: null,
-        rowHash: Buffer.from([]),
       });
     },
   };

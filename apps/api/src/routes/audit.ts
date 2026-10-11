@@ -27,6 +27,13 @@ const AUDIT_VERIFY_BATCH_SIZE = 5_000;
 export const AUDIT_EXACT_COUNT_CAP = 10_000;
 
 /**
+ * Deepest row (`(page - 1) * page_size`) the OFFSET pagination reaches; a
+ * deeper `page` answers 400. Postgres reads and discards every skipped row
+ * (0.9 s at an offset of 900 000), and the keyset `cursor` has no such limit.
+ */
+export const AUDIT_MAX_OFFSET = 100_000;
+
+/**
  * Redis key holding the last `GET /api/v1/audit` total as
  * `{ total, isEstimate, newestId }`. The list takes no filters, so there is
  * exactly one total; the key carries no user data and every caller shares it.
@@ -67,14 +74,19 @@ function parseCachedTotal(raw: string | null): CachedAuditTotal | null {
  * from a previous `next_cursor`) switches to keyset pagination: rows with a
  * smaller id, newest first, with no OFFSET scan; `page` is then ignored.
  */
-const listQuery = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  page_size: z.coerce.number().int().min(1).max(200).default(50),
-  cursor: z
-    .string()
-    .regex(/^\d{1,19}$/)
-    .optional(),
-});
+const listQuery = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    page_size: z.coerce.number().int().min(1).max(200).default(50),
+    cursor: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .optional(),
+  })
+  .refine((query) => (query.page - 1) * query.page_size <= AUDIT_MAX_OFFSET, {
+    message: `page is past the ${AUDIT_MAX_OFFSET}-row OFFSET window; use cursor`,
+    path: ['page'],
+  });
 
 /**
  * Optional external anchor for `verify-chain` (#1064): the `head` a previous
@@ -244,10 +256,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         AUDIT_VERIFY_LOCK_TTL_MS,
         'NX',
       );
-      if (acquired !== 'OK') {
-        reply.code(409);
-        return { error: 'verify_in_progress' };
-      }
+      if (acquired !== 'OK') return reply.code(409).send({ error: 'verify_in_progress' });
       try {
         const verifier = new AuditChainVerifier({
           anchor:

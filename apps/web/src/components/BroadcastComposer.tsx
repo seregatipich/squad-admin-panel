@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import {
   AlertDialog,
   Button,
@@ -9,9 +9,10 @@ import {
   InlineBanner,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
 import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on POST /api/v1/servers/:serverId/broadcast
@@ -41,7 +42,7 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
  * `serverName` fills the `{server}` template token; templates addressed to a single
  * player (`{player}`) are not offered because a broadcast has no recipient to name.
  */
-export function BroadcastComposer({
+export const BroadcastComposer = memo(function BroadcastComposer({
   serverId,
   serverName,
   canChat,
@@ -50,29 +51,15 @@ export function BroadcastComposer({
   serverName: string;
   canChat: boolean;
 }) {
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  // Best-effort: without the template list the free-text input still works.
+  const templates =
+    useApiResource<MessageTemplate[]>(canChat ? '/api/v1/message-templates' : null).data ?? [];
   const [showTemplates, setShowTemplates] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const inputId = useId();
-
-  useEffect(() => {
-    if (!canChat) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await apiFetch<MessageTemplate[]>('/api/v1/message-templates');
-        if (!cancelled) setTemplates(list);
-      } catch {
-        // Template list is best-effort — the free-text input still works.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [canChat]);
 
   if (!canChat) return null;
 
@@ -165,11 +152,10 @@ export function BroadcastComposer({
         title="Отправить объявление"
         body={`Объявление увидят все игроки на сервере: «${trimmed}»`}
         confirmLabel="Отправить объявление"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={() => void handleSend()}
       />
     </Card>
   );
-}
+});

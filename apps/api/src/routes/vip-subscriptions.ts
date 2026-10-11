@@ -1,7 +1,6 @@
 import { type ApplyVipGrantResult, applyVipGrant, VIP_RENEWAL_LEAD_MS } from '@squad/db';
 import {
   bonusTransactions,
-  economySettings,
   players,
   roles,
   type VipSubscriptionRow,
@@ -9,14 +8,15 @@ import {
   vipTiers,
 } from '@squad/db/schema';
 import { and, asc, desc, eq, isNotNull, lt } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { loadEconomySettings } from '../lib/economy-settings.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 
 const DEFAULT_LIMIT = 50;
@@ -58,62 +58,15 @@ function serialize(row: VipSubscriptionRow, tierName?: string | null) {
     price_bonuses: row.priceBonuses,
     next_renewal_at: row.nextRenewalAt.toISOString(),
     created_at: row.createdAt.toISOString(),
-    cancelled_at: row.cancelledAt ? row.cancelledAt.toISOString() : null,
+    cancelled_at: row.cancelledAt?.toISOString() ?? null,
   };
 }
 
 const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
-  /**
-   * Resolves the subject of a self-service route. There is no path parameter to
-   * check: the subject is always the session's own player.
-   */
-  function selfGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-    if (!req.user) {
-      reply.code(401);
-      return { error: 'unauthenticated' };
-    }
-    return null;
-  }
-
-  function selfPlayerId(req: FastifyRequest): string {
-    // biome-ignore lint/style/noNonNullAssertion: callers run selfGuard first
-    return req.user!.playerId;
-  }
-
-  /**
-   * Admin grant guard. Mirrors `purchaseGuard` in `economy.ts`: the operation
-   * spends the ledger AND grants an RBAC role, so `can_manage_economy` alone
-   * would let an economy manager route around the role-assignment permission.
-   * The route additionally runs the role-hierarchy check (`checkRoleAssignment`)
-   * once the tier's role is known.
-   */
-  function grantGuard(
-    req: FastifyRequest,
-    reply: FastifyReply,
-  ): { error: string; required?: string } | null {
-    if (!req.user) {
-      reply.code(401);
-      return { error: 'unauthenticated' };
-    }
-    if (!req.user.permissions.canManageEconomy) {
-      reply.code(403);
-      return { error: 'forbidden', required: 'can_manage_economy' };
-    }
-    if (!req.user.permissions.canAssignRoles) {
-      reply.code(403);
-      return { error: 'forbidden', required: 'can_assign_roles' };
-    }
-    return null;
-  }
-
   async function economyEnabled(): Promise<boolean> {
-    const [row] = await app.db
-      .select({ enabled: economySettings.economyEnabled })
-      .from(economySettings)
-      .limit(1);
-    return row?.enabled ?? false;
+    return (await loadEconomySettings(app.db))?.economyEnabled ?? false;
   }
 
   async function resolveTier(tierId: string): Promise<ResolvedTier> {
@@ -164,15 +117,12 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
 
   function replyGrantProblem(reply: FastifyReply, outcome: ApplyVipGrantResult) {
     if (outcome.status === 'player_not_found') {
-      reply.code(404);
-      return { error: 'player_not_found' };
+      return reply.code(404).send({ error: 'player_not_found' });
     }
     if (outcome.status === 'insufficient_balance') {
-      reply.code(409);
-      return { error: 'insufficient_balance', balance: outcome.balance };
+      return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
     }
-    reply.code(409);
-    return { error: outcome.status };
+    return reply.code(409).send({ error: outcome.status });
   }
 
   // ---------------------------------------------------------------- self-service
@@ -181,49 +131,41 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   // subject is always `req.user.playerId`, which makes reading another
   // player's data structurally impossible rather than merely guarded.
 
-  fast.get(
-    '/api/v1/me/tiers',
-    { config: { audit: false, selfService: true } },
-    async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const rows = await app.db
-        .select({
-          id: vipTiers.id,
-          name: vipTiers.name,
-          description: vipTiers.description,
-          roleId: vipTiers.roleId,
-          defaultDays: vipTiers.defaultDays,
-          priceBonuses: vipTiers.priceBonuses,
-          rolePanelAccess: roles.panelAccess,
-          roleIsSystem: roles.isSystemRole,
-        })
-        .from(vipTiers)
-        .innerJoin(roles, eq(roles.id, vipTiers.roleId))
-        .where(and(eq(vipTiers.isActive, true), isNotNull(vipTiers.priceBonuses)))
-        .orderBy(asc(vipTiers.sortOrder), asc(vipTiers.name));
-      return {
-        rows: rows
-          .filter((r) => r.defaultDays != null && !r.rolePanelAccess && !r.roleIsSystem)
-          .map((r) => ({
-            tier_id: r.id,
-            name: r.name,
-            description: r.description,
-            role_id: r.roleId,
-            days: r.defaultDays,
-            price_bonuses: r.priceBonuses,
-          })),
-      };
-    },
-  );
+  fast.get('/api/v1/me/tiers', { config: { audit: false, selfService: true } }, async () => {
+    const rows = await app.db
+      .select({
+        id: vipTiers.id,
+        name: vipTiers.name,
+        description: vipTiers.description,
+        roleId: vipTiers.roleId,
+        defaultDays: vipTiers.defaultDays,
+        priceBonuses: vipTiers.priceBonuses,
+        rolePanelAccess: roles.panelAccess,
+        roleIsSystem: roles.isSystemRole,
+      })
+      .from(vipTiers)
+      .innerJoin(roles, eq(roles.id, vipTiers.roleId))
+      .where(and(eq(vipTiers.isActive, true), isNotNull(vipTiers.priceBonuses)))
+      .orderBy(asc(vipTiers.sortOrder), asc(vipTiers.name));
+    return {
+      rows: rows
+        .filter((r) => r.defaultDays != null && !r.rolePanelAccess && !r.roleIsSystem)
+        .map((r) => ({
+          tier_id: r.id,
+          name: r.name,
+          description: r.description,
+          role_id: r.roleId,
+          days: r.defaultDays,
+          price_bonuses: r.priceBonuses,
+        })),
+    };
+  });
 
   fast.get(
     '/api/v1/me/bonus-balance',
     { config: { audit: false, selfService: true } },
     async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const playerId = selfPlayerId(req);
+      const playerId = requestUser(req).playerId;
       const rows = await app.db
         .select({
           balance: players.bonusBalance,
@@ -234,15 +176,12 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'player_not_found' });
       return {
         player_id: playerId,
         balance: row.balance,
         role_id: row.roleId,
-        role_expires_at: row.roleExpiresAt ? row.roleExpiresAt.toISOString() : null,
+        role_expires_at: row.roleExpiresAt?.toISOString() ?? null,
       };
     },
   );
@@ -250,10 +189,8 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/me/bonus-transactions',
     { schema: { querystring: historyQuery }, config: { audit: false, selfService: true } },
-    async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const playerId = selfPlayerId(req);
+    async (req) => {
+      const playerId = requestUser(req).playerId;
       const limit = req.query.limit ?? DEFAULT_LIMIT;
       const conditions = [eq(bonusTransactions.playerId, playerId)];
       if (req.query.before !== undefined) {
@@ -287,10 +224,8 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/me/subscriptions',
     { config: { audit: false, selfService: true } },
-    async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const playerId = selfPlayerId(req);
+    async (req) => {
+      const playerId = requestUser(req).playerId;
       const rows = await app.db
         .select({ subscription: vipSubscriptions, tierName: vipTiers.name })
         .from(vipSubscriptions)
@@ -311,13 +246,8 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const playerId = selfPlayerId(req);
-      if (!(await economyEnabled())) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
-      }
+      const playerId = requestUser(req).playerId;
+      if (!(await economyEnabled())) return reply.code(409).send({ error: 'economy_disabled' });
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
 
@@ -371,13 +301,8 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const playerId = selfPlayerId(req);
-      if (!(await economyEnabled())) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
-      }
+      const playerId = requestUser(req).playerId;
+      if (!(await economyEnabled())) return reply.code(409).send({ error: 'economy_disabled' });
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
 
@@ -389,8 +314,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         requestId: req.id,
       });
       if (outcome.status === 'already_subscribed') {
-        reply.code(409);
-        return { error: 'already_subscribed' };
+        return reply.code(409).send({ error: 'already_subscribed' });
       }
       if (outcome.status !== 'ok') return replyGrantProblem(reply, outcome);
       invalidatePermissionCache(playerId);
@@ -424,9 +348,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = selfGuard(req, reply);
-      if (denied) return denied;
-      const playerId = selfPlayerId(req);
+      const playerId = requestUser(req).playerId;
       const now = new Date();
       // Cancelling never claws back the paid period: `players.role_id` and
       // `role_expires_at` are deliberately untouched, and the existing
@@ -443,10 +365,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         )
         .returning();
       const row = updated[0];
-      if (!row) {
-        reply.code(404);
-        return { error: 'subscription_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'subscription_not_found' });
       req.auditSnapshots = {
         targetId: row.id,
         before: { status: 'active', tier_id: row.tierId, player_id: row.playerId },
@@ -461,9 +380,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/subscriptions',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const rows = await app.db
         .select({ subscription: vipSubscriptions, tierName: vipTiers.name })
         .from(vipSubscriptions)
@@ -478,20 +395,16 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/subscriptions',
     {
       schema: { params: playerIdParams, body: grantBody },
-      config: { audit: { action: 'player.subscription.grant', resource: 'player' } },
+      config: {
+        audit: { action: 'player.subscription.grant', resource: 'player' },
+        // The grant spends the ledger AND grants an RBAC role: `can_manage_economy`
+        // alone would let an economy manager route around role assignment.
+        roleFlags: ['canManageEconomy', 'canAssignRoles'],
+      },
     },
     async (req, reply) => {
-      const denied = grantGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!(await economyEnabled())) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
-      }
+      const actorId = requestUser(req).playerId;
+      if (!(await economyEnabled())) return reply.code(409).send({ error: 'economy_disabled' });
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
       // Same role-hierarchy rule as `PUT /api/v1/players/:playerId/role`: the
@@ -501,10 +414,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [req.params.playerId],
         newRoleId: tier.roleId,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
 
       const outcome = await createSubscription({
         playerId: req.params.playerId,
@@ -518,8 +428,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         requestId: req.id,
       });
       if (outcome.status === 'already_subscribed') {
-        reply.code(409);
-        return { error: 'already_subscribed' };
+        return reply.code(409).send({ error: 'already_subscribed' });
       }
       if (outcome.status !== 'ok') return replyGrantProblem(reply, outcome);
       invalidatePermissionCache(req.params.playerId);

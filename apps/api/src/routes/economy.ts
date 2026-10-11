@@ -3,19 +3,19 @@ import {
   BONUS_TX_TYPES,
   type BonusTransactionRow,
   bonusTransactions,
-  economySettings,
   players,
   roles,
   vipTiers,
 } from '@squad/db/schema';
 import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { loadEconomySettings } from '../lib/economy-settings.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 
 const COMMENT_MAX = 512;
@@ -47,46 +47,6 @@ const countQuery = z.object({
   to: z.coerce.date().optional(),
 });
 
-function manageGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canManageEconomy) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_manage_economy' };
-  }
-  return null;
-}
-
-/**
- * Guard for the privilege-shop purchase (ECON-6): the purchase both spends the
- * ledger AND grants an RBAC role, so it requires `can_manage_economy` and
- * `can_assign_roles` together — otherwise economy managers could self-grant
- * roles they cannot assign through the role route.
- */
-function purchaseGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canManageEconomy) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_manage_economy' };
-  }
-  if (!req.user.permissions.canAssignRoles) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_assign_roles' };
-  }
-  return null;
-}
-
 function serializeTransaction(row: BonusTransactionRow) {
   return {
     id: Number(row.id),
@@ -108,8 +68,6 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/bonus-balance',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const { playerId } = req.params;
       const rows = await app.db
         .select({ balance: players.bonusBalance })
@@ -117,10 +75,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       const player = rows[0];
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
       return { player_id: playerId, balance: player.balance };
     },
   );
@@ -131,9 +86,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: historyQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { playerId } = req.params;
       const limit = req.query.limit ?? DEFAULT_LIMIT;
       const conditions = [eq(bonusTransactions.playerId, playerId)];
@@ -165,9 +118,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: countQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { playerId } = req.params;
       const conditions = [eq(bonusTransactions.playerId, playerId)];
       if (req.query.type) conditions.push(eq(bonusTransactions.type, req.query.type));
@@ -185,16 +136,13 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/bonus-adjustments',
     {
       schema: { params: playerIdParams, body: adjustBody },
-      config: { audit: { action: 'player.bonus.adjust', resource: 'player' } },
+      config: {
+        roleFlags: ['canManageEconomy'],
+        audit: { action: 'player.bonus.adjust', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = manageGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
       const { playerId } = req.params;
       const { amount, comment } = req.body;
 
@@ -209,9 +157,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         if (!current) return { status: 'not_found' as const };
 
         const nextBalance = current.balance + amount;
-        if (nextBalance < 0) {
-          return { status: 'insufficient' as const, balance: current.balance };
-        }
+        if (nextBalance < 0) return { status: 'insufficient' as const, balance: current.balance };
 
         const inserted = await tx
           .insert(bonusTransactions)
@@ -244,12 +190,10 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (outcome.status === 'not_found') {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (outcome.status === 'insufficient') {
-        reply.code(409);
-        return { error: 'insufficient_balance', balance: outcome.balance };
+        return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
       }
 
       reply.code(201);
@@ -264,9 +208,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/bonus-shop/tiers',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async () => {
       const rows = await app.db
         .select()
         .from(vipTiers)
@@ -291,26 +233,19 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/bonus-purchases',
     {
       schema: { params: playerIdParams, body: purchaseBody },
-      config: { audit: { action: 'player.bonus.purchase', resource: 'player' } },
+      config: {
+        roleFlags: ['canManageEconomy', 'canAssignRoles'],
+        audit: { action: 'player.bonus.purchase', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = purchaseGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
       const { playerId } = req.params;
       const tierId = req.body.tier_id;
 
-      const [economyRow] = await app.db
-        .select({ enabled: economySettings.economyEnabled })
-        .from(economySettings)
-        .limit(1);
-      if (!(economyRow?.enabled ?? false)) {
-        reply.code(409);
-        return { error: 'economy_disabled' };
+      const economyRow = await loadEconomySettings(app.db);
+      if (!(economyRow?.economyEnabled ?? false)) {
+        return reply.code(409).send({ error: 'economy_disabled' });
       }
 
       const [tier] = await app.db
@@ -326,27 +261,19 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         .innerJoin(roles, eq(roles.id, vipTiers.roleId))
         .where(eq(vipTiers.id, tierId))
         .limit(1);
-      if (!tier) {
-        reply.code(404);
-        return { error: 'tier_not_found' };
-      }
+      if (!tier) return reply.code(404).send({ error: 'tier_not_found' });
       // A deactivated tier is hidden from /bonus-shop/tiers and must not stay
       // purchasable by id at its old price.
-      if (!tier.isActive) {
-        reply.code(409);
-        return { error: 'tier_not_purchasable' };
-      }
+      if (!tier.isActive) return reply.code(409).send({ error: 'tier_not_purchasable' });
       // default_days is guaranteed by vip_tiers_price_requires_days_chk when a
       // price is set; the second condition is a defensive narrowing for TS.
       if (tier.priceBonuses == null || tier.defaultDays == null) {
-        reply.code(409);
-        return { error: 'tier_not_purchasable' };
+        return reply.code(409).send({ error: 'tier_not_purchasable' });
       }
       // Rule 7 escalation guard: an economy manager must not be able to convert
       // minted bonuses into a role that opens the panel or a system role.
       if (tier.rolePanelAccess || tier.roleIsSystem) {
-        reply.code(403);
-        return { error: 'role_grants_panel_access' };
+        return reply.code(403).send({ error: 'role_grants_panel_access' });
       }
       // Same role-hierarchy rule as `PUT /api/v1/players/:playerId/role`: the
       // tier's role (including its in-game Squad permissions, which reach
@@ -355,10 +282,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [playerId],
         newRoleId: tier.roleId,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
 
       // Bound outside the transaction callback: property narrowing from the
       // guard above does not survive into a closure.
@@ -391,17 +315,12 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       });
 
       if (outcome.status === 'player_not_found') {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (outcome.status === 'insufficient_balance') {
-        reply.code(409);
-        return { error: 'insufficient_balance', balance: outcome.balance };
+        return reply.code(409).send({ error: 'insufficient_balance', balance: outcome.balance });
       }
-      if (outcome.status !== 'ok') {
-        reply.code(409);
-        return { error: outcome.status };
-      }
+      if (outcome.status !== 'ok') return reply.code(409).send({ error: outcome.status });
 
       invalidatePermissionCache(playerId);
 

@@ -14,6 +14,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { ADMINS_CFG_SYNC_STREAM_PREFIX } from '../../src/lib/admins-cfg-sync.js';
+import { invalidateEconomySettingsCache } from '../../src/lib/economy-settings.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -451,6 +452,7 @@ describeIfDb('POST /api/v1/players/:playerId/bonus-purchases (ECON-6)', () => {
       .update(economySettings)
       .set({ economyEnabled: false })
       .where(eq(economySettings.id, 1));
+    invalidateEconomySettingsCache(h.db);
     try {
       const res = await purchase(buyerId, tierId);
       expect(res.statusCode).toBe(409);
@@ -460,6 +462,7 @@ describeIfDb('POST /api/v1/players/:playerId/bonus-purchases (ECON-6)', () => {
         .update(economySettings)
         .set({ economyEnabled: true })
         .where(eq(economySettings.id, 1));
+      invalidateEconomySettingsCache(h.db);
     }
     expect((await storedPlayer(buyerId)).balance).toBe(200);
   });

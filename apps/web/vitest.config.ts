@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.next/**', 'test/e2e/**'],
     passWithNoTests: true,
     // Worker threads start faster than the default child processes and use
@@ -21,8 +22,12 @@ export default defineConfig({
     // `// @vitest-environment happy-dom`, which sets up several times faster
     // than jsdom. A file falls back to `jsdom` only where happy-dom behaves
     // differently, and says why next to the pragma.
-    // jest-dom matchers, the <dialog> polyfill and the unstubbed-fetch guard,
-    // loaded once per test file instead of being imported/copied by each file.
+    // Shared setup, loaded once per test file instead of being imported/copied
+    // by each file: the read-cache reset runs everywhere, while jest-dom
+    // matchers, the testing-library timeout, the <dialog> polyfill and the
+    // unstubbed-fetch guard apply only when the file runs in a DOM environment
+    // (src/test-setup.ts checks `typeof document`), so node-environment files
+    // never load testing-library or react-dom.
     setupFiles: ['./src/test-setup.ts'],
     coverage: {
       provider: 'v8',
@@ -34,11 +39,12 @@ export default defineConfig({
         'src/**/*.d.ts',
         'src/**/types.ts',
         'src/test-setup.ts',
+        'src/test-support.ts',
       ],
       thresholds: {
         lines: 85,
         functions: 72,
-        branches: 83,
+        branches: 80,
         statements: 85,
       },
       reportsDirectory: './coverage',

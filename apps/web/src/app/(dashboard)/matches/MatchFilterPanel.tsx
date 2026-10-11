@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Checkbox, FieldRow, Select, TextInput } from '@/components/ui';
-import { DATE_PRESETS, type MatchFilters, type ServerOption } from './helpers';
+import { PeriodFields, ServerFilter } from '@/components/ListControls';
+import { Checkbox, FieldRow, TextInput } from '@/components/ui';
+import { COMMON_DATE_PRESETS } from '@/lib/date-range';
+import type { ServerOption } from '@/lib/list-filters';
+import type { MatchFilters } from './helpers';
 
 /** Filter form shared by the toolbar drawer and the inline filter column. */
 export function MatchFilterPanel({
@@ -26,14 +29,6 @@ export function MatchFilterPanel({
     if (layer !== filters.layer) onChange({ layer });
   }
 
-  function toggleServer(id: string) {
-    const active = filters.servers.includes(id);
-    const nextServers = active
-      ? filters.servers.filter((entry) => entry !== id)
-      : [...filters.servers, id];
-    onChange({ servers: nextServers });
-  }
-
   return (
     <div className="space-y-4">
       <form
@@ -53,55 +48,13 @@ export function MatchFilterPanel({
         </FieldRow>
       </form>
 
-      <FieldRow label="Период">
-        <Select
-          value={filters.preset}
-          onChange={(event) => onChange({ preset: event.target.value as MatchFilters['preset'] })}
-        >
-          {DATE_PRESETS.map((preset) => (
-            <option key={preset.value} value={preset.value}>
-              {preset.label}
-            </option>
-          ))}
-        </Select>
-      </FieldRow>
+      <PeriodFields presets={COMMON_DATE_PRESETS} filters={filters} onChange={onChange} />
 
-      {filters.preset === 'custom' ? (
-        <div className="flex flex-col gap-2">
-          <FieldRow label="С">
-            <TextInput
-              type="date"
-              value={filters.from}
-              onChange={(event) => onChange({ from: event.target.value })}
-            />
-          </FieldRow>
-          <FieldRow label="По">
-            <TextInput
-              type="date"
-              value={filters.to}
-              onChange={(event) => onChange({ to: event.target.value })}
-            />
-          </FieldRow>
-        </div>
-      ) : null}
-
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-ink-2">Серверы</p>
-        {servers.length === 0 ? (
-          <p className="text-xs text-ink-3">Нет доступных серверов</p>
-        ) : (
-          <div className="max-h-48 space-y-1 overflow-y-auto rounded-ctl border border-line p-2">
-            {servers.map((server) => (
-              <Checkbox
-                key={server.id}
-                label={server.display_name ?? server.slug ?? server.id.slice(0, 8)}
-                checked={filters.servers.includes(server.id)}
-                onChange={() => toggleServer(server.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+      <ServerFilter
+        servers={servers}
+        selected={filters.servers}
+        onChange={(ids) => onChange({ servers: ids })}
+      />
 
       <Checkbox
         label="Скрывать сидинг"
