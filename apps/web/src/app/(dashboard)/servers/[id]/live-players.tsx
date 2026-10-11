@@ -1,8 +1,9 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BulkModerationModal, type BulkModerationTarget } from '@/components/BulkModerationModal';
+import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageModal, type DirectMessageTarget } from '@/components/DirectMessageModal';
-import { SquadMessageModal, type SquadMessageTarget } from '@/components/SquadMessageModal';
+import type { SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
   BanIcon,
   Button,
@@ -25,8 +26,9 @@ import { apiFetch } from '@/lib/api';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
-import { PlayerActionCard, prefetchPlayerCard } from './PlayerActionCard';
-import { QuickModerationDialog, type QuickRequest, quickAbilities } from './QuickModerationDialog';
+import { prefetchPlayerCard } from './player-card-prefetch';
+import type { QuickRequest } from './QuickModerationDialog';
+import { quickAbilities } from './quick-abilities';
 import { TeamRoster } from './RosterTeams';
 import {
   groupRosterByTeam,
@@ -34,6 +36,36 @@ import {
   type RosterResponse,
   sortRoster,
 } from './roster-format';
+
+// The card, the moderation dialogs and the squad-message modal are closed on
+// arrival and weigh far more than the roster itself, so they are separate
+// chunks fetched on first use. The card's chunk is also requested on the first
+// hover over a name (`onPrefetchPlayer`), next to its data.
+const loadPlayerActionCard = () => import('./PlayerActionCard').then((mod) => mod.PlayerActionCard);
+const PlayerActionCard = dynamic(loadPlayerActionCard, { ssr: false });
+const QuickModerationDialog = dynamic(
+  () => import('./QuickModerationDialog').then((mod) => mod.QuickModerationDialog),
+  { ssr: false },
+);
+const BulkModerationModal = dynamic(
+  () => import('@/components/BulkModerationModal').then((mod) => mod.BulkModerationModal),
+  { ssr: false },
+);
+const SquadMessageModal = dynamic(
+  () => import('@/components/SquadMessageModal').then((mod) => mod.SquadMessageModal),
+  { ssr: false },
+);
+
+/**
+ * `true` from the first render in which `active` was true, and for good: a
+ * lazily loaded dialog mounts on first use and then stays mounted, so it can
+ * play its own close transition and keep its state.
+ */
+function useOpenedOnce(active: boolean): boolean {
+  const [opened, setOpened] = useState(active);
+  if (active && !opened) setOpened(true);
+  return opened;
+}
 
 /** Метка игрока в сводке `GET /api/v1/marks/active-summary`. */
 export interface RosterMark {
@@ -187,6 +219,10 @@ export const LivePlayers = memo(function LivePlayers({
     });
   }, [roster]);
   const abilities = quickAbilities(modPermissions);
+  const squadOpened = useOpenedOnce(squadTarget !== null);
+  const cardOpened = useOpenedOnce(cardPlayer !== null);
+  const bulkOpened = useOpenedOnce(bulkOpen);
+  const quickOpened = useOpenedOnce(quick !== null);
 
   const rowProps = {
     serverId,
@@ -199,7 +235,10 @@ export const LivePlayers = memo(function LivePlayers({
     onMessageSquad: setSquadTarget,
     onQuickAction: setQuick,
     onOpenPlayer: setCardPlayer,
-    onPrefetchPlayer: (playerId: string) => prefetchPlayerCard(playerId, panelPermissions),
+    onPrefetchPlayer: (playerId: string) => {
+      void loadPlayerActionCard();
+      prefetchPlayerCard(playerId, panelPermissions);
+    },
     marksByPlayer,
   };
 
@@ -342,59 +381,67 @@ export const LivePlayers = memo(function LivePlayers({
         </CardBody>
       ) : null}
 
-      <SquadMessageModal
-        target={squadTarget}
-        onOpenChange={(open) => !open && setSquadTarget(null)}
-      />
+      {squadOpened ? (
+        <SquadMessageModal
+          target={squadTarget}
+          onOpenChange={(open) => !open && setSquadTarget(null)}
+        />
+      ) : null}
 
       <DirectMessageModal target={dmTarget} onOpenChange={(open) => !open && setDmTarget(null)} />
 
-      <PlayerActionCard
-        player={cardPlayer}
-        serverId={serverId}
-        canChat={canChat}
-        abilities={abilities}
-        panelPermissions={panelPermissions}
-        canViewCombat={canViewCombat}
-        onClose={() => setCardPlayer(null)}
-        onQuickAction={(request) => {
-          setCardPlayer(null);
-          setQuick(request);
-        }}
-        onMessage={(player) => {
-          setCardPlayer(null);
-          if (player.player_id) {
-            setDmTarget({ serverId, playerId: player.player_id, playerName: player.name });
-          }
-        }}
-      />
+      {cardOpened ? (
+        <PlayerActionCard
+          player={cardPlayer}
+          serverId={serverId}
+          canChat={canChat}
+          abilities={abilities}
+          panelPermissions={panelPermissions}
+          canViewCombat={canViewCombat}
+          onClose={() => setCardPlayer(null)}
+          onQuickAction={(request) => {
+            setCardPlayer(null);
+            setQuick(request);
+          }}
+          onMessage={(player) => {
+            setCardPlayer(null);
+            if (player.player_id) {
+              setDmTarget({ serverId, playerId: player.player_id, playerName: player.name });
+            }
+          }}
+        />
+      ) : null}
 
-      <BulkModerationModal
-        serverId={serverId}
-        targets={bulkOpen ? bulkTargets : null}
-        permissions={modPermissions}
-        onOpenChange={(open) => {
-          if (!open) setBulkOpen(false);
-        }}
-        onApplied={() => {
-          setSelected(new Set());
-          // Действия меняют журналы и статусы — иначе закэшированные чтения
-          // карточек показали бы состояние до наказания.
-          invalidateReadCache();
-          void load();
-        }}
-      />
+      {bulkOpened ? (
+        <BulkModerationModal
+          serverId={serverId}
+          targets={bulkOpen ? bulkTargets : null}
+          permissions={modPermissions}
+          onOpenChange={(open) => {
+            if (!open) setBulkOpen(false);
+          }}
+          onApplied={() => {
+            setSelected(new Set());
+            // Действия меняют журналы и статусы — иначе закэшированные чтения
+            // карточек показали бы состояние до наказания.
+            invalidateReadCache();
+            void load();
+          }}
+        />
+      ) : null}
 
-      <QuickModerationDialog
-        serverId={serverId}
-        request={quick}
-        permissions={modPermissions}
-        onClose={() => setQuick(null)}
-        onApplied={() => {
-          setQuick(null);
-          void load();
-        }}
-      />
+      {quickOpened ? (
+        <QuickModerationDialog
+          serverId={serverId}
+          request={quick}
+          permissions={modPermissions}
+          onClose={() => setQuick(null)}
+          onApplied={() => {
+            setQuick(null);
+            void load();
+          }}
+        />
+      ) : null}
     </Card>
   );
 });
