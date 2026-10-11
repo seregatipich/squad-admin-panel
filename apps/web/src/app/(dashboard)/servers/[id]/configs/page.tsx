@@ -12,7 +12,7 @@ import {
   SegmentedControl,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { useMe } from '@/lib/me-context';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { BlameView } from './ConfigBlameView';
 import { EditorView } from './ConfigEditorView';
 import { HistoryView } from './ConfigHistoryView';
@@ -113,7 +113,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   // either way.
   const { me } = useMe();
   const permissions = me?.permissions;
-  const canRestart = permissions?.includes('server:restart') ?? false;
+  const canRestart = hasPermission(me, 'server:restart');
   const driftBlockedReason = useCallback(
     (name: string, action: 'accept' | 'revert') =>
       writeBlockedReason(permissions, name, action === 'accept' ? 'edit' : 'rollback'),
