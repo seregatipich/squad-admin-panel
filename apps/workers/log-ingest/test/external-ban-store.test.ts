@@ -28,6 +28,7 @@ const PLAYER_NAME = 'ExternalBanStoreTestPlayer';
 function makeRedis() {
   const keys = new Set<string>();
   const redis = {
+    exists: vi.fn(async (key: string) => (keys.has(key) ? 1 : 0)),
     set: vi.fn(async (key: string) => {
       if (keys.has(key)) return null;
       keys.add(key);

@@ -24,6 +24,14 @@ export interface BannedNameRuleRow {
 export const REGEX_MATCH_TIMEOUT_MS = 50;
 
 /**
+ * Wall-clock budget for all regex rules together against one nickname. The
+ * per-rule timeout alone lets N slow rules block the event loop for N times
+ * {@link REGEX_MATCH_TIMEOUT_MS} on every connect; once this budget is spent
+ * the remaining regex rules are skipped (and reported like a timeout).
+ */
+export const REGEX_TOTAL_BUDGET_MS = 150;
+
+/**
  * One shared sandbox for bounded regex evaluation. `vm`'s `timeout` interrupts
  * V8's backtracking engine, which a plain `RegExp.test` call cannot be.
  * Evaluation is synchronous, so reusing one context is safe.
@@ -34,11 +42,11 @@ const regexTestScript = new Script('regex.test(nickname)');
 /** Thrown by a regex rule's `test` when it ran past `REGEX_MATCH_TIMEOUT_MS`. */
 class RegexMatchTimeoutError extends Error {}
 
-function testRegexWithTimeout(regex: RegExp, nickname: string): boolean {
+function testRegexWithTimeout(regex: RegExp, nickname: string, timeoutMs: number): boolean {
   regexSandbox.regex = regex;
   regexSandbox.nickname = nickname;
   try {
-    return regexTestScript.runInContext(regexSandbox, { timeout: REGEX_MATCH_TIMEOUT_MS }) === true;
+    return regexTestScript.runInContext(regexSandbox, { timeout: timeoutMs }) === true;
   } catch (err) {
     if ((err as { code?: string }).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
       throw new RegexMatchTimeoutError();
@@ -52,8 +60,11 @@ interface CompiledBannedNameRule {
   matchType: BannedNameMatchType;
   reason: string | null;
   action: BannedNameAction;
-  /** Throws `RegexMatchTimeoutError` when a regex rule exceeds its time budget. */
-  test: (nickname: string) => boolean;
+  /**
+   * Throws `RegexMatchTimeoutError` when a regex rule exceeds its time budget.
+   * `timeoutMs` caps a regex rule's run (default {@link REGEX_MATCH_TIMEOUT_MS}); exact and substring rules ignore it.
+   */
+  test: (nickname: string, timeoutMs?: number) => boolean;
 }
 
 /**
@@ -111,7 +122,8 @@ function compileBannedNameRule(row: BannedNameRuleRow): CompiledBannedNameRule |
       matchType: row.matchType,
       reason: row.reason,
       action: row.action,
-      test: (nickname) => testRegexWithTimeout(regex, nickname),
+      test: (nickname, timeoutMs = REGEX_MATCH_TIMEOUT_MS) =>
+        testRegexWithTimeout(regex, nickname, timeoutMs),
     };
   } catch {
     // Invalid regex rules are dropped silently: one bad rule must never
@@ -145,30 +157,39 @@ export interface MatchBannedNicknameOptions {
  * A regex rule that runs past `REGEX_MATCH_TIMEOUT_MS` is treated as not
  * matching (and reported through `onRegexTimeout`), so one pathological rule
  * costs at most that budget per nickname and never hides the rules after it.
+ * All regex rules together get `REGEX_TOTAL_BUDGET_MS`: once it is spent, the
+ * rules not yet tried are skipped and reported the same way.
  */
 export function matchBannedNickname(
   nickname: string,
   compiled: CompiledBannedNameRuleSet,
   options: MatchBannedNicknameOptions = {},
 ): BannedNameMatch | null {
-  for (const tier of [compiled.exact, compiled.substring, compiled.regex]) {
-    for (const rule of tier) {
-      let matched: boolean;
-      try {
-        matched = rule.test(nickname);
-      } catch (err) {
-        if (!(err instanceof RegexMatchTimeoutError)) throw err;
-        options.onRegexTimeout?.(rule.id);
-        continue;
+  const toMatch = (rule: CompiledBannedNameRule): BannedNameMatch => ({
+    ruleId: rule.id,
+    matchType: rule.matchType,
+    reason: rule.reason,
+    action: rule.action,
+  });
+
+  for (const rule of [...compiled.exact, ...compiled.substring]) {
+    if (rule.test(nickname)) return toMatch(rule);
+  }
+
+  const regexDeadline = performance.now() + REGEX_TOTAL_BUDGET_MS;
+  for (const rule of compiled.regex) {
+    const remainingMs = regexDeadline - performance.now();
+    if (remainingMs <= 0) {
+      options.onRegexTimeout?.(rule.id);
+      continue;
+    }
+    try {
+      if (rule.test(nickname, Math.min(REGEX_MATCH_TIMEOUT_MS, Math.ceil(remainingMs)))) {
+        return toMatch(rule);
       }
-      if (matched) {
-        return {
-          ruleId: rule.id,
-          matchType: rule.matchType,
-          reason: rule.reason,
-          action: rule.action,
-        };
-      }
+    } catch (err) {
+      if (!(err instanceof RegexMatchTimeoutError)) throw err;
+      options.onRegexTimeout?.(rule.id);
     }
   }
   return null;

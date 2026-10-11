@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import type { Logger } from 'pino';
 import ssh2, { type ClientChannel, type Client as SshClient } from 'ssh2';
 import { createLineSplitter } from './line-splitter.js';
@@ -126,9 +127,12 @@ export function tailSshLog(params: SshTailParams): () => void {
         attempt = 0;
         log.info({ serverId, host, port, logPath }, 'ssh tail attached');
         report('connected', null);
+        // A multi-byte character can straddle two network chunks; the decoder
+        // holds the partial bytes back instead of turning them into U+FFFD.
+        const decoder = new StringDecoder('utf8');
         stream.on('data', (chunk: Buffer) => {
           if (aborted) return;
-          splitLines(chunk.toString('utf-8'));
+          splitLines(decoder.write(chunk));
         });
         stream.stderr.on('data', (chunk: Buffer) => {
           log.warn({ serverId, stderr: chunk.toString('utf-8').slice(0, 300) }, 'ssh tail stderr');

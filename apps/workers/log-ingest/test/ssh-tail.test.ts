@@ -46,10 +46,12 @@ interface FakeHost {
 /**
  * In-process sshd: accepts exactly `CLIENT_KEY` for user `squad`, answers one
  * exec per session by streaming `script(sessionIndex)` lines, then ends the
- * channel (which is what a killed `tail -F` looks like to the client).
+ * channel (which is what a killed `tail -F` looks like to the client). A
+ * `Buffer` in the script is written as-is, without a newline, and in a packet
+ * of its own, to split a multi-byte character across network chunks.
  */
 async function startFakeHost(
-  script: (session: number) => string[] | Promise<string[]>,
+  script: (session: number) => Array<string | Buffer> | Promise<Array<string | Buffer>>,
   opts: { hostKey?: string; closeAfterLines?: boolean } = {},
 ): Promise<FakeHost> {
   const allowed = parsedKey(CLIENT_KEY);
@@ -80,7 +82,12 @@ async function startFakeHost(
           const stream = acceptExec();
           const index = sessions++;
           for (const line of await script(index)) {
-            stream.write(`${line}\n`);
+            if (typeof line === 'string') {
+              stream.write(`${line}\n`);
+              continue;
+            }
+            stream.write(line);
+            await sleep(30);
           }
           if (opts.closeAfterLines !== false) {
             stream.exit(0);
@@ -166,6 +173,41 @@ describe('tailSshLog', () => {
     expect(host.execs).toEqual([`tail -n 200 -F -- '${LOG_PATH}'`]);
     expect(statuses).toEqual(['connecting', 'connected']);
     expect(pinned).toBe(host.fingerprint);
+  });
+
+  // Regression: each chunk was decoded on its own, so a character whose bytes
+  // arrived in two chunks became two U+FFFD and a nickname in the log was
+  // corrupted.
+  it('keeps a multi-byte character intact when its bytes arrive in separate chunks', async () => {
+    const line = Buffer.from('LogNet: Join succeeded: Игрок-日本\n', 'utf-8');
+    const splitAt = line.indexOf(0xd0) + 1;
+    const host = await startFakeHost(
+      () => [
+        line.subarray(0, splitAt),
+        line.subarray(splitAt, line.length - 3),
+        line.subarray(line.length - 3),
+      ],
+      { closeAfterLines: false },
+    );
+    hosts.push(host);
+    const lines: string[] = [];
+    stops.push(
+      tailSshLog({
+        serverId: 'srv-utf8',
+        host: '127.0.0.1',
+        port: host.port,
+        username: 'squad',
+        privateKey: CLIENT_KEY,
+        logPath: LOG_PATH,
+        expectedHostKeyFingerprint: null,
+        log: makeLogger(),
+        onLine: (received) => lines.push(received),
+        onStatus: () => undefined,
+      }),
+    );
+
+    await waitFor(() => lines.length === 1);
+    expect(lines).toEqual(['LogNet: Join succeeded: Игрок-日本']);
   });
 
   it('reconnects with backoff after the remote tail ends and replays through the same onLine', async () => {

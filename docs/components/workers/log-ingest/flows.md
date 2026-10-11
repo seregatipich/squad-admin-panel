@@ -17,6 +17,7 @@
    - For each `serverId` in `wanted` not yet in the aborters map → invoke the factory (constructs `LogIngestor`, calls `tailContainerLogs`) and store the abort closure.
    - For each `serverId` in the aborters map not in `wanted` → call the abort closure, drop from the map.
    - If the call produced a non-empty `added` or `removed` list, fire-and-forget `diag.emit({ kind: 'tails.changed', payload: { added, removed, total } })`. Unchanged ticks emit nothing.
+4. A tick that finds the previous reconcile still running is skipped (`singleFlight`), so a slow database or bridge cannot stack overlapping runs.
 
 ## Log tail (per server)
 
@@ -66,7 +67,9 @@ For each line:
 2. `detectSquadFatal(line)` → if it matches `LogExit:`, `Fatal error:`, or `Assertion failed: … [File:… Line:…]`, fire-and-forget `diag.emit({ kind: 'squad.log.fatal', severity: 'fatal' })` with `{ ts, file, line, raw }`. Detection runs **before** the prefix parser so Assertion lines (which lack the timestamp prefix) still surface. No de-dupe — every matching line emits one diag event.
 3. If `parseLine` returned null AND the line started with `[` AND `detectSquadFatal` did not match, fire-and-forget `diag.emit({ kind: 'parser_error', severity: 'warn' })` with `{ lineSample, regex: 'PREFIX', errorMessage }`. Otherwise drop silently.
 4. `LogIngestor.handleMessage(category, message, ts)` → returns zero or more `EventEnvelope` objects. Wrapped in try/catch — any throw becomes a `parser_error` diag emit with `regex` set to the failing category name.
-5. For each envelope: `publish(redis, envelope)` — dedup check then `XADD`.
+5. For each envelope: `persistIsNewEvent` stores it in `events` (the primary key makes a replayed line a no-op) and `publish(redis, envelope)` appends it to the stream: it checks the `dedup:log-ingest:v1:<event_id>` key, runs the `XADD`, and only then sets the key, so a failed `XADD` leaves nothing that would suppress the replay (a failed key write can publish an envelope twice, which the consumers' own dedup absorbs).
+6. For a `player.connected` or `player.name_changed`, the moderation handlers (alt-ban, banned name, banned IP, external ban, VIP expiry warning) run only when the `events` insert reported a **new** row. A restart (`tail: 100`) or an SSH reconnect (`tail -n 200`) replays old lines; replayed joins would otherwise re-kick and re-write `moderation_actions` rows once their cooldowns have lapsed. A failed insert counts as new, so a join never escapes enforcement because the `events` table hiccuped.
+7. Alert rules (`handleAlertEvent`) set their per-event dedup key after the alerts were stored, and release a rule cooldown whose alert could not be stored, so a transient failure is retried by the stream reader instead of losing the alert.
 
 ## Combat & vehicle events (DOSSIER-2)
 
@@ -107,6 +110,10 @@ reconcile guard ignore it). `wound`/`revive` rows are recorded in `combat_events
 but move no aggregate. `player_sessions` is written by `worker-rcon` from the
 `ListPlayers` roster snapshot (PRES-1), not from this flow — see
 `docs/components/workers/rcon/data-model.md`.
+
+## Match open and stale matches
+
+On an `open` match command, `closeStaleMatches` (`src/match/store.ts`) first closes the server's `matches` rows with `ended_at IS NULL` that started before the new match (`end_reason = 'server_restarted'`, `ended_at` = the new match's start). The assembler only tracks the match it saw start, so a worker restart mid-round would otherwise leave that row open forever. Rows that started at or after the new match are never touched, so a replayed older `open` cannot close the live round.
 
 ## Match close (`match_players`)
 
@@ -149,9 +156,10 @@ If the EOS line arrives more than 2500 ms after `Join succeeded`, the join is dr
 2. Stop the hourly raw log retention interval.
 3. Clear reconcile interval.
 4. Call all abort functions; clear `aborters` map.
-5. `redis.quit()`.
-6. `bridge.close()`.
-7. `process.exit(0)`.
+5. Wait up to 10 s for the queued match, vote, report and combat work of the tails (`WorkTracker`); a warning names how much was left when the wait timed out.
+6. `redis.quit()`.
+7. `bridge.close()`.
+8. `process.exit(0)`.
 
 ## Error handling
 
@@ -159,7 +167,7 @@ If the EOS line arrives more than 2500 ms after `Join succeeded`, the join is dr
 |---|---|
 | Bridge socket unavailable on start | `BridgeClient` queues the connection; reconnects automatically |
 | `containerLogsFollow` stream ends | Log warn; next reconcile reattaches |
-| `publish()` Redis error | Log error; event is lost (no retry) |
+| `publish()` Redis error | Log error; no dedup key is left, so a replay of the line publishes it again |
 | Raw log retention bridge failure | Log error, emit `log.retention.sweep_failed`, retry on next hourly tick |
 | Malformed log line | `parseLine` returns null; line is dropped silently |
 | DB query failure in reconcile | Log error; skip this cycle |

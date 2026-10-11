@@ -1,5 +1,5 @@
 import { type DatabaseClient, matches } from '@squad/db';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
   deriveGameMode,
@@ -140,6 +140,42 @@ export async function closeServerDown(
   return { closed: rows.length > 0 };
 }
 
+/**
+ * Closes the matches of a server that were opened before `before` and never
+ * closed. The assembler only knows the match it saw start, so after a worker
+ * restart mid-round nothing would ever close that round's row; opening the next
+ * match is the first moment it is known to be over. Matches opened at or after
+ * `before` are untouched, so a replayed `open` of an older round cannot close
+ * the live one.
+ *
+ * @param db - panel database
+ * @param params.before - start of the match being opened; only strictly older open matches are closed
+ * @param params.endedAt - the end recorded for them (the new match's start, the earliest proof they ended)
+ * @returns how many stale matches were closed
+ */
+export async function closeStaleMatches(
+  db: DatabaseClient,
+  params: { serverId: string; before: string; endedAt: string },
+): Promise<{ closed: number }> {
+  const rows = await db
+    .update(matches)
+    .set({
+      endedAt: new Date(params.endedAt),
+      winner: null,
+      endReason: 'server_restarted',
+      durationSeconds: sql`floor(extract(epoch from (${params.endedAt}::timestamptz - ${matches.startedAt})))::int`,
+    })
+    .where(
+      and(
+        eq(matches.serverId, params.serverId),
+        isNull(matches.endedAt),
+        lt(matches.startedAt, new Date(params.before)),
+      ),
+    )
+    .returning({ id: matches.id });
+  return { closed: rows.length };
+}
+
 function parseOnlineCount(statusValue: string | null): number | null {
   if (!statusValue) return null;
   try {
@@ -157,6 +193,11 @@ export async function handleMatchCommand(
   options: { seedThreshold: number },
 ): Promise<void> {
   if (command.kind === 'open') {
+    await closeStaleMatches(db, {
+      serverId: command.serverId,
+      before: command.startedAt,
+      endedAt: command.startedAt,
+    });
     const statusValue = redis ? await redis.get(rconStatusKey(command.serverId)) : null;
     await openMatch(db, {
       serverId: command.serverId,
