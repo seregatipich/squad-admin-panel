@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
+import { redactSensitiveUrl } from '../lib/logger.js';
 import { SESSION_COOKIE } from './auth.js';
 
 /** Methods that must not change state, so a cross-site read needs no guard. */
@@ -61,7 +62,11 @@ export default fp(async (app) => {
     if (!req.cookies?.[SESSION_COOKIE]) return;
     if (isSameOriginRequest(req, panelOrigin)) return;
     req.log.warn(
-      { origin: req.headers.origin, secFetchSite: req.headers['sec-fetch-site'], url: req.url },
+      {
+        origin: req.headers.origin,
+        secFetchSite: req.headers['sec-fetch-site'],
+        url: redactSensitiveUrl(req.url),
+      },
       'cross-site request refused',
     );
     return reply.code(403).send({ error: 'cross_site_request_forbidden' });

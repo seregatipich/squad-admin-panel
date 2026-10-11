@@ -265,7 +265,11 @@ async function main(): Promise<void> {
     log.fatal('DATABASE_URL is required');
     process.exit(1);
   }
-  const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) {
+    log.fatal('REDIS_URL is required');
+    process.exit(1);
+  }
   // The worker session timeouts of @squad/db (WORKER_SESSION_TIMEOUTS), inlined
   // because this sink deliberately does not depend on @squad/db.
   const sql = postgres(databaseUrl, {

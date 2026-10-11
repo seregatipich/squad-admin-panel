@@ -20,6 +20,25 @@ import { sendRconCommandViaWorker } from '../rcon-worker-command.js';
 import { configPath, hex, sha256 } from './common.js';
 
 /**
+ * Mode `Rcon.cfg` is written with: it holds the RCON password in plaintext, and
+ * the ServerConfig directory is visible to the host and to other containers, so
+ * "other" gets no access. `docker/squad-server-entrypoint.sh` re-owns the group
+ * to Squad's gid and keeps 0640 on every container start, which is when Squad
+ * reads this file. Every other config keeps the bridge default (0644).
+ */
+const RCON_CFG_FILE_MODE = 0o640;
+
+/** The `file_atomic_write` arguments for config `name` holding `content` on disk. */
+function diskWrite(
+  serverId: string,
+  name: AllowedConfigFile,
+  content: string,
+): { path: string; content: string; mode?: number } {
+  const path = configPath(serverId, name);
+  return name === 'Rcon.cfg' ? { path, content, mode: RCON_CFG_FILE_MODE } : { path, content };
+}
+
+/**
  * Thrown by {@link writeVersion} when the server does not exist or is
  * soft-deleted (#281): the bridge would recreate its config directory and the
  * history row would land on an archived server.
@@ -176,7 +195,7 @@ async function persistVersion(
     }
     const wroteDisk = Boolean(opts?.force) || !diskInSync;
     if (wroteDisk) {
-      await app.bridge.fileAtomicWrite({ path: configPath(serverId, name), content: diskContent });
+      await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
     }
     return {
       wroteDisk,
@@ -204,7 +223,7 @@ async function persistVersion(
       message,
     })
     .returning({ id: configVersions.id, createdAt: configVersions.createdAt });
-  await app.bridge.fileAtomicWrite({ path: configPath(serverId, name), content: diskContent });
+  await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
   return {
     wroteDisk: true,
     response: {
