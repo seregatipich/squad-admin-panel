@@ -1,13 +1,15 @@
 'use client';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
+import type { DossierSkill } from '@/components/dossier';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
 import {
   AlertDialog,
   BanIcon,
   BookIcon,
   Button,
+  buttonClassName,
   CalendarIcon,
   ChatIcon,
   ChevronDownIcon,
@@ -25,7 +27,7 @@ import {
   WarningIcon,
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
-import { apiFetch, apiSend } from '@/lib/api';
+import { apiSend } from '@/lib/api';
 import {
   CHART_AXIS,
   CHART_FRAME,
@@ -33,10 +35,12 @@ import {
   CHART_HOVER,
   CHART_HOVER_OPACITY,
 } from '@/lib/chart-tokens';
-import { cachedApiGet, invalidateReadCache } from '@/lib/read-cache';
+import type { PlayerMark } from '@/lib/marks';
+import { invalidateReadCache } from '@/lib/read-cache';
+import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { niceHourMax } from '../../all-players/[id]/presence-chart';
+import type { MarkType } from '../../settings/mark-types/helpers';
 import {
-  type ActiveBan,
   describeMarkError,
   describeUnbanError,
   fillPresenceDays,
@@ -61,39 +65,6 @@ import { CrownGlyph } from './squad-crown';
 
 const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
 
-/** Метка (маркер) игрока из `GET /api/v1/players/:id/marks?include_cleared=true`. */
-interface PlayerMark {
-  id: string;
-  comment: string | null;
-  mark_type: { id: number; slug: string; label_ru: string; severity: number };
-  created_by_name: string | null;
-  created_at: string;
-  active: boolean;
-  cleared_by_name: string | null;
-  cleared_at: string | null;
-  clear_reason: string | null;
-}
-
-/** Тип метки из `GET /api/v1/mark-types`. */
-interface MarkType {
-  id: number;
-  slug: string;
-  label_ru: string;
-  icon: string;
-  severity: number;
-  is_active: boolean;
-}
-
-/** Боевая сводка из `GET /api/v1/players/:id/dossier` (`skill`-секция). */
-interface DossierSkill {
-  kills: number;
-  deaths: number;
-  teamkills: number;
-  revives: number;
-  kd: number | null;
-  matches: number;
-}
-
 /** Профиль из `GET /api/v1/players/:id` — поля нужные шапке карточки. */
 interface ProfilePlayer {
   steam_id64: string | null;
@@ -113,38 +84,6 @@ interface DiscordState {
   linked: boolean;
   discord_username: string | null;
 }
-
-interface CardExtras {
-  marks: PlayerMark[];
-  /** Метки не загрузились: пустой список в таком случае читался бы как «меток нет». */
-  marksFailed: boolean;
-  skill: DossierSkill | null;
-  profile: ProfilePlayer | null;
-  clanTag: string | null;
-  location: string | null;
-  discord: DiscordState | null;
-  primetime: string | null;
-  presence: PresenceDay[];
-  liveSince: string | null;
-  activeBan: ActiveBan | null;
-  /** Журнал банов не загрузился: «Разбанить» и плашка бана недостоверны. */
-  activeBanFailed: boolean;
-}
-
-const EMPTY_EXTRAS: CardExtras = {
-  marks: [],
-  marksFailed: false,
-  skill: null,
-  profile: null,
-  clanTag: null,
-  location: null,
-  discord: null,
-  primetime: null,
-  presence: [],
-  liveSince: null,
-  activeBan: null,
-  activeBanFailed: false,
-};
 
 type CardTab = 'marks' | 'chat' | 'frags' | 'deaths' | 'teamkills' | 'joins' | 'history';
 
@@ -192,14 +131,6 @@ const PRESENCE_RANGES = [
   { value: '365', label: 'Год' },
 ] as const;
 type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
-
-/**
- * Классы вторичной кнопки `md` из дизайн-системы — для «голого» `<a>`.
- * `ButtonLink` (next/link) внутри нативного `<dialog>` не переходит по клику,
- * поэтому «Профиль» — обычная ссылка с полной навигацией.
- */
-const PROFILE_LINK_CLASS =
-  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line-2 bg-transparent px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-raised';
 
 /** Тон бордера метки по severity: 3+ — крит, 2 — warn, ниже — нейтральный акцент. */
 function markToneClass(severity: number): string {
@@ -252,12 +183,15 @@ export function PlayerActionCard({
   onQuickAction: (request: QuickRequest) => void;
   onMessage: (player: RosterPlayer) => void;
 }) {
-  const [extras, setExtras] = useState<CardExtras>(EMPTY_EXTRAS);
+  const playerId = player?.player_id ?? null;
   // По клику на ник оператор ждёт сразу историю наказаний — она и открыта.
   const [tab, setTab] = useState<CardTab>('history');
+  const [tabPlayerId, setTabPlayerId] = useState(playerId);
+  if (tabPlayerId !== playerId) {
+    setTabPlayerId(playerId);
+    setTab('history');
+  }
   const [presenceRange, setPresenceRange] = useState<PresenceRange>(PRESENCE_DEFAULT_RANGE);
-  const [presenceFailed, setPresenceFailed] = useState(false);
-  const [presenceReload, setPresenceReload] = useState(0);
   // Вкладка «История» перечитывается, когда разбан поменял журнал под открытой карточкой.
   const [historyVersion, setHistoryVersion] = useState(0);
   const [unbanOpen, setUnbanOpen] = useState(false);
@@ -265,122 +199,38 @@ export function PlayerActionCard({
   const [unbanBusy, setUnbanBusy] = useState(false);
   const [unbanError, setUnbanError] = useState<string | null>(null);
   const tabsId = useId();
-  const playerId = player?.player_id ?? null;
   const canFlags = panelPermissions.includes('player:set_flags');
   const canViewEvents = panelPermissions.includes('events:view');
   const canUnban = panelPermissions.includes('mod:unban');
 
-  const loadMarks = useCallback(async (id: string, signal?: { cancelled: () => boolean }) => {
-    try {
-      const body = await cachedApiGet<{ items?: PlayerMark[] }>(
-        `/api/v1/players/${id}/marks?include_cleared=true`,
-      );
-      if (signal?.cancelled()) return;
-      setExtras((current) => ({
-        ...current,
-        marks: Array.isArray(body.items) ? body.items : [],
-        marksFailed: false,
-      }));
-    } catch {
-      // Карточка остаётся рабочей, но вкладка «Метки» обязана сказать, что список
-      // не загрузился, а не показать «меток нет».
-      if (!signal?.cancelled()) setExtras((current) => ({ ...current, marksFailed: true }));
-    }
-  }, []);
-
-  // Свежий активный бан — «Разбанить» и плашка показываются, только когда он реально есть.
-  const loadActiveBan = useCallback(
-    async (id: string, signal?: { cancelled: () => boolean }) => {
-      try {
-        const body = await cachedApiGet<{ actions?: ModerationActionRow[] }>(activeBansPath(id));
-        if (signal?.cancelled()) return;
-        setExtras((current) => ({
-          ...current,
-          activeBan: pickActiveBan(body.actions, serverId),
-          activeBanFailed: false,
-        }));
-      } catch {
-        if (!signal?.cancelled()) setExtras((current) => ({ ...current, activeBanFailed: true }));
-      }
-    },
-    [serverId],
+  // Досье, метки и журнал грузятся лениво и по-отдельности через общий кэш
+  // (его греет hover-префетч ростера); сбой секции не ломает остальные.
+  const playerPath = playerId ? `/api/v1/players/${playerId}` : null;
+  const marksRead = useCachedResource<{ items?: PlayerMark[] }>(
+    playerPath && `${playerPath}/marks?include_cleared=true`,
   );
-
-  useEffect(() => {
-    setTab('history');
-    if (!playerId) {
-      setExtras(EMPTY_EXTRAS);
-      return;
-    }
-    let cancelled = false;
-    const safe = async <T,>(path: string, pick: (body: T) => Partial<CardExtras>) => {
-      try {
-        const body = await cachedApiGet<T>(path);
-        if (!cancelled) setExtras((current) => ({ ...current, ...pick(body) }));
-      } catch {
-        // Секция остаётся пустой — карточка без неё всё ещё полезна.
-      }
-    };
-    setExtras(EMPTY_EXTRAS);
-    void safe<{ skill?: DossierSkill }>(`/api/v1/players/${playerId}/dossier`, (body) => ({
-      skill: body.skill ?? null,
-    }));
-    void safe<{
-      player?: ProfilePlayer;
-      clan?: { name: string; tags: string[] } | null;
-      locations?: Array<{ country_code: string; country_name: string | null }>;
-    }>(`/api/v1/players/${playerId}`, (body) => ({
-      profile: body.player ?? null,
-      clanTag: body.clan ? (body.clan.tags[0] ?? body.clan.name) : null,
-      location: body.locations?.[0]
-        ? [body.locations[0].country_name ?? body.locations[0].country_code]
-            .filter(Boolean)
-            .join('')
-        : null,
-    }));
-    void safe<DiscordState>(`/api/v1/players/${playerId}/discord`, (body) => ({
-      discord: { linked: body.linked, discord_username: body.discord_username },
-    }));
-    void safe<{ primetime?: { label: string } | null }>(
-      `/api/v1/players/${playerId}/primetime`,
-      (body) => ({ primetime: body.primetime?.label ?? null }),
-    );
-    void loadActiveBan(playerId, { cancelled: () => cancelled });
-    void loadMarks(playerId, { cancelled: () => cancelled });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId, loadMarks, loadActiveBan]);
-
+  // Свежий активный бан — «Разбанить» и плашка показываются, только когда он реально есть.
+  const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
+    playerId && activeBansPath(playerId),
+  );
+  const dossier = useCachedResource<{ skill?: DossierSkill }>(
+    playerPath && `${playerPath}/dossier`,
+  ).data;
+  const profileBody = useCachedResource<{
+    player?: ProfilePlayer;
+    clan?: { name: string; tags: string[] } | null;
+    locations?: Array<{ country_code: string; country_name: string | null }>;
+  }>(playerPath).data;
+  const discord = useCachedResource<DiscordState>(playerPath && `${playerPath}/discord`).data;
+  const primetimeBody = useCachedResource<{ primetime?: { label: string } | null }>(
+    playerPath && `${playerPath}/primetime`,
+  ).data;
   // График активности грузится отдельным запросом на каждый диапазон:
   // переключатель 30/90/365 не должен перетягивать остальные секции.
-  useEffect(() => {
-    if (!playerId) return;
-    // `presenceReload` — «Повторить» после сбоя: сама перезагрузка идёт через deps.
-    void presenceReload;
-    let cancelled = false;
-    setPresenceFailed(false);
-    void (async () => {
-      try {
-        const body = await cachedApiGet<{
-          series?: PresenceDay[];
-          live?: { online: boolean; since: string | null };
-        }>(presenceDailyPath(playerId, presenceRange));
-        if (cancelled) return;
-        setExtras((current) => ({
-          ...current,
-          presence: Array.isArray(body.series) ? body.series : [],
-          liveSince: body.live?.online ? (body.live.since ?? null) : null,
-        }));
-      } catch {
-        // Пустой график читался бы как «не играл» — показываем ошибку с повтором.
-        if (!cancelled) setPresenceFailed(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId, presenceRange, presenceReload]);
+  const presenceRead = useCachedResource<{
+    series?: PresenceDay[];
+    live?: { online: boolean; since: string | null };
+  }>(playerId && presenceDailyPath(playerId, presenceRange));
 
   if (!player) return null;
 
@@ -392,19 +242,18 @@ export function PlayerActionCard({
     player.team_id != null
       ? `Команда ${teamLabel(player.team_id)}${player.squad_id != null ? ` · Отряд ${squadLabel(player.squad_id)}` : ' · без отряда'}`
       : 'Без команды';
-  const {
-    marks,
-    skill,
-    profile,
-    clanTag,
-    location,
-    discord,
-    primetime,
-    presence,
-    liveSince,
-    activeBan,
-    activeBanFailed,
-  } = extras;
+  const marks = marksRead.data?.items ?? [];
+  const skill = dossier?.skill ?? null;
+  const profile = profileBody?.player ?? null;
+  const clanTag = profileBody?.clan ? (profileBody.clan.tags[0] ?? profileBody.clan.name) : null;
+  const firstLocation = profileBody?.locations?.[0];
+  const location = firstLocation
+    ? (firstLocation.country_name ?? firstLocation.country_code)
+    : null;
+  const primetime = primetimeBody?.primetime?.label ?? null;
+  const presence = presenceRead.data?.series ?? [];
+  const liveSince = presenceRead.data?.live?.online ? (presenceRead.data.live.since ?? null) : null;
+  const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_temp');
@@ -448,8 +297,36 @@ export function PlayerActionCard({
       // игрока может остаться второй действующий бан — берём состояние с сервера.
       invalidateReadCache(`/api/v1/players/${playerId}`);
       setHistoryVersion((version) => version + 1);
-      if (playerId) void loadActiveBan(playerId);
+      void activeBanRead.refresh();
       setUnbanBusy(false);
+    }
+  }
+
+  function renderPanel(id: CardTab, panelPlayerId: string): ReactNode {
+    switch (id) {
+      case 'marks':
+        return (
+          <MarksPanel
+            playerId={panelPlayerId}
+            marks={marks}
+            failed={marksRead.error !== null}
+            canEdit={canFlags}
+            onChanged={() => {
+              // Метки изменены действием — свежий ответ не должен
+              // прийти из кэша, который грел hover-префетч.
+              invalidateReadCache(`/api/v1/players/${panelPlayerId}/marks`);
+              void marksRead.refresh();
+            }}
+          />
+        );
+      case 'chat':
+        return <ChatPanel playerId={panelPlayerId} />;
+      case 'joins':
+        return <JoinsPanel playerId={panelPlayerId} />;
+      case 'history':
+        return <HistoryPanel playerId={panelPlayerId} reloadToken={historyVersion} />;
+      default:
+        return <CombatPanel playerId={panelPlayerId} kind={id} />;
     }
   }
 
@@ -558,7 +435,10 @@ export function PlayerActionCard({
             {player.player_id ? (
               // Обычная <a>, а не ButtonLink: next/link внутри нативного
               // <dialog> не даёт переход — ссылка уходит полной навигацией.
-              <a href={`/all-players/${player.player_id}`} className={PROFILE_LINK_CLASS}>
+              <a
+                href={`/all-players/${player.player_id}`}
+                className={buttonClassName({ className: 'no-underline' })}
+              >
                 Профиль
               </a>
             ) : null}
@@ -668,17 +548,15 @@ export function PlayerActionCard({
 
         {/* Активный бан — плашкой с причиной сразу на карточке, чтобы не
             лезть в журнал за контекстом. */}
-        {activeBanFailed ? (
+        {activeBanRead.error ? (
           <InlineBanner
             tone="warn"
             title="Не удалось проверить действующие баны"
             description="Отсутствие плашки бана ниже ничего не значит."
             action={
-              playerId ? (
-                <Button size="sm" onClick={() => void loadActiveBan(playerId)}>
-                  Повторить
-                </Button>
-              ) : undefined
+              <Button size="sm" onClick={() => void activeBanRead.refresh()}>
+                Повторить
+              </Button>
             }
           />
         ) : null}
@@ -723,8 +601,8 @@ export function PlayerActionCard({
           <PresenceChart
             series={presence}
             range={presenceRange}
-            failed={presenceFailed}
-            onRetry={() => setPresenceReload((version) => version + 1)}
+            failed={presenceRead.error !== null}
+            onRetry={() => void presenceRead.refresh()}
             onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
           />
         </div>
@@ -814,79 +692,17 @@ export function PlayerActionCard({
             {/* Неактивные вкладки остаются смонтированными (hidden): переключение
                 между «фрагами» и «тимкиллами» не должно перезапрашивать API. */}
             <div className="pt-3">
-              <div
-                role="tabpanel"
-                id={`${tabsId}-panel-marks`}
-                aria-labelledby={`${tabsId}-tab-marks`}
-                hidden={tab !== 'marks'}
-              >
-                <MarksPanel
-                  playerId={playerId}
-                  marks={marks}
-                  failed={extras.marksFailed}
-                  canEdit={canFlags}
-                  onChanged={() => {
-                    // Метки изменены действием — свежий ответ не должен
-                    // прийти из кэша, который грел hover-префетч.
-                    invalidateReadCache(`/api/v1/players/${playerId}/marks`);
-                    void loadMarks(playerId);
-                  }}
-                />
-              </div>
-              {canViewEvents ? (
+              {visibleTabs.map(({ id }) => (
                 <div
+                  key={id}
                   role="tabpanel"
-                  id={`${tabsId}-panel-chat`}
-                  aria-labelledby={`${tabsId}-tab-chat`}
-                  hidden={tab !== 'chat'}
+                  id={`${tabsId}-panel-${id}`}
+                  aria-labelledby={`${tabsId}-tab-${id}`}
+                  hidden={tab !== id}
                 >
-                  <ChatPanel playerId={playerId} />
+                  {renderPanel(id, playerId)}
                 </div>
-              ) : null}
-              {canViewCombat ? (
-                <>
-                  <div
-                    role="tabpanel"
-                    id={`${tabsId}-panel-frags`}
-                    aria-labelledby={`${tabsId}-tab-frags`}
-                    hidden={tab !== 'frags'}
-                  >
-                    <CombatPanel playerId={playerId} kind="frags" />
-                  </div>
-                  <div
-                    role="tabpanel"
-                    id={`${tabsId}-panel-deaths`}
-                    aria-labelledby={`${tabsId}-tab-deaths`}
-                    hidden={tab !== 'deaths'}
-                  >
-                    <CombatPanel playerId={playerId} kind="deaths" />
-                  </div>
-                  <div
-                    role="tabpanel"
-                    id={`${tabsId}-panel-teamkills`}
-                    aria-labelledby={`${tabsId}-tab-teamkills`}
-                    hidden={tab !== 'teamkills'}
-                  >
-                    <CombatPanel playerId={playerId} kind="teamkills" />
-                  </div>
-                </>
-              ) : null}
-              <div
-                role="tabpanel"
-                id={`${tabsId}-panel-joins`}
-                aria-labelledby={`${tabsId}-tab-joins`}
-                hidden={tab !== 'joins'}
-              >
-                <JoinsPanel playerId={playerId} />
-              </div>
-              <div
-                role="tabpanel"
-                id={`${tabsId}-panel-history`}
-                aria-labelledby={`${tabsId}-tab-history`}
-                hidden={tab !== 'history'}
-              >
-                <HistoryPanel playerId={playerId} reloadToken={historyVersion} />
-              </div>
+              ))}
             </div>
           </div>
         ) : null}
@@ -1248,9 +1064,8 @@ function MarksPanel({
   canEdit: boolean;
   onChanged: () => void;
 }) {
-  const [types, setTypes] = useState<MarkType[]>([]);
-  const [typesFailed, setTypesFailed] = useState(false);
-  const [typesReload, setTypesReload] = useState(0);
+  const typesRead = useApiResource<MarkType[]>('/api/v1/mark-types', { enabled: canEdit });
+  const types = (Array.isArray(typesRead.data) ? typesRead.data : []).filter((t) => t.is_active);
   const [typeId, setTypeId] = useState<number | null>(null);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1259,24 +1074,6 @@ function MarksPanel({
   const [clearReason, setClearReason] = useState('');
   const [clearBusy, setClearBusy] = useState(false);
   const reasonId = useId();
-
-  useEffect(() => {
-    if (!canEdit) return;
-    // `typesReload` — «Повторить» после сбоя: перезагрузка идёт через deps.
-    void typesReload;
-    let cancelled = false;
-    setTypesFailed(false);
-    apiFetch<MarkType[]>('/api/v1/mark-types')
-      .then((rows) => {
-        if (!cancelled) setTypes(Array.isArray(rows) ? rows.filter((t) => t.is_active) : []);
-      })
-      .catch(() => {
-        if (!cancelled) setTypesFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [canEdit, typesReload]);
 
   const activeMarks = marks.filter((m) => m.active);
   const clearedMarks = marks.filter((m) => !m.active);
@@ -1374,10 +1171,10 @@ function MarksPanel({
           <p className="text-2xs font-medium uppercase tracking-[0.08em] text-ink-3">
             Поставить метку
           </p>
-          {typesFailed ? (
+          {typesRead.error ? (
             <div className="flex flex-wrap items-center gap-2 text-2xs text-crit">
               <span role="alert">Не удалось загрузить типы меток.</span>
-              <Button size="sm" onClick={() => setTypesReload((version) => version + 1)}>
+              <Button size="sm" onClick={() => void typesRead.refresh()}>
                 Повторить
               </Button>
             </div>
