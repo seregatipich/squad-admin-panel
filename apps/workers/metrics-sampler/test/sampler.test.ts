@@ -241,61 +241,111 @@ describe('getRunningServerIds', () => {
 describe('collectContainerMetrics', () => {
   const log = { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never;
 
-  it('calls containerStats for each server ID and writes to stream', async () => {
+  const sampleOf = (serverId: string, overrides: Record<string, unknown> = {}) => ({
+    name: `squad-${serverId}`,
+    found: true,
+    cpu_percent: 12.5,
+    mem_used_bytes: 1_000_000,
+    mem_limit_bytes: 4_000_000,
+    mem_percent: 25.0,
+    pids: 10,
+    sampled_at: '2026-04-25T00:00:00Z',
+    ...overrides,
+  });
+
+  /** A fake bridge whose batch call answers with `sampleOf` for every requested name. */
+  const batchBridge = () => ({
+    containerStatsBatch: vi.fn(async ({ names }: { names: string[] }) => ({
+      stats: names.map((name) => sampleOf(name.slice('squad-'.length))),
+    })),
+  });
+
+  const writtenValue = (call: XaddCall) =>
+    JSON.parse(call.entries.find(([k]) => k === 'v')?.[1] ?? '');
+
+  it('samples all servers with ONE batched bridge call and writes each stream', async () => {
+    const redis = makeRedis();
+    const bridge = batchBridge();
+    await collectContainerMetrics(bridge as never, redis as never, ['s1', 's2', 's3'], log);
+    expect(bridge.containerStatsBatch).toHaveBeenCalledTimes(1);
+    expect(bridge.containerStatsBatch).toHaveBeenCalledWith({
+      names: ['squad-s1', 'squad-s2', 'squad-s3'],
+    });
+    expect(redis.calls.map((c) => c.stream)).toEqual([
+      'container:metrics:s1',
+      'container:metrics:s2',
+      'container:metrics:s3',
+    ]);
+    const parsed = writtenValue(redis.calls[0]);
+    expect(parsed.cpu_percent).toBe(12.5);
+    expect(parsed.mem_limit_bytes).toBe(4_000_000);
+  });
+
+  it('splits a pass over many servers into batches of at most 64', async () => {
+    const redis = makeRedis();
+    const bridge = batchBridge();
+    const ids = Array.from({ length: 130 }, (_, i) => `s${i}`);
+    await collectContainerMetrics(bridge as never, redis as never, ids, log);
+    expect(bridge.containerStatsBatch.mock.calls.map(([arg]) => arg.names.length)).toEqual([
+      64, 64, 2,
+    ]);
+    expect(redis.calls).toHaveLength(130);
+  });
+
+  it('skips servers whose container is not found', async () => {
     const redis = makeRedis();
     const bridge = {
-      containerStats: vi.fn(async () => ({
-        found: true,
-        cpu_percent: 12.5,
-        mem_used_bytes: 1_000_000,
-        mem_percent: 25.0,
-        pids: 10,
-        sampled_at: '2026-04-25T00:00:00Z',
+      containerStatsBatch: vi.fn(async () => ({
+        stats: [sampleOf('s1', { found: false }), sampleOf('s2')],
       })),
     };
     await collectContainerMetrics(bridge as never, redis as never, ['s1', 's2'], log);
-    expect(bridge.containerStats).toHaveBeenCalledTimes(2);
-    expect(bridge.containerStats).toHaveBeenCalledWith({ name: 'squad-s1' });
-    expect(bridge.containerStats).toHaveBeenCalledWith({ name: 'squad-s2' });
-    expect(redis.calls.length).toBe(2);
-    expect(redis.calls[0].stream).toBe('container:metrics:s1');
-    expect(redis.calls[1].stream).toBe('container:metrics:s2');
-    const parsed = JSON.parse(redis.calls[0].entries.find(([k]) => k === 'v')?.[1] ?? '');
-    expect(parsed.cpu_percent).toBe(12.5);
+    expect(redis.calls.map((c) => c.stream)).toEqual(['container:metrics:s2']);
   });
 
-  it('skips servers where stats.found is false', async () => {
+  it('writes nothing and does not throw when the batch call fails', async () => {
     const redis = makeRedis();
     const bridge = {
-      containerStats: vi.fn(async () => ({ found: false })),
-    };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1'], log);
-    expect(bridge.containerStats).toHaveBeenCalledTimes(1);
-    expect(redis.calls.length).toBe(0);
-  });
-
-  it('continues on error for individual servers', async () => {
-    const redis = makeRedis();
-    let callCount = 0;
-    const bridge = {
-      containerStats: vi.fn(async () => {
-        callCount++;
-        if (callCount === 1) throw new Error('boom');
-        return {
-          found: true,
-          cpu_percent: 5,
-          mem_used_bytes: 500,
-          mem_percent: 10,
-          pids: 3,
-          sampled_at: '2026-04-25T00:00:00Z',
-        };
+      containerStatsBatch: vi.fn(async () => {
+        throw new Error('boom');
       }),
     };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1', 's2'], log);
-    expect(bridge.containerStats).toHaveBeenCalledTimes(2);
-    // Only s2 wrote (s1 threw)
-    expect(redis.calls.length).toBe(1);
-    expect(redis.calls[0].stream).toBe('container:metrics:s2');
+    await expect(
+      collectContainerMetrics(bridge as never, redis as never, ['s1', 's2'], log),
+    ).resolves.toBeUndefined();
+    expect(redis.calls).toHaveLength(0);
+  });
+
+  it('keeps going with the next batch when one batch fails', async () => {
+    const redis = makeRedis();
+    let call = 0;
+    const bridge = {
+      containerStatsBatch: vi.fn(async ({ names }: { names: string[] }) => {
+        call++;
+        if (call === 1) throw new Error('boom');
+        return { stats: names.map((name) => sampleOf(name.slice('squad-'.length))) };
+      }),
+    };
+    const ids = Array.from({ length: 65 }, (_, i) => `s${i}`);
+    await collectContainerMetrics(bridge as never, redis as never, ids, log);
+    expect(redis.calls.map((c) => c.stream)).toEqual(['container:metrics:s64']);
+  });
+
+  it('a failed stream write for one server does not stop the others', async () => {
+    const redis = makeRedis();
+    const realXadd = redis.xadd;
+    redis.xadd = async (...args: unknown[]) => {
+      if (args[0] === 'container:metrics:s1') throw new Error('redis down');
+      return realXadd(...args);
+    };
+    await collectContainerMetrics(batchBridge() as never, redis as never, ['s1', 's2'], log);
+    expect(redis.calls.map((c) => c.stream)).toEqual(['container:metrics:s2']);
+  });
+
+  it('does not call the bridge for an empty server list', async () => {
+    const bridge = batchBridge();
+    await collectContainerMetrics(bridge as never, makeRedis() as never, [], log);
+    expect(bridge.containerStatsBatch).not.toHaveBeenCalled();
   });
 
   it('writes correct MAXLEN to stream', async () => {
@@ -308,17 +358,7 @@ describe('collectContainerMetrics', () => {
       mget: async (...keys: string[]) => keys.map(() => null),
       expire: async () => 1,
     };
-    const bridge = {
-      containerStats: vi.fn(async () => ({
-        found: true,
-        cpu_percent: 1,
-        mem_used_bytes: 1,
-        mem_percent: 1,
-        pids: 1,
-        sampled_at: '2026-04-25T00:00:00Z',
-      })),
-    };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1'], log);
+    await collectContainerMetrics(batchBridge() as never, redis as never, ['s1'], log);
     // args: [streamKey, 'MAXLEN', '~', '2880', '*', 'v', json]
     expect(xaddArgs[0][1]).toBe('MAXLEN');
     expect(xaddArgs[0][2]).toBe('~');
@@ -330,84 +370,40 @@ describe('collectContainerMetrics', () => {
       'rcon:status:s1': JSON.stringify({ tickrate_rt: 40 }),
       'rcon:status:s2': 'null',
     });
-    const bridge = {
-      containerStats: vi.fn(async () => ({
-        found: true,
-        cpu_percent: 1,
-        mem_used_bytes: 1,
-        mem_percent: 1,
-        pids: 1,
-        sampled_at: '2026-04-25T00:00:00Z',
-      })),
-    };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1', 's2'], log);
+    await collectContainerMetrics(batchBridge() as never, redis as never, ['s1', 's2'], log);
     expect(redis.mgetCalls).toEqual([['rcon:status:s1', 'rcon:status:s2']]);
     expect(redis.expireCalls).toEqual([
       ['container:metrics:s1', CONTAINER_METRICS_TTL_SECONDS],
       ['container:metrics:s2', CONTAINER_METRICS_TTL_SECONDS],
     ]);
-    const second = JSON.parse(redis.calls[1].entries.find(([k]) => k === 'v')?.[1] ?? '');
-    expect(second.tickrate).toBeUndefined();
+    expect(writtenValue(redis.calls[0]).tickrate).toBe(40);
+    expect(writtenValue(redis.calls[1]).tickrate).toBeUndefined();
   });
 
   it('includes tickrate when rcon:status contains tickrate_rt', async () => {
     const redis = makeRedis({
       'rcon:status:s1': JSON.stringify({ state: 'connected', tickrate_rt: 48.5 }),
     });
-    const bridge = {
-      containerStats: vi.fn(async () => ({
-        found: true,
-        cpu_percent: 10,
-        mem_used_bytes: 500,
-        mem_percent: 5,
-        pids: 2,
-        sampled_at: '2026-04-25T00:00:00Z',
-      })),
-    };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1'], log);
+    await collectContainerMetrics(batchBridge() as never, redis as never, ['s1'], log);
     expect(redis.calls.length).toBe(1);
-    const parsed = JSON.parse(redis.calls[0].entries.find(([k]) => k === 'v')?.[1] ?? '');
-    expect(parsed.tickrate).toBe(48.5);
+    expect(writtenValue(redis.calls[0]).tickrate).toBe(48.5);
   });
 
   it('tickrate is undefined when rcon:status has no tickrate_rt', async () => {
     const redis = makeRedis({
       'rcon:status:s1': JSON.stringify({ state: 'connected' }),
     });
-    const bridge = {
-      containerStats: vi.fn(async () => ({
-        found: true,
-        cpu_percent: 10,
-        mem_used_bytes: 500,
-        mem_percent: 5,
-        pids: 2,
-        sampled_at: '2026-04-25T00:00:00Z',
-      })),
-    };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1'], log);
-    const parsed = JSON.parse(redis.calls[0].entries.find(([k]) => k === 'v')?.[1] ?? '');
-    expect(parsed.tickrate).toBeUndefined();
+    await collectContainerMetrics(batchBridge() as never, redis as never, ['s1'], log);
+    expect(writtenValue(redis.calls[0]).tickrate).toBeUndefined();
   });
 
   it('tickrate is undefined when redis.get fails', async () => {
     const redis = makeRedis();
-    // Override get to throw
     redis.mget = async () => {
       throw new Error('redis down');
     };
-    const bridge = {
-      containerStats: vi.fn(async () => ({
-        found: true,
-        cpu_percent: 10,
-        mem_used_bytes: 500,
-        mem_percent: 5,
-        pids: 2,
-        sampled_at: '2026-04-25T00:00:00Z',
-      })),
-    };
-    await collectContainerMetrics(bridge as never, redis as never, ['s1'], log);
+    await collectContainerMetrics(batchBridge() as never, redis as never, ['s1'], log);
     expect(redis.calls.length).toBe(1);
-    const parsed = JSON.parse(redis.calls[0].entries.find(([k]) => k === 'v')?.[1] ?? '');
-    expect(parsed.tickrate).toBeUndefined();
+    expect(writtenValue(redis.calls[0]).tickrate).toBeUndefined();
   });
 });
