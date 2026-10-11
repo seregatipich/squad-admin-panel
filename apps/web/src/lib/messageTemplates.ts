@@ -30,6 +30,16 @@ export function substituteTokens(body: string, context: TokenContext): string {
     .replace(/\{server\}/g, () => context.server ?? '{server}');
 }
 
+/**
+ * Приводит текст шаблона к одной строке: RCON-воркер отвергает команду с
+ * `\r`, `\n` или `\0`, поэтому многострочная заготовка не должна попасть в
+ * поле отправки как есть. Перевод строки вместе с окружающими пробелами
+ * становится одним пробелом.
+ */
+export function toSingleLine(text: string): string {
+  return text.replace(/\s*[\r\n\0]+\s*/g, ' ');
+}
+
 export function pickableTemplates(templates: MessageTemplate[]): MessageTemplate[] {
   return templates
     .filter((template) => template.is_enabled)

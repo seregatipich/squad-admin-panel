@@ -79,6 +79,21 @@ describe('DockerPruneButton', () => {
     );
   });
 
+  it('translates a machine error code instead of echoing the raw exception detail', async () => {
+    mockFetch(
+      new Response(JSON.stringify({ error: 'bridge_unreachable', detail: 'connect ENOENT' }), {
+        status: 502,
+      }),
+    );
+    render(<DockerPruneButton />);
+    openDialog();
+    fireEvent.click(confirmButton());
+    await waitFor(() =>
+      expect(screen.getByText('Не удалось очистить: Агент хоста недоступен')).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/ENOENT/)).toBeNull();
+  });
+
   it('shows a transport error when fetch throws', async () => {
     mockFetch(() => Promise.reject(new Error('socket hang up')));
     render(<DockerPruneButton />);

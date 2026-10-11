@@ -1,7 +1,16 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Modal, TextInput } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import {
   filterPageResults,
@@ -39,6 +48,10 @@ interface Section {
  * {@link NAV_GROUPS}, gated by `permissions`), a player (debounced search
  * once the query is at least `PLAYER_SEARCH_MIN_LENGTH` characters), or a
  * server (fetched once and filtered client-side).
+ *
+ * The window is a {@link Modal} (native `<dialog>`), so Tab stays inside it and
+ * Escape or a click on the backdrop closes it. Focus returns to the element that
+ * had it before the palette opened.
  */
 export function CommandPalette({
   permissions,
@@ -56,6 +69,16 @@ export function CommandPalette({
   const [servers, setServers] = useState<ServerResult[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
+
+  // A layout effect runs before the dialog's own passive effect moves focus
+  // into it, so `document.activeElement` is still the opener at this point.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [open]);
 
   // Global hotkey: Ctrl/Cmd+K toggles the palette from anywhere in the app.
   useEffect(() => {
@@ -78,16 +101,6 @@ export function CommandPalette({
     window.addEventListener(PALETTE_OPEN_EVENT, handleOpenRequest);
     return () => window.removeEventListener(PALETTE_OPEN_EVENT, handleOpenRequest);
   }, []);
-
-  // Escape closes the palette while it is open, regardless of focus.
-  useEffect(() => {
-    if (!open) return;
-    function handleEscape(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [open]);
 
   // Reset transient state and load the servers list each time the palette opens.
   useEffect(() => {
@@ -167,8 +180,6 @@ export function CommandPalette({
       event.preventDefault();
       const result = flatResults[selectedIndex];
       if (result) select(result);
-    } else if (event.key === 'Escape') {
-      close();
     }
   }
 
@@ -178,24 +189,10 @@ export function CommandPalette({
   const activeId = `${listId}-option-${selectedIndex}`;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-24"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Командная панель"
-      // Закрытие по фону проверяет цель события, а не гасит всплытие изнутри:
-      // stopPropagation на панели ломал бы любой обработчик выше по дереву.
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') close();
-      }}
-    >
-      <div className="w-full max-w-lg overflow-hidden rounded-card border border-line-2 bg-surface">
-        <input
+    <Modal open onClose={close} title="Командная панель" closeLabel="Закрыть" size="md">
+      <div className="space-y-3">
+        <TextInput
           ref={inputRef}
-          type="text"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -210,7 +207,6 @@ export function CommandPalette({
           aria-activedescendant={sections.length > 0 ? activeId : undefined}
           aria-autocomplete="list"
           autoComplete="off"
-          className="w-full border-b border-line bg-transparent px-4 py-3 text-[13px] text-ink focus-visible:outline-offset-[-2px]"
         />
         <div
           id={listId}
@@ -254,6 +250,6 @@ export function CommandPalette({
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

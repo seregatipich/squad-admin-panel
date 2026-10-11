@@ -83,4 +83,36 @@ describe('LogConsole', () => {
     expect(error).not.toHaveBeenCalled();
     error.mockRestore();
   });
+
+  // The browser fires `scroll` only when the position moved. An auto-stick that
+  // changed nothing used to leave the "programmatic" flag armed, so the
+  // operator's first real scroll up was swallowed and the pill never appeared.
+  it('does not swallow a real scroll after an auto-stick that moved nothing', () => {
+    const first = { message: 'первая', ts: '2026-01-01T00:00:00Z' };
+    const second = { message: 'вторая', ts: '2026-01-01T00:00:00Z' };
+    const third = { message: 'третья', ts: '2026-01-01T00:00:00Z' };
+    const { rerender } = render(<LogConsole lines={[first]} />);
+    const scroller = screen.getByRole('log');
+
+    const maxScrollTop = 900;
+    let scrollTop = maxScrollTop;
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.min(Math.max(value, 0), maxScrollTop);
+      },
+    });
+
+    // Already at the bottom: assigning scrollHeight clamps to the same value.
+    rerender(<LogConsole lines={[first, second]} />);
+    rerender(<LogConsole lines={[second, third]} />);
+
+    scrollTop = 0;
+    fireEvent.scroll(scroller);
+
+    expect(screen.getByRole('button', { name: '↓ к последней' })).toBeInTheDocument();
+  });
 });

@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/server', () => {
@@ -80,6 +82,45 @@ describe('proxy', () => {
     const res = proxy(makeRequest('/login', false));
     expect((res as { status: number }).status).toBe(200);
   });
+
+  it.each([
+    '/appeal',
+    '/appeal/abc',
+    '/stats',
+    '/public/clans',
+    '/public/whitelist',
+    '/upload',
+    '/setup',
+  ])('leaves the public page %s reachable without a session', (pathname) => {
+    const res = proxy(makeRequest(pathname, false));
+    expect((res as { status: number }).status).toBe(200);
+  });
+
+  it('matches whole path segments, not string prefixes', () => {
+    const res = proxy(makeRequest('/auditing-guide', false));
+    expect((res as { status: number }).status).toBe(200);
+  });
+
+  // The list of redirected prefixes is hand-kept; this pins it to the real route
+  // folders, so a new top-level page cannot silently depend on the layout alone.
+  it('redirects every top-level route folder of the session-gated groups', () => {
+    const appDir = fileURLToPath(new URL('../src/app/', import.meta.url));
+    const groups = ['(dashboard)', '(dashboard)/(account)', '(me)'];
+    const segments = groups.flatMap((group) =>
+      readdirSync(`${appDir}${group}`, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('('))
+        .map((entry) => entry.name),
+    );
+
+    expect(segments.length).toBeGreaterThan(20);
+    for (const segment of segments) {
+      const res = proxy(makeRequest(`/${segment}`, false));
+      expect({ segment, status: (res as { status: number }).status }).toEqual({
+        segment,
+        status: 307,
+      });
+    }
+  });
 });
 
 describe('Content-Security-Policy (#60, finding 424)', () => {
@@ -123,6 +164,12 @@ describe('Content-Security-Policy (#60, finding 424)', () => {
     const res = proxy(makeRequest('/servers/abc/configs', true)) as unknown as PassThrough;
 
     expect(res.headers.get('content-security-policy')).toContain("worker-src 'self' blob:");
+  });
+
+  it("restricts form submissions to the panel's own origin", () => {
+    const res = proxy(makeRequest('/login', false)) as unknown as PassThrough;
+
+    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
   });
 });
 

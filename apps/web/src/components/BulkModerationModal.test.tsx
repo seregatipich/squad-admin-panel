@@ -185,7 +185,7 @@ describe('BulkModerationModal', () => {
     });
   });
 
-  it('shows the server error code when the request is rejected', async () => {
+  it('shows a Russian text, not the raw code, when the request is rejected', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.resolve(bulkResponse({ error: 'forbidden' }, 403))),
@@ -202,7 +202,73 @@ describe('BulkModerationModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
 
-    expect(await screen.findByText('forbidden')).toBeInTheDocument();
+    expect(await screen.findByText('Недостаточно прав для этого действия')).toBeInTheDocument();
+    expect(screen.queryByText('forbidden')).toBeNull();
+  });
+
+  it('falls back to a generic Russian text with the status for an unknown code', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(bulkResponse({ error: 'brand_new_code' }, 500))),
+    );
+    render(
+      <BulkModerationModal
+        serverId="srv-1"
+        targets={TARGETS}
+        permissions={['mod:kick']}
+        onOpenChange={() => undefined}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'Мешает' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
+
+    expect(await screen.findByText('Не удалось применить действие (HTTP 500)')).toBeInTheDocument();
+  });
+
+  it('keeps «Далее» disabled while a custom ban length is zero', () => {
+    render(
+      <BulkModerationModal
+        serverId="srv-1"
+        targets={TARGETS}
+        permissions={['mod:ban_temp']}
+        onOpenChange={() => undefined}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'Читы' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Свой срок…' }));
+    fireEvent.change(screen.getByLabelText('Длительность бана, число'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Длительность бана, число'), { target: { value: '0' } });
+
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled();
+    expect(screen.getByLabelText('Длительность бана, число')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Длительность бана, число'), { target: { value: '3' } });
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeEnabled();
+  });
+
+  it('ignores the close button while the request is in flight', async () => {
+    const onOpenChange = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    render(
+      <BulkModerationModal
+        serverId="srv-1"
+        targets={TARGETS}
+        permissions={['mod:kick']}
+        onOpenChange={onOpenChange}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'Мешает' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Подтвердить' })).toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('closes on Отмена', () => {

@@ -76,7 +76,9 @@ export function ServerBar() {
     apiResult<{ items?: ServerChip[] }>('/api/v1/servers', { signal: controller.signal })
       .then((res) => {
         if (controller.signal.aborted) return;
-        setServers(res.ok ? (res.data.items ?? []) : []);
+        // A failed refresh keeps the last known list: dropping it would hide the
+        // whole switcher until some later event happened to refetch.
+        if (res.ok) setServers(res.data.items ?? []);
       })
       .catch(() => {});
   }, []);

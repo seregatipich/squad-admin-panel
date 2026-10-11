@@ -54,7 +54,17 @@ function formatWhen(iso: string | null, locale: string): string {
   return formatAbsolute(iso, locale) ?? '—';
 }
 
-export function PlayerMarks({ playerId }: { playerId: string }) {
+/**
+ * Панель меток подозрения на карточке игрока: активные метки, история, постановка
+ * через меню и снятие с подтверждением.
+ *
+ * @param playerId Игрок, чьи метки показаны. При смене игрока ввод, ошибки и
+ *   открытое подтверждение сбрасываются.
+ * @param canEdit У зрителя есть `player:set_flags`. Без него меню «Метки» и
+ *   кнопки «Снять» не показываются — API всё равно ответил бы отказом
+ *   (`apps/api/src/routes/marks.ts`), а панель остаётся только для чтения.
+ */
+export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: boolean }) {
   const locale = useIntlLocale();
   const [types, setTypes] = useState<MarkTypeOption[]>([]);
   const [marks, setMarks] = useState<PlayerMark[]>([]);
@@ -90,7 +100,15 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
     }
   }, [playerId]);
 
+  // Метки, ошибки и открытое подтверждение принадлежат прежнему игроку: без сброса
+  // они пережили бы смену `playerId` и ушли бы в запрос уже по другому игроку.
   useEffect(() => {
+    setMarks([]);
+    setError(null);
+    setLoadError(null);
+    setPendingClear(null);
+    setMenuOpen(false);
+    setBusy(false);
     void reload();
   }, [reload]);
 
@@ -189,13 +207,15 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
         title="Метки подозрения"
         count={active.length}
         actions={
-          <Menu
-            trigger={{ label: 'Метки', ariaLabel: 'Метки подозрения' }}
-            items={menuItems}
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            align="end"
-          />
+          canEdit ? (
+            <Menu
+              trigger={{ label: 'Метки', ariaLabel: 'Метки подозрения' }}
+              items={menuItems}
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              align="end"
+            />
+          ) : null
         }
       />
 
@@ -238,9 +258,11 @@ export function PlayerMarks({ playerId }: { playerId: string }) {
                       ) : null}
                     </div>
                   </div>
-                  <Button size="sm" disabled={busy} onClick={() => setPendingClear(mark)}>
-                    Снять
-                  </Button>
+                  {canEdit ? (
+                    <Button size="sm" disabled={busy} onClick={() => setPendingClear(mark)}>
+                      Снять
+                    </Button>
+                  ) : null}
                 </li>
               );
             })}

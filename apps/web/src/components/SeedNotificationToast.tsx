@@ -8,10 +8,15 @@ import { useLiveSubscription } from '@/lib/use-live-bus';
 type AlertTriggeredEvent = Extract<LiveEvent, { type: 'alert.triggered' }>;
 
 interface SeedNotification {
+  /** Один и тот же сервер и вид события — одна карточка: повтор заменяет прежнюю. */
+  key: string;
   message: string;
   serverName: string;
   joinLink: string;
 }
+
+/** Сколько карточек живёт одновременно; при переполнении уходит самая старая. */
+const MAX_NOTIFICATIONS = 5;
 
 const STEAM_JOIN_LINK = /^steam:\/\/connect\/\S+:\d{1,5}$/;
 
@@ -25,6 +30,7 @@ function readSeedNotification(event: AlertTriggeredEvent): SeedNotification | nu
   if (typeof data.join_link !== 'string' || !STEAM_JOIN_LINK.test(data.join_link)) return null;
 
   return {
+    key: `${data.event_kind}:${data.server_name}`,
     message:
       typeof data.message === 'string' && data.message.length > 0 ? data.message : 'Нужен сид',
     serverName: data.server_name,
@@ -34,23 +40,26 @@ function readSeedNotification(event: AlertTriggeredEvent): SeedNotification | nu
 
 /**
  * Shows recipient-scoped seed alerts delivered over the panel live bus.
+ * Несколько тревог подряд ложатся стопкой (не больше {@link MAX_NOTIFICATIONS}),
+ * повторная тревога по тому же серверу заменяет свою карточку, а не плодит новую.
  *
  * Позицию задаёт общая область `ToastRegion` в layout панели; уведомление
  * возвращает себе перехват указателя через `pointer-events-auto`.
  */
 export function SeedNotificationToast() {
-  const [notification, setNotification] = useState<SeedNotification | null>(null);
+  const [notifications, setNotifications] = useState<SeedNotification[]>([]);
 
   const onAlert = useCallback((event: AlertTriggeredEvent) => {
     const next = readSeedNotification(event);
-    if (next) setNotification(next);
+    if (!next) return;
+    setNotifications((prev) =>
+      [...prev.filter((entry) => entry.key !== next.key), next].slice(-MAX_NOTIFICATIONS),
+    );
   }, []);
   useLiveSubscription('alert.triggered', onAlert);
 
-  if (!notification) return null;
-
-  return (
-    <output className="pointer-events-auto block w-80">
+  return notifications.map((notification) => (
+    <output key={notification.key} className="pointer-events-auto block w-80">
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -60,7 +69,9 @@ export function SeedNotificationToast() {
           <IconButton
             icon={<CloseIcon />}
             label="Закрыть уведомление"
-            onClick={() => setNotification(null)}
+            onClick={() =>
+              setNotifications((prev) => prev.filter((entry) => entry.key !== notification.key))
+            }
             className="-mr-1 -mt-1 shrink-0"
           />
         </div>
@@ -74,5 +85,5 @@ export function SeedNotificationToast() {
         </a>
       </Card>
     </output>
-  );
+  ));
 }
