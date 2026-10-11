@@ -21,8 +21,12 @@ export default defineConfig({
     // `// @vitest-environment happy-dom`, which sets up several times faster
     // than jsdom. A file falls back to `jsdom` only where happy-dom behaves
     // differently, and says why next to the pragma.
-    // jest-dom matchers, the <dialog> polyfill and the unstubbed-fetch guard,
-    // loaded once per test file instead of being imported/copied by each file.
+    // Shared setup, loaded once per test file instead of being imported/copied
+    // by each file: the read-cache reset runs everywhere, while jest-dom
+    // matchers, the testing-library timeout, the <dialog> polyfill and the
+    // unstubbed-fetch guard apply only when the file runs in a DOM environment
+    // (src/test-setup.ts checks `typeof document`), so node-environment files
+    // never load testing-library or react-dom.
     setupFiles: ['./src/test-setup.ts'],
     coverage: {
       provider: 'v8',
