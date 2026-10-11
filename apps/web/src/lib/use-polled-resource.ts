@@ -197,14 +197,19 @@ export function usePolledResource<T>(
     };
   }, [active, run, intervalMs, pauseWhenHidden]);
 
-  const refresh = useCallback(
-    async (refreshOptions?: { skipIfInFlight?: boolean }) => {
-      if (!active) return;
-      if (refreshOptions?.skipIfInFlight === true && inFlight.current) return;
-      await run();
-    },
-    [active, run],
-  );
+  // `refresh` keeps one identity and always reaches the latest key, so a
+  // handler that captured it before a `key` change still reloads the current
+  // resource instead of overwriting it with the old one.
+  const refreshTarget = useRef({ active, run });
+  useEffect(() => {
+    refreshTarget.current = { active, run };
+  });
+  const refresh = useCallback(async (refreshOptions?: { skipIfInFlight?: boolean }) => {
+    const target = refreshTarget.current;
+    if (!target.active) return;
+    if (refreshOptions?.skipIfInFlight === true && inFlight.current) return;
+    await target.run();
+  }, []);
 
   const seenReloadToken = useRef(reloadToken);
   useEffect(() => {
