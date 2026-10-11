@@ -24,7 +24,7 @@ import {
   StatusDot,
   TextInput,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
@@ -95,6 +95,13 @@ export function VotesBrowser() {
    * что и обычная загрузка, а ответ на отменённый запрос не попадает в список.
    */
   const listRequestRef = useRef(0);
+  /** Same idea for the count: only the latest request may write `total`. */
+  const totalRequestRef = useRef(0);
+  // Set on a failed `loadMore`; the IntersectionObserver skips auto-retrying
+  // while it's set, otherwise the observer recreated by the busy-state toggle
+  // would fire again at once on a still-visible sentinel and loop forever.
+  // Cleared by a new first page or the visible «Показать ещё» button.
+  const loadMoreFailedRef = useRef(false);
 
   const navigate = useCallback(
     (partial: Partial<VoteFilters>) => {
@@ -109,6 +116,7 @@ export function VotesBrowser() {
     listRequestRef.current += 1;
     const requestId = listRequestRef.current;
     const current = () => listRequestRef.current === requestId;
+    loadMoreFailedRef.current = false;
     setLoading(true);
     setError(null);
     // Reset synchronously, not only once the response lands (#750): a
@@ -142,20 +150,23 @@ export function VotesBrowser() {
   }, [loadFirstPage]);
 
   const loadTotal = useCallback(() => {
-    let cancelled = false;
+    totalRequestRef.current += 1;
+    const requestId = totalRequestRef.current;
     apiFetch<{ total: number }>(`/api/v1/votes/count?${buildCountApiQuery(filters)}`)
       .then((data) => {
-        if (!cancelled) setTotal(data.total);
+        // A slower, older count must not overwrite a newer one (a live
+        // refresh racing the filter change's own count, or two refreshes).
+        if (totalRequestRef.current === requestId) setTotal(data.total);
       })
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
   }, [filters]);
 
   useEffect(() => {
     setTotal(null);
-    return loadTotal();
+    loadTotal();
+    return () => {
+      totalRequestRef.current += 1;
+    };
   }, [loadTotal]);
 
   useEffect(() => {
@@ -194,8 +205,12 @@ export function VotesBrowser() {
       if (!current()) return;
       setItems((prev) => appendVotePage(prev, data.items));
       setNextCursor(data.next_cursor);
+      setError(null);
+      loadMoreFailedRef.current = false;
     } catch (err) {
-      if (current()) setError(describeLoadError(err));
+      if (!current()) return;
+      setError(describeLoadError(err));
+      loadMoreFailedRef.current = true;
     } finally {
       if (current()) setLoadingMore(false);
     }
@@ -206,6 +221,7 @@ export function VotesBrowser() {
     const node = sentinelRef.current;
     if (!node || !nextCursor) return;
     const observer = new IntersectionObserver((entries) => {
+      if (loadMoreFailedRef.current) return;
       if (entries.some((entry) => entry.isIntersecting)) void loadMore();
     });
     observer.observe(node);
@@ -280,13 +296,24 @@ export function VotesBrowser() {
         </aside>
 
         <div className="min-w-0 flex-1 space-y-3">
-          <VoteCards items={items} loading={loading} filtersApplied={filtersApplied} />
+          <VoteCards
+            items={items}
+            loading={loading}
+            failed={error !== null}
+            filtersApplied={filtersApplied}
+          />
 
           <div ref={sentinelRef} />
 
           {nextCursor ? (
             <div className="flex justify-center">
-              <Button onClick={() => void loadMore()} loading={loadingMore}>
+              <Button
+                onClick={() => {
+                  loadMoreFailedRef.current = false;
+                  void loadMore();
+                }}
+                loading={loadingMore}
+              >
                 Показать ещё
               </Button>
             </div>
@@ -442,10 +469,13 @@ function FilterPanel({
 function VoteCards({
   items,
   loading,
+  failed,
   filtersApplied,
 }: {
   items: VoteListItem[];
   loading: boolean;
+  /** The list request failed: an empty list then means "unknown", not "no votes". */
+  failed: boolean;
   filtersApplied: boolean;
 }) {
   if (loading && items.length === 0) {
@@ -455,6 +485,7 @@ function VoteCards({
       </Card>
     );
   }
+  if (!loading && items.length === 0 && failed) return null;
   if (!loading && items.length === 0) {
     return (
       <Card padding="none">
@@ -493,7 +524,7 @@ function VoteCard({ vote }: { vote: VoteListItem }) {
     setBallotsError(null);
     apiFetch<VoteDetail>(`/api/v1/votes/${vote.id}`)
       .then((data) => setBallots(data.ballots))
-      .catch((err: unknown) => setBallotsError(describeHttpError(err)))
+      .catch((err: unknown) => setBallotsError(describeLoadError(err)))
       .finally(() => setBallotsLoading(false));
   }, [vote.id]);
 
