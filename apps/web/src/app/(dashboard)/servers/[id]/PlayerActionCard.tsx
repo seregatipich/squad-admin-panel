@@ -24,6 +24,7 @@ import {
   UserIcon,
   WarningIcon,
 } from '@/components/ui';
+import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 import { apiFetch, apiSend } from '@/lib/api';
 import {
   CHART_AXIS,
@@ -837,6 +838,14 @@ export function PlayerActionCard({
             <div
               role="tablist"
               aria-label="Разделы карточки игрока"
+              onKeyDown={(event) =>
+                handleTablistKeyDown(
+                  event,
+                  visibleTabs.map((t) => t.id),
+                  tab,
+                  setTab,
+                )
+              }
               className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1"
             >
               {visibleTabs.map(({ id, label, icon: TabIcon }) => {
@@ -849,6 +858,7 @@ export function PlayerActionCard({
                     id={`${tabsId}-tab-${id}`}
                     aria-selected={selected}
                     aria-controls={`${tabsId}-panel-${id}`}
+                    tabIndex={selected ? 0 : -1}
                     onClick={() => setTab(id)}
                     className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition ${
                       selected

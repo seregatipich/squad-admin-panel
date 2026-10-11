@@ -18,7 +18,7 @@ import {
 import { formatDurationRu, formatHour, formatHours, getPublicStats, peakScale } from './stats-data';
 
 export const metadata: Metadata = {
-  title: 'Статистика — Squad Admin Panel',
+  title: 'Статистика',
   description: 'Публичная агрегированная статистика серверов, без входа в систему.',
 };
 

@@ -45,5 +45,5 @@ export function PanelDock({
     ];
   });
 
-  return <MinimalDock items={items} ariaLabel={t('nav.mainNav')} />;
+  return <MinimalDock items={items} ariaLabel={t('nav.dockNav')} />;
 }
