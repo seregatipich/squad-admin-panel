@@ -574,13 +574,15 @@ func TestRunRNSquadJS(t *testing.T) {
 		ServerID: "0196f0a2-1111-2222-3333-444444444444",
 		Env:      map[string]string{"PANEL_BRIDGE_MODE": "shadow"},
 	}
-	// config.json is rendered by the API into the (root-owned) server dir
-	// before the sidecar is launched; create it so RunRNSquadJS proceeds.
+	// config.json is rendered by the API into the server dir before the
+	// sidecar is launched; create it so RunRNSquadJS proceeds. 0600 is what an
+	// older API wrote (it chowned the file to 1001 instead of relying on the
+	// group bits), so the launch must widen it to the sidecar group.
 	serverDir := filepath.Join(root, spec.ServerID)
 	if err := os.MkdirAll(serverDir, 0o750); err != nil {
 		t.Fatalf("mkdir server dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(serverDir, "config.json"), []byte("{}"), 0o640); err != nil {
+	if err := os.WriteFile(filepath.Join(serverDir, "config.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatalf("write config.json: %v", err)
 	}
 	wantArgs, err := d.composeRNSquadJSArgs(spec)
@@ -600,15 +602,30 @@ func TestRunRNSquadJS(t *testing.T) {
 	if !reflect.DeepEqual(f.Calls[0].Args, wantArgs) {
 		t.Fatalf("docker called with\n  %v\nwant\n  %v", f.Calls[0].Args, wantArgs)
 	}
-	// The server dir stays root-owned and is NOT sidecar-writable: 0o750,
-	// holding the host-authored config.json out of reach of uid 1001. No
-	// setgid — see sidecarServerDirModeRaw for why (#267).
+	// The server dir is root:panel 0o770: writable by the API (root or the
+	// panel group), NOT by the sidecar (uid/gid 1001), so config.json stays
+	// out of its reach. No setgid — see sidecarServerDirModeRaw for why (#267).
 	parentInfo, err := os.Stat(serverDir)
 	if err != nil {
 		t.Fatalf("stat server dir: %v", err)
 	}
-	if parentInfo.Mode().Perm() != 0o750 {
-		t.Errorf("server dir perm = %o, want 750", parentInfo.Mode().Perm())
+	if parentInfo.Mode().Perm() != 0o770 {
+		t.Errorf("server dir perm = %o, want 770", parentInfo.Mode().Perm())
+	}
+	// config.json is handed to the sidecar through the group bits: 0o640.
+	configInfo, err := os.Stat(filepath.Join(serverDir, "config.json"))
+	if err != nil {
+		t.Fatalf("stat config.json: %v", err)
+	}
+	if configInfo.Mode().Perm() != 0o640 {
+		t.Errorf("config.json perm = %o, want 640", configInfo.Mode().Perm())
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		t.Fatalf("stat sidecar root: %v", err)
+	}
+	if rootInfo.Mode().Perm() != 0o770 {
+		t.Errorf("sidecar root perm = %o, want 770", rootInfo.Mode().Perm())
 	}
 	if parentInfo.Mode()&os.ModeSetgid != 0 {
 		t.Errorf("server dir must not carry setgid (breaks under RestrictSUIDSGID=yes): mode %v", parentInfo.Mode())
@@ -696,9 +713,9 @@ func TestEnsureSidecarDirSetsModeAndToleratesNonRootChown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat server dir: %v", err)
 	}
-	// Server dir: 0o750, root-owned (no chown), config.json safe, no setgid.
-	if serverInfo.Mode().Perm() != 0o750 || serverInfo.Mode()&os.ModeSetgid != 0 {
-		t.Fatalf("server dir mode = %v, want drwxr-x--- (0750, no setgid)", serverInfo.Mode())
+	// Server dir: 0o770 (root:panel in production), no setgid.
+	if serverInfo.Mode().Perm() != 0o770 || serverInfo.Mode()&os.ModeSetgid != 0 {
+		t.Fatalf("server dir mode = %v, want drwxrwx--- (0770, no setgid)", serverInfo.Mode())
 	}
 	// Sock subdir: 0o770, the only sidecar-writable level, no setgid.
 	sockInfo, err := os.Stat(filepath.Join(serverDir, "sock"))
