@@ -1,9 +1,9 @@
 import { discordWebhooks, playerReports, players, servers } from '@squad/db/schema';
 import { STREAM_NAME } from '@squad/shared-types';
-import { ensureConsumerGroup } from '@squad/worker-kit';
 import pino from 'pino';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { ensureConsumerGroup } from '../../../../packages/worker-kit/src/event-streams.js';
 import { NOTIFY_CONSUMER_GROUP, runNotifyLoop } from '../../../workers/discord/src/consume.js';
 import { encrypt, serialize } from '../../src/lib/crypto.js';
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
