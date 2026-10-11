@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache, invalidatePermissionCacheForRole } from '../src/lib/rbac.js';
+import { createSession } from '../src/lib/sessions.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -416,5 +417,165 @@ describeIfDb('roles HTTP — audit #71', () => {
     expect(await outboxCount()).toBe(start + 1);
     await put({ squad_permissions: ['kick', 'ban'] });
     expect(await outboxCount()).toBe(start + 2);
+  });
+});
+
+describeIfDb('roles HTTP — can_manage_media, /me flags and etag (#157)', () => {
+  const OWNER_STEAM = testSteamId(718101);
+  const MEMBER_STEAM = testSteamId(718102);
+  let h: IntegrationHarness;
+  let memberId: string;
+
+  beforeAll(async () => {
+    h = await buildIntegrationApp({
+      seedOwner: { steamId64: OWNER_STEAM },
+      bridge: makeFakeBridge(),
+    });
+    const [member] = await h.db
+      .insert(players)
+      .values({
+        steamId64: MEMBER_STEAM,
+        canonicalName: 'MediaMember',
+        canonicalNameNormalized: 'mediamember',
+      })
+      .returning({ id: players.id });
+    if (!member) throw new Error('failed to seed member');
+    memberId = member.id;
+  });
+
+  afterEach(() => {
+    if (h.seed.ownerPlayerId) invalidatePermissionCache(h.seed.ownerPlayerId);
+    invalidatePermissionCache(memberId);
+  });
+
+  afterAll(async () => {
+    await h?.cleanup();
+  });
+
+  type RoleBody = { id: string; etag: string; can_manage_media: boolean; name: string };
+
+  async function owner(method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) {
+    return h.app.inject({
+      method,
+      url,
+      headers: { cookie: await loginAsOwner(h) },
+      ...(payload ? { payload } : {}),
+    });
+  }
+
+  async function meOf(roleId: string) {
+    await h.db
+      .update(players)
+      .set({ roleId })
+      .where(eq(players.steamId64, testSteamId(718102)));
+    invalidatePermissionCache(memberId);
+    const { token } = await createSession(h.db, h.redis, {
+      playerId: memberId,
+      ip: null,
+      userAgent: 'roles-media-test',
+      ttlMs: 21_600_000,
+    });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: { cookie: `__Host-sid=${token}` },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json() as { can_manage_media: boolean; combat_view: boolean };
+  }
+
+  it('creates, reads and updates can_manage_media and reports it with combat_view on /me', async () => {
+    const created = await owner('POST', '/api/v1/roles', {
+      name: 'MediaDesk',
+      color: 'blue',
+      panel_access: true,
+      can_manage_media: true,
+    });
+    expect(created.statusCode).toBe(201);
+    const role = created.json() as RoleBody;
+    expect(role.can_manage_media).toBe(true);
+    expect(await meOf(role.id)).toMatchObject({ can_manage_media: true, combat_view: true });
+
+    const off = await owner('PUT', `/api/v1/roles/${role.id}`, { can_manage_media: false });
+    expect(off.statusCode).toBe(200);
+    expect((off.json() as RoleBody).can_manage_media).toBe(false);
+    const [stored] = await h.db
+      .select({ canManageMedia: roles.canManageMedia })
+      .from(roles)
+      .where(eq(roles.id, role.id));
+    expect(stored?.canManageMedia).toBe(false);
+
+    await h.db.update(roles).set({ combatView: false }).where(eq(roles.id, role.id));
+    expect(await meOf(role.id)).toMatchObject({ can_manage_media: false, combat_view: false });
+    await h.db
+      .update(players)
+      .set({ roleId: null })
+      .where(eq(players.steamId64, testSteamId(718102)));
+  });
+
+  it('refuses can_manage_media without panel_access, like the other panel flags', async () => {
+    const res = await owner('POST', '/api/v1/roles', {
+      name: 'MediaNoPanel',
+      color: 'blue',
+      can_manage_media: true,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'panel_access_required' });
+  });
+
+  it('returns an etag on read and update, and refuses a stale expected_etag with the fresh role', async () => {
+    const created = await owner('POST', '/api/v1/roles', { name: 'EtagRole', color: 'blue' });
+    const loaded = created.json() as RoleBody;
+    expect(loaded.etag).toMatch(/^[A-Za-z0-9_-]{22}$/);
+
+    const read = await owner('GET', `/api/v1/roles/${loaded.id}`);
+    expect((read.json() as RoleBody).etag).toBe(loaded.etag);
+    expect(read.headers.etag).toBe(`"${loaded.etag}"`);
+    const listed = (await owner('GET', '/api/v1/roles')).json() as RoleBody[];
+    expect(listed.find((r) => r.id === loaded.id)?.etag).toBe(loaded.etag);
+
+    // Editor A saves with the tag it loaded.
+    const first = await owner('PUT', `/api/v1/roles/${loaded.id}`, {
+      squad_permissions: ['kick'],
+      expected_etag: loaded.etag,
+    });
+    expect(first.statusCode).toBe(200);
+    const afterFirst = first.json() as RoleBody & { squad_permissions: string[] };
+    expect(afterFirst.etag).not.toBe(loaded.etag);
+    expect(first.headers.etag).toBe(`"${afterFirst.etag}"`);
+
+    // Editor B still holds the old tag: its wholesale squad_permissions
+    // replacement must not silently undo A's change.
+    const stale = await owner('PUT', `/api/v1/roles/${loaded.id}`, {
+      squad_permissions: ['chat'],
+      expected_etag: loaded.etag,
+    });
+    expect(stale.statusCode).toBe(409);
+    const conflict = stale.json() as {
+      error: string;
+      role: RoleBody & { squad_permissions: string[] };
+    };
+    expect(conflict.error).toBe('role_changed');
+    expect(conflict.role.squad_permissions).toEqual(['kick']);
+    expect(conflict.role.etag).toBe(afterFirst.etag);
+
+    // Retrying with the fresh tag succeeds; omitting the tag keeps last-writer-wins.
+    const retry = await owner('PUT', `/api/v1/roles/${loaded.id}`, {
+      squad_permissions: ['chat'],
+      expected_etag: conflict.role.etag,
+    });
+    expect(retry.statusCode).toBe(200);
+    const legacy = await owner('PUT', `/api/v1/roles/${loaded.id}`, { color: 'red' });
+    expect(legacy.statusCode).toBe(200);
+  });
+
+  it('lets only one of two concurrent updates with the same tag win', async () => {
+    const created = await owner('POST', '/api/v1/roles', { name: 'EtagRace', color: 'blue' });
+    const { id, etag } = created.json() as RoleBody;
+    const [a, b] = await Promise.all([
+      owner('PUT', `/api/v1/roles/${id}`, { squad_permissions: ['kick'], expected_etag: etag }),
+      owner('PUT', `/api/v1/roles/${id}`, { squad_permissions: ['ban'], expected_etag: etag }),
+    ]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
   });
 });

@@ -599,7 +599,12 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/moderation-actions/:id/revert',
     {
       schema: { params: actionIdParams, body: revertBody },
-      config: { audit: { action: 'moderation.revert', resource: 'player' } },
+      // `mod:unban` is the catalogue key for this action (an API token must
+      // carry it); the in-handler guard keeps the live-Squad `ban` check.
+      config: {
+        permissions: ['mod:unban'],
+        audit: { action: 'moderation.revert', resource: 'player' },
+      },
     },
     async (req, reply) => {
       const denied = moderationWriteGuard(req, reply, 'ban');
