@@ -12,11 +12,11 @@ import {
 } from '@squad/db/schema';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { moderationActionPayload, STREAM_NAME } from '@squad/shared-types';
-import { ensureConsumerGroup } from '@squad/worker-kit';
 import { and, eq, inArray } from 'drizzle-orm';
 import pino from 'pino';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { ensureConsumerGroup } from '../../../../packages/worker-kit/src/event-streams.js';
 import { NOTIFY_CONSUMER_GROUP, runNotifyLoop } from '../../../workers/discord/src/consume.js';
 import { encrypt, serialize } from '../../src/lib/crypto.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../../src/lib/rbac.js';
