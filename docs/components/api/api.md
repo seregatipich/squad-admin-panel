@@ -1,6 +1,6 @@
 # `api` — public surface
 
-Routes are registered in [`apps/api/src/server.ts`](../../../apps/api/src/server.ts) and split across files in [`apps/api/src/routes/`](../../../apps/api/src/routes/). Schemas are Zod via `fastify-type-provider-zod`. Interactive docs are served at `/api/docs`.
+Routes are registered in [`apps/api/src/server.ts`](../../../apps/api/src/server.ts) and split across files in [`apps/api/src/routes/`](../../../apps/api/src/routes/). Schemas are Zod via `fastify-type-provider-zod`. Interactive docs are served at `/api/docs`. Operations that do not declare their own get `tags` (first path segment below `/api/v1`), `summary` (`METHOD path`) and a stable snake-case `operationId` (`get_servers_by_id`) from the `onRoute` hook in [`lib/openapi-defaults.ts`](../../../apps/api/src/lib/openapi-defaults.ts).
 
 The complete list of routes with their access rule and audit policy is generated from the code: [route-reference.md](./route-reference.md). The tables below describe the behaviour, payloads and examples of the routes that need more than a one-line entry.
 
