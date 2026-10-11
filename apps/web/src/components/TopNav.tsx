@@ -455,7 +455,8 @@ function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
       open={open}
       onOpenChange={setOpen}
       trigger={{
-        ariaLabel: t('nav.userMenu'),
+        // The visible text is the user's name; WCAG 2.5.3 wants it inside the accessible name.
+        ariaLabel: `${t('nav.userMenu')}: ${displayName}`,
         label: (
           <span className="flex items-center gap-2">
             <span

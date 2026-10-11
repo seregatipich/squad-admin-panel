@@ -31,6 +31,12 @@ function DockTile({
   hovered: boolean;
   onHover: (id: string | null) => void;
 }) {
+  const hoverHandlers = {
+    onMouseEnter: () => onHover(item.id),
+    onMouseLeave: () => onHover(null),
+    onFocus: () => onHover(item.id),
+    onBlur: () => onHover(null),
+  };
   const className = `${TILE_BASE} ${item.active ? TILE_ACTIVE : hovered ? TILE_HOVER : TILE_IDLE}`;
   const content = (
     <>
@@ -42,24 +48,25 @@ function DockTile({
   );
 
   return (
-    <li
-      className="relative"
-      onMouseEnter={() => onHover(item.id)}
-      onMouseLeave={() => onHover(null)}
-      onFocus={() => onHover(item.id)}
-      onBlur={() => onHover(null)}
-    >
+    <li className="relative">
       {item.href ? (
         <Link
           href={item.href}
           aria-label={item.label}
           aria-current={item.active ? 'page' : undefined}
           className={`${className} no-underline`}
+          {...hoverHandlers}
         >
           {content}
         </Link>
       ) : (
-        <button type="button" aria-label={item.label} onClick={item.onClick} className={className}>
+        <button
+          type="button"
+          aria-label={item.label}
+          onClick={item.onClick}
+          className={className}
+          {...hoverHandlers}
+        >
           {content}
         </button>
       )}
