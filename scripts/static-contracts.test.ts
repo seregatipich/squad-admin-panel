@@ -46,24 +46,9 @@ describe('operation script static contracts', () => {
     // The compose, Dockerfile and dependency contracts under scripts/infra-contracts
     // are vitest suites that read repository files and need no database.
     assert.match(testScripts, /vitest run --root scripts\/infra-contracts/);
-    for (const testFile of [
-      'scripts/deploy-workflow.test.ts',
-      'scripts/bootstrap.test.ts',
-      'scripts/deploy-stand.test.ts',
-      'scripts/deploy-entry.test.ts',
-      'scripts/rebuild.test.ts',
-      'scripts/restore.test.ts',
-      'scripts/uninstall.test.ts',
-      'scripts/verify-bridge.test.ts',
-      'scripts/backup-restore-wait-pg.test.ts',
-      'scripts/full-stack-down.test.ts',
-      'scripts/new-test-db.test.ts',
-      'scripts/pre-push-checklist.test.ts',
-      'scripts/static-contracts.test.ts',
-      'scripts/verify-audit-chain.test.ts',
-    ]) {
-      assert.match(testScripts, new RegExp(testFile.replaceAll('.', '\\.')));
-    }
+    // Every `scripts/*.test.ts` runs: the script takes a glob, so a new contract file needs no
+    // registration (a list kept by hand once left a suite out of CI unnoticed).
+    assert.match(testScripts, /"scripts\/\*\.test\.ts"/);
 
     const workflow = readFileSync(path.join(REPOSITORY_ROOT, '.github/workflows/ci.yml'), 'utf8');
     // Scoped to the `scripts` job: other jobs migrate too, and a match there
