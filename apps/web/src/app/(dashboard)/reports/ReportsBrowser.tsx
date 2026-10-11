@@ -18,16 +18,10 @@ import {
 import { apiFetch } from '@/lib/api';
 import type { ReportListItem, ReportLiveView, ReportStatus } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { buildQueueApiQuery, buildQueueQueryString, totalPages } from '@/lib/queue-filters';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import {
-  buildApiQuery,
-  buildQueryString,
-  groupPendingByTarget,
-  parseFilters,
-  STATUS_FILTERS,
-  totalPages,
-} from './helpers';
+import { groupPendingByTarget, parseFilters, STATUS_FILTERS } from './helpers';
 import { ReportCard } from './ReportCard';
 import { ReportGroupBlock } from './ReportGroupBlock';
 import type { ReportListResponse } from './report-types';
@@ -71,7 +65,7 @@ export function ReportsBrowser() {
   const navigate = useCallback(
     (partial: Partial<{ status: '' | ReportStatus; page: number }>) => {
       const next = { ...filters, ...partial, page: partial.page ?? 1 };
-      const qs = buildQueryString(next);
+      const qs = buildQueueQueryString(next);
       router.replace(qs ? `${pathname}?${qs}` : pathname);
     },
     [filters, pathname, router],
@@ -86,7 +80,7 @@ export function ReportsBrowser() {
     setError(null);
     try {
       const data = await apiFetch<ReportListResponse>(
-        `/api/v1/reports?${buildApiQuery({ status: filterStatus, page: filterPage })}`,
+        `/api/v1/reports?${buildQueueApiQuery({ status: filterStatus, page: filterPage })}`,
       );
       if (requestId !== loadRequestId.current) return;
       setReports(data.items);

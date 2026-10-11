@@ -27,21 +27,19 @@ import {
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { buildQueueApiQuery, buildQueueQueryString, totalPages } from '@/lib/queue-filters';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   type AppealFilters,
   type AppealStatus,
   allowedTransitions,
   appealNumberLabel,
-  buildApiQuery,
-  buildQueryString,
   formatDateTime,
   isTerminal,
   NOTE_MAX,
   parseFilters,
   STATUS_FILTERS,
   STATUS_LABELS,
-  totalPages,
 } from './helpers';
 
 const ACTION_LABELS: Record<AppealStatus, string> = {
@@ -135,7 +133,7 @@ export function AppealsBrowser() {
   const navigate = useCallback(
     (partial: Partial<AppealFilters>) => {
       const next = { ...filters, ...partial, page: partial.page ?? 1 };
-      const qs = buildQueryString(next);
+      const qs = buildQueueQueryString(next);
       router.replace(qs ? `${pathname}?${qs}` : pathname);
     },
     [filters, pathname, router],
@@ -167,7 +165,7 @@ export function AppealsBrowser() {
       setError(null);
       try {
         const result = await apiResult<unknown>(
-          `/api/v1/appeals?${buildApiQuery({ status: filterStatus, page: filterPage })}`,
+          `/api/v1/appeals?${buildQueueApiQuery({ status: filterStatus, page: filterPage })}`,
         );
         if (generation !== loadGeneration.current) return;
         if (!result.ok) {
