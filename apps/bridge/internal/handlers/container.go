@@ -197,6 +197,43 @@ func (d *Dispatcher) containerStats(ctx context.Context, req *rpc.Request) rpc.R
 	return rpc.NewSuccessResponse(req.ID, body)
 }
 
+// containerBatchParams is the container_inspect_batch / container_stats_batch
+// payload: up to runner.MaxBatchContainers container names, each checked
+// against the validate.ContainerName allowlist.
+type containerBatchParams struct {
+	Names []string `json:"names"`
+}
+
+// containerInspectBatch inspects several containers with one docker fork. The
+// result lists one entry per distinct name in first-seen order; unknown
+// containers are reported with state "not_found".
+func (d *Dispatcher) containerInspectBatch(ctx context.Context, req *rpc.Request) rpc.Response {
+	p, bad := decodeParams[containerBatchParams](req)
+	if bad != nil {
+		return *bad
+	}
+	res, err := d.Docker.InspectBatch(ctx, p.Names)
+	if err != nil {
+		return failure(req.ID, err)
+	}
+	return success(req.ID, map[string][]runner.InspectResult{"containers": res})
+}
+
+// containerStatsBatch samples several containers with one docker fork. The
+// result lists one entry per distinct name in first-seen order; unknown
+// containers are reported with found=false.
+func (d *Dispatcher) containerStatsBatch(ctx context.Context, req *rpc.Request) rpc.Response {
+	p, bad := decodeParams[containerBatchParams](req)
+	if bad != nil {
+		return *bad
+	}
+	res, err := d.Docker.StatsBatch(ctx, p.Names)
+	if err != nil {
+		return failure(req.ID, err)
+	}
+	return success(req.ID, map[string][]runner.StatsResult{"stats": res})
+}
+
 type containerLogsParams struct {
 	Name string `json:"name"`
 	Tail int    `json:"tail,omitempty"`

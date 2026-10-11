@@ -153,6 +153,10 @@ func (d *Dispatcher) Handle(
 		return d.containerInspect(ctx, req)
 	case "container_stats":
 		return d.containerStats(ctx, req)
+	case "container_inspect_batch":
+		return d.containerInspectBatch(ctx, req)
+	case "container_stats_batch":
+		return d.containerStatsBatch(ctx, req)
 	case "container_logs_follow":
 		return d.containerLogsFollow(ctx, req, onStream)
 	case "depot_update":
