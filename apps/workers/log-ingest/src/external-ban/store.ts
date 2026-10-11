@@ -5,22 +5,22 @@ import {
   moderationActions,
   players,
 } from '@squad/db';
-import {
-  type EventEnvelope,
-  type ExternalBanMatchedPayload,
-  type PlayerConnectedPayload,
-  rconCommandRequestSchema,
-  rconCommandStream,
+import type {
+  EventEnvelope,
+  ExternalBanMatchedPayload,
+  PlayerConnectedPayload,
 } from '@squad/shared-types';
 import { and, eq, or } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { persistEventEnvelope } from '../event-store.js';
+import {
+  announceEnforcementEvent,
+  claimEnforcementCooldown,
+  enqueueKick,
+} from '../kick-enforcement.js';
 import { createPlayerWithHistory } from '../player-identity/create-player.js';
-import { publish } from '../publish.js';
 import type { ExternalBanAction, ExternalBanCache, ExternalBanMatch } from './cache.js';
 
-const EXTERNAL_BAN_COOLDOWN_SECONDS = 60;
 const EXTERNAL_BAN_SYSTEM_LABEL = 'external-ban-worker';
 
 interface AlertRuleConfig {
@@ -73,37 +73,6 @@ async function resolvePlayer(
     .where(filters.length === 1 ? filters[0] : or(...filters))
     .limit(1);
   return raced[0]?.id ?? null;
-}
-
-async function enqueueKick(
-  redis: Pick<Redis, 'xadd'>,
-  serverId: string,
-  target: string,
-  reason: string,
-): Promise<boolean> {
-  const request = rconCommandRequestSchema.parse({
-    request_id: uuidv7(),
-    command: 'AdminKick',
-    args: [target, reason],
-    actor_player_id: null,
-    enqueued_at: new Date().toISOString(),
-  });
-  try {
-    // This is the worker-side equivalent of API sendRconCommandViaWorker:
-    // worker packages enqueue to the allowlisted worker-rcon command stream.
-    await redis.xadd(
-      rconCommandStream(serverId),
-      'MAXLEN',
-      '~',
-      '500',
-      '*',
-      'request',
-      JSON.stringify(request),
-    );
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function raiseAuto3Alert(
@@ -172,14 +141,7 @@ export async function handleExternalBanConnect(
     `externalban:cooldown:${identity}:${match.externalBanId}`;
   const uncooldedMatches: ExternalBanMatch[] = [];
   for (const match of matches) {
-    const claimed = await redis.set(
-      cooldownKey(match),
-      '1',
-      'EX',
-      EXTERNAL_BAN_COOLDOWN_SECONDS,
-      'NX',
-    );
-    if (claimed) uncooldedMatches.push(match);
+    if (await claimEnforcementCooldown(redis, cooldownKey(match))) uncooldedMatches.push(match);
   }
   if (uncooldedMatches.length === 0) {
     return { outcome: 'cooldown', externalBanId: matches[0]?.externalBanId ?? '' };
@@ -258,18 +220,11 @@ export async function handleExternalBanConnect(
       correlation_id: null,
       payload: matchedPayload,
     };
-    await persistEventEnvelope(db, matchedEvent).catch(() => undefined);
-    await publish(redis, matchedEvent).catch(() => undefined);
-    await redis
-      .publish(
-        'live-bus',
-        JSON.stringify({
-          type: 'externalban.matched',
-          ts: matchedEvent.ts,
-          data: { ...matchedPayload, server_id: serverId, kick_enqueued: kickEnqueued },
-        }),
-      )
-      .catch(() => undefined);
+    await announceEnforcementEvent(db, redis, matchedEvent, {
+      ...matchedPayload,
+      server_id: serverId,
+      kick_enqueued: kickEnqueued,
+    });
     if (action === 'alert') {
       await raiseAuto3Alert(db, redis, matchedPayload);
       alerted++;

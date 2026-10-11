@@ -1,8 +1,7 @@
 import { type DatabaseClient, matches } from '@squad/db';
-import { lenientOptional, parseJson } from '@squad/shared-types';
+import { parseRconStatusCache, rconStatusKey } from '@squad/shared-types';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { z } from 'zod';
 import {
   deriveGameMode,
   deriveIsSeed,
@@ -12,10 +11,6 @@ import {
 } from '../parser/match.js';
 
 export const DEFAULT_SEED_ONLINE_THRESHOLD = 20;
-
-const rconStatusKey = (serverId: string) => `rcon:status:${serverId}`;
-
-const rconStatusSchema = z.object({ player_count: lenientOptional(z.number()) });
 
 export interface MatchRedis {
   get(key: string): Promise<string | null>;
@@ -180,16 +175,6 @@ async function closeStaleMatches(
   return { closed: rows.length };
 }
 
-function parseOnlineCount(statusValue: string | null): number | null {
-  if (!statusValue) return null;
-  try {
-    const status = parseJson(rconStatusSchema, statusValue, 'rcon status snapshot');
-    return status.player_count ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export async function handleMatchCommand(
   db: DatabaseClient,
   redis: MatchRedis | null,
@@ -207,7 +192,7 @@ export async function handleMatchCommand(
       serverId: command.serverId,
       startedAt: command.startedAt,
       layer: command.layer,
-      onlineCount: parseOnlineCount(statusValue),
+      onlineCount: parseRconStatusCache(statusValue)?.player_count ?? null,
       seedThreshold: options.seedThreshold,
     });
     return;

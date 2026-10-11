@@ -1,13 +1,12 @@
-import { type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
 import {
-  auditLog,
-  economySettings,
-  playerDailyPresence,
-  players,
-  roles,
-  sessions,
-} from '@squad/db/schema';
+  type AuditEntry,
+  appendAuditEntries,
+  type DatabaseClient,
+  enqueueAdminsCfgSyncForAllServers,
+} from '@squad/db';
+import { economySettings, playerDailyPresence, players, roles, sessions } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 
@@ -112,7 +111,7 @@ export async function runSeedRewardTick(deps: SeedRewardTickDeps): Promise<SeedR
 
     return { skipped: false, granted, revoked, enqueued: reconciliation.enqueued };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     await deps.diag.emit({
       component: 'worker-seed-reward',
       kind: 'seed_reward.run_failed',
@@ -213,7 +212,7 @@ async function reconcileSeedRewardAssignments(
       .groupBy(players.id);
 
     const changes: SeedRewardChange[] = [];
-    const auditRows: (typeof auditLog.$inferInsert)[] = [];
+    const auditEntries: AuditEntry[] = [];
     for (const state of states) {
       const seedSeconds = Number(state.seedSeconds);
       const qualifies = seedSeconds >= thresholdSeconds;
@@ -246,21 +245,17 @@ async function reconcileSeedRewardAssignments(
         .returning({ id: players.id });
       if (!updated) continue;
 
-      auditRows.push({
-        actorKind: 'system',
-        actorPlayerId: null,
-        actorTokenId: null,
-        actorSystemLabel: 'seed-reward',
-        actorIp: null,
+      auditEntries.push({
+        actor: { kind: 'system', label: 'seed-reward' },
         actionType: kind === 'granted' ? 'seed.reward_granted' : 'seed.reward_revoked',
         targetType: 'player',
         targetId: state.playerId,
-        beforeSnapshot: {
+        before: {
           role_id: state.currentRoleId,
           role_expires_at: state.roleExpiresAt?.toISOString() ?? null,
           role_comment: state.roleComment,
         },
-        afterSnapshot: {
+        after: {
           role_id: afterRoleId,
           role_expires_at: null,
           role_comment: afterRoleComment,
@@ -273,7 +268,6 @@ async function reconcileSeedRewardAssignments(
           to_day: window.toDay,
         },
         statusCode: 200,
-        rowHash: Buffer.from([]),
       });
       changes.push({
         kind,
@@ -298,7 +292,7 @@ async function reconcileSeedRewardAssignments(
     // holds a global advisory lock until commit, so writing rows one by one
     // inside the loop, or anything after them, would block every other audit
     // writer for the rest of the pass.
-    if (auditRows.length > 0) await tx.insert(auditLog).values(auditRows);
+    await appendAuditEntries(tx, auditEntries);
     return { configured: true, ...window, rewardRoleId, thresholdSeconds, changes, enqueued };
   });
 }
