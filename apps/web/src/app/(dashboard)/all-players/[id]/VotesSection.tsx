@@ -13,7 +13,8 @@ import {
   StatTile,
   StatusBadge,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import {
   type PlayerVoteStats,
   parsePlayerVoteStats,
@@ -57,7 +58,7 @@ export function VotesSection({ playerId }: { playerId: string }) {
         if (!cancelled && body) setData(body);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
+        if (!cancelled) setError(describeLoadError(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

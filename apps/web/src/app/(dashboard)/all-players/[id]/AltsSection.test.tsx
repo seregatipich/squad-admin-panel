@@ -168,7 +168,105 @@ describe('AltsSection', () => {
     expand();
     const banner = await screen.findByRole('alert');
     expect(banner).toHaveTextContent('Не удалось загрузить возможные альты');
-    expect(banner).toHaveTextContent('HTTP 503');
+    expect(banner).toHaveTextContent('Сервер вернул ошибку (код 503).');
     expect(within(banner).getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+
+  describe('decisions', () => {
+    const decided = (id: string, status: 'confirmed' | 'rejected') => ({
+      ...candidate(id, 50),
+      link: {
+        id: `link-of-${id}`,
+        link_type: status === 'confirmed' ? ('alt' as const) : ('unrelated' as const),
+        status,
+        note: null,
+        decided_by_name: 'Админ',
+        decided_at: '2026-07-02T00:00:00.000Z',
+      },
+    });
+
+    function stubDecisionApi(candidates: unknown[], total = candidates.length) {
+      const writes: Array<{ url: string; method: string; body: unknown }> = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (init?.method && init.method !== 'GET') {
+            writes.push({
+              url,
+              method: init.method,
+              body: init.body ? JSON.parse(String(init.body)) : null,
+            });
+            return Promise.resolve(new Response('{}', { status: 200 }));
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(url.includes('/links') ? { links: [] } : { candidates, total }),
+              {
+                status: 200,
+              },
+            ),
+          );
+        }),
+      );
+      return writes;
+    }
+
+    // Regression: POST answers 409 link_exists for a pair that already has a
+    // decision, so «Подтвердить» on a rejected pair always failed.
+    it('changes a rejected decision through PATCH on the existing link', async () => {
+      const writes = stubDecisionApi([decided('Rejected-1', 'rejected')]);
+      render(<AltsSection playerId="player-1" />);
+      expand();
+      fireEvent.click(await screen.findByRole('button', { name: 'Все кандидаты' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Подтвердить' }));
+
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(writes[0]).toEqual({
+        url: '/api/v1/player-links/link-of-Rejected-1',
+        method: 'PATCH',
+        body: { link_type: 'alt', status: 'confirmed' },
+      });
+      expect(screen.queryByRole('button', { name: 'Отклонить' })).not.toBeInTheDocument();
+    });
+
+    it('offers only «Отклонить» for a confirmed pair and sends it as PATCH', async () => {
+      const writes = stubDecisionApi([decided('Confirmed-1', 'confirmed')]);
+      render(<AltsSection playerId="player-1" />);
+      expand();
+      expect(await screen.findByText('Подтверждено')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Все кандидаты' }));
+      expect(screen.queryByRole('button', { name: 'Подтвердить' })).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Отклонить' }));
+
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(writes[0]).toMatchObject({
+        url: '/api/v1/player-links/link-of-Confirmed-1',
+        method: 'PATCH',
+        body: { link_type: 'unrelated', status: 'rejected' },
+      });
+    });
+
+    it('creates the first decision for an undecided pair through POST', async () => {
+      const writes = stubDecisionApi([candidate('Fresh-1', 40)]);
+      render(<AltsSection playerId="player-1" />);
+      expand();
+      fireEvent.click(await screen.findByRole('button', { name: 'Все кандидаты' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Подтвердить' }));
+
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(writes[0]).toMatchObject({
+        url: '/api/v1/players/player-1/links',
+        method: 'POST',
+        body: { other_player_id: 'Fresh-1', link_type: 'alt', status: 'confirmed' },
+      });
+    });
+
+    it('labels a capped candidate list with the server total', async () => {
+      stubDecisionApi([candidate('Alt-1', 40)], 250);
+      render(<AltsSection playerId="player-1" />);
+      expand();
+      expect(await screen.findByText(/показаны 1 из 250/)).toBeInTheDocument();
+    });
   });
 });

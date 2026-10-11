@@ -25,7 +25,8 @@ import {
   TextInput,
   Toolbar,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   type AppealFilters,
@@ -79,16 +80,23 @@ const STATUS_STATE: Record<AppealStatus, StatusState> = {
 
 const DECIDE_ERROR_TEXT: Record<string, string> = {
   appeal_already_decided: 'Заявка уже решена другим модератором.',
+  appeal_status_changed: 'Статус заявки уже изменил другой модератор. Список обновлён.',
   appeal_not_found: 'Заявка не найдена — возможно, её уже удалили.',
   invalid_transition: 'Такой переход статуса недопустим для текущего состояния заявки.',
   bans_cfg_conflict: 'Не удалось синхронизировать снятие бана с конфигом серверов.',
   forbidden: 'Недостаточно прав для решения по апелляциям.',
 };
 
+const SESSION_EXPIRED_TEXT = 'Сессия истекла. Войдите в панель заново.';
+
 function decideErrorText(error: unknown, status: number): string {
+  if (status === 401) return SESSION_EXPIRED_TEXT;
   if (typeof error === 'string' && DECIDE_ERROR_TEXT[error]) return DECIDE_ERROR_TEXT[error];
-  return `Не удалось обработать апелляцию (HTTP ${status}).`;
+  return `Не удалось обработать апелляцию. ${describeHttpStatus(status)}`;
 }
+
+/** A load failure whose message is already Russian and is shown as is. */
+class QueueLoadError extends Error {}
 
 const PAGINATION_LABELS = {
   previous: 'Назад',
@@ -138,6 +146,8 @@ export function AppealsBrowser() {
   // every render and never settle.
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
+  // Bumped by every list request: an older response must not overwrite a newer one.
+  const loadGeneration = useRef(0);
 
   const { status: filterStatus, page: filterPage } = filters;
   const load = useCallback(
@@ -147,22 +157,30 @@ export function AppealsBrowser() {
       // every note-input field, losing focus/cursor in an operator's unrelated
       // in-progress reply for no reason (#486). Only a real first load — or an
       // explicit filter/page change — shows the loading skeleton.
-      if (!options?.silent) setLoading(true);
+      loadGeneration.current += 1;
+      const generation = loadGeneration.current;
+      if (!options?.silent) {
+        setLoading(true);
+        // The rows belong to the previous filter or page.
+        setItems([]);
+      }
       setError(null);
       try {
         const result = await apiResult<unknown>(
           `/api/v1/appeals?${buildApiQuery({ status: filterStatus, page: filterPage })}`,
         );
+        if (generation !== loadGeneration.current) return;
         if (!result.ok) {
-          if (result.error.status === 403 || result.error.status === 401) {
+          if (result.error.status === 401) throw new QueueLoadError(SESSION_EXPIRED_TEXT);
+          if (result.error.status === 403) {
             setForbidden(true);
             setItems([]);
             return;
           }
-          throw new Error(describeHttpError(result.error));
+          throw new QueueLoadError(describeLoadError(result.error));
         }
         const parsed = appealListResponseSchema.safeParse(result.data);
-        if (!parsed.success) throw new Error('Неожиданный формат ответа сервера');
+        if (!parsed.success) throw new QueueLoadError('Неожиданный формат ответа сервера');
         const data = parsed.data;
         setForbidden(false);
         // A decision made on the last remaining item of a page (or a status
@@ -176,9 +194,10 @@ export function AppealsBrowser() {
         setItems(data.items);
         setTotal(data.total);
       } catch (e) {
-        setError((e as Error).message);
+        if (generation !== loadGeneration.current) return;
+        setError(e instanceof QueueLoadError ? e.message : describeLoadError(e));
       } finally {
-        setLoading(false);
+        if (generation === loadGeneration.current) setLoading(false);
       }
     },
     [filterStatus, filterPage],
@@ -211,6 +230,10 @@ export function AppealsBrowser() {
       });
       if (!result.ok) {
         const parsed = appealErrorResponseSchema.safeParse(result.error.jsonBody());
+        // The queue is stale whenever a decision is refused (another moderator got
+        // there first, the status moved on): refresh it, then report the reason,
+        // because the reload clears the error banner.
+        await load({ silent: true });
         setError(
           decideErrorText(parsed.success ? parsed.data.error : undefined, result.error.status),
         );
@@ -218,7 +241,7 @@ export function AppealsBrowser() {
       }
       await load({ silent: true });
     } catch (e) {
-      setError(`Ошибка сети: ${(e as Error).message}`);
+      setError(describeLoadError(e));
     } finally {
       setBusyAction(null);
     }
@@ -284,25 +307,27 @@ export function AppealsBrowser() {
       {loading ? (
         <Skeleton variant="card" count={3} label="Загрузка апелляций" />
       ) : items.length === 0 ? (
-        <Card padding="none">
-          {filters.status ? (
-            <EmptyState
-              variant="filtered"
-              title="Апелляций нет"
-              description="По выбранному статусу заявок не нашлось."
-              action={
-                <Button size="sm" onClick={() => navigate({ status: '' })}>
-                  Сбросить фильтр
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              title="Апелляций нет"
-              description="Заявки появятся здесь, как только забаненный игрок отправит апелляцию с публичного портала."
-            />
-          )}
-        </Card>
+        error ? null : (
+          <Card padding="none">
+            {filters.status ? (
+              <EmptyState
+                variant="filtered"
+                title="Апелляций нет"
+                description="По выбранному статусу заявок не нашлось."
+                action={
+                  <Button size="sm" onClick={() => navigate({ status: '' })}>
+                    Сбросить фильтр
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title="Апелляций нет"
+                description="Заявки появятся здесь, как только забаненный игрок отправит апелляцию с публичного портала."
+              />
+            )}
+          </Card>
+        )
       ) : (
         <ul className="space-y-4">
           {items.map((appeal) => (

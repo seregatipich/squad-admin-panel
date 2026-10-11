@@ -175,7 +175,7 @@ describe('GeoAnomaliesSection', () => {
     render(<GeoAnomaliesSection playerId="p-1" />);
 
     expect(await screen.findByText('Не удалось загрузить гео-аномалии')).toBeInTheDocument();
-    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
+    expect(screen.getByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
 

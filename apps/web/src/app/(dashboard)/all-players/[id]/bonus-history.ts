@@ -221,10 +221,11 @@ const PURCHASE_ERROR_TEXT: Record<string, string> = {
 
 /**
  * Russian text for an error code of the bonus-shop purchase and the VIP
- * subscription grant routes, which share the tier/ledger guards.
+ * subscription grant routes, which share the tier/ledger guards. An unmapped
+ * code gets a generic Russian sentence instead of the raw identifier.
  */
 export function purchaseErrorText(code: string): string {
-  return PURCHASE_ERROR_TEXT[code] ?? `Ошибка: ${code}`;
+  return PURCHASE_ERROR_TEXT[code] ?? 'Сервер отклонил операцию. Обновите страницу и повторите.';
 }
 
 export interface AdjustValidation {
@@ -232,12 +233,25 @@ export interface AdjustValidation {
   comment: string;
 }
 
+/** Largest absolute adjustment the API accepts (`adjustBody` in `apps/api/src/routes/economy.ts`). */
+const ADJUST_AMOUNT_MAX = 2_147_483_647;
+
+/**
+ * Checks a balance adjustment form before it is sent.
+ *
+ * @param amountRaw Signed amount as typed.
+ * @param comment Mandatory audit comment.
+ * @returns The request body, or a Russian validation message.
+ */
 export function validateAdjust(amountRaw: string, comment: string): AdjustValidation | string {
   const trimmed = amountRaw.trim();
   if (!trimmed) return 'Укажите сумму корректировки.';
   const amount = Number(trimmed);
   if (!Number.isInteger(amount)) return 'Сумма должна быть целым числом.';
   if (amount === 0) return 'Сумма не может быть нулевой.';
+  if (Math.abs(amount) > ADJUST_AMOUNT_MAX) {
+    return `Сумма не может превышать ${ADJUST_AMOUNT_MAX} по модулю.`;
+  }
   const trimmedComment = comment.trim();
   if (!trimmedComment) return 'Комментарий обязателен.';
   if (trimmedComment.length > 512) return 'Комментарий не длиннее 512 символов.';

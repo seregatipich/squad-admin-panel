@@ -19,8 +19,9 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
 import { serverLabel } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import {
   buildSeedContributionUrl,
   formatSeedDuration,
@@ -56,7 +57,7 @@ export function SeedContributionSection({ playerId }: { playerId: string }) {
         setData(parsed);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
+        if (!cancelled) setError(describeLoadError(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

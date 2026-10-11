@@ -19,7 +19,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import {
   type AltCandidate,
   formatRejectedMark,
@@ -67,6 +68,7 @@ export function AltsSection({ playerId }: { playerId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [links, setLinks] = useState<PlayerLink[]>([]);
   const [candidates, setCandidates] = useState<AltCandidate[]>([]);
+  const [totalCandidates, setTotalCandidates] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [savingCandidate, setSavingCandidate] = useState<string | null>(null);
 
@@ -93,9 +95,10 @@ export function AltsSection({ playerId }: { playerId: string }) {
         if (!linksBody || !candidatesBody) throw new Error('invalid response shape');
         setLinks(linksBody.links);
         setCandidates(candidatesBody.candidates);
+        setTotalCandidates(candidatesBody.total);
         setLoaded(true);
       } catch (err) {
-        setError(describeHttpError(err));
+        setError(describeLoadError(err));
       } finally {
         setLoading(false);
       }
@@ -107,18 +110,29 @@ export function AltsSection({ playerId }: { playerId: string }) {
     async (candidate: AltCandidate, status: 'confirmed' | 'rejected') => {
       setSavingCandidate(candidate.player_id);
       setError(null);
+      const linkType = status === 'confirmed' ? 'alt' : 'unrelated';
       try {
-        await apiSend(`/api/v1/players/${playerId}/links`, {
-          method: 'POST',
-          json: {
-            other_player_id: candidate.player_id,
-            link_type: status === 'confirmed' ? 'alt' : 'unrelated',
-            status,
-          },
-        });
+        // A pair holds a single decision (the POST answers 409 `link_exists`
+        // for a second one), so changing it goes through the existing row.
+        if (candidate.link) {
+          await apiSend(`/api/v1/player-links/${candidate.link.id}`, {
+            method: 'PATCH',
+            json: { link_type: linkType, status },
+          });
+        } else {
+          await apiSend(`/api/v1/players/${playerId}/links`, {
+            method: 'POST',
+            json: { other_player_id: candidate.player_id, link_type: linkType, status },
+          });
+        }
         await load(true);
       } catch (err) {
-        setError(describeHttpError(err));
+        if (err instanceof ApiError && err.status === 409) {
+          // Another admin decided this pair first: the reload shows their verdict.
+          await load(true);
+          return;
+        }
+        setError(describeLoadError(err));
       } finally {
         setSavingCandidate(null);
       }
@@ -200,7 +214,12 @@ export function AltsSection({ playerId }: { playerId: string }) {
 
               <section className="space-y-2">
                 <h3 className="text-[13px] font-semibold text-ink">
-                  Топ кандидатов{unresolved.length ? ` (${unresolved.length})` : ''}
+                  Топ кандидатов
+                  {totalCandidates > candidates.length
+                    ? ` (показаны ${candidates.length} из ${totalCandidates})`
+                    : unresolved.length
+                      ? ` (${unresolved.length})`
+                      : ''}
                 </h3>
                 {candidateRows.length === 0 ? (
                   <EmptyState
@@ -257,14 +276,18 @@ export function AltsSection({ playerId }: { playerId: string }) {
                               )}
                             </Td>
                             <Td>
-                              {isRejected ? (
-                                <span className="text-xs text-ink-3">
-                                  {candidate.link
-                                    ? formatRejectedMark(candidate.link)
-                                    : 'Отклонено'}
-                                </span>
-                              ) : showAll ? (
-                                <span className="flex gap-1.5">
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                {candidate.link?.status === 'confirmed' ? (
+                                  <Badge tone="good" size="sm">
+                                    Подтверждено
+                                  </Badge>
+                                ) : null}
+                                {candidate.link && isRejected ? (
+                                  <span className="text-xs text-ink-3">
+                                    {formatRejectedMark(candidate.link)}
+                                  </span>
+                                ) : null}
+                                {showAll && candidate.link?.status !== 'confirmed' ? (
                                   <Button
                                     size="sm"
                                     disabled={savingCandidate !== null}
@@ -272,6 +295,8 @@ export function AltsSection({ playerId }: { playerId: string }) {
                                   >
                                     Подтвердить
                                   </Button>
+                                ) : null}
+                                {showAll && !isRejected ? (
                                   <Button
                                     size="sm"
                                     disabled={savingCandidate !== null}
@@ -279,8 +304,8 @@ export function AltsSection({ playerId }: { playerId: string }) {
                                   >
                                     Отклонить
                                   </Button>
-                                </span>
-                              ) : null}
+                                ) : null}
+                              </span>
                             </Td>
                           </TableRow>
                         );
