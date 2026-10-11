@@ -10,6 +10,10 @@
  * it on its own inline hydration scripts; that only happens at request time,
  * which is why the root layout renders every page dynamically.
  *
+ * `form-action 'self'` stops an injected `<form>` from posting the operator's
+ * input to a foreign origin (`default-src` does not cover form targets). Frames
+ * need no directive of their own: `frame-src` falls back to `default-src 'self'`.
+ *
  * `style-src` keeps `'unsafe-inline'`: React `style={{…}}` attributes cannot
  * carry a nonce, and inline styles cannot execute code.
  *
@@ -53,5 +57,5 @@ const STEAM_AVATAR_HOSTS = 'https://avatars.steamstatic.com https://avatars.akam
  */
 export function contentSecurityPolicy({ nonce, production }: PolicyOptions): string {
   const scriptSrc = `script-src 'self' 'nonce-${nonce}'${production ? '' : " 'unsafe-eval'"}`;
-  return `default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${STEAM_AVATAR_HOSTS}; font-src 'self' data:; worker-src 'self' blob:`;
+  return `default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${STEAM_AVATAR_HOSTS}; font-src 'self' data:; worker-src 'self' blob:`;
 }
