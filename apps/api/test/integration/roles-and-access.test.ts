@@ -303,6 +303,65 @@ describeIfDb('flag dependency — panel_access=false ⇒ flags off', () => {
     expect(res.statusCode).toBe(400);
     expect((res.json() as { error: string }).error).toBe('panel_access_required_for_view_ips');
   });
+
+  it.each([
+    'can_manage_issues',
+    'can_manage_ban_sources',
+    'can_manage_integrations',
+    'can_manage_clans',
+    'can_manage_economy',
+    'can_handle_reports',
+    'can_manage_infrastructure',
+  ])('rejects creating a role with panel_access=false but %s=true', async (flag) => {
+    const name = `dep-${flag}-${Date.now()}`;
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/roles',
+      headers: {
+        cookie: await loginAsSteam(OWNER_STEAM),
+        'content-type': 'application/json',
+      },
+      payload: JSON.stringify({ name, color: '#123456', panel_access: false, [flag]: true }),
+    });
+    expect(res.statusCode).toBe(400);
+    expect((res.json() as { error: string }).error).toBe('panel_access_required');
+    expect(await h.db.select().from(roles).where(eq(roles.name, name))).toHaveLength(0);
+  });
+
+  it('rejects turning panel_access off while a panel flag stays on, and setting one on a panel-less role', async () => {
+    const cookie = await loginAsSteam(OWNER_STEAM);
+    const created = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/roles',
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        name: `dep-update-${Date.now()}`,
+        color: '#123456',
+        panel_access: true,
+        can_manage_clans: true,
+      }),
+    });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const put = (payload: Record<string, unknown>) =>
+      h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/roles/${id}`,
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: JSON.stringify(payload),
+      });
+
+    const keepsClans = await put({ panel_access: false });
+    expect(keepsClans.statusCode).toBe(400);
+    expect((keepsClans.json() as { error: string }).error).toBe('panel_access_required');
+
+    const clearsAll = await put({ panel_access: false, can_manage_clans: false });
+    expect(clearsAll.statusCode).toBe(200);
+
+    const flagWithoutPanel = await put({ can_manage_economy: true });
+    expect(flagWithoutPanel.statusCode).toBe(400);
+    expect((flagWithoutPanel.json() as { error: string }).error).toBe('panel_access_required');
+  });
 });
 
 describeIfDb('ALT-8 (#126): can_view_ips role flag gating player:view_ips', () => {
