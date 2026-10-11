@@ -26,7 +26,7 @@ Idempotency is a single Redis layer, per consumer group (`worker-discord`, `work
 1. Before acting, the consumer checks `dedup:{group}:{event_id}`; if present it only `XACK`s.
 2. After the side effect succeeds it runs `SET dedup:{group}:{event_id} 1 EX 86400 NX`, then `XACK`s.
 
-If the consumer crashes after the side effect but before the key is set or the `XACK`, the event is redelivered and the effect can run again, so side effects should tolerate a repeat. The `processed_events` table is no longer written by any producer or consumer (#62); `worker-event-partition` only prunes leftover rows. `events` rows are deduplicated by their `(event_id, occurred_at)` primary key.
+If the consumer crashes after the side effect but before the key is set or the `XACK`, the event is redelivered and the effect can run again, so side effects should tolerate a repeat. The `processed_events` table is no longer written or pruned by anything (#62); it is kept only for rollback compatibility. `events` rows are deduplicated by their `(event_id, occurred_at)` primary key.
 
 Producers (`worker-log-ingest`, `worker-ban-sync`) also set a `dedup:` key under their own group so a replayed log line is not appended to the stream twice; it is released when `XADD` fails.
 
