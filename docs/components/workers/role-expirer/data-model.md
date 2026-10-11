@@ -67,7 +67,7 @@ in (`admin`, `player`) and `window_days` between 1 and 90.
 | `roles` | read | `panel_access`, `is_system_role` of the tier role (escalation guard). |
 | `players` | read `FOR UPDATE`, write | `applyVipGrant` locks the row, then writes `bonus_balance`, `role_id`, `role_expires_at`, `updated_at`. |
 | `bonus_transactions` | insert | `player_id`, `amount = -price`, `type = 'spend'`, `reference_type = 'vip_subscription'`, `reference_id = <subscription id>`, `actor_player_id = NULL`. Skipped when the price is 0. |
-| `vip_subscriptions` | update | `next_renewal_at` advanced by `renews_every_days` from the due date, guarded by `id`, `status = 'active'` and `next_renewal_at` equal to the scanned value. |
+| `vip_subscriptions` | update | `next_renewal_at` moved to the first `renews_every_days` grid date after now (`due date + k * period`, k >= 1; one charge however many periods are overdue), guarded by `id`, `status = 'active'` and `next_renewal_at` equal to the scanned value. |
 | `admins_cfg_sync_outbox` | insert | One row per container server, inside the charge transaction. |
 | `audit_log` | insert | `player.subscription.renew` inside the charge transaction: `before_snapshot` (`next_renewal_at`), `after_snapshot` (`next_renewal_at`, `role_expires_at`, `bonus_balance`), `context` (`subscription_id`, `tier_id`, `price_bonuses`, `renewed_at`). |
 

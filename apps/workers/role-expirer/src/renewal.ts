@@ -1,9 +1,4 @@
-import {
-  applyVipGrant,
-  type DatabaseClient,
-  enqueueAdminsCfgSyncForAllServers,
-  nextRenewalAfter,
-} from '@squad/db';
+import { applyVipGrant, type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
 import {
   alertEvents,
   players,
@@ -36,6 +31,30 @@ export interface DueSubscription {
   /** Snapshot period — never re-read from the catalog. */
   renewsEveryDays: number;
   nextRenewalAt: Date;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The billing date to store after charging one period for a subscription that
+ * was due at `dueAt`: the first date on the subscription's period grid
+ * (`dueAt + k * days`, k >= 1) that lies strictly after `now`.
+ *
+ * Advancing a single period from `dueAt` made a worker outage compound: every
+ * hourly pass after it charged one more missed period until the stored date
+ * caught up with the clock. Skipping straight to the next grid date after `now`
+ * bills one period for an overdue subscription however long the outage lasted,
+ * and keeps the date on the original grid (so the `VIP_RENEWAL_LEAD_MS` lead
+ * built into `dueAt` survives).
+ *
+ * @param dueAt the `next_renewal_at` that just came due
+ * @param days period length in days
+ * @param now the time of the renewal pass
+ */
+export function nextRenewalAfterNow(dueAt: Date, days: number, now: Date): Date {
+  const periodMs = days * DAY_MS;
+  const elapsedPeriods = Math.max(0, Math.floor((now.getTime() - dueAt.getTime()) / periodMs));
+  return new Date(dueAt.getTime() + (elapsedPeriods + 1) * periodMs);
 }
 
 /** Why a subscription could not be renewed and was therefore ended. */
@@ -134,7 +153,10 @@ export interface SubscriptionRenewalResult {
  *
  * For every active subscription whose `next_renewal_at` has come due, charges
  * the snapshot price against the player's bonus balance and pushes both
- * `players.role_expires_at` and `next_renewal_at` forward by one period. A
+ * `players.role_expires_at` forward by one period and moves `next_renewal_at`
+ * to the first date on the subscription's period grid after now
+ * ({@link nextRenewalAfterNow}), so a subscription overdue after an outage is
+ * charged once, never once per missed period. A
  * subscription that cannot be charged — short balance, or a role collision
  * that makes the grant impossible — flips to `expired` and the player is
  * notified; its role is NOT removed here, because the already-paid period must
@@ -177,7 +199,11 @@ export async function runSubscriptionRenewalTick(
           price: subscription.priceBonuses,
           days: subscription.renewsEveryDays,
           dueAt: subscription.nextRenewalAt,
-          nextRenewalAt: nextRenewalAfter(subscription.nextRenewalAt, subscription.renewsEveryDays),
+          nextRenewalAt: nextRenewalAfterNow(
+            subscription.nextRenewalAt,
+            subscription.renewsEveryDays,
+            now,
+          ),
           now,
           syncEvent,
         });

@@ -81,6 +81,55 @@ describe('runSubscriptionRenewalTick', () => {
     expect(deps.expireSubscription).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['exactly due', 0, 30],
+    ['overdue by part of a period', 0.5, 30],
+    ['overdue by exactly one period', 1, 60],
+    ['overdue by several periods', 3.2, 120],
+  ])(
+    'charges once when %s and lands on the first grid date after now',
+    async (_label, overduePeriods, gridDays) => {
+      const dueAt = new Date(NOW.getTime() - overduePeriods * 30 * DAY_MS);
+      const deps = makeDeps({ dueSubscriptions: [due({ nextRenewalAt: dueAt })] });
+
+      const result = await runSubscriptionRenewalTick(deps);
+
+      expect(result).toMatchObject({ renewed: 1, expired: 0 });
+      expect(deps.chargeRenewal).toHaveBeenCalledTimes(1);
+      const { nextRenewalAt } = vi.mocked(deps.chargeRenewal).mock.calls[0]?.[0] ?? {};
+      expect(nextRenewalAt).toEqual(new Date(dueAt.getTime() + gridDays * DAY_MS));
+      expect(nextRenewalAt?.getTime()).toBeGreaterThan(NOW.getTime());
+      expect(nextRenewalAt?.getTime() - NOW.getTime()).toBeLessThanOrEqual(30 * DAY_MS);
+    },
+  );
+
+  it('keeps an overdue subscription on its original period grid', async () => {
+    const dueAt = new Date('2026-05-01T06:00:00.000Z');
+    const deps = makeDeps({
+      dueSubscriptions: [due({ nextRenewalAt: dueAt, renewsEveryDays: 7 })],
+    });
+
+    await runSubscriptionRenewalTick(deps);
+
+    const { nextRenewalAt } = vi.mocked(deps.chargeRenewal).mock.calls[0]?.[0] ?? {};
+    expect(nextRenewalAt).toEqual(new Date('2026-07-31T06:00:00.000Z'));
+  });
+
+  it('still expires an overdue subscription whose balance is short, without touching the schedule', async () => {
+    const deps = makeDeps({
+      dueSubscriptions: [due({ nextRenewalAt: new Date(NOW.getTime() - 95 * DAY_MS) })],
+      charge: vi.fn().mockResolvedValue({ status: 'insufficient_balance', balance: 3 }),
+    });
+
+    const result = await runSubscriptionRenewalTick(deps);
+
+    expect(result).toMatchObject({ renewed: 0, expired: 1 });
+    expect(deps.expireSubscription).toHaveBeenCalledTimes(1);
+    expect(deps.notifySubscriptionExpired).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'insufficient_balance', balance: 3 }),
+    );
+  });
+
   it('hands the tier to the charge, which audits the renewal in its own transaction (#991, #992)', async () => {
     const deps = makeDeps({ dueSubscriptions: [due(), due({ id: 'sub-2' })] });
 
