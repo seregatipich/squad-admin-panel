@@ -109,8 +109,7 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
       const startsAt = new Date(body.starts_at);
       const endsAt = new Date(body.ends_at);
       if (endsAt.getTime() <= startsAt.getTime()) {
-        reply.code(400);
-        return { error: 'invalid_bounds' };
+        return reply.code(400).send({ error: 'invalid_bounds' });
       }
 
       const id = uuidv7();
@@ -132,8 +131,7 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
 
       const after = await loadRow(id);
       if (!after) {
-        reply.code(500);
-        return { error: 'persist_failed' };
+        return reply.code(500).send({ error: 'persist_failed' });
       }
 
       req.auditSnapshots = { before: null, after: serialize(after), targetId: id };
@@ -159,23 +157,20 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const before = await loadRow(req.params.id);
       if (!before) {
-        reply.code(404);
-        return { error: 'season_not_found' };
+        return reply.code(404).send({ error: 'season_not_found' });
       }
       // A finalized season's materialised rows are frozen, so its window and
       // lifecycle must stop moving too — otherwise the stored slice would no
       // longer describe the season it belongs to.
       if (before.finalized) {
-        reply.code(422);
-        return { error: 'season_finalized' };
+        return reply.code(422).send({ error: 'season_finalized' });
       }
 
       const body = req.body;
       const nextStartsAt = body.starts_at ? new Date(body.starts_at) : before.startsAt;
       const nextEndsAt = body.ends_at ? new Date(body.ends_at) : before.endsAt;
       if (nextEndsAt.getTime() <= nextStartsAt.getTime()) {
-        reply.code(400);
-        return { error: 'invalid_bounds' };
+        return reply.code(400).send({ error: 'invalid_bounds' });
       }
 
       const updates: Partial<typeof seasons.$inferInsert> = { updatedAt: new Date() };
@@ -203,14 +198,12 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
         return { error: conflict.error };
       }
       if (updatedRows.length === 0) {
-        reply.code(422);
-        return { error: 'season_finalized' };
+        return reply.code(422).send({ error: 'season_finalized' });
       }
 
       const after = await loadRow(req.params.id);
       if (!after) {
-        reply.code(500);
-        return { error: 'persist_failed' };
+        return reply.code(500).send({ error: 'persist_failed' });
       }
 
       req.auditSnapshots = { before: serialize(before), after: serialize(after) };

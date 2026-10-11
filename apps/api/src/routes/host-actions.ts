@@ -20,8 +20,7 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         if (/closed|reset|EPIPE/i.test(message)) {
           return { status: 'restarting' };
         }
-        reply.code(502);
-        return { error: 'bridge_unreachable', detail: message };
+        return reply.code(502).send({ error: 'bridge_unreachable', detail: message });
       }
     },
   );
@@ -89,8 +88,7 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         req.log.error({ err: message }, 'docker_prune failed');
-        reply.code(502);
-        return { error: 'docker_prune_failed', detail: message };
+        return reply.code(502).send({ error: 'docker_prune_failed', detail: message });
       }
     },
   );

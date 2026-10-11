@@ -326,8 +326,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       const required = requiredKeyFor(actionType, banLength, banSubject);
       const actor = requestUser(req);
       if (!actor.permissions.permissions.has(required)) {
-        reply.code(403);
-        return { error: 'forbidden', required };
+        return reply.code(403).send({ error: 'forbidden', required });
       }
 
       const [server] = await app.db
@@ -336,8 +335,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
         .limit(1);
       if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
 
       // Repeated ids collapse: a player selected twice must be enforced once.

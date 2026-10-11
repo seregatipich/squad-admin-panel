@@ -152,8 +152,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       if (query.cursor) {
         const cursor = cursorCodec.decode(query.cursor);
         if (!cursor) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
+          return reply.code(400).send({ error: 'invalid_cursor' });
         }
         const cursorSentAt = cursor.at.toISOString();
         const cursorId = cursor.id.toString();

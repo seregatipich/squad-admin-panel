@@ -64,17 +64,14 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (player.steamId64 == null) {
-        reply.code(409);
-        return { error: 'no_steam_id' };
+        return reply.code(409).send({ error: 'no_steam_id' });
       }
       const apiKey = app.config.STEAM_API_KEY ?? '';
       if (!apiKey) {
-        reply.code(503);
-        return { error: 'steam_api_key_missing' };
+        return reply.code(503).send({ error: 'steam_api_key_missing' });
       }
 
       const steamId64 = player.steamId64;
@@ -98,8 +95,7 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
           },
           'steam refresh aborted: Steam Web API did not answer',
         );
-        reply.code(502);
-        return { error: 'steam_api_error' };
+        return reply.code(502).send({ error: 'steam_api_error' });
       }
 
       const vacBanCount = ban.vacBanCount;

@@ -39,13 +39,11 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const level = await clanManageLevel(clan.id, user);
       if (!level) {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const [member] = await app.db
         .select({
@@ -58,14 +56,12 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(clanMembers.clanId, clan.id), eq(clanMembers.playerId, req.params.playerId)))
         .limit(1);
       if (!member) {
-        reply.code(404);
-        return { error: 'member_not_found' };
+        return reply.code(404).send({ error: 'member_not_found' });
       }
       // Like adding and removing members, a deputy acts on rank-and-file
       // members only — never on the leader, another deputy or itself (#125).
       if (level === 'deputy' && member.memberRole !== 'member') {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
 
       const enabled = req.body.enabled;
@@ -85,8 +81,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
       if (enabled) {
         const now = new Date();
         if (clan.priorityExpiresAt && clan.priorityExpiresAt <= now) {
-          reply.code(409);
-          return { error: 'priority_expired' };
+          return reply.code(409).send({ error: 'priority_expired' });
         }
         if (member.roleId) {
           const [conflict] = await app.db
@@ -100,8 +95,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
             )
             .limit(1);
           if (conflict) {
-            reply.code(409);
-            return { error: 'priority_source_conflict' };
+            return reply.code(409).send({ error: 'priority_source_conflict' });
           }
         }
       }
@@ -157,14 +151,14 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (err instanceof PriorityPoolLimitError) {
-          reply.code(409);
-          return { error: 'priority_pool_limit', limit: err.limit, used: err.used };
+          return reply
+            .code(409)
+            .send({ error: 'priority_pool_limit', limit: err.limit, used: err.used });
         }
         // The deferred clan_members_priority_limit trigger is the last line
         // of defence against a limit change that slipped past the lock.
         if (pgError(err).code === '23514') {
-          reply.code(409);
-          return { error: 'priority_pool_limit' };
+          return reply.code(409).send({ error: 'priority_pool_limit' });
         }
         throw err;
       }

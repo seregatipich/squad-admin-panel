@@ -135,8 +135,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_FOREIGN_KEY_VIOLATION)) {
-          reply.code(400);
-          return { error: 'unknown_server_id' };
+          return reply.code(400).send({ error: 'unknown_server_id' });
         }
         throw err;
       }
@@ -164,8 +163,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(discordWebhooks.id, req.params.id))
         .limit(1);
       if (!existing) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
+        return reply.code(404).send({ error: 'webhook_not_found' });
       }
       const before = webhookView(existing, app.encryptionKey);
       req.auditSnapshots = { before };
@@ -190,14 +188,12 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_FOREIGN_KEY_VIOLATION)) {
-          reply.code(400);
-          return { error: 'unknown_server_id' };
+          return reply.code(400).send({ error: 'unknown_server_id' });
         }
         throw err;
       }
       if (!updated) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
+        return reply.code(404).send({ error: 'webhook_not_found' });
       }
       const after = webhookView(updated, app.encryptionKey);
       req.auditSnapshots = { before, after };
@@ -220,8 +216,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(discordWebhooks.id, req.params.id))
         .returning();
       if (!deleted) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
+        return reply.code(404).send({ error: 'webhook_not_found' });
       }
       req.auditSnapshots = { before: webhookView(deleted, app.encryptionKey) };
       return { ok: true };
@@ -244,8 +239,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(discordWebhooks.id, req.params.id))
         .limit(1);
       if (!webhook) {
-        reply.code(404);
-        return { error: 'webhook_not_found' };
+        return reply.code(404).send({ error: 'webhook_not_found' });
       }
 
       const [templateRow] = await app.db
@@ -257,8 +251,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
         ? storedTemplate(templateRow)
         : defaultDiscordTemplate(webhook.eventType)?.template;
       if (!template) {
-        reply.code(404);
-        return { error: 'template_not_found' };
+        return reply.code(404).send({ error: 'template_not_found' });
       }
 
       const embed = renderDiscordTemplate(template, TEST_SEND_SAMPLE_CONTEXT);
@@ -270,8 +263,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
 
       const url = decryptWebhookUrl(webhook, app.encryptionKey);
       if (url === null) {
-        reply.code(409);
-        return { error: 'webhook_url_unreadable' };
+        return reply.code(409).send({ error: 'webhook_url_unreadable' });
       }
 
       let outcome: 'ok' | 'discord_error' | 'unreachable';
@@ -298,12 +290,10 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
       req.auditSnapshots = { after: { outcome, discord_status: discordStatus } };
 
       if (outcome === 'unreachable') {
-        reply.code(502);
-        return { error: 'unreachable' };
+        return reply.code(502).send({ error: 'unreachable' });
       }
       if (outcome === 'discord_error') {
-        reply.code(502);
-        return { error: 'discord_error', status: discordStatus };
+        return reply.code(502).send({ error: 'discord_error', status: discordStatus });
       }
       return { ok: true };
     },

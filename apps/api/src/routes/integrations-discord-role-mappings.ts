@@ -106,8 +106,7 @@ const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) =>
     async (req, reply) => {
       const name = await roleName(req.body.role_id);
       if (name === null) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
 
       const id = uuidv7();
@@ -125,8 +124,7 @@ const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) =>
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_UNIQUE_VIOLATION)) {
-          reply.code(409);
-          return { error: 'role_mapping_exists' };
+          return reply.code(409).send({ error: 'role_mapping_exists' });
         }
         throw err;
       }
@@ -153,8 +151,7 @@ const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) =>
     async (req, reply) => {
       const existing = await findMapping(req.params.id);
       if (!existing) {
-        reply.code(404);
-        return { error: 'mapping_not_found' };
+        return reply.code(404).send({ error: 'mapping_not_found' });
       }
       const name = await roleName(existing.roleId);
       const before = serialize(existing, name);
@@ -170,8 +167,7 @@ const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) =>
         .where(eq(discordRoleMappings.id, req.params.id))
         .returning();
       if (!updated) {
-        reply.code(404);
-        return { error: 'mapping_not_found' };
+        return reply.code(404).send({ error: 'mapping_not_found' });
       }
       const after = serialize(updated, name);
       req.auditSnapshots = { before, after };
@@ -195,8 +191,7 @@ const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) =>
         .where(eq(discordRoleMappings.id, req.params.id))
         .returning();
       if (!deleted) {
-        reply.code(404);
-        return { error: 'mapping_not_found' };
+        return reply.code(404).send({ error: 'mapping_not_found' });
       }
       req.auditSnapshots = { before: serialize(deleted, await roleName(deleted.roleId)) };
       // Deliberately does NOT strip the Discord role: once the mapping is gone

@@ -199,8 +199,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
         if (damageSort) {
           const cursor = decodeDamageCursor(query.cursor);
           if (!cursor) {
-            reply.code(400);
-            return { error: 'invalid_cursor' };
+            return reply.code(400).send({ error: 'invalid_cursor' });
           }
           const cursorId = cursor.id.toString();
           // A row comparison, not `damage < x OR (damage = x AND id < y)`: only
@@ -214,8 +213,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
         } else {
           const cursor = cursorCodec.decode(query.cursor);
           if (!cursor) {
-            reply.code(400);
-            return { error: 'invalid_cursor' };
+            return reply.code(400).send({ error: 'invalid_cursor' });
           }
           const cursorAt = cursor.at.toISOString();
           const cursorId = cursor.id.toString();

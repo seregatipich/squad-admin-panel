@@ -126,8 +126,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const publicKeyHex = app.config.DISCORD_PUBLIC_KEY;
       if (!publicKeyHex) {
-        reply.code(503);
-        return { error: 'discord_interactions_not_configured' };
+        return reply.code(503).send({ error: 'discord_interactions_not_configured' });
       }
 
       const rawBody = isParsedInteraction(req.body) ? req.body.raw : '';
@@ -136,18 +135,15 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
       const signature = req.headers['x-signature-ed25519'];
       const timestamp = req.headers['x-signature-timestamp'];
       if (typeof signature !== 'string' || typeof timestamp !== 'string') {
-        reply.code(401);
-        return { error: 'invalid_signature' };
+        return reply.code(401).send({ error: 'invalid_signature' });
       }
       if (
         !verifyInteractionSignature({ publicKeyHex, signatureHex: signature, timestamp, rawBody })
       ) {
-        reply.code(401);
-        return { error: 'invalid_signature' };
+        return reply.code(401).send({ error: 'invalid_signature' });
       }
       if (!isFreshTimestamp(timestamp, Date.now())) {
-        reply.code(401);
-        return { error: 'stale_timestamp' };
+        return reply.code(401).send({ error: 'stale_timestamp' });
       }
 
       if (body.type === INTERACTION_PING) return { type: PONG };

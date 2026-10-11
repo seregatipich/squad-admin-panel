@@ -19,8 +19,7 @@ const playerBanAltWarningRoutes: FastifyPluginAsync = async (app) => {
         canViewIps: requestUser(req).permissions.permissions.has('player:view_ips'),
       });
       if (!warning) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       return warning;
     },

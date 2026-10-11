@@ -209,25 +209,21 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const settings = await loadSettings();
       if (!settings.enabled) {
-        reply.code(404);
-        return { error: 'applications_disabled' };
+        return reply.code(404).send({ error: 'applications_disabled' });
       }
 
       // Ownership of the SteamID64 is proven by the Steam OpenID login behind
       // the session; a typed-in SteamID64 let anyone file (and block) an
       // application in someone else's name (#375).
       if (!req.user) {
-        reply.code(401);
-        return { error: 'steam_login_required' };
+        return reply.code(401).send({ error: 'steam_login_required' });
       }
       const steamId64 = req.user.steamId64;
       if (steamId64 === null) {
-        reply.code(403);
-        return { error: 'steam_account_required' };
+        return reply.code(403).send({ error: 'steam_account_required' });
       }
       if (req.body.steam_id64 !== undefined && BigInt(req.body.steam_id64) !== steamId64) {
-        reply.code(403);
-        return { error: 'steam_id_mismatch' };
+        return reply.code(403).send({ error: 'steam_id_mismatch' });
       }
       const contact = req.body.contact?.trim() || null;
 
@@ -255,8 +251,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
         const code =
           (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
         if (code === PG_UNIQUE_VIOLATION) {
-          reply.code(409);
-          return { error: 'application_already_pending' };
+          return reply.code(409).send({ error: 'application_already_pending' });
         }
         throw err;
       }
@@ -348,12 +343,10 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
 
       const existing = await loadApplication(req.params.id);
       if (!existing) {
-        reply.code(404);
-        return { error: 'application_not_found' };
+        return reply.code(404).send({ error: 'application_not_found' });
       }
       if (existing.status !== 'pending') {
-        reply.code(409);
-        return { error: 'application_not_pending' };
+        return reply.code(409).send({ error: 'application_not_pending' });
       }
       const before = serializeApplication(existing);
 
@@ -370,13 +363,11 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
           .where(stillPending(existing.id))
           .returning({ id: whitelistApplications.id });
         if (decided.length === 0) {
-          reply.code(409);
-          return { error: 'application_not_pending' };
+          return reply.code(409).send({ error: 'application_not_pending' });
         }
         const updated = await loadApplication(existing.id);
         if (!updated) {
-          reply.code(404);
-          return { error: 'not_found' };
+          return reply.code(404).send({ error: 'not_found' });
         }
         const after = serializeApplication(updated);
         req.auditSnapshots = {
@@ -399,20 +390,17 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.steamId64, existing.steamId64))
         .limit(1);
       if (!applicant) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       if (applicant.id === reviewerPlayerId) {
-        reply.code(403);
-        return { error: 'self_approval_forbidden' };
+        return reply.code(403).send({ error: 'self_approval_forbidden' });
       }
 
       const settings = await loadSettings();
       const whitelistRoleId = await loadWhitelistRoleId();
       const resolvedRoleId = req.body.role_id ?? existing.requestedRoleId ?? whitelistRoleId;
       if (!resolvedRoleId) {
-        reply.code(409);
-        return { error: 'whitelist_role_not_configured' };
+        return reply.code(409).send({ error: 'whitelist_role_not_configured' });
       }
 
       const [role] = await app.db
@@ -426,8 +414,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(roles.id, resolvedRoleId))
         .limit(1);
       if (!role) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const denial = whitelistRoleWriteDenial({
         canManageRoles: callerCanManageRoles(req),
@@ -445,8 +432,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.expires_at != null) {
         grantedUntil = new Date(req.body.expires_at);
         if (grantedUntil <= now) {
-          reply.code(400);
-          return { error: 'role_expiry_must_be_future' };
+          return reply.code(400).send({ error: 'role_expiry_must_be_future' });
         }
       } else if (settings.default_days != null) {
         grantedUntil = new Date(now.getTime() + settings.default_days * DAY_MS);
@@ -486,8 +472,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
         return true;
       });
       if (!approved) {
-        reply.code(409);
-        return { error: 'application_not_pending' };
+        return reply.code(409).send({ error: 'application_not_pending' });
       }
 
       invalidatePermissionCache(applicant.id);
@@ -497,8 +482,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
 
       const updated = await loadApplication(existing.id);
       if (!updated) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const after = serializeApplication(updated);
       req.auditSnapshots = {

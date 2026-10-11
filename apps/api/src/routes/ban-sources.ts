@@ -273,8 +273,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
       if (!source) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
+        return reply.code(404).send({ error: 'ban_source_not_found' });
       }
       return toPublic(source, await recordCountFor(source.id));
     },
@@ -291,8 +290,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (req.body.on_match === 'kick' && req.body.trust_level !== 'trusted') {
-        reply.code(422);
-        return { error: 'kick_requires_trusted_source' };
+        return reply.code(422).send({ error: 'kick_requires_trusted_source' });
       }
       const id = uuidv7();
       const authHeaderEncrypted =
@@ -339,8 +337,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
       if (!before) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
+        return reply.code(404).send({ error: 'ban_source_not_found' });
       }
       const updates: Partial<typeof externalBanSources.$inferInsert> = {};
       if (req.body.name !== undefined) updates.name = req.body.name;
@@ -366,8 +363,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         const nextTrustLevel = req.body.trust_level ?? before.trustLevel;
         const nextOnMatch = req.body.on_match ?? before.onMatch;
         if (nextOnMatch === 'kick' && nextTrustLevel !== 'trusted') {
-          reply.code(422);
-          return { error: 'kick_requires_trusted_source' };
+          return reply.code(422).send({ error: 'kick_requires_trusted_source' });
         }
         await app.db
           .update(externalBanSources)
@@ -381,8 +377,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
       if (!refreshed) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
+        return reply.code(404).send({ error: 'ban_source_not_found' });
       }
       const recordCount = await recordCountFor(req.params.id);
       const beforePublic = toPublic(before, recordCount);
@@ -411,8 +406,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
       if (!target) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
+        return reply.code(404).send({ error: 'ban_source_not_found' });
       }
       req.auditSnapshots = { before: auditSnapshot(toPublic(target, 0)) };
       await app.db.delete(externalBanSources).where(eq(externalBanSources.id, req.params.id));
@@ -437,8 +431,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(externalBanSources.id, req.params.id))
         .limit(1);
       if (!existing) {
-        reply.code(404);
-        return { error: 'ban_source_not_found' };
+        return reply.code(404).send({ error: 'ban_source_not_found' });
       }
       const claimed = await app.redis.set(
         banSyncManualPendingKey(req.params.id),
@@ -448,8 +441,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
         'NX',
       );
       if (claimed !== 'OK') {
-        reply.code(409);
-        return { error: 'sync_already_queued' };
+        return reply.code(409).send({ error: 'sync_already_queued' });
       }
       const enqueuedAt = new Date().toISOString();
       await app.redis.xadd(

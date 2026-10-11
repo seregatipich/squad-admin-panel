@@ -226,8 +226,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const range = dateRange(req.query);
       const [scheduleRows, historyRows, profileRows] = await Promise.all([
@@ -307,17 +306,14 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const actor = requestUser(req);
       if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (!validateLayerName(req.body.layer)) {
-        reply.code(400);
-        return { error: 'invalid_layer_name', layer: req.body.layer };
+        return reply.code(400).send({ error: 'invalid_layer_name', layer: req.body.layer });
       }
       const known = await knownLayerNames(app, [req.body.layer]);
       if (!known.has(req.body.layer)) {
-        reply.code(400);
-        return { error: 'unknown_layer', layer: req.body.layer };
+        return reply.code(400).send({ error: 'unknown_layer', layer: req.body.layer });
       }
       const [row] = await app.db
         .insert(rotationSchedule)
@@ -360,8 +356,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const existing = await app.db.query.rotationSchedule.findFirst({
         where: and(
@@ -370,18 +365,15 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         ),
       });
       if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (req.body.layer !== undefined) {
         if (!validateLayerName(req.body.layer)) {
-          reply.code(400);
-          return { error: 'invalid_layer_name', layer: req.body.layer };
+          return reply.code(400).send({ error: 'invalid_layer_name', layer: req.body.layer });
         }
         const known = await knownLayerNames(app, [req.body.layer]);
         if (!known.has(req.body.layer)) {
-          reply.code(400);
-          return { error: 'unknown_layer', layer: req.body.layer };
+          return reply.code(400).send({ error: 'unknown_layer', layer: req.body.layer });
         }
       }
       const updates: Partial<typeof rotationSchedule.$inferInsert> = { updatedAt: new Date() };
@@ -434,8 +426,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const existing = await app.db.query.rotationSchedule.findFirst({
         where: and(
@@ -444,8 +435,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         ),
       });
       if (!existing) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       await app.db.delete(rotationSchedule).where(eq(rotationSchedule.id, existing.id));
       req.auditSnapshots = {
@@ -469,31 +459,26 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const actor = requestUser(req);
       if (!(await loadServer(req.params.id))) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const weekdays = req.body.profiles.map((profile) => profile.weekday);
       if (new Set(weekdays).size !== weekdays.length) {
-        reply.code(400);
-        return { error: 'duplicate_weekday' };
+        return reply.code(400).send({ error: 'duplicate_weekday' });
       }
       const names = req.body.profiles.map((profile) => profile.name.toLowerCase());
       if (new Set(names).size !== names.length) {
-        reply.code(400);
-        return { error: 'duplicate_profile_name' };
+        return reply.code(400).send({ error: 'duplicate_profile_name' });
       }
       const allLayers = req.body.profiles.flatMap((profile) => profile.layers);
       for (const layer of allLayers) {
         if (!validateLayerName(layer)) {
-          reply.code(400);
-          return { error: 'invalid_layer_name', layer };
+          return reply.code(400).send({ error: 'invalid_layer_name', layer });
         }
       }
       const known = await knownLayerNames(app, allLayers);
       const unknown = allLayers.find((layer) => !known.has(layer));
       if (unknown) {
-        reply.code(400);
-        return { error: 'unknown_layer', layer: unknown };
+        return reply.code(400).send({ error: 'unknown_layer', layer: unknown });
       }
       const before = await app.db
         .select()

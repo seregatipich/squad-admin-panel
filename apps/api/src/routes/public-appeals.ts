@@ -132,13 +132,11 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
       const ip = req.ip;
       const user = requestUser(req);
       if (user.steamId64 == null) {
-        reply.code(403);
-        return { error: 'steam_login_required' };
+        return reply.code(403).send({ error: 'steam_login_required' });
       }
       const steamId64 = BigInt(user.steamId64);
       if (req.body.steam_id64 !== undefined && BigInt(req.body.steam_id64) !== steamId64) {
-        reply.code(403);
-        return { error: 'steam_id_mismatch' };
+        return reply.code(403).send({ error: 'steam_id_mismatch' });
       }
 
       // The SteamID quota is only counted once the IP one passed. Fails
@@ -149,12 +147,10 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
           ? await dailyLimit(`appeal-rl:steam:${steamId64}`, STEAM_DAILY_MAX)
           : ipVerdict;
       if (verdict === 'unavailable') {
-        reply.code(503);
-        return { error: 'rate_limit_unavailable' };
+        return reply.code(503).send({ error: 'rate_limit_unavailable' });
       }
       if (verdict === 'limited') {
-        reply.code(429);
-        return { error: 'rate_limited' };
+        return reply.code(429).send({ error: 'rate_limited' });
       }
 
       const moderationActionId = await resolveActiveBanId(
@@ -191,8 +187,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         const code =
           (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
         if (code === PG_UNIQUE_VIOLATION) {
-          reply.code(409);
-          return { error: 'appeal_already_open' };
+          return reply.code(409).send({ error: 'appeal_already_open' });
         }
         throw err;
       }
@@ -242,8 +237,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(banAppeals.trackingTokenHash, hashTrackingToken(req.params.token)))
         .limit(1);
       if (!row) {
-        reply.code(404);
-        return { error: 'appeal_not_found' };
+        return reply.code(404).send({ error: 'appeal_not_found' });
       }
 
       // Exactly five fields: the applicant never sees the internal note, the

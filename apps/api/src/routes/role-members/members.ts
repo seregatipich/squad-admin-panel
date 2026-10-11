@@ -52,8 +52,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(roles.id, req.params.id))
         .limit(1);
       if (!role) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const q = req.query.q?.toLowerCase().trim();
       // `%`/`_` in the query match literally; a full SteamID64 is compared as
@@ -121,12 +120,10 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const [role] = target;
       if (!role) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       if (role.isSystemRole && role.name === 'Owner') {
-        reply.code(403);
-        return { error: 'owner_assignment_forbidden' };
+        return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
       const playerId = req.body.player_id;
       const rawComment = req.body.comment?.trim() ?? null;
@@ -137,8 +134,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       if (player.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
@@ -187,8 +183,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const [r] = role;
       if (!r) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const playerId = req.params.playerId;
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
@@ -211,8 +206,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.roleId, r.id));
         if ((count[0]?.c ?? 0) <= 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
       const removed = await app.db.transaction(async (tx) => {

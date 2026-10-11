@@ -85,8 +85,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const user = requestUser(req);
       if (!user.permissions.canManageClans) {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const id = uuidv7();
       let created: ClanRow;
@@ -120,8 +119,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
           };
         }
         if (code === '23503') {
-          reply.code(400);
-          return { error: 'invalid_primary_server' };
+          return reply.code(400).send({ error: 'invalid_primary_server' });
         }
         throw err;
       }
@@ -140,8 +138,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const body = req.body;
       const touchesPrivilegedField =
@@ -152,12 +149,10 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
       if (!user.permissions.canManageClans) {
         const role = await membershipRole(clan.id, user.playerId);
         if (role !== 'leader' && role !== 'deputy') {
-          reply.code(403);
-          return { error: 'forbidden' };
+          return reply.code(403).send({ error: 'forbidden' });
         }
         if (touchesPrivilegedField) {
-          reply.code(403);
-          return { error: 'forbidden' };
+          return reply.code(403).send({ error: 'forbidden' });
         }
       }
       const before = clanSnapshot(clan);
@@ -189,18 +184,15 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
           };
         }
         if (code === '23514') {
-          reply.code(409);
-          return { error: 'priority_capacity_exceeded' };
+          return reply.code(409).send({ error: 'priority_capacity_exceeded' });
         }
         if (code === '23503') {
-          reply.code(400);
-          return { error: 'invalid_primary_server' };
+          return reply.code(400).send({ error: 'invalid_primary_server' });
         }
         throw err;
       }
       if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
       return toClanDto(updated);
     },
@@ -219,14 +211,12 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       if (!user.permissions.canManageClans) {
         const role = await membershipRole(clan.id, user.playerId);
         if (role !== 'leader' && role !== 'deputy') {
-          reply.code(403);
-          return { error: 'forbidden' };
+          return reply.code(403).send({ error: 'forbidden' });
         }
       }
       const before = clanSnapshot(clan);
@@ -246,8 +236,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
         return row;
       });
       if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
       return toClanDto(updated);
     },
@@ -266,12 +255,10 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       if (!user.permissions.canManageClans) {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const before = clanSnapshot(clan);
       const expiresAt = req.body.priority_expires_at
@@ -304,8 +291,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
         return row;
       });
       if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
       return toClanDto(updated);
     },
@@ -321,12 +307,10 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       if (!user.permissions.canManageClans) {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const disbandedAt = new Date();
       // The roster is deleted, not kept: clan_members_player_unique_idx is

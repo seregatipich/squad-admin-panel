@@ -36,24 +36,20 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!s) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
       if (isNeverInstalled(s)) {
-        reply.code(400);
-        return { error: 'server_not_installed' };
+        return reply.code(400).send({ error: 'server_not_installed' });
       }
       if (await isDepotUpdating(app.redis)) {
-        reply.code(409);
-        return { error: 'depot_update_in_progress' };
+        return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
       const settings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, s.id),
       });
       if (!settings) {
-        reply.code(400);
-        return { error: 'server_not_installed' };
+        return reply.code(400).send({ error: 'server_not_installed' });
       }
       const actorPlayerId = requestUser(req).playerId;
       const startT0 = Date.now();
@@ -106,8 +102,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
             .update(servers)
             .set({ status: s.status, updatedAt: new Date() })
             .where(eq(servers.id, s.id));
-          reply.code(409);
-          return { error: 'depot_update_in_progress' };
+          return reply.code(409).send({ error: 'depot_update_in_progress' });
         }
         app.liveBus.publish({
           type: 'server.status',
@@ -169,24 +164,20 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!s) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
       if (isNeverInstalled(s)) {
-        reply.code(400);
-        return { error: 'server_not_installed' };
+        return reply.code(400).send({ error: 'server_not_installed' });
       }
       if (await isDepotUpdating(app.redis)) {
-        reply.code(409);
-        return { error: 'depot_update_in_progress' };
+        return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
       const settings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, s.id),
       });
       if (!settings) {
-        reply.code(400);
-        return { error: 'server_not_installed' };
+        return reply.code(400).send({ error: 'server_not_installed' });
       }
       const actorPlayerId = requestUser(req).playerId;
       const restartT0 = Date.now();
@@ -311,8 +302,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
       try {
         const result = await app.statusReconciler.reconcileOnce(req.params.id);
         if (!result) {
-          reply.code(404);
-          return { error: 'not_found' };
+          return reply.code(404).send({ error: 'not_found' });
         }
         return result;
       } catch (err) {
@@ -320,8 +310,9 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
           { err: (err as Error).message, serverId: req.params.id },
           'manual reconcile failed',
         );
-        reply.code(502);
-        return { error: 'bridge_unavailable', message: (err as Error).message };
+        return reply
+          .code(502)
+          .send({ error: 'bridge_unavailable', message: (err as Error).message });
       }
     },
   );

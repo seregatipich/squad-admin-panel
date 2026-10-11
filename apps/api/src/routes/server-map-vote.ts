@@ -226,8 +226,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         where: eq(serverSettings.serverId, serverId),
       });
       if (!existing) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
+        return reply.code(404).send({ error: 'settings_not_found' });
       }
 
       // Автовыбор без включённых кандидатов шедулер молча пропускает.
@@ -238,8 +237,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
           .where(and(eq(mapVoteCandidates.serverId, serverId), eq(mapVoteCandidates.enabled, true)))
           .limit(1);
         if (!enabledCandidate) {
-          reply.code(409);
-          return { error: 'no_enabled_candidates' };
+          return reply.code(409).send({ error: 'no_enabled_candidates' });
         }
       }
 
@@ -282,14 +280,12 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         where: eq(serverSettings.serverId, serverId),
       });
       if (!existingSettings) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
+        return reply.code(404).send({ error: 'settings_not_found' });
       }
 
       const names = candidates.map((c) => c.layer);
       if (new Set(names).size !== names.length) {
-        reply.code(400);
-        return { error: 'duplicate_layer' };
+        return reply.code(400).send({ error: 'duplicate_layer' });
       }
 
       const catalogRows = names.length
@@ -299,20 +295,19 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       for (const name of names) {
         const row = catalog.get(name);
         if (!row) {
-          reply.code(404);
-          return { error: 'unknown_layer', layer: name };
+          return reply.code(404).send({ error: 'unknown_layer', layer: name });
         }
         if (row.deprecated && !confirm_deprecated) {
-          reply.code(409);
-          return { error: 'deprecated_layer_confirmation_required', layer: name };
+          return reply
+            .code(409)
+            .send({ error: 'deprecated_layer_confirmation_required', layer: name });
         }
       }
 
       // Same invariant as PUT /settings: with auto-selection on, a pool without
       // an enabled candidate makes the scheduler skip every pick silently.
       if (existingSettings.mapVoteEnabled && !candidates.some((c) => c.enabled)) {
-        reply.code(409);
-        return { error: 'no_enabled_candidates' };
+        return reply.code(409).send({ error: 'no_enabled_candidates' });
       }
 
       await app.db.transaction(async (tx) => {
@@ -446,8 +441,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const row = await loadVersionRow(req.params.serverId, req.params.versionId);
       if (!row) {
-        reply.code(404);
-        return { error: 'version_not_found' };
+        return reply.code(404).send({ error: 'version_not_found' });
       }
       return {
         id: row.id,
@@ -474,21 +468,18 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
 
       const row = await loadVersionRow(serverId, versionId);
       if (!row) {
-        reply.code(404);
-        return { error: 'version_not_found' };
+        return reply.code(404).send({ error: 'version_not_found' });
       }
       const snapshot = parseMapVoteSnapshot(row.content);
       if (!snapshot) {
-        reply.code(422);
-        return { error: 'version_unreadable' };
+        return reply.code(422).send({ error: 'version_unreadable' });
       }
 
       const existing = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
       if (!existing) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
+        return reply.code(404).send({ error: 'settings_not_found' });
       }
 
       // A layer can leave the catalog between the save and the restore. Such a
@@ -502,8 +493,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const knownNames = new Set(known.map((entry) => entry.name));
       const missing = names.filter((name) => !knownNames.has(name));
       if (missing.length > 0 && !req.body?.drop_unknown_layers) {
-        reply.code(409);
-        return { error: 'unknown_layers_in_version', layers: missing };
+        return reply.code(409).send({ error: 'unknown_layers_in_version', layers: missing });
       }
       const restored = snapshot.candidates.filter((candidate) => knownNames.has(candidate.layer));
       // A snapshot saved with auto-selection on can come back without any enabled

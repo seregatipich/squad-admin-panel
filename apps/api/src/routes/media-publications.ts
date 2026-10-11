@@ -89,14 +89,12 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
 
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
       // An `external_link` row has no bytes of ours to upload anywhere; it is
       // already somebody else's public URL.
       if (!media.storagePath) {
-        reply.code(400);
-        return { error: 'not_a_stored_file' };
+        return reply.code(400).send({ error: 'not_a_stored_file' });
       }
 
       const requested = Array.from(new Set(req.body.destinations));
@@ -104,8 +102,9 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
         (destination) => !destinationAcceptsKind(destination, media.kind),
       );
       if (unsupported.length > 0) {
-        reply.code(400);
-        return { error: 'destination_unsupported_for_kind', destinations: unsupported };
+        return reply
+          .code(400)
+          .send({ error: 'destination_unsupported_for_kind', destinations: unsupported });
       }
 
       // A `failed` publication does not hold its destination slot: queuing the
@@ -182,14 +181,12 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (isUniqueViolation(err)) {
-          reply.code(409);
-          return { error: 'already_queued', destinations: requested };
+          return reply.code(409).send({ error: 'already_queued', destinations: requested });
         }
         throw err;
       }
       if ('conflicts' in outcome) {
-        reply.code(409);
-        return { error: 'already_queued', destinations: outcome.conflicts };
+        return reply.code(409).send({ error: 'already_queued', destinations: outcome.conflicts });
       }
       const inserted = outcome.rows;
 
@@ -210,8 +207,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
 
       const rows = await app.db
@@ -241,8 +237,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
-        reply.code(404);
-        return { error: 'media_not_found' };
+        return reply.code(404).send({ error: 'media_not_found' });
       }
 
       const target = and(
@@ -264,11 +259,9 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
           .where(target)
           .limit(1);
         if (existing) {
-          reply.code(409);
-          return { error: 'publication_in_progress' };
+          return reply.code(409).send({ error: 'publication_in_progress' });
         }
-        reply.code(404);
-        return { error: 'publication_not_found' };
+        return reply.code(404).send({ error: 'publication_not_found' });
       }
 
       req.auditSnapshots = {

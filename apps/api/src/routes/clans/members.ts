@@ -38,17 +38,14 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const level = await clanManageLevel(clan.id, user);
       if (!level) {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       if (level === 'deputy' && req.body.member_role !== 'member') {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const [player] = await app.db
         .select({ id: players.id })
@@ -56,8 +53,7 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, req.body.player_id))
         .limit(1);
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
       // A non-empty clan must have exactly one leader (the deferred
       // clan_members_single_leader trigger), and a clan created through the
@@ -99,22 +95,19 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       } catch (err) {
         const { code } = pgError(err);
         if (code === '23505') {
-          reply.code(409);
-          return { error: 'player_already_in_clan' };
+          return reply.code(409).send({ error: 'player_already_in_clan' });
         }
         // The deferred clan_members_single_leader trigger (check_violation) can
         // fire when a full-permission caller explicitly requests
         // member_role:'leader' for a clan that already has one — surface it as
         // a 409 instead of an unhandled 500.
         if (code === '23514') {
-          reply.code(409);
-          return { error: 'leader_conflict' };
+          return reply.code(409).send({ error: 'leader_conflict' });
         }
         throw err;
       }
       if (!clanStillActive) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       reply.code(201);
       const roleOverridden = memberRole !== req.body.member_role;
@@ -143,22 +136,18 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const level = await clanManageLevel(clan.id, user);
       if (level !== 'full') {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const currentRole = await membershipRole(clan.id, req.params.playerId);
       if (!currentRole) {
-        reply.code(404);
-        return { error: 'member_not_found' };
+        return reply.code(404).send({ error: 'member_not_found' });
       }
       if (currentRole === 'leader') {
-        reply.code(409);
-        return { error: 'cannot_demote_leader' };
+        return reply.code(409).send({ error: 'cannot_demote_leader' });
       }
       await app.db.transaction(async (tx) => {
         if (currentRole !== req.body.member_role) {
@@ -197,26 +186,21 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const level = await clanManageLevel(clan.id, user);
       if (!level) {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       const currentRole = await membershipRole(clan.id, req.params.playerId);
       if (!currentRole) {
-        reply.code(404);
-        return { error: 'member_not_found' };
+        return reply.code(404).send({ error: 'member_not_found' });
       }
       if (level === 'deputy' && currentRole !== 'member') {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       if (currentRole === 'leader') {
-        reply.code(409);
-        return { error: 'sole_leader_removal' };
+        return reply.code(409).send({ error: 'sole_leader_removal' });
       }
       await app.db.transaction(async (tx) => {
         // The deleted row itself says whether a reserve slot was released
@@ -259,13 +243,11 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
+        return reply.code(404).send({ error: 'clan_not_found' });
       }
       const level = await clanManageLevel(clan.id, user);
       if (level !== 'full') {
-        reply.code(403);
-        return { error: 'forbidden' };
+        return reply.code(403).send({ error: 'forbidden' });
       }
       // The clan row lock serialises concurrent transfers (#130): each one
       // re-reads the roster under it, so the second demotes whoever the first
@@ -310,8 +292,7 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
         });
       } catch (err) {
         if (pgError(err).code === '23514') {
-          reply.code(409);
-          return { error: 'leadership_conflict' };
+          return reply.code(409).send({ error: 'leadership_conflict' });
         }
         throw err;
       }

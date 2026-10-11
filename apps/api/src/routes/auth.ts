@@ -141,8 +141,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
   fast.get('/api/v1/me/sessions', { config: { audit: false } }, async (req, reply) => {
     // Reachable: an API-token caller is authenticated but has no session.
     if (!req.session) {
-      reply.code(401);
-      return { error: 'unauthenticated' };
+      return reply.code(401).send({ error: 'unauthenticated' });
     }
     const user = requestUser(req);
     // Панель называет этот список «активными сессиями» и обещает «устройства,
@@ -185,8 +184,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(sessionsTable.id, req.params.id), eq(sessionsTable.playerId, user.playerId)))
         .limit(1);
       if (target.length === 0) {
-        reply.code(404);
-        return { error: 'session_not_found' };
+        return reply.code(404).send({ error: 'session_not_found' });
       }
       await revokeSession(app.db, app.redis, req.params.id);
       app.liveBus.publish({

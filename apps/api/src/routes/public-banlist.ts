@@ -159,8 +159,7 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const settings = settingsRows[0];
       if (!settings?.enabled) {
-        reply.code(404);
-        return { error: 'banlist_publication_disabled' };
+        return reply.code(404).send({ error: 'banlist_publication_disabled' });
       }
       const scope = settings.publishScope === 'permanent_only' ? 'permanent_only' : 'all_active';
 

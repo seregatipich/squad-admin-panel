@@ -28,14 +28,12 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
 
       const issue = await getIssueRow(req.params.id);
       if (!issue) {
-        reply.code(404);
-        return { error: 'issue_not_found' };
+        return reply.code(404).send({ error: 'issue_not_found' });
       }
       // Same rule as PATCH /issues/:id: changing a ticket, its links included,
       // belongs to its author or a can_manage_issues holder.
       if (issue.authorPlayerId !== user.playerId && !user.permissions.canManageIssues) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_issues' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_issues' });
       }
 
       const target: LinkTarget = {
@@ -44,8 +42,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
       };
       const unknown = await findUnknownTargets([target]);
       if (unknown.length > 0) {
-        reply.code(422);
-        return { error: 'unknown_entity', unknown };
+        return reply.code(422).send({ error: 'unknown_entity', unknown });
       }
 
       let inserted: IssueLinkRow[];
@@ -62,15 +59,13 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
           .returning();
       } catch (err) {
         if (hasPgErrorCode(err, PG_UNIQUE_VIOLATION)) {
-          reply.code(409);
-          return { error: 'link_exists' };
+          return reply.code(409).send({ error: 'link_exists' });
         }
         throw err;
       }
       const row = inserted[0];
       if (!row) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       const [view] = await serializeLinks([row]);
 
@@ -99,14 +94,12 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const row = rows[0];
       if (!row) {
-        reply.code(404);
-        return { error: 'link_not_found' };
+        return reply.code(404).send({ error: 'link_not_found' });
       }
 
       const isAuthor = row.createdBy === user.playerId;
       if (!isAuthor && !user.permissions.canManageIssues) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_manage_issues' };
+        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_issues' });
       }
 
       const [view] = await serializeLinks([row]);

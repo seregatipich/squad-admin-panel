@@ -58,8 +58,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
       const items = await Promise.all(
         ALLOWED_CONFIG_FILES.map(async (name) => {
@@ -98,8 +97,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       // SRV-6 (#45): License.cfg is panel-managed and holds the license key in
       // plaintext on disk. The editor never sees the disk bytes — the response
@@ -132,8 +130,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
           behavior: configFileClass(req.params.name),
         };
       } catch (err) {
-        reply.code(404);
-        return { error: 'file_not_found', detail: (err as Error).message };
+        return reply.code(404).send({ error: 'file_not_found', detail: (err as Error).message });
       }
     },
   );
@@ -151,15 +148,13 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
+        return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
       // SRV-6 (#45): License.cfg is written exclusively by the server-settings
       // license flow (syncLicenseCfg); an editor PUT would either leak the key
       // into config_versions or clobber the real key on disk.
       if (req.params.name === 'License.cfg') {
-        reply.code(400);
-        return { error: 'panel_managed_file' };
+        return reply.code(400).send({ error: 'panel_managed_file' });
       }
       const forbidden = fileWriteForbidden(req, reply, req.params.name);
       if (forbidden) return forbidden;
@@ -176,8 +171,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
         );
       } catch (err) {
         if (!(err instanceof ConfigStaleBaseError)) throw err;
-        reply.code(409);
-        return { error: 'stale_base', current_sha256: err.currentSha256 };
+        return reply.code(409).send({ error: 'stale_base', current_sha256: err.currentSha256 });
       }
     },
   );

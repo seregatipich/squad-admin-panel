@@ -140,16 +140,14 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
       if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
 
       const currentSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, id),
       });
       if (!currentSettings) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
+        return reply.code(404).send({ error: 'settings_not_found' });
       }
 
       // --- detect which ports (if any) are being changed ---
@@ -198,8 +196,9 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
           effectiveRconPort,
         ];
         if (new Set(allPorts).size !== allPorts.length) {
-          reply.code(409);
-          return { error: 'duplicate_ports', message: 'All four server ports must be distinct.' };
+          return reply
+            .code(409)
+            .send({ error: 'duplicate_ports', message: 'All four server ports must be distinct.' });
         }
 
         // cross-server conflict: any port that changed must not exist on another server
@@ -289,8 +288,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         where: eq(serverSettings.serverId, id),
       });
       if (!updated) {
-        reply.code(500);
-        return { error: 'settings_read_failed' };
+        return reply.code(500).send({ error: 'settings_read_failed' });
       }
 
       // #331: config.audit-based routes write only the action, not what
@@ -332,8 +330,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       if (req.validationError) {
         const issues = (req.validationError.validation ?? []) as Array<{ message?: string }>;
         if (issues.some((issue) => issue.message === 'license_incomplete')) {
-          reply.code(422);
-          return { error: 'license_incomplete' };
+          return reply.code(422).send({ error: 'license_incomplete' });
         }
         throw req.validationError;
       }
@@ -344,8 +341,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, id), isNull(servers.deletedAt)),
       });
       if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
+        return reply.code(404).send({ error: 'not_found' });
       }
 
       // #331: config.audit records only the action by default; capture
@@ -407,8 +403,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         where: eq(servers.id, id),
       });
       if (!updated) {
-        reply.code(500);
-        return { error: 'server_read_failed' };
+        return reply.code(500).send({ error: 'server_read_failed' });
       }
 
       const licenseAfter = await app.db.query.serverCredentials.findFirst({

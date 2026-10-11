@@ -56,8 +56,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const [r] = role;
       if (!r) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
       const playerIds = [...new Set(req.body.player_ids)];
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
@@ -80,8 +79,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
           .where(and(eq(players.roleId, r.id), inArray(players.id, playerIds)));
         const remaining = (totalRows[0]?.c ?? 0) - (affectedRows[0]?.c ?? 0);
         if (remaining < 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
 
@@ -127,13 +125,11 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const [src] = source;
       if (!src) {
-        reply.code(404);
-        return { error: 'role_not_found' };
+        return reply.code(404).send({ error: 'role_not_found' });
       }
 
       if (req.body.target_role_id === req.params.id) {
-        reply.code(400);
-        return { error: 'target_role_same_as_source' };
+        return reply.code(400).send({ error: 'target_role_same_as_source' });
       }
       const targetRows = await app.db
         .select({
@@ -147,12 +143,10 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const [targetRole] = targetRows;
       if (!targetRole) {
-        reply.code(404);
-        return { error: 'target_role_not_found' };
+        return reply.code(404).send({ error: 'target_role_not_found' });
       }
       if (targetRole.isSystemRole && targetRole.name === 'Owner') {
-        reply.code(403);
-        return { error: 'owner_assignment_forbidden' };
+        return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
       const beyond = await roleGrantBeyondActor(
         app.db,
@@ -184,8 +178,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
           .where(and(eq(players.roleId, src.id), inArray(players.id, playerIds)));
         const remaining = (totalRows[0]?.c ?? 0) - (affectedRows[0]?.c ?? 0);
         if (remaining < 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
 

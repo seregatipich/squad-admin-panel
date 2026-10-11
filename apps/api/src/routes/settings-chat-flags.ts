@@ -165,8 +165,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       const patternType = req.body.pattern_type as ChatFlagPatternType;
       const validation = validateChatFlagPattern(pattern, patternType);
       if (!validation.ok) {
-        reply.code(422);
-        return { error: 'invalid_pattern', detail: validation.error };
+        return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
       }
 
       let inserted: typeof chatFlagRules.$inferSelect | undefined;
@@ -187,14 +186,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'rule_already_exists' };
+          return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
       }
       if (!inserted) {
-        reply.code(500);
-        return { error: 'insert_failed' };
+        return reply.code(500).send({ error: 'insert_failed' });
       }
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
@@ -220,8 +217,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const existing = await loadRule(req.params.id);
       if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       const nextPattern =
         req.body.pattern !== undefined ? req.body.pattern.trim() : existing.pattern;
@@ -230,8 +226,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.pattern !== undefined || req.body.pattern_type !== undefined) {
         const validation = validateChatFlagPattern(nextPattern, nextPatternType);
         if (!validation.ok) {
-          reply.code(422);
-          return { error: 'invalid_pattern', detail: validation.error };
+          return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
         }
       }
 
@@ -264,14 +259,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
           (err as { code?: string }).code === '23505' ||
           (err as { cause?: { code?: string } }).cause?.code === '23505'
         ) {
-          reply.code(409);
-          return { error: 'rule_already_exists' };
+          return reply.code(409).send({ error: 'rule_already_exists' });
         }
         throw err;
       }
       if (!updated) {
-        reply.code(500);
-        return { error: 'update_failed' };
+        return reply.code(500).send({ error: 'update_failed' });
       }
       req.auditSnapshots = {
         targetId: updated.id,
@@ -300,8 +293,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const existing = await loadRule(req.params.id);
       if (!existing) {
-        reply.code(404);
-        return { error: 'rule_not_found' };
+        return reply.code(404).send({ error: 'rule_not_found' });
       }
       // The FK's ON DELETE SET NULL alone would leave is_flagged = true on
       // every message the rule matched (#346).
@@ -328,8 +320,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         reindexChatFlags(app.db, { days: req.body.days }),
       );
       if (!run.acquired) {
-        reply.code(409);
-        return { error: 'reindex_in_progress' };
+        return reply.code(409).send({ error: 'reindex_in_progress' });
       }
       const summary = run.result;
       req.auditSnapshots = { targetId: `days:${summary.days}`, before: null, after: summary };

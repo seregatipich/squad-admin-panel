@@ -147,16 +147,14 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
       const { other_player_id: otherPlayerId, link_type, status, note } = req.body;
 
       if (otherPlayerId === playerId) {
-        reply.code(400);
-        return { error: 'self_link' };
+        return reply.code(400).send({ error: 'self_link' });
       }
 
       const actorId = requestUser(req).playerId;
       const summaries = await loadPlayerSummaries([playerId, otherPlayerId, actorId]);
       const other = summaries.get(otherPlayerId);
       if (!summaries.has(playerId) || !other) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const evidenceSnapshot = await altEvidenceSnapshot(
@@ -194,8 +192,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         return row;
       });
       if (!inserted) {
-        reply.code(409);
-        return { error: 'link_exists' };
+        return reply.code(409).send({ error: 'link_exists' });
       }
 
       reply.code(201);
@@ -280,8 +277,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         return row;
       });
       if (!updated) {
-        reply.code(404);
-        return { error: 'link_not_found' };
+        return reply.code(404).send({ error: 'link_not_found' });
       }
 
       // PATCH has no "viewpoint" player (unlike POST/GET, which are scoped to

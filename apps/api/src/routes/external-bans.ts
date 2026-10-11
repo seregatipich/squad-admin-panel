@@ -102,8 +102,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, req.params.playerId))
         .limit(1);
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
@@ -231,8 +230,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, req.params.playerId))
         .limit(1);
       if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
+        return reply.code(404).send({ error: 'player_not_found' });
       }
 
       const [externalBan] = await app.db
@@ -256,12 +254,10 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         ((steamId64 !== null && externalBan.steamId64 === steamId64) ||
           (player.eosId !== null && externalBan.eosId === player.eosId));
       if (!externalBan || !belongsToPlayer) {
-        reply.code(404);
-        return { error: 'external_ban_not_found' };
+        return reply.code(404).send({ error: 'external_ban_not_found' });
       }
       if (!isActiveBan(externalBan.expiresAt, externalBan.revokedAt)) {
-        reply.code(409);
-        return { error: 'external_ban_inactive' };
+        return reply.code(409).send({ error: 'external_ban_inactive' });
       }
 
       const [server] = await app.db
@@ -270,13 +266,11 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
       if (!server) {
-        reply.code(404);
-        return { error: 'server_not_found' };
+        return reply.code(404).send({ error: 'server_not_found' });
       }
 
       if (!player.eosId && !steamId64) {
-        reply.code(400);
-        return { error: 'target_identity_missing' };
+        return reply.code(400).send({ error: 'target_identity_missing' });
       }
 
       // A second AdminBan for the same external record on the same server
@@ -298,8 +292,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         )
         .limit(1);
       if (alreadyBanned) {
-        reply.code(409);
-        return { error: 'already_banned_locally' };
+        return reply.code(409).send({ error: 'already_banned_locally' });
       }
 
       const actor = requestUser(req);

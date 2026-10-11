@@ -176,8 +176,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const row = await loadAppeal(req.params.id);
       if (!row) {
-        reply.code(404);
-        return { error: 'appeal_not_found' };
+        return reply.code(404).send({ error: 'appeal_not_found' });
       }
       return serializeAppeal(row);
     },
@@ -205,20 +204,17 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
 
       const existing = await loadAppeal(req.params.id);
       if (!existing) {
-        reply.code(404);
-        return { error: 'appeal_not_found' };
+        return reply.code(404).send({ error: 'appeal_not_found' });
       }
       const current = existing.status;
       if (!isAppealStatus(current)) throw new Error(`unknown ban_appeals.status: ${current}`);
 
       const allowed = APPEAL_TRANSITIONS[current];
       if (allowed.length === 0) {
-        reply.code(409);
-        return { error: 'appeal_already_decided' };
+        return reply.code(409).send({ error: 'appeal_already_decided' });
       }
       if (!allowed.includes(req.body.status)) {
-        reply.code(400);
-        return { error: 'invalid_transition' };
+        return reply.code(400).send({ error: 'invalid_transition' });
       }
 
       const before = serializeAppeal(existing);
@@ -247,8 +243,9 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
           latestStatus !== undefined &&
           isAppealStatus(latestStatus) &&
           APPEAL_TRANSITIONS[latestStatus].length === 0;
-        reply.code(409);
-        return { error: terminal ? 'appeal_already_decided' : 'appeal_status_changed' };
+        return reply
+          .code(409)
+          .send({ error: terminal ? 'appeal_already_decided' : 'appeal_status_changed' });
       }
 
       let revert: RevertSummary | null = null;
