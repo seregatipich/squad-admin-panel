@@ -4,6 +4,7 @@ import {
   compileBannedNameRules,
   matchBannedNickname,
   REGEX_MATCH_TIMEOUT_MS,
+  REGEX_TOTAL_BUDGET_MS,
 } from '../src/banname/matcher.js';
 
 function rule(overrides: Partial<BannedNameRuleRow> & { id: string }): BannedNameRuleRow {
@@ -185,5 +186,27 @@ describe('catastrophic-backtracking regex rules (#62)', () => {
     matchBannedNickname(evilNickname, compiled, { onRegexTimeout: (id) => timedOut.push(id) });
 
     expect(timedOut).toEqual(['evil']);
+  });
+
+  // Regression: every slow regex rule got its own full timeout, so N slow rules
+  // blocked the event loop for N x 50 ms on each connect.
+  it('caps the time all regex rules together may take for one nickname', () => {
+    const slowRuleCount = 12;
+    const compiled = compileBannedNameRules(
+      Array.from({ length: slowRuleCount }, (_, n) =>
+        rule({ id: `evil-${n}`, pattern: slowPattern, matchType: 'regex' }),
+      ),
+    );
+    const timedOut: string[] = [];
+
+    const started = Date.now();
+    const result = matchBannedNickname(evilNickname, compiled, {
+      onRegexTimeout: (id) => timedOut.push(id),
+    });
+    const elapsedMs = Date.now() - started;
+
+    expect(result).toBeNull();
+    expect(elapsedMs).toBeLessThan(REGEX_TOTAL_BUDGET_MS + REGEX_MATCH_TIMEOUT_MS * 3);
+    expect(timedOut).toHaveLength(slowRuleCount);
   });
 });
