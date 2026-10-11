@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -19,7 +20,7 @@ const (
 // so a test can assert both how many docker forks a batch took and what each
 // of them was asked.
 type scriptedRunner struct {
-	Fake
+	runnertest.Fake
 	fn func(args []string) (stdout, stderr string, exit int)
 }
 
@@ -137,7 +138,7 @@ func TestStatsBatchDeduplicatesAndSkipsForkWhenEmpty(t *testing.T) {
 }
 
 func TestBatchRejectsBadNamesAndOversizedBatches(t *testing.T) {
-	d := NewDocker(&Fake{})
+	d := NewDocker(&runnertest.Fake{})
 	if _, err := d.StatsBatch(context.Background(), []string{batchA, "../etc/passwd"}); !errors.Is(err, validate.ErrForbidden) {
 		t.Errorf("stats: want ErrForbidden, got %v", err)
 	}
