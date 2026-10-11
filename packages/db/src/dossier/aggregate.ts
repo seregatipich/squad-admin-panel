@@ -224,7 +224,34 @@ export interface ReconcileResult {
   repaired: boolean;
 }
 
-async function countWeaponDrift(sql: DossierSql): Promise<number> {
+type DossierAggregateTable =
+  | 'player_weapon_stats'
+  | 'player_vehicle_stats'
+  | 'player_vehicle_kills';
+
+/**
+ * Players whose whole combat history is still in `combat_events`: those first
+ * seen no earlier than the oldest retained event, so no event of theirs can
+ * have been dropped with an aged-out partition. A player first seen earlier may
+ * have kills that only the stored aggregate still remembers.
+ */
+function retainedPlayerIds(sql: DossierSql) {
+  return sql`(SELECT p.id FROM players p WHERE p.first_seen_at >= (SELECT MIN(occurred_at) FROM combat_events))`;
+}
+
+/** `AND attacker_player_id IN (retained players)` when `retainedOnly`, nothing otherwise. */
+function onlyRetainedAttackers(sql: DossierSql, retainedOnly: boolean) {
+  return retainedOnly ? sql`AND attacker_player_id IN ${retainedPlayerIds(sql)}` : sql``;
+}
+
+/** The stored rows to compare: the whole table, or just the retained players' rows. */
+function storedRows(sql: DossierSql, table: DossierAggregateTable, retainedOnly: boolean) {
+  return retainedOnly
+    ? sql`(SELECT * FROM ${sql(table)} WHERE player_id IN ${retainedPlayerIds(sql)})`
+    : sql(table);
+}
+
+async function countWeaponDrift(sql: DossierSql, retainedOnly: boolean): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
       SELECT attacker_player_id AS player_id, weapon,
@@ -237,11 +264,12 @@ async function countWeaponDrift(sql: DossierSql): Promise<number> {
       FROM combat_events
       WHERE attacker_player_id IS NOT NULL AND weapon IS NOT NULL
         AND event_type IN ('death', 'damage')
+        ${onlyRetainedAttackers(sql, retainedOnly)}
       GROUP BY attacker_player_id, weapon
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
-    FULL OUTER JOIN player_weapon_stats s
+    FULL OUTER JOIN ${storedRows(sql, 'player_weapon_stats', retainedOnly)} s
       ON s.player_id = e.player_id AND s.weapon = e.weapon
     WHERE e.player_id IS NULL OR s.player_id IS NULL
       OR e.kills IS DISTINCT FROM s.kills
@@ -253,7 +281,7 @@ async function countWeaponDrift(sql: DossierSql): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-async function countVehicleStatsDrift(sql: DossierSql): Promise<number> {
+async function countVehicleStatsDrift(sql: DossierSql, retainedOnly: boolean): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
       SELECT attacker_player_id AS player_id, attacker_vehicle AS vehicle_asset_id,
@@ -264,11 +292,12 @@ async function countVehicleStatsDrift(sql: DossierSql): Promise<number> {
         AND ((event_type = 'death' AND NOT is_teamkill
               AND attacker_player_id IS DISTINCT FROM victim_player_id)
              OR event_type = 'damage')
+        ${onlyRetainedAttackers(sql, retainedOnly)}
       GROUP BY attacker_player_id, attacker_vehicle
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
-    FULL OUTER JOIN player_vehicle_stats s
+    FULL OUTER JOIN ${storedRows(sql, 'player_vehicle_stats', retainedOnly)} s
       ON s.player_id = e.player_id AND s.vehicle_asset_id = e.vehicle_asset_id
     WHERE e.player_id IS NULL OR s.player_id IS NULL
       OR e.kills IS DISTINCT FROM s.kills
@@ -277,7 +306,7 @@ async function countVehicleStatsDrift(sql: DossierSql): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-async function countVehicleKillsDrift(sql: DossierSql): Promise<number> {
+async function countVehicleKillsDrift(sql: DossierSql, retainedOnly: boolean): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
       SELECT attacker_player_id AS player_id, victim_vehicle AS victim_vehicle_asset_id, weapon,
@@ -285,11 +314,12 @@ async function countVehicleKillsDrift(sql: DossierSql): Promise<number> {
       FROM combat_events
       WHERE event_type = 'vehicle_destroyed'
         AND attacker_player_id IS NOT NULL AND victim_vehicle IS NOT NULL AND weapon IS NOT NULL
+        ${onlyRetainedAttackers(sql, retainedOnly)}
       GROUP BY attacker_player_id, victim_vehicle, weapon
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
-    FULL OUTER JOIN player_vehicle_kills s
+    FULL OUTER JOIN ${storedRows(sql, 'player_vehicle_kills', retainedOnly)} s
       ON s.player_id = e.player_id
       AND s.victim_vehicle_asset_id = e.victim_vehicle_asset_id
       AND s.weapon = e.weapon
@@ -390,15 +420,24 @@ async function countVehicleKillsDriftWindowed(
 }
 
 /**
- * Rebuilds the three aggregate tables from every retained `combat_events` row.
- * SHARE ROW EXCLUSIVE conflicts with the ROW EXCLUSIVE lock taken by the
- * incremental UPSERTs, so the rebuild waits for in-flight ingest transactions
- * and holds new ones off until it commits — no lost updates, no unique
- * violations against a concurrent upsert.
+ * Rebuilds the three aggregate tables from every retained `combat_events` row,
+ * or, with `retainedOnly`, only the rows of the players whose whole history is
+ * still retained ({@link retainedPlayerIds}); every other player's rows are left
+ * untouched. SHARE ROW EXCLUSIVE conflicts with the ROW EXCLUSIVE lock taken by
+ * the incremental UPSERTs, so the rebuild waits for in-flight ingest
+ * transactions and holds new ones off until it commits — no lost updates, no
+ * unique violations against a concurrent upsert.
  */
-async function rebuildFromEvents(sql: postgres.TransactionSql): Promise<void> {
+async function rebuildFromEvents(
+  sql: postgres.TransactionSql,
+  retainedOnly: boolean,
+): Promise<void> {
+  const onlyRetainedStored = retainedOnly
+    ? sql`WHERE player_id IN ${retainedPlayerIds(sql)}`
+    : sql``;
+  const onlyRetained = onlyRetainedAttackers(sql, retainedOnly);
   await sql`LOCK TABLE player_weapon_stats, player_vehicle_stats, player_vehicle_kills IN SHARE ROW EXCLUSIVE MODE`;
-  await sql`DELETE FROM player_weapon_stats`;
+  await sql`DELETE FROM player_weapon_stats ${onlyRetainedStored}`;
   await sql`
     INSERT INTO player_weapon_stats
       (player_id, weapon, kills, teamkills, damage, shots_events, last_used_at)
@@ -412,9 +451,10 @@ async function rebuildFromEvents(sql: postgres.TransactionSql): Promise<void> {
     FROM combat_events
     WHERE attacker_player_id IS NOT NULL AND weapon IS NOT NULL
       AND event_type IN ('death', 'damage')
+      ${onlyRetained}
     GROUP BY attacker_player_id, weapon
   `;
-  await sql`DELETE FROM player_vehicle_stats`;
+  await sql`DELETE FROM player_vehicle_stats ${onlyRetainedStored}`;
   await sql`
     INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills, damage)
     SELECT attacker_player_id, attacker_vehicle,
@@ -425,9 +465,10 @@ async function rebuildFromEvents(sql: postgres.TransactionSql): Promise<void> {
       AND ((event_type = 'death' AND NOT is_teamkill
             AND attacker_player_id IS DISTINCT FROM victim_player_id)
            OR event_type = 'damage')
+      ${onlyRetained}
     GROUP BY attacker_player_id, attacker_vehicle
   `;
-  await sql`DELETE FROM player_vehicle_kills`;
+  await sql`DELETE FROM player_vehicle_kills ${onlyRetainedStored}`;
   await sql`
     INSERT INTO player_vehicle_kills
       (player_id, victim_vehicle_asset_id, weapon, destroyed_count)
@@ -435,6 +476,7 @@ async function rebuildFromEvents(sql: postgres.TransactionSql): Promise<void> {
     FROM combat_events
     WHERE event_type = 'vehicle_destroyed'
       AND attacker_player_id IS NOT NULL AND victim_vehicle IS NOT NULL AND weapon IS NOT NULL
+      ${onlyRetained}
     GROUP BY attacker_player_id, victim_vehicle, weapon
   `;
 }
@@ -443,9 +485,21 @@ export interface ReconcileOptions {
   /**
    * When true, rebuild the aggregate tables from the currently-retained
    * `combat_events` after measuring drift. Because the rebuild only sees retained
-   * events, run repair mode only while the contributing partitions still exist.
+   * events, run repair mode only while the contributing partitions still exist,
+   * or combine it with {@link ReconcileOptions.retainedOnly}. Rebuilt totals
+   * REPLACE the stored ones: they drop for a player whose older events are gone.
    */
   repair?: boolean;
+  /**
+   * Restrict drift detection and `repair` to the players whose whole combat
+   * history is still in `combat_events` (first seen no earlier than the oldest
+   * retained event). Their stored totals are rebuilt from the events; every other
+   * player's rows, whose totals may include events that aged out with a dropped
+   * partition, are neither counted nor touched. Without `repair` it is the dry
+   * run of exactly what a safe repair would rewrite. Cannot be combined with
+   * `windowHours`.
+   */
+  retainedOnly?: boolean;
   /**
    * When set, restrict drift detection to `combat_events` from the last N hours
    * (the nightly guard uses 48). Windowed detection is a lower-bound check that
@@ -465,6 +519,9 @@ export interface ReconcileOptions {
  * that alerts on discrepancies. Repair mode rebuilds the aggregate tables from
  * retained events and must be used deliberately (see {@link ReconcileOptions}).
  *
+ * With `retainedOnly` set, detection and repair only cover the players whose whole
+ * history is retained (see {@link ReconcileOptions.retainedOnly}).
+ *
  * With `windowHours` set, detection only considers events from the last N hours
  * (see {@link ReconcileOptions.windowHours}); without it, the full-table equality
  * recompute is used.
@@ -476,21 +533,25 @@ export async function reconcileDossierAggregates(
   options: ReconcileOptions = {},
 ): Promise<ReconcileResult> {
   const { windowHours } = options;
+  const retainedOnly = options.retainedOnly ?? false;
   if (options.repair && windowHours != null) {
     throw new Error('reconcileDossierAggregates: repair cannot be combined with windowHours');
+  }
+  if (retainedOnly && windowHours != null) {
+    throw new Error('reconcileDossierAggregates: retainedOnly cannot be combined with windowHours');
   }
   const weaponStats =
     windowHours != null
       ? await countWeaponDriftWindowed(sql, windowHours)
-      : await countWeaponDrift(sql);
+      : await countWeaponDrift(sql, retainedOnly);
   const vehicleStats =
     windowHours != null
       ? await countVehicleStatsDriftWindowed(sql, windowHours)
-      : await countVehicleStatsDrift(sql);
+      : await countVehicleStatsDrift(sql, retainedOnly);
   const vehicleKills =
     windowHours != null
       ? await countVehicleKillsDriftWindowed(sql, windowHours)
-      : await countVehicleKillsDrift(sql);
+      : await countVehicleKillsDrift(sql, retainedOnly);
   const discrepancies: DossierDiscrepancies = {
     weaponStats,
     vehicleStats,
@@ -499,7 +560,7 @@ export async function reconcileDossierAggregates(
   };
 
   if (options.repair && discrepancies.total > 0) {
-    await sql.begin((tx) => rebuildFromEvents(tx));
+    await sql.begin((tx) => rebuildFromEvents(tx, retainedOnly));
     return { discrepancies, repaired: true };
   }
 

@@ -500,3 +500,109 @@ describeIfDb('reconcileDossierAggregates — 48h window', () => {
     expect(row.kills).toBe(2);
   });
 });
+
+describeIfDb('reconcileDossierAggregates — retainedOnly', () => {
+  // ATTACKER was first seen after the oldest retained event, so every event of
+  // theirs is retained. EOS_ONLY was first seen long before it: part of their
+  // history may have aged out with a dropped partition.
+  const LONG_AGO = new Date('2000-01-01T00:00:00Z');
+
+  async function storeKills(playerId: string, kills: number): Promise<void> {
+    await sql`
+      INSERT INTO player_weapon_stats (player_id, weapon, kills, teamkills, shots_events)
+      VALUES (${playerId}, 'BP_AK74', ${kills}, 0, 0)`;
+  }
+
+  async function storedKills(playerId: string): Promise<number | undefined> {
+    const rows = await sql<{ kills: number }[]>`
+      SELECT kills FROM player_weapon_stats WHERE player_id = ${playerId} AND weapon = 'BP_AK74'`;
+    return rows[0]?.kills;
+  }
+
+  beforeEach(async () => {
+    await sql`UPDATE players SET first_seen_at = now() WHERE id = ${ATTACKER}`;
+    await sql`UPDATE players SET first_seen_at = ${LONG_AGO} WHERE id = ${EOS_ONLY}`;
+  });
+
+  // A stored kill count that exceeds the retained events: for ATTACKER a
+  // suicide counted as a kill, for EOS_ONLY kills whose events were purged.
+  async function seedOvercountedPlayers(): Promise<void> {
+    await insertCombatEvent(sql, death({ occurredAt: new Date(monthStart.getTime() + 1000) }));
+    await insertCombatEvent(
+      sql,
+      death({ victimPlayerId: ATTACKER, occurredAt: new Date(monthStart.getTime() + 2000) }),
+    );
+    await insertCombatEvent(
+      sql,
+      death({ attackerPlayerId: EOS_ONLY, occurredAt: new Date(monthStart.getTime() + 3000) }),
+    );
+    await storeKills(ATTACKER, 2);
+    await storeKills(EOS_ONLY, 50);
+  }
+
+  it('dry-run counts only the players whose whole history is retained', async () => {
+    await seedOvercountedPlayers();
+
+    const everyone = await reconcileDossierAggregates(sql);
+    const retained = await reconcileDossierAggregates(sql, { retainedOnly: true });
+
+    expect(everyone.discrepancies.weaponStats).toBe(2);
+    expect(retained.discrepancies.weaponStats).toBe(1);
+    expect(retained.repaired).toBe(false);
+    expect(await storedKills(ATTACKER)).toBe(2);
+    expect(await storedKills(EOS_ONLY)).toBe(50);
+  });
+
+  it('repairs a retained player and leaves the totals of a player with older history alone', async () => {
+    await seedOvercountedPlayers();
+
+    const repair = await reconcileDossierAggregates(sql, { repair: true, retainedOnly: true });
+
+    expect(repair.repaired).toBe(true);
+    expect(await storedKills(ATTACKER)).toBe(1);
+    expect(await storedKills(EOS_ONLY)).toBe(50);
+    expect(
+      (await reconcileDossierAggregates(sql, { retainedOnly: true })).discrepancies.total,
+    ).toBe(0);
+  });
+
+  it('keeps a retained-only repair from wiping the rows of skipped players, in every table', async () => {
+    await seedOvercountedPlayers();
+    await sql`
+      INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills)
+      VALUES (${EOS_ONLY}, 'BTR82A', 7)`;
+    await sql`
+      INSERT INTO player_vehicle_kills (player_id, victim_vehicle_asset_id, weapon, destroyed_count)
+      VALUES (${EOS_ONLY}, 'BMP2', 'BP_RPG7', 4)`;
+
+    await reconcileDossierAggregates(sql, { repair: true, retainedOnly: true });
+
+    const vehicle = await sql`SELECT 1 FROM player_vehicle_stats WHERE player_id = ${EOS_ONLY}`;
+    const destroyed = await sql`SELECT 1 FROM player_vehicle_kills WHERE player_id = ${EOS_ONLY}`;
+    expect(vehicle).toHaveLength(1);
+    expect(destroyed).toHaveLength(1);
+  });
+
+  it('a full repair, unlike the retained-only one, lowers the older player to the retained events', async () => {
+    await seedOvercountedPlayers();
+
+    await reconcileDossierAggregates(sql, { repair: true });
+
+    expect(await storedKills(EOS_ONLY)).toBe(1);
+  });
+
+  it('rejects a combination with the windowed check', async () => {
+    await expect(
+      reconcileDossierAggregates(sql, { retainedOnly: true, windowHours: 48 }),
+    ).rejects.toThrow(/windowHours/);
+  });
+
+  it('treats nobody as retained when combat_events is empty', async () => {
+    await storeKills(ATTACKER, 3);
+
+    const result = await reconcileDossierAggregates(sql, { retainedOnly: true, repair: true });
+
+    expect(result.discrepancies.total).toBe(0);
+    expect(await storedKills(ATTACKER)).toBe(3);
+  });
+});
