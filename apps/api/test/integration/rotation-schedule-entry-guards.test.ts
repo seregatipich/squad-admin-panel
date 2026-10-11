@@ -152,7 +152,7 @@ describeIfDb('rotation schedule entry delete and update guards', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required_squad_permission: 'changemap' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'changemap' });
     expect(await entryExists(entryId)).toBe(true);
   });
 

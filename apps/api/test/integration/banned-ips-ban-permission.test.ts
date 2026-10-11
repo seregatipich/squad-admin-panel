@@ -79,7 +79,7 @@ describeIfDb('banned IP rule writes need the squad ban permission', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required_squad_permission: 'ban' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' });
     const [rule] = await h.db.select().from(bannedIpRules).where(eq(bannedIpRules.id, ruleId));
     expect(rule).toMatchObject({ isActive: true, reason: 'seeded' });
   });
@@ -92,7 +92,7 @@ describeIfDb('banned IP rule writes need the squad ban permission', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required_squad_permission: 'ban' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' });
     const rules = await h.db.select().from(bannedIpRules).where(eq(bannedIpRules.id, ruleId));
     expect(rules).toHaveLength(1);
   });
