@@ -18,7 +18,10 @@ export default function ComparePlayerOnlinePage({
   const requestedOther = Array.isArray(other) ? other[0] : other;
   // Both ids end up in API paths; a decoded route value that is not a UUID
   // could steer the request elsewhere (#472), so it is never used.
-  const initialOther = requestedOther && isUuid(requestedOther) ? requestedOther : undefined;
+  const initialOther =
+    requestedOther && isUuid(requestedOther) && requestedOther !== playerId
+      ? requestedOther
+      : undefined;
 
   if (!isUuid(playerId)) {
     return (

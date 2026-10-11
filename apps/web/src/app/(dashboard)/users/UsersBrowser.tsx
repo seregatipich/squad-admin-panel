@@ -31,7 +31,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { apiFetch, apiResult } from '@/lib/api';
+import { ApiError, apiFetch, apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { buildRoleAssignPayload, formatRoleExpiryLabel } from '@/lib/role-expiry';
 
@@ -78,6 +78,21 @@ const ROLE_ERROR_MESSAGES: Record<string, string> = {
   role_expiry_must_be_future: 'Срок действия роли должен быть в будущем.',
 };
 
+/** Longest `q` the users and players endpoints accept. */
+const SEARCH_QUERY_MAX = 64;
+
+/**
+ * Trims a search text and cuts it to what the API accepts, so a long paste
+ * does not turn every request into a 400. A cut never leaves half of a
+ * surrogate pair behind.
+ */
+function capSearchQuery(text: string): string {
+  return text
+    .trim()
+    .slice(0, SEARCH_QUERY_MAX)
+    .replace(/[\uD800-\uDBFF]$/, '');
+}
+
 function describeRoleError(code: string | undefined, status: number): string {
   return (code && ROLE_ERROR_MESSAGES[code]) || describeHttpStatus(status);
 }
@@ -96,6 +111,7 @@ export function UsersBrowser() {
   const [unassignBusy, setUnassignBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [rolesNotice, setRolesNotice] = useState<string | null>(null);
   const roleFilterId = useId();
 
   // Bumped by every list request: an older response must not overwrite a newer one.
@@ -106,9 +122,12 @@ export function UsersBrowser() {
     async (cursor?: string) => {
       listGeneration.current += 1;
       const generation = listGeneration.current;
+      // The cursor of the previous query must not be usable while the new one loads.
+      if (!cursor) setNextCursor(null);
       try {
         const url = new URL('/api/v1/users', window.location.origin);
-        if (q.trim()) url.searchParams.set('q', q.trim());
+        const needle = capSearchQuery(q);
+        if (needle) url.searchParams.set('q', needle);
         if (filterRoleId) url.searchParams.set('role_id', filterRoleId);
         if (cursor) url.searchParams.set('cursor', cursor);
         const path = url.toString().replace(window.location.origin, '');
@@ -121,11 +140,15 @@ export function UsersBrowser() {
           setNextCursor(r.headers.get('x-next-cursor'));
           setLoadError(null);
         } else {
-          setLoadError(`Не удалось загрузить список пользователей: ${r.status}`);
+          if (!cursor) setUsers(null);
+          setLoadError(
+            `Не удалось загрузить список пользователей. ${describeHttpStatus(r.status)}`,
+          );
         }
       } catch (e) {
         if (generation === listGeneration.current) {
-          setLoadError(`Ошибка сети: ${(e as Error).message}`);
+          if (!cursor) setUsers(null);
+          setLoadError(`Не удалось загрузить список пользователей. ${describeLoadError(e)}`);
         }
       } finally {
         if (generation === listGeneration.current) setLoadingMore(false);
@@ -151,11 +174,23 @@ export function UsersBrowser() {
         if (meResult.ok) {
           setMe(meResult.data);
         } else {
-          setLoadError(`Не удалось загрузить список пользователей: ${meResult.error.status}`);
+          setLoadError(
+            `Не удалось загрузить права пользователя. ${describeHttpStatus(meResult.error.status)}`,
+          );
         }
-        if (rolesResult.ok) setRoleOptions(rolesResult.data);
+        if (rolesResult.ok) {
+          setRoleOptions(rolesResult.data);
+        } else {
+          setRolesNotice(
+            rolesResult.error.status === 403
+              ? 'Нет права просмотра ролей: фильтр по роли недоступен.'
+              : `Не удалось загрузить список ролей для фильтра. ${describeHttpStatus(rolesResult.error.status)}`,
+          );
+        }
       })
-      .catch((e: Error) => setLoadError(`Ошибка сети: ${e.message}`));
+      .catch((e: unknown) =>
+        setLoadError(`Не удалось загрузить данные страницы. ${describeLoadError(e)}`),
+      );
   }, []);
 
   const canManage = me?.permissions.includes('user:manage_roles') ?? false;
@@ -226,6 +261,8 @@ export function UsersBrowser() {
         />
       ) : null}
 
+      {rolesNotice ? <InlineBanner tone="warn" title={rolesNotice} /> : null}
+
       {actionError ? (
         <InlineBanner
           tone="crit"
@@ -271,9 +308,11 @@ export function UsersBrowser() {
 
       <Card padding="none">
         {users === null || me === null ? (
-          <div className="p-3">
-            <SkeletonTable rows={6} cols={5} label="Загрузка списка пользователей" />
-          </div>
+          loadError ? null : (
+            <div className="p-3">
+              <SkeletonTable rows={6} cols={5} label="Загрузка списка пользователей" />
+            </div>
+          )
         ) : users.length === 0 ? (
           <EmptyState
             variant={filtersApplied ? 'filtered' : 'initial'}
@@ -416,6 +455,7 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -426,7 +466,12 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
         setRoles(body as RoleOption[]);
       })
       .catch((e) => {
-        if (!cancelled) setErr(`Не удалось загрузить список ролей: ${describeLoadError(e)}`);
+        if (cancelled) return;
+        setErr(
+          e instanceof ApiError && e.status === 403
+            ? 'Не удалось загрузить список ролей: нет права просмотра ролей.'
+            : `Не удалось загрузить список ролей: ${describeLoadError(e)}`,
+        );
       });
     return () => {
       cancelled = true;
@@ -434,7 +479,9 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
   }, []);
 
   useEffect(() => {
-    if (!q.trim()) {
+    const needle = capSearchQuery(q);
+    setSearchError(null);
+    if (!needle) {
       setHits([]);
       return;
     }
@@ -442,12 +489,19 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
     const t = setTimeout(async () => {
       try {
         const body = await apiFetch<{ items: PlayerHit[] }>(
-          `/api/v1/players?q=${encodeURIComponent(q)}`,
+          `/api/v1/players?q=${encodeURIComponent(needle)}`,
           { signal: controller.signal },
         );
         setHits(body.items.slice(0, 20));
-      } catch {
-        // Aborted by a newer query or a network failure: keep the current hits.
+      } catch (e) {
+        // Aborted by a newer query: the newer request reports its own outcome.
+        if (controller.signal.aborted) return;
+        setHits([]);
+        setSearchError(
+          e instanceof ApiError && e.status === 403
+            ? 'Нет права просмотра игроков: поиск недоступен.'
+            : `Не удалось найти игроков. ${describeLoadError(e)}`,
+        );
       }
     }, 250);
     return () => {
@@ -523,6 +577,7 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
               placeholder="ник или SteamID64"
             />
           </FieldRow>
+          {searchError ? <p className="text-xs text-crit">{searchError}</p> : null}
           {hits.length > 0 && !picked ? (
             <ul className="max-h-40 divide-y divide-line overflow-auto rounded-ctl border border-line">
               {hits.map((h) => (

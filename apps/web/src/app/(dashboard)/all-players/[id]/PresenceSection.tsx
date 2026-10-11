@@ -31,6 +31,7 @@ import {
   cellTitle,
   dayRowLabel,
   fmtDuration,
+  localizeBonusFormula,
   MODE_HEX,
   MODE_LABELS,
   type PresenceResponse,
@@ -134,7 +135,7 @@ export function PresenceSection({ playerId }: { playerId: string }) {
               <StatTile
                 label="Взвешенное время"
                 value={fmtDuration(data.bonus.value_seconds)}
-                hint={`Не баланс бонусов: ${data.bonus.formula}`}
+                hint={`Не баланс бонусов: ${localizeBonusFormula(data.bonus.formula)}`}
               />
             </CardGrid>
 

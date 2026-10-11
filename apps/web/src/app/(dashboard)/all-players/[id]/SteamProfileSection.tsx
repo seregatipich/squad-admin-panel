@@ -12,7 +12,7 @@ import {
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 
 /**
  * Steam Web API snapshot as `GET /api/v1/players/:playerId` returns it
@@ -41,7 +41,7 @@ function refreshErrorMessage(status: number): string {
   if (status === 429) return 'Слишком много обновлений, попробуйте через минуту';
   if (status === 502) return 'Steam недоступен, попробуйте позже';
   if (status === 503) return 'Steam API не настроен';
-  return `Ошибка HTTP ${status}`;
+  return describeHttpStatus(status);
 }
 
 function ownershipLabel(ownsSquad: boolean | null | undefined): string {
@@ -60,7 +60,9 @@ function ownershipLabel(ownsSquad: boolean | null | undefined): string {
  *
  * @param playerId Panel player id used to build the refresh request.
  * @param steamId64 The player's SteamID64, or `null` for EOS-only accounts.
- * @param snapshot Server-rendered snapshot; refreshing replaces it in place.
+ * @param snapshot Server-rendered snapshot; refreshing replaces it in place, and a
+ *   newer snapshot from the parent (the player card was reloaded) replaces the
+ *   local one.
  */
 export function SteamProfileSection({
   playerId,
@@ -73,8 +75,14 @@ export function SteamProfileSection({
 }) {
   const locale = useIntlLocale();
   const [current, setCurrent] = useState<SteamSnapshot>(snapshot);
+  const [seenSnapshot, setSeenSnapshot] = useState<SteamSnapshot>(snapshot);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (seenSnapshot !== snapshot) {
+    setSeenSnapshot(snapshot);
+    setCurrent(snapshot);
+  }
 
   const hasSteam = steamId64 !== null;
   const playtimeMinutes = current.steam_playtime_minutes;

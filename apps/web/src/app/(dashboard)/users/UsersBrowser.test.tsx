@@ -202,7 +202,9 @@ describe('UsersBrowser load error handling (#740)', () => {
     render(<UsersBrowser />);
 
     expect(
-      await screen.findByText('Не удалось загрузить список пользователей: 500'),
+      await screen.findByText(
+        'Не удалось загрузить список пользователей. Сервер вернул ошибку (код 500).',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
   });
@@ -214,7 +216,7 @@ describe('UsersBrowser load error handling (#740)', () => {
     );
     render(<UsersBrowser />);
 
-    expect(await screen.findByText(/Ошибка сети: offline/)).toBeInTheDocument();
+    expect(await screen.findByText(/Не удалось связаться с сервером/)).toBeInTheDocument();
   });
 });
 
