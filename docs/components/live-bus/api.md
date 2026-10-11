@@ -79,6 +79,10 @@ The web client (`apps/web/src/lib/live-bus.ts`) subscribes to every type a mount
 - Client must reply with `{"type":"pong"}` within **30 s** of any ping; otherwise the server closes the socket with code `4000` and reason `"pong timeout"`.
 - Reconnect policy lives client-side (see `apps/web/src/lib/live-bus.ts` in Bundle F).
 
+#### Slow clients
+
+A socket whose unsent backlog passes 4 MiB (`WS_MAX_BUFFERED_BYTES` in `apps/api/src/lib/ws-send.ts`, the `maxBufferedBytes` plugin option) is terminated, not closed: a close frame would queue behind the data the client is not reading. The browser sees an abnormal close (`1006`), reconnects and re-subscribes, so it gets a fresh stream (and the chat/combat tails) instead of an open socket whose frames were silently dropped (#1297, #1340).
+
 #### Revocation (#12)
 
 The server never relies on the client to honour a revocation:
