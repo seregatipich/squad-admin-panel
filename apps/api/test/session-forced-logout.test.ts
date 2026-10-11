@@ -417,6 +417,25 @@ describe('server-side close of live sockets on revocation (#12)', () => {
       await schemaInfo.drop();
     });
 
+    it('spreads the sockets revalidations instead of firing them on one fixed period', async () => {
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      try {
+        for (let index = 0; index < 6; index++) {
+          const player = await seedAuthedPlayer(h.db, h.redis, testSteamId(12030 + index), roleId);
+          await connectIgnoringRevocation(h.port, { cookieToken: player.token });
+        }
+        // The interval is 100 ms; each delay is within ±20% of it and, unlike a
+        // fixed period, differs from socket to socket.
+        const delays = setTimeoutSpy.mock.calls
+          .map(([, delay]) => Number(delay))
+          .filter((delay) => delay >= 80 && delay <= 120);
+        expect(new Set(delays).size).toBeGreaterThanOrEqual(3);
+        expect(delays).not.toContain(100);
+      } finally {
+        setTimeoutSpy.mockRestore();
+      }
+    });
+
     it('closes with 4001 when the session disappears without any live event', async () => {
       const player = await seedAuthedPlayer(h.db, h.redis, testSteamId(12011), roleId);
       const sock = await connectIgnoringRevocation(h.port, { cookieToken: player.token });
