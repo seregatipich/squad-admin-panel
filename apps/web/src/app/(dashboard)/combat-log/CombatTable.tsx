@@ -75,6 +75,7 @@ function EventTypeBadge({ eventType }: { eventType: string }) {
 export function CombatTable({
   rows,
   loading,
+  failed,
   filtersApplied,
   onReset,
   showServer,
@@ -85,6 +86,8 @@ export function CombatTable({
 }: {
   rows: CombatApiRow[];
   loading: boolean;
+  /** The list request failed: an empty table then means "unknown", not "no events". */
+  failed: boolean;
   filtersApplied: boolean;
   onReset: () => void;
   showServer: boolean;
@@ -100,6 +103,7 @@ export function CombatTable({
       </Card>
     );
   }
+  if (!loading && rows.length === 0 && failed) return null;
   if (!loading && rows.length === 0) {
     return (
       <Card padding="none">
