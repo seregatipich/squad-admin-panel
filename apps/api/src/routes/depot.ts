@@ -1,5 +1,6 @@
 import { serverSettings, servers } from '@squad/db/schema';
 import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
+import { parseJson } from '@squad/shared-types';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
@@ -52,6 +53,12 @@ const RESTARTABLE_STATUSES = new Set(['running', 'starting']);
 export const DEPOT_STREAMS_PER_CALLER = 4;
 /** Depot progress sockets this API process holds open at once (#1298). */
 const DEPOT_STREAMS_TOTAL = 32;
+
+/** The `depot:last_update` record written when an update run finishes. */
+const depotLastUpdateSchema = z.object({
+  status: z.enum(['ok', 'failed']),
+  error: z.string().optional(),
+});
 
 function parseBuildId(manifest: string): string | null {
   const m = /"buildid"\s+"(\d+)"/.exec(manifest);
@@ -421,11 +428,15 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           const updating = await redis.get(DEPOT_LOCK_KEY);
           if (!updating) {
             const lastUpdateRaw = await redis.get('depot:last_update');
-            if (lastUpdateRaw) {
-              const lastUpdate = JSON.parse(lastUpdateRaw) as {
-                status: 'ok' | 'failed';
-                error?: string;
-              };
+            let lastUpdate: z.infer<typeof depotLastUpdateSchema> | null = null;
+            try {
+              if (lastUpdateRaw) {
+                lastUpdate = parseJson(depotLastUpdateSchema, lastUpdateRaw, 'depot:last_update');
+              }
+            } catch {
+              // An unreadable record is no result: wait for the live stream instead.
+            }
+            if (lastUpdate) {
               socket.send(
                 JSON.stringify(
                   lastUpdate.status === 'ok'

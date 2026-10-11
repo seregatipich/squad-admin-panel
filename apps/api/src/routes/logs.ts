@@ -1,11 +1,11 @@
 import { servers as serversTbl } from '@squad/db';
-import { decodeLogEntry, type LogLevel, PANEL_LOGS_STREAM } from '@squad/shared-config';
+import { decodeLogEntry, PANEL_LOGS_STREAM } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { streamBundle } from '../lib/log-export.js';
-import { buildLogFilter, type LogFilter, logFilterQuery } from '../lib/log-filter.js';
+import { buildLogFilter, logFilterQuery } from '../lib/log-filter.js';
 
 /**
  * Everything `streamBundle` puts in a support bundle, each gated by its own
@@ -85,15 +85,7 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req) => {
-      const q = req.query as {
-        src?: string;
-        lvl?: LogLevel;
-        srv?: string;
-        q?: string;
-        before?: string;
-        after?: string;
-        limit: number;
-      };
+      const q = req.query;
       const matches = buildLogFilter(q);
 
       const entries: DecodedEntry[] = [];
@@ -148,7 +140,7 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: z.object(logFilterQuery) },
     },
     async (req, reply) => {
-      const filter = req.query as LogFilter;
+      const filter = req.query;
       req.auditSnapshots = { context: { filter } };
       const rows = await app.db
         .select({ id: serversTbl.id, display_name: serversTbl.displayName })
