@@ -24,6 +24,7 @@ import Redis from 'ioredis';
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import {
   encodePacket,
   RconPacketStream,
@@ -146,14 +147,6 @@ function makeLogger() {
 }
 
 const count = (command: string) => commands.filter((c) => c === command).length;
-
-async function waitFor(probe: () => Promise<boolean> | boolean, ms = 8000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await probe())) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(25);
-  }
-}
 
 let sql: ReturnType<typeof postgres>;
 let db: DatabaseClient;
