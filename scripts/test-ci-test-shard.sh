@@ -173,7 +173,7 @@ run_stubbed() {
 
 sharded_args() {
   printf -- '--filter %s exec vitest run --shard=%s/%s --reporter=default --reporter=blob' "$1" "$2" "$3"
-  printf -- ' --outputFile.blob=.vitest-reports/blob-%s-%s.json --coverage' "$2" "$3"
+  printf -- ' --outputFile.blob=.vitest/blob/blob-%s-%s.json --coverage' "$2" "$3"
   printf -- ' --coverage.thresholds.lines=0 --coverage.thresholds.functions=0'
   printf -- ' --coverage.thresholds.branches=0 --coverage.thresholds.statements=0\n'
 }
@@ -188,7 +188,7 @@ STUB_FAIL=@squad/api run_stubbed api 1 4 && fail 'a failing api shard exits 0'
 
 # A local shard run must leave the working tree clean, or the pre-push and
 # verify-done checks see the blob reports as stray files.
-for blob in apps/api/.vitest-reports/blob-3-4.json apps/web/.vitest-reports/blob-1-2.json; do
+for blob in apps/api/.vitest/blob/blob-3-4.json apps/web/.vitest/blob/blob-1-2.json; do
   (cd "$repo_root" && git check-ignore -q --no-index "$blob") || fail "$blob is not git-ignored"
 done
 
