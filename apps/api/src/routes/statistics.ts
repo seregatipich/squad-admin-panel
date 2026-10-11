@@ -14,7 +14,7 @@ const statisticsQuery = z.object({
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
   /** CSV of server UUIDs; omitted or empty means "every server". */
-  servers: z.string().optional(),
+  servers: z.string().max(4096).optional(),
   format: z.enum(['json', 'csv']).default('json'),
 });
 

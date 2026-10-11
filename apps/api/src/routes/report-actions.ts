@@ -24,7 +24,7 @@ const idParam = z.object({ id: z.guid() });
 const actionBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
   reason: z.string().trim().min(1).max(REASON_MAX),
-  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').optional(),
+  ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').optional(),
   also_player_ids: z.array(z.guid()).max(20).default([]),
 });
 
