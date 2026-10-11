@@ -50,6 +50,7 @@ function makeGameServer(options: { silent: boolean }): Promise<{ server: Server;
 function makeRedis() {
   return {
     set: vi.fn().mockResolvedValue('OK'),
+    eval: vi.fn().mockResolvedValue(1),
     publish: vi.fn().mockResolvedValue(0),
     xadd: vi.fn().mockResolvedValue('0-0'),
     get: vi.fn().mockResolvedValue(null),
@@ -128,8 +129,13 @@ function connected(redis: ReturnType<typeof makeRedis>, serverId: string): boole
   );
 }
 
+/** Roster cache writes: full SETs plus in-place refreshes of an unchanged roster. */
 function rosterWrites(redis: ReturnType<typeof makeRedis>, serverId: string): number {
-  return redis.set.mock.calls.filter(([key]) => key === `rcon:roster:${serverId}`).length;
+  const key = `rcon:roster:${serverId}`;
+  return (
+    redis.set.mock.calls.filter(([setKey]) => setKey === key).length +
+    redis.eval.mock.calls.filter((call) => call[2] === key).length
+  );
 }
 
 describe('RconSupervisor.isPolling', () => {
