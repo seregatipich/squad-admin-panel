@@ -6,6 +6,7 @@ import {
 } from '@squad/db';
 import { economySettings, playerDailyPresence, players, roles, sessions } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 
@@ -110,7 +111,7 @@ export async function runSeedRewardTick(deps: SeedRewardTickDeps): Promise<SeedR
 
     return { skipped: false, granted, revoked, enqueued: reconciliation.enqueued };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     await deps.diag.emit({
       component: 'worker-seed-reward',
       kind: 'seed_reward.run_failed',

@@ -13,6 +13,7 @@ import {
   vipTiers,
 } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, asc, eq, lte } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { publishAlertFrame, type SystemAuditEntry } from './system-events.js';
@@ -254,7 +255,7 @@ export async function runSubscriptionRenewalTick(
           balance: result.status === 'insufficient_balance' ? result.balance : null,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         await deps.diag.emit({
           component: 'worker-role-expirer',
           kind: 'role_expirer.renewal_failed',
@@ -275,7 +276,7 @@ export async function runSubscriptionRenewalTick(
 
     return { renewed, expired, enqueued };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-role-expirer',
       kind: 'role_expirer.renewals_failed',

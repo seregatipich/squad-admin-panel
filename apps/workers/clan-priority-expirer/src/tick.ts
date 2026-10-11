@@ -5,6 +5,7 @@ import {
 } from '@squad/db';
 import { clanMembers, clans } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 export interface ExpiredClan {
@@ -100,7 +101,7 @@ export async function runClanPriorityExpiryTick(
 
     return { expiredClans: processed.length, enqueued };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-clan-priority-expirer',
       kind: 'clan_priority_expirer.run_failed',
