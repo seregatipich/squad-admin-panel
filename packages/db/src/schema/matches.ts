@@ -37,6 +37,8 @@ export const matches = pgTable(
     serverStartedKey: uniqueIndex('matches_server_started_key').on(table.serverId, table.startedAt),
     startedIdx: index('matches_started_idx').on(table.startedAt.desc()),
     layerIdx: index('matches_layer_idx').on(table.layer),
+    // The matches list layer filter is an ILIKE '%q%' (migration 0145).
+    layerTrgmIdx: index('matches_layer_trgm_idx').using('gin', sql`${table.layer} gin_trgm_ops`),
     openIdx: index('matches_open_idx')
       .on(table.serverId, table.startedAt.desc())
       .where(sql`ended_at IS NULL`),

@@ -96,6 +96,24 @@ export const externalBans = pgTable(
     activeSourceIdx: index('external_bans_active_source_idx')
       .on(table.sourceId)
       .where(sql`revoked_at IS NULL`),
+    // The registry search (`GET /api/v1/external-bans?q=`) is an ILIKE '%q%' over
+    // these four columns (migration 0145).
+    nicknameTrgmIdx: index('external_bans_nickname_trgm_idx').using(
+      'gin',
+      sql`${table.nickname} gin_trgm_ops`,
+    ),
+    reasonTrgmIdx: index('external_bans_reason_trgm_idx').using(
+      'gin',
+      sql`${table.reason} gin_trgm_ops`,
+    ),
+    steamIdTrgmIdx: index('external_bans_steam_id64_trgm_idx').using(
+      'gin',
+      sql`${table.steamId64} gin_trgm_ops`,
+    ),
+    eosIdTrgmIdx: index('external_bans_eos_id_trgm_idx').using(
+      'gin',
+      sql`${table.eosId} gin_trgm_ops`,
+    ),
   }),
 );
 
