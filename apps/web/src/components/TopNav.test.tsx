@@ -60,6 +60,20 @@ const ALL_PERMISSIONS = [
   'integration:manage',
 ];
 
+/**
+ * Fakes only the timers, so the bar's 400 ms count-refresh debounce is driven by
+ * hand while the mocked fetches and React keep running on real microtasks.
+ */
+function fakeTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+
+function advance(ms: number) {
+  return act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 function renderNav(props: Partial<Parameters<typeof TopNav>[0]> = {}) {
   return render(
     <LocaleProvider>
@@ -70,6 +84,7 @@ function renderNav(props: Partial<Parameters<typeof TopNav>[0]> = {}) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   mockUsePathname.mockReturnValue('/dashboard');
   fetchMock.mockClear();
   liveHandlers.clear();
@@ -198,7 +213,7 @@ describe('TopNav', () => {
 
   it('puts the profile, tokens and logout behind the user menu', () => {
     renderNav({ displayName: 'seregatipich' });
-    const trigger = screen.getByRole('button', { name: 'Меню пользователя' });
+    const trigger = screen.getByRole('button', { name: 'Меню пользователя: seregatipich' });
     expect(trigger).toHaveTextContent('seregatipich');
     expect(screen.queryByRole('menuitem', { name: 'Профиль' })).not.toBeInTheDocument();
 
@@ -271,18 +286,21 @@ describe('TopNav', () => {
   it('coalesces a burst of report events into one count request', async () => {
     renderNav();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fakeTimers();
 
     for (let i = 0; i < 10; i += 1) emit('report.updated');
     emit('report.created');
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await advance(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(700);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the newest pending count when an older response arrives last', async () => {
     renderNav();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fakeTimers();
 
     const pending: Array<(total: number) => void> = [];
     const deferred = () =>
@@ -291,15 +309,17 @@ describe('TopNav', () => {
       });
     fetchMock.mockImplementationOnce(deferred).mockImplementationOnce(deferred);
     emit('report.created');
-    await waitFor(() => expect(pending).toHaveLength(1), { timeout: 2000 });
+    await advance(1000);
+    expect(pending).toHaveLength(1);
     emit('report.updated');
-    await waitFor(() => expect(pending).toHaveLength(2), { timeout: 2000 });
+    await advance(1000);
+    expect(pending).toHaveLength(2);
 
     await act(async () => {
       pending[1]?.(3);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
       pending[0]?.(7);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
     });
 
     const trigger = screen.getByRole('button', { name: /^Инструменты/ });
@@ -314,11 +334,13 @@ describe('TopNav', () => {
     renderNav();
     const trigger = await screen.findByRole('button', { name: /^Инструменты/ });
     await waitFor(() => expect(trigger).toHaveTextContent('4'));
+    fakeTimers();
 
     fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('nope', { status: 500 })));
     emit('report.created');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await advance(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(50);
 
     expect(screen.getByRole('button', { name: /^Инструменты/ })).toHaveTextContent('4');
   });

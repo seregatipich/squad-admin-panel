@@ -71,6 +71,7 @@ apps/workers/rcon/
 - `@squad/diag` — `createDiag({ redis, log })` for per-target lifecycle + targets-changed emits to `diag:queue`
 - `@squad/shared-config` — `startHeartbeat`, `resolveRconHost`, `redisSinkStream`
 - `@squad/shared-types` — `EventEnvelope`, `STREAM_NAME`, RCON command queue contract
+- `@squad/worker-kit` — `BoundedChain`, the bounded per-server chat ingestion queue
 - `ioredis` — Redis client
 - `pino` — structured logging with multistream (stdout + `panel:logs` Redis sink)
 

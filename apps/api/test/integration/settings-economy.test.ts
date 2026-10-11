@@ -393,3 +393,45 @@ describeIfDb('PUT /api/v1/settings/economy', () => {
     expect(res.statusCode).toBe(400);
   });
 });
+
+describeIfDb('economy settings cache', () => {
+  const readEconomyEnabled = async (): Promise<boolean> => {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json().economy_enabled;
+  };
+
+  it('serves /me from a cache that a settings save invalidates at once', async () => {
+    const before = await readEconomyEnabled();
+
+    // A write made behind the API's back stays invisible until the TTL runs
+    // out: /me no longer queries the singleton on every request.
+    await h.db
+      .update(economySettings)
+      .set({ economyEnabled: !before })
+      .where(eq(economySettings.id, 1));
+    expect(await readEconomyEnabled()).toBe(before);
+
+    // A save through the route is visible to the very next request.
+    const saved = await h.app.inject({
+      method: 'PUT',
+      url: '/api/v1/settings/economy',
+      headers: { cookie: ownerCookie },
+      payload: { economy_enabled: !before },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(await readEconomyEnabled()).toBe(!before);
+
+    await h.app.inject({
+      method: 'PUT',
+      url: '/api/v1/settings/economy',
+      headers: { cookie: ownerCookie },
+      payload: { economy_enabled: before },
+    });
+    expect(await readEconomyEnabled()).toBe(before);
+  });
+});

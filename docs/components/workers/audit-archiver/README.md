@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Cold-archives `audit_log` rows older than 90 days to preserve the verified SHA-256 hash chain outside the hot Postgres table. Runs on a scheduled basis and removes archived rows from the live table via a `SECURITY DEFINER` view that bypasses the append-only trigger.
+Planned: cold-archive `audit_log` rows older than 90 days to preserve the verified SHA-256 hash chain outside the hot Postgres table, on a schedule, removing archived rows from the live table via a `SECURITY DEFINER` view that bypasses the append-only trigger. None of this exists yet; see the current status below.
 
 ## Current status — P0 stub
 

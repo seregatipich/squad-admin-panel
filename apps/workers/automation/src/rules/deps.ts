@@ -15,7 +15,7 @@ import type {
   RunMatchDeps,
 } from '@squad/shared-types';
 import { enqueueRconCommand } from '@squad/shared-types';
-import { eq } from 'drizzle-orm';
+import { eq, type SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
@@ -90,7 +90,7 @@ export async function resolvePlayerFlags(
   db: DatabaseClient,
   ref: { steamId64: string | null; eosId: string | null },
 ): Promise<string[]> {
-  const filters = [];
+  const filters: SQL[] = [];
   // A payload value that is not a SteamID64 must not throw in BigInt() and
   // discard the whole envelope; it just stops being a lookup key.
   if (ref.steamId64 && STEAM_ID64_PATTERN.test(ref.steamId64)) {

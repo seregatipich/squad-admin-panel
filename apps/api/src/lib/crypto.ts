@@ -16,7 +16,7 @@ const ALGO = 'aes-256-gcm';
 const IV_BYTES = 12;
 const AUTH_TAG_BYTES = 16;
 
-export function encrypt(key: Buffer, plaintext: string | Buffer, keyVersion = 1): EncryptedBlob {
+export function encrypt(key: Buffer, plaintext: string | Buffer): EncryptedBlob {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(ALGO, key, iv, { authTagLength: AUTH_TAG_BYTES });
   const pt = typeof plaintext === 'string' ? Buffer.from(plaintext, 'utf-8') : plaintext;
@@ -24,7 +24,7 @@ export function encrypt(key: Buffer, plaintext: string | Buffer, keyVersion = 1)
   const tag = cipher.getAuthTag();
   return {
     v: 1,
-    kv: keyVersion,
+    kv: 1,
     iv: iv.toString('base64'),
     tag: tag.toString('base64'),
     ct: ct.toString('base64'),

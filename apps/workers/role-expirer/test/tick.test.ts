@@ -22,7 +22,7 @@ describe('runRoleExpiryTick', () => {
       clearExpiredAssignments: vi.fn().mockResolvedValue({
         cleared: expired,
         enqueued: 2,
-        revokedSessionIds: new Map([[expired[0].playerId, ['sess-1', 'sess-2']]]),
+        revokedSessionIds: new Map([[expired[0]!.playerId, ['sess-1', 'sess-2']]]),
       }),
       notifySessionsRevoked: vi.fn().mockResolvedValue(undefined),
       diag: { emit: vi.fn().mockResolvedValue(undefined) },
@@ -37,7 +37,7 @@ describe('runRoleExpiryTick', () => {
       now,
       expect.objectContaining({ reason: 'player.role.expire', actor_player_id: null }),
     );
-    expect(deps.notifySessionsRevoked).toHaveBeenCalledWith(expired[0].playerId, [
+    expect(deps.notifySessionsRevoked).toHaveBeenCalledWith(expired[0]!.playerId, [
       'sess-1',
       'sess-2',
     ]);
@@ -74,6 +74,21 @@ describe('runRoleExpiryTick', () => {
       expect.objectContaining({ reason: 'player.role.expire' }),
     );
     expect(deps.notifySessionsRevoked).not.toHaveBeenCalled();
+    expect(deps.diag.emit).not.toHaveBeenCalled();
+  });
+
+  it('emits nothing when no assignment has expired', async () => {
+    const deps = {
+      now: new Date('2026-07-06T10:00:00.000Z'),
+      findExpiredAssignments: vi.fn().mockResolvedValue([]),
+      clearExpiredAssignments: vi.fn(),
+      notifySessionsRevoked: vi.fn(),
+      diag: { emit: vi.fn().mockResolvedValue(undefined) },
+    };
+
+    await expect(runRoleExpiryTick(deps)).resolves.toEqual({ expired: 0, enqueued: 0 });
+    expect(deps.clearExpiredAssignments).not.toHaveBeenCalled();
+    expect(deps.diag.emit).not.toHaveBeenCalled();
   });
 
   it('isolates a failing session notification per player instead of aborting the tick (#992)', async () => {
@@ -99,8 +114,8 @@ describe('runRoleExpiryTick', () => {
         cleared: expired,
         enqueued: 1,
         revokedSessionIds: new Map([
-          [expired[0].playerId, ['sess-1']],
-          [expired[1].playerId, ['sess-2']],
+          [expired[0]!.playerId, ['sess-1']],
+          [expired[1]!.playerId, ['sess-2']],
         ]),
       }),
       notifySessionsRevoked: vi

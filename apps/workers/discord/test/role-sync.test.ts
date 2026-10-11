@@ -150,7 +150,7 @@ function makeFakeDiscord(opts: FakeDiscordOpts) {
   const fetchImpl = vi.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
-    const headers = new Headers((init?.headers ?? {}) as HeadersInit);
+    const headers = new Headers((init?.headers ?? {}) as ConstructorParameters<typeof Headers>[0]);
     calls.push({ method, url, auth: headers.get('authorization') });
 
     if (method === 'GET') {

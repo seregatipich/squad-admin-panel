@@ -20,9 +20,8 @@ export function httpUrlSchema(
   protocols: readonly string[] = ['http:', 'https:'],
 ) {
   return z
-    .string()
-    .max(maxLength)
     .url()
+    .max(maxLength)
     .refine(
       (value) => {
         try {

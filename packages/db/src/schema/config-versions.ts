@@ -36,18 +36,18 @@ export const configVersions = pgTable(
     message: text('message'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    serverFileTimeIdx: index('config_versions_server_file_time_idx').on(
+  (table) => [
+    index('config_versions_server_file_time_idx').on(
       table.serverId,
       table.filename,
       table.createdAt,
     ),
-    sha256Idx: index('config_versions_sha256_idx').on(table.sha256),
-    authorPresence: check(
+    index('config_versions_sha256_idx').on(table.sha256),
+    check(
       'config_versions_author_presence',
       sql`author_player_id IS NOT NULL OR author_label IS NOT NULL`,
     ),
-  }),
+  ],
 );
 
 export type ConfigVersionRow = typeof configVersions.$inferSelect;

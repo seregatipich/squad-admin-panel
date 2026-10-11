@@ -120,7 +120,7 @@ export default function ChatFlagsPage() {
     setMsg(null);
   }
 
-  async function submitDraft(e: React.FormEvent) {
+  async function submitDraft(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!draft.pattern.trim()) {
       setMsg({ kind: 'err', text: 'Укажите паттерн правила.' });

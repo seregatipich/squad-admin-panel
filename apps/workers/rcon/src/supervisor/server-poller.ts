@@ -376,8 +376,10 @@ export abstract class ServerPoller {
       if (playersOk) {
         // A database failure must not count as an RCON failure: three of those
         // in a row close a healthy client and its admin command queue (#981).
+        // The ids resolved here serve the kit-time and session steps below.
+        let playerIds: ReadonlyMap<string, string> = new Map();
         try {
-          await upsertPlayers(this.opts.db, players, (player, err) =>
+          playerIds = await upsertPlayers(this.opts.db, players, (player, err) =>
             this.opts.log.warn(
               { serverId: this.target.serverId, eosId: player.eos_id, err: err.message },
               'player upsert failed',
@@ -397,6 +399,7 @@ export abstract class ServerPoller {
             pollAt,
             this.target.serverId,
             this.opts.pollIntervalMs ?? 30_000,
+            playerIds,
           );
         } catch (err) {
           this.opts.log.warn(
@@ -407,7 +410,7 @@ export abstract class ServerPoller {
         this.lastKitAccrualAt = pollAt;
         const { entries, firstSeen } = buildRoster(players, this.rosterFirstSeen, polledAt);
         this.rosterFirstSeen = firstSeen;
-        await this.reconcileSessions(players, firstSeen, pollAt);
+        await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
         this.lastSuccessfulPollAt = pollAt;
         await this.publisher.writeRoster(entries, polledAt);
       }
@@ -424,18 +427,10 @@ export abstract class ServerPoller {
         'poll listplayers',
       );
       if (playersOk) {
+        // Count only: the full roster here made the event stream ~170 MB per
+        // busy server, and no consumer reads it (the roster lives in `rcon:roster`).
         await this.events.emitEvent('rcon.players_polled', {
-          players: players
-            .filter((p) => p.steam_id64 !== null)
-            .map((p) => ({
-              steam_id64: p.steam_id64,
-              eos_id: p.eos_id,
-              name: p.name,
-              team_id: p.team_id,
-              squad_id: p.squad_id,
-              is_leader: p.is_leader ?? false,
-              role: p.role ?? undefined,
-            })),
+          player_count: players.length,
           polled_at: polledAt,
           latency_ms: Date.now() - start,
         });
@@ -534,6 +529,7 @@ export abstract class ServerPoller {
     players: RconPlayer[],
     firstSeen: Map<string, string>,
     pollAt: Date,
+    playerIds: ReadonlyMap<string, string>,
   ): Promise<void> {
     if (this.stopped) return;
     try {
@@ -544,6 +540,7 @@ export abstract class ServerPoller {
         firstSeenByEosId: firstSeen,
         mode: this.seeding.seedingState?.state === 'seeding' ? 'seed' : 'online',
         pollIntervalMs: this.opts.pollIntervalMs ?? 30_000,
+        knownPlayerIds: playerIds,
       });
     } catch (err) {
       this.opts.log.warn(

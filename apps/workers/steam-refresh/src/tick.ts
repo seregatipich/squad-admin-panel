@@ -21,6 +21,14 @@ export const STEAM_REFRESH_BATCH_SIZE = STEAM_BATCH_SIZE;
  * {@link STEAM_REFRESH_STALE_MS}.
  */
 export const STEAM_REFRESH_RETRY_MS = 60 * 60 * 1000;
+/**
+ * Batches one tick refreshes at most. One batch costs about 102 Steam Web API calls (two batch
+ * requests plus an owned-games lookup per player), so ten batches an hour stay near 25,000 calls
+ * a day against the key's 100,000 and clear the stale backlog 10x faster than one batch an hour.
+ */
+export const STEAM_REFRESH_MAX_BATCHES_PER_TICK = 10;
+/** No new batch starts once a tick has run this long; kept well under the tick timeout. */
+export const STEAM_REFRESH_TICK_BUDGET_MS = 5 * 60 * 1000;
 const OWNED_GAMES_CONCURRENCY = 4;
 
 export interface SteamRefreshCandidate {
@@ -45,6 +53,12 @@ export interface SteamRefreshSnapshot {
 export interface SteamRefreshTickDeps {
   apiKey: string;
   now?: Date;
+  /** Clock for the tick's time budget; defaults to `Date.now`. */
+  clock?: () => number;
+  /** Overrides {@link STEAM_REFRESH_MAX_BATCHES_PER_TICK}. */
+  maxBatchesPerTick?: number;
+  /** Overrides {@link STEAM_REFRESH_TICK_BUDGET_MS}. */
+  tickBudgetMs?: number;
   findCandidates(staleBefore: Date, limit: number): Promise<SteamRefreshCandidate[]>;
   fetchProfiles(ids: readonly bigint[]): Promise<Map<string, SteamProfile> | null>;
   fetchBans(ids: readonly bigint[]): Promise<Map<string, SteamBanInfo> | null>;
@@ -119,6 +133,73 @@ function buildSnapshot(
   };
 }
 
+/**
+ * Fetches and stores the Steam data of one batch of candidates; each candidate that cannot be
+ * refreshed is stamped so it stops sorting first (see `markAttempted`).
+ *
+ * @throws When a shared batch request (profiles or bans) fails; nothing is written then.
+ */
+async function refreshBatch(
+  deps: SteamRefreshTickDeps,
+  candidates: readonly SteamRefreshCandidate[],
+  now: Date,
+): Promise<{ updated: number; failed: number }> {
+  const ids = candidates.map((candidate) => candidate.steamId64);
+  const [profiles, bans] = await Promise.all([deps.fetchProfiles(ids), deps.fetchBans(ids)]);
+  // The per-player owned-games calls are the expensive part of the quota, so
+  // they only start once both shared batch requests have succeeded.
+  if (!profiles || !bans) throw new Error('Steam batch request failed');
+  const ownedGames = await mapWithConcurrency(candidates, OWNED_GAMES_CONCURRENCY, (candidate) =>
+    // A single candidate's network/JSON error must not reject the whole batch
+    // and discard the already-fetched profiles/bans (#1027) — it is counted
+    // as `failed` below instead.
+    deps
+      .fetchOwnedGames(candidate.steamId64)
+      .catch(() => null),
+  );
+
+  let updated = 0;
+  let failed = 0;
+  for (const [index, candidate] of candidates.entries()) {
+    const id = String(candidate.steamId64);
+    const profile = profiles.get(id);
+    const ban = bans.get(id);
+    const owned = ownedGames[index] ?? null;
+    // One candidate must never abort the tick: the row that fails sorts first
+    // in `findCandidates`, so it would block every other player until fixed.
+    let attemptedAt: Date;
+    try {
+      if (!profile || !ban) {
+        attemptedAt = now;
+      } else if (!owned) {
+        // Transient (rate limit, outage): retry soon rather than after a week.
+        attemptedAt = new Date(now.getTime() - STEAM_REFRESH_STALE_MS + STEAM_REFRESH_RETRY_MS);
+      } else {
+        await deps.saveSnapshot(candidate.playerId, buildSnapshot(profile, ban, owned, now));
+        updated++;
+        continue;
+      }
+    } catch {
+      attemptedAt = now;
+    }
+    failed++;
+    await deps.markAttempted(candidate.playerId, attemptedAt).catch(() => undefined);
+  }
+  return { updated, failed };
+}
+
+/**
+ * Refreshes stale players in batches of {@link STEAM_REFRESH_BATCH_SIZE} until nobody is stale,
+ * {@link STEAM_REFRESH_MAX_BATCHES_PER_TICK} batches ran, the time budget is used, or a batch
+ * mostly failed (a Steam outage or rate limit: more calls would only repeat the failures).
+ *
+ * Every candidate of a batch is stamped (`steamCheckedAt`, see `markAttempted`), so the next
+ * `findCandidates` call with the same cutoff returns different players and the loop always
+ * advances. Emits one diag event for the whole tick.
+ *
+ * @returns Totals over all batches of the tick.
+ * @throws When a shared Steam batch request fails; batches finished before it stay saved.
+ */
 export async function runSteamRefreshTick(
   deps: SteamRefreshTickDeps,
 ): Promise<SteamRefreshTickResult> {
@@ -135,79 +216,27 @@ export async function runSteamRefreshTick(
   }
 
   const now = deps.now ?? new Date();
-  const candidates = await deps.findCandidates(
-    new Date(now.getTime() - STEAM_REFRESH_STALE_MS),
-    STEAM_REFRESH_BATCH_SIZE,
-  );
-  if (candidates.length === 0) {
-    const result = { disabled: false, selected: 0, updated: 0, failed: 0 };
-    await deps.diag.emit({
-      component: 'worker-steam-refresh',
-      kind: 'steam_refresh.run_ok',
-      severity: 'info',
-      message: 'Steam refresh found no stale players',
-      payload: result,
-    });
-    return result;
-  }
+  const staleBefore = new Date(now.getTime() - STEAM_REFRESH_STALE_MS);
+  const clock = deps.clock ?? Date.now;
+  const deadline = clock() + (deps.tickBudgetMs ?? STEAM_REFRESH_TICK_BUDGET_MS);
+  const maxBatches = deps.maxBatchesPerTick ?? STEAM_REFRESH_MAX_BATCHES_PER_TICK;
+  let selected = 0;
+  let updated = 0;
+  let failed = 0;
 
   try {
-    const ids = candidates.map((candidate) => candidate.steamId64);
-    const [profiles, bans] = await Promise.all([deps.fetchProfiles(ids), deps.fetchBans(ids)]);
-    // The per-player owned-games calls are the expensive part of the quota, so
-    // they only start once both shared batch requests have succeeded.
-    if (!profiles || !bans) throw new Error('Steam batch request failed');
-    const ownedGames = await mapWithConcurrency(candidates, OWNED_GAMES_CONCURRENCY, (candidate) =>
-      // A single candidate's network/JSON error must not reject the whole batch
-      // and discard the already-fetched profiles/bans (#1027) — it is counted
-      // as `failed` below instead.
-      deps
-        .fetchOwnedGames(candidate.steamId64)
-        .catch(() => null),
-    );
-
-    let updated = 0;
-    let failed = 0;
-    for (const [index, candidate] of candidates.entries()) {
-      const id = String(candidate.steamId64);
-      const profile = profiles.get(id);
-      const ban = bans.get(id);
-      const owned = ownedGames[index] ?? null;
-      // One candidate must never abort the tick: the row that fails sorts first
-      // in `findCandidates`, so it would block every other player until fixed.
-      let attemptedAt: Date;
-      try {
-        if (!profile || !ban) {
-          attemptedAt = now;
-        } else if (!owned) {
-          // Transient (rate limit, outage): retry soon rather than after a week.
-          attemptedAt = new Date(now.getTime() - STEAM_REFRESH_STALE_MS + STEAM_REFRESH_RETRY_MS);
-        } else {
-          await deps.saveSnapshot(candidate.playerId, buildSnapshot(profile, ban, owned, now));
-          updated++;
-          continue;
-        }
-      } catch {
-        attemptedAt = now;
+    for (let batch = 0; batch < maxBatches; batch++) {
+      const candidates = await deps.findCandidates(staleBefore, STEAM_REFRESH_BATCH_SIZE);
+      if (candidates.length === 0) break;
+      selected += candidates.length;
+      const outcome = await refreshBatch(deps, candidates, now);
+      updated += outcome.updated;
+      failed += outcome.failed;
+      const mostlyFailed = outcome.failed * 2 > candidates.length;
+      if (candidates.length < STEAM_REFRESH_BATCH_SIZE || mostlyFailed || clock() >= deadline) {
+        break;
       }
-      failed++;
-      await deps.markAttempted(candidate.playerId, attemptedAt).catch(() => undefined);
     }
-
-    const result = {
-      disabled: false,
-      selected: candidates.length,
-      updated,
-      failed,
-    };
-    await deps.diag.emit({
-      component: 'worker-steam-refresh',
-      kind: failed > 0 ? 'steam_refresh.run_partial' : 'steam_refresh.run_ok',
-      severity: failed > 0 ? 'warn' : 'info',
-      message: `Steam refresh updated ${updated} of ${candidates.length} players`,
-      payload: result,
-    });
-    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await deps.diag.emit({
@@ -215,10 +244,23 @@ export async function runSteamRefreshTick(
       kind: 'steam_refresh.run_failed',
       severity: 'error',
       message: `Steam refresh failed: ${message}`,
-      payload: { selected: candidates.length, error: message },
+      payload: { selected, error: message },
     });
     throw error;
   }
+
+  const result = { disabled: false, selected, updated, failed };
+  await deps.diag.emit({
+    component: 'worker-steam-refresh',
+    kind: failed > 0 ? 'steam_refresh.run_partial' : 'steam_refresh.run_ok',
+    severity: failed > 0 ? 'warn' : 'info',
+    message:
+      selected === 0
+        ? 'Steam refresh found no stale players'
+        : `Steam refresh updated ${updated} of ${selected} players`,
+    payload: result,
+  });
+  return result;
 }
 
 export function createSteamRefreshDeps(

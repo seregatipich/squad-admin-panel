@@ -41,7 +41,7 @@ function makeAuthThenDropServer(lifetimeMs: number): Promise<{ server: Server; p
       const stream = new RconPacketStream();
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type !== SERVERDATA_AUTH) continue;
           sock.write(encodePacket({ id: packet.id, type: SERVERDATA_RESPONSE_VALUE, body: '' }));
           sock.write(encodePacket({ id: packet.id, type: SERVERDATA_AUTH_RESPONSE, body: '' }));

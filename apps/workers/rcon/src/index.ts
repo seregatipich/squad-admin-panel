@@ -13,9 +13,8 @@ import {
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
-import Redis from 'ioredis';
+import { createWorkerRedis, integerEnv, requiredEnv } from '@squad/worker-kit';
 import pino, { multistream } from 'pino';
-import { positiveIntEnv } from './env.js';
 import { listLiveRconServers } from './live-servers.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
@@ -30,24 +29,12 @@ const RECONCILE_INTERVAL_MS = 15_000;
  */
 const POLL_STALE_AFTER_MS = tickStaleAfterMs(30_000);
 
-const requiredEnv = (name: string): string => {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-};
-
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
     commandTimeout: 15_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
   const log = pino(
     { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-rcon' } },
@@ -81,8 +68,8 @@ async function main() {
       log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
     ),
     playerIds: new PlayerIdCache(),
-    rosterIntervalMs: positiveIntEnv(process.env.RCON_ROSTER_INTERVAL_MS),
-    infoIntervalMs: positiveIntEnv(process.env.RCON_INFO_INTERVAL_MS),
+    rosterIntervalMs: integerEnv('RCON_ROSTER_INTERVAL_MS', undefined, { min: 1 }),
+    infoIntervalMs: integerEnv('RCON_INFO_INTERVAL_MS', undefined, { min: 1 }),
   });
 
   // Refresh hints (log-ingest saw a join, a leave, a new match) get their own

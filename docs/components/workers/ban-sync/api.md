@@ -39,7 +39,7 @@ Only `source_id` is used by the worker. A job without a `job` field, with invali
 
 | Type | Payload |
 |---|---|
-| `bansync.completed` | `{ source_id, added, updated, revoked, skipped, duration_ms, bytes }` - `duration_ms` and `bytes` describe the download; `skipped` is the adapter's skipped records plus duplicate keys inside the list |
+| `bansync.completed` (only when the sync added, updated or revoked a ban) | `{ source_id, added, updated, revoked, skipped, duration_ms, bytes }` - `duration_ms` and `bytes` describe the download; `skipped` is the adapter's skipped records plus duplicate keys inside the list |
 | `bansync.failed` | `{ source_id, error, consecutive_failures, duration_ms }` - `duration_ms` is the elapsed time until the failure |
 
 `persistAndPublish` inserts the envelope into `events` (`ON CONFLICT (event_id, occurred_at) DO NOTHING`, no `processed_events` row), then appends to `events:global` once per event id (`publishEnvelopeOnce` from `@squad/worker-kit`: the `dedup:worker-ban-sync:v1:<event_id>` key is written only after the XADD, so a failed XADD leaves nothing behind and a retry publishes the event). The events are never published to the `live-bus` pub/sub channel, because they name sources and fetch errors and would reach every WebSocket viewer.

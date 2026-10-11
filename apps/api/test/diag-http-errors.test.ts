@@ -222,11 +222,7 @@ describe('http error diag emits', () => {
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain('Failed query');
     expect(res.body).not.toContain('203.0.113.7');
-    expect(res.json()).toEqual({
-      statusCode: 500,
-      error: 'internal_error',
-      requestId: expect.any(String),
-    });
+    expect(res.json()).toEqual({ error: 'internal_error', request_id: expect.any(String) });
     // The detail stays server-side, in the diag event.
     const ev = captured.find((e) => e.kind === 'http.5xx');
     expect((ev?.payload as { err: string }).err).toContain('Failed query');
@@ -245,7 +241,7 @@ describe('http error diag emits', () => {
 
     const res = await app.inject({ method: 'GET', url: '/__test/conflict' });
     expect(res.statusCode).toBe(409);
-    expect((res.json() as { message: string }).message).toBe('slug already taken');
+    expect(res.json()).toEqual({ error: 'conflict', message: 'slug already taken' });
   });
 });
 

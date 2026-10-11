@@ -145,7 +145,7 @@ export default function DiscordIntegrationPage() {
     };
   }, []);
 
-  async function saveIntegration(e: React.FormEvent) {
+  async function saveIntegration(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setSavingIntegration(true);
     setBanner(null);
@@ -175,7 +175,7 @@ export default function DiscordIntegrationPage() {
     }
   }
 
-  async function createWebhook(e: React.FormEvent) {
+  async function createWebhook(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!looksLikeWebhookUrl(newUrl)) {
       setBanner({ kind: 'err', text: 'Укажите корректный Discord webhook URL.' });

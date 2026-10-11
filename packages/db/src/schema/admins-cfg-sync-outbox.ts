@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { servers } from './servers.js';
 
 export const ADMINS_CFG_RELOAD_OUTCOMES = [
@@ -50,15 +50,23 @@ export const adminsCfgSyncOutbox = pgTable(
     /** Normalized reload result populated by the worker. */
     reloadOutcome: text('reload_outcome'),
   },
-  (table) => ({
+  (table) => [
     // Partial index the relay scans: pending rows only, oldest first (FIFO).
-    pendingIdx: index('admins_cfg_sync_outbox_pending_idx')
+    index('admins_cfg_sync_outbox_pending_idx')
       .on(table.createdAt)
       .where(sql`relayed_at IS NULL`),
-    correlationIdx: index('admins_cfg_sync_outbox_correlation_idx')
+    // Retention prune of relayed rows by age (worker-event-partition, migration 0151).
+    index('admins_cfg_sync_outbox_relayed_idx')
+      .on(table.relayedAt)
+      .where(sql`relayed_at IS NOT NULL`),
+    index('admins_cfg_sync_outbox_correlation_idx')
       .on(table.correlationId)
       .where(sql`correlation_id IS NOT NULL`),
-  }),
+    check(
+      'admins_cfg_sync_outbox_reload_outcome_chk',
+      sql`${table.reloadOutcome} IS NULL OR ${table.reloadOutcome} IN (${sql.raw(ADMINS_CFG_RELOAD_OUTCOMES.map((outcome) => `'${outcome}'`).join(','))})`,
+    ),
+  ],
 );
 
 export type AdminsCfgSyncOutboxRow = typeof adminsCfgSyncOutbox.$inferSelect;

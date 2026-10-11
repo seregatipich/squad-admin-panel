@@ -93,7 +93,7 @@ describe('requestAdminsCfgReload', () => {
 
     expect(outcome).toBe('failed');
     expect(redis.xadd).toHaveBeenCalledOnce();
-    expect(log.warn).toHaveBeenCalledOnce();
+    expect((log as unknown as { warn: unknown }).warn).toHaveBeenCalledOnce();
   });
 });
 

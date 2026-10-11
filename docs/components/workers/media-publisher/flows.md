@@ -2,7 +2,7 @@
 
 ## Startup and scheduling
 
-1. `integerEnv` validates `MEDIA_PUBLISHER_INTERVAL_MS` and
+1. `integerEnv` (`@squad/worker-kit`) validates `MEDIA_PUBLISHER_INTERVAL_MS` and
    `MEDIA_PUBLISHER_BATCH_SIZE` when the module loads; a bad value exits with
    code 1.
 2. `runWorker` connects Postgres (`DATABASE_URL`) and Redis (`REDIS_URL`),

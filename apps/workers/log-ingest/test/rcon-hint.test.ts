@@ -60,7 +60,7 @@ describe('publishRconRefreshHint', () => {
   it('stays quiet for events RCON does not report and for global events', async () => {
     const redis = fakeRedis();
     await expect(
-      publishRconRefreshHint(redis, { type: 'player.name_changed', server_id: SERVER_ID }),
+      publishRconRefreshHint(redis, { type: 'performance.degraded', server_id: SERVER_ID }),
     ).resolves.toBe(false);
     await expect(
       publishRconRefreshHint(redis, { type: 'player.connected', server_id: null }),

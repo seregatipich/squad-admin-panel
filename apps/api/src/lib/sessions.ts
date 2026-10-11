@@ -1,13 +1,17 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseClient } from '@squad/db';
 import { type SessionScope, sessions } from '@squad/db/schema';
+import { parseJson } from '@squad/shared-types';
 import { eq, inArray, lt } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
+import { z } from 'zod';
 
 export interface SessionRecord {
   id: string;
   playerId: string;
+  /** When the session was minted; the absolute lifetime cap counts from here. */
+  createdAt: Date;
   expiresAt: Date;
   lastActivityAt: Date;
   ip: string | null;
@@ -16,8 +20,28 @@ export interface SessionRecord {
   scope: SessionScope;
 }
 
+/**
+ * Default absolute session lifetime (30 days). The sliding TTL in `touchSession`
+ * alone lets a stolen cookie that keeps being used live forever (ASVS 3.3.2).
+ * Overridden by `SESSION_ABSOLUTE_TTL_SECONDS`.
+ */
+export const DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60;
+
 const REDIS_PREFIX = 'session:';
 const REDIS_TTL_SECONDS = 600;
+
+const cacheEnvelopeSchema = z.object({ payload: z.string(), mac: z.string() });
+
+/** `scope` is optional: entries written before scoped sessions carry none. */
+const cachedSessionSchema = z.object({
+  playerId: z.string(),
+  createdAt: z.string().optional(),
+  expiresAt: z.string(),
+  lastActivityAt: z.string(),
+  ip: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  scope: z.string().optional(),
+});
 
 /**
  * Key that authenticates this process's session cache entries (#30, finding
@@ -95,6 +119,7 @@ export async function createSession(
   await db.insert(sessions).values({
     id: tokenId,
     playerId: params.playerId,
+    createdAt: now,
     expiresAt,
     lastActivityAt: now,
     ip: params.ip,
@@ -104,6 +129,7 @@ export async function createSession(
   const record: SessionRecord = {
     id: tokenId,
     playerId: params.playerId,
+    createdAt: now,
     expiresAt,
     lastActivityAt: now,
     ip: params.ip,
@@ -123,30 +149,43 @@ export async function createSession(
  * session that is still valid. Such an entry is dropped and the row re-read;
  * only a row that is expired in the database too is deleted (#52).
  *
- * @returns The session, or `null` when the token is unknown or expired.
+ * Independently of the sliding deadline, a session older than
+ * `absoluteTtlSeconds` (counted from `createdAt`) is revoked and rejected, so
+ * continuous use of a stolen cookie cannot keep it alive indefinitely.
+ *
+ * @param absoluteTtlSeconds - Hard cap on a session's age, whatever its activity.
+ * @returns The session, or `null` when the token is unknown, expired or past the cap.
  */
 export async function resolveSession(
   db: DatabaseClient,
   redis: Redis,
   token: string,
+  absoluteTtlSeconds: number = DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
 ): Promise<SessionRecord | null> {
   if (!token) return null;
   const tokenId = tokenIdFromToken(token);
+  const absoluteDeadline = (record: { createdAt: Date }) =>
+    record.createdAt.getTime() + absoluteTtlSeconds * 1000;
   const cached = await cacheGet(redis, tokenId);
   if (cached) {
+    if (absoluteDeadline(cached) <= Date.now()) {
+      await revokeSession(db, redis, tokenId);
+      return null;
+    }
     if (cached.expiresAt.getTime() >= Date.now()) return cached;
     await invalidateSessionCache(redis, tokenId);
   }
   const rows = await db.select().from(sessions).where(eq(sessions.id, tokenId)).limit(1);
   const row = rows[0];
   if (!row) return null;
-  if (row.expiresAt.getTime() <= Date.now()) {
+  if (row.expiresAt.getTime() <= Date.now() || absoluteDeadline(row) <= Date.now()) {
     await revokeSession(db, redis, tokenId);
     return null;
   }
   const record: SessionRecord = {
     id: row.id,
     playerId: row.playerId,
+    createdAt: row.createdAt,
     expiresAt: row.expiresAt,
     lastActivityAt: row.lastActivityAt,
     ip: row.ip ?? null,
@@ -200,6 +239,9 @@ export async function revokeAllForPlayer(
 /** Redis `DEL` batch size: keeps each command's argument list bounded. */
 const REVOKE_REDIS_DEL_BATCH = 1_000;
 
+/** Players per `DELETE`: keeps the statement far below Postgres' 65,535 bind-parameter limit. */
+const REVOKE_PLAYER_BATCH = 10_000;
+
 /**
  * Bulk form of {@link revokeAllForPlayer}: one `DELETE … WHERE player_id =
  * ANY(…) RETURNING` for every listed player, then batched Redis `DEL`s, so a
@@ -218,11 +260,14 @@ export async function revokeAllForPlayers(
   playerIds: readonly string[],
   publisher?: SessionRevokePublisher,
 ): Promise<void> {
-  if (playerIds.length === 0) return;
-  const rows = await db
-    .delete(sessions)
-    .where(inArray(sessions.playerId, [...playerIds]))
-    .returning({ id: sessions.id, playerId: sessions.playerId });
+  const rows: { id: string; playerId: string }[] = [];
+  for (let i = 0; i < playerIds.length; i += REVOKE_PLAYER_BATCH) {
+    const deleted = await db
+      .delete(sessions)
+      .where(inArray(sessions.playerId, playerIds.slice(i, i + REVOKE_PLAYER_BATCH)))
+      .returning({ id: sessions.id, playerId: sessions.playerId });
+    rows.push(...deleted);
+  }
   if (rows.length === 0) return;
   for (let i = 0; i < rows.length; i += REVOKE_REDIS_DEL_BATCH) {
     const batch = rows.slice(i, i + REVOKE_REDIS_DEL_BATCH);
@@ -254,12 +299,30 @@ export interface TouchSessionInput {
   sessionId: string;
   redis: Pick<Redis, 'set'>;
   now: Date;
+  /**
+   * The session's last recorded activity, when the caller already holds it
+   * (the resolved session record). A touch inside the throttle window of it is
+   * skipped without a Redis round trip.
+   */
+  lastActivityAt?: Date;
   ttlSeconds: number;
   throttleSeconds: number;
   updateDb: (newExpiresAt: Date, newLastActivity: Date) => Promise<void>;
 }
 
+/**
+ * Slides the session deadline forward at most once per throttle window.
+ *
+ * @returns `true` when the deadline was extended (the caller re-issues the
+ *   cookie), `false` when the touch was throttled.
+ */
 export async function touchSession(input: TouchSessionInput): Promise<boolean> {
+  if (
+    input.lastActivityAt &&
+    input.now.getTime() - input.lastActivityAt.getTime() < input.throttleSeconds * 1000
+  ) {
+    return false;
+  }
   const ok = await input.redis.set(
     `session-touch:${input.sessionId}`,
     '1',
@@ -273,21 +336,46 @@ export async function touchSession(input: TouchSessionInput): Promise<boolean> {
   return true;
 }
 
-async function cachePut(redis: Redis, record: SessionRecord): Promise<void> {
+/**
+ * Writes a touched session's new deadline through to its cache entry, so the
+ * next request is still served from Redis (#52 only needs the cached deadline
+ * to be no older than the row).
+ *
+ * `SET … XX` rewrites an entry that is still present and never creates one: a
+ * revocation that deleted the entry between the touch's row update and this
+ * write must not be undone by it.
+ */
+export async function refreshSessionCache(
+  redis: Pick<Redis, 'set'>,
+  record: SessionRecord,
+): Promise<void> {
+  await cachePut(redis, record, true);
+}
+
+async function cachePut(
+  redis: Pick<Redis, 'set'>,
+  record: SessionRecord,
+  onlyIfPresent = false,
+): Promise<void> {
   const payload = JSON.stringify({
     playerId: record.playerId,
+    createdAt: record.createdAt.toISOString(),
     expiresAt: record.expiresAt.toISOString(),
     lastActivityAt: record.lastActivityAt.toISOString(),
     ip: record.ip,
     userAgent: record.userAgent,
     scope: record.scope,
   });
-  await redis.set(
-    `${REDIS_PREFIX}${record.id}`,
-    JSON.stringify({ payload, mac: cacheMac(record.id, payload).toString('base64url') }),
-    'EX',
-    REDIS_TTL_SECONDS,
-  );
+  const key = `${REDIS_PREFIX}${record.id}`;
+  const value = JSON.stringify({
+    payload,
+    mac: cacheMac(record.id, payload).toString('base64url'),
+  });
+  if (onlyIfPresent) {
+    await redis.set(key, value, 'EX', REDIS_TTL_SECONDS, 'XX');
+    return;
+  }
+  await redis.set(key, value, 'EX', REDIS_TTL_SECONDS);
 }
 
 /**
@@ -299,22 +387,17 @@ async function cacheGet(redis: Redis, tokenId: string): Promise<SessionRecord | 
   const raw = await redis.get(`${REDIS_PREFIX}${tokenId}`);
   if (!raw) return null;
   try {
-    const envelope = JSON.parse(raw) as { payload?: unknown; mac?: unknown };
-    if (typeof envelope.payload !== 'string' || typeof envelope.mac !== 'string') return null;
+    const envelope = parseJson(cacheEnvelopeSchema, raw, 'session cache envelope');
     const expected = cacheMac(tokenId, envelope.payload);
     const actual = Buffer.from(envelope.mac, 'base64url');
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
-    const obj = JSON.parse(envelope.payload) as {
-      playerId: string;
-      expiresAt: string;
-      lastActivityAt: string;
-      ip: string | null;
-      userAgent: string | null;
-      scope?: string;
-    };
+    const obj = parseJson(cachedSessionSchema, envelope.payload, 'session cache payload');
+    // An entry without `createdAt` predates the absolute cap: treat it as a miss.
+    if (!obj.createdAt) return null;
     return {
       id: tokenId,
       playerId: obj.playerId,
+      createdAt: new Date(obj.createdAt),
       expiresAt: new Date(obj.expiresAt),
       lastActivityAt: new Date(obj.lastActivityAt),
       ip: obj.ip,

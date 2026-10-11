@@ -236,13 +236,15 @@ export async function runSeedScheduleTick(
       }
     }
 
-    await deps.diag.emit({
-      component: 'worker-scheduler',
-      kind: 'seed_schedule.run_ok',
-      severity: 'info',
-      message: `executed ${executed} seed_schedule entr${executed === 1 ? 'y' : 'ies'}`,
-      payload: { executed, skipped_depot_update: skippedDepotUpdate },
-    });
+    if (executed > 0 || skippedDepotUpdate > 0) {
+      await deps.diag.emit({
+        component: 'worker-scheduler',
+        kind: 'seed_schedule.run_ok',
+        severity: 'info',
+        message: `executed ${executed} seed_schedule entr${executed === 1 ? 'y' : 'ies'}`,
+        payload: { executed, skipped_depot_update: skippedDepotUpdate },
+      });
+    }
     return { executed, skippedDepotUpdate };
   } catch (err) {
     const message = errorMessage(err);

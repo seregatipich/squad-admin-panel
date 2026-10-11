@@ -1,4 +1,4 @@
-import type { BridgeClient } from '@squad/bridge-client';
+import { type BridgeClient, BridgeError } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import { servers } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
@@ -10,7 +10,9 @@ import type { LiveBus } from './live-bus.js';
 
 /**
  * Periodically reconciles `servers.status` against what Docker actually
- * reports via container_inspect. Needed because:
+ * reports via container_inspect_batch (one docker fork for every server due in
+ * a tick; a bridge that predates it is served by per-server container_inspect
+ * calls, at most {@link INSPECT_CONCURRENCY} at once). Needed because:
  *
  *   - POST /start sets status='starting' but nothing updates it to 'running'
  *     once Squad finishes booting inside the container.
@@ -29,6 +31,17 @@ import type { LiveBus } from './live-bus.js';
  *     restarted API can resolve stuck rows immediately.
  */
 export const RECONCILE_INTERVAL_MS = 4_000;
+/**
+ * How often servers in the settled `stopped`/`ready` states are inspected.
+ * Only a resurrection by Docker's restart policy or an out-of-band
+ * `docker start` changes them, so the 4 s cadence of the converging states
+ * would cost a root-owned docker fork per idle server for nothing.
+ */
+export const SETTLED_POLL_INTERVAL_MS = 30_000;
+/** Upper bound on concurrent bridge calls and per-server database writes of one tick. */
+export const INSPECT_CONCURRENCY = 6;
+/** Names per `container_inspect_batch` call; the bridge accepts at most 64. */
+const INSPECT_BATCH_SIZE = 64;
 export const STUCK_AFTER_MS = 90_000;
 export const TICK_BUDGET_MS = 12_000;
 export const STALE_INSTALL_AFTER_MS = 30 * 60_000;
@@ -41,6 +54,10 @@ const CRASH_LOOP_WINDOW_MS = 5 * 60_000; // 5 minutes
 // and are deliberately NOT in this set: a no-op container would otherwise
 // flip a fresh `installing` row to `stopped` and mask a failed install.
 export const TRANSIENT_STATES = new Set(['starting', 'stopping', 'running', 'stopped', 'ready']);
+
+// The subset of TRANSIENT_STATES that settled: polled every
+// SETTLED_POLL_INTERVAL_MS instead of every RECONCILE_INTERVAL_MS.
+export const SETTLED_STATES = new Set(['stopped', 'ready']);
 
 // Statuses the stuck-server health endpoint flags when older than
 // STUCK_AFTER_MS. `installing` is special-cased here because the watchdog
@@ -133,7 +150,7 @@ declare module 'fastify' {
 
 interface TickDeps {
   db: DatabaseClient;
-  bridge: Pick<BridgeClient, 'containerInspect'>;
+  bridge: Pick<BridgeClient, 'containerInspect' | 'containerInspectBatch'>;
   liveBus?: LiveBus;
   log: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error' | 'debug'>;
   redis: Pick<Redis, 'get' | 'zadd' | 'zremrangebyscore' | 'zrangebyscore'>;
@@ -152,13 +169,91 @@ interface TickDeps {
   };
 }
 
-async function reconcileServer(deps: TickDeps, row: { id: string; status: string }): Promise<void> {
-  const { db, bridge, liveBus, log, bridgeFailures, knownRestartCounts, redis } = deps;
-  let res: Awaited<ReturnType<BridgeClient['containerInspect']>>;
-  try {
-    res = await bridge.containerInspect({ name: `squad-${row.id}` });
+type InspectResult = Awaited<ReturnType<BridgeClient['containerInspect']>>;
+
+/** What the bridge answered for one server: the inspect result or the error that replaced it. */
+type InspectOutcome = { ok: true; res: InspectResult } | { ok: false; err: unknown };
+
+/** Runs `fn` over `items` with at most `limit` calls in flight; `fn` must not reject. */
+async function forEachWithLimit<T>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const item = items[next++] as T;
+      await fn(item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+/**
+ * Inspects the containers of `rows`: one `container_inspect_batch` call per
+ * {@link INSPECT_BATCH_SIZE} servers. A bridge that does not know the method
+ * (it answers `invalid_args`) is served by per-server `container_inspect`
+ * calls instead, at most {@link INSPECT_CONCURRENCY} at once. A failed call
+ * becomes an error outcome for the servers it covered.
+ */
+async function inspectRows(
+  bridge: Pick<BridgeClient, 'containerInspect' | 'containerInspectBatch'>,
+  rows: ReadonlyArray<{ id: string }>,
+): Promise<Map<string, InspectOutcome>> {
+  const outcomes = new Map<string, InspectOutcome>();
+  const inspectOne = async (row: { id: string }): Promise<void> => {
+    try {
+      outcomes.set(row.id, {
+        ok: true,
+        res: await bridge.containerInspect({ name: `squad-${row.id}` }),
+      });
+    } catch (err) {
+      outcomes.set(row.id, { ok: false, err });
+    }
+  };
+  const batches: Array<ReadonlyArray<{ id: string }>> = [];
+  for (let offset = 0; offset < rows.length; offset += INSPECT_BATCH_SIZE) {
+    batches.push(rows.slice(offset, offset + INSPECT_BATCH_SIZE));
+  }
+  await forEachWithLimit(batches, INSPECT_CONCURRENCY, async (batch) => {
+    try {
+      const { containers } = await bridge.containerInspectBatch({
+        names: batch.map((row) => `squad-${row.id}`),
+      });
+      // The bridge answers one entry per requested name, in request order.
+      for (const [index, row] of batch.entries()) {
+        const res = containers[index];
+        outcomes.set(
+          row.id,
+          res
+            ? { ok: true, res }
+            : { ok: false, err: new Error('container_inspect_batch omitted the container') },
+        );
+      }
+    } catch (err) {
+      if (err instanceof BridgeError && err.code === 'invalid_args') {
+        await forEachWithLimit(batch, INSPECT_CONCURRENCY, inspectOne);
+        return;
+      }
+      for (const row of batch) outcomes.set(row.id, { ok: false, err });
+    }
+  });
+  return outcomes;
+}
+
+async function reconcileServer(
+  deps: TickDeps,
+  row: { id: string; status: string },
+  inspected: InspectOutcome,
+): Promise<void> {
+  const { db, liveBus, log, bridgeFailures, knownRestartCounts, redis } = deps;
+  let res: InspectResult;
+  if (inspected.ok) {
+    res = inspected.res;
     bridgeFailures.delete(row.id);
-  } catch (err) {
+  } else {
+    const err = inspected.err;
     const next = (bridgeFailures.get(row.id) ?? 0) + 1;
     bridgeFailures.set(row.id, next);
     const message = (err as Error).message;
@@ -313,6 +408,8 @@ async function emitContainerExitDiag(
 export default fp(async (app) => {
   let timer: NodeJS.Timeout | undefined;
   let inFlight = false;
+  /** When the settled (`stopped`/`ready`) rows were last inspected; 0 until the first tick. */
+  let lastSettledPollAt = 0;
   let consecutiveTickErrors = 0;
   const bridgeFailures = new Map<string, number>();
   const knownRestartCounts = new Map<string, number>();
@@ -343,7 +440,17 @@ export default fp(async (app) => {
     if (inFlight) return;
     inFlight = true;
     const t0 = Date.now();
+    // Set while a tick that ran past its budget still has work in flight; the
+    // next tick must not start (and re-inspect the same servers) until it ends.
+    let overrun: Promise<unknown> | undefined;
+    let budgetTimer: NodeJS.Timeout | undefined;
     try {
+      // Settled rows (`stopped`/`ready`) are only due every
+      // SETTLED_POLL_INTERVAL_MS; the converging and running ones every tick.
+      const includeSettled = t0 - lastSettledPollAt >= SETTLED_POLL_INTERVAL_MS;
+      const dueStates = Array.from(TRANSIENT_STATES).filter(
+        (state) => includeSettled || !SETTLED_STATES.has(state),
+      );
       // Only panel-hosted rows are owned by docker. An external server has no
       // container here: inspecting `squad-<id>` would answer not_found and
       // flip a healthy remote server to `stopped`, dropping it from worker-rcon.
@@ -352,54 +459,69 @@ export default fp(async (app) => {
         .from(servers)
         .where(
           and(
-            inArray(servers.status, Array.from(TRANSIENT_STATES)),
+            inArray(servers.status, dueStates),
             isNull(servers.deletedAt),
             eq(servers.runtime, 'container'),
           ),
         );
+      if (includeSettled) lastSettledPollAt = t0;
       tickState.lastInspected = rows.length;
       // Trim per-server counters for rows that are no longer in a transient
       // state (dropped from the loop) — otherwise the maps grow unbounded
-      // across the API process lifetime.
-      const transientIds = new Set(rows.map((r) => r.id));
-      for (const id of bridgeFailures.keys()) {
-        if (!transientIds.has(id)) bridgeFailures.delete(id);
+      // across the API process lifetime. Only a tick that covers every
+      // transient state knows which rows left them.
+      if (includeSettled) {
+        const transientIds = new Set(rows.map((r) => r.id));
+        for (const id of bridgeFailures.keys()) {
+          if (!transientIds.has(id)) bridgeFailures.delete(id);
+        }
+        for (const id of knownRestartCounts.keys()) {
+          if (!transientIds.has(id)) knownRestartCounts.delete(id);
+        }
       }
-      for (const id of knownRestartCounts.keys()) {
-        if (!transientIds.has(id)) knownRestartCounts.delete(id);
-      }
-      // Per-server inspect runs in parallel under a single tick budget.
-      // Each individual containerInspect already has a 10 s timeout in
-      // the BridgeClient; this enforces an upper bound on the tick as a
-      // whole so a few hung calls don't push the next tick past a useful
-      // SLA. The next interval will reschedule any unfinished servers.
+      // One tick budget bounds the bridge work as a whole, so a hung call
+      // does not push the report past a useful SLA. Work still running when it
+      // fires keeps `inFlight` set (see `overrun`) instead of being re-issued
+      // by the next tick.
       let budgetExceeded = false;
-      const budget = new Promise<'budget'>((resolve) =>
-        setTimeout(() => {
+      const budget = new Promise<'budget'>((resolve) => {
+        budgetTimer = setTimeout(() => {
           budgetExceeded = true;
           resolve('budget');
-        }, TICK_BUDGET_MS),
-      );
+        }, TICK_BUDGET_MS);
+      });
       const settledStatus = new Map<string, string>();
-      const work = Promise.allSettled(
-        rows.map((row) =>
-          reconcileServer({ ...deps(), settledStatus }, row).catch((err) => {
-            app.log.warn(
-              { err: (err as Error).message, serverId: row.id },
-              'reconciler: per-server tick failed',
-            );
-          }),
-        ),
-      );
+      const work = (async () => {
+        try {
+          const outcomes = await inspectRows(app.bridge, rows);
+          await forEachWithLimit(rows, INSPECT_CONCURRENCY, async (row) => {
+            try {
+              await reconcileServer(
+                { ...deps(), settledStatus },
+                row,
+                outcomes.get(row.id) as InspectOutcome,
+              );
+            } catch (err) {
+              app.log.warn(
+                { err: (err as Error).message, serverId: row.id },
+                'reconciler: per-server tick failed',
+              );
+            }
+          });
+        } catch (err) {
+          app.log.error({ err: (err as Error).message }, 'reconciler: inspect pass failed');
+        }
+      })();
       await Promise.race([work, budget]);
       tickState.lastBudgetExceeded = budgetExceeded;
+      if (budgetExceeded) overrun = work;
       tickState.lastConverging = rows.filter((r) =>
         CONVERGING_STATES.has(settledStatus.get(r.id) ?? r.status),
       ).length;
       if (budgetExceeded) {
         app.log.warn(
           { rows: rows.length, budgetMs: TICK_BUDGET_MS },
-          'reconciler: tick budget exceeded — some servers will retry next tick',
+          'reconciler: tick budget exceeded — next tick waits for the unfinished work',
         );
       }
       await failStaleInstalls();
@@ -411,9 +533,16 @@ export default fp(async (app) => {
         'reconciler: tick failed',
       );
     } finally {
+      clearTimeout(budgetTimer);
       tickState.lastTickAt = Date.now();
       tickState.lastTickDurationMs = Date.now() - t0;
-      inFlight = false;
+      if (overrun) {
+        void overrun.then(() => {
+          inFlight = false;
+        });
+      } else {
+        inFlight = false;
+      }
     }
   }
 

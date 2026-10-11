@@ -375,7 +375,7 @@ Email/password + TOTP login was scoped for Phase 0 but never shipped to users. S
   - Bridge-managed sentinel file `/var/lib/squad-panel/.first-owner-claimed`.
   - `pg_advisory_xact_lock(hashtext('first_owner'))` serialises concurrent callbacks.
 - audit_log gains discriminated actor union: `(actor_kind='steam', actor_steam_id64)` or `(actor_kind='system', actor_system_label)`. `actor_token_id` traces actions taken via API tokens (now wired up — see the 2026-04-25 "API tokens for integrations" decision).
-- Sessions are sliding with 6h TTL and 60s touch throttle (Redis `SETNX session-touch:{id}`).
+- Sessions are sliding with 6h TTL and 60s touch throttle (skipped while the session's last activity is inside the window; Redis `SETNX session-touch:{id}` serialises concurrent touches).
 
 ### Rationale
 
@@ -407,7 +407,7 @@ The in-house SquadGame.log parser is the most fragile part of the pipeline (rege
 ### Consequences
 
 - The sidecar image is launchable only via the dedicated `container_run_rnsquadjs` bridge RPC (hardened: fd-anchored dir creation, env-key allowlist, fixed mounts) — not via the generic `container_run`.
-- Production-mode sidecars publish only the legacy-parity event types; the 13 additional mapped types stay shadow-only until the shared EVENT_TYPES enum is deliberately extended.
+- Production-mode sidecars publish only the legacy-parity event types; the 13 additional mapped types stay shadow-only until the shared EVENT_TYPES enum is deliberately extended. A production-mode sidecar also subscribes only to the four RNSquadJS events behind those types (`PRODUCTION_SOURCE_EVENTS`), and the sidecar's Redis client auto-pipelines its commands.
 - Known follow-up before fleet rollout: per-server transition lock for the cutover endpoint (concurrent opposite transitions in a sub-second window can race; single-operator canary use is safe).
 
 ### Alternatives considered

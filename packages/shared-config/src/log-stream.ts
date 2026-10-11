@@ -34,9 +34,9 @@ export interface LogEntry {
   ts: number;
   source: LogSource;
   level: LogLevel;
-  serverId?: string;
+  serverId?: string | undefined;
   msg: string;
-  ctx?: Record<string, unknown>;
+  ctx?: Record<string, unknown> | undefined;
 }
 
 export function sourceCode(s: LogSource): string {

@@ -3,6 +3,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { appRoleFromEnv, provisionAppRole } from './app-role.js';
 import { migrationSessionTimeouts, sessionTimeoutParameters } from './client.js';
+import { withMigrationLock } from './migration-lock.js';
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -21,10 +22,19 @@ const timeouts = migrationSessionTimeouts(process.env);
 const sql = postgres(url, { max: 1, connection: sessionTimeoutParameters(timeouts) });
 const db = drizzle(sql);
 
-await migrate(db, { migrationsFolder: './drizzle' });
-console.log('migrations applied');
-if (appRole) {
-  await provisionAppRole(sql, appRole);
-  console.log(`application role ${appRole.role} provisioned`);
-}
+// drizzle's migrate() takes no lock: two concurrent migrators (a manual run
+// overlapping a deploy) fail with duplicate-key or deadlock errors, so the whole
+// run waits its turn behind an advisory lock.
+await withMigrationLock(
+  url,
+  async () => {
+    await migrate(db, { migrationsFolder: './drizzle' });
+    console.log('migrations applied');
+    if (appRole) {
+      await provisionAppRole(sql, appRole);
+      console.log(`application role ${appRole.role} provisioned`);
+    }
+  },
+  () => console.log('another migrator is running; waiting for it to finish'),
+);
 await sql.end();

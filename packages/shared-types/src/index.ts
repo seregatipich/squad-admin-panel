@@ -10,6 +10,7 @@ export * from './error-message.js';
 export * from './events.js';
 export * from './external-bans.js';
 export * from './ip.js';
+export * from './json-boundary.js';
 export * from './live-events.js';
 export * from './media.js';
 export * from './network-host.js';

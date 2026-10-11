@@ -163,8 +163,9 @@ Reads `DATABASE_URL` from the environment, opens a single-connection Drizzle cli
 
 ```bash
 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate
-# or inside Docker Compose:
-docker compose run --rm api sh -c "pnpm --filter @squad/db migrate"
+# or inside Docker Compose (the image has no pnpm; the migrator service runs
+# `node dist/migrate.js` from /app/packages/db):
+docker compose run --rm migrator
 ```
 
 **Journal tracking**: Drizzle records applied migrations in the `__drizzle_migrations` table inside the target database. The table is created automatically on the first run. The local journal of file hashes lives at [`packages/db/drizzle/meta/_journal.json`](../../../packages/db/drizzle/meta/_journal.json).

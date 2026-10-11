@@ -512,6 +512,44 @@ describeIfDb('GET /api/v1/external-bans (registry)', () => {
     expect(body.total).toBe(3);
   });
 
+  it('lists, inside an identity, only the bans that match the search', async () => {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/external-bans?q=toxicity',
+      headers: { cookie: ownerCookie },
+    });
+    const row = res
+      .json()
+      .rows.find((r: { steam_id64: string }) => r.steam_id64 === STEAM_TWO_SOURCES);
+    expect(row.bans.map((b: { reason: string }) => b.reason)).toEqual(['toxicity']);
+    expect(row.active_source_count).toBe(1);
+  });
+
+  it('pages identities whose newest import ties without repeating or skipping one', async () => {
+    const importedAt = new Date('2026-03-03T03:03:03Z');
+    const steamIds = [0, 1, 2, 3, 4].map((i) => testSteamId(942070 + i).toString());
+    for (const steamId64 of steamIds) {
+      await createBanRow({
+        sourceId: sourceTrustedId,
+        steamId64,
+        nickname: 'Cban3TieNick',
+        importedAt,
+      });
+    }
+    const seen: string[] = [];
+    for (const offset of [0, 2, 4]) {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/external-bans?q=Cban3TieNick&limit=2&offset=${offset}`,
+        headers: { cookie: ownerCookie },
+      });
+      const body = res.json();
+      expect(body.total).toBe(5);
+      seen.push(...body.rows.map((r: { steam_id64: string }) => r.steam_id64));
+    }
+    expect([...seen].sort()).toEqual([...steamIds].sort());
+  });
+
   it('treats % and _ in q literally instead of as ILIKE wildcards', async () => {
     for (const q of ['Cban3Paging%Nick', 'Cban3Paging_ick']) {
       const res = await h.app.inject({

@@ -27,6 +27,10 @@ export type WorkerRconCommandOutcome =
       via: 'worker-rcon';
     };
 
+/** Growth of the result-poll delay per miss, and the cap relative to the first delay. */
+const POLL_BACKOFF_FACTOR = 1.5;
+const POLL_BACKOFF_CEILING = 2.5;
+
 export interface SendRconCommandViaWorkerOptions {
   serverId: string;
   command: RconOperatorCommandName;
@@ -34,6 +38,7 @@ export interface SendRconCommandViaWorkerOptions {
   actorPlayerId?: string | null;
   requestId?: string;
   timeoutMs?: number;
+  /** First delay between result polls (default 100 ms); later polls back off to 2.5x it. */
   pollIntervalMs?: number;
 }
 
@@ -92,7 +97,11 @@ export async function sendRconCommandViaWorker(
   }
 
   const resultKey = rconCommandResultKey(request.request_id);
-  const pollIntervalMs = opts.pollIntervalMs ?? 100;
+  // A result usually lands within a couple of round trips, but one that does
+  // not (a slow squad message) used to cost ~40 GETs; the delay grows from the
+  // first interval to POLL_BACKOFF_CEILING times it.
+  let pollIntervalMs = opts.pollIntervalMs ?? 100;
+  const maxPollIntervalMs = pollIntervalMs * POLL_BACKOFF_CEILING;
   let pollError: string | undefined;
   while (Date.now() <= deadline) {
     let raw: string | null;
@@ -151,6 +160,7 @@ export async function sendRconCommandViaWorker(
     await new Promise((resolve) =>
       setTimeout(resolve, Math.max(1, Math.min(pollIntervalMs, remaining))),
     );
+    pollIntervalMs = Math.min(pollIntervalMs * POLL_BACKOFF_FACTOR, maxPollIntervalMs);
   }
 
   return {

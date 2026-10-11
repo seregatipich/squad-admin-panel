@@ -18,16 +18,15 @@
 # Environment:
 #   GITHUB_SHA, GITHUB_REPOSITORY  the commit and repository (set by GitHub Actions); GH_TOKEN for gh
 #   GITHUB_OUTPUT                  where reuse=... is written (default: stdout)
-#   REUSE_IMAGES                   space-separated images the smoke tests need (default: api workers)
-#   IMAGE_PREFIX                   registry prefix (default: ghcr.io/seregatipich/squad-panel)
 #   REUSE_MAX_POLLS, REUSE_POLL_SECS  wait budget (default 24 polls of 5 s = 2 min)
 set -uo pipefail
 
 : "${GITHUB_SHA:?GITHUB_SHA is not set}"
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 
-prefix=${IMAGE_PREFIX:-ghcr.io/seregatipich/squad-panel}
-read -r -a images <<<"${REUSE_IMAGES:-api workers}"
+# The images the smoke tests need, published by deploy.yml under this prefix.
+prefix=ghcr.io/seregatipich/squad-panel
+images=(api workers)
 max_polls=${REUSE_MAX_POLLS:-24}
 poll_secs=${REUSE_POLL_SECS:-5}
 output=${GITHUB_OUTPUT:-/dev/stdout}
