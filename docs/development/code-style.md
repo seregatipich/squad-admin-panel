@@ -28,7 +28,7 @@ pnpm lint:fix
 
 Biome is a pre-commit blocker. Do not commit files with Biome errors.
 
-Excluded paths: `node_modules/`, `dist/`, `.next/`, `.turbo/`, `coverage/`, `packages/db/drizzle/` (generated SQL), `packages/db/src/drizzle-client.ts` (generated), `apps/web/src/styles/`.
+Excluded paths: `node_modules/`, `dist/`, `.next/`, `.turbo/`, `coverage/`, `packages/db/drizzle/` (generated SQL), `apps/web/src/styles/`.
 
 ## Linter rules (Biome)
 

@@ -359,7 +359,7 @@ workflow selects a runner group or a self-hosted runner.
 | `worker-log-ingest` | `docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
 | `worker-rcon` | `docker/worker.Dockerfile` | `--network host`. RCON poller (ListPlayers every 30 s). |
 | `worker-config-sync` | `docker/worker.Dockerfile` | Consumes Admins.cfg sync events and writes managed role/group segments. |
-| `worker-audit-archiver` | `docker/worker.Dockerfile` | Cold-archives `audit_log` rows older than 90 days. |
+| `worker-audit-archiver` | `docker/worker.Dockerfile` | Stub: publishes a heartbeat only; archiving `audit_log` rows older than 90 days is planned, not implemented. |
 | `worker-event-partition` | `docker/worker.Dockerfile` | Monthly Postgres partition rotation. |
 | `worker-role-expirer` | `docker/worker.Dockerfile` | Clears expired player roles and enqueues Admins.cfg sync. |
 | `worker-seed-reward` | `docker/worker.Dockerfile` | Grants or revokes the configured seed reward role from rolling 30-day presence. |

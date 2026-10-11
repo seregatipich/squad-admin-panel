@@ -183,7 +183,7 @@ Append-only history of every server configuration file edit. Every PUT on `/api/
 
 ## `diagnostic_events`
 
-Per-day range-partitioned table for panel-internal diagnostic events emitted by the API, workers, and host bridge through `packages/diag` (design: `docs/superpowers/specs/2026-04-28-diagnostic-bundle-and-panel-disk-breakdown-design.md`). Unlike [`audit_log`](#audit_log) the table is **mutable** (no append-only trigger): `worker-event-partition` drops day-partitions older than 24h to keep the working set small. The composite primary key `(id, ts)` is required because `ts` is the partition key — Postgres mandates the partition key be part of every unique constraint.
+Per-day range-partitioned table for panel-internal diagnostic events emitted by the API, workers, and host bridge through `packages/diag`. Unlike [`audit_log`](#audit_log) the table is **mutable** (no append-only trigger): `worker-event-partition` drops day-partitions older than 24h to keep the working set small. The composite primary key `(id, ts)` is required because `ts` is the partition key — Postgres mandates the partition key be part of every unique constraint.
 
 **Partitioning**
 
@@ -224,7 +224,7 @@ Per-day range-partitioned table for panel-internal diagnostic events emitted by 
 |---|---|---|
 | Mutability | Append-only (UPDATE/DELETE blocked by trigger) | Mutable; DELETE used by partition pruner, UPDATE allowed |
 | Partitioning | None (single table) | Range-partitioned by `ts`, one partition per UTC day |
-| Retention | 90 days, then archived by `worker-audit-archiver` | 24h, day-partitions dropped by `worker-event-partition` |
+| Retention | None enforced: `worker-audit-archiver` is a heartbeat-only stub, so rows are kept (90-day cold archiving is planned) | 24h, day-partitions dropped by `worker-event-partition` |
 | Hash chain | Yes (`prev_hash` / `row_hash`) | No |
 | Primary key | `id bigserial` | `(id uuid, ts timestamptz)` composite |
 
@@ -759,7 +759,7 @@ They are maintained by two paths in [`packages/db/src/dossier/aggregate.ts`](../
 - **Incremental** — `worker-log-ingest` calls `applyCombatEventToDossier(tx, …)` in
   the same transaction as each `combat_events` insert (see
   [log-ingest/flows.md](../workers/log-ingest/flows.md#combat--vehicle-events-dossier-2)).
-- **Reconcile** — `worker-stats` runs `reconcileDossierAggregates(sql, { windowHours: 48 })`
+- **Reconcile** — `worker-stats` (not deployed, no compose service) would run `reconcileDossierAggregates(sql, { windowHours: 48 })`
   nightly, report-only, to alert on drift (see [workers/stats/README.md](../workers/stats/README.md)).
 
 **Retention is indefinite.** Unlike the source `combat_events` feed (COMBAT-2,
