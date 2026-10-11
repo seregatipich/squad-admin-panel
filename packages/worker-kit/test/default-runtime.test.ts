@@ -105,7 +105,7 @@ describe('startWorker default runtime', () => {
     expect(redis?.options.commandTimeout).toBe(5_000);
   });
 
-  it('backs Redis reconnects off from 400 ms to a 2 s ceiling', async () => {
+  it('backs Redis reconnects off exponentially to a 2 s ceiling, randomised so workers do not reconnect in lockstep', async () => {
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
     await startWorker(
       {
@@ -122,11 +122,17 @@ describe('startWorker default runtime', () => {
     );
 
     const strategy = redisInstances[0]?.options.retryStrategy;
-    expect(strategy?.(1)).toBe(400);
-    expect(strategy?.(2)).toBe(800);
-    expect(strategy?.(3)).toBe(1600);
-    expect(strategy?.(4)).toBe(2000);
-    expect(strategy?.(50)).toBe(2000);
+    for (const [attempt, step] of [
+      [1, 400],
+      [2, 800],
+      [3, 1600],
+      [4, 2000],
+      [50, 2000],
+    ] as const) {
+      const delay = strategy?.(attempt) ?? 0;
+      expect(delay).toBeGreaterThanOrEqual(step / 2);
+      expect(delay).toBeLessThanOrEqual(step);
+    }
   });
 
   it('logs Redis errors and reconnects without throwing', async () => {
