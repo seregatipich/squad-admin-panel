@@ -364,6 +364,9 @@ importers:
       uuid:
         specifier: ^14.0.2
         version: 14.0.2
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
@@ -546,6 +549,9 @@ importers:
       pino:
         specifier: ^10.4.0
         version: 10.4.0
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
@@ -682,6 +688,9 @@ importers:
       '@squad/diag':
         specifier: workspace:*
         version: link:../../../packages/diag
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../../../packages/shared-types
       '@squad/worker-kit':
         specifier: workspace:*
         version: link:../../../packages/worker-kit
@@ -691,6 +700,9 @@ importers:
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
@@ -1159,9 +1171,15 @@ importers:
 
   packages/steam-api:
     dependencies:
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
