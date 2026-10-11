@@ -20,8 +20,8 @@ import {
 import { apiFetch, apiResult } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
 import type { IssueComment, IssueLabel, IssueState, IssueView } from '@/lib/live-bus';
+import { useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
 import { appendComment, authorLabel, BODY_MAX, describeIssueError, STATE_LABELS } from '../helpers';
 import { type PickedPlayer, PlayerSearchSelect } from '../PlayerSearchSelect';
 import { IssueLinksBlock } from './IssueLinksBlock';
@@ -30,12 +30,6 @@ import { canAttachLink, type IssueLinkView } from './issue-links';
 interface IssueDetail extends IssueView {
   comments: IssueComment[];
   links: IssueLinkView[];
-}
-
-interface Me {
-  player_id: string;
-  permissions: string[];
-  can_manage_issues: boolean;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,7 +44,7 @@ const STATE_STATE: Record<IssueState, StatusState> = {
 export default function IssueTicketPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [issue, setIssue] = useState<IssueDetail | null>(null);
-  const { data: me = null } = useApiResource<Me>('/api/v1/me');
+  const { me } = useMe();
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

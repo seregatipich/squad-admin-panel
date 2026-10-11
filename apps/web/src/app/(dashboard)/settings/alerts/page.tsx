@@ -29,9 +29,10 @@ import {
   Th,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { apiResult, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 import { formatDateOrDash } from '@/lib/format';
-import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 
 interface AlertRule {
   id: string;
@@ -53,10 +54,6 @@ interface AlertEvent {
   payload: Record<string, unknown>;
   severity: string;
   delivered: boolean;
-}
-
-interface Me {
-  permissions: string[];
 }
 
 const TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string; hint: string }> = [
@@ -128,15 +125,6 @@ const ALERT_ERROR_TEXT: Record<string, string> = {
   insert_failed: 'правило не удалось сохранить',
 };
 
-/** Russian reason for a failed alert-rule call: a known API code, else the HTTP status. */
-function describeAlertError(error: unknown): string {
-  if (error instanceof ApiError) {
-    const code = error.jsonBody<{ error?: unknown }>()?.error;
-    if (typeof code === 'string' && ALERT_ERROR_TEXT[code]) return ALERT_ERROR_TEXT[code];
-  }
-  return describeLoadError(error);
-}
-
 /**
  * The add-rule form. The numeric fields stay raw text while the operator types
  * (a cleared field must not snap to a default) and are parsed on submit.
@@ -192,7 +180,7 @@ function buildConfig(form: typeof EMPTY_FORM): Record<string, unknown> {
 export default function AlertsPage() {
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [events, setEvents] = useState<AlertEvent[] | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState({ ...EMPTY_FORM });
@@ -202,10 +190,9 @@ export default function AlertsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [rulesRes, eventsRes, meRes] = await Promise.all([
+      const [rulesRes, eventsRes] = await Promise.all([
         apiResult<AlertRule[]>('/api/v1/alert-rules'),
         apiResult<AlertEvent[]>('/api/v1/alerts'),
-        apiResult<Me>('/api/v1/me'),
       ]);
       // A failed leg falls back to whatever was already loaded (or an empty
       // list on the very first load) instead of leaving its state null
@@ -215,16 +202,13 @@ export default function AlertsPage() {
       else setRules((prev) => prev ?? []);
       if (eventsRes.ok) setEvents(eventsRes.data);
       else setEvents((prev) => prev ?? []);
-      if (meRes.ok) setMe(meRes.data);
-      else setMe((prev) => prev ?? { permissions: [] });
-      setLoadFailed(!rulesRes.ok || !eventsRes.ok || !meRes.ok);
+      setLoadFailed(!rulesRes.ok || !eventsRes.ok);
     } catch {
       // Network-level failure (offline, DNS, aborted): still surface the
       // retry banner instead of leaving the page an unhandled rejection
       // with no error UI at all.
       setRules((prev) => prev ?? []);
       setEvents((prev) => prev ?? []);
-      setMe((prev) => prev ?? { permissions: [] });
       setLoadFailed(true);
     }
   }, []);
@@ -233,7 +217,7 @@ export default function AlertsPage() {
     void refresh();
   }, [refresh]);
 
-  const canManage = me?.permissions.includes('role:edit') ?? false;
+  const canManage = hasPermission(me, 'role:edit');
 
   function toggleChannel(channel: string) {
     setForm((prev) => ({
@@ -275,7 +259,7 @@ export default function AlertsPage() {
       setForm({ ...EMPTY_FORM });
       await refresh();
     } catch (err) {
-      setError(`Не удалось создать правило: ${describeAlertError(err)}`);
+      setError(`Не удалось создать правило: ${describeKnownError(err, ALERT_ERROR_TEXT)}`);
     } finally {
       setCreating(false);
     }
@@ -292,7 +276,7 @@ export default function AlertsPage() {
       });
       await refresh();
     } catch (err) {
-      setError(`Не удалось изменить статус: ${describeAlertError(err)}`);
+      setError(`Не удалось изменить статус: ${describeKnownError(err, ALERT_ERROR_TEXT)}`);
     } finally {
       setBusyId(null);
     }
@@ -306,7 +290,7 @@ export default function AlertsPage() {
       await apiSend(`/api/v1/alert-rules/${rule.id}`, { method: 'DELETE' });
       await refresh();
     } catch (err) {
-      setError(`Не удалось удалить: ${describeAlertError(err)}`);
+      setError(`Не удалось удалить: ${describeKnownError(err, ALERT_ERROR_TEXT)}`);
     } finally {
       setBusyId(null);
       setPendingDelete(null);

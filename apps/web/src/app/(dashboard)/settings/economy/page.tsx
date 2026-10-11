@@ -1,8 +1,6 @@
 'use client';
 
 import {
-  type EconomyMeResponse,
-  economyMeResponse,
   economySettingsResponse,
   type RoleOptionResponse,
   roleOptionListResponse,
@@ -38,8 +36,10 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 import { formatDateOrDash } from '@/lib/format';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import {
   COEFFICIENT_FIELDS,
   type EconomyFormState,
@@ -90,14 +90,9 @@ const TIER_ERROR_MESSAGES: Record<string, string> = {
   seed_reward_threshold_required: 'Для награды за сиды укажите порог.',
 };
 
-/** Russian text for an API error code; an unknown code falls back to the HTTP status. */
-function tierErrorText(code: unknown, status: number): string {
-  return (typeof code === 'string' && TIER_ERROR_MESSAGES[code]) || describeHttpStatus(status);
-}
-
 export default function EconomySettingsPage() {
   const [settings, setSettings] = useState<EconomySettings | null>(null);
-  const [me, setMe] = useState<EconomyMeResponse | null>(null);
+  const { me } = useMe();
   const [form, setForm] = useState<EconomyFormState | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [globalErr, setGlobalErr] = useState<string | null>(null);
@@ -115,10 +110,7 @@ export default function EconomySettingsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [settingsRes, meRes] = await Promise.all([
-        apiResult<unknown>('/api/v1/settings/economy'),
-        apiResult<unknown>('/api/v1/me'),
-      ]);
+      const settingsRes = await apiResult<unknown>('/api/v1/settings/economy');
       if (settingsRes.ok) {
         const parsed = economySettingsResponse.safeParse(settingsRes.data);
         if (parsed.success) {
@@ -130,13 +122,6 @@ export default function EconomySettingsPage() {
         }
       } else {
         setGlobalErr(`Не удалось загрузить настройки: ${settingsRes.error.status}`);
-      }
-      if (meRes.ok) {
-        const parsed = economyMeResponse.safeParse(meRes.data);
-        if (parsed.success) setMe(parsed.data);
-        else setGlobalErr('Сервер вернул данные пользователя в неожиданном формате.');
-      } else {
-        setGlobalErr(`Не удалось загрузить данные пользователя: ${meRes.error.status}`);
       }
     } catch (err) {
       setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
@@ -176,7 +161,7 @@ export default function EconomySettingsPage() {
   }, [refreshTiers]);
 
   const canManage = me?.can_manage_economy ?? false;
-  const canEditTiers = me?.permissions?.includes('role:edit') ?? false;
+  const canEditTiers = hasPermission(me, 'role:edit');
 
   function updateField(key: keyof EconomyFormState, value: string | boolean) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -201,9 +186,7 @@ export default function EconomySettingsPage() {
         json: validation.value,
       });
       if (!res.ok) {
-        setGlobalErr(
-          `Ошибка сохранения: ${tierErrorText(res.error.jsonBody<{ error?: unknown }>()?.error, res.error.status)}`,
-        );
+        setGlobalErr(`Ошибка сохранения: ${describeKnownError(res.error, TIER_ERROR_MESSAGES)}`);
         return;
       }
       const fresh = economySettingsResponse.safeParse(res.data);
@@ -263,8 +246,7 @@ export default function EconomySettingsPage() {
         { method: editingTierId ? 'PUT' : 'POST', json: validation.value, discardBody: true },
       );
       if (!res.ok) {
-        const err = res.error.jsonBody<Record<string, unknown>>() ?? {};
-        setTierErr(`Ошибка сохранения тира: ${tierErrorText(err.error, res.error.status)}`);
+        setTierErr(`Ошибка сохранения тира: ${describeKnownError(res.error, TIER_ERROR_MESSAGES)}`);
         return;
       }
       cancelTierForm();
@@ -286,8 +268,7 @@ export default function EconomySettingsPage() {
         discardBody: true,
       });
       if (!res.ok) {
-        const err = res.error.jsonBody<Record<string, unknown>>() ?? {};
-        setTierErr(`Ошибка удаления тира: ${tierErrorText(err.error, res.error.status)}`);
+        setTierErr(`Ошибка удаления тира: ${describeKnownError(res.error, TIER_ERROR_MESSAGES)}`);
         return;
       }
       await refreshTiers();

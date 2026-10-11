@@ -32,6 +32,7 @@ import {
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { sampleFor as sampleForCondition } from './helpers';
 
 interface AutomationRule {
@@ -58,10 +59,6 @@ interface AutomationRun {
   action_result: Record<string, unknown> | null;
   dry_run: boolean;
   status: string;
-}
-
-interface Me {
-  permissions: string[];
 }
 
 const CONDITION_OPTIONS = [
@@ -203,7 +200,7 @@ function sampleFor(rule: AutomationRule): Record<string, unknown> {
 export default function AutomationPage() {
   const [rules, setRules] = useState<AutomationRule[] | null>(null);
   const [runs, setRuns] = useState<AutomationRun[] | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -214,15 +211,13 @@ export default function AutomationPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [rulesRes, runsRes, meRes] = await Promise.all([
+      const [rulesRes, runsRes] = await Promise.all([
         apiResult<AutomationRule[]>('/api/v1/automation-rules'),
         apiResult<AutomationRun[]>('/api/v1/automation-runs'),
-        apiResult<Me>('/api/v1/me'),
       ]);
       if (rulesRes.ok) setRules(rulesRes.data);
       if (runsRes.ok) setRuns(runsRes.data);
-      if (meRes.ok) setMe(meRes.data);
-      setLoadFailed(!rulesRes.ok || !runsRes.ok || !meRes.ok);
+      setLoadFailed(!rulesRes.ok || !runsRes.ok);
     } catch {
       setLoadFailed(true);
     }
@@ -232,7 +227,7 @@ export default function AutomationPage() {
     void refresh();
   }, [refresh]);
 
-  const canManage = me?.permissions.includes('trigger:edit') ?? false;
+  const canManage = hasPermission(me, 'trigger:edit');
 
   async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
