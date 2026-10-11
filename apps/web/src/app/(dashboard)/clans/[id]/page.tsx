@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
 import {
   Badge,
   Button,
@@ -549,16 +550,12 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                   </TableBody>
                 </Table>
 
-                {matchCursor ? (
-                  <div className="flex justify-center border-t border-line p-3">
-                    <Button
-                      onClick={() => void loadMatches(matchCursor, matchServerFilter, false)}
-                      loading={matchesLoading}
-                    >
-                      Показать ещё
-                    </Button>
-                  </div>
-                ) : null}
+                <LoadMoreFooter
+                  bordered
+                  hasMore={matchCursor !== null}
+                  loadingMore={matchesLoading}
+                  onLoadMore={() => void loadMatches(matchCursor, matchServerFilter, false)}
+                />
               </>
             )}
           </Card>

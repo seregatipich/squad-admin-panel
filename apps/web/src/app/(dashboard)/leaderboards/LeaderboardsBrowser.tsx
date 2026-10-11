@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
@@ -32,6 +31,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   buildApiQuery,
   buildQueryString,
@@ -81,10 +81,7 @@ const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
 };
 
 export function LeaderboardsBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
   const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
   const servers = useMemo<ServerOption[]>(() => {
@@ -112,15 +109,6 @@ export function LeaderboardsBrowser() {
    * обычная загрузка, а ответ на отменённый запрос в состояние не попадает.
    */
   const requestRef = useRef(0);
-
-  const navigate = useCallback(
-    (partial: Partial<LeaderboardFilters>) => {
-      const nextFilters: LeaderboardFilters = { ...filters, ...partial };
-      const qs = buildQueryString(nextFilters);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const load = useCallback(() => {
     requestRef.current += 1;

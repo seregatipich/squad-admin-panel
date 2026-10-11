@@ -1,15 +1,10 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
-import { Button, Checkbox, FieldRow, Select, TextInput } from '@/components/ui';
+import { PeriodFields, ServerFilter } from '@/components/ListControls';
+import { Button, FieldRow, TextInput } from '@/components/ui';
 import { apiFetch, nullOnHttpError } from '@/lib/api';
+import type { ServerOption } from '@/lib/list-filters';
 import { type CombatFilters, DATE_PRESETS, hasActiveFilters } from './helpers';
-
-/** A server offered in the server filter. */
-export interface ServerOption {
-  id: string;
-  display_name: string | null;
-  slug: string | null;
-}
 
 interface PlayersResponse {
   items: Array<{ id: string; canonical_name: string | null }>;
@@ -45,65 +40,14 @@ export function FilterPanel({
       />
       <WeaponInput value={filters.weapon} onCommit={(value) => onChange({ weapon: value })} />
 
-      <FieldRow label="Период">
-        <Select
-          value={filters.preset}
-          onChange={(event) => onChange({ preset: event.target.value as CombatFilters['preset'] })}
-        >
-          {DATE_PRESETS.map((preset) => (
-            <option key={preset.value} value={preset.value}>
-              {preset.label}
-            </option>
-          ))}
-        </Select>
-      </FieldRow>
-
-      {filters.preset === 'custom' ? (
-        <div className="flex flex-col gap-2">
-          <FieldRow label="С">
-            <TextInput
-              type="date"
-              value={filters.from}
-              onChange={(event) => onChange({ from: event.target.value })}
-            />
-          </FieldRow>
-          <FieldRow label="По">
-            <TextInput
-              type="date"
-              value={filters.to}
-              onChange={(event) => onChange({ to: event.target.value })}
-            />
-          </FieldRow>
-        </div>
-      ) : null}
+      <PeriodFields presets={DATE_PRESETS} filters={filters} onChange={onChange} />
 
       {lockedServerId ? null : (
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-ink-2">Серверы</p>
-          {servers.length === 0 ? (
-            <p className="text-xs text-ink-3">Нет доступных серверов</p>
-          ) : (
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded-ctl border border-line p-2">
-              {servers.map((server) => {
-                const active = filters.serverIds.includes(server.id);
-                return (
-                  <Checkbox
-                    key={server.id}
-                    label={server.display_name ?? server.slug ?? server.id.slice(0, 8)}
-                    checked={active}
-                    onChange={() =>
-                      onChange({
-                        serverIds: active
-                          ? filters.serverIds.filter((id) => id !== server.id)
-                          : [...filters.serverIds, server.id],
-                      })
-                    }
-                  />
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <ServerFilter
+          servers={servers}
+          selected={filters.serverIds}
+          onChange={(ids) => onChange({ serverIds: ids })}
+        />
       )}
 
       {hasActiveFilters(filters) ? (
