@@ -175,15 +175,24 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
 
-    await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-other', kinds: ['player.connected'] },
+    // Time is faked only after the first load, so the wait below is a clock
+    // advance past the whole LIVE_REFRESH_MS throttle window, not a real sleep.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await act(async () => {
+        liveHandlers.get('server.events.appended')?.({
+          type: 'server.events.appended',
+          ts: '2026-09-25T10:00:01.000Z',
+          data: { server_id: 'srv-other', kinds: ['player.connected'] },
+        });
       });
-    });
-    await new Promise((r) => setTimeout(r, 1200));
-    expect(listCalls(fetchMock)).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(listCalls(fetchMock)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('склеивает пачку уведомлений в одно перечитывание', async () => {
@@ -195,18 +204,31 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
 
-    await act(async () => {
-      for (let i = 0; i < 20; i++) {
-        liveHandlers.get('server.events.appended')?.({
-          type: 'server.events.appended',
-          ts: '2026-09-25T10:00:01.000Z',
-          data: { server_id: 'srv-1', kinds: ['combat_damage'] },
-        });
-      }
-    });
-    await waitFor(() => expect(listCalls(fetchMock)).toBe(2), { timeout: 2000 });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(listCalls(fetchMock)).toBe(2);
+    // Time is faked only after the first load; the burst is followed by a
+    // clock advance past the whole LIVE_REFRESH_MS throttle window.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await act(async () => {
+        for (let i = 0; i < 20; i++) {
+          liveHandlers.get('server.events.appended')?.({
+            type: 'server.events.appended',
+            ts: '2026-09-25T10:00:01.000Z',
+            data: { server_id: 'srv-1', kinds: ['combat_damage'] },
+          });
+        }
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(listCalls(fetchMock)).toBe(2);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(listCalls(fetchMock)).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /*

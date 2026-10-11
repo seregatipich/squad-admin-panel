@@ -161,6 +161,23 @@ afterEach(() => {
   (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL = undefined;
 });
 
+/**
+ * Types into the add-modal search and lets its 250 ms debounce elapse on a fake
+ * clock. Timers are real again on return: testing-library's `findBy*` waits on a
+ * real `setTimeout` and would hang while it is faked.
+ */
+async function typeSearchAndWaitForDebounce(input: HTMLElement, value: string) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    fireEvent.change(input, { target: { value } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(320);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 async function renderPage() {
   await act(async () => {
     render(
@@ -413,11 +430,8 @@ describe('MembersPage — branch coverage', () => {
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' }));
     const input = await screen.findByPlaceholderText('Ник или SteamID64…');
-    fireEvent.change(input, { target: { value: 'New' } });
     // Debounced search fires after 250ms.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 320));
-    });
+    await typeSearchAndWaitForDebounce(input, 'New');
     const assign = await screen.findByRole('button', { name: 'Назначить' });
     expect(callsMatching((u) => u === '/api/v1/players/search?q=New').length).toBe(1);
     await act(async () => {
@@ -433,10 +447,7 @@ describe('MembersPage — branch coverage', () => {
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' }));
     const input = await screen.findByPlaceholderText('Ник или SteamID64…');
-    fireEvent.change(input, { target: { value: 'New' } });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 320));
-    });
+    await typeSearchAndWaitForDebounce(input, 'New');
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Назначить' }));
     });
@@ -579,10 +590,7 @@ describe('MembersPage — branch coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' }));
     const input = await screen.findByPlaceholderText('Ник или SteamID64…');
     expect(screen.getByText('Введите хотя бы 3 символа для поиска…')).toBeInTheDocument();
-    fireEvent.change(input, { target: { value: 'New' } });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 320));
-    });
+    await typeSearchAndWaitForDebounce(input, 'New');
     expect(
       await screen.findByText('Не удалось выполнить поиск: Сервер вернул ошибку (код 403).'),
     ).toBeInTheDocument();
@@ -636,12 +644,10 @@ describe('MembersPage — branch coverage', () => {
     );
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' }));
-    fireEvent.change(await screen.findByPlaceholderText('Ник или SteamID64…'), {
-      target: { value: 'New' },
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 320));
-    });
+    await typeSearchAndWaitForDebounce(
+      await screen.findByPlaceholderText('Ник или SteamID64…'),
+      'New',
+    );
     const assign = await screen.findByRole('button', { name: 'Назначить' });
 
     fireEvent.click(assign);
