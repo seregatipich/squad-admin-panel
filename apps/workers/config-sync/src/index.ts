@@ -10,6 +10,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
+import { duplicateForBlockingRead } from './blocking-redis.js';
 import { sweepServerConfigDrift } from './config-drift.js';
 import {
   ADMINS_CFG_SYNC_GROUP,
@@ -76,8 +77,8 @@ async function main() {
   const redisUrl = requiredEnv('REDIS_URL');
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
-    // Fails a command during a Redis blip instead of hanging the tick. No
-    // blocking reads on this client.
+    // Fails a command during a Redis blip instead of hanging the tick. The
+    // blocking stream read runs on `streamRedis` below, which outlives this timeout.
     commandTimeout: 5_000,
     enableReadyCheck: true,
     retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
@@ -91,6 +92,10 @@ async function main() {
   );
   redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
   redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
+  const streamRedis = duplicateForBlockingRead(redis, STREAM_BLOCK_MS);
+  streamRedis.on('error', (err: Error) =>
+    log.warn({ err: err.message }, 'stream read redis error (will retry)'),
+  );
   const relayRedis = new Redis(redisUrl, {
     enableOfflineQueue: false,
     enableReadyCheck: true,
@@ -196,7 +201,7 @@ async function main() {
     }
     let result: Array<[string, Array<[string, string[]]>]> | null = null;
     try {
-      result = (await redis.xreadgroup(
+      result = (await streamRedis.xreadgroup(
         'GROUP',
         ADMINS_CFG_SYNC_GROUP,
         CONSUMER_NAME,
@@ -451,6 +456,7 @@ async function main() {
       await waitForInFlightWork();
       await bridge.close().catch(() => undefined);
       await relayRedis.quit().catch(() => undefined);
+      await streamRedis.quit().catch(() => undefined);
       await redis.quit().catch(() => undefined);
     },
     onError: (err) => log.error({ err: err.message }, 'shutdown failed'),

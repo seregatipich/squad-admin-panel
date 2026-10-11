@@ -43,10 +43,14 @@ const redisMock = vi.hoisted(() => ({
 
 vi.mock('ioredis', () => ({
   default: vi.fn(() => ({
+    duplicate: vi.fn(() => ({
+      on: vi.fn(),
+      quit: vi.fn().mockReturnValue(Promise.resolve('OK')),
+      xreadgroup: redisMock.xreadgroup,
+    })),
     on: vi.fn(),
     quit: vi.fn().mockReturnValue(Promise.resolve('OK')),
     xgroup: redisMock.xgroup,
-    xreadgroup: redisMock.xreadgroup,
     xautoclaim: vi.fn().mockResolvedValue(['0-0', [], []]),
     xack: vi.fn().mockResolvedValue(1),
     eval: vi.fn().mockResolvedValue([1, 1]),
