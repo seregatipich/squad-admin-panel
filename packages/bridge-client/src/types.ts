@@ -231,6 +231,12 @@ export interface ContainerStatsResult {
 export interface ContainerLogsParams {
   name: string;
   tail?: number;
+  /**
+   * Skip the container's stderr instead of streaming it. Set it when the
+   * consumer only reads `stdout` frames. Bridge builds that predate it ignore
+   * the key and keep streaming stderr.
+   */
+  drop_stderr?: boolean;
 }
 
 export interface HostAgentRestartResult {

@@ -234,9 +234,14 @@ func (d *Dispatcher) containerStatsBatch(ctx context.Context, req *rpc.Request) 
 	return success(req.ID, map[string][]runner.StatsResult{"stats": res})
 }
 
+// containerLogsParams is the container_logs_follow payload. DropStderr skips
+// the container's stderr instead of streaming it: the bridge reads and
+// discards that pipe, saving a frame encoding and a socket write per chunk for
+// a caller that only parses stdout.
 type containerLogsParams struct {
-	Name string `json:"name"`
-	Tail int    `json:"tail,omitempty"`
+	Name       string `json:"name"`
+	Tail       int    `json:"tail,omitempty"`
+	DropStderr bool   `json:"drop_stderr,omitempty"`
 }
 
 // maxConcurrentLogFollows bounds the container_logs_follow streams the bridge
@@ -250,14 +255,19 @@ const maxConcurrentLogFollows = 64
 // shared by every connection to this bridge process.
 var logFollowSlots = make(chan struct{}, maxConcurrentLogFollows)
 
+// containerLogsFollow streams `docker logs --follow` until the container stops
+// or the connection ends. Each pipe is read in fixed-size chunks that can cut a
+// multi-byte character in half, so every pipe carries its incomplete tail over
+// to the next chunk (utf8Carry) and the remainder is flushed once the process
+// has exited; the chunks are then merged into fewer frames (frameCoalescer).
 func (d *Dispatcher) containerLogsFollow(
 	ctx context.Context,
 	req *rpc.Request,
 	onStream func(rpc.StreamFrame),
 ) rpc.Response {
-	var p containerLogsParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
-		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
+	p, bad := decodeParams[containerLogsParams](req)
+	if bad != nil {
+		return *bad
 	}
 	select {
 	case logFollowSlots <- struct{}{}:
@@ -266,32 +276,30 @@ func (d *Dispatcher) containerLogsFollow(
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError,
 			fmt.Sprintf("too many concurrent log follows (limit %d)", maxConcurrentLogFollows))
 	}
-	// Each pipe is read in fixed-size chunks that can cut a multi-byte
-	// character in half, so every pipe carries its incomplete tail over to the
-	// next chunk and the remainder is flushed once the process has exited.
-	var stdoutCarry, stderrCarry utf8Carry
-	emit := func(stream string, text []byte) {
-		if len(text) == 0 {
-			return
-		}
-		raw, _ := json.Marshal(string(text))
-		onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
+	newPipe := func(stream string) (push func([]byte), finish func()) {
+		var carry utf8Carry
+		frames := newFrameCoalescer(func(text []byte) {
+			raw, err := json.Marshal(string(text))
+			if err != nil {
+				return
+			}
+			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
+		})
+		return func(chunk []byte) { frames.add(carry.push(chunk)) },
+			func() { frames.close(carry.flush()) }
 	}
-	push := func(stream string, carry *utf8Carry) func([]byte) {
-		return func(chunk []byte) { emit(stream, carry.push(chunk)) }
+	pushStdout, finishStdout := newPipe("stdout")
+	onStderr, finishStderr := newPipe("stderr")
+	if p.DropStderr {
+		onStderr = nil
 	}
-	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, push("stdout", &stdoutCarry), push("stderr", &stderrCarry))
-	emit("stdout", stdoutCarry.flush())
-	emit("stderr", stderrCarry.flush())
+	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, pushStdout, onStderr)
+	finishStdout()
+	finishStderr()
 	if err != nil {
-		code := rpc.CodeRuntimeError
-		if isForbidden(err) {
-			code = rpc.CodeForbidden
-		}
-		return rpc.NewErrorResponse(req.ID, code, err.Error())
+		return failure(req.ID, err)
 	}
-	body, _ := json.Marshal(map[string]int{"exit_code": exit})
-	return rpc.NewSuccessResponse(req.ID, body)
+	return success(req.ID, map[string]int{"exit_code": exit})
 }
 
 func (d *Dispatcher) depotUpdate(
