@@ -79,6 +79,38 @@ A migration that queues behind a long-running transaction no longer blocks the d
 
 Some cross-row invariants can only be enforced by triggers, which Drizzle does not generate from the schema TS (for example the `clans` / `clan_members` tag, leader and priority-slot rules of migrations 0022 and 0125). Write that DDL straight into the migration (`pnpm db:generate <slug> --custom`), idempotent, and test it against the migrated database; there is no second copy of it anywhere else, so a test can never pass against SQL the migration does not contain.
 
+## Rollback and lock notes for specific migrations
+
+Rolling back never undoes a migration (see "Forward-only policy"), so a release that is older than a migration runs against the newer schema. Two migrations have a cost an operator has to plan for. Neither file may be edited: both are applied.
+
+### `0141_servers_deleted_not_live`: rolling back before #137 breaks server delete
+
+The migration adds `servers_deleted_not_live_chk`: `CHECK (deleted_at IS NULL OR status NOT IN ('starting', 'running', 'stopping', 'installing'))`. Since #137 the API sets `status = 'stopped'` in the same transaction that soft-deletes a server, so the constraint holds. A release **before #137** soft-deletes without touching `status`, so deleting a server that is `running` (or `starting`, `stopping`, `installing`) fails with a `23514` check violation and the server stays undeleted. Every other part of that release works.
+
+If you must roll back to a release older than #137 (`rollback-stand.sh`, or `deploy.yml -f sha=<old sha>`), drop the constraint first and re-add it after rolling forward again:
+
+```sql
+-- before rolling back
+ALTER TABLE servers DROP CONSTRAINT servers_deleted_not_live_chk;
+
+-- after the stand runs a release with the #137 delete again
+UPDATE servers
+   SET status = 'stopped'
+ WHERE deleted_at IS NOT NULL
+   AND status IN ('starting', 'running', 'stopping', 'installing');
+ALTER TABLE servers ADD CONSTRAINT servers_deleted_not_live_chk
+  CHECK (deleted_at IS NULL OR status NOT IN ('starting', 'running', 'stopping', 'installing')) NOT VALID;
+ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
+```
+
+The `UPDATE` repeats the migration's own backfill: servers deleted by the older release while the constraint was gone keep their live status, and `VALIDATE` fails on them otherwise. Run the statements with `docker compose exec -T postgres psql -U admin -d admin`. Do not redeploy the migration to re-create the constraint: it is already recorded as applied, so the migrator skips it.
+
+### `0117_monthly_partition_defaults`: ACCESS EXCLUSIVE on the default partitions
+
+For every month it has to create (the current UTC month and three ahead, per table), the migration runs `LOCK TABLE <table>_default IN ACCESS EXCLUSIVE MODE`, moves that range's rows out of the default partition and attaches the new partition. The tables are `chat_messages`, `bonus_transactions` (the bonus ledger) and `combat_events`. Like the rest of the migrator's work it runs in **one transaction**, so each lock is held until the whole run commits.
+
+A database that is already current (its months exist, `worker-event-partition` keeps them) skips every month and takes no lock. On a database that is missing months, for example one restored from an older dump, the lock blocks every read and write that has to look at the default partition: chat inserts, bonus accruals, VIP grants and the unpruned reads of those tables wait until the migration commits, and the migration itself waits for in-flight transactions on them. Apply it in a quiet window, and stop the api and the workers when the default partitions are large. The migrator's `lock_timeout` (see "Lock timeout") turns a long wait behind a running transaction into a failed deploy instead of an unbounded stall; re-run it when the blocking transaction is gone.
+
 ## Applying migrations manually
 
 ```bash

@@ -3,7 +3,6 @@ import {
   BANNED_NAME_ACTIONS,
   BANNED_NAME_MATCH_TYPES,
   BANNED_NAME_NICK_MAX,
-  findBannedNameRuleMatch,
   isBannedNameAction,
   isBannedNameMatchType,
   validateBannedNamePattern,
@@ -13,6 +12,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { findBannedNameRuleMatchBounded } from '../lib/banned-name-check.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -200,7 +200,10 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           is_active: row.is_active,
         };
       });
-      const matched = findBannedNameRuleMatch(activeRules, req.query.nick);
+      const matched = findBannedNameRuleMatchBounded(activeRules, req.query.nick, {
+        onRegexTimeout: (ruleId) =>
+          req.log.warn({ ruleId }, 'banned-name check: regex rule exceeded its time budget'),
+      });
       return {
         matched: matched !== null,
         rule: matched
