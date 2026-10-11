@@ -136,6 +136,26 @@ describe('GET /api/v1/depot', () => {
     expect(body.build_id).toBe('1234567');
   });
 
+  it('answers from the Redis build id without reading the manifest', async () => {
+    h.bridge.files.set(DEPOT_MARKER, Buffer.from('#!/bin/sh'));
+    const manifest = `"AppState"\n{\n  "buildid"\t\t"1234567"\n}\n`;
+    h.bridge.files.set(DEPOT_MANIFEST, Buffer.from(manifest));
+    await h.redis.set('depot:build_id', '7654321');
+    const reads: string[] = [];
+    const fileRead = h.bridge.fileRead.bind(h.bridge);
+    h.bridge.fileRead = async (args) => {
+      reads.push(args.path);
+      return fileRead(args);
+    };
+
+    const cookie = await loginAsOwner(h);
+    const resp = await h.app.inject({ method: 'GET', url: '/api/v1/depot', headers: { cookie } });
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ populated: true, build_id: '7654321' });
+    expect(reads).toEqual([DEPOT_MARKER]);
+  });
+
   it('returns populated=true with build_id=null when manifest is unreadable', async () => {
     h.bridge.files.set(DEPOT_MARKER, Buffer.from('#!/bin/sh'));
     h.bridge.fileRead = async ({ path }) => {
@@ -328,6 +348,31 @@ describe('POST /api/v1/depot/update', () => {
       });
       expect(lastUpdate.status).toBe('failed');
       expect(lastUpdate.error).toContain('redis unavailable');
+    } finally {
+      xaddSpy.mockRestore();
+    }
+  });
+
+  it('writes the SteamCMD progress lines to the stream in the order they were printed', async () => {
+    const lines = Array.from({ length: 50 }, (_, index) => `progress line ${index}`);
+    h.bridge.depotUpdate = async (onStream) => {
+      for (const data of lines) onStream({ id: 'depot-progress', stream: 'stdout', data });
+      return { exit_code: 0 };
+    };
+    const written: string[] = [];
+    const xadd = h.redis.xadd.bind(h.redis) as (...args: unknown[]) => Promise<string | null>;
+    const xaddSpy = vi.spyOn(h.redis, 'xadd').mockImplementation(((...args: unknown[]) => {
+      const textIndex = args.indexOf('text');
+      if (textIndex !== -1) written.push(String(args[textIndex + 1]));
+      return xadd(...args);
+    }) as unknown as typeof h.redis.xadd);
+
+    const cookie = await loginAsOwner(h);
+    try {
+      await h.app.inject({ method: 'POST', url: '/api/v1/depot/update', headers: { cookie } });
+      const lastUpdate = await waitForLastUpdate();
+      expect(lastUpdate.status).toBe('ok');
+      expect(written.filter((text) => text.startsWith('progress line'))).toEqual(lines);
     } finally {
       xaddSpy.mockRestore();
     }

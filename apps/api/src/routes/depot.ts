@@ -67,14 +67,16 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
   });
   app.get('/api/v1/depot', { config: { permissions: ['server:view'], audit: false } }, async () => {
     let populated = false;
-    let buildId: string | null = null;
     try {
       await app.bridge.fileRead({ path: DEPOT_MARKER });
       populated = true;
     } catch {
       populated = false;
     }
-    if (populated) {
+    // The build id Redis holds wins over the manifest's, so the manifest (a
+    // second bridge RPC) is only read when Redis has none.
+    let buildId = await app.redis.get('depot:build_id');
+    if (populated && buildId === null) {
       try {
         const { content } = await app.bridge.fileRead({ path: DEPOT_MANIFEST });
         buildId = parseBuildId(content);
@@ -82,12 +84,11 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
         buildId = null;
       }
     }
-    const redisBuildId = await app.redis.get('depot:build_id');
     const lastUpdateRaw = await app.redis.get('depot:last_update');
     return {
       volume: DEPOT_VOLUME_NAME,
       populated,
-      build_id: redisBuildId ?? buildId,
+      build_id: buildId,
       last_update: lastUpdateRaw ? JSON.parse(lastUpdateRaw) : null,
     };
   });
