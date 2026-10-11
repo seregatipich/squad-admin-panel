@@ -48,28 +48,18 @@ export const whitelistApplications = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    statusCreatedIdx: index('whitelist_applications_status_created_idx').on(
-      table.status,
-      table.createdAt,
-    ),
-    steamIdIdx: index('whitelist_applications_steam_id64_idx').on(table.steamId64),
-    pendingVerifiedSteamUnique: uniqueIndex(
-      'whitelist_applications_pending_verified_steam_unique_idx',
-    )
+  (table) => [
+    index('whitelist_applications_status_created_idx').on(table.status, table.createdAt),
+    index('whitelist_applications_steam_id64_idx').on(table.steamId64),
+    uniqueIndex('whitelist_applications_pending_verified_steam_unique_idx')
       .on(table.steamId64)
       .where(sql`status = 'pending' AND verified`),
-    pendingUnverifiedSteamUnique: uniqueIndex(
-      'whitelist_applications_pending_unverified_steam_unique_idx',
-    )
+    uniqueIndex('whitelist_applications_pending_unverified_steam_unique_idx')
       .on(table.steamId64)
       .where(sql`status = 'pending' AND NOT verified`),
-    statusCheck: check(
-      'whitelist_applications_status_enum',
-      sql`status IN ('pending','approved','rejected')`,
-    ),
-    sourceCheck: check('whitelist_applications_source_enum', sql`source IN ('public','panel')`),
-  }),
+    check('whitelist_applications_status_enum', sql`status IN ('pending','approved','rejected')`),
+    check('whitelist_applications_source_enum', sql`source IN ('public','panel')`),
+  ],
 );
 
 export type WhitelistApplicationRow = typeof whitelistApplications.$inferSelect;

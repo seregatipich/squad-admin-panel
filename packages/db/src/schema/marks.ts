@@ -24,9 +24,7 @@ export const markTypes = pgTable(
     isActive: boolean('is_active').notNull().default(true),
     sortOrder: smallint('sort_order').notNull(),
   },
-  (table) => ({
-    slugKey: uniqueIndex('mark_types_slug_key').on(table.slug),
-  }),
+  (table) => [uniqueIndex('mark_types_slug_key').on(table.slug)],
 );
 
 export const playerMarks = pgTable(
@@ -48,13 +46,13 @@ export const playerMarks = pgTable(
     clearedAt: timestamp('cleared_at', { withTimezone: true, mode: 'date' }),
     clearReason: text('clear_reason'),
   },
-  (table) => ({
-    activeTypeUniqueIdx: uniqueIndex('player_marks_active_type_unique_idx')
+  (table) => [
+    uniqueIndex('player_marks_active_type_unique_idx')
       .on(table.playerId, table.markTypeId)
       .where(sql`cleared_at IS NULL`),
-    playerIdIdx: index('player_marks_player_id_idx').on(table.playerId),
-    commentLenCheck: check('player_marks_comment_len', sql`char_length(comment) <= 512`),
-  }),
+    index('player_marks_player_id_idx').on(table.playerId),
+    check('player_marks_comment_len', sql`char_length(comment) <= 512`),
+  ],
 );
 
 export type MarkTypeRow = typeof markTypes.$inferSelect;

@@ -33,19 +33,19 @@ export const matches = pgTable(
     durationSeconds: integer('duration_seconds'),
     endReason: text('end_reason'),
   },
-  (table) => ({
-    serverStartedKey: uniqueIndex('matches_server_started_key').on(table.serverId, table.startedAt),
-    startedIdx: index('matches_started_idx').on(table.startedAt.desc()),
-    layerIdx: index('matches_layer_idx').on(table.layer),
-    openIdx: index('matches_open_idx')
+  (table) => [
+    uniqueIndex('matches_server_started_key').on(table.serverId, table.startedAt),
+    index('matches_started_idx').on(table.startedAt.desc()),
+    index('matches_layer_idx').on(table.layer),
+    index('matches_open_idx')
       .on(table.serverId, table.startedAt.desc())
       .where(sql`ended_at IS NULL`),
-    winnerCheck: check('matches_winner_enum', sql`winner IN ('team1','team2','draw')`),
-    endReasonCheck: check(
+    check('matches_winner_enum', sql`winner IN ('team1','team2','draw')`),
+    check(
       'matches_end_reason_enum',
       sql`end_reason IN ('ended','server_crashed','server_restarted')`,
     ),
-  }),
+  ],
 );
 
 export type MatchRow = typeof matches.$inferSelect;

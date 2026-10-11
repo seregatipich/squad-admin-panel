@@ -50,19 +50,16 @@ export const playerLinks = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    pairKey: uniqueIndex('player_links_pair_key').on(table.playerAId, table.playerBId),
-    playerBIdx: index('player_links_player_b_idx').on(table.playerBId),
-    pairOrderChk: check(
-      'player_links_pair_order_chk',
-      sql`${table.playerAId} < ${table.playerBId}`,
-    ),
-    linkTypeChk: check(
+  (table) => [
+    uniqueIndex('player_links_pair_key').on(table.playerAId, table.playerBId),
+    index('player_links_player_b_idx').on(table.playerBId),
+    check('player_links_pair_order_chk', sql`${table.playerAId} < ${table.playerBId}`),
+    check(
       'player_links_link_type_chk',
       sql`${table.linkType} IN ('alt', 'family_share', 'same_household', 'unrelated')`,
     ),
-    statusChk: check('player_links_status_chk', sql`${table.status} IN ('confirmed', 'rejected')`),
-  }),
+    check('player_links_status_chk', sql`${table.status} IN ('confirmed', 'rejected')`),
+  ],
 );
 
 export type PlayerLinkRow = typeof playerLinks.$inferSelect;

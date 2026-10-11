@@ -86,32 +86,21 @@ export const balancerProposals = pgTable(
       .notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    modeChk: check('balancer_proposals_mode_check', sql`${table.mode} IN ('squad','player')`),
-    statusChk: check(
+  (table) => [
+    check('balancer_proposals_mode_check', sql`${table.mode} IN ('squad','player')`),
+    check(
       'balancer_proposals_status_check',
       sql`${table.status} IN ('open','reviewed','dismissed','superseded')`,
     ),
-    schemaVersionChk: check(
-      'balancer_proposals_schema_version_check',
-      sql`${table.schemaVersion} >= 1`,
-    ),
-    sourceSnapshotKey: uniqueIndex('balancer_proposals_source_snapshot_key').on(
-      table.sourceSnapshotId,
-    ),
-    openKey: uniqueIndex('balancer_proposals_open_key')
+    check('balancer_proposals_schema_version_check', sql`${table.schemaVersion} >= 1`),
+    uniqueIndex('balancer_proposals_source_snapshot_key').on(table.sourceSnapshotId),
+    uniqueIndex('balancer_proposals_open_key')
       .on(table.serverId, table.mode)
       .where(sql`${table.status} = 'open'`),
-    serverGeneratedIdx: index('balancer_proposals_server_generated_idx').on(
-      table.serverId,
-      table.generatedAt.desc(),
-    ),
-    statusIdx: index('balancer_proposals_status_idx').on(table.status, table.generatedAt.desc()),
-    generatedIdx: index('balancer_proposals_generated_idx').on(
-      table.generatedAt.desc(),
-      table.id.desc(),
-    ),
-  }),
+    index('balancer_proposals_server_generated_idx').on(table.serverId, table.generatedAt.desc()),
+    index('balancer_proposals_status_idx').on(table.status, table.generatedAt.desc()),
+    index('balancer_proposals_generated_idx').on(table.generatedAt.desc(), table.id.desc()),
+  ],
 );
 
 export type BalancerProposalRow = typeof balancerProposals.$inferSelect;
