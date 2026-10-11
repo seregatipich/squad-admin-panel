@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-or
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
 import {
   type EventVisibility,
@@ -23,6 +24,8 @@ const EXPORT_BATCH = 1_000;
  * estimate instead of counting every partition row by row.
  */
 const COUNT_ESTIMATE_MIN_ROWS = 100_000;
+/** Longest a filtered `/events/count` may run before it answers `total: null`. */
+const COUNT_TIMEOUT_MS = 1_500;
 
 const kindSchema = z.string().trim().min(1).max(64);
 const orderSchema = z.enum(['asc', 'desc']);
@@ -315,11 +318,17 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
         if (estimate >= COUNT_ESTIMATE_MIN_ROWS) return { total: estimate, estimated: true };
       }
 
-      const rows = await app.db
-        .select({ total: sql<number>`count(*)::int` })
-        .from(events)
-        .where(clauses.length > 0 ? and(...clauses) : undefined);
-      return { total: rows[0]?.total ?? 0, estimated: false };
+      // A filter that matches most of the journal (a busy player, a wide date
+      // range) counts millions of rows across every partition; past the
+      // timeout the total is unknown (`null`), which the page already renders.
+      const total = await boundedCount(app.db, COUNT_TIMEOUT_MS, async (tx) => {
+        const rows = await tx
+          .select({ total: sql<number>`count(*)::int` })
+          .from(events)
+          .where(clauses.length > 0 ? and(...clauses) : undefined);
+        return rows[0]?.total ?? 0;
+      });
+      return { total, estimated: false };
     },
   );
 
