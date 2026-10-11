@@ -3,7 +3,6 @@ import type { EventEnvelope } from '@squad/shared-types';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 import { DISPATCH_CONSUMER_GROUP, runDispatchLoop } from '../src/dispatch.js';
-import { PluginRegistry } from '../src/registry.js';
 
 const silentLog = pino({ enabled: false });
 
@@ -84,9 +83,9 @@ function baseOpts(redis: ReturnType<typeof fakeRedis>) {
   return {
     // biome-ignore lint/suspicious/noExplicitAny: minimal fake redis matching only what dispatch.ts calls
     redis: redis as any,
-    registry: new PluginRegistry(),
     log: silentLog,
     blockMs: 1,
+    onEnvelope: async () => undefined,
   };
 }
 

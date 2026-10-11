@@ -2,15 +2,14 @@
 
 import { useState } from 'react';
 import { Button, Card, CardBody, CardHeader, InlineBanner, Skeleton } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiResult, describeHttpError } from '@/lib/api';
+import { formatDateOnly } from '@/lib/format';
 import { hasPermission } from '@/lib/me-context';
 import { useSectionResource } from '@/lib/use-section-resource';
 import {
   buildDiscordLinkUrl,
   buildForceUnlinkUrl,
   DISCORD_OAUTH_LOGIN_URL,
-  formatLinkedAt,
   parseDiscordLink,
   SELF_UNLINK_URL,
 } from './discord-link';
@@ -40,7 +39,6 @@ interface UnlinkAttempt {
  * viewer's permissions changed since `me` was loaded.
  */
 export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Viewer | null }) {
-  const locale = useIntlLocale();
   const { data, loading, hidden, error, refresh, setData } = useSectionResource(
     buildDiscordLinkUrl(playerId),
     { parse: parseDiscordLink },
@@ -131,9 +129,7 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="text-[13px] text-ink">{data.discord_username}</div>
-              <div className="text-xs text-ink-3">
-                Привязан {formatLinkedAt(data.linked_at, locale)}
-              </div>
+              <div className="text-xs text-ink-3">Привязан {formatDateOnly(data.linked_at)}</div>
             </div>
             {isSelf ? (
               <Button

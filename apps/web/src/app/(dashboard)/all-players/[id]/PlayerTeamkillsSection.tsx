@@ -14,13 +14,13 @@ import {
   Skeleton,
   StatTile,
 } from '@/components/ui';
+import { formatDateTimeRu } from '@/lib/format';
 import { useSectionResource } from '@/lib/use-section-resource';
 import {
   buildCombatLogTeamkillHref,
   buildPlayerTeamkillApiPath,
   formatLastModeration,
   formatTeamkillCount,
-  formatTeamkillDate,
   parseTeamkillPlayerResponse,
   type TeamkillPlayerEvent,
 } from '../../moderation/teamkills/helpers';
@@ -129,7 +129,7 @@ function RecentEvent({ event, playerId }: { event: TeamkillPlayerEvent; playerId
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-ink-3">
-          <span>{formatTeamkillDate(event.occurred_at)}</span>
+          <span>{formatDateTimeRu(event.occurred_at)}</span>
           <span className="font-mono">{event.weapon ?? '—'}</span>
           {event.match_id ? <span className="font-mono">Матч {event.match_id}</span> : null}
         </div>

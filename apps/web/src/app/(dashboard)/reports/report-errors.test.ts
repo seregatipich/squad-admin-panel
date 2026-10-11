@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '@/lib/api';
+import { apiError } from '@/test-support';
 import { describeReportError } from './report-errors';
-
-function apiError(status: number, body: unknown): ApiError {
-  return new ApiError(
-    '/api/v1/reports/r1',
-    status,
-    typeof body === 'string' ? body : JSON.stringify(body),
-  );
-}
 
 describe('describeReportError', () => {
   it.each([

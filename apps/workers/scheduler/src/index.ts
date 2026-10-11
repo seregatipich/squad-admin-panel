@@ -21,7 +21,6 @@ import {
   createRotationScheduleDeps,
   createScheduledTaskDeps,
   createSeasonFinalizeDeps,
-  createSeedScheduleDeps,
   pruneScheduledTaskRuns,
 } from './deps.js';
 import { runMapVoteTick } from './map-vote-tick.js';
@@ -32,7 +31,6 @@ import {
 import { runRotationScheduleTick } from './rotation-schedule-tick.js';
 import { runScheduledTaskTick } from './scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from './season-finalize-tick.js';
-import { runSeedScheduleTick } from './seed-schedule-tick.js';
 import { createSubTickRunner } from './sub-ticks.js';
 import { startTickLoop } from './tick-loop.js';
 
@@ -50,9 +48,8 @@ const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
 /**
- * `@squad/worker-scheduler`: hosts the seed schedule, one-off rotation
- * schedule, weekly rotation profile, scheduled task, map vote and season
- * finalize ticks. RCON changes are queued for worker-rcon; weekly profiles use
+ * `@squad/worker-scheduler`: hosts the one-off rotation schedule, weekly
+ * rotation profile, scheduled task, map vote and season finalize ticks. RCON changes are queued for worker-rcon; weekly profiles use
  * the host bridge to replace only the managed LayerRotation.cfg segment.
  */
 async function main() {
@@ -85,7 +82,6 @@ async function main() {
     statusFn: () => (lastTickAt ? `running (last tick ${lastTickAt})` : 'starting'),
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
-  const runtimeDeps = createSeedScheduleDeps(db, redis, bridge);
   const rotationScheduleDeps = createRotationScheduleDeps(db, redis);
   const rotationProfileDeps = createRotationProfileDeps(db, bridge);
   const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);
@@ -120,7 +116,6 @@ async function main() {
    */
   async function tick(): Promise<void> {
     const ticks = {
-      seedSchedule: () => runSeedScheduleTick({ ...runtimeDeps, diag }),
       rotationSchedule: () => runRotationScheduleTick({ ...rotationScheduleDeps, diag }),
       rotationProfile: () =>
         runRotationProfileTick({ ...rotationProfileDeps, applyHour: profileApplyHour, diag }),
@@ -167,9 +162,9 @@ async function main() {
   // the bridge is not up: `BridgeClient` dials on demand (`packages/bridge-client
   // /src/client.ts` — `if (!this.socket) await this.connect()`), so every later
   // call reconnects on its own. Only the rotation-profile and scheduled-task
-  // ticks need it; seed schedule, rotation schedule, map votes and season
-  // finalize do not, and refusing to boot took those down too — the heartbeat
-  // above never got published, so the worker looked dead rather than degraded.
+  // ticks need it; rotation schedule, map votes and season finalize do not, and
+  // refusing to boot took those down too — the heartbeat above never got
+  // published, so the worker looked dead rather than degraded.
   // `metrics-sampler` and `log-ingest` (the other bridge consumers) already boot
   // this way.
   await bridge

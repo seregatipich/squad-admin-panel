@@ -707,7 +707,6 @@ export function PlayerActionCard({
         onClose={() => setUnbanOpen(false)}
         title="Разбанить игрока"
         confirmLabel="Разбанить"
-        cancelLabel="Отмена"
         tone="default"
         busy={unbanBusy}
         onConfirm={submitUnban}
@@ -1129,7 +1128,6 @@ function MarksPanel({
         onClose={() => setClearTarget(null)}
         title={`Снять метку «${clearTarget?.mark_type.label_ru ?? ''}»`}
         confirmLabel="Снять метку"
-        cancelLabel="Отмена"
         tone="default"
         busy={clearBusy}
         onConfirm={clear}

@@ -27,7 +27,8 @@ import {
   Th,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import {
@@ -70,15 +71,6 @@ const TEMPLATE_ERROR_TEXT: Record<string, string> = {
   unauthenticated: 'Сессия истекла, войдите заново.',
 };
 
-/** Russian text for a failed template call: a known API code, else the HTTP status. */
-function describeTemplateError(error: unknown): string {
-  if (error instanceof ApiError) {
-    const code = error.jsonBody<{ error?: unknown }>()?.error;
-    if (typeof code === 'string' && TEMPLATE_ERROR_TEXT[code]) return TEMPLATE_ERROR_TEXT[code];
-  }
-  return describeLoadError(error);
-}
-
 const NO_TEMPLATES: MessageTemplate[] = [];
 
 export default function MessageTemplatesPage() {
@@ -98,7 +90,7 @@ export default function MessageTemplatesPage() {
 
   const canEdit = hasPermission(me, 'message_template:manage');
   const msg: typeof actionMsg = templatesRead.error
-    ? { kind: 'err', text: describeTemplateError(templatesRead.error) }
+    ? { kind: 'err', text: describeKnownError(templatesRead.error, TEMPLATE_ERROR_TEXT) }
     : actionMsg;
   const sampleContext = useMemo(
     () => ({ player: samplePlayer, server: sampleServer }),
@@ -163,7 +155,7 @@ export default function MessageTemplatesPage() {
         { method: editingId ? 'PATCH' : 'POST', json: payload },
       );
     } catch (e) {
-      setMsg({ kind: 'err', text: describeTemplateError(e) });
+      setMsg({ kind: 'err', text: describeKnownError(e, TEMPLATE_ERROR_TEXT) });
       setBusy(false);
       return;
     }
@@ -193,7 +185,7 @@ export default function MessageTemplatesPage() {
       });
       await loadTemplates();
     } catch (e) {
-      setMsg({ kind: 'err', text: describeTemplateError(e) });
+      setMsg({ kind: 'err', text: describeKnownError(e, TEMPLATE_ERROR_TEXT) });
     } finally {
       setBusy(false);
     }
@@ -208,7 +200,7 @@ export default function MessageTemplatesPage() {
       await loadTemplates();
       setMsg({ kind: 'ok', text: 'Шаблон удалён.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: describeTemplateError(e) });
+      setMsg({ kind: 'err', text: describeKnownError(e, TEMPLATE_ERROR_TEXT) });
     } finally {
       setBusy(false);
       setPendingDelete(null);
@@ -464,8 +456,6 @@ export default function MessageTemplatesPage() {
             : ''
         }
         confirmLabel="Удалить шаблон"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busy && pendingDelete !== null}
         onConfirm={() => {
           if (pendingDelete) void deleteTemplate(pendingDelete);

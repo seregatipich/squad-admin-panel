@@ -88,7 +88,6 @@ export function RestoreSnapshotButton({
           open
           onClose={close}
           title="Восстановить из бэкапа?"
-          tone="destructive"
           body={
             <>
               <p>

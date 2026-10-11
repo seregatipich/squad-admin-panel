@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import {
   Button,
   Card,
@@ -94,14 +95,6 @@ const BOOST_COLOR = '#c99a3e';
 const PEAK_COLOR = '#c99a3e';
 const PRIMETIME_BAR_COLOR = '#7f9a6b';
 const DAY_MS = 86_400_000;
-
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `sm` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 function todayUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
@@ -201,9 +194,9 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
                 label: RANGE_LABELS[preset],
               }))}
             />
-            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
+            <DownloadLink href={exportHref} size="sm">
               Экспорт CSV
-            </a>
+            </DownloadLink>
           </>
         }
       />

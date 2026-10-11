@@ -1,4 +1,13 @@
-import type { ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+
+function knownMessage(
+  error: ApiError,
+  messages: Readonly<Record<string, string>>,
+): string | undefined {
+  const code = error.errorCode();
+  return code !== undefined && Object.hasOwn(messages, code) ? messages[code] : undefined;
+}
 
 /**
  * Русский текст для машинного кода ошибки API (`{ "error": "<code>" }`).
@@ -16,9 +25,25 @@ export function describeApiError(
   messages: Readonly<Record<string, string>>,
   fallback: string,
 ): string {
-  const code = error.jsonBody<{ error?: unknown }>()?.error;
-  const message = typeof code === 'string' && Object.hasOwn(messages, code) ? messages[code] : null;
-  return message ?? `${fallback} (HTTP ${error.status})`;
+  return knownMessage(error, messages) ?? `${fallback} (HTTP ${error.status})`;
+}
+
+/**
+ * Like {@link describeApiError}, for a value caught from any request: a known
+ * machine code gives its Russian text, everything else (an unknown code, a
+ * network failure) the generic {@link describeLoadError} text.
+ *
+ * @param error Value caught from a request.
+ * @param messages Русские формулировки по кодам ошибок конкретного маршрута.
+ */
+export function describeKnownError(
+  error: unknown,
+  messages: Readonly<Record<string, string>>,
+): string {
+  return (
+    (error instanceof ApiError ? knownMessage(error, messages) : undefined) ??
+    describeLoadError(error)
+  );
 }
 
 const HOST_ACTION_ERROR_MESSAGES: Readonly<Record<string, string>> = {

@@ -78,19 +78,6 @@ export function formatAmount(amount: number): string {
   return amount >= 0 ? `+${amount}` : `−${Math.abs(amount)}`;
 }
 
-/**
- * `дд.мм.гггг чч:мм` in the viewer's locale-independent form; `—` for a
- * missing timestamp and for an unparseable one, so a bad value never throws
- * inside a render.
- */
-export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 /** Whole days left until `value`, floored at 0; `null` when there is no date. */
 export function daysUntil(value: string | null | undefined, now: Date = new Date()): number | null {
   if (!value) return null;

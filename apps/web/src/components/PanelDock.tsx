@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { MinimalDock } from '@/components/ui/minimal-dock';
 import { navPageIcon } from '@/components/ui/nav-icons';
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 import { flattenNavItems, isNavHrefActive, NAV_GROUPS } from '@/lib/nav';
 
 /** Разделы, которые нужны под рукой чаще всего; порядок — порядок плиток. */
@@ -26,7 +26,6 @@ export function PanelDock({
   economyEnabled?: boolean;
 }) {
   const pathname = usePathname() ?? '';
-  const t = useTranslator();
 
   const pages = flattenNavItems(NAV_GROUPS);
   const items = DOCK_HREFS.flatMap((href) => {

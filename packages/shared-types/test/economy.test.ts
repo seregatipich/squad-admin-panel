@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  economyMeResponse,
   economySettingsResponse,
   roleOptionListResponse,
   vipTierListResponse,
@@ -55,9 +54,5 @@ describe('economy response schemas', () => {
     expect(roleOptionListResponse.safeParse([role]).success).toBe(true);
     expect(roleOptionListResponse.safeParse({ rows: [role] }).success).toBe(false);
     expect(roleOptionListResponse.safeParse([{ id: 'r1', name: 'VIP' }]).success).toBe(false);
-  });
-
-  it('requires the me permission list', () => {
-    expect(economyMeResponse.safeParse({ can_manage_economy: true }).success).toBe(false);
   });
 });

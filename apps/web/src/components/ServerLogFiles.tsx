@@ -16,7 +16,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { describeHttpError } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -57,7 +56,6 @@ export function ServerLogFiles({
   serverId: string;
   canDownload: boolean;
 }) {
-  const locale = useIntlLocale();
   const { data, loading, error, refresh } = useApiResource<{ files: LogFile[] }>(
     canDownload ? `/api/v1/servers/${serverId}/logs/files` : null,
   );
@@ -115,7 +113,7 @@ export function ServerLogFiles({
                   {formatSize(f.size)}
                 </Td>
                 <Td className="whitespace-nowrap text-ink-2">
-                  <DateTime value={f.mtime} locale={locale} />
+                  <DateTime value={f.mtime} />
                 </Td>
                 <Td align="right">
                   <a

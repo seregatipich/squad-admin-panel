@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { excerpt, formatReportDate, REPORT_STATUS_LABELS } from './reports-summary';
+import { excerpt, REPORT_STATUS_LABELS } from './reports-summary';
 
 describe('excerpt', () => {
   it('returns the body unchanged when shorter than the limit', () => {
@@ -18,17 +18,6 @@ describe('excerpt', () => {
 
   it('trims surrounding whitespace', () => {
     expect(excerpt('  Cheating  ')).toBe('Cheating');
-  });
-});
-
-describe('formatReportDate', () => {
-  it('renders a dash for null/invalid input', () => {
-    expect(formatReportDate(null)).toBe('—');
-    expect(formatReportDate('not-a-date')).toBe('—');
-  });
-
-  it('formats a valid ISO timestamp', () => {
-    expect(formatReportDate('2026-07-09T12:30:00.000Z')).not.toBe('—');
   });
 });
 

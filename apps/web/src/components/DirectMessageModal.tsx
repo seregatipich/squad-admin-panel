@@ -13,6 +13,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
+import { describeApiError } from '@/lib/api-error-text';
 import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
@@ -30,10 +31,6 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
   player_not_addressable: 'Игрока нельзя адресовать: неизвестен его идентификатор в игре',
   message_failed: 'Не удалось доставить сообщение на сервер',
 };
-
-function describeSendError(code: string | undefined, status: number): string {
-  return (code && SEND_ERROR_MESSAGES[code]) ?? `Не удалось отправить сообщение (HTTP ${status})`;
-}
 
 interface ServerOption {
   id: string;
@@ -123,8 +120,10 @@ export function DirectMessageModal({
       setMessage('');
     } catch (err) {
       if (err instanceof ApiError) {
-        const body = err.jsonBody<{ error?: string }>();
-        setFeedback({ kind: 'err', text: describeSendError(body?.error, err.status) });
+        setFeedback({
+          kind: 'err',
+          text: describeApiError(err, SEND_ERROR_MESSAGES, 'Не удалось отправить сообщение'),
+        });
       } else {
         setFeedback({ kind: 'err', text: (err as Error).message });
       }
@@ -229,7 +228,6 @@ export function DirectMessageModal({
         title="Отправить сообщение игроку"
         body={`Игрок «${target.playerName}» получит: «${trimmed}»`}
         confirmLabel="Отправить сообщение"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={() => void handleSend()}

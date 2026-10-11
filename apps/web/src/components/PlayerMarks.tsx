@@ -10,7 +10,6 @@ import {
   CardBody,
   CardHeader,
   EmptyState,
-  formatAbsolute,
   InlineBanner,
   Menu,
   type MenuItem,
@@ -23,8 +22,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { ApiError, apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
 import {
   type MarkTone,
@@ -49,11 +48,6 @@ const MARK_STATE_LABEL: Record<MarkTone, string> = {
   neutral: 'низкая тяжесть',
 };
 
-function formatWhen(iso: string | null, locale: string): string {
-  if (!iso) return '—';
-  return formatAbsolute(iso, locale) ?? '—';
-}
-
 /**
  * Панель меток подозрения на карточке игрока: активные метки, история, постановка
  * через меню и снятие с подтверждением.
@@ -65,7 +59,6 @@ function formatWhen(iso: string | null, locale: string): string {
  *   (`apps/api/src/routes/marks.ts`), а панель остаётся только для чтения.
  */
 export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: boolean }) {
-  const locale = useIntlLocale();
   const [types, setTypes] = useState<MarkTypeOption[]>([]);
   const [marks, setMarks] = useState<PlayerMark[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -250,8 +243,7 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
                         </span>
                       </div>
                       <div className="text-2xs text-ink-3">
-                        поставил {mark.created_by_name ?? '—'} ·{' '}
-                        {formatWhen(mark.created_at, locale)}
+                        поставил {mark.created_by_name ?? '—'} · {formatDateOrDash(mark.created_at)}
                       </div>
                       {mark.comment ? (
                         <div className="mt-0.5 text-xs text-ink-2">{mark.comment}</div>
@@ -305,7 +297,7 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
                       </Td>
                       <Td className="align-top text-ink-2">
                         {mark.created_by_name ?? '—'}
-                        <div className="text-ink-3">{formatWhen(mark.created_at, locale)}</div>
+                        <div className="text-ink-3">{formatDateOrDash(mark.created_at)}</div>
                       </Td>
                       <Td className="align-top text-ink-2">
                         {mark.active ? (
@@ -315,7 +307,7 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
                         ) : (
                           <>
                             {mark.cleared_by_name ?? '—'}
-                            <div className="text-ink-3">{formatWhen(mark.cleared_at, locale)}</div>
+                            <div className="text-ink-3">{formatDateOrDash(mark.cleared_at)}</div>
                           </>
                         )}
                       </Td>
@@ -340,7 +332,6 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
           </>
         }
         confirmLabel="Снять метку"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy && pendingClear !== null}
         onConfirm={() => {

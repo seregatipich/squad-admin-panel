@@ -14,7 +14,8 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { ApiError, apiResult } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeKnownError } from '@/lib/api-error-text';
+import { describeLoadError } from '@/lib/load-error';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { type PickedPlayer, PlayerSearchSelect } from '../../../issues/PlayerSearchSelect';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
@@ -95,10 +96,7 @@ export function CompareOnlineView({
     const res = await apiResult<unknown>(comparePath, { signal });
     if (!res.ok) {
       if (res.error.status === 401 || res.error.status === 403) throw res.error;
-      const code = res.error.jsonBody<{ error?: string }>()?.error;
-      throw new CompareLoadError(
-        (code && COMPARE_ERROR_TEXT[code]) || describeHttpStatus(res.error.status),
-      );
+      throw new CompareLoadError(describeKnownError(res.error, COMPARE_ERROR_TEXT));
     }
     const body = parseCompareOnlineResponse(res.data);
     if (!body) throw new CompareLoadError('Некорректный ответ сервера');

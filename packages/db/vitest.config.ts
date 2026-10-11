@@ -3,10 +3,11 @@ import { defineConfig } from 'vitest/config';
 // Every worker slot holds its own database clone and connection pools, so the
 // slot count is what a run costs the Postgres connection budget; CI lowers it
 // through VITEST_MAX_FORKS when several packages share one server.
-const maxForks = Number(process.env.VITEST_MAX_FORKS) || 4;
+const maxWorkers = Number(process.env.VITEST_MAX_FORKS) || 4;
 
 export default defineConfig({
   test: {
+    clearMocks: false,
     include: [
       '**/*.{test,spec}.?(c|m)[jt]s?(x)',
       '../../apps/workers/_test-shared/database-isolation.regression.test.ts',
@@ -18,7 +19,7 @@ export default defineConfig({
     globalSetup: ['./test/global-setup.ts'],
     setupFiles: ['./test/helpers/clone-per-worker.ts'],
     pool: 'forks',
-    poolOptions: { forks: { maxForks, minForks: 1 } },
+    maxWorkers,
     hookTimeout: 120_000,
     testTimeout: 20_000,
     sequence: { concurrent: false },

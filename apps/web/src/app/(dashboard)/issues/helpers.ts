@@ -1,6 +1,5 @@
-import { ApiError } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 import type { IssueComment, IssueState, IssueView } from '@/lib/live-bus';
-import { describeLoadError } from '@/lib/load-error';
 
 export const TITLE_MAX = 200;
 export const BODY_MAX = 4000;
@@ -118,12 +117,6 @@ export function appendComment(list: IssueComment[], incoming: IssueComment): Iss
   return [...list, incoming];
 }
 
-export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('ru-RU');
-}
-
 /** Russian text for the `error` codes the issues API returns. */
 const ISSUE_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла, войдите заново.',
@@ -146,11 +139,7 @@ const ISSUE_ERROR_MESSAGES: Record<string, string> = {
  * @returns Text for an error banner; never a raw API code.
  */
 export function describeIssueError(error: unknown): string {
-  if (error instanceof ApiError) {
-    const code = error.jsonBody<{ error?: unknown }>()?.error;
-    if (typeof code === 'string' && ISSUE_ERROR_MESSAGES[code]) return ISSUE_ERROR_MESSAGES[code];
-  }
-  return describeLoadError(error);
+  return describeKnownError(error, ISSUE_ERROR_MESSAGES);
 }
 
 export function authorLabel(ref: { id: string; name: string } | null, fallbackId: string): string {

@@ -756,8 +756,9 @@ They are maintained by two paths in [`packages/db/src/dossier/aggregate.ts`](../
 - **Incremental** — `worker-log-ingest` calls `applyCombatEventToDossier(tx, …)` in
   the same transaction as each `combat_events` insert (see
   [log-ingest/flows.md](../workers/log-ingest/flows.md#combat--vehicle-events-dossier-2)).
-- **Reconcile** — `worker-stats` (not deployed, no compose service) would run `reconcileDossierAggregates(sql, { windowHours: 48 })`
-  nightly, report-only, to alert on drift (see [workers/stats/README.md](../workers/stats/README.md)).
+- **Reconcile** — `reconcileDossierAggregates(sql, { windowHours: 48 })` (exported by `@squad/db`) can report drift against
+  `combat_events`, but no worker schedules it; it runs only through the
+  [dossier repair procedure](../../operations/dossier-repair.md).
 
 **Retention is indefinite.** Unlike the source `combat_events` feed (COMBAT-2,
 monthly partitions with ~12–24-month retention), these aggregates are never

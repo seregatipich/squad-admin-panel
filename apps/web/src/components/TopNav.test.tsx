@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
 import { PALETTE_OPEN_EVENT } from '@/lib/commandPalette';
 import { NAV_GROUPS } from '@/lib/nav';
 
@@ -76,9 +75,7 @@ function advance(ms: number) {
 
 function renderNav(props: Partial<Parameters<typeof TopNav>[0]> = {}) {
   return render(
-    <LocaleProvider>
-      <TopNav permissions={ALL_PERMISSIONS} displayName="Alice" groups={NAV_GROUPS} {...props} />
-    </LocaleProvider>,
+    <TopNav permissions={ALL_PERMISSIONS} displayName="Alice" groups={NAV_GROUPS} {...props} />,
   );
 }
 

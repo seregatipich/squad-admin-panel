@@ -64,7 +64,7 @@ function PanelBody<T extends readonly unknown[]>({
   return <>{children(state.data)}</>;
 }
 
-const fmt = (iso: string) => formatAbsolute(iso, 'ru-RU') ?? iso;
+const fmt = (iso: string) => formatAbsolute(iso) ?? iso;
 
 /* ------------------------------ Чат ------------------------------ */
 

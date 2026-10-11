@@ -152,7 +152,6 @@ export const BroadcastComposer = memo(function BroadcastComposer({
         title="Отправить объявление"
         body={`Объявление увидят все игроки на сервере: «${trimmed}»`}
         confirmLabel="Отправить объявление"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={() => void handleSend()}

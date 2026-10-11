@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   AlertDialog,
   Badge,
@@ -23,7 +24,9 @@ import {
   TextInput,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { apiResult, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
+import { formatDateOrDash } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { PublicationSection } from './PublicationSection';
@@ -83,11 +86,6 @@ function formatLabel(format: string): string {
   return FORMAT_OPTIONS.find((option) => option.value === format)?.label ?? format;
 }
 
-function formatDate(iso: string | null): string {
-  if (!iso) return 'никогда';
-  return new Date(iso).toLocaleString('ru-RU');
-}
-
 const EMPTY_FORM = {
   name: '',
   url: '',
@@ -126,15 +124,6 @@ const BAN_SOURCE_ERROR_TEXT: Record<string, string> = {
   sync_already_queued: 'синхронизация уже поставлена в очередь',
   forbidden: 'недостаточно прав',
 };
-
-/** Russian reason for a failed ban-source call: a known API code, else the HTTP status. */
-function describeBanSourceError(error: unknown): string {
-  if (error instanceof ApiError) {
-    const code = error.jsonBody<{ error?: unknown }>()?.error;
-    if (typeof code === 'string' && BAN_SOURCE_ERROR_TEXT[code]) return BAN_SOURCE_ERROR_TEXT[code];
-  }
-  return describeLoadError(error);
-}
 
 export default function BanSourcesPage() {
   const [sources, setSources] = useState<BanSource[] | null>(null);
@@ -197,7 +186,7 @@ export default function BanSourcesPage() {
       setPollIntervalInput(String(EMPTY_FORM.poll_interval_minutes));
       await refresh();
     } catch (err) {
-      setError(`Не удалось создать источник: ${describeBanSourceError(err)}`);
+      setError(`Не удалось создать источник: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
     } finally {
       setCreating(false);
     }
@@ -214,7 +203,7 @@ export default function BanSourcesPage() {
       });
       await refresh();
     } catch (err) {
-      setError(`Не удалось изменить статус: ${describeBanSourceError(err)}`);
+      setError(`Не удалось изменить статус: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
     } finally {
       setBusyId(null);
     }
@@ -236,7 +225,7 @@ export default function BanSourcesPage() {
       await refresh();
     } catch (err) {
       setError(
-        `Не удалось изменить защиту от массового снятия банов: ${describeBanSourceError(err)}`,
+        `Не удалось изменить защиту от массового снятия банов: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`,
       );
     } finally {
       setPendingMassRevoke(null);
@@ -252,7 +241,7 @@ export default function BanSourcesPage() {
       await apiSend(`/api/v1/ban-sources/${source.id}/sync`, { method: 'POST' });
       await refresh();
     } catch (err) {
-      setError(`Синхронизация не удалась: ${describeBanSourceError(err)}`);
+      setError(`Синхронизация не удалась: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
     } finally {
       setBusyId(null);
     }
@@ -268,7 +257,7 @@ export default function BanSourcesPage() {
       await refresh();
     } catch (err) {
       setPendingDelete(null);
-      setError(`Не удалось удалить: ${describeBanSourceError(err)}`);
+      setError(`Не удалось удалить: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
     } finally {
       setBusyId(null);
     }
@@ -281,18 +270,7 @@ export default function BanSourcesPage() {
         subtitle="Подписки на внешние банлисты сообществ. Синхронизация импортирует записи в общую сеть банов."
       />
 
-      {error ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={error}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
+      {error ? <RequestErrorBanner message={error} onRetry={() => void refresh()} /> : null}
       {sources && me && !canManage ? (
         <InlineBanner
           tone="info"
@@ -506,7 +484,7 @@ export default function BanSourcesPage() {
                     />
                     <SourceStat
                       label="Последняя синхронизация"
-                      value={formatDate(source.last_sync_at)}
+                      value={formatDateOrDash(source.last_sync_at, 'никогда')}
                     />
                     <SourceStat
                       label="Состояние"
@@ -583,8 +561,6 @@ export default function BanSourcesPage() {
           </>
         }
         confirmLabel="Разрешить"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingMassRevoke !== null && busyId === pendingMassRevoke.id}
         onConfirm={() => {
           if (pendingMassRevoke) void setMassRevokeAllowed(pendingMassRevoke, true);
@@ -602,8 +578,6 @@ export default function BanSourcesPage() {
           </>
         }
         confirmLabel="Удалить источник"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && busyId === pendingDelete.id}
         challenge={
           pendingDelete

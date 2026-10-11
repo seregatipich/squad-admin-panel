@@ -38,11 +38,8 @@ export interface RotationProfile {
 }
 
 export interface RotationWarning {
-  type: 'seed_schedule_overlap' | 'depot_update_window';
+  type: 'depot_update_window';
   message: string;
-  seed_schedule_id?: string;
-  seed_layer?: string;
-  starts_at?: string;
 }
 
 /** Monday 00:00 UTC of the week containing `date`. */

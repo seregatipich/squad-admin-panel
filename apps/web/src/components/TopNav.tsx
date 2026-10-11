@@ -9,8 +9,7 @@ import { IconButton } from '@/components/ui/Button';
 import { KeyIcon, LogoutIcon, PaletteIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
-import { useTranslator } from '@/i18n/LocaleProvider';
-import type { Translator } from '@/i18n/translate';
+import { t } from '@/i18n/translate';
 import { openCommandPalette } from '@/lib/commandPalette';
 import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } from '@/lib/nav';
 import { fitNavEntries } from '@/lib/nav-overflow';
@@ -104,23 +103,22 @@ function PendingBadge({ count, label }: { count: number; label: string }) {
 interface ItemContext {
   pathname: string;
   pendingReports: number;
-  t: Translator;
 }
 
 function toMenuLink(item: NavItem, ctx: ItemContext): MenuItem {
-  const label = item.labelKey ? ctx.t(item.labelKey) : item.label;
+  const label = item.labelKey ? t(item.labelKey) : item.label;
   return {
     kind: 'link',
     href: item.href ?? '#',
     label,
-    hint: item.hintKey ? ctx.t(item.hintKey) : undefined,
+    hint: item.hintKey ? t(item.hintKey) : undefined,
     icon: navPageIcon(item.href),
     active: isNavHrefActive(ctx.pathname, item.href),
     badge:
       item.showsPendingReports && ctx.pendingReports > 0 ? (
         <PendingBadge
           count={ctx.pendingReports}
-          label={ctx.t('nav.pendingReports', { count: ctx.pendingReports })}
+          label={t('nav.pendingReports', { count: ctx.pendingReports })}
         />
       ) : undefined,
   };
@@ -132,7 +130,7 @@ function toMenuItems(items: NavItem[], ctx: ItemContext): MenuItem[] {
     item.children
       ? {
           kind: 'group' as const,
-          label: item.labelKey ? ctx.t(item.labelKey) : item.label,
+          label: item.labelKey ? t(item.labelKey) : item.label,
           items: item.children.map((child) => toMenuLink(child, ctx)),
         }
       : toMenuLink(item, ctx),
@@ -270,11 +268,10 @@ export function TopNav({
 }) {
   const pathname = usePathname() ?? '';
   const pendingReports = usePendingReportsCount();
-  const t = useTranslator();
   const [open, setOpen] = useState<string | null>(null);
   const [lastPath, setLastPath] = useState(pathname);
   const activeGroup = activeNavGroupLabel(pathname, groups);
-  const ctx: ItemContext = { pathname, pendingReports, t };
+  const ctx: ItemContext = { pathname, pendingReports };
 
   // Navigating closes whatever menu was open. Adjusted during render rather
   // than in an effect, so the menu never paints once on the new page.
@@ -420,7 +417,7 @@ export function TopNav({
           </button>
 
           <ThemeCustomizer />
-          <UserMenu displayName={displayName} t={t} />
+          <UserMenu displayName={displayName} />
         </div>
       </div>
     </nav>
@@ -445,7 +442,7 @@ function avatarColor(name: string): string {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
 }
 
-function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
+function UserMenu({ displayName }: { displayName: string }) {
   const [open, setOpen] = useState(false);
 
   return (

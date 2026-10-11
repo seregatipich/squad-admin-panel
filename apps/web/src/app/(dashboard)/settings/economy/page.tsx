@@ -36,7 +36,9 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeKnownError } from '@/lib/api-error-text';
+import { formatDateOrDash } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import {
   COEFFICIENT_FIELDS,
@@ -45,7 +47,6 @@ import {
   emptyTierForm,
   formatTierDuration,
   formatTierPrice,
-  formatUpdatedAt,
   SEED_THRESHOLD_MAX,
   SEED_THRESHOLD_MIN,
   settingsToForm,
@@ -88,11 +89,6 @@ const TIER_ERROR_MESSAGES: Record<string, string> = {
     'Роль награды за сиды не должна давать доступ к панели.',
   seed_reward_threshold_required: 'Для награды за сиды укажите порог.',
 };
-
-/** Russian text for an API error code; an unknown code falls back to the HTTP status. */
-function tierErrorText(code: unknown, status: number): string {
-  return (typeof code === 'string' && TIER_ERROR_MESSAGES[code]) || describeHttpStatus(status);
-}
 
 export default function EconomySettingsPage() {
   const [settings, setSettings] = useState<EconomySettings | null>(null);
@@ -190,9 +186,7 @@ export default function EconomySettingsPage() {
         json: validation.value,
       });
       if (!res.ok) {
-        setGlobalErr(
-          `Ошибка сохранения: ${tierErrorText(res.error.jsonBody<{ error?: unknown }>()?.error, res.error.status)}`,
-        );
+        setGlobalErr(`Ошибка сохранения: ${describeKnownError(res.error, TIER_ERROR_MESSAGES)}`);
         return;
       }
       const fresh = economySettingsResponse.safeParse(res.data);
@@ -252,8 +246,7 @@ export default function EconomySettingsPage() {
         { method: editingTierId ? 'PUT' : 'POST', json: validation.value, discardBody: true },
       );
       if (!res.ok) {
-        const err = res.error.jsonBody<Record<string, unknown>>() ?? {};
-        setTierErr(`Ошибка сохранения тира: ${tierErrorText(err.error, res.error.status)}`);
+        setTierErr(`Ошибка сохранения тира: ${describeKnownError(res.error, TIER_ERROR_MESSAGES)}`);
         return;
       }
       cancelTierForm();
@@ -275,8 +268,7 @@ export default function EconomySettingsPage() {
         discardBody: true,
       });
       if (!res.ok) {
-        const err = res.error.jsonBody<Record<string, unknown>>() ?? {};
-        setTierErr(`Ошибка удаления тира: ${tierErrorText(err.error, res.error.status)}`);
+        setTierErr(`Ошибка удаления тира: ${describeKnownError(res.error, TIER_ERROR_MESSAGES)}`);
         return;
       }
       await refreshTiers();
@@ -436,7 +428,7 @@ export default function EconomySettingsPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-ink-3">
-              Последнее изменение: {formatUpdatedAt(settings.updated_at)}
+              Последнее изменение: {formatDateOrDash(settings.updated_at, 'ещё не сохранялись')}
             </span>
             {canManage ? (
               <Button variant="primary" onClick={save} loading={saving}>
@@ -656,8 +648,6 @@ export default function EconomySettingsPage() {
             : ''
         }
         confirmLabel="Удалить тир"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={tierDeleting}
         onConfirm={() => {
           if (pendingTierDelete) void removeTier(pendingTierDelete);

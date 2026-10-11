@@ -1,7 +1,6 @@
 'use client';
 
 import { Badge, Button, DateTime, InlineBanner, Skeleton, StatusBadge } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { CHART_FRAME, CHART_GRID, CHART_SURFACE } from '@/lib/chart-tokens';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -124,7 +123,6 @@ function WorldMap({ points }: { points: GeoPoint[] }) {
 }
 
 export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
-  const locale = useIntlLocale();
   const { data, loading, error, refresh } = useApiResource<GeoAnomalies>(
     `/api/v1/players/${playerId}/geo-anomalies`,
   );
@@ -224,11 +222,7 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
                       Алерт
                     </Badge>
                   ) : null}
-                  <DateTime
-                    value={entry.to_observed_at}
-                    locale={locale}
-                    className="ml-auto text-xs text-ink-3"
-                  />
+                  <DateTime value={entry.to_observed_at} className="ml-auto text-xs text-ink-3" />
                 </li>
               ))}
           </ul>

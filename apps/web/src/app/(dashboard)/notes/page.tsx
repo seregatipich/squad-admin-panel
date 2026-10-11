@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
 import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { useCursorList } from '@/lib/use-cursor-list';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface FeedNote {
@@ -57,7 +59,8 @@ interface Author {
 }
 
 const NO_AUTHORS: Author[] = [];
-const NO_ROWS: FeedNote[] = [];
+
+const noteId = (note: FeedNote) => note.id;
 const BODY_TRUNCATE = 160;
 /** Rows `GET /api/v1/notes/export` stops at (`EXPORT_MAX` in the API route). */
 const EXPORT_MAX_ROWS = 10_000;
@@ -104,10 +107,10 @@ function buildParams(filters: {
 }
 
 export default function NotesFeedPage() {
+  const [canViewDeleted, setCanViewDeleted] = useState(false);
   const authorsResource = useApiResource<{ items: Author[] }>('/api/v1/notes/authors');
   const authors = authorsResource.data?.items ?? NO_AUTHORS;
-  const [busy, setBusy] = useState(false);
-  const [actionError, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const [q, setQ] = useState('');
@@ -125,53 +128,27 @@ export default function NotesFeedPage() {
     () => ({ q, player, author, dateFrom, dateTo, includeDeleted }),
     [q, player, author, dateFrom, dateTo, includeDeleted],
   );
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
-
-  // The query is the resource key: a change aborts the previous load, so a stale
-  // answer never overwrites rows of a newer selection.
-  const feedPath = `/api/v1/notes?${buildParams(filters).toString()}`;
-  const feed = useApiResource<FeedResponse>(feedPath);
-  const { setData: setFeed, refresh } = feed;
-  const rows = feed.data?.items ?? NO_ROWS;
-  const nextCursor = feed.data?.next_cursor ?? null;
-  const canViewDeleted = feed.data?.can_view_deleted ?? false;
-  const loading = feed.loading;
-  const feedPathRef = useRef(feedPath);
-  feedPathRef.current = feedPath;
-  // An action error belongs to the query it happened under.
-  const [errorPath, setErrorPath] = useState(feedPath);
-  if (errorPath !== feedPath) {
-    setErrorPath(feedPath);
-    setError(null);
-  }
-  const error = actionError ?? (feed.error ? describeLoadError(feed.error) : null);
-
-  async function loadMore() {
-    if (!nextCursor || busy) return;
-    // If the filters change while this page is in flight, its answer belongs to a
-    // superseded query and must not be appended to the freshly loaded first page.
-    const requestedPath = feedPath;
-    setBusy(true);
-    setError(null);
-    try {
+  const fetchPage = useCallback(
+    (cursor: string | null) => {
       const params = buildParams(filters);
-      params.set('cursor', nextCursor);
-      const body = await apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`);
-      if (requestedPath !== feedPathRef.current) return;
-      setFeed(
-        (prev) =>
-          prev && { ...prev, items: [...prev.items, ...body.items], next_cursor: body.next_cursor },
-      );
-    } catch (e) {
-      if (requestedPath === feedPathRef.current) setError(describeLoadError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+      if (cursor) params.set('cursor', cursor);
+      return apiFetch<FeedResponse>(`/api/v1/notes?${params.toString()}`).then((body) => ({
+        items: body.items,
+        nextCursor: body.next_cursor,
+        canViewDeleted: body.can_view_deleted,
+      }));
+    },
+    [filters],
+  );
+  const list = useCursorList({
+    fetchPage,
+    getId: noteId,
+    onFirstPage: (page) => setCanViewDeleted(page.canViewDeleted),
+  });
+  const { items: rows, loading, error, setError } = list;
 
   async function exportCsv() {
-    setBusy(true);
+    setExporting(true);
     setError(null);
     try {
       const params = buildParams(filters);
@@ -195,7 +172,7 @@ export default function NotesFeedPage() {
     } catch (e) {
       setError(describeLoadError(e));
     } finally {
-      setBusy(false);
+      setExporting(false);
     }
   }
 
@@ -243,7 +220,7 @@ export default function NotesFeedPage() {
           title="Не удалось загрузить заметки"
           description={error}
           action={
-            <Button size="sm" onClick={() => void refresh()}>
+            <Button size="sm" onClick={list.loadFirstPage}>
               Повторить
             </Button>
           }
@@ -314,7 +291,7 @@ export default function NotesFeedPage() {
         {...resetProps}
         summary={`Экспорт CSV: не более ${EXPORT_MAX_ROWS.toLocaleString('ru-RU')} заметок`}
         actions={
-          <Button onClick={() => void exportCsv()} loading={busy}>
+          <Button onClick={() => void exportCsv()} loading={exporting}>
             Экспорт CSV
           </Button>
         }
@@ -412,13 +389,11 @@ export default function NotesFeedPage() {
         )}
       </Card>
 
-      {nextCursor ? (
-        <div className="flex justify-center">
-          <Button onClick={() => void loadMore()} loading={busy}>
-            Показать ещё
-          </Button>
-        </div>
-      ) : null}
+      <LoadMoreFooter
+        hasMore={list.nextCursor !== null}
+        loadingMore={list.loadingMore}
+        onLoadMore={list.requestMore}
+      />
     </PageContainer>
   );
 }

@@ -261,7 +261,6 @@ export function QuickModerationDialog({
       onClose={onClose}
       title={QUICK_TITLE[action]}
       confirmLabel={QUICK_CONFIRM[action]}
-      cancelLabel="Отмена"
       tone={action === 'ban' ? 'destructive' : 'default'}
       busy={busy}
       onConfirm={submit}
