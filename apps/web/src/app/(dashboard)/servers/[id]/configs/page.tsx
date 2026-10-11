@@ -12,7 +12,7 @@ import {
   SegmentedControl,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { useMe } from '@/lib/me-context';
 import { BlameView } from './ConfigBlameView';
 import { EditorView } from './ConfigEditorView';
 import { HistoryView } from './ConfigHistoryView';
@@ -111,7 +111,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   // controls (config:edit / config:rollback). A failed read hides the restart
   // button and leaves the write controls enabled: the API enforces the rights
   // either way.
-  const { data: me } = useApiResource<{ permissions?: string[] }>('/api/v1/me');
+  const { me } = useMe();
   const permissions = me?.permissions;
   const canRestart = permissions?.includes('server:restart') ?? false;
   const driftBlockedReason = useCallback(

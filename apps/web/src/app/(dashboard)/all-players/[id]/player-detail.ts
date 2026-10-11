@@ -50,6 +50,18 @@ export interface PlayerResponse {
   geo_configured: boolean;
 }
 
+/** `GET`/`PUT`/`DELETE` path of one player's panel role. */
+export function playerRolePath(playerId: string): string {
+  return `/api/v1/players/${playerId}/role`;
+}
+
+/**
+ * How long the role read is shared between the whitelist toggle and the role
+ * card. Short, because a role also changes from other screens; a mutation here
+ * drops it at once.
+ */
+export const PLAYER_ROLE_TTL_MS = 5_000;
+
 export interface SingleRole {
   id: string;
   name: string;
@@ -57,11 +69,4 @@ export interface SingleRole {
   is_system_role: boolean;
   role_expires_at: string | null;
   role_comment: string | null;
-}
-
-export interface Me {
-  player_id: string;
-  permissions: string[];
-  squad_permissions?: string[];
-  can_manage_economy?: boolean;
 }

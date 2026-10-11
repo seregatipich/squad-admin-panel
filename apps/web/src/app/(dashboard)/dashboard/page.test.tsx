@@ -693,10 +693,11 @@ describe('DashboardPage', () => {
       const before = calls.filter((c) => c.url.startsWith('/api/v1/servers')).length;
       expect(before).toBe(1);
 
-      // Two more ticks pass while the first /api/v1/servers request is still
-      // unresolved: a second in-flight load() must not be started.
+      // The server list polls every 15 s. Two ticks pass while the first
+      // /api/v1/servers request is still unresolved: a second request must
+      // not be started.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(4000 * 2);
+        await vi.advanceTimersByTimeAsync(15_000 * 2);
       });
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBe(1);
 
@@ -705,9 +706,9 @@ describe('DashboardPage', () => {
         await vi.advanceTimersByTimeAsync(0);
       });
 
-      // Now that the in-flight load finished, the next tick is free to poll again.
+      // Now that the in-flight request finished, the next tick is free to poll again.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(4000);
+        await vi.advanceTimersByTimeAsync(15_000);
       });
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });

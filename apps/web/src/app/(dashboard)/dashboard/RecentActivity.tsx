@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Badge,
   Button,
@@ -44,7 +44,7 @@ const ACTIVITY_FILTER_LABEL: Record<ActivityFilter, string> = {
   errors: 'Ошибки',
 };
 
-export function RecentActivity({
+export const RecentActivity = memo(function RecentActivity({
   rows,
   loading,
   error,
@@ -153,7 +153,7 @@ export function RecentActivity({
       )}
     </Card>
   );
-}
+});
 
 function ActivityRow({ ev }: { ev: AuditRow }) {
   const locale = useIntlLocale();

@@ -6,6 +6,37 @@ import { fileURLToPath } from 'node:url';
 // (`src/lib/api.ts`) read `API_URL` at runtime and are not affected.
 const apiUrl = process.env.API_URL ?? 'http://api:3000';
 
+/**
+ * Cache-Control of the files served from `public/`, which carry no content
+ * hash in their URL (Next sends them `max-age=0`, so every page load
+ * revalidates each kit icon and monaco module). The kit icons and the vendored
+ * monaco (`scripts/sync-monaco.mjs`) change only with a release, so a day of
+ * freshness plus a stale-while-revalidate week is safe: a release is picked up
+ * on the next revalidation without ever mixing monaco versions for long.
+ * `theme-init.js` blocks the first paint and must follow the snapshot format
+ * the theme customizer writes, so it stays short-lived.
+ */
+const staticAssetCacheHeaders = [
+  {
+    source: '/kits/:path*',
+    headers: [
+      { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
+    ],
+  },
+  {
+    source: '/monaco/:path*',
+    headers: [
+      { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
+    ],
+  },
+  {
+    source: '/theme-init.js',
+    headers: [
+      { key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' },
+    ],
+  },
+];
+
 /** @type {import('next').NextConfig} */
 export default {
   reactStrictMode: true,
@@ -69,6 +100,7 @@ export default {
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
         ],
       },
+      ...staticAssetCacheHeaders,
     ];
   },
   // Serves `pnpm dev:app`, where the browser talks to the web server only. In

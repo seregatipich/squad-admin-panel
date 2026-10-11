@@ -1,5 +1,5 @@
 'use client';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertDialog,
   Badge,
@@ -73,7 +73,13 @@ function MapSlot({ label, children }: { label: string; children: ReactNode }) {
  * (with a reset warning), and end the current match — each backed by
  * `POST /api/v1/servers/:serverId/map/{next,change,end-match}`.
  */
-export function MapWidget({ serverId, canChangeMap }: { serverId: string; canChangeMap: boolean }) {
+export const MapWidget = memo(function MapWidget({
+  serverId,
+  canChangeMap,
+}: {
+  serverId: string;
+  canChangeMap: boolean;
+}) {
   // Изменения карты приходят по live-шине; опрос — резервный.
   const mapResource = useApiResource<MapResponse>(`/api/v1/servers/${serverId}/map`, {
     intervalMs: REFRESH_INTERVAL_MS,
@@ -427,4 +433,4 @@ export function MapWidget({ serverId, canChangeMap }: { serverId: string; canCha
       />
     </Card>
   );
-}
+});

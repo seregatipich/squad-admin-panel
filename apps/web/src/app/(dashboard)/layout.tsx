@@ -12,10 +12,27 @@ import { ToastRegion } from '@/components/ui/ToastRegion';
 import { apiFetch } from '@/lib/api';
 import { requireSession } from '@/lib/dal';
 import { parseSetupStatus } from '@/lib/json-guards';
+import { MeProvider } from '@/lib/me-context';
 import { NAV_GROUPS } from '@/lib/nav';
 
+/**
+ * `true` unless the API says the first-run setup is unfinished. Never rejects:
+ * a setup-status outage must not lock everyone out, so an unreachable endpoint
+ * lets the user through.
+ */
+async function isSetupCompleted(): Promise<boolean> {
+  try {
+    return (await apiFetch('/api/v1/setup/status', { parse: parseSetupStatus })).setup_completed;
+  } catch {
+    return true;
+  }
+}
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const me = await requireSession();
+  // The two reads do not depend on each other, so they run side by side; the
+  // redirects below keep their order: no session, then no panel access, then
+  // unfinished setup.
+  const [me, setupCompleted] = await Promise.all([requireSession(), isSetupCompleted()]);
 
   // VIPSUB-5 (#171) made a session possible for a player without
   // `panel_access`, and `GET /api/v1/me` is `selfService`, so `requireSession()`
@@ -31,19 +48,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // and that bare `catch` would swallow it.
   if (me.permissions.length === 0) redirect('/me');
 
-  // #225: only the fetch is guarded. `redirect()` signals by throwing, so
-  // calling it inside the `try` fed its own control-flow error to the `catch`
-  // and an unfinished panel silently rendered the dashboard instead of going to
-  // `/setup`. The `catch` keeps its original job — a setup-status outage must
-  // not lock everyone out — so an unreachable endpoint still lets the user
-  // through.
-  let setupCompleted = true;
-  try {
-    setupCompleted = (await apiFetch('/api/v1/setup/status', { parse: parseSetupStatus }))
-      .setup_completed;
-  } catch {
-    // if the endpoint fails, let the user through
-  }
+  // #225: `redirect()` signals by throwing, so it stays outside the try/catch
+  // in `isSetupCompleted`, which would swallow its control-flow error.
   if (!setupCompleted) redirect('/setup');
 
   // Navigation is a top bar, not a side column: the panel's work is wide
@@ -73,7 +79,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         tabIndex={-1}
         className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-28 pt-4 outline-none sm:space-y-6 sm:px-6 sm:pb-28 sm:pt-6"
       >
-        {children}
+        <MeProvider initialMe={me}>{children}</MeProvider>
       </main>
       <PanelDock permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
     </div>
