@@ -55,17 +55,17 @@ export const automationRules = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    conditionTypeChk: check(
+  (table) => [
+    check(
       'automation_rules_condition_type_chk',
       sql`${table.conditionType} IN ('chat_keyword','player_count','time_of_day','player_flag')`,
     ),
-    actionTypeChk: check(
+    check(
       'automation_rules_action_type_chk',
       sql`${table.actionType} IN ('rcon_command','kick','warn','notify_admin')`,
     ),
-    serverIdx: index('automation_rules_server_idx').on(table.serverId),
-  }),
+    index('automation_rules_server_idx').on(table.serverId),
+  ],
 );
 
 /**
@@ -92,14 +92,14 @@ export const automationRuns = pgTable(
     dryRun: boolean('dry_run').notNull().default(false),
     status: text('status').$type<AutomationRunStatus>().notNull(),
   },
-  (table) => ({
-    statusChk: check(
+  (table) => [
+    check(
       'automation_runs_status_chk',
       sql`${table.status} IN (${sql.raw(AUTOMATION_RUN_STATUSES.map((status) => `'${status}'`).join(','))})`,
     ),
-    ruleFiredIdx: index('automation_runs_rule_fired_idx').on(table.ruleId, table.firedAt.desc()),
-    firedIdx: index('automation_runs_fired_idx').on(table.firedAt.desc()),
-  }),
+    index('automation_runs_rule_fired_idx').on(table.ruleId, table.firedAt.desc()),
+    index('automation_runs_fired_idx').on(table.firedAt.desc()),
+  ],
 );
 
 export type AutomationRuleRow = typeof automationRules.$inferSelect;

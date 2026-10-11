@@ -207,6 +207,7 @@ describe('redisSinkStream', () => {
   });
 
   it('serialises a non-Error redis xadd rejection by stringifying it', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const stream = redisSinkStream({
       redis: {
         xadd: vi.fn(async () => {
@@ -218,6 +219,8 @@ describe('redisSinkStream', () => {
     stream.write(`${JSON.stringify({ level: 30, msg: 'x' })}\n`);
     stream.end();
     await new Promise<void>((resolve) => stream.on('finish', resolve));
+    expect(stderr).toHaveBeenCalledWith('[log-stream-sink] redis xadd failed: string-failure\n');
+    stderr.mockRestore();
   });
 
   it('drops an unterminated line past the pending-size cap, through to its newline', async () => {
@@ -269,6 +272,19 @@ describe('redisSinkStream', () => {
       attempt: 3,
     });
     expect(JSON.stringify(args)).not.toMatch(/hunter2|Bearer abc|k-1|t-1|sid=1|SeCrEt/);
+  });
+
+  it('masks a connection-string password inside a message before it reaches Redis', async () => {
+    const r = fakeRedis();
+    const stream = redisSinkStream({ redis: r as never, defaultSource: 'api' });
+    stream.write(
+      `${JSON.stringify({ level: 50, msg: 'connect failed postgres://app:S3cr3t@db:5432/app', note: 'redis://:Pw9@cache' })}\n`,
+    );
+    stream.end();
+    await new Promise<void>((resolve) => stream.on('finish', resolve));
+    const args = JSON.stringify(defined(r.calls[0]).args);
+    expect(args).not.toMatch(/S3cr3t|Pw9/);
+    expect(args).toContain('postgres://app:[redacted]@db:5432/app');
   });
 
   it('end() with empty buffer does not call writeLine', async () => {

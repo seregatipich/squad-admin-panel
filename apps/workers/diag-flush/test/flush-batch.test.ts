@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushBatch } from '../src/index.js';
 
 function makeSql() {
-  const unsafe = vi.fn(async () => undefined);
+  const unsafe = vi.fn(async (_text: string, _args: unknown[]) => undefined);
   const sql = Object.assign((async () => undefined) as never, { unsafe }) as never;
   return { sql, unsafe };
 }

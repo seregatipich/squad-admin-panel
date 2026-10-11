@@ -130,6 +130,46 @@ describe('fetchSteamFriendCheck', () => {
     expect(redis.set).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a friends list that is not an array', { friendslist: { friends: 'none' } }],
+    ['a numeric steamid', { friendslist: { friends: [{ steamid: 4242 }] } }],
+    ['a JSON null body', null],
+  ])('reports steam_unavailable for %s and does not cache it', async (_name, body) => {
+    const redis = fakeRedis();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body });
+    const result = await fetchSteamFriendCheck(76561198000000001n, 76561198000000002n, {
+      apiKey: 'KEY',
+      redis,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ inFriend: null, reason: 'steam_unavailable', cached: false });
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a non-boolean verdict', { inFriend: 'yes', reason: null }],
+    ['an unknown reason', { inFriend: null, reason: 'something_else' }],
+    ['a JSON array', []],
+  ])('refetches instead of trusting a cache entry with %s', async (_name, entry) => {
+    const redis = fakeRedis();
+    redis.store.set(
+      'steam-friend-check:76561198000000001:76561198000000002',
+      JSON.stringify(entry),
+    );
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ friendslist: { friends: [{ steamid: '76561198000000002' }] } }),
+    });
+    const result = await fetchSteamFriendCheck(76561198000000001n, 76561198000000002n, {
+      apiKey: 'KEY',
+      redis,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ inFriend: true, reason: null, cached: false });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('reports steam_unavailable when the request fails or times out (#68)', async () => {
     const redis = fakeRedis();
     const fetchMock = vi.fn().mockRejectedValue(new DOMException('timed out', 'TimeoutError'));

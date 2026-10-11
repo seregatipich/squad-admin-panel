@@ -14,7 +14,7 @@ The cookie value is an opaque session token. The web app never decodes it — it
 
 ## `Me` type
 
-Returned by `GET /api/v1/me` and used in both server components (via `getSession` / `requireSession`) and client components (via direct `fetch('/api/v1/me')`).
+Returned by `GET /api/v1/me` and used in both server components (via `getSession` / `requireSession`) and client components (via `useMe()` / `useCan()` from `lib/me-context.tsx`, fed by the dashboard layout's `MeProvider`).
 
 ```ts
 interface Me {

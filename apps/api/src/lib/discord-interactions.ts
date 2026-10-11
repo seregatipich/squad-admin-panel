@@ -1,4 +1,6 @@
 import { createPublicKey, type KeyObject, verify } from 'node:crypto';
+import { lenientOptional } from '@squad/shared-types';
+import { z } from 'zod';
 
 /**
  * Discord signs every interaction webhook with the application's Ed25519 key and
@@ -60,12 +62,18 @@ export function verifyInteractionSignature(input: VerifyInteractionSignatureInpu
   }
 }
 
-export interface StatusSnapshot {
-  state: string;
-  current_map?: string | null;
-  player_count?: number | null;
-  public_queue?: number | null;
-}
+/**
+ * The `rcon:status:<server>` Redis value the rcon worker writes. Only `state`
+ * is required; a malformed display field reads as absent.
+ */
+export const statusSnapshotSchema = z.object({
+  state: z.string(),
+  current_map: lenientOptional(z.string().nullable()),
+  player_count: lenientOptional(z.number().nullable()),
+  public_queue: lenientOptional(z.number().nullable()),
+});
+
+export type StatusSnapshot = z.infer<typeof statusSnapshotSchema>;
 
 export interface StatusLine {
   displayName: string;

@@ -9,8 +9,11 @@
 -- stand runs now carries the #137 delete, so the window has passed.
 --
 -- The backfill is repeated first so the constraint validates on any database
--- that missed a row. The constraint is added NOT VALID and validated in its own
--- statement (SHARE UPDATE EXCLUSIVE instead of ACCESS EXCLUSIVE held to commit).
+-- that missed a row. The constraint is added NOT VALID and then validated, but
+-- both statements run inside migrate()'s single transaction, so ACCESS EXCLUSIVE
+-- on `servers` is held until the whole run commits: NOT VALID alone does not
+-- avoid that lock (docs/operations/migrations.md, "NOT VALID does not avoid the
+-- lock"). That is acceptable here because `servers` has one row per game server.
 -- Idempotent: the DROP makes a re-run recreate it.
 UPDATE servers
    SET status = 'stopped'

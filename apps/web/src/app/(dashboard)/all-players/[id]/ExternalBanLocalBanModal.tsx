@@ -10,7 +10,8 @@ import {
   Textarea,
   TextInput,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiResult, describeHttpError } from '@/lib/api';
+import { cachedApiGet } from '@/lib/read-cache';
 
 interface ServerSummary {
   id: string;
@@ -99,7 +100,7 @@ export function ExternalBanLocalBanModal({
     setError(null);
     setLoadingServers(true);
 
-    apiFetch<ServersResponse>('/api/v1/servers')
+    cachedApiGet<ServersResponse>('/api/v1/servers')
       .then((body) => {
         if (cancelled) return;
         // No server is preselected (#442): AdminBan is destructive, and the
@@ -122,7 +123,7 @@ export function ExternalBanLocalBanModal({
 
   if (!target) return null;
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!target || !serverId) return;
     setSubmitting(true);

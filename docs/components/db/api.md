@@ -86,6 +86,13 @@ Every panel writer of a config file (the API's config and rotation editors, the 
 - `configFileLockName(serverId, name)` is `config-write:<serverId>:<name>`; `withConfigFileLock(db, serverId, name, work)` runs `work(tx)` in a transaction holding `pg_advisory_xact_lock(hashtextextended(<that name>, 0))`. `packages/db/test/config-versions.test.ts` pins both, so a writer cannot drift to another key.
 - `appendConfigVersion(tx, input)` reads the file's history tip and inserts a `config_versions` row linked to it through `parent_version_id`; when the tip already has the same `sha256` it inserts nothing and returns `{ unchanged: true }`. Call it inside the lock and before the disk write, so a failed write rolls the row back.
 
+### Audit and event writes: `appendAuditEntry`, `appendAuditEntries`, `insertEventEnvelope`
+
+The workers write `audit_log` rows and `events` rows through these helpers, so the column mapping exists once:
+
+- `appendAuditEntry(db, entry)` inserts one `audit_log` row (`entry.actor` is `{ kind: 'system', label }` or `{ kind: 'steam', playerId, tokenId? }`; unset optional fields become NULL). `row_hash` is NOT NULL, so the insert carries an empty placeholder and the `audit_log_append()` trigger (migration 0135) computes the real chain. `appendAuditEntries(db, entries)` writes several rows in one INSERT. The trigger holds the chain lock until COMMIT, so inside a transaction call them last (see [data-model.md](data-model.md)); `packages/db/test/audit-append.test.ts` recomputes the v2 hash of rows written this way.
+- `insertEventEnvelope(db, envelope)` inserts an `EventEnvelope` into `events` (`ts` becomes `occurred_at`, `type` becomes `kind`) with `ON CONFLICT (event_id, occurred_at) DO NOTHING` and returns `true` when the row was new. The envelope type is structural (`EventEnvelopeRecord`), so the package does not depend on shared-types.
+
 ---
 
 ## `@squad/db/schema`
@@ -156,8 +163,9 @@ Reads `DATABASE_URL` from the environment, opens a single-connection Drizzle cli
 
 ```bash
 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate
-# or inside Docker Compose:
-docker compose run --rm api sh -c "pnpm --filter @squad/db migrate"
+# or inside Docker Compose (the image has no pnpm; the migrator service runs
+# `node dist/migrate.js` from /app/packages/db):
+docker compose run --rm migrator
 ```
 
 **Journal tracking**: Drizzle records applied migrations in the `__drizzle_migrations` table inside the target database. The table is created automatically on the first run. The local journal of file hashes lives at [`packages/db/drizzle/meta/_journal.json`](../../../packages/db/drizzle/meta/_journal.json).

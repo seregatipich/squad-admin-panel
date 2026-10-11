@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 var wantLogRotation = []string{"--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=5"}
@@ -25,7 +27,7 @@ func containsSeq(args, seq []string) bool {
 // `docker run` must cap their json-file logs like the compose services do
 // (x-logging: 10m x 5), or a months-long `-log` game server fills the disk.
 func TestDockerRunCapsContainerLogs(t *testing.T) {
-	f := &Fake{Stdout: []byte("id\n")}
+	f := &runnertest.Fake{Stdout: []byte("id\n")}
 	d := NewDocker(f)
 	_, err := d.Run(context.Background(), ContainerRunSpec{
 		ServerID:    "019dbb45-3556-751f-9124-d4cf0e6b0053",
@@ -98,7 +100,7 @@ func TestLogsFollowAlwaysBoundsBackfill(t *testing.T) {
 		{1 << 30, "5000"},
 	}
 	for _, c := range cases {
-		f := &Fake{}
+		f := &runnertest.Fake{}
 		d := NewDocker(f)
 		if _, err := d.LogsFollow(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053", c.tail, nil, nil); err != nil {
 			t.Fatal(err)
@@ -118,7 +120,7 @@ func TestDockerInspectReportsOOMKilledAndError(t *testing.T) {
 		`"State":{"Status":"exited","Running":false,"Pid":0,"ExitCode":137,"OOMKilled":true,` +
 		`"Error":"container killed","StartedAt":"2026-01-01T00:00:00Z","FinishedAt":"2026-01-01T01:00:00Z"},` +
 		`"Config":{"Image":"squad-server:latest","Labels":{"panel.kind":"squad-server"}}}`
-	d := NewDocker(&Fake{Stdout: []byte(raw)})
+	d := NewDocker(&runnertest.Fake{Stdout: []byte(raw)})
 	res, err := d.Inspect(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +133,7 @@ func TestDockerInspectReportsOOMKilledAndError(t *testing.T) {
 		t.Fatalf("wire JSON lacks oom_killed/error: %s", body)
 	}
 
-	clean := NewDocker(&Fake{Stdout: []byte(`{"Name":"/x","State":{"Status":"running","Running":true}}`)})
+	clean := NewDocker(&runnertest.Fake{Stdout: []byte(`{"Name":"/x","State":{"Status":"running","Running":true}}`)})
 	res, err = clean.Inspect(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err != nil {
 		t.Fatal(err)

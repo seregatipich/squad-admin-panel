@@ -35,10 +35,10 @@ export const discordRoleMappings = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    roleIdKey: uniqueIndex('discord_role_mappings_role_id_key').on(table.roleId),
-    discordRoleIdIdx: index('discord_role_mappings_discord_role_id_idx').on(table.discordRoleId),
-  }),
+  (table) => [
+    uniqueIndex('discord_role_mappings_role_id_key').on(table.roleId),
+    index('discord_role_mappings_discord_role_id_idx').on(table.discordRoleId),
+  ],
 );
 
 export type DiscordRoleMappingRow = typeof discordRoleMappings.$inferSelect;

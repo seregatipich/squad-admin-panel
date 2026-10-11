@@ -298,7 +298,7 @@ describeIfDbAndRedis('handleMatchClose', () => {
     await seedClosedMatchScenario();
     await handleMatchClose(db, redis, closeCommand);
 
-    const [{ total }] = await db
+    const [totals] = await db
       .select({ total: sql<number>`COALESCE(SUM(${matchPlayers.playSeconds}), 0)::int` })
       .from(matchPlayers)
       .where(eq(matchPlayers.matchId, MATCH_ID));
@@ -318,8 +318,8 @@ describeIfDbAndRedis('handleMatchClose', () => {
       return pieceEnd > pieceStart ? sum + Math.floor((pieceEnd - pieceStart) / 1000) : sum;
     }, 0);
 
-    expect(total).toBe(expected);
-    expect(total).toBe(1800 + 3300 + 3400);
+    expect(totals?.total).toBe(expected);
+    expect(totals?.total).toBe(1800 + 3300 + 3400);
   });
 
   // Regression for #63 finding 923: loadSessions must keep a lower bound on

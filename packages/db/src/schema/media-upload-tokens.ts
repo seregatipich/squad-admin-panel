@@ -43,18 +43,18 @@ export const mediaUploadTokens = pgTable(
     maxSizeBytes: bigint('max_size_bytes', { mode: 'number' }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    targetTypeCheck: check(
+  (table) => [
+    check(
       'media_upload_tokens_target_type_check',
       sql`${table.targetEntityType} IS NULL
        OR ${table.targetEntityType} IN ('player','moderation_action','match','issue')`,
     ),
-    targetPairCheck: check(
+    check(
       'media_upload_tokens_target_pair_check',
       sql`(${table.targetEntityType} IS NULL) = (${table.targetEntityId} IS NULL)`,
     ),
-    tokenHashKey: uniqueIndex('media_upload_tokens_token_hash_key').on(table.tokenHash),
-  }),
+    uniqueIndex('media_upload_tokens_token_hash_key').on(table.tokenHash),
+  ],
 );
 
 export type MediaUploadTokenRow = typeof mediaUploadTokens.$inferSelect;

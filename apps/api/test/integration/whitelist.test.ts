@@ -1,10 +1,18 @@
-import { adminsCfgSyncOutbox, panelMeta, players, roles, servers } from '@squad/db/schema';
+import {
+  adminsCfgSyncOutbox,
+  panelMeta,
+  players,
+  roles,
+  servers,
+  sessions,
+} from '@squad/db/schema';
 import { eq, inArray, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -151,6 +159,7 @@ describeIfDb('GET/PUT /api/v1/whitelist/settings', () => {
   });
 
   it('sets the whitelist role and writes an audit row', async () => {
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/whitelist/settings',
@@ -169,7 +178,12 @@ describeIfDb('GET/PUT /api/v1/whitelist/settings', () => {
       .limit(1);
     expect(row?.whitelistRoleId).toBe(whitelistRoleId);
 
-    await assertAuditRow(h, { action: 'whitelist.settings.update', resource: 'panel_meta' });
+    await assertAuditRow(h, {
+      action: 'whitelist.settings.update',
+      resource: 'panel_meta',
+      statusCode: 200,
+      since,
+    });
   });
 });
 
@@ -568,5 +582,48 @@ describeIfDb('whitelist mutations fan out to every active server (WL-2)', () => 
       .where(eq(players.steamId64, importSteams[0] as bigint))
       .limit(1);
     expect(kept?.roleComment).toBe('first');
+  });
+
+  it('revokes the sessions of every imported player with one DELETE', async () => {
+    const importSteams = [165070, 165071, 165072, 165073].map((suffix) => testSteamId(suffix));
+    const sessionIds: string[] = [];
+    for (const steam of importSteams) {
+      const playerId = await createPlayer(steam);
+      const { session } = await createSession(h.db, h.redis, {
+        playerId,
+        ip: null,
+        userAgent: 'wl-import-revoke',
+        ttlMs: 21_600_000,
+      });
+      sessionIds.push(session.id);
+    }
+
+    const client = (h.db as unknown as { $client: { unsafe: (...args: unknown[]) => unknown } })
+      .$client;
+    const unsafeSpy = vi.spyOn(client, 'unsafe');
+    let sessionDeletes: unknown[][];
+    try {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/whitelist/import',
+        headers: { cookie: ownerCookie },
+        payload: { csv: importSteams.map(String).join('\n') },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json<{ imported: number }>().imported).toBe(importSteams.length);
+      sessionDeletes = unsafeSpy.mock.calls.filter(
+        ([text]) => typeof text === 'string' && /^delete from "sessions"/i.test(text),
+      );
+    } finally {
+      unsafeSpy.mockRestore();
+    }
+
+    expect(sessionDeletes).toHaveLength(1);
+    const remaining = await h.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(inArray(sessions.id, sessionIds));
+    expect(remaining).toEqual([]);
+    for (const id of sessionIds) expect(await h.redis.get(`session:${id}`)).toBeNull();
   });
 });

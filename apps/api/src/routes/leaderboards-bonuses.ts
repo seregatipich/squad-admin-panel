@@ -1,8 +1,9 @@
-import { economySettings, playerBonusAccruals, players } from '@squad/db';
+import { playerBonusAccruals, players } from '@squad/db';
 import { asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { loadEconomySettings } from '../lib/economy-settings.js';
 import { panelGuard } from '../lib/panel-guard.js';
 
 const CACHE_PREFIX = 'leaderboard-bonuses:';
@@ -51,11 +52,7 @@ const leaderboardsBonusesRoutes: FastifyPluginAsync = async (app) => {
 
       const { period, limit } = req.query;
 
-      const [economyRow] = await app.db
-        .select({ enabled: economySettings.economyEnabled })
-        .from(economySettings)
-        .limit(1);
-      const economyEnabled = economyRow?.enabled ?? false;
+      const economyEnabled = (await loadEconomySettings(app.db))?.economyEnabled ?? false;
       if (!economyEnabled) {
         return reply.send({
           period,

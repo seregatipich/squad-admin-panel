@@ -2,6 +2,7 @@ import { type AddressInfo, createServer, type Server, type Socket } from 'node:n
 import { setTimeout as sleep } from 'node:timers/promises';
 import { events } from '@squad/db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import {
   encodePacket,
   RconPacketStream,
@@ -26,6 +27,7 @@ function makeLogger() {
 function makeRedis() {
   return {
     set: vi.fn().mockResolvedValue('OK'),
+    eval: vi.fn().mockResolvedValue(1),
     publish: vi.fn().mockResolvedValue(0),
     xadd: vi.fn().mockResolvedValue('0-0'),
     xgroup: vi.fn().mockResolvedValue('OK'),
@@ -89,7 +91,7 @@ function makePollingRconServer(): Promise<{
 
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             writePacket(packet.id, '');
             writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -169,31 +171,35 @@ describe('RconSupervisor polling', () => {
     try {
       await supervisor.reconcile([liveTarget]);
 
-      const deadline = Date.now() + 3000;
-      let squadsPayload: { squads: Array<{ name: string; team_id: number; size: number }> } | null =
-        null;
-      let statusPayload: {
+      type SquadsPayload = { squads: Array<{ name: string; team_id: number; size: number }> };
+      type StatusPayload = {
         state?: string;
         next_layer?: string;
         squad_count?: number;
         public_queue?: number;
         licensed_server?: boolean;
         password_protected?: boolean;
-      } | null = null;
+      };
+      let squadsPayload = null as SquadsPayload | null; // assigned inside the waitFor probe
+      let statusPayload = null as StatusPayload | null;
 
-      while (Date.now() < deadline && (!squadsPayload || !statusPayload?.squad_count)) {
-        await sleep(25);
-        for (const call of redis.set.mock.calls) {
-          const [key, value] = call;
-          if (key === 'rcon:squads:srv-poll' && typeof value === 'string') {
-            squadsPayload = JSON.parse(value) as typeof squadsPayload;
+      await waitFor(
+        () => {
+          for (const call of redis.set.mock.calls) {
+            const [key, value] = call;
+            if (key === 'rcon:squads:srv-poll' && typeof value === 'string') {
+              squadsPayload = JSON.parse(value) as SquadsPayload;
+            }
+            if (key === 'rcon:status:srv-poll' && typeof value === 'string') {
+              const parsed = JSON.parse(value) as StatusPayload;
+              if (parsed?.state === 'connected' && parsed.squad_count) statusPayload = parsed;
+            }
           }
-          if (key === 'rcon:status:srv-poll' && typeof value === 'string') {
-            const parsed = JSON.parse(value) as typeof statusPayload;
-            if (parsed?.state === 'connected' && parsed.squad_count) statusPayload = parsed;
-          }
-        }
-      }
+          return Boolean(squadsPayload && statusPayload?.squad_count);
+        },
+        3000,
+        25,
+      );
 
       expect(commands).toEqual(
         expect.arrayContaining(['ListPlayers', 'ListSquads', 'ShowServerInfo', 'ShowNextMap']),
@@ -229,6 +235,7 @@ describe('RconSupervisor roster refresh', () => {
     const { server, port, commands } = await makePollingRconServer();
     const redis = makeRedis() as unknown as {
       set: ReturnType<typeof vi.fn>;
+      eval: ReturnType<typeof vi.fn>;
       publish: ReturnType<typeof vi.fn>;
     };
     const supervisor = new RconSupervisor({
@@ -249,17 +256,19 @@ describe('RconSupervisor roster refresh', () => {
     try {
       await supervisor.reconcile([liveTarget]);
 
-      const deadline = Date.now() + 3000;
-      let rosterWrites = 0;
-      while (Date.now() < deadline && rosterWrites < 2) {
-        await sleep(25);
-        rosterWrites = redis.set.mock.calls.filter(
-          ([key]) => key === 'rcon:roster:srv-roster',
-        ).length;
-      }
+      const rosterSets = () =>
+        redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-roster').length;
+      const rosterRefreshes = () =>
+        redis.eval.mock.calls.filter((call) => call[2] === 'rcon:roster:srv-roster').length;
+      await waitFor(() => rosterSets() + rosterRefreshes() >= 3, 3000, 25);
 
       // Несколько обновлений за три секунды — это и есть «без задержек».
-      expect(rosterWrites).toBeGreaterThanOrEqual(2);
+      expect(rosterSets() + rosterRefreshes()).toBeGreaterThanOrEqual(3);
+      // The fixture's roster never changes, so only the first write sends the
+      // body; the rest refresh polled_at and the TTL in place (the ~25 KB
+      // snapshot was re-SET every 2 s before, ~1 GB/day of AOF per server).
+      expect(rosterSets()).toBe(1);
+      expect(rosterRefreshes()).toBeGreaterThanOrEqual(2);
       // The fixture's ListPlayers response never changes between polls, so
       // the composition-dedup guard (#615) must have suppressed every
       // publish after the first — otherwise every open server page would be
@@ -269,7 +278,8 @@ describe('RconSupervisor roster refresh', () => {
       ).length;
       expect(rosterEvents).toBe(1);
       expect(
-        redis.set.mock.calls.filter(([key]) => key === 'rcon:squads:srv-roster').length,
+        redis.set.mock.calls.filter(([key]) => key === 'rcon:squads:srv-roster').length +
+          redis.eval.mock.calls.filter((call) => call[2] === 'rcon:squads:srv-roster').length,
       ).toBeGreaterThanOrEqual(2);
 
       // Тяжёлая часть тика (A2S, запись игроков в базу) на этой частоте не
@@ -286,7 +296,7 @@ describe('RconSupervisor roster refresh', () => {
   }, 5000);
 
   it('publishes rcon.roster again once the composition actually changes (#615)', async () => {
-    const { server, port, responses } = await makePollingRconServer();
+    const { server, port, responses, commands } = await makePollingRconServer();
     const redis = makeRedis() as unknown as {
       set: ReturnType<typeof vi.fn>;
       publish: ReturnType<typeof vi.fn>;
@@ -312,14 +322,20 @@ describe('RconSupervisor roster refresh', () => {
       ).length;
     }
 
+    /** Waits for `polls` more roster reads, so "nothing was published" is judged after real polls, not after a guessed delay. */
+    async function waitForRosterPolls(polls: number): Promise<void> {
+      const rosterReads = () => commands.filter((command) => command === 'ListPlayers').length;
+      const target = rosterReads() + polls;
+      await waitFor(() => rosterReads() >= target, 3000, 25);
+    }
+
     try {
       await supervisor.reconcile([liveTarget]);
 
       // Several polls of an empty roster: exactly one publish, same as the
       // dedup test above.
-      const emptyDeadline = Date.now() + 1500;
-      while (Date.now() < emptyDeadline && rosterEventCount() < 1) await sleep(25);
-      await sleep(150);
+      await waitFor(() => rosterEventCount() >= 1, 1500, 25);
+      await waitForRosterPolls(4);
       expect(rosterEventCount()).toBe(1);
 
       // A player joins — the fixture's next ListPlayers response reflects
@@ -330,13 +346,52 @@ describe('RconSupervisor roster refresh', () => {
         'ID: 0 | Online IDs: EOS: abcdef0123456789abcdef0123456789 steam: 76561198012345678 | Name: Alpha | Team ID: 1 | Squad ID: 2 | Is Leader: True | Role: USA_Rifleman_01\n' +
         '----- Recently Disconnected Players [Max of 15] -----';
 
-      const joinDeadline = Date.now() + 1500;
-      while (Date.now() < joinDeadline && rosterEventCount() < 2) await sleep(25);
+      await waitFor(() => rosterEventCount() >= 2, 1500, 25);
       expect(rosterEventCount()).toBe(2);
 
       // Composition unchanged again — no further publishes accumulate.
-      await sleep(150);
+      await waitForRosterPolls(4);
       expect(rosterEventCount()).toBe(2);
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+  }, 5000);
+
+  it('emits rcon.players_polled with the player count only, not the roster', async () => {
+    const { server, port, responses } = await makePollingRconServer();
+    responses.ListPlayers = [
+      '----- Active Players -----',
+      'ID: 0 | Online IDs: EOS: 00000000000000000000000000000000 steam: 76561198000000001 | Name: P0 | Team ID: 1 | Squad ID: 1 | Is Leader: True | Role: Rifleman',
+      'ID: 1 | Online IDs: EOS: 00000000000000000000000000000001 steam: 76561198000000002 | Name: P1 | Team ID: 2 | Squad ID: N/A | Is Leader: False | Role: Medic',
+      '----- Recently Disconnected Players [Max of 15] -----',
+    ].join('\n');
+    const redis = makeRedis() as unknown as { xadd: ReturnType<typeof vi.fn> };
+    const supervisor = new RconSupervisor({
+      db: makeDb(),
+      redis: redis as never,
+      log: makeLogger(),
+      pollIntervalMs: 25,
+    });
+    const polledEnvelopes = () =>
+      redis.xadd.mock.calls
+        .filter(([stream]) => stream === 'events:server:srv-polled')
+        .map((call) => JSON.parse(String(call[6])) as { type: string; payload: object })
+        .filter((envelope) => envelope.type === 'rcon.players_polled');
+
+    try {
+      await supervisor.reconcile([
+        { ...target, serverId: 'srv-polled', port, queryPort: port + 1000 },
+      ]);
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline && polledEnvelopes().length === 0) await sleep(25);
+
+      const [envelope] = polledEnvelopes();
+      expect(envelope?.payload).toEqual({
+        player_count: 2,
+        polled_at: expect.any(String),
+        latency_ms: expect.any(Number),
+      });
     } finally {
       await supervisor.stop();
       await closeServer(server);
@@ -345,7 +400,13 @@ describe('RconSupervisor roster refresh', () => {
 
   it('stops the refresh with the supervisor', async () => {
     const { server, port } = await makePollingRconServer();
-    const redis = makeRedis() as unknown as { set: ReturnType<typeof vi.fn> };
+    const redis = makeRedis() as unknown as {
+      set: ReturnType<typeof vi.fn>;
+      eval: ReturnType<typeof vi.fn>;
+    };
+    const rosterWrites = () =>
+      redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-stop').length +
+      redis.eval.mock.calls.filter((call) => call[2] === 'rcon:roster:srv-stop').length;
     const supervisor = new RconSupervisor({
       db: makeDb(),
       redis: redis as never,
@@ -358,21 +419,12 @@ describe('RconSupervisor roster refresh', () => {
       await supervisor.reconcile([
         { ...target, serverId: 'srv-stop', port, queryPort: port + 1000 },
       ]);
-      const deadline = Date.now() + 2000;
-      while (
-        Date.now() < deadline &&
-        redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-stop').length === 0
-      ) {
-        await sleep(25);
-      }
+      await waitFor(() => rosterWrites() >= 2, 2000, 25);
       await supervisor.stop();
-      const afterStop = redis.set.mock.calls.filter(
-        ([key]) => key === 'rcon:roster:srv-stop',
-      ).length;
+      const afterStop = rosterWrites();
+      expect(afterStop).toBeGreaterThanOrEqual(2);
       await sleep(120);
-      expect(redis.set.mock.calls.filter(([key]) => key === 'rcon:roster:srv-stop').length).toBe(
-        afterStop,
-      );
+      expect(rosterWrites()).toBe(afterStop);
     } finally {
       await closeServer(server);
     }
@@ -398,7 +450,7 @@ function makeSeedingRconServer(state: {
 
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             writePacket(packet.id, '');
             writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -534,18 +586,12 @@ describe('RconSupervisor seeding transitions', () => {
 
       // First poll establishes the initial state at 80 players (>= liveAt):
       // 'live', no transition, no events insert.
-      const deadline1 = Date.now() + 3000;
-      while (Date.now() < deadline1 && !redis.set.mock.calls.some((c) => c[0] === stateKey)) {
-        await sleep(15);
-      }
+      await waitFor(() => redis.set.mock.calls.some((c) => c[0] === stateKey), 3000, 15);
       expect(insertedEvents).toHaveLength(0);
 
       // Cross the threshold: 80 -> 40 (< liveAt - hysteresis = 55).
       state.playerCount = 40;
-      const deadline2 = Date.now() + 3000;
-      while (Date.now() < deadline2 && insertedEvents.length === 0) {
-        await sleep(15);
-      }
+      await waitFor(() => insertedEvents.length > 0, 3000, 15);
       expect(insertedEvents).toHaveLength(1);
       expect(insertedEvents[0]).toMatchObject({
         kind: 'server.seeding_started',
@@ -559,11 +605,8 @@ describe('RconSupervisor seeding transitions', () => {
       // Repeat polls at the same count: no further transition, but the
       // redis state key keeps refreshing every poll.
       const setCallsBeforeRepeat = redis.set.mock.calls.filter((c) => c[0] === stateKey).length;
-      const deadlineRepeat = Date.now() + 3000;
       const stateRefreshCount = () => redis.set.mock.calls.filter((c) => c[0] === stateKey).length;
-      while (Date.now() < deadlineRepeat && stateRefreshCount() <= setCallsBeforeRepeat) {
-        await sleep(15);
-      }
+      await waitFor(() => stateRefreshCount() > setCallsBeforeRepeat, 3000, 15);
       expect(stateRefreshCount()).toBeGreaterThan(setCallsBeforeRepeat);
       expect(insertedEvents).toHaveLength(1);
 
@@ -571,7 +614,6 @@ describe('RconSupervisor seeding transitions', () => {
       // publishes a live-bus 'server.seeding' update.
       const publishCallsBefore = redis.publish.mock.calls.length;
       state.playerCount = 45;
-      const deadline3 = Date.now() + 3000;
       const sawUpdatedProgress = () =>
         redis.publish.mock.calls.some((call) => {
           try {
@@ -584,9 +626,7 @@ describe('RconSupervisor seeding transitions', () => {
             return false;
           }
         });
-      while (Date.now() < deadline3 && !sawUpdatedProgress()) {
-        await sleep(15);
-      }
+      await waitFor(sawUpdatedProgress, 3000, 15);
       expect(sawUpdatedProgress()).toBe(true);
       expect(redis.publish.mock.calls.length).toBeGreaterThan(publishCallsBefore);
       expect(insertedEvents).toHaveLength(1);
@@ -619,10 +659,7 @@ describe('RconSupervisor seeding transitions', () => {
 
     try {
       await supervisor.reconcile([liveTarget]);
-      const deadline = Date.now() + 3000;
-      while (Date.now() < deadline && insertedEvents.length === 0) {
-        await sleep(15);
-      }
+      await waitFor(() => insertedEvents.length > 0, 3000, 15);
       expect(insertedEvents).toHaveLength(1);
       expect(insertedEvents[0]).toMatchObject({ kind: 'server.seeding_started' });
       const payload = insertedEvents[0]?.payload as { player_count: number; layer: string | null };
@@ -668,10 +705,7 @@ describe('RconSupervisor seeding transitions', () => {
       try {
         await supervisor.reconcile([liveTarget]);
         state.playerCount = 40; // cross the threshold to trigger seeding_started
-        const deadline = Date.now() + 3000;
-        while (Date.now() < deadline && insertedEvents.length === 0) {
-          await sleep(15);
-        }
+        await waitFor(() => insertedEvents.length > 0, 3000, 15);
         return insertedEvents;
       } finally {
         await supervisor.stop();
@@ -761,10 +795,7 @@ describe('RconSupervisor command queue', () => {
     try {
       await supervisor.reconcile([liveTarget]);
 
-      const deadline = Date.now() + 3000;
-      while (Date.now() < deadline && !commands.includes('AdminBroadcast Queue smoke')) {
-        await sleep(25);
-      }
+      await waitFor(() => commands.includes('AdminBroadcast Queue smoke'), 3000, 25);
 
       expect(commands).toContain('AdminBroadcast Queue smoke');
       expect(redis.xgroup).toHaveBeenCalledWith(
@@ -825,12 +856,6 @@ describe('RconSupervisor redial on changed connection parameters', () => {
         resolve({ server, port: addr.port, auths: () => auths });
       });
     });
-  }
-
-  async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (!predicate() && Date.now() < deadline) await sleep(20);
-    expect(predicate()).toBe(true);
   }
 
   it('replaces the per-server supervisor when host/port/password change, and only then', async () => {

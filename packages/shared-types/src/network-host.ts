@@ -20,6 +20,8 @@
  * package too.
  */
 
+import { ipv6GroupsToBigInt, parseIpv6Groups } from './ip.js';
+
 const RESTRICTED_NAMES = new Set(['localhost', 'metadata', 'metadata.google.internal']);
 
 /** Aliases that resolve to the panel host itself: loopback and the Docker/Podman host gateways. */
@@ -53,49 +55,6 @@ function parseCanonicalIpv4(host: string): number[] | null {
   return octets;
 }
 
-/**
- * Expands an IPv6 literal to its eight 16-bit groups, or returns null when
- * it is not a valid literal. An IPv4 tail (`::ffff:1.2.3.4`) becomes the last
- * two groups.
- */
-function parseIpv6(host: string): number[] | null {
-  let text = host;
-  const tail: number[] = [];
-  const lastColon = text.lastIndexOf(':');
-  const lastPart = text.slice(lastColon + 1);
-  if (lastPart.includes('.')) {
-    const v4 = parseCanonicalIpv4(lastPart);
-    if (!v4) return null;
-    const [a = 0, b = 0, c = 0, d = 0] = v4;
-    tail.push((a << 8) | b, (c << 8) | d);
-    text = text.slice(0, lastColon + 1);
-    if (!text.endsWith('::')) text = text.slice(0, -1);
-  }
-  const toGroups = (part: string): number[] | null => {
-    if (part === '') return [];
-    const groups: number[] = [];
-    for (const group of part.split(':')) {
-      if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
-      groups.push(Number.parseInt(group, 16));
-    }
-    return groups;
-  };
-  const halves = text.split('::');
-  if (halves.length > 2) return null;
-  if (halves.length === 1) {
-    const groups = toGroups(text);
-    if (!groups) return null;
-    const all = [...groups, ...tail];
-    return all.length === 8 ? all : null;
-  }
-  const head = toGroups(halves[0] as string);
-  const rest = toGroups(halves[1] as string);
-  if (!head || !rest) return null;
-  const known = head.length + rest.length + tail.length;
-  if (known > 7) return null;
-  return [...head, ...new Array<number>(8 - known).fill(0), ...rest, ...tail];
-}
-
 /** Whether an expanded IPv6 address falls in a range the panel must never dial. */
 function isRestrictedIpv6(groups: readonly number[]): boolean {
   const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
@@ -126,7 +85,7 @@ export function isRestrictedNetworkHost(host: string): boolean {
   if (normalized === '') return true;
 
   if (normalized.includes(':')) {
-    const groups = parseIpv6(normalized);
+    const groups = parseIpv6Groups(normalized, parseCanonicalIpv4);
     return groups === null || isRestrictedIpv6(groups);
   }
 
@@ -157,8 +116,8 @@ function literalToBigInt(host: string): bigint | null {
   let text = host.trim().toLowerCase();
   if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
   if (text.includes(':')) {
-    const groups = parseIpv6(text);
-    return groups === null ? null : groups.reduce((acc, group) => (acc << 16n) | BigInt(group), 0n);
+    const groups = parseIpv6Groups(text, parseCanonicalIpv4);
+    return groups === null ? null : ipv6GroupsToBigInt(groups);
   }
   const octets = parseCanonicalIpv4(text);
   if (octets === null) return null;

@@ -72,7 +72,7 @@ describeIfDb('handleChat', () => {
     expect(frame.data.message).toBe('hello world');
 
     expect(publisher.publish).toHaveBeenCalledTimes(1);
-    const [channel, raw] = publisher.publish.mock.calls[0];
+    const [channel, raw] = publisher.publish.mock.calls[0]!;
     expect(channel).toBe(LIVE_BUS_CHANNEL);
     const published = JSON.parse(raw as string);
     expect(published.data.id).toBe(frame.data.id);

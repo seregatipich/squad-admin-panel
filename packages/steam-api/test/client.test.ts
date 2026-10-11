@@ -163,6 +163,63 @@ describe('fetchSteamProfiles', () => {
   });
 });
 
+describe('fetchSteamProfiles cache validation', () => {
+  const id = 76561198000000002n;
+  const deps = (redis: ReturnType<typeof memoryRedis>, request: ReturnType<typeof vi.fn>) => ({
+    apiKey: 'test-key',
+    redis,
+    fetch: request as unknown as typeof fetch,
+  });
+
+  it('serves a cached profile whose optional fields are malformed with their empty values', async () => {
+    const redis = memoryRedis();
+    redis.store.set(
+      `steam-profile:${id}`,
+      JSON.stringify({ persona: 'Cached', avatarUrl: 7, visibility: 'public', createdAt: 12 }),
+    );
+    const request = vi.fn();
+
+    const result = await fetchSteamProfiles([id], deps(redis, request));
+
+    expect(result?.get(String(id))).toEqual({
+      persona: 'Cached',
+      avatarUrl: '',
+      visibility: null,
+      createdAt: 12,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['not JSON', '{broken'],
+    ['not an object', '5'],
+    ['null', 'null'],
+  ])('refetches a cached profile that is %s', async (_name, cached) => {
+    const redis = memoryRedis();
+    redis.store.set(`steam-profile:${id}`, cached);
+    const request = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        response: {
+          players: [
+            {
+              steamid: String(id),
+              personaname: 'Fresh',
+              avatarfull: '',
+              communityvisibilitystate: 3,
+            },
+          ],
+        },
+      }),
+    }));
+
+    const result = await fetchSteamProfiles([id], deps(redis, request));
+
+    expect(request).toHaveBeenCalledOnce();
+    expect(result?.get(String(id))?.persona).toBe('Fresh');
+  });
+});
+
 describe('fetchSteamBans cache validation (#1189)', () => {
   it('treats a malformed cached ban entry as cold and re-fetches it', async () => {
     const redis = memoryRedis();
@@ -437,5 +494,109 @@ describe('cache round trips (#1190)', () => {
       fetch: request as unknown as typeof fetch,
     });
     expect(peak).toBe(20);
+  });
+});
+
+describe('malformed Steam payloads', () => {
+  const ID = '76561198000000321';
+
+  function respondWith(body: unknown) {
+    return vi.fn(async () => ({ ok: true, json: async () => body }));
+  }
+
+  it.each([
+    ['a JSON null body', null],
+    ['a players value that is not a list', { response: { players: 'none' } }],
+  ])('profiles: %s is a failed request and caches nothing', async (_name, body) => {
+    const redis = memoryRedis();
+    const result = await fetchSteamProfiles([BigInt(ID)], {
+      apiKey: 'test-key',
+      redis,
+      fetch: respondWith(body) as unknown as typeof fetch,
+    });
+
+    expect(result).toBeNull();
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('profiles: a field of the wrong type degrades to the empty value instead of failing', async () => {
+    const redis = memoryRedis();
+    const result = await fetchSteamProfiles([BigInt(ID)], {
+      apiKey: 'test-key',
+      redis,
+      fetch: respondWith({
+        response: {
+          players: [
+            { steamid: ID, personaname: 7, avatarfull: 'a.png', communityvisibilitystate: '3' },
+          ],
+        },
+      }) as unknown as typeof fetch,
+    });
+
+    expect(result?.get(ID)).toEqual({
+      persona: '',
+      avatarUrl: 'a.png',
+      visibility: null,
+      createdAt: null,
+    });
+  });
+
+  it('profiles: a cached entry that is not an object is refetched', async () => {
+    const redis = memoryRedis();
+    redis.store.set(`steam-profile:${ID}`, 'null');
+    const request = respondWith({
+      response: { players: [{ steamid: ID, personaname: 'Fresh' }] },
+    });
+
+    const result = await fetchSteamProfiles([BigInt(ID)], {
+      apiKey: 'test-key',
+      redis,
+      fetch: request as unknown as typeof fetch,
+    });
+
+    expect(request).toHaveBeenCalledOnce();
+    expect(result?.get(ID)?.persona).toBe('Fresh');
+  });
+
+  it.each([
+    ['a JSON null body', null],
+    ['a players value that is not a list', { players: { SteamId: ID } }],
+  ])('bans: %s is a failed request and caches nothing', async (_name, body) => {
+    const redis = memoryRedis();
+    const result = await fetchSteamBans([BigInt(ID)], {
+      apiKey: 'test-key',
+      redis,
+      fetch: respondWith(body) as unknown as typeof fetch,
+    });
+
+    expect(result).toBeNull();
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('bans: a ban count of the wrong type reads as zero', async () => {
+    const result = await fetchSteamBans([BigInt(ID)], {
+      apiKey: 'test-key',
+      redis: memoryRedis(),
+      fetch: respondWith({
+        players: [{ SteamId: ID, VACBanned: true, NumberOfVACBans: 'many' }],
+      }) as unknown as typeof fetch,
+    });
+
+    expect(result?.get(ID)).toMatchObject({ vacBanned: true, vacBanCount: 0 });
+  });
+
+  it.each([
+    ['a JSON null body', null],
+    ['a games value that is not a list', { response: { games: 'all' } }],
+  ])('owned games: %s is a failed request and caches nothing', async (_name, body) => {
+    const redis = memoryRedis();
+    const result = await fetchSteamOwnedGames(BigInt(ID), {
+      apiKey: 'test-key',
+      redis,
+      fetch: respondWith(body) as unknown as typeof fetch,
+    });
+
+    expect(result).toBeNull();
+    expect(redis.set).not.toHaveBeenCalled();
   });
 });

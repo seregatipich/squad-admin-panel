@@ -12,10 +12,10 @@ export const issueLabelLinks = pgTable(
       .notNull()
       .references(() => issueLabels.id, { onDelete: 'cascade' }),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.issueId, table.labelId] }),
-    labelIdx: index('issue_label_links_label_idx').on(table.labelId),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.issueId, table.labelId] }),
+    index('issue_label_links_label_idx').on(table.labelId),
+  ],
 );
 
 export type IssueLabelLinkRow = typeof issueLabelLinks.$inferSelect;

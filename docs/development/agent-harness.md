@@ -232,7 +232,7 @@ When the organization repository became unavailable (2026-09-16) the project mov
 single repository-level deploy runner on the stand host. Since the CI/CD redesign (2026-09) the stand host
 is a development stand fed by every `dev` push through hosted VMs and a forced-command
 SSH key, `ci` runs on `master` after promotion, and no workflow uses a self-hosted
-runner; `scripts/check-runner-health.sh` went with it.
+runner.
 
 ## Completion verification
 

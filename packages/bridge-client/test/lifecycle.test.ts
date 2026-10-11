@@ -323,8 +323,8 @@ describe('transport retry on socket close', () => {
 
     const client = new BridgeClient({ socketPath });
     try {
+      // A retry would run before the call settles, so the count is final once it rejects.
       await expect(client.hostAgentRestart()).rejects.toThrow(BridgeError);
-      await new Promise((r) => setTimeout(r, 100));
       expect(connectionCount).toBe(1);
     } finally {
       await client.close();

@@ -8,6 +8,8 @@ import { mintApiToken, validateScopesSubset } from '../lib/api-tokens.js';
 
 const NAME_MIN = 1;
 const NAME_MAX = 100;
+/** Longest permission key in the catalogue is 27 characters. */
+const SCOPE_MAX = 64;
 const MAX_ACTIVE_TOKENS_PER_USER = 25;
 /**
  * Revoked tokens are kept for the audit FK, so a create/revoke loop grows the
@@ -72,10 +74,13 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       schema: {
         body: z.object({
           name: z.string().trim().min(NAME_MIN).max(NAME_MAX),
-          scopes: z.array(z.string()).max(PERMISSION_KEYS.length),
+          scopes: z.array(z.string().max(SCOPE_MAX)).max(PERMISSION_KEYS.length),
         }),
       },
-      config: { audit: { action: 'user.api_token.create', resource: 'api_token' } },
+      config: {
+        audit: { action: 'user.api_token.create', resource: 'api_token' },
+        rateLimit: { max: 10, timeWindow: '1 minute' },
+      },
     },
     async (req, reply) => {
       if (!req.user || !req.session) {

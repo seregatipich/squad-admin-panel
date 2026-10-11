@@ -345,4 +345,15 @@ describe('computeBackoffMs', () => {
     }
     expect(computeBackoffMs(40)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
   });
+
+  it('stays at the maximum for an attempt count whose power overflows', () => {
+    expect(computeBackoffMs(2_000)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+    expect(computeBackoffMs(Number.MAX_SAFE_INTEGER)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+    expect(computeBackoffMs(Number.POSITIVE_INFINITY)).toBe(MEDIA_PUBLISH_BACKOFF_MAX_MS);
+  });
+
+  it('uses the base delay for a zero or negative attempt count', () => {
+    expect(computeBackoffMs(0)).toBe(MEDIA_PUBLISH_BACKOFF_BASE_MS);
+    expect(computeBackoffMs(-5)).toBe(MEDIA_PUBLISH_BACKOFF_BASE_MS);
+  });
 });

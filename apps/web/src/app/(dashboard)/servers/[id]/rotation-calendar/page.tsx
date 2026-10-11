@@ -219,7 +219,7 @@ export default function RotationCalendarPage({ params }: { params: Promise<{ id:
     form.scheduled_at !== initialScheduledAt &&
     Date.parse(`${form.scheduled_at}:00.000Z`) < Date.now() - PAST_TOLERANCE_MS;
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (formInPast || Number.isNaN(Date.parse(`${form.scheduled_at}:00.000Z`))) return;
     setSubmitting(true);

@@ -82,5 +82,6 @@ describe('ChatPanel autoscroll beyond the message cap', () => {
       expect(list.scrollTop).toBeGreaterThan(0);
       expect(list.scrollTop).toBe(list.scrollHeight);
     }
-  });
+    // Rendering 200 rows is CPU-bound, so a loaded CI host can exceed the 5 s default.
+  }, 60_000);
 });

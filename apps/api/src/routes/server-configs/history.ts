@@ -25,6 +25,14 @@ const versionParams = z.object({
 });
 const diffQuery = z.object({ from: z.guid(), to: z.guid() });
 
+/**
+ * How long a "too large to diff" verdict is remembered. Versions never change,
+ * so the verdict only varies with how busy the process was when the diff ran
+ * out of its time budget; a short TTL stops every retry of a huge pair from
+ * burning that budget on the event loop again (the Myers diff is synchronous).
+ */
+const DIFF_TOO_LARGE_TTL_SECONDS = 15 * 60;
+
 /** Config version history, single version, diff, blame and restore. */
 const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -130,6 +138,11 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         reply.code(400);
         return { error: 'file_not_in_allowlist' };
       }
+      const tooLargeKey = `config-diff-too-large:v1:${req.params.id}:${req.params.name}:${req.query.from}:${req.query.to}`;
+      if (await app.redis.exists(tooLargeKey)) {
+        reply.code(422);
+        return { error: 'diff_too_large' };
+      }
       const rows = await app.db
         .select({ id: configVersions.id, content: configVersions.content })
         .from(configVersions)
@@ -155,6 +168,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         { timeout: DIFF_TIMEOUT_MS },
       );
       if (patch === undefined) {
+        await app.redis.set(tooLargeKey, '1', 'EX', DIFF_TOO_LARGE_TTL_SECONDS);
         reply.code(422);
         return { error: 'diff_too_large' };
       }
@@ -196,6 +210,11 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       if (cached) {
         return JSON.parse(cached);
       }
+      const tooLargeKey = `config-blame-too-large:v1:${tipId}`;
+      if (await app.redis.exists(tooLargeKey)) {
+        reply.code(422);
+        return { error: 'diff_too_large' };
+      }
       const rows = await app.db
         .select({
           id: configVersions.id,
@@ -226,6 +245,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       }));
       const lines = computeBlame(vs, { timeoutMs: DIFF_TIMEOUT_MS });
       if (!lines) {
+        await app.redis.set(tooLargeKey, '1', 'EX', DIFF_TOO_LARGE_TTL_SECONDS);
         reply.code(422);
         return { error: 'diff_too_large' };
       }

@@ -6,7 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { raiseAltBanAlert } from '../lib/alt-ban-alert.js';
-import { type AuditActor, writeAuditEntry } from '../lib/audit.js';
+import { type AuditActor, writeAuditEntries, writeAuditEntry } from '../lib/audit.js';
 import { loadBanAltWarning } from '../lib/ban-alt-warning.js';
 import { enforceModerationAction, type PlayerIdentity } from '../lib/moderation-enforce.js';
 import { panelGuard } from '../lib/panel-guard.js';
@@ -24,7 +24,7 @@ const idParam = z.object({ id: z.guid() });
 const actionBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
   reason: z.string().trim().min(1).max(REASON_MAX),
-  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').optional(),
+  ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').optional(),
   also_player_ids: z.array(z.guid()).max(20).default([]),
 });
 
@@ -218,7 +218,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const { action_type: actionType, reason, also_player_ids: alsoPlayerIds } = req.body;
-      let warning = null;
+      let warning: Awaited<ReturnType<typeof loadBanAltWarning>> | null = null;
       if (actionType === 'ban') {
         try {
           warning = await loadBanAltWarning(app, {
@@ -563,31 +563,36 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
             resolvedAt: playerReports.resolvedAt,
           });
 
+        // One INSERT for every per-report row, after the update: the chain lock
+        // the audit trigger takes is held to commit.
         const beforeById = new Map(open.map((report) => [report.id, report]));
-        for (const report of rows) {
-          const before = beforeById.get(report.id);
-          await writeAuditEntry(tx, {
-            actor: auditActor(req),
-            actorIp: req.ip ?? null,
-            actionType: 'report.update',
-            targetType: 'report',
-            targetId: report.id,
-            before: {
-              status: before?.status ?? null,
-              handler_player_id: before?.handlerPlayerId ?? null,
-              resolution_note: before?.resolutionNote ?? null,
-            },
-            after: { status, resolution_note: resolutionNote },
-            context: {
-              requestId: req.id,
-              method: req.method,
-              url: req.url,
-              bulk_group: bulkGroup,
-              target_player_id: targetPlayerId,
-            },
-            statusCode: 200,
-          });
-        }
+        await writeAuditEntries(
+          tx,
+          rows.map((report) => {
+            const before = beforeById.get(report.id);
+            return {
+              actor: auditActor(req),
+              actorIp: req.ip ?? null,
+              actionType: 'report.update',
+              targetType: 'report',
+              targetId: report.id,
+              before: {
+                status: before?.status ?? null,
+                handler_player_id: before?.handlerPlayerId ?? null,
+                resolution_note: before?.resolutionNote ?? null,
+              },
+              after: { status, resolution_note: resolutionNote },
+              context: {
+                requestId: req.id,
+                method: req.method,
+                url: req.url,
+                bulk_group: bulkGroup,
+                target_player_id: targetPlayerId,
+              },
+              statusCode: 200,
+            };
+          }),
+        );
         // The request's own row, beside the per-report rows above: it names the
         // target and every report resolved. Written in this transaction, so a
         // failed audit insert rolls the resolution back.

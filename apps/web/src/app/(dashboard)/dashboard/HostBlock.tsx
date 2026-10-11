@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { DockerPruneButton } from '@/components/DockerPruneButton';
 import { MetricHistoryModal, type MetricKey } from '@/components/MetricHistoryModal';
 import { RestartBridgeButton } from '@/components/RestartBridgeButton';
@@ -38,7 +38,7 @@ const THRESHOLD_TILE_TONE: Record<ReturnType<typeof thresholdTone>, StatTileTone
   red: 'crit',
 };
 
-export function HostBlock({
+export const HostBlock = memo(function HostBlock({
   bridge,
   info,
   infoError,
@@ -195,7 +195,7 @@ export function HostBlock({
       ) : null}
     </Card>
   );
-}
+});
 
 function CpuTile({
   info,

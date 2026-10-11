@@ -1,5 +1,5 @@
 import type { Diag } from '@squad/diag';
-import type { RconOperatorCommandName } from '@squad/shared-types';
+import { errorMessage, type RconOperatorCommandName } from '@squad/shared-types';
 import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
 
 /** Server action a scheduled task performs when it becomes due (AUTO-2, #73). */
@@ -259,7 +259,7 @@ export async function runScheduledTaskTick(
         ({ command, broadcast } = await dispatchTask(entry, occurrence, deps));
       } catch (err) {
         failed++;
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         const attempts = (retryState?.attempts ?? 0) + 1;
         const exhausted = attempts >= MAX_DISPATCH_ATTEMPTS;
         const permanent = err instanceof PermanentTaskDispatchError || exhausted;
@@ -308,7 +308,7 @@ export async function runScheduledTaskTick(
         await recordSuccessfulDispatch(entry, occurrence, command, broadcast, now, deps);
         executed++;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         await deps.diag.emit({
           component: 'worker-scheduler',
           kind: 'scheduled_task.bookkeeping_failed',
@@ -319,16 +319,18 @@ export async function runScheduledTaskTick(
       }
     }
 
-    await deps.diag.emit({
-      component: 'worker-scheduler',
-      kind: 'scheduled_task.run_ok',
-      severity: 'info',
-      message: `executed ${executed} scheduled task${executed === 1 ? '' : 's'}`,
-      payload: { executed, skipped_depot_update: skippedDepotUpdate, failed },
-    });
+    if (executed > 0 || skippedDepotUpdate > 0 || failed > 0) {
+      await deps.diag.emit({
+        component: 'worker-scheduler',
+        kind: 'scheduled_task.run_ok',
+        severity: 'info',
+        message: `executed ${executed} scheduled task${executed === 1 ? '' : 's'}`,
+        payload: { executed, skipped_depot_update: skippedDepotUpdate, failed },
+      });
+    }
     return { executed, skippedDepotUpdate, failed };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-scheduler',
       kind: 'scheduled_task.run_failed',
@@ -378,7 +380,7 @@ async function recordSuccessfulDispatch(
         });
         detail.echo = 'sent';
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         detail.echo = 'failed';
         detail.echo_error = message;
         await deps.diag.emit({

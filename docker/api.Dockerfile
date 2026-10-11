@@ -37,11 +37,17 @@ RUN pnpm install --frozen-lockfile --store-dir /pnpm/store \
 # What the runtime ships: a clean production install, not a prune of `deps`,
 # so no devDependency sits in a lower layer. It installs offline from the
 # store `deps` already downloaded; the rw mount discards the store afterwards.
+# Dependencies' source maps and ssh2's test fixtures (private keys that
+# secret scanners flag) are deleted in the same layer; the panel's own maps
+# live outside node_modules (copied from `builder`) and stay for
+# --enable-source-maps.
 FROM base AS prod-deps
 COPY --from=manifests /app/ ./
 RUN --mount=type=bind,from=deps,source=/pnpm/store,target=/pnpm/store,rw \
     pnpm install --frozen-lockfile --prod --offline --store-dir /pnpm/store \
-      --filter "@squad/api..."
+      --filter "@squad/api..." && \
+    find /app -type d -path '*/node_modules/*/ssh2/test' -prune -exec rm -rf {} + && \
+    find /app -type f -path '*/node_modules/*' -name '*.map' -delete
 
 # One turbo run builds the api and its workspace packages in dependency order,
 # in parallel where the graph allows. Turbo's cache sits in a BuildKit cache
@@ -65,14 +71,21 @@ RUN --mount=type=cache,id=squad-api-turbo,target=/turbo-cache,sharing=locked \
     mkdir /out && \
     cp -a --parents packages/*/dist packages/db/drizzle apps/api/dist /out/
 
-FROM base AS runtime
+# The runtime starts from the pinned Node image, not from `base`: it needs
+# neither corepack nor pnpm (the commands below start node directly), and
+# npm/npx carry most of the image's known vulnerabilities for a tool nothing
+# runs. Setuid binaries are of no use to an image that runs as `node` under
+# no-new-privileges.
+FROM node:26-bookworm-slim@sha256:3ffc19ea878019d9e9ae8971732ad4a03cda44f167107173174b60ed7c65bed3 AS runtime
 # Spared by the panel's docker prune (--filter label!=panel.preserve=true) so the
 # previous release stays loaded for scripts/rollback-stand.sh.
 LABEL panel.preserve=true
 ENV NODE_ENV=production
 ENV PORT=3000
 RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+  && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY --from=prod-deps /app /app
 COPY --from=builder /out /app
 WORKDIR /app/apps/api

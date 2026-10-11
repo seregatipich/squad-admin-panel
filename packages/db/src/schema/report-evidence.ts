@@ -20,10 +20,10 @@ export const reportEvidence = pgTable(
       .references(() => mediaFiles.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.reportId, table.mediaFileId] }),
-    mediaIdx: index('report_evidence_media_idx').on(table.mediaFileId),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.reportId, table.mediaFileId] }),
+    index('report_evidence_media_idx').on(table.mediaFileId),
+  ],
 );
 
 export type ReportEvidenceRow = typeof reportEvidence.$inferSelect;

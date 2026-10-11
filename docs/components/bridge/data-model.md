@@ -33,7 +33,7 @@ Source: `apps/bridge/internal/rpc/types.go`.
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Caller-assigned request identifier; echoed back in the response. |
-| `method` | string | One of the 27 whitelisted RPC methods. |
+| `method` | string | One of the whitelisted RPC methods (`BRIDGE_METHODS`). |
 | `params` | object (optional) | Method-specific parameters. Omitted for methods that take no params (e.g., `host_info`). |
 | `cancel` | string (optional) | Makes the frame a **cancel frame** (`{ "cancel": "<id>" }`, no `id`/`method`): cancel the in-flight request `<id>` on the same connection. Sent by the client when its own timeout for that request fires. The bridge cancels that request's context and sends no response; an unknown id is ignored. |
 
@@ -369,6 +369,22 @@ Runs `docker rm -f`. If the container does not exist the call succeeds silently.
 
 ---
 
+### `container_inspect_batch`
+
+**Params:** `{ "names": ["squad-0190abcd-...", "squad-0190abce-..."] }` (at most 64 names, each in the container-name allowlist).
+
+**Result:** `{ "containers": [ <container_inspect result>, ... ] }`: one entry per distinct name, in first-seen order; a container docker does not know is `{ "name": ..., "state": "not_found", "running": false, ... }`.
+
+---
+
+### `container_stats_batch`
+
+**Params:** `{ "names": [...] }` as for `container_inspect_batch`.
+
+**Result:** `{ "stats": [ <container_stats result>, ... ] }`: one entry per distinct name, in first-seen order; an unknown container is `{ "name": ..., "found": false }`.
+
+---
+
 ### `container_stats`
 
 **Params:**
@@ -392,12 +408,14 @@ Runs `docker rm -f`. If the container does not exist the call succeeds silently.
 
 **Params:**
 ```json
-{ "name": "squad-0190abcd-...", "tail": 50 }
+{ "name": "squad-0190abcd-...", "tail": 50, "drop_stderr": true }
 ```
+
+`drop_stderr` (optional, default `false`): skip the container's stderr instead of streaming it.
 
 `tail`: number of historical lines to emit before live tailing. Default 0 (no history). `--tail` is always passed to `docker logs`, so 0 or a negative value never replays the whole log; values above 5000 are clamped to 5000.
 
-**Streaming frames:** one per log line, `stream: "stdout"` or `"stderr"`.
+**Streaming frames:** `stream: "stdout"` or `"stderr"`, each carrying the text of one or more log lines: chunks of a pipe are merged until 64 KiB are buffered or 50 ms have passed since the first buffered byte.
 
 **Final result:**
 ```json
@@ -442,7 +460,7 @@ Schedules `systemctl restart panel-host-bridge.service` to run after a 250 ms fl
 
 **Params:** none (request must still be a JSON object: `{}`).
 
-**Result** (source: `panelDiskUsageResult` in `apps/bridge/internal/handlers/handlers.go`):
+**Result** (source: `panelDiskUsageResult` in `apps/bridge/internal/handlers/diskusage.go`):
 
 ```json
 {
@@ -476,8 +494,8 @@ Schedules `systemctl restart panel-host-bridge.service` to run after a 250 ms fl
 | `saved_total_bytes` | int64 | `du -sb /var/lib/squad-panel/saved`, 0 when missing. |
 | `saved_per_server` | array | `du -sb` per immediate subdirectory of `saved/`. Empty array when `saved/` is missing. |
 | `depot_volume_bytes` | int64 | Bytes attributed to the `squad-depot` Docker volume. Already counted inside `docker_volumes`; surfaced separately for the operator UI. |
-| `docker_volumes` | array | Docker volumes from `docker system df -v` filtered to `squad-depot`, `squad-panel_pg-data`, `squad-panel_redis-data`. Always non-null. |
-| `docker_images` | array | Docker images from the same source filtered to repos `squad-server`, `squad-panel/depot-init`, `squad-panel/api`, `squad-panel/web`, `squad-panel/worker`. Always non-null. |
+| `docker_volumes` | array | Panel-owned Docker volumes (`docker volume inspect` + `du`), limited to `squad-depot`, `squad-panel_pg-data`, `squad-panel_redis-data`. Always non-null. |
+| `docker_images` | array | Docker images from `docker image ls` filtered to repos `squad-server`, `squad-panel/depot-init`, `squad-panel/api`, `squad-panel/web`, `squad-panel/worker`. Always non-null. |
 | `audit_archive_bytes` | int64 | `du -sb /var/lib/squad-panel/audit-archive`, 0 when missing. |
 | `total_panel_bytes` | int64 | `configs_bytes + saved_total_bytes + audit_archive_bytes + sum(docker_volumes.bytes) + sum(docker_images.bytes)`. The depot volume is already in `docker_volumes`, so it is **not** added a second time. |
 | `host_total_bytes` | int64 | `int64(statfs.Blocks) * int64(statfs.Bsize)` of `/var/lib/squad-panel` (or its parent if missing). |
@@ -485,7 +503,7 @@ Schedules `systemctl restart panel-host-bridge.service` to run after a 250 ms fl
 | `computed_at` | string | RFC 3339 UTC timestamp; stable across cache hits. |
 | `cache_age_seconds` | int | `0` on a fresh compute, otherwise `floor(time.Since(stored).Seconds())`. |
 
-The full result is cached in-process for 5 minutes (`panelDiskCacheTTL`). Subsequent calls return the same payload with `cache_age_seconds` advanced; `du`, `statfs`, and `docker system df` are not re-invoked until the TTL expires.
+The full result is cached in-process (`panelDiskCacheTTL`, 5 minutes) and served stale-while-revalidate: a cached report is always answered at once with `cache_age_seconds` advanced, and once it is older than the TTL (or `force` asks, at most every 30 s) `du`, `statfs` and `docker image ls` run in the background. See [`panel_disk_usage`](./api.md#panel_disk_usageforce--paneldiskusageresult).
 
 ---
 

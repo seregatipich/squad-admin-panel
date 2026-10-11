@@ -1,6 +1,6 @@
 # Dossier aggregate repair
 
-Operator procedure for correcting the per-player dossier aggregates (`player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills`) from `combat_events`. Nothing runs it automatically: the nightly `worker-stats` guard only reports drift over the last 48 hours and never passes `repair` (see [stats flows](../components/workers/stats/flows.md)).
+Operator procedure for correcting the per-player dossier aggregates (`player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills`) from `combat_events`. Nothing runs it automatically: the `worker-stats` guard (not deployed, no compose service) would only report drift over the last 48 hours and never passes `repair` (see [stats flows](../components/workers/stats/flows.md)).
 
 Run it deliberately, in a quiet window, from a checkout of the repository that has `DATABASE_URL` pointing at the panel database (for the host-published port see "Applying migrations manually" in [migrations.md](./migrations.md)). Do not run it against a database you have not dumped first.
 

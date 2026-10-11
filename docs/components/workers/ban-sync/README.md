@@ -11,7 +11,7 @@ Keeps the panel's copy of third-party ban lists current. For every enabled row o
 - Fetch with a hard timeout, a hard byte cap, an outbound address policy that refuses private destinations, manual redirect handling and an auth header that never leaves the source's origin.
 - Parse `squad_bans_cfg`, `battlemetrics_json`, `json_generic` and `csv` lists.
 - Merge in one transaction: insert new bans, update changed ones (clearing `revoked_at` when a ban reappears), revoke bans that disappeared from the list by setting `revoked_at`. A list that is empty while the source has active bans, or that would revoke more than half of them (and at least 50), is refused as a failed sync instead, unless the source opted out with `parser_config.allow_mass_revoke = true`.
-- Record the outcome on the source row (`last_sync_*`, `imported_count`, `consecutive_failures`), persist and publish `bansync.completed` / `bansync.failed` events, and bump `external-bans:version` after a successful sync.
+- Record the outcome on the source row (`last_sync_*`, `imported_count`, `consecutive_failures`), persist and publish `bansync.completed` / `bansync.failed` events, and bump `external-bans:version` after a successful sync that changed at least one ban.
 - Raise an `alert_events` row on exactly the third consecutive failure when an enabled `custom` alert rule with `config.eventKind = 'bansync.failed'` exists.
 - Publish `worker:heartbeat:ban-sync` every 5 s and emit `ban_sync.*` diagnostic events.
 
@@ -38,7 +38,6 @@ apps/workers/ban-sync/
     manual-queue.ts   - runManualQueueLoop(): XREADGROUP consumer for bansync:manual
     events.ts         - bansync.* envelopes, persistAndPublish()
     alerts.ts         - raiseBanSyncFailureAlert()
-    crypto.ts         - AES-256-GCM decryption of auth_header_encrypted
   test/               - 13 files, see testing.md
   vitest.config.ts
 ```

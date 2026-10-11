@@ -27,9 +27,9 @@ import {
   roleCeilingError,
 } from '../lib/role-guards.js';
 import { checkGrantsWithinActor, checkRoleWithinActor } from '../lib/role-hierarchy.js';
-import { revokeAllForPlayer } from '../lib/sessions.js';
+import { revokeAllForPlayers } from '../lib/sessions.js';
 
-const colorSchema = z.string().refine(isRoleColor, { message: 'invalid color' });
+const colorSchema = z.string().max(16).refine(isRoleColor, { message: 'invalid color' });
 /** Role names become Admins.cfg group names verbatim, so they must not alter its syntax (#11). */
 const roleNameSchema = z
   .string()
@@ -42,7 +42,9 @@ const roleNameSchema = z
  * unique violation.
  */
 const squadPermissionsArraySchema = z
-  .array(z.string().refine(isSquadPermissionKey, { message: 'unknown squad permission key' }))
+  .array(
+    z.string().max(64).refine(isSquadPermissionKey, { message: 'unknown squad permission key' }),
+  )
   .max(SQUAD_PERMISSIONS.length)
   .transform((keys) => [...new Set(keys)]);
 
@@ -270,9 +272,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
 
   // A role that loses panel_access must not leave its members' live sessions behind.
   async function revokeMemberSessions(playerIds: string[]): Promise<void> {
-    for (const playerId of playerIds) {
-      await revokeAllForPlayer(app.db, app.redis, playerId, app.liveBus);
-    }
+    await revokeAllForPlayers(app.db, app.redis, playerIds, app.liveBus);
   }
 
   fast.get('/api/v1/roles', { config: { permissions: ['role:view'], audit: false } }, async () => {

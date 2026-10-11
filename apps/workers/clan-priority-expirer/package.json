@@ -7,13 +7,14 @@
     "dev": "tsx watch src/index.ts",
     "start": "node --enable-source-maps dist/index.js",
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
     "@squad/db": "workspace:*",
     "@squad/diag": "workspace:*",
+    "@squad/shared-types": "workspace:*",
     "@squad/worker-kit": "workspace:*",
     "drizzle-orm": "^0.45.3",
     "ioredis": "^6.0.0"

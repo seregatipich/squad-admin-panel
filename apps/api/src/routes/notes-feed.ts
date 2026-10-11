@@ -1,24 +1,12 @@
-import { playerNameHistory, playerNotes, players, roles } from '@squad/db/schema';
-import {
-  and,
-  desc,
-  eq,
-  exists,
-  gte,
-  ilike,
-  isNotNull,
-  isNull,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { playerNotes, players, roles } from '@squad/db/schema';
+import { and, desc, eq, gte, ilike, isNotNull, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
 import { panelGuard } from '../lib/panel-guard.js';
+import { playerNameMatch } from '../lib/player-name-search.js';
 import { escapeLike } from '../lib/sql-like.js';
 
 const PAGE_SIZE_DEFAULT = 50;
@@ -176,20 +164,6 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
       .leftJoin(deleterPlayer, eq(deleterPlayer.id, playerNotes.deletedBy));
   }
 
-  function nameHistoryExists(pattern: string): SQL {
-    return exists(
-      app.db
-        .select({ one: sql`1` })
-        .from(playerNameHistory)
-        .where(
-          and(
-            eq(playerNameHistory.playerId, playerNotes.playerId),
-            ilike(playerNameHistory.name, pattern),
-          ),
-        ),
-    );
-  }
-
   function filters(query: FilterInput, canEditRoles: boolean): SQL[] {
     const clauses: SQL[] = [];
     if (!(canEditRoles && query.includeDeleted === 'true')) {
@@ -200,9 +174,10 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
     if (query.dateFrom) clauses.push(gte(playerNotes.createdAt, query.dateFrom));
     if (query.dateTo) clauses.push(lte(playerNotes.createdAt, query.dateTo));
     if (query.player) {
-      const pattern = `%${escapeLike(query.player)}%`;
-      const match = or(ilike(targetPlayer.canonicalName, pattern), nameHistoryExists(pattern));
-      if (match) clauses.push(match);
+      // The normalised-name search the other feeds share: served by the
+      // pg_trgm indexes on both name columns (migration 0126), where the old
+      // ILIKE on `canonical_name` / `player_name_history.name` had none.
+      clauses.push(playerNameMatch(playerNotes.playerId, query.player) ?? sql`false`);
     }
     return clauses;
   }

@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -344,5 +345,112 @@ func TestCPUPercent_ClampedAndNoWrap(t *testing.T) {
 		if got := cpuPercent(&c.prev, &c.cur); got != c.want {
 			t.Errorf("%s: cpuPercent = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// Regression: two callers sharing the cache (the 15 s sampler and a dashboard
+// poll) used to move the baseline on every call. A call inside the threshold
+// then left CPU and network at zero, advanced the baseline, and the sampler's
+// next call measured a few milliseconds and wrote a zero sample into history.
+func TestMetricsCache_CallWithinThresholdDoesNotMoveTheBaseline(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 4, 24, 10, 0, 0, 0, time.UTC)}
+	at := func(d time.Duration) time.Time { return clk.now.Add(d) }
+	calls := []*sample{
+		{idle: 1000, total: 10000, net: map[string]netCounters{"eth0": {rx: 0, tx: 0}}, sampledAt: at(0)},
+		// 100 ms after the baseline: too soon for a delta.
+		{idle: 1050, total: 10100, net: map[string]netCounters{"eth0": {rx: 1000, tx: 1000}}, sampledAt: at(100 * time.Millisecond)},
+		// 15 s after the baseline: the sampler's turn.
+		{idle: 8000, total: 25000, net: map[string]netCounters{"eth0": {rx: 150_000, tx: 30_000}}, sampledAt: at(15 * time.Second)},
+	}
+	idx := 0
+	cache := NewMetricsCache(func() *sample { s := calls[idx]; idx++; return s }, clk.Now, 200*time.Millisecond)
+
+	cache.Sample("/")
+	early := cache.Sample("/")
+	if early.CPUPercent != 0 || early.NetRxBytesPerSec != 0 {
+		t.Fatalf("a call inside the threshold has no rates yet, got cpu=%v rx=%v", early.CPUPercent, early.NetRxBytesPerSec)
+	}
+	sampler := cache.Sample("/")
+
+	if sampler.CPUPercent <= 0 {
+		t.Errorf("the sampler's call must measure over the full 15 s window, cpu_percent = %v", sampler.CPUPercent)
+	}
+	if want := 150_000.0 / 15; sampler.NetRxBytesPerSec != want {
+		t.Errorf("net_rx = %v, want %v (the whole window, not the 14.9 s after the early call)", sampler.NetRxBytesPerSec, want)
+	}
+}
+
+// A call inside the threshold answers with the latest computed rates, not zeros.
+func TestMetricsCache_CallWithinThresholdReusesTheLatestRates(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 4, 24, 10, 0, 0, 0, time.UTC)}
+	at := func(d time.Duration) time.Time { return clk.now.Add(d) }
+	calls := []*sample{
+		{idle: 1000, total: 10000, net: map[string]netCounters{"eth0": {rx: 0, tx: 0}}, sampledAt: at(0)},
+		{idle: 2000, total: 20000, net: map[string]netCounters{"eth0": {rx: 10_000, tx: 4_000}}, sampledAt: at(time.Second)},
+		{idle: 2010, total: 20100, net: map[string]netCounters{"eth0": {rx: 10_100, tx: 4_100}}, sampledAt: at(time.Second + 50*time.Millisecond)},
+	}
+	idx := 0
+	cache := NewMetricsCache(func() *sample { s := calls[idx]; idx++; return s }, clk.Now, 200*time.Millisecond)
+
+	cache.Sample("/")
+	computed := cache.Sample("/")
+	soon := cache.Sample("/")
+
+	if computed.NetRxBytesPerSec != 10_000 || computed.CPUPercent <= 0 {
+		t.Fatalf("unexpected computed rates: %+v", computed)
+	}
+	if soon.CPUPercent != computed.CPUPercent || soon.NetRxBytesPerSec != computed.NetRxBytesPerSec || soon.NetTxBytesPerSec != computed.NetTxBytesPerSec {
+		t.Errorf("a call inside the threshold must repeat the latest rates: computed=%+v soon=%+v", computed, soon)
+	}
+}
+
+// A clock that steps backwards must not freeze the cache on a baseline in the future.
+func TestMetricsCache_ClockStepBackReplacesTheBaseline(t *testing.T) {
+	clk := &fakeClock{now: time.Date(2026, 4, 24, 10, 0, 0, 0, time.UTC)}
+	calls := []*sample{
+		{idle: 1000, total: 10000, net: map[string]netCounters{}, sampledAt: clk.now.Add(time.Hour)},
+		{idle: 1000, total: 10000, net: map[string]netCounters{}, sampledAt: clk.now},
+		{idle: 2000, total: 20000, net: map[string]netCounters{}, sampledAt: clk.now.Add(time.Second)},
+	}
+	idx := 0
+	cache := NewMetricsCache(func() *sample { s := calls[idx]; idx++; return s }, clk.Now, 200*time.Millisecond)
+	cache.Sample("/")
+	cache.Sample("/")
+	if m := cache.Sample("/"); m.CPUPercent <= 0 {
+		t.Errorf("after the step back the cache must measure again, cpu_percent = %v", m.CPUPercent)
+	}
+}
+
+// host_info forks `docker --version` and reads /proc; the static part is read
+// once and only the uptime and addresses are refreshed per call.
+func TestInfo_ReadsStaticFactsOnce(t *testing.T) {
+	staticInfoOnce = sync.Once{}
+	previous := dockerVersionFn
+	t.Cleanup(func() {
+		dockerVersionFn = previous
+		staticInfoOnce = sync.Once{}
+	})
+	forks := 0
+	dockerVersionFn = func() string { forks++; return "Docker version 99.0.0" }
+
+	first, err := Info()
+	if err != nil {
+		t.Fatalf("Info: %v", err)
+	}
+	second, err := Info()
+	if err != nil {
+		t.Fatalf("Info: %v", err)
+	}
+	if forks != 1 {
+		t.Fatalf("docker --version ran %d times for two Info calls, want 1", forks)
+	}
+	if first.DockerVersion != "Docker version 99.0.0" || second.DockerVersion != first.DockerVersion {
+		t.Errorf("docker version = %q / %q", first.DockerVersion, second.DockerVersion)
+	}
+	if second.Hostname == "" || second.Kernel == "" || second.RAMTotalBytes <= 0 {
+		t.Errorf("static facts missing from the second call: %+v", second)
+	}
+	if second.UptimeSeconds <= 0 || second.IPAddresses == nil {
+		t.Errorf("per-call facts missing: uptime=%d ips=%v", second.UptimeSeconds, second.IPAddresses)
 	}
 }

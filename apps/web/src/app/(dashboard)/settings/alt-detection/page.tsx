@@ -131,7 +131,7 @@ export default function AltDetectionPage() {
     void reload();
   }, [reload]);
 
-  async function addIgnoredIp(e: React.FormEvent) {
+  async function addIgnoredIp(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const cidr = newCidr.trim();
     if (!isValidIpOrCidr(cidr)) {
@@ -172,7 +172,7 @@ export default function AltDetectionPage() {
     }
   }
 
-  async function saveSettings(e: React.FormEvent) {
+  async function saveSettings(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!settings) return;
     const validationError = validateAltDetectionSettingsForm(settings);

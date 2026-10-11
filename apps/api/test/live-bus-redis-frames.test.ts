@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import Redis from 'ioredis';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
@@ -34,6 +34,39 @@ describe('live-bus Redis frames', () => {
     await app?.close();
     await app?.redis.quit();
     await publisher?.quit();
+  });
+
+  it('delivers a local publish once and does not parse its own echo from Redis', async () => {
+    const marker = `own-echo-${Date.now()}`;
+    const sentinel = `own-echo-sentinel-${Date.now()}`;
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      app.liveBus.publish({
+        type: 'server.status',
+        ts: marker,
+        data: { server_id: 's1', status: 'running', source: 'reconciler' },
+      });
+      // Same connection, so pub/sub keeps publish order: once the sentinel is
+      // delivered, the echo of the publish above has been through the
+      // subscriber already.
+      await app.redis.publish(
+        'live-bus',
+        JSON.stringify({
+          type: 'server.status',
+          ts: sentinel,
+          data: { server_id: 's1', status: 'running', source: 'reconciler' },
+        }),
+      );
+      await waitFor(() => received.some((event) => event.ts === sentinel));
+
+      expect(received.filter((event) => event.ts === marker)).toHaveLength(1);
+      const parsedOwnEcho = parse.mock.calls.some(
+        ([text]) => typeof text === 'string' && text.includes(marker),
+      );
+      expect(parsedOwnEcho).toBe(false);
+    } finally {
+      parse.mockRestore();
+    }
   });
 
   it('delivers a well-formed frame of a known type and drops unknown or malformed ones', async () => {

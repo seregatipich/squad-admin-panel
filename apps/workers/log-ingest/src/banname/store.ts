@@ -4,27 +4,18 @@ import {
   type BannedNameMatchType,
   buildBannedNameKickMessage,
 } from '@squad/shared-config/banned-names';
-import {
-  type EventEnvelope,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
-import { eq, or, sql } from 'drizzle-orm';
+import type { EventEnvelope } from '@squad/shared-types';
+import { eq, or, type SQL, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { persistEventEnvelope } from '../event-store.js';
+import {
+  announceEnforcementEvent,
+  claimEnforcementCooldown,
+  countKickAndCheckEscalation,
+  enqueueKick,
+} from '../kick-enforcement.js';
 import { createPlayerWithHistory } from '../player-identity/create-player.js';
-import { publish } from '../publish.js';
 import type { BannedNameRuleCache } from './rules-cache.js';
-
-const LIVE_BUS_CHANNEL = 'live-bus';
-
-/** No two kicks/alerts for the same identity+rule within this window (kick-loop prevention). */
-const COOLDOWN_SECONDS = 60;
-/** Rolling window over which repeated kicks of the same player are counted for escalation. */
-const ESCALATION_WINDOW_SECONDS = 600;
-/** The 4th kick (i.e. count > this) within the window is downgraded to alert-only. */
-const ESCALATION_KICK_THRESHOLD = 3;
 
 export { buildBannedNameKickMessage };
 
@@ -32,7 +23,7 @@ export { buildBannedNameKickMessage };
 export interface HandleBannedNameEventParams {
   /** Server whose RCON stream and moderation ledger receive the action. */
   serverId: string;
-  /** A `player.connected` or `player.name_changed` event envelope. */
+  /** A `player.connected` event envelope. */
   event: EventEnvelope;
 }
 
@@ -62,7 +53,7 @@ async function resolveByIdentity(
   db: DatabaseClient,
   identity: { eosId: string | null; steamId64: string | null },
 ): Promise<{ id: string } | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
   if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
   if (filters.length === 0) return null;
@@ -100,11 +91,10 @@ async function resolveOrCreatePlayer(
 }
 
 /**
- * BANNAME-2 enforcement for `player.connected` and `player.name_changed`.
+ * BANNAME-2 enforcement for `player.connected`.
  * Matches the event's current nickname against cached active rules and, on a
  * hit, kicks (via worker-rcon) or alerts, records the moderation ledger entry,
- * and emits a `banname.matched` event plus live-bus frame. Both event types use
- * this single path so cooldown and escalation behavior cannot diverge.
+ * and emits a `banname.matched` event plus live-bus frame.
  *
  * @param db - Database used for player resolution and enforcement records.
  * @param redis - Redis client used for cooldowns, RCON commands, and live events.
@@ -118,7 +108,7 @@ export async function handleBannedNameEvent(
   { serverId, event }: HandleBannedNameEventParams,
   cache: BannedNameRuleCache,
 ): Promise<BannedNameEventOutcome> {
-  if (event.type !== 'player.connected' && event.type !== 'player.name_changed') {
+  if (event.type !== 'player.connected') {
     return { outcome: 'ignored' };
   }
   const payload = event.payload as BannedNameEventPayload;
@@ -130,8 +120,9 @@ export async function handleBannedNameEvent(
   // so the cooldown gate never needs a DB roundtrip before it can bail.
   const identity = payload.eos_id ?? payload.steam_id64;
   const cooldownKey = `banname:cooldown:${identity}:${match.ruleId}`;
-  const claimed = await redis.set(cooldownKey, '1', 'EX', COOLDOWN_SECONDS, 'NX');
-  if (!claimed) return { outcome: 'cooldown', ruleId: match.ruleId };
+  if (!(await claimEnforcementCooldown(redis, cooldownKey))) {
+    return { outcome: 'cooldown', ruleId: match.ruleId };
+  }
 
   const playerId = await resolveOrCreatePlayer(db, {
     eosId: payload.eos_id,
@@ -139,49 +130,16 @@ export async function handleBannedNameEvent(
     name: payload.name,
   });
 
-  let effectiveAction: BannedNameAction = match.action;
-  let escalated = false;
-  if (match.action === 'kick') {
-    const kicksKey = `banname:kicks:${identity}`;
-    // INCR and EXPIRE NX travel in one MULTI so a crash between them cannot
-    // leave a counter without a TTL (which would pin the player at 'alert' forever).
-    const counted = await redis
-      .multi()
-      .incr(kicksKey)
-      .expire(kicksKey, ESCALATION_WINDOW_SECONDS, 'NX')
-      .exec();
-    const kicksCount = Number(counted?.[0]?.[1]);
-    if (kicksCount > ESCALATION_KICK_THRESHOLD) {
-      effectiveAction = 'alert';
-      escalated = true;
-    }
-  }
+  // A kick past the escalation threshold is downgraded to an alert.
+  const escalated =
+    match.action === 'kick' &&
+    (await countKickAndCheckEscalation(redis, `banname:kicks:${identity}`));
+  const effectiveAction: BannedNameAction = escalated ? 'alert' : match.action;
 
-  let kickEnqueued = false;
-  if (effectiveAction === 'kick') {
-    const target = payload.eos_id ?? payload.steam_id64;
-    const request = rconCommandRequestSchema.parse({
-      request_id: uuidv7(),
-      command: 'AdminKick',
-      args: [target, buildBannedNameKickMessage(match.reason)],
-      actor_player_id: null,
-      enqueued_at: new Date().toISOString(),
-    });
-    try {
-      await redis.xadd(
-        rconCommandStream(serverId),
-        'MAXLEN',
-        '~',
-        '500',
-        '*',
-        'request',
-        JSON.stringify(request),
-      );
-      kickEnqueued = true;
-    } catch {
-      kickEnqueued = false;
-    }
-  }
+  const kickEnqueued =
+    effectiveAction === 'kick'
+      ? await enqueueKick(redis, serverId, identity, buildBannedNameKickMessage(match.reason))
+      : false;
 
   if (playerId) {
     await db.insert(moderationActions).values({
@@ -222,25 +180,14 @@ export async function handleBannedNameEvent(
       escalated,
     },
   };
-  await persistEventEnvelope(db, matchedEvent).catch(() => undefined);
-  await publish(redis, matchedEvent).catch(() => undefined);
-  await redis
-    .publish(
-      LIVE_BUS_CHANNEL,
-      JSON.stringify({
-        type: 'banname.matched',
-        ts: matchedEvent.ts,
-        data: {
-          playerId,
-          ruleId: match.ruleId,
-          nickname: payload.name,
-          action: effectiveAction,
-          escalated,
-          serverId,
-        },
-      }),
-    )
-    .catch(() => undefined);
+  await announceEnforcementEvent(db, redis, matchedEvent, {
+    playerId,
+    ruleId: match.ruleId,
+    nickname: payload.name,
+    action: effectiveAction,
+    escalated,
+    serverId,
+  });
 
   return {
     outcome: 'handled',

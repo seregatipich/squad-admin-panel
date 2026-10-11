@@ -6,19 +6,16 @@ import {
   compileChatFlagRule,
   compileChatFlagRules,
   detectChatFlag,
-  isChatFlagLocale,
   isChatFlagPatternType,
   validateChatFlagPattern,
 } from '../src/chat-flag-rules.js';
 
-describe('chat flag pattern type / locale guards', () => {
+describe('chat flag pattern type guard and locales', () => {
   it('recognizes valid pattern types and locales', () => {
     expect(CHAT_FLAG_PATTERN_TYPES).toEqual(['word', 'regex']);
     expect(CHAT_FLAG_LOCALES).toEqual(['all', 'ru', 'en']);
     expect(isChatFlagPatternType('word')).toBe(true);
     expect(isChatFlagPatternType('glob')).toBe(false);
-    expect(isChatFlagLocale('ru')).toBe(true);
-    expect(isChatFlagLocale('de')).toBe(false);
   });
 });
 
@@ -117,6 +114,32 @@ describe('validateChatFlagPattern', () => {
         ok: false,
         error: 'overlapping_quantifiers',
       });
+    }
+  });
+
+  // Measured at 128-166 ms on 300-400 character messages while none of the
+  // quantifier shapes above matched them.
+  it('rejects numeric and named backreferences', () => {
+    for (const evil of [
+      '(a+)\\1+$',
+      '(.+)\\1+x',
+      '(\\w+)\\s\\1\\s\\1',
+      '(a)\\1',
+      '(x)\\9',
+      'ab(c)\\2',
+      '(?<w>a+)\\k<w>+$',
+      '\\1',
+    ]) {
+      expect(validateChatFlagPattern(evil, 'regex'), `expected ${evil} to be rejected`).toEqual({
+        ok: false,
+        error: 'backreference',
+      });
+    }
+  });
+
+  it('does not mistake an escaped backslash, NUL or a character class for a backreference', () => {
+    for (const safe of ['a\\\\1', 'a\\0b', '[\\1]x', 'ab\\kc', '(a)b']) {
+      expect(validateChatFlagPattern(safe, 'regex'), safe).toEqual({ ok: true });
     }
   });
 

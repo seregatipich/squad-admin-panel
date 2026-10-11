@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 func TestRealRunEcho(t *testing.T) {
@@ -76,7 +78,7 @@ func TestRealStreamNilCallbacks(t *testing.T) {
 }
 
 func TestFakeRecordsCalls(t *testing.T) {
-	f := &Fake{Stdout: []byte("out"), Stderr: []byte("err"), Exit: 1}
+	f := &runnertest.Fake{Stdout: []byte("out"), Stderr: []byte("err"), Exit: 1}
 	stdout, stderr, exit, _ := f.Run(context.Background(), "cmd", []string{"a", "b"}, []string{"K=V"})
 	if string(stdout) != "out" || string(stderr) != "err" || exit != 1 {
 		t.Fatalf("unexpected fake result")
@@ -97,7 +99,7 @@ func TestFakeRecordsCalls(t *testing.T) {
 }
 
 func TestFakeStreamCallsCallbacks(t *testing.T) {
-	f := &Fake{Stdout: []byte("stream-out"), Stderr: []byte("stream-err")}
+	f := &runnertest.Fake{Stdout: []byte("stream-out"), Stderr: []byte("stream-err")}
 	var gotOut, gotErr []byte
 	exit, _ := f.Stream(context.Background(), "s", nil, nil,
 		func(data []byte) { gotOut = append(gotOut, data...) },
@@ -115,8 +117,8 @@ func TestFakeStreamCallsCallbacks(t *testing.T) {
 }
 
 func TestFakeOnRunCallback(t *testing.T) {
-	var capturedCall FakeCall
-	f := &Fake{OnRun: func(c FakeCall) { capturedCall = c }}
+	var capturedCall runnertest.FakeCall
+	f := &runnertest.Fake{OnRun: func(c runnertest.FakeCall) { capturedCall = c }}
 	_, _, _, _ = f.Run(context.Background(), "docker", []string{"ps"}, nil)
 	if capturedCall.Cmd != "docker" {
 		t.Fatalf("OnRun not called or wrong cmd=%q", capturedCall.Cmd)
@@ -125,7 +127,7 @@ func TestFakeOnRunCallback(t *testing.T) {
 
 func TestRunnerInterfaceCompliance(t *testing.T) {
 	var _ Runner = Real{}
-	var _ Runner = &Fake{}
+	var _ Runner = &runnertest.Fake{}
 }
 
 // Regression for #74 (finding #420): a cancelled or timed-out command was
