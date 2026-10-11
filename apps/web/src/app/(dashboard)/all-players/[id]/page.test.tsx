@@ -278,7 +278,7 @@ describe('PlayerDetailPage', () => {
   it('hides EOS copy button when eos_id is null', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: false }));
     await renderPage();
-    await screen.findByText('OldNick');
+    await screen.findByText('EOS ID');
     expect(screen.queryByRole('button', { name: /скопировать/i })).not.toBeInTheDocument();
   });
 

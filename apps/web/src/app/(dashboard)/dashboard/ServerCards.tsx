@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { FactionFlag } from '@/components/FactionFlag';
 import { layerGamemode, MapArt, mapBaseName } from '@/components/MapArt';
 import {
@@ -56,7 +56,7 @@ const RCON_STATUS: Record<string, StatusStyle> = {
  * раньше приходилось открывать страницу сервера. Плитки сортируются как
  * ответ API (по имени).
  */
-export function ServerCards({
+export const ServerCards = memo(function ServerCards({
   servers,
   loading,
   error,
@@ -135,7 +135,7 @@ export function ServerCards({
       )}
     </Card>
   );
-}
+});
 
 function ServerCard({
   server,

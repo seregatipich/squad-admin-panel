@@ -14,6 +14,7 @@ import {
   StatusDot,
   type StatusState,
 } from '@/components/ui';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { type A2sStatus, a2sView } from './a2s-view';
@@ -94,6 +95,9 @@ interface ServerResponse {
 
 const POLL_INTERVAL_MS = 3000;
 
+/** Stable stand-in for the permissions before `/me` answers, so memoized children keep their props. */
+const NO_PERMISSIONS: readonly string[] = [];
+
 /**
  * Состояние контейнера словами и тоном. Английские `running`/`stopped` в
  * русском интерфейсе не остаются: тон дублируется подписью (§5), а незнакомое
@@ -152,22 +156,18 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
     intervalMs: POLL_INTERVAL_MS,
     pauseWhenHidden: true,
   });
-  // Permission fetch is best-effort; chat UI simply stays hidden without it.
-  const { data: me } = useApiResource<{
-    squad_permissions?: string[];
-    permissions?: string[];
-    combat_view?: boolean;
-  }>('/api/v1/me');
+  const { me } = useMe();
+  const panelPermissions = me?.permissions ?? NO_PERMISSIONS;
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canChangeMap = me?.squad_permissions?.includes('changemap') ?? false;
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
   // Лента чата читается через `GET /api/v1/chat/messages` и WS, обе требуют `events:view`.
-  const canViewChat = me?.permissions?.includes('events:view') ?? false;
-  const canDownloadLogs = me?.permissions?.includes('server:download_logs') ?? false;
-  const canSyncAdminsCfg = me?.permissions?.includes('admin_group:edit') ?? false;
+  const canViewChat = hasPermission(me, 'events:view');
+  const canDownloadLogs = hasPermission(me, 'server:download_logs');
+  const canSyncAdminsCfg = hasPermission(me, 'admin_group:edit');
   const modPermissions = useMemo(
-    () => (me?.permissions ?? []).filter((key) => key.startsWith('mod:')),
-    [me],
+    () => panelPermissions.filter((key) => key.startsWith('mod:')),
+    [panelPermissions],
   );
   const onLiveStatus = useCallback(
     (event: { data: { server_id: string; status: string } }) => {
@@ -303,7 +303,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
         serverId={server.id}
         canChat={canChat}
         modPermissions={modPermissions}
-        panelPermissions={me?.permissions ?? []}
+        panelPermissions={panelPermissions}
         canViewCombat={me?.combat_view === true}
       />
 
