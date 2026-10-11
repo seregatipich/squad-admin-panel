@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Card, CardBody, CardHeader, InlineBanner, Skeleton } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiResult, describeHttpError } from '@/lib/api';
+import { hasPermission } from '@/lib/me-context';
 import { useSectionResource } from '@/lib/use-section-resource';
 import {
   buildDiscordLinkUrl,
@@ -54,7 +55,7 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
   if (hidden) return null;
 
   const isSelf = me !== null && me.player_id === playerId;
-  const canForceUnlink = me !== null && !isSelf && me.permissions.includes('user:manage_roles');
+  const canForceUnlink = !isSelf && hasPermission(me, 'user:manage_roles');
 
   async function unlink(attempt: UnlinkAttempt): Promise<void> {
     setBusy(true);
