@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,8 +21,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
-import { formatCount, formatDuration, rankBadgeTone } from '../helpers';
+import { apiFetch } from '@/lib/api';
+import { describeLeaderboardError, formatCount, formatDuration, rankBadgeTone } from '../helpers';
 import {
   BONUS_PERIODS,
   type BonusLeaderboardBody,
@@ -32,6 +33,8 @@ import {
   playerHref,
   valueColumnLabel,
 } from './helpers';
+
+const MALFORMED_BODY_MESSAGE = 'Некорректный ответ сервера';
 
 export default function BonusLeaderboardPage() {
   return (
@@ -83,7 +86,7 @@ function BonusLeaderboardBrowser() {
     setError(null);
     apiFetch<BonusLeaderboardBody>(`/api/v1/leaderboards/bonuses?${buildApiQuery(period)}`)
       .then((body) => {
-        if (!Array.isArray(body?.rows)) throw new Error('Некорректный ответ сервера');
+        if (!Array.isArray(body?.rows)) throw new Error(MALFORMED_BODY_MESSAGE);
         return body;
       })
       .then((body) => {
@@ -91,7 +94,11 @@ function BonusLeaderboardBrowser() {
       })
       .catch((err: unknown) => {
         if (!current()) return;
-        setError(describeHttpError(err));
+        setError(
+          err instanceof Error && err.message === MALFORMED_BODY_MESSAGE
+            ? MALFORMED_BODY_MESSAGE
+            : describeLeaderboardError(err),
+        );
         setData(null);
       })
       .finally(() => {
@@ -203,12 +210,12 @@ function BonusTable({
                 )}
               </Td>
               <Td>
-                <a
+                <Link
                   href={playerHref(row)}
                   className="font-medium text-accent no-underline hover:brightness-110"
                 >
                   {row.current_name}
-                </a>
+                </Link>
               </Td>
               <Td numeric className="text-xs">
                 {formatCount(row.value)}
