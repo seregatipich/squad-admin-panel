@@ -21,9 +21,7 @@ function isConstraintViolation(err: unknown, constraintName: string): boolean {
   for (let depth = 0; current != null && depth < MAX_CAUSE_CHAIN_DEPTH; depth++) {
     if (typeof current === 'object') {
       const candidate = current as { code?: unknown; constraint_name?: unknown };
-      if (candidate.code === '23514' && candidate.constraint_name === constraintName) {
-        return true;
-      }
+      if (candidate.code === '23514' && candidate.constraint_name === constraintName) return true;
     }
     current = (current as { cause?: unknown } | null)?.cause;
   }

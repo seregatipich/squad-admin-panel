@@ -252,8 +252,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
 
       req.auditSnapshots = { targetId: created.id, after: serializeApplication(created) };
 
-      reply.code(201);
-      return serializeApplication(created);
+      return reply.code(201).send(serializeApplication(created));
     },
   );
 

@@ -119,8 +119,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
         if (code === '23503') return reply.code(400).send({ error: 'invalid_primary_server' });
         throw err;
       }
-      reply.code(201);
-      return toClanDto(created);
+      return reply.code(201).send(toClanDto(created));
     },
   );
 

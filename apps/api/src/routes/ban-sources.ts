@@ -314,8 +314,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
       if (!created) throw new Error('external_ban_sources insert returned no row');
       const publicSource = toPublic(created, 0);
       req.auditSnapshots = { targetId: id, after: auditSnapshot(publicSource) };
-      reply.code(201);
-      return publicSource;
+      return reply.code(201).send(publicSource);
     },
   );
 

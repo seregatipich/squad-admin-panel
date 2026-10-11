@@ -180,8 +180,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
         context: { deduped },
       };
 
-      reply.code(201);
-      return serializeMediaFile(row);
+      return reply.code(201).send(serializeMediaFile(row));
     },
   );
 
@@ -220,8 +219,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
 
       req.auditSnapshots = { targetId: id, after: serializeMediaFile(row) };
 
-      reply.code(201);
-      return serializeMediaFile(row);
+      return reply.code(201).send(serializeMediaFile(row));
     },
   );
 

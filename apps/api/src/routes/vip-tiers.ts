@@ -155,8 +155,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
 
       req.auditSnapshots = { targetId: id, before: null, after: serialize(after) };
 
-      reply.code(201);
-      return serialize(after);
+      return reply.code(201).send(serialize(after));
     },
   );
 

@@ -17,9 +17,7 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         return { status: res.status };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        if (/closed|reset|EPIPE/i.test(message)) {
-          return { status: 'restarting' };
-        }
+        if (/closed|reset|EPIPE/i.test(message)) return { status: 'restarting' };
         return reply.code(502).send({ error: 'bridge_unreachable', detail: message });
       }
     },

@@ -132,8 +132,7 @@ const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) =>
       // A new mapping changes what every holder of the panel role should have
       // in Discord, so re-derive everyone rather than guess.
       await publishDiscordRoleSync(app.redis, null, 'role_mapping.create', app.log);
-      reply.code(201);
-      return view;
+      return reply.code(201).send(view);
     },
   );
 

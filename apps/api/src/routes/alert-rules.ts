@@ -183,8 +183,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = inserted[0];
       if (!row) return reply.code(500).send({ error: 'insert_failed' });
-      reply.code(201);
-      return serializeRule(row);
+      return reply.code(201).send(serializeRule(row));
     },
   );
 

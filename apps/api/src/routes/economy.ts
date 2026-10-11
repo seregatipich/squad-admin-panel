@@ -157,9 +157,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         if (!current) return { status: 'not_found' as const };
 
         const nextBalance = current.balance + amount;
-        if (nextBalance < 0) {
-          return { status: 'insufficient' as const, balance: current.balance };
-        }
+        if (nextBalance < 0) return { status: 'insufficient' as const, balance: current.balance };
 
         const inserted = await tx
           .insert(bonusTransactions)
@@ -284,10 +282,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [playerId],
         newRoleId: tier.roleId,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
 
       // Bound outside the transaction callback: property narrowing from the
       // guard above does not survive into a closure.

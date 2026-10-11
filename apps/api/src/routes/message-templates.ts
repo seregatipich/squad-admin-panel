@@ -107,8 +107,7 @@ const messageTemplatesRoutes: FastifyPluginAsync = async (app) => {
         .returning();
       const row = inserted[0];
       if (!row) return reply.code(500).send({ error: 'insert_failed' });
-      reply.code(201);
-      return serialize(row);
+      return reply.code(201).send(serialize(row));
     },
   );
 

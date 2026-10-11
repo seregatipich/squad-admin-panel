@@ -85,8 +85,7 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
         },
       };
 
-      reply.code(201);
-      return response;
+      return reply.code(201).send(response);
     },
   );
 };

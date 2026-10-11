@@ -209,8 +209,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
         data: { player_id: playerId, note: dto },
       });
 
-      reply.code(201);
-      return dto;
+      return reply.code(201).send(dto);
     },
   );
 

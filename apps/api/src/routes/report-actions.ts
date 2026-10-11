@@ -334,10 +334,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
           () => undefined,
         );
       }
-      if (failure) {
-        reply.code(502);
-        return failure;
-      }
+      if (failure) return reply.code(502).send(failure);
       // biome-ignore lint/style/noNonNullAssertion: no failure means the primary target was applied
       const insertedId = primaryActionId!;
 

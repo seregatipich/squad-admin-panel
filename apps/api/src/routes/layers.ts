@@ -56,9 +56,7 @@ const layersRoutes: FastifyPluginAsync = async (app) => {
       const etag = computeEtag(body);
       void reply.header('etag', etag);
       void reply.header('cache-control', 'private, no-cache');
-      if (ifNoneMatchHits(req.headers['if-none-match'], etag)) {
-        return reply.code(304).send();
-      }
+      if (ifNoneMatchHits(req.headers['if-none-match'], etag)) return reply.code(304).send();
       void reply.header('content-type', 'application/json; charset=utf-8');
       return body;
     },

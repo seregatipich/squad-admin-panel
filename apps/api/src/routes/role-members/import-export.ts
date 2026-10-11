@@ -97,10 +97,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
       const beyond = await roleGrantBeyondActor(app.db, role.id, requestUser(req).permissions);
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
 
       const lines = req.body.csv.split(/\r\n|\r|\n/).filter((line) => line.trim().length > 0);
       if (lines.length > IMPORT_MAX_ROWS) {
@@ -181,10 +178,7 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         playerIds: assignments.map((a) => a.playerId),
         newRoleId: role.id,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       await app.db.transaction(async (tx) => {
         // One UPDATE … FROM (VALUES …) for the whole file (at most
         // IMPORT_MAX_ROWS rows, 2 bind parameters each — far below
