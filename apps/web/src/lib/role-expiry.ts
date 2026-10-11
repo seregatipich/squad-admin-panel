@@ -28,6 +28,19 @@ export function buildRoleAssignPayload(
   };
 }
 
+/**
+ * The earliest expiry day the API accepts: today in UTC. An expiry is the end
+ * of its UTC day (see {@link buildRoleAssignPayload}), so an earlier day —
+ * which a browser west of UTC still shows as "today" in the evening — is
+ * already in the past and the API refuses it with `role_expiry_must_be_future`.
+ *
+ * @param now - Reference clock.
+ * @returns The day as `YYYY-MM-DD`, for the date picker's `min`.
+ */
+export function minRoleExpiryDateValue(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
 export function toRoleExpiryDateValue(expiresAt: string | null | undefined): string {
   if (!expiresAt) return '';
   const date = new Date(expiresAt);
