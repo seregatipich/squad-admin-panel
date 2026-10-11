@@ -310,6 +310,8 @@ deploy before 0115 (see "Only when a migration itself destroyed data" above):
 it is also the only source of the `vip_lifecycle_events` history, which 0115
 dropped without an archive.
 
+Two more migrations need a step when you roll back past them or apply them late: 0141 makes server delete fail on a release older than #137 until its constraint is dropped, and 0117 locks the default partitions of `chat_messages`, `bonus_transactions` and `combat_events` on a database that lacks months. See "Rollback and lock notes for specific migrations" in [`migrations.md`](./migrations.md).
+
 ## CI/CD runners
 
 Everything runs on GitHub-hosted VMs; there is no self-hosted runner:
