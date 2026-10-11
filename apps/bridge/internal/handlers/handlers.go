@@ -973,6 +973,10 @@ type containerRunParams struct {
 	SavedHost    string `json:"saved_host"`
 	DepotVolume  string `json:"depot_volume"`
 	UlimitNofile int    `json:"ulimit_nofile,omitempty"`
+	// Optional resource limits; absent, null or 0 leave the limit unset.
+	MemoryMB            int `json:"memory_mb,omitempty"`
+	MemoryReservationMB int `json:"memory_reservation_mb,omitempty"`
+	PidsLimit           int `json:"pids_limit,omitempty"`
 }
 
 func (d *Dispatcher) containerRun(ctx context.Context, req *rpc.Request) rpc.Response {
@@ -981,19 +985,22 @@ func (d *Dispatcher) containerRun(ctx context.Context, req *rpc.Request) rpc.Res
 		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, err.Error())
 	}
 	id, err := d.Docker.Run(ctx, runner.ContainerRunSpec{
-		ServerID:     p.ServerID,
-		Image:        p.Image,
-		GamePort:     p.GamePort,
-		QueryPort:    p.QueryPort,
-		BeaconPort:   p.BeaconPort,
-		RCONPort:     p.RCONPort,
-		MaxPlayers:   p.MaxPlayers,
-		Tickrate:     p.Tickrate,
-		Multihome:    p.Multihome,
-		ConfigsHost:  p.ConfigsHost,
-		SavedHost:    p.SavedHost,
-		DepotVolume:  p.DepotVolume,
-		UlimitNofile: p.UlimitNofile,
+		ServerID:            p.ServerID,
+		Image:               p.Image,
+		GamePort:            p.GamePort,
+		QueryPort:           p.QueryPort,
+		BeaconPort:          p.BeaconPort,
+		RCONPort:            p.RCONPort,
+		MaxPlayers:          p.MaxPlayers,
+		Tickrate:            p.Tickrate,
+		Multihome:           p.Multihome,
+		ConfigsHost:         p.ConfigsHost,
+		SavedHost:           p.SavedHost,
+		DepotVolume:         p.DepotVolume,
+		UlimitNofile:        p.UlimitNofile,
+		MemoryMB:            p.MemoryMB,
+		MemoryReservationMB: p.MemoryReservationMB,
+		PidsLimit:           p.PidsLimit,
 	})
 	if err != nil {
 		code := rpc.CodeRuntimeError

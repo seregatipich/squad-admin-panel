@@ -38,6 +38,7 @@ import {
 } from './helpers';
 import { LicenseSection } from './LicenseSection';
 import { LogSourceSection } from './LogSourceSection';
+import { ResourcesSection } from './ResourcesSection';
 import { SeedingSection } from './SeedingSection';
 import { ServerControls } from './ServerControls';
 import { useSavedFlag } from './useSavedFlag';
@@ -243,6 +244,19 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     setSettings((prev) => (prev ? { ...prev, ...updated } : prev));
   }
 
+  function applyResources(updated: Settings) {
+    setSettings((prev) =>
+      prev
+        ? {
+            ...prev,
+            memory_max_mb: updated.memory_max_mb,
+            memory_high_mb: updated.memory_high_mb,
+            pids_limit: updated.pids_limit,
+          }
+        : prev,
+    );
+  }
+
   if (!settings) {
     return (
       <PageContainer width="reading">
@@ -379,6 +393,10 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           }
         />
       </GroupedList>
+
+      {external ? null : (
+        <ResourcesSection serverId={id} limits={settings} onSaved={applyResources} />
+      )}
 
       <GroupedList
         title="Чат-команды"
