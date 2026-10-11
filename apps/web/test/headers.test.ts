@@ -36,6 +36,36 @@ describe('next.config.mjs headers()', () => {
   });
 });
 
+describe('next.config.mjs headers() cache policy of public/ files', () => {
+  async function cacheControl(source: string) {
+    const entries = await getHeaderEntries();
+    const entry = entries.find((candidate) => candidate.source === source);
+    return entry?.headers.find((header) => header.key === 'Cache-Control')?.value;
+  }
+
+  it('lets the browser reuse kit icons and vendored monaco for a day', async () => {
+    for (const source of ['/kits/:path*', '/monaco/:path*']) {
+      const value = await cacheControl(source);
+      expect(value).toMatch(/max-age=86400/);
+      expect(value).toMatch(/stale-while-revalidate=/);
+      expect(value).not.toMatch(/immutable/);
+    }
+  });
+
+  it('keeps the unhashed theme bootstrap script short-lived', async () => {
+    const value = await cacheControl('/theme-init.js');
+    expect(value).toMatch(/max-age=3600/);
+  });
+
+  it('adds no cache policy to the catch-all route, so pages and API answers stay uncached', async () => {
+    const entries = await getHeaderEntries();
+    const base = entries.find((entry) => entry.source === '/(.*)');
+    const keys = base?.headers.map((header) => header.key.toLowerCase()) ?? [];
+
+    expect(keys).not.toContain('cache-control');
+  });
+});
+
 describe('next.config.mjs rewrites()', () => {
   it('does not forward the operator-only /ready probe to the api (#47)', async () => {
     if (typeof nextConfig.rewrites !== 'function') {
