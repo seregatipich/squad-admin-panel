@@ -36,6 +36,20 @@ These are not env-driven; change in code if needed.
 - `status-reconciler` failure-log cadence: per-server consecutive `container_inspect` errors are silent on attempt 1 (debug), then `warn` on attempt 5, 30, and every 60th. The map is pruned on success and when the row leaves a transient state.
 - `status-reconciler` watched statuses: `starting`, `stopping`, `running`, `stopped`, `ready`. `installing` (owned by install-progress) and `failed` (operator-cleared) are intentionally excluded from the docker→DB mapping. The watchdog handles `installing` separately.
 - Blame cache TTL in Redis: 24 h.
+- Read-path caches (Redis, `readThroughJsonCache` in [`lib/redis-json-cache.ts`](../../../apps/api/src/lib/redis-json-cache.ts); a Redis failure only costs speed):
+
+  | Key | TTL | Serves |
+  |---|---|---|
+  | `leaderboard:*` | 60 s | `GET /api/v1/leaderboards`; the cached string is sent as is. Cleared by the leaderboard aggregator. |
+  | `analytics-dashboard:v1:<server>:<from>:<to>:<limit>` | 60 s | `GET /api/v1/analytics/dashboard`; an omitted `to` is floored to the minute so polling shares one entry. |
+  | `statistics:v1:<fromDay>:<toDay>:<servers>` | 60 s | `GET /api/v1/statistics` (the payload without the `from`/`to` echo). |
+  | `teamkills:summary:v1:<server>:<sort>:<order>:<limit>` | 45 s | `GET /api/v1/moderation/teamkills`. |
+  | `geo-anomalies:feed:v1:<limit>:<ips\|noips>` | 120 s | `GET /api/v1/geo-anomalies`; a geoip-settings change shows up within the TTL. |
+  | `public-clan:v1:<clanId>` | 60 s | `GET /api/v1/public/clans/:id` (visibility is checked on every request, so a clan closed to the public answers 404 at once). |
+  | `public-banlist:v1:<scope>` | 15 s | `GET /api/v1/public/banlist`; a new ban or an unban reaches the published list within 15 s (the `enabled` switch is read on every request). |
+  | `public-stats:v2:*` | 1 h windows | `GET /api/v1/public/stats`. |
+
+- Bounded counts: `GET /api/v1/events/count` (filtered), `GET /api/v1/chat/messages/count` and the combat log header run under a 1.5 s `statement_timeout` (`lib/bounded-count.ts`); past it the count is `null` (`total: null`, `count: null`, `approxTotal: null`) and the web shows it as unknown.
 
 ## See also
 

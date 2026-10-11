@@ -16,6 +16,8 @@
 
 Worst case, with every pooled connection running one `work_mem`-sized node at once:
 
+Per-table autovacuum thresholds (migration 0150) lower `autovacuum_vacuum_scale_factor` and `autovacuum_analyze_scale_factor` to 0.05 on the tables the workers rewrite continuously: `players`, `player_name_history`, `player_daily_presence`, `player_coplay`, `player_stat_periods`. They are table reloptions, not server settings; `bonus_transactions` is partitioned and keeps the defaults.
+
 `1024 MB (shared_buffers) + 134 x 8 MB (work_mem) + 3 x 128 MB (autovacuum) = 2480 MB`, about 60% of the 4 GiB limit. A query with several sort/hash nodes multiplies its own share, and the OS page cache also counts against the cgroup but is reclaimable. `scripts/infra-contracts/compose-hardening.test.ts` fails when the flags change so that this sum exceeds 75% of `mem_limit`. Raise `mem_limit` before raising `work_mem` or `shared_buffers`.
 
 ## Measurements
