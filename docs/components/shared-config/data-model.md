@@ -67,8 +67,8 @@ Streaming methods (deliver `BridgeStreamFrame` before the final response): `cont
 | `backup` | `backup:view` | | ✓ |
 | `backup` | `backup:trigger` | | ✓ |
 | `backup` | `backup:restore` | ✓ | ✓ |
-| `api_tokens` | `api_token:create` | | |
-| `api_tokens` | `api_token:revoke` | | |
+| `api_tokens` | `api_token:create` | ✓ | |
+| `api_tokens` | `api_token:revoke` | | ✓ |
 | `discord` | `discord:link` | | ✓ |
 | `triggers` | `trigger:view` | | ✓ |
 | `triggers` | `trigger:edit` | | ✓ |
