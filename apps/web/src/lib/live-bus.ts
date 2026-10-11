@@ -433,6 +433,13 @@ function makeLiveBus(): LiveBusHandle {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let started = false;
+  /**
+   * Bumped by every `open()` and `stop()`. A session probe that was started
+   * under an older generation finds that a socket was opened (for example by
+   * `forceReconnect`) or the bus stopped while it waited, and drops its result
+   * instead of tearing that socket down and opening another.
+   */
+  let generation = 0;
 
   const debug = (...args: unknown[]): void => {
     if (typeof console !== 'undefined' && typeof console.debug === 'function') {
@@ -528,6 +535,7 @@ function makeLiveBus(): LiveBusHandle {
    */
   const reconnect = async (): Promise<void> => {
     if (attempts >= SESSION_PROBE_AFTER_ATTEMPTS) {
+      const probeGeneration = generation;
       let sessionExpired = false;
       try {
         const probe = await apiResult<void>('/api/v1/me', { discardBody: true });
@@ -535,7 +543,7 @@ function makeLiveBus(): LiveBusHandle {
       } catch (err) {
         debug('session probe failed', err);
       }
-      if (!started) return;
+      if (!started || probeGeneration !== generation) return;
       if (sessionExpired) {
         stop();
         window.location.href = '/login';
@@ -547,6 +555,7 @@ function makeLiveBus(): LiveBusHandle {
 
   const open = (): void => {
     if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
+    generation++;
     teardownSocket();
     setState('connecting');
     let url: string;
@@ -633,6 +642,7 @@ function makeLiveBus(): LiveBusHandle {
 
   const stop = (): void => {
     started = false;
+    generation++;
     clearReconnect();
     teardownSocket();
     setState('closed');
