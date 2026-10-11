@@ -1,13 +1,13 @@
 import type { DatabaseClient } from '@squad/db';
 import { externalBanSources, externalBans } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
-import { EXTERNAL_BAN_CACHE_VERSION_KEY } from '@squad/shared-types';
+import { decryptString, deserializeBlob, loadEncryptionKey } from '@squad/shared-config';
+import { EXTERNAL_BAN_CACHE_VERSION_KEY, errorMessage } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { parseBanList } from './adapters/index.js';
 import { raiseBanSyncFailureAlert } from './alerts.js';
-import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { buildBansyncEnvelope, persistAndPublish } from './events.js';
 import { type FetchBanListResult, fetchBanList } from './fetch-source.js';
 import { applyMergePlan, type ExistingBanRow, type MergePlan, planMerge } from './merge.js';
@@ -133,10 +133,7 @@ async function bestEffort(
   try {
     await effect();
   } catch (err) {
-    deps.log?.warn(
-      { err: err instanceof Error ? err.message : String(err), step, sourceId },
-      'ban-sync side effect failed',
-    );
+    deps.log?.warn({ err: errorMessage(err), step, sourceId }, 'ban-sync side effect failed');
   }
 }
 
@@ -244,7 +241,7 @@ async function recordFailure(
   failedAt: Date,
   err: unknown,
 ): Promise<SyncReport> {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const consecutiveFailures = source.consecutiveFailures + 1;
   const durationMs = failedAt.getTime() - startedAt.getTime();
 
@@ -305,7 +302,7 @@ export function createSyncSourceDeps(
 ): Omit<SyncSourceDeps, 'now'> {
   const key = loadEncryptionKey(encryptionKeyBase64);
   return {
-    decryptAuthHeader: (blob) => decrypt(key, deserialize(blob)),
+    decryptAuthHeader: (blob) => decryptString(key, deserializeBlob(blob)),
     fetchBanList: (url, authHeader) => fetchBanList(url, authHeader),
     loadExistingBans: (sourceId): Promise<ExistingBanRow[]> =>
       db

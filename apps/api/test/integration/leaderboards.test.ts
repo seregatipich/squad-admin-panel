@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { seedPlayer } from '../helpers/seed.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -79,20 +80,6 @@ async function loginAsSteam(steamId64: bigint): Promise<string> {
   return `__Host-sid=${token}`;
 }
 
-async function seedPlayer(steamSuffix: number, name: string, eosId: string): Promise<string> {
-  const [row] = await h.db
-    .insert(players)
-    .values({
-      steamId64: testSteamId(steamSuffix),
-      canonicalName: name,
-      canonicalNameNormalized: name.toLowerCase(),
-      eosId,
-    })
-    .returning({ id: players.id });
-  if (!row) throw new Error(`failed to seed player ${name}`);
-  return row.id;
-}
-
 function fetchLeaderboard(query: string, cookie = ownerCookie) {
   return h.app.inject({
     method: 'GET',
@@ -125,9 +112,21 @@ beforeAll(async () => {
     { id: SERVER_B, displayName: 'Server B', slug: 'lb-server-b' },
   ]);
 
-  alpha = await seedPlayer(830010, 'Alpha', 'eos-alpha');
-  bravo = await seedPlayer(830011, 'Bravo', 'eos-bravo');
-  charlie = await seedPlayer(830012, 'Charlie', 'eos-charlie');
+  alpha = await seedPlayer(h.db, {
+    steamId64: testSteamId(830010),
+    name: 'Alpha',
+    eosId: 'eos-alpha',
+  });
+  bravo = await seedPlayer(h.db, {
+    steamId64: testSteamId(830011),
+    name: 'Bravo',
+    eosId: 'eos-bravo',
+  });
+  charlie = await seedPlayer(h.db, {
+    steamId64: testSteamId(830012),
+    name: 'Charlie',
+    eosId: 'eos-charlie',
+  });
 
   await h.db.insert(playerStatPeriods).values([
     {

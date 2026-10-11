@@ -217,6 +217,44 @@ describeIfDb('recomputeCoplayWindow', () => {
     expect(await coplayRows()).toEqual([]);
   });
 
+  it('does not pair sessions that only touch end to start', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T10:00:00.000Z',
+      disconnectedAt: '2026-07-05T11:00:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T11:00:00.000Z',
+      disconnectedAt: '2026-07-05T12:00:00.000Z',
+    });
+
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-05', toDay: '2026-07-05', now: NOW });
+
+    expect(await coplayRows()).toEqual([]);
+  });
+
+  it('clips the overlap to the shorter session when one contains the other', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T12:00:00.000Z',
+      disconnectedAt: '2026-07-05T12:30:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T10:00:00.000Z',
+      disconnectedAt: '2026-07-05T15:00:00.000Z',
+    });
+
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-05', toDay: '2026-07-05', now: NOW });
+
+    expect((await coplayRows()).map((r) => r.overlap_seconds)).toEqual([1800]);
+  });
+
   it('splits a cross-midnight overlap into one bucket per UTC day', async () => {
     await seedSession({
       playerId: PLAYER_A,

@@ -426,6 +426,9 @@ importers:
       '@squad/diag':
         specifier: workspace:*
         version: link:../../../packages/diag
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../../../packages/shared-types
       '@squad/worker-kit':
         specifier: workspace:*
         version: link:../../../packages/worker-kit
@@ -845,6 +848,9 @@ importers:
       '@squad/diag':
         specifier: workspace:*
         version: link:../../../packages/diag
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../../../packages/shared-types
       '@squad/worker-kit':
         specifier: workspace:*
         version: link:../../../packages/worker-kit
@@ -928,6 +934,9 @@ importers:
       '@squad/shared-config':
         specifier: workspace:*
         version: link:../../../packages/shared-config
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../../../packages/shared-types
       '@squad/worker-kit':
         specifier: workspace:*
         version: link:../../../packages/worker-kit
@@ -1151,6 +1160,10 @@ importers:
         version: 3.2.7(@types/node@26.6.4)(happy-dom@20.14.5)(jiti@2.7.0)(jsdom@30.1.2)(lightningcss@1.32.0)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/shared-config:
+    dependencies:
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
     devDependencies:
       '@stryker-mutator/core':
         specifier: ^9.6.1

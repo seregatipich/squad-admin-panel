@@ -28,16 +28,11 @@ import {
   playerStatPeriods,
   serverSettings,
 } from '@squad/db';
-import {
-  type RconOperatorCommandName,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
+import { enqueueRconCommand, type RconOperatorCommandName } from '@squad/shared-types';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { ParsedChat } from '../parser/chat.js';
 
-const RCON_STREAM_MAXLEN = 500;
 /** worker-rcon caps `AdminWarn`/`AdminBroadcast` text (BROADCAST_MAX_CHARS) and rejects CR/LF/NUL. */
 const MAX_WARN_CHARS = 300;
 
@@ -90,30 +85,13 @@ const COMMAND_PATTERN = /^!(?<name>stats|rules|report)\b\s*(?<args>.*)$/i;
 
 /**
  * Enqueues an operator RCON command onto worker-rcon's per-server command
- * stream. Mirrors `apps/workers/scheduler/src/deps.ts`'s `sendRconCommand`
- * (the API-side helper in `apps/api/src/lib/rcon-worker-command.ts` cannot be
- * imported from a worker package).
+ * stream, fire-and-forget (see `enqueueRconCommand` in `@squad/shared-types`).
  */
 export async function sendRconCommand(
   redis: RconEnqueue,
   input: { serverId: string; command: RconOperatorCommandName; args: string[] },
 ): Promise<void> {
-  const request = rconCommandRequestSchema.parse({
-    request_id: uuidv7(),
-    command: input.command,
-    args: input.args,
-    actor_player_id: null,
-    enqueued_at: new Date().toISOString(),
-  });
-  await redis.xadd(
-    rconCommandStream(input.serverId),
-    'MAXLEN',
-    '~',
-    String(RCON_STREAM_MAXLEN),
-    '*',
-    'request',
-    JSON.stringify(request),
-  );
+  await enqueueRconCommand(redis, input.serverId, input);
 }
 
 /** The player's EOS id, SteamID64, or in-game name — whatever AdminWarn can target. */

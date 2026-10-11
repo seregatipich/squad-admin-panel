@@ -68,7 +68,7 @@ describeIfDb('server license (SRV-6 #45)', () => {
     const onDisk = h.bridge.files.get(licensePath);
     expect(onDisk).toBeDefined();
     expect(onDisk?.toString('utf-8')).toBe(`LicenseId=${LICENSE_ID}\nLicenseKey=${LICENSE_KEY}\n`);
-    await assertAuditRow(h, { action: 'server.patch', resource: 'server' });
+    await assertAuditRow(h, { action: 'server.patch', resource: 'server', targetId: serverId });
   });
 
   it('license write inserts a masked config_versions row and no reload', async () => {

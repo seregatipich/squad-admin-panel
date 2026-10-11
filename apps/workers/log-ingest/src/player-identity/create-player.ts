@@ -1,4 +1,4 @@
-import { auditLog, type DatabaseClient, playerNameHistory, players } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient, playerNameHistory, players } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
 import { v7 as uuidv7 } from 'uuid';
 
@@ -45,9 +45,8 @@ export async function createPlayerWithHistory(
         name: identity.name,
         nameNormalized: normalized,
       });
-      await tx.insert(auditLog).values({
-        actorKind: 'system',
-        actorSystemLabel: systemLabel,
+      await appendAuditEntry(tx, {
+        actor: { kind: 'system', label: systemLabel },
         actionType: 'player.created',
         targetType: 'player',
         targetId: playerId,
@@ -56,7 +55,6 @@ export async function createPlayerWithHistory(
           steam_id64: identity.steamId64,
           canonical_name: identity.name,
         },
-        rowHash: Buffer.from([]),
       });
     });
     return playerId;

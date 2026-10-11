@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
 import {
+  type AutomationMatch,
   type AutomationRunDraft,
   type NotifyDispatch,
   type RconDispatch,
   type RunMatchDeps,
   runMatch,
-} from '../src/rules/actions.js';
-import type { AutomationMatch } from '../src/rules/engine.js';
+} from '@squad/shared-types';
+import { describe, expect, it, vi } from 'vitest';
 
 const SERVER = '00000000-0000-0000-0000-0000000000aa';
 

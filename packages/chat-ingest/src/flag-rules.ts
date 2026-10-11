@@ -1,5 +1,6 @@
 import { chatFlagRules, type DatabaseClient } from '@squad/db';
 import {
+  type ChatFlagRuleInput,
   type CompiledChatFlagRule,
   compileChatFlagRules,
   detectChatFlag,
@@ -22,15 +23,17 @@ export class ChatFlagDetector {
   private loadedAt = 0;
   private loading: Promise<void> | null = null;
 
+  /**
+   * @param db - Database the enabled rules are loaded from.
+   * @param ttlMs - How long a loaded rule set is reused before reloading.
+   * @param onInvalidRule - Called with the rule id and the reason for each row
+   *   skipped because its `pattern_type` is not a known value.
+   */
   constructor(
     private readonly db: DatabaseClient,
     private readonly ttlMs: number = DEFAULT_TTL_MS,
+    private readonly onInvalidRule?: (ruleId: string, reason: string) => void,
   ) {}
-
-  /** Forces a reload on the next `detect()`. */
-  invalidate(): void {
-    this.loadedAt = 0;
-  }
 
   private ensureLoaded(): Promise<void> {
     if (this.loadedAt !== 0 && Date.now() - this.loadedAt < this.ttlMs) return Promise.resolve();
@@ -52,13 +55,18 @@ export class ChatFlagDetector {
       .from(chatFlagRules)
       .where(eq(chatFlagRules.enabled, true))
       .orderBy(asc(chatFlagRules.createdAt), asc(chatFlagRules.id));
-    this.compiled = compileChatFlagRules(
-      rows.map((row) => ({
-        id: row.id,
-        pattern: row.pattern,
-        patternType: isChatFlagPatternType(row.patternType) ? row.patternType : 'word',
-      })),
-    );
+    // The column is CHECK-constrained, so an unknown value means a row written
+    // around the API. Guessing 'word' would flag chat by a pattern the author
+    // meant as something else; the rule is skipped and reported instead.
+    const rules: ChatFlagRuleInput[] = [];
+    for (const row of rows) {
+      if (!isChatFlagPatternType(row.patternType)) {
+        this.onInvalidRule?.(row.id, `unknown pattern_type "${row.patternType}"`);
+        continue;
+      }
+      rules.push({ id: row.id, pattern: row.pattern, patternType: row.patternType });
+    }
+    this.compiled = compileChatFlagRules(rules);
     this.loadedAt = Date.now();
   }
 
