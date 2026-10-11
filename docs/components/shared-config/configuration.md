@@ -14,6 +14,8 @@ Use the sub-paths in Next.js client components to avoid a bundler error on `node
 
 ## Constants that must stay in sync with external systems
 
+`test/bridge-go-parity.test.ts` checks the bridge rows of this table against the Go source (methods, config files, roots, images, container pattern, frame limit).
+
 | Constant | External dependency | Risk if out of sync |
 |---|---|---|
 | `BRIDGE_METHODS` | Go handler switch in `apps/bridge/internal/handlers/handlers.go` | Unknown methods silently fail with `invalid_args` or `forbidden` |
