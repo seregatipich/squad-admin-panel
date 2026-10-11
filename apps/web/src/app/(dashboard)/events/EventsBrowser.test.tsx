@@ -575,7 +575,7 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
 });
 
 describe('EventsBrowser — счётчик событий', () => {
-  function countFetch(count: { total: number; estimated?: boolean }) {
+  function countFetch(count: { total: number | null; estimated?: boolean }) {
     return vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.startsWith('/api/v1/events/count')) {
