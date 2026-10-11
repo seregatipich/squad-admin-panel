@@ -9,6 +9,7 @@ import { decodeJsonCursor, encodeJsonCursor } from '../lib/cursor.js';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
+import { UUID_RE } from '../lib/uuid.js';
 
 const LIMIT_DEFAULT = 50;
 const LIMIT_MAX = 100;
@@ -78,7 +79,7 @@ function buildFilters(query: FilterInput): SQL[] {
   return clauses;
 }
 
-const cursorId = z.string().regex(/^[0-9a-f-]{36}$/i);
+const cursorId = z.string().regex(UUID_RE);
 /** Largest epoch-ms value a JS `Date` can hold (ECMA-262 time value range). */
 const MAX_DATE_MS = 8.64e15;
 const PG_INT_MIN = -2_147_483_648;
