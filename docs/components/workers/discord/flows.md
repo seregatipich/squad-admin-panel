@@ -30,8 +30,12 @@ dedup key → `XACK`. Delivery is at-least-once: the dedup key is only written
 after every matching webhook received the embed, and the `XACK` only after that.
 
 **Failed delivery (#62).** A webhook that still fails after its in-call retries
-(network error, 5xx, a hung request cut off after 10 s, or a 429 asking to wait
-more than 60 s) leaves the entry pending instead of acknowledging it. The
+(a connection refused before sending, a 5xx, a 429 asking to wait more than
+60 s, or retries that would sleep more than 60 s in total) leaves the entry
+pending instead of acknowledging it. A POST that timed out after 10 s or whose
+connection broke after the request was sent is **unconfirmed**: Discord may
+have accepted it and webhooks have no idempotency key, so it is not re-posted;
+it is recorded as delivered for that webhook and logged at `warn`. The
 reclaim sweep retries it after `DISCORD_NOTIFY_RECLAIM_MIN_IDLE_MS` (30 s), and
 each webhook that already got the embed is skipped via a per-webhook mark
 `dedup:<group>:<event_id>:<webhook_id>`. After 10 failed attempts (counter

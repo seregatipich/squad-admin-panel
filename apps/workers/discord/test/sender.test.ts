@@ -7,6 +7,7 @@ import type { EncryptedBlob } from '../src/crypto.js';
 import {
   deliverEnvelope,
   MAX_RETRY_AFTER_MS,
+  MAX_TOTAL_RETRY_WAIT_MS,
   type SenderDeps,
   type WebhookDeliveryLedger,
 } from '../src/sender.js';
@@ -121,7 +122,7 @@ describe('deliverEnvelope', () => {
       makeDeps({ db, fetchImpl }),
       envelope({ type: 'player.connected' }),
     );
-    expect(result).toEqual({ sent: 0, failed: 0, rateLimited: 0 });
+    expect(result).toEqual({ sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -131,7 +132,7 @@ describe('deliverEnvelope', () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
 
-    expect(result).toEqual({ sent: 1, failed: 0, rateLimited: 0 });
+    expect(result).toEqual({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://discord.com/api/webhooks/1/aaa');
@@ -146,7 +147,7 @@ describe('deliverEnvelope', () => {
     const db = makeFakeDb({ webhookRows: [row] });
     const fetchImpl = vi.fn();
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
-    expect(result).toEqual({ sent: 0, failed: 0, rateLimited: 0 });
+    expect(result).toEqual({ sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -162,7 +163,7 @@ describe('deliverEnvelope', () => {
       makeDeps({ db, fetchImpl }),
       envelope({ server_id: SERVER_A }),
     );
-    expect(result).toEqual({ sent: 0, failed: 0, rateLimited: 0 });
+    expect(result).toEqual({ sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -174,7 +175,7 @@ describe('deliverEnvelope', () => {
       makeDeps({ db, fetchImpl }),
       envelope({ server_id: SERVER_B }),
     );
-    expect(result).toEqual({ sent: 1, failed: 0, rateLimited: 0 });
+    expect(result).toEqual({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
   });
 
   it('honors a 429 retry_after (JSON body) and delivers on the next attempt without loss', async () => {
@@ -187,7 +188,7 @@ describe('deliverEnvelope', () => {
     const sleep = vi.fn(async () => undefined);
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl, sleep }), envelope());
 
-    expect(result).toEqual({ sent: 1, failed: 0, rateLimited: 1 });
+    expect(result).toEqual({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 1 });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledWith(200);
   });
@@ -202,7 +203,7 @@ describe('deliverEnvelope', () => {
     const sleep = vi.fn(async () => undefined);
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl, sleep }), envelope());
 
-    expect(result).toEqual({ sent: 1, failed: 0, rateLimited: 1 });
+    expect(result).toEqual({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 1 });
     expect(sleep).toHaveBeenCalledWith(1000);
   });
 
@@ -212,7 +213,7 @@ describe('deliverEnvelope', () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
 
-    expect(result).toEqual({ sent: 0, failed: 1, rateLimited: 0 });
+    expect(result).toEqual({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
@@ -225,7 +226,7 @@ describe('deliverEnvelope', () => {
       const sleep = vi.fn(async () => undefined);
       const result = await deliverEnvelope(makeDeps({ db, fetchImpl, sleep }), envelope());
 
-      expect(result).toEqual({ sent: 0, failed: 1, rateLimited: 0 });
+      expect(result).toEqual({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 0 });
       expect(fetchImpl).toHaveBeenCalledTimes(1);
       expect(sleep).not.toHaveBeenCalled();
     },
@@ -241,7 +242,7 @@ describe('deliverEnvelope', () => {
     });
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
 
-    expect(result).toEqual({ sent: 1, failed: 1, rateLimited: 0 });
+    expect(result).toEqual({ sent: 1, failed: 1, unconfirmed: 0, rateLimited: 0 });
   });
 
   it('falls back to the default template when no template row is stored', async () => {
@@ -305,10 +306,14 @@ describe('deliverEnvelope', () => {
     const row = webhookRow({ url: 'https://discord.com/api/webhooks/1/aaa' });
     const db = makeFakeDb({ webhookRows: [row] });
     const fetchImpl = vi.fn(async () => {
-      throw new Error('ECONNREFUSED');
+      throw Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(new Error('connect ECONNREFUSED 162.159.135.232:443'), {
+          code: 'ECONNREFUSED',
+        }),
+      });
     });
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
-    expect(result).toEqual({ sent: 0, failed: 1, rateLimited: 0 });
+    expect(result).toEqual({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
@@ -327,7 +332,7 @@ describe('deliverEnvelope', () => {
 
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope(), ledger);
 
-    expect(result).toEqual({ sent: 1, failed: 0, rateLimited: 0 });
+    expect(result).toEqual({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(String((fetchImpl.mock.calls[0] as unknown[])[0])).toContain('/2/bbb');
     expect([...delivered].sort()).toEqual(['wh-done', 'wh-fresh']);
@@ -348,7 +353,7 @@ describe('deliverEnvelope', () => {
     expect(markDelivered).not.toHaveBeenCalled();
   });
 
-  it('aborts a webhook POST that hangs past the request timeout instead of waiting forever (#893)', async () => {
+  it('aborts a webhook POST that hangs past the request timeout, and does not re-post it (#893)', async () => {
     const row = webhookRow({ url: 'https://discord.com/api/webhooks/1/aaa' });
     const db = makeFakeDb({ webhookRows: [row] });
     const fetchImpl = vi.fn(
@@ -363,8 +368,8 @@ describe('deliverEnvelope', () => {
       envelope(),
     );
 
-    expect(result).toEqual({ sent: 0, failed: 1, rateLimited: 0 });
-    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    expect(result).toEqual({ sent: 0, failed: 0, unconfirmed: 1, rateLimited: 0 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('gives up at once instead of sleeping when Discord asks to wait longer than the cap (#893)', async () => {
@@ -378,8 +383,45 @@ describe('deliverEnvelope', () => {
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl, sleep }), envelope());
 
     expect(3_600_000).toBeGreaterThan(MAX_RETRY_AFTER_MS);
-    expect(result).toEqual({ sent: 0, failed: 1, rateLimited: 1 });
+    expect(result).toEqual({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 1 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('records a POST whose connection broke after sending as delivered and never re-posts it', async () => {
+    const row = webhookRow({ id: 'wh-1', url: 'https://discord.com/api/webhooks/1/aaa' });
+    const db = makeFakeDb({ webhookRows: [row] });
+    const fetchImpl = vi.fn(async () => {
+      throw Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+      });
+    });
+    const markDelivered = vi.fn(async () => undefined);
+
+    const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope(), {
+      isDelivered: async () => false,
+      markDelivered,
+    });
+
+    expect(result).toEqual({ sent: 0, failed: 0, unconfirmed: 1, rateLimited: 0 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(markDelivered).toHaveBeenCalledWith('wh-1');
+  });
+
+  it('stops retrying a rate-limited webhook once the total wait budget is spent', async () => {
+    const row = webhookRow({ url: 'https://discord.com/api/webhooks/1/aaa' });
+    const db = makeFakeDb({ webhookRows: [row] });
+    const fetchImpl = vi.fn(
+      async () => new Response(null, { status: 429, headers: { 'retry-after': '50' } }),
+    );
+    const sleep = vi.fn(async () => undefined);
+
+    const result = await deliverEnvelope(makeDeps({ db, fetchImpl, sleep }), envelope());
+
+    expect(result).toEqual({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 1 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledOnce();
+    const slept = sleep.mock.calls.reduce((total, [ms]) => total + Number(ms), 0);
+    expect(slept).toBeLessThanOrEqual(MAX_TOTAL_RETRY_WAIT_MS);
   });
 });
