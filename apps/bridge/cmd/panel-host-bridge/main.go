@@ -249,6 +249,38 @@ func watchdog(ctx context.Context, interval time.Duration) {
 	}
 }
 
+// frameReadTimeout bounds how long the rest of a frame may take to arrive once
+// its first byte has been read. ReadFrame allocates the declared payload
+// (up to rpc.MaxFrame) before reading it, so without the bound a peer that
+// declares a large frame and then stalls would pin that buffer indefinitely.
+// An idle connection is deliberately not limited: the API keeps one
+// long-lived connection, and a long-running RPC leaves the read side idle for
+// as long as it runs. A var so tests can shorten it.
+var frameReadTimeout = 30 * time.Second
+
+// errFrameReadTimeout reports that a frame stopped arriving mid-way.
+var errFrameReadTimeout = errors.New("timed out reading the rest of a frame")
+
+// readRequestFrame waits without a deadline for the next frame to start and
+// then requires all of it within frameReadTimeout. It must not clobber the
+// expired deadline a shutdown drain sets to stop the read loop, so it
+// re-applies that deadline whenever draining is set.
+func readRequestFrame(conn net.Conn, reader *bufio.Reader, draining *atomic.Bool) ([]byte, error) {
+	if _, err := reader.Peek(1); err != nil {
+		return nil, err
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(frameReadTimeout))
+	payload, err := rpc.ReadFrame(reader)
+	_ = conn.SetReadDeadline(time.Time{})
+	if draining.Load() {
+		_ = conn.SetReadDeadline(time.Now())
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) && !draining.Load() {
+		return nil, errFrameReadTimeout
+	}
+	return payload, err
+}
+
 // serveConn authenticates one client connection via SO_PEERCRED and then
 // dispatches its requests until the client disconnects or ctx is cancelled.
 // A panic while serving one connection is recovered and logged so it cannot
@@ -386,8 +418,13 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 		connCancel()
 	}()
 	for {
-		payload, err := rpc.ReadFrame(reader)
+		payload, err := readRequestFrame(conn, reader, &draining)
 		if err != nil {
+			if errors.Is(err, errFrameReadTimeout) {
+				log.Warn("peer stalled mid-frame; closing connection", "pid", peer.PID)
+				disconnectReason = "frame_read_timeout"
+				return
+			}
 			if errors.Is(err, os.ErrDeadlineExceeded) && draining.Load() {
 				disconnectReason = "shutdown"
 				drained = true
