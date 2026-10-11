@@ -55,6 +55,10 @@ export const adminsCfgSyncOutbox = pgTable(
     pendingIdx: index('admins_cfg_sync_outbox_pending_idx')
       .on(table.createdAt)
       .where(sql`relayed_at IS NULL`),
+    // Retention prune of relayed rows by age (worker-event-partition, migration 0148).
+    relayedIdx: index('admins_cfg_sync_outbox_relayed_idx')
+      .on(table.relayedAt)
+      .where(sql`relayed_at IS NOT NULL`),
     correlationIdx: index('admins_cfg_sync_outbox_correlation_idx')
       .on(table.correlationId)
       .where(sql`correlation_id IS NOT NULL`),

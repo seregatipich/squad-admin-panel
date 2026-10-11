@@ -133,6 +133,8 @@ export const scheduledTaskRuns = pgTable(
       table.taskId,
       table.executedAt,
     ),
+    // Retention prune by age (worker-event-partition, migration 0148).
+    executedAtIdx: index('scheduled_task_runs_executed_at_idx').on(table.executedAt),
     statusCheck: check(
       'scheduled_task_runs_status_check',
       sql`status IN ('executed','skipped_depot_update','failed')`,
