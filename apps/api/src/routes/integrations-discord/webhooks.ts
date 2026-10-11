@@ -16,6 +16,7 @@ const channelLabelSchema = z.string().trim().max(100);
 const webhookUrlSchema = z
   .string()
   .trim()
+  .max(512)
   .refine(isDiscordWebhookUrl, { message: 'invalid discord webhook url' });
 
 const createWebhookBody = z.object({

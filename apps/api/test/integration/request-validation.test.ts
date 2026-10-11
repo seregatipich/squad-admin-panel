@@ -16,14 +16,12 @@ afterAll(async () => {
 });
 
 interface ValidationEnvelope {
-  statusCode: number;
-  code: string;
   error: string;
   message: string;
 }
 
 describe('request validation envelope (zod schemas behind fastify-type-provider-zod)', () => {
-  it('rejects a malformed path parameter with the stock 400 envelope', async () => {
+  it('rejects a malformed path parameter with the flat 400 envelope', async () => {
     const resp = await h.app.inject({
       method: 'GET',
       url: '/api/v1/servers/not-a-uuid',
@@ -31,10 +29,8 @@ describe('request validation envelope (zod schemas behind fastify-type-provider-
     });
     expect(resp.statusCode).toBe(400);
     const body = resp.json<ValidationEnvelope>();
-    expect(Object.keys(body).sort()).toEqual(['code', 'error', 'message', 'statusCode']);
-    expect(body.statusCode).toBe(400);
-    expect(body.code).toBe('FST_ERR_VALIDATION');
-    expect(body.error).toBe('Bad Request');
+    expect(Object.keys(body).sort()).toEqual(['error', 'message']);
+    expect(body.error).toBe('validation_failed');
     expect(body.message.startsWith('params/id ')).toBe(true);
   });
 
@@ -56,7 +52,7 @@ describe('request validation envelope (zod schemas behind fastify-type-provider-
     });
     expect(resp.statusCode).toBe(400);
     const body = resp.json<ValidationEnvelope>();
-    expect(body.code).toBe('FST_ERR_VALIDATION');
+    expect(body.error).toBe('validation_failed');
     expect(body.message.startsWith('body/')).toBe(true);
   });
 });

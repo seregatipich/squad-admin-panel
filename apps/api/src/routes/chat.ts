@@ -24,13 +24,13 @@ const listQuery = z.object({
   scope: z.union([scopeEnum, z.array(scopeEnum)]).optional(),
   playerId: z.guid().optional(),
   playerQuery: z.string().trim().min(1).max(128).optional(),
-  text: z.string().min(1).optional(),
+  text: z.string().min(1).max(500).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   flaggedOnly: boolFlag.optional(),
   source: sourceEnum.optional(),
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
-  cursor: z.string().min(1).optional(),
+  cursor: z.string().min(1).max(512).optional(),
 });
 
 const countQuery = listQuery.pick({

@@ -46,6 +46,7 @@ const createIgnoredIpBody = z.object({
   cidr: z
     .string()
     .trim()
+    .max(64)
     .refine(isValidIpOrCidr, { message: 'invalid_cidr' })
     .refine(isNarrowEnoughToIgnore, { message: 'cidr_too_broad' }),
   note: z.string().trim().max(500).optional(),

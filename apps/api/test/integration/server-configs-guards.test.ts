@@ -222,7 +222,7 @@ describe('writes require a live server and a panel-owned message (#281)', () => 
     const write = vi.spyOn(h.bridge, 'fileAtomicWrite');
     const res = await put(unknownId, 'MOTD.cfg', { content: 'hello\n' });
     expect(res.statusCode, res.body).toBe(404);
-    expect(res.json()).toMatchObject({ message: 'not_found' });
+    expect(res.json()).toMatchObject({ error: 'not_found' });
     expect(write).not.toHaveBeenCalled();
     expect(readDisk(unknownId, 'MOTD.cfg')).toBeUndefined();
   });

@@ -44,7 +44,7 @@ const filterSchema = z.object(filterShape);
  */
 const listQuery = filterSchema.extend({
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
-  cursor: z.string().min(1).optional(),
+  cursor: z.string().min(1).max(512).optional(),
   sort: z.enum(['time', 'damage']).default('time'),
   dir: z.enum(['asc', 'desc']).default('desc'),
 });

@@ -32,6 +32,7 @@ export const HOST_COOKIE_ATTRIBUTES = {
 export default fp(async (app) => {
   const ttlSeconds = app.config.SESSION_TTL_SECONDS;
   const throttleSeconds = app.config.SESSION_TOUCH_THROTTLE_SECONDS;
+  const absoluteTtlSeconds = app.config.SESSION_ABSOLUTE_TTL_SECONDS;
 
   app.addHook('onRequest', async (req, reply) => {
     const cookieToken = req.cookies[SESSION_COOKIE];
@@ -39,7 +40,7 @@ export default fp(async (app) => {
       // The session itself is resolved on every request, so revoking it (Redis
       // entry and row deleted) takes effect at once; only the player's identity
       // and role come from the 30 s auth cache (`loadAuthContext`).
-      const session = await resolveSession(app.db, app.redis, cookieToken);
+      const session = await resolveSession(app.db, app.redis, cookieToken, absoluteTtlSeconds);
       const auth = session ? await loadAuthContext(app.db, session.playerId) : null;
       if (session && auth) {
         const { player, permissions } = auth;
