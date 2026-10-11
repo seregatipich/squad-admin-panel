@@ -82,7 +82,8 @@ describeIfDb('claimFirstOwner edge cases', () => {
   });
 
   it('closes the claim without a second Owner when an Owner exists but the flag was never set', async () => {
-    await db.update(panelMeta).set({ firstOwnerClaimed: false }).where(eq(panelMeta.id, 1));
+    // Own isolated database: reopen the claim as an install that predates the flag would be.
+    await sql`UPDATE panel_meta SET first_owner_claimed = false WHERE id = 1`;
     const bridge = { fileAtomicWrite: vi.fn().mockResolvedValue({ status: 'written' }) };
 
     const result = await claimFirstOwner(db, bridge, playerIds.get(SECOND) ?? '', SECOND);
