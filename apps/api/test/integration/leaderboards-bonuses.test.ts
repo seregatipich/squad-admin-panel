@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { economySettings, playerBonusAccruals, players, roles } from '@squad/db/schema';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -17,12 +14,6 @@ import {
 
 const OWNER_STEAM = testSteamId(840001);
 const NO_PANEL_STEAM = testSteamId(840002);
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ACCRUALS_SQL = readFileSync(
-  path.resolve(__dirname, '../../../../packages/db/sql/player-bonus-accruals.sql'),
-  'utf-8',
-);
 
 let h: IntegrationHarness;
 let ownerCookie: string;
@@ -88,11 +79,6 @@ beforeAll(async () => {
     bridge: makeFakeBridge(),
   });
   ownerCookie = await loginAsOwner(h);
-
-  for (const stmt of ACCRUALS_SQL.split(';')) {
-    const trimmed = stmt.trim();
-    if (trimmed) await h.db.execute(sql.raw(trimmed));
-  }
 
   const queuePriority = await h.db
     .select({ id: roles.id })

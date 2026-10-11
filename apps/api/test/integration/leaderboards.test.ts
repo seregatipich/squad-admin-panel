@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   economySettings,
   playerNameHistory,
@@ -27,12 +24,6 @@ const NO_PANEL_STEAM = testSteamId(830002);
 
 const SERVER_A = '019e0000-0000-7000-8000-0000000000c1';
 const SERVER_B = '019e0000-0000-7000-8000-0000000000c2';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const STAT_PERIODS_SQL = readFileSync(
-  path.resolve(__dirname, '../../../../packages/db/sql/player-stat-periods.sql'),
-  'utf-8',
-);
 
 let h: IntegrationHarness;
 let ownerCookie: string;
@@ -116,11 +107,6 @@ beforeAll(async () => {
     bridge: makeFakeBridge(),
   });
   ownerCookie = await loginAsOwner(h);
-
-  for (const stmt of STAT_PERIODS_SQL.split(';')) {
-    const trimmed = stmt.trim();
-    if (trimmed) await h.db.execute(sql.raw(trimmed));
-  }
 
   const queuePriority = await h.db
     .select({ id: roles.id })

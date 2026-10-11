@@ -48,8 +48,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/_test-shared/**",
-        "$TURBO_ROOT$/packages/db/drizzle/**",
-        "$TURBO_ROOT$/packages/db/sql/**"
+        "$TURBO_ROOT$/packages/db/drizzle/**"
       ]
     },
     "test:unit": {
@@ -59,8 +58,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/_test-shared/**",
-        "$TURBO_ROOT$/packages/db/drizzle/**",
-        "$TURBO_ROOT$/packages/db/sql/**"
+        "$TURBO_ROOT$/packages/db/drizzle/**"
       ]
     },
     "test:integration": {
@@ -70,8 +68,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/_test-shared/**",
-        "$TURBO_ROOT$/packages/db/drizzle/**",
-        "$TURBO_ROOT$/packages/db/sql/**"
+        "$TURBO_ROOT$/packages/db/drizzle/**"
       ]
     },
     "test:e2e": {

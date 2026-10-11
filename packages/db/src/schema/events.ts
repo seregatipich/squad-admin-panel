@@ -30,7 +30,7 @@ export const events = pgTable(
     // covers the RCON-poll/connect/disconnect kinds it was built for, not every
     // `kind`. Declaring it as a full index here drifted from that DDL and hid
     // the fact that seeding lookups (SEEDING_EVENT_KINDS) were never indexed
-    // (#1324); see events-seeding-kind.sql for their own partial index.
+    // (#1324); see migration 0127 for their own partial index.
     kindOccurredIdx: index('events_kind_occurred_idx')
       .on(table.kind, table.occurredAt)
       .where(sql`kind IN ('player.connected','player.disconnected','rcon.players_polled')`),

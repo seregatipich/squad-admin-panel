@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -15,13 +12,6 @@ import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const COMBAT_SQL = readFileSync(path.resolve(__dirname, '../sql/combat-events.sql'), 'utf-8');
-const DOSSIER_MIGRATION = readFileSync(
-  path.resolve(__dirname, '../drizzle/0038_dossier_weapon_vehicle_stats.sql'),
-  'utf-8',
-);
-
 const SERVER = '000000e1-0000-4000-8000-0000000000e1';
 // Regular (steam-linked) attacker and an EOS-only player (steam_id64 NULL).
 const ATTACKER = '000000e2-0000-4000-9000-0000000000e2';
@@ -31,13 +21,6 @@ let sql: ReturnType<typeof postgres>;
 let drzSql: ReturnType<typeof postgres>;
 let drz: ReturnType<typeof drizzle>;
 let monthStart: Date;
-
-function ddlStatements(source: string): string[] {
-  return source
-    .split(/-->\s*statement-breakpoint\s*/i)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 async function insertCombatEvent(exec: DossierSql, event: DossierCombatEvent): Promise<void> {
   await exec`
@@ -75,13 +58,6 @@ function death(overrides: Partial<DossierCombatEvent> = {}): DossierCombatEvent 
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  await sql.unsafe('DROP SCHEMA IF EXISTS dossier_dbtest CASCADE');
-  await sql.unsafe('CREATE SCHEMA dossier_dbtest');
-  await sql.unsafe('SET search_path TO dossier_dbtest, public');
-  await sql.unsafe(COMBAT_SQL);
-  for (const stmt of ddlStatements(DOSSIER_MIGRATION)) {
-    await sql.unsafe(stmt);
-  }
 
   await sql`
     INSERT INTO servers (id, display_name, slug)
@@ -104,16 +80,13 @@ beforeAll(async () => {
   // overrides the client's type parsers, so it must not share the raw `sql`
   // connection above. `prepare: false` mirrors createDatabaseClient() (the config
   // log-ingest uses) so Date/numeric params serialize via the simple protocol.
-  // Its own search_path points at the same test schema.
   drzSql = postgres(DATABASE_URL, { max: 1, prepare: false, onnotice: () => undefined });
-  await drzSql.unsafe('SET search_path TO dossier_dbtest, public');
   drz = drizzle(drzSql);
 }, 60_000);
 
 afterAll(async () => {
   if (!sql) return;
   await drzSql?.end({ timeout: 5 });
-  await sql.unsafe('DROP SCHEMA IF EXISTS dossier_dbtest CASCADE');
   await sql`DELETE FROM players WHERE id = ANY(${[ATTACKER, EOS_ONLY]})`;
   await sql`DELETE FROM servers WHERE id = ${SERVER}`;
   await sql.end({ timeout: 5 });

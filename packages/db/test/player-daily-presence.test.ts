@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -15,13 +12,6 @@ import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SESSIONS_SQL = readFileSync(path.resolve(__dirname, '../sql/player-sessions.sql'), 'utf-8');
-const DAILY_SQL = readFileSync(
-  path.resolve(__dirname, '../sql/player-daily-presence.sql'),
-  'utf-8',
-);
 
 const PLAYER_A = '000000a1-0000-4000-8000-000000000000';
 const PLAYER_B = '000000b2-0000-4000-8000-000000000000';
@@ -108,8 +98,6 @@ beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
   db = drizzle(sql, { schema }) as DatabaseClient;
-  await sql.unsafe(SESSIONS_SQL);
-  await sql.unsafe(DAILY_SQL);
   for (const [id, name] of [
     [PLAYER_A, 'Alpha'],
     [PLAYER_B, 'Bravo'],

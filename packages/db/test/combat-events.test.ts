@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { combatEvents } from '../src/schema/combat-events.js';
@@ -9,9 +6,6 @@ import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const perfDescribe = DATABASE_URL && process.env.COMBAT_EVENTS_PERF ? describe : describe.skip;
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const COMBAT_SQL = readFileSync(path.resolve(__dirname, '../sql/combat-events.sql'), 'utf-8');
 
 const SERVER_1 = '000000c1-0000-4000-8000-000000000001';
 const SERVER_2 = '000000c2-0000-4000-8000-000000000002';
@@ -37,16 +31,6 @@ function planText(rows: Array<Record<string, unknown>>): string {
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  // Isolate the combat_events DDL in a dedicated schema: `test:cov` runs the
-  // @squad/db and @squad/api vitest processes concurrently against the same
-  // database, so dropping/recreating the shared public.combat_events here would
-  // race the api combat-events suite (reusePublicSchema). FK targets (players,
-  // servers) stay in public via the search_path fallback.
-  await sql.unsafe('DROP SCHEMA IF EXISTS combat_events_dbtest CASCADE');
-  await sql.unsafe('CREATE SCHEMA combat_events_dbtest');
-  await sql.unsafe('SET search_path TO combat_events_dbtest, public');
-  await sql.unsafe(COMBAT_SQL);
-
   await sql`
     INSERT INTO servers (id, display_name, slug) VALUES
       (${SERVER_1}, 'combat-srv-1', 'combat-srv-1'),
@@ -100,7 +84,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!sql) return;
-  await sql.unsafe('DROP SCHEMA IF EXISTS combat_events_dbtest CASCADE');
   await sql`DELETE FROM players WHERE id = ANY(${PLAYERS.map(([id]) => id)})`;
   await sql`DELETE FROM servers WHERE id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql.end({ timeout: 5 });
@@ -138,7 +121,7 @@ describeIfDb('combat_events table shape', () => {
 
   it('carries all required indexes including the partial teamkill and BRIN indexes', async () => {
     const rows = await sql<{ indexname: string; indexdef: string }[]>`
-      SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'combat_events' AND schemaname = 'combat_events_dbtest'
+      SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'combat_events' AND schemaname = current_schema()
     `;
     const byName = new Map(rows.map((r) => [r.indexname, r.indexdef]));
     expect(byName.has('combat_events_server_occurred_idx')).toBe(true);
@@ -225,7 +208,6 @@ describeIfDb('combat_events foreign keys', () => {
     const client = postgres(DATABASE_URL, {
       max: 1,
       onnotice: () => undefined,
-      connection: { search_path: 'combat_events_dbtest, public' },
     });
     try {
       const db = (await import('drizzle-orm/postgres-js')).drizzle(client);

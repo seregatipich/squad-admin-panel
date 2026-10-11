@@ -1,18 +1,9 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { recomputeBonusAccruals } from '../src/economy/accruals-aggregate.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ACCRUALS_SQL = readFileSync(
-  path.resolve(__dirname, '../sql/player-bonus-accruals.sql'),
-  'utf-8',
-);
 
 const PLAYER_A = '0fa00a0a-0000-4000-8000-000000000001';
 const PLAYER_B = '0fa00b0b-0000-4000-8000-000000000002';
@@ -46,7 +37,6 @@ async function accrualRows() {
 beforeAll(async () => {
   if (!DATABASE_URL) return;
   sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
-  await sql.unsafe(ACCRUALS_SQL);
   for (const [id, name] of [
     [PLAYER_A, 'AccrualAlpha'],
     [PLAYER_B, 'AccrualBravo'],
