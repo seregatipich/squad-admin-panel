@@ -61,7 +61,7 @@ For every new connection the bridge reads `SO_PEERCRED` and looks up the caller'
 
 ## Methods
 
-All 27 RPC methods from `BRIDGE_METHODS`. Request shapes match the Go handlers; the TS client mirrors them in [`packages/bridge-client/src/client.ts`](../../../packages/bridge-client/src/client.ts).
+All 29 RPC methods from `BRIDGE_METHODS`. The dispatch switch is in `handlers/handlers.go`; the handlers live in one file per domain next to it (`fs.go`, `container.go`, `backup.go`, `diskusage.go`, `retention.go`, `firewall.go`). Request shapes match the Go handlers; the TS client mirrors them in [`packages/bridge-client/src/client.ts`](../../../packages/bridge-client/src/client.ts).
 
 ### Liveness / host
 
@@ -194,13 +194,21 @@ Sends SIGTERM, waits up to `timeout` seconds, then SIGKILL.
 
 Wraps `docker inspect <name>`. Returns `state: "not_found"` when the container is gone (not an error). Includes `oom_killed` (Docker `State.OOMKilled`) and, when non-empty, `error` (Docker `State.Error`), which the API's crash diagnostics read.
 
-#### `container_stats({ name })` → `{ cpu_pct, mem_bytes, net_rx_bytes, net_tx_bytes }`
+#### `container_inspect_batch({ names })` → `{ containers: ContainerInspectResult[] }`
 
-One-shot sample. The status-reconciler uses this every 4 s.
+`docker inspect` for up to 64 containers with **one** docker fork instead of one per container (about 29 MB RSS and 0.1-0.25 s each on the reference host). `names` are checked against the same container-name allowlist as `container_inspect`; duplicates are collapsed. The result has one entry per distinct name in first-seen order; a container docker does not know is reported with `state: "not_found"`, exactly like the single call. A name outside the allowlist or a list over 64 is `forbidden` and nothing reaches docker. The status-reconciler uses it for every tick.
 
-#### `container_logs_follow({ name, tail? })` → streams stdout/stderr, returns `{ exit_code }`
+#### `container_stats({ name })` → `ContainerStatsResult`
 
-Backfill is `tail` lines (0 = none, clamped to 5000); the bridge never follows without `--tail`, so the whole log history is never replayed. Long-lived — clients should use a per-WebSocket bridge connection (`app.makeBridgeClient()`), not the shared `app.bridge`.
+One-shot `docker stats --no-stream` sample of one container (about 2 s on the reference host).
+
+#### `container_stats_batch({ names })` → `{ stats: ContainerStatsResult[] }`
+
+`docker stats --no-stream` for up to 64 containers with **one** fork. `docker stats` takes about two seconds per call however many containers it covers, so sampling N servers one by one cost N times that. Same allowlist, ordering and deduplication as `container_inspect_batch`; an unknown container is reported with `found: false`. docker aborts the whole call at the first unknown name, so the bridge drops that name and repeats the call for the rest. The metrics-sampler uses it every 30 s.
+
+#### `container_logs_follow({ name, tail?, drop_stderr? })` → streams stdout/stderr, returns `{ exit_code }`
+
+Output is delivered as stream frames merged per pipe: text is buffered for up to 50 ms or 64 KiB and sent as one frame, so a burst of 8 KiB pipe reads is one frame, not dozens. The text a client reassembles is unchanged; stdout and stderr frames may be reordered against each other by up to 50 ms. `drop_stderr: true` skips the container's stderr entirely (the bridge discards the pipe), for callers that only read `stdout` frames. Backfill is `tail` lines (0 = none, clamped to 5000); the bridge never follows without `--tail`, so the whole log history is never replayed. Long-lived — clients should use a per-WebSocket bridge connection (`app.makeBridgeClient()`), not the shared `app.bridge`.
 
 At most 64 follows run at once per bridge process; past that the call fails with `runtime_error` `too many concurrent log follows (limit 64)` instead of spawning another root `docker logs --follow` (#1298).
 
@@ -214,13 +222,15 @@ Spawns a transient `squad-panel/depot-init` container that runs `steamcmd +app_u
 
 #### `panel_disk_usage({ force? })` → `PanelDiskUsageResult`
 
-Reports panel-owned on-disk footprint by combining `du -sb` walks of `/var/lib/squad-panel/{configs,saved,audit-archive}`, `docker system df --format '{{json .}}' -v` filtered to panel-owned images and volumes, and `statfs(/var/lib/squad-panel)` for whole-host capacity. Result is computed at most once every 5 minutes and cached in-process; subsequent calls within the TTL return the same payload with `cache_age_seconds` advanced. Only one computation runs at a time: calls that arrive while one is in flight wait for its result instead of starting another walk, and calls the cache can answer never wait behind it. Every `du`/`docker` probe runs under a 2-minute deadline, and a `docker volume inspect` failure other than "no such volume" fails the request instead of being reported as a missing volume.
+Reports panel-owned on-disk footprint by combining `du -sb` walks of `/var/lib/squad-panel/{configs,saved,audit-archive}`, `docker image ls --format '{{json .}}'` filtered to panel-owned images (plus `docker volume inspect` and a `du` for the panel-owned volumes), and `statfs(/var/lib/squad-panel)` for whole-host capacity. The walks run as `ionice -c3 nice -n 19 du -sb` (each prefix only when the binary exists) so they do not compete with the game servers.
+
+The method is stale-while-revalidate. A cached report is always answered at once, however old, with `cache_age_seconds` advanced. Once it is older than 5 minutes a refresh starts in the background and a later call sees it; a failing refresh keeps the stale report on offer and is retried at most every 30 s. Only a call that finds no report at all (the first after a bridge restart) waits for the computation, for at most 25 s, which stays below the client's 30 s timeout: past that it fails with `runtime_error` "still being computed for the first time; retry in a few seconds" while the walk carries on and fills the cache. At most one computation runs at a time. Every `du`/`docker` probe runs under a 2-minute deadline, and a `docker volume inspect` failure other than "no such volume" fails the computation instead of being reported as a missing volume.
 
 Optional params:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `force` | bool | `false` | When `true`, skip the cache read and recompute (`du` + `docker df` + `statfs`), unless the cached result is younger than 30 s (rate limit), in which case the cache answers. The fresh result is still written into the cache so subsequent non-force calls within the TTL benefit immediately. The API exposes this as `?refresh=1` on `GET /api/v1/host/disk-usage`. |
+| `force` | bool | `false` | A hint to refresh: starts a background recompute (`du` + `docker image ls` + `statfs`) unless the last one began less than 30 s ago, and **still answers from the cache** without waiting (only a call with no cached report waits). The recomputed report replaces the cache for the next call. The API exposes this as `?refresh=1` on `GET /api/v1/host/disk-usage`. |
 
 The wire input has no caller-controlled paths, so there is no path allowlist. The method's allowlist is internal:
 
@@ -245,7 +255,7 @@ Response shape:
 | `computed_at` | string | RFC 3339 UTC timestamp of the underlying compute. Stable across cache hits within the 5-minute TTL. |
 | `cache_age_seconds` | int | `0` on a fresh compute; `floor(seconds since computed_at)` on a cache hit. |
 
-Errors: returns `runtime_error` with a descriptive message when `du`, `statfs`, or `docker system df` fail. There is no `forbidden` path because no caller input feeds into a path or shell argument.
+Errors: returns `runtime_error` with a descriptive message when `du`, `statfs`, or `docker image ls` fail and no cached report exists. There is no `forbidden` path because no caller input feeds into a path or shell argument.
 
 #### `squad_log_retention_sweep({ archive_server_ids })` → `SquadLogRetentionSweepResult`
 
