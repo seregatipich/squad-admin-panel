@@ -43,6 +43,7 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
         '    case "$argument" in',
         "      *'restic restore'*) kind=stage ;;",
         '      *pg_restore*) kind=pg_restore ;;',
+        '      *pg_dump*) kind=safety_dump ;;',
         '      *redis-server*) kind=redis ;;',
         '      */data/pre-restore\\ ]*) kind=redis_guard ;;',
         '      *) kind=other ;;',
@@ -65,6 +66,7 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
         '    printf "restored pg" > "$OPS_DATA/backup-dump/restore/admin.dump"',
         `    [[ -n "\${STAGE_NO_RDB:-}" ]] || printf "restored rdb" > "$OPS_DATA/backup-dump/restore/dump.rdb"`,
         '    ;;',
+        `  *SCRIPT:safety_dump*) exit "\${SAFETY_DUMP_EXIT:-0}" ;;`,
         `  *SCRIPT:pg_restore*) exit "\${PG_RESTORE_EXIT:-0}" ;;`,
         '  *SCRIPT:redis_guard*) [[ ! -e "$OPS_DATA/redis/pre-restore" ]] || exit 1 ;;',
         // Stands in for the one-off container: its /data is the redis volume
@@ -137,18 +139,36 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
     const stopWorkers = commands.indexOf(
       'docker|compose|--profile|backup|stop|worker-rcon|worker-log-ingest',
     );
+    const safetyDump = indexOf(commands, /SCRIPT:safety_dump/);
     const pgRestore = indexOf(commands, /SCRIPT:pg_restore/);
     const stopRedis = commands.indexOf('docker|compose|--profile|backup|stop|redis');
     const startWorkers = commands.indexOf(
       'docker|compose|--profile|backup|start|worker-rcon|worker-log-ingest',
     );
     assert.ok(stage >= 0 && stage < stopWorkers, commands.join('\n'));
-    assert.ok(stopWorkers < pgRestore && pgRestore < stopRedis, commands.join('\n'));
+    assert.ok(stopWorkers < safetyDump && safetyDump < pgRestore, commands.join('\n'));
+    assert.ok(pgRestore < stopRedis, commands.join('\n'));
     assert.equal(startWorkers, commands.length - 1, commands.join('\n'));
     // The api holds the bridge connection that keeps this script alive.
     assert.equal(
       commands.some((line) => /\|stop\|.*\b(api|web|caddy|postgres)\b/.test(line)),
       false,
+    );
+
+    // The safety dump is taken from the live database, owner-only, in a named
+    // file that survives the restore, and its path is printed for the operator.
+    const safetyScript = readFileSync(
+      path.join(fixture.root, 'scripts-run', `${safetyDump + 1}.sh`),
+      'utf8',
+    );
+    assert.match(safetyScript, /umask 077/);
+    assert.match(safetyScript, /pg_dump -h postgres -U admin -d admin -Fc/);
+    assert.ok(commands[safetyDump]?.includes('|-e|SAFETY_STAMP='), commands[safetyDump]);
+    assert.match(
+      result.stdout,
+      new RegExp(
+        `safety dump saved: ${fixture.dataDir}/backup-dump/pre-restore/admin-\\d{8}T\\d{6}Z\\.dump`,
+      ),
     );
 
     const pgScript = readFileSync(
@@ -180,6 +200,21 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
       readFileSync(path.join(fixture.dataDir, 'redis/appendonlydir/live.aof'), 'utf8'),
       'live aof',
     );
+  });
+
+  it('stops before pg_restore, and restarts the workers, when the safety dump fails', () => {
+    const fixture = restoreFixture();
+    const result = apply(fixture, { SAFETY_DUMP_EXIT: '4' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /could not save a safety dump of the live database/);
+    const commands = logLines(fixture.log);
+    assert.equal(indexOf(commands, /SCRIPT:pg_restore/), -1, commands.join('\n'));
+    assert.equal(commands.includes('docker|compose|--profile|backup|stop|redis'), false);
+    assert.equal(
+      commands.at(-1),
+      'docker|compose|--profile|backup|start|worker-rcon|worker-log-ingest',
+    );
+    assert.equal(readFileSync(path.join(fixture.dataDir, 'redis/dump.rdb'), 'utf8'), 'live rdb');
   });
 
   it('starts the workers again and leaves Redis alone when pg_restore fails', () => {
