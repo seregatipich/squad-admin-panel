@@ -23,8 +23,8 @@ import {
   enforceModerationAction,
   type PlayerIdentity,
 } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 
 /** Hard ceiling on targets per request — see the deadline note below. */
@@ -116,8 +116,7 @@ function requiredKeyFor(
 function auditActor(req: FastifyRequest): AuditActor {
   return {
     kind: 'steam',
-    // biome-ignore lint/style/noNonNullAssertion: panelGuard rejects unauthenticated callers first
-    playerId: req.user!.playerId,
+    playerId: requestUser(req).playerId,
     tokenId: req.apiTokenId ?? null,
   };
 }
@@ -323,9 +322,6 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.bulk_action', resource: 'server' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const {
         server_id: serverId,
         action_type: actionType,
@@ -335,8 +331,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       } = req.body;
 
       const required = requiredKeyFor(actionType, banLength, banSubject);
-      // biome-ignore lint/style/noNonNullAssertion: panelGuard rejects unauthenticated callers first
-      const actor = req.user!;
+      const actor = requestUser(req);
       if (!actor.permissions.permissions.has(required)) {
         reply.code(403);
         return { error: 'forbidden', required };

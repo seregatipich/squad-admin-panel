@@ -5,7 +5,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { calendarDaySchema } from '../lib/calendar-day.js';
 import { computeCoPresence, type RawSession } from '../lib/compare-online.js';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_WINDOW_DAYS = 7;
@@ -74,9 +73,6 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const { playerId } = req.params;
       const { other } = req.query;
 

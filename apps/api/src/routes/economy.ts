@@ -13,9 +13,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { loadEconomySettings } from '../lib/economy-settings.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 
 const COMMENT_MAX = 512;
@@ -51,11 +51,7 @@ function manageGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canManageEconomy) {
+  if (!requestUser(req).permissions.canManageEconomy) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_manage_economy' };
   }
@@ -72,15 +68,11 @@ function purchaseGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canManageEconomy) {
+  if (!requestUser(req).permissions.canManageEconomy) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_manage_economy' };
   }
-  if (!req.user.permissions.canAssignRoles) {
+  if (!requestUser(req).permissions.canAssignRoles) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_assign_roles' };
   }
@@ -108,8 +100,6 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/bonus-balance',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const { playerId } = req.params;
       const rows = await app.db
         .select({ balance: players.bonusBalance })
@@ -131,9 +121,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: historyQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { playerId } = req.params;
       const limit = req.query.limit ?? DEFAULT_LIMIT;
       const conditions = [eq(bonusTransactions.playerId, playerId)];
@@ -165,9 +153,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: countQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { playerId } = req.params;
       const conditions = [eq(bonusTransactions.playerId, playerId)];
       if (req.query.type) conditions.push(eq(bonusTransactions.type, req.query.type));
@@ -190,7 +176,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = manageGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -264,9 +250,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/bonus-shop/tiers',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async () => {
       const rows = await app.db
         .select()
         .from(vipTiers)
@@ -296,7 +280,7 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = purchaseGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

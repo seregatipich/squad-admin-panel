@@ -22,7 +22,7 @@ import {
   type PlayerIdentity,
   publishModerationEvent,
 } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { type ReloadOutcome, writeVersion } from './server-configs.js';
 
 const LIMIT_MAX = 200;
@@ -101,10 +101,8 @@ function moderationWriteGuard(
   reply: FastifyReply,
   actionType: 'warn' | 'kick' | 'ban',
 ): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
   const required = actionType === 'ban' ? 'ban' : 'kick';
-  if (!req.user?.permissions.squadPermissions.has(required)) {
+  if (!requestUser(req).permissions.squadPermissions.has(required)) {
     reply.code(403);
     return { error: 'forbidden', required };
   }
@@ -423,10 +421,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams, querystring: listQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const {
         limit,
@@ -526,8 +521,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
-      // biome-ignore lint/style/noNonNullAssertion: moderationWriteGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
       const result = await enforceModerationAction(app, {
         serverId: server.id,
         playerId: req.params.playerId,
@@ -661,8 +655,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       }
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
 
-      // biome-ignore lint/style/noNonNullAssertion: moderationWriteGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
 
       const identity: PlayerIdentity = { eosId: player.eosId, steamId64, name: player.name };
 

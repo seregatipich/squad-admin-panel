@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { syncLicenseCfg } from '../lib/license-cfg.js';
+import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
 
@@ -401,7 +402,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
           .update(serverCredentials)
           .set(credUpdate)
           .where(eq(serverCredentials.serverId, id));
-        await syncLicenseCfg(app, id, req.user?.playerId ?? null, req.ip ?? null);
+        await syncLicenseCfg(app, id, requestUser(req).playerId ?? null, req.ip ?? null);
       }
 
       const updated = await app.db.query.servers.findFirst({

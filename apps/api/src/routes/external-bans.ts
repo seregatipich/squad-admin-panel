@@ -11,7 +11,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { enforceModerationAction } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -37,9 +37,7 @@ function localBanGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
-  if (!req.user?.permissions.squadPermissions.has('ban')) {
+  if (!requestUser(req).permissions.squadPermissions.has('ban')) {
     reply.code(403);
     return { error: 'forbidden', required: 'ban' };
   }
@@ -109,9 +107,6 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['ban_source:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const [player] = await app.db
         .select({ steamId64: players.steamId64, eosId: players.eosId })
         .from(players)
@@ -318,8 +313,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'already_banned_locally' };
       }
 
-      // biome-ignore lint/style/noNonNullAssertion: localBanGuard rejects unauthenticated callers
-      const actor = req.user!;
+      const actor = requestUser(req);
       const actorPlayerId = actor.playerId;
       const result = await enforceModerationAction(app, {
         serverId: server.id,
@@ -383,10 +377,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: registryQuery },
       config: { permissions: ['ban_source:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { q, permanent_only, source_id, limit, offset } = req.query;
 
       const conditions: SQL[] = [];

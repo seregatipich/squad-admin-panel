@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 
@@ -51,7 +52,7 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
           max: STEAM_REFRESH_RATE_LIMIT_PER_MINUTE,
           timeWindow: '1 minute',
           hook: 'preHandler',
-          keyGenerator: (req) => `steam-refresh:${req.user?.playerId ?? req.ip}`,
+          keyGenerator: (req) => `steam-refresh:${requestUser(req).playerId ?? req.ip}`,
         },
       },
     },

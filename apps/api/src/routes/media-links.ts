@@ -20,8 +20,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 import { loadActiveMediaFile, serializeMediaFile } from './media.js';
 import { serializeMediaPublication } from './media-publications.js';
 
@@ -154,9 +154,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -229,9 +227,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'media.link.detach', resource: 'media_link' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -256,7 +252,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const isOwnLink = row.linkedByPlayerId === actorId;
-      if (!isOwnLink && !req.user?.permissions.canManageMedia) {
+      if (!isOwnLink && !requestUser(req).permissions.canManageMedia) {
         reply.code(403);
         return { error: 'forbidden', required: 'can_manage_media' };
       }
@@ -276,10 +272,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/media',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const { playerId } = req.params;
       const rows = await app.db
         .select({ link: mediaLinks, media: mediaFiles })
@@ -318,7 +311,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
           media: serializeMediaFile(row.media),
           publications: publications.get(row.media.id) ?? [],
         })),
-        can_manage_media: req.user?.permissions.canManageMedia ?? false,
+        can_manage_media: requestUser(req).permissions.canManageMedia ?? false,
       };
     },
   );
@@ -329,10 +322,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: moderationActionIdParams },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const links = await app.db
         .select()
         .from(mediaLinks)

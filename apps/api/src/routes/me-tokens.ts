@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { mintApiToken, validateScopesSubset } from '../lib/api-tokens.js';
+import { requestUser } from '../lib/request-user.js';
 
 const NAME_MIN = 1;
 const NAME_MAX = 100;
@@ -41,14 +42,17 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         .select(tokenListColumns)
         .from(playerApiTokens)
         .where(
-          and(eq(playerApiTokens.playerId, req.user.playerId), isNull(playerApiTokens.revokedAt)),
+          and(
+            eq(playerApiTokens.playerId, requestUser(req).playerId),
+            isNull(playerApiTokens.revokedAt),
+          ),
         ),
       app.db
         .select(tokenListColumns)
         .from(playerApiTokens)
         .where(
           and(
-            eq(playerApiTokens.playerId, req.user.playerId),
+            eq(playerApiTokens.playerId, requestUser(req).playerId),
             isNotNull(playerApiTokens.revokedAt),
           ),
         )
@@ -88,7 +92,10 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'unauthenticated' };
       }
       const dedupedScopes = Array.from(new Set(req.body.scopes));
-      const validation = validateScopesSubset(dedupedScopes, req.user.permissions.permissions);
+      const validation = validateScopesSubset(
+        dedupedScopes,
+        requestUser(req).permissions.permissions,
+      );
       if (!validation.ok) {
         reply.code(422);
         return {
@@ -98,7 +105,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         };
       }
       const minted = mintApiToken();
-      const playerId = req.user.playerId;
+      const playerId = requestUser(req).playerId;
       // Count and insert under a per-player advisory lock, so parallel
       // creates cannot each see 24 active tokens and all insert.
       const inserted = await app.db.transaction(async (tx) => {
@@ -163,7 +170,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         .where(
           and(
             eq(playerApiTokens.id, req.params.id),
-            eq(playerApiTokens.playerId, req.user.playerId),
+            eq(playerApiTokens.playerId, requestUser(req).playerId),
           ),
         )
         .limit(1);

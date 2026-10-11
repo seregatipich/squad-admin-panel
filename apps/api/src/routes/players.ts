@@ -16,6 +16,7 @@ import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { publishDiscordRoleSync } from '../lib/discord-role-sync.js';
 import { playerSearchMatch } from '../lib/player-search.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -158,15 +159,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: searchQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const q = req.query.q.trim();
       const exactMatch = q.toLowerCase();
       const namePattern = `%${escapeLike(normalizePlayerName(q))}%`;
@@ -220,7 +213,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       // ALT-8 (#126): IP history requires the dedicated player:view_ips
       // permission (gated by the role's can_view_ips flag), not just
       // panel_access — panel_access alone no longer implies IP visibility.
-      const ipsVisible = req.user?.permissions.permissions.has('player:view_ips') ?? false;
+      const ipsVisible = requestUser(req).permissions.permissions.has('player:view_ips') ?? false;
 
       const ipRows = await app.db
         .select()
@@ -442,7 +435,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: newRoleId === null ? 'player.role.unassign' : 'player.role.assign',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -517,7 +510,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'player.role.unassign',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { AuditTransaction } from '../lib/audit.js';
 import { isNarrowEnoughToIgnore, isValidIpOrCidr } from '../lib/ip-cidr.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
 const WEIGHT_MAX = 1000;
@@ -149,7 +150,8 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
     async (req) => ({
       settings: serializeSettings(await loadSettings()),
       ignored_ips: await loadIgnoredIps(),
-      can_edit: req.user?.permissions.permissions.has('player:manage_alt_detection') ?? false,
+      can_edit:
+        requestUser(req).permissions.permissions.has('player:manage_alt_detection') ?? false,
     }),
   );
 
@@ -163,8 +165,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:manage_alt_detection permission gate
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
       const body = req.body;
 
       const updates: Partial<typeof altDetectionSettings.$inferInsert> = {
@@ -226,8 +227,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:manage_alt_detection permission gate
-      const actorId = req.user!.playerId;
+      const actorId = requestUser(req).playerId;
       let inserted: typeof altIgnoredIps.$inferSelect | undefined;
       try {
         inserted = await app.db.transaction(async (tx) => {
@@ -266,7 +266,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         cidr: inserted.cidr,
         note: inserted.note,
         created_by: inserted.createdBy,
-        author_name: req.user?.canonicalName ?? null,
+        author_name: requestUser(req).canonicalName ?? null,
         created_at: inserted.createdAt.toISOString(),
       };
     },

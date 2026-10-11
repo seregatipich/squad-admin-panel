@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { PlayerIdentity } from '../lib/moderation-enforce.js';
+import { requestUser } from '../lib/request-user.js';
 import { unbanPlayerOnServer } from './moderation-actions.js';
 
 const PAGE_SIZE_DEFAULT = 20;
@@ -201,8 +202,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: the mod:unban gate guarantees req.user
-      const actor = req.user!;
+      const actor = requestUser(req);
 
       const existing = await loadAppeal(req.params.id);
       if (!existing) {

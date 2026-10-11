@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { requestUser } from '../lib/request-user.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
 import { callerCanManageRoles, whitelistRoleWriteDenial } from '../lib/whitelist-role-guard.js';
 
@@ -344,8 +345,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // biome-ignore lint/style/noNonNullAssertion: whitelist:edit gate guarantees req.user
-      const reviewerPlayerId = req.user!.playerId;
+      const reviewerPlayerId = requestUser(req).playerId;
 
       const existing = await loadApplication(req.params.id);
       if (!existing) {

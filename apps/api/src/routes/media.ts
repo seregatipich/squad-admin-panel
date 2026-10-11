@@ -22,7 +22,7 @@ import {
   resolveMediaPath,
   storeMediaUpload,
 } from '../lib/media-storage.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 
 const idParams = z.object({ id: z.guid() });
 
@@ -111,9 +111,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -209,9 +207,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -249,8 +245,6 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/media/:id',
     { schema: { params: idParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
         reply.code(404);
@@ -264,8 +258,6 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/media/:id/stream',
     { schema: { params: idParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const row = await loadActiveMediaFile(app.db, req.params.id);
       if (!row) {
         reply.code(404);
@@ -318,9 +310,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'media.delete', resource: 'media_file' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -333,7 +323,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const isOwnFile = row.uploaderPlayerId === actorId;
-      if (!isOwnFile && !req.user?.permissions.canManageMedia) {
+      if (!isOwnFile && !requestUser(req).permissions.canManageMedia) {
         reply.code(403);
         return { error: 'forbidden', required: 'can_manage_media' };
       }

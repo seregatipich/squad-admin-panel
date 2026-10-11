@@ -1,11 +1,12 @@
 import { layers, matches } from '@squad/db/schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type Redis from 'ioredis';
 import { z } from 'zod';
-import { requireSquadPermission } from '../lib/map-guards.js';
+import { requireChangemap } from '../lib/map-guards.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestUser } from '../lib/request-user.js';
 
 const serverIdParams = z.object({ serverId: z.guid() });
 const mapActionBody = z.object({
@@ -33,13 +34,6 @@ interface MapSide {
   map: string | null;
   gamemode: string | null;
   deprecated: boolean;
-}
-
-function requireChangemap(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required_squad_permission?: string } | null {
-  return requireSquadPermission(req, reply, 'changemap');
 }
 
 async function readRconStatus(redis: Redis, serverId: string): Promise<RconStatus> {
@@ -87,15 +81,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:serverId/map',
     { schema: { params: serverIdParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
 
       const status = await readRconStatus(app.redis, serverId);
@@ -126,8 +112,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
 
       const { serverId } = req.params;
       const { layer, confirm_deprecated } = req.body;
@@ -181,8 +166,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
 
       const { serverId } = req.params;
       const { layer, confirm_deprecated } = req.body;
@@ -234,8 +218,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
       const { serverId } = req.params;
 
       const status = await readRconStatus(app.redis, serverId);

@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { decryptString, deserialize } from '../../lib/crypto.js';
 import { rconSendOnce } from '../../lib/rcon-send.js';
 import { sendRconCommandViaWorker } from '../../lib/rcon-worker-command.js';
+import { requestUser } from '../../lib/request-user.js';
 import { isExternalRuntime, rejectExternalServer } from '../../lib/server-runtime.js';
 import { containerName, serverIdParams } from '../../lib/servers/common.js';
 import { stopSidecar } from '../../lib/sidecar-lifecycle.js';
@@ -40,7 +41,7 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
         where: eq(serverCredentials.serverId, s.id),
       });
 
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const stopT0 = Date.now();
       // Mark requested-vs-unexpected exit window so the reconciler (status-
       // reconciler.ts) can distinguish a planned stop from a crash. TTL 5 min

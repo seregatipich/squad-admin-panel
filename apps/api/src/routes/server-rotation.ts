@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
+import { requestUser } from '../lib/request-user.js';
 import {
   buildRotationSegmentBody,
   findManagedSegment,
@@ -53,15 +54,6 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/rotation',
     { config: { permissions: ['server:view'], audit: false }, schema: { params: idParams } },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
-
       const server = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
@@ -70,7 +62,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'not_found' };
       }
 
-      const canEdit = req.user.permissions.squadPermissions.has('changemap');
+      const canEdit = requestUser(req).permissions.squadPermissions.has('changemap');
 
       let content: string | null = null;
       try {
@@ -156,11 +148,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: idParams, body: putBody },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.squadPermissions.has('changemap')) {
+      if (!requestUser(req).permissions.squadPermissions.has('changemap')) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'changemap' };
       }
@@ -204,7 +192,7 @@ const serverRotationRoutes: FastifyPluginAsync = async (app) => {
         'LayerRotation.cfg',
         newContent,
         'rotation editor',
-        req.user.playerId,
+        requestUser(req).playerId,
         req.ip ?? null,
       );
 

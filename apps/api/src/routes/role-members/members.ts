@@ -8,6 +8,7 @@ import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js'
 import { publishDiscordRoleSync } from '../../lib/discord-role-sync.js';
 import { steamId64Equals } from '../../lib/player-search.js';
 import { invalidatePermissionCache } from '../../lib/rbac.js';
+import { requestUser } from '../../lib/request-user.js';
 import { checkRoleAssignment } from '../../lib/role-hierarchy.js';
 import { COMMENT_MAX_LEN, roleIdParam } from '../../lib/role-members/common.js';
 import { revokeAllForPlayer } from '../../lib/sessions.js';
@@ -158,7 +159,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.add',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -228,7 +229,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         if (updated.length === 0) return false;
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.remove',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId ?? null,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

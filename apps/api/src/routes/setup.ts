@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const completeBody = z.object({
   // Trim before the length check so a whitespace-only name is rejected (400)
@@ -35,19 +36,15 @@ const setupRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'setup.complete', resource: 'panel' } },
     },
     async (req, reply) => {
-      // The global auth hook already rejects an unauthenticated caller with
-      // 401 before this handler runs, so an `if (!req.user)` check here was
-      // unreachable dead code (finding #350). Precedence below (410 before
-      // 403) matches the pre-existing contract: an authenticated non-owner
-      // still sees 410 once setup is done, not 403.
+      // 410 before 403: an authenticated non-owner still sees 410 once setup
+      // is done.
       const before = await app.db.select().from(panelMeta).where(eq(panelMeta.id, 1)).limit(1);
       if (before[0]?.setupCompleted) {
         reply.code(410);
         return { error: 'setup_already_completed' };
       }
 
-      // biome-ignore lint/style/noNonNullAssertion: config.permissions rejects the request before the handler when there is no user
-      if (!req.user!.permissions.isOwner) {
+      if (!requestUser(req).permissions.isOwner) {
         reply.code(403);
         return { error: 'only_owner_can_complete_setup' };
       }

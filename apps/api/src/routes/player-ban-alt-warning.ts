@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { loadBanAltWarning } from '../lib/ban-alt-warning.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 
@@ -14,12 +14,9 @@ const playerBanAltWarningRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/ban-alt-warning',
     { schema: { params: playerIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const warning = await loadBanAltWarning(app, {
         playerId: req.params.playerId,
-        canViewIps: req.user?.permissions.permissions.has('player:view_ips') ?? false,
+        canViewIps: requestUser(req).permissions.permissions.has('player:view_ips') ?? false,
       });
       if (!warning) {
         reply.code(404);

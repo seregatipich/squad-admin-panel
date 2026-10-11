@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
 
@@ -31,11 +32,7 @@ function manageGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canManageBanSources) {
+  if (!requestUser(req).permissions.canManageBanSources) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_manage_ban_sources' };
   }
@@ -98,7 +95,7 @@ const settingsBanlistPublicationRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = manageGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

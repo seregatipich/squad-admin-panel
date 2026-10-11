@@ -3,11 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
-import { currentUser } from '../../lib/issues/current-user.js';
 import { issueQueries } from '../../lib/issues/queries.js';
 import { idParam, linkIdParam, linkInput } from '../../lib/issues/schemas.js';
 import type { LinkTarget } from '../../lib/issues/views.js';
 import { hasPgErrorCode, PG_UNIQUE_VIOLATION } from '../../lib/pg-errors.js';
+import { requestUser } from '../../lib/request-user.js';
 
 /** Ticket-to-entity links. */
 const issueLinkRoutes: FastifyPluginAsync = async (app) => {
@@ -24,8 +24,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
       if (!issue) {
@@ -91,8 +90,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const user = currentUser(req, reply);
-      if (!user) return;
+      const user = requestUser(req);
 
       const rows = await app.db
         .select()

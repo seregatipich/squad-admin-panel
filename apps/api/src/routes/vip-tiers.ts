@@ -4,6 +4,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const DEFAULT_DAYS_MAX = 3650;
 const SORT_ORDER_MAX = 100_000;
@@ -70,11 +71,7 @@ function editRolesGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canEditRoles) {
+  if (!requestUser(req).permissions.canEditRoles) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_edit_roles' };
   }
@@ -136,7 +133,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editRolesGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -198,7 +195,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editRolesGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -267,7 +264,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editRolesGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

@@ -13,7 +13,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { findBannedNameRuleMatchBounded } from '../lib/banned-name-check.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
@@ -100,7 +99,7 @@ function snapshot(row: typeof bannedNameRules.$inferSelect) {
 }
 
 function hasBanPermission(req: FastifyRequest): boolean {
-  return req.user?.permissions.squadPermissions.has('ban') ?? false;
+  return requestUser(req).permissions.squadPermissions.has('ban') ?? false;
 }
 
 const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
@@ -109,9 +108,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/banned-names',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { search, match_type, is_active, page, page_size } = req.query;
       const conditions: SQL[] = [];
       if (search) conditions.push(ilike(bannedNameRules.pattern, `%${escapeLike(search)}%`));
@@ -165,9 +162,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/banned-names/check',
     { schema: { querystring: checkQuery }, config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const rows = await app.db
         .select({
           id: bannedNameRules.id,
@@ -228,8 +223,6 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'banned_name.create', resource: 'banned_name' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
       if (!hasBanPermission(req)) {
         reply.code(403);
@@ -286,8 +279,6 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'banned_name.update', resource: 'banned_name' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       if (!hasBanPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'ban' };
@@ -366,8 +357,6 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'banned_name.delete', resource: 'banned_name' } },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       if (!hasBanPermission(req)) {
         reply.code(403);
         return { error: 'forbidden', required_squad_permission: 'ban' };

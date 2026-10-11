@@ -9,10 +9,10 @@ import { raiseAltBanAlert } from '../lib/alt-ban-alert.js';
 import { type AuditActor, writeAuditEntries, writeAuditEntry } from '../lib/audit.js';
 import { loadBanAltWarning } from '../lib/ban-alt-warning.js';
 import { enforceModerationAction, type PlayerIdentity } from '../lib/moderation-enforce.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { notifyReporter } from '../lib/report-notify.js';
 import { recomputeReporterStats } from '../lib/reporter-stats.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 import type { ReportLiveView } from '../plugins/live-bus.js';
 
@@ -96,9 +96,7 @@ function handlerGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
-  if (!req.user?.permissions.canHandleReports) {
+  if (!requestUser(req).permissions.canHandleReports) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_handle_reports' };
   }
@@ -108,8 +106,7 @@ function handlerGuard(
 function auditActor(req: FastifyRequest): AuditActor {
   return {
     kind: 'steam',
-    // biome-ignore lint/style/noNonNullAssertion: callers guard req.user first
-    playerId: req.user!.playerId,
+    playerId: requestUser(req).playerId,
     tokenId: req.apiTokenId ?? null,
   };
 }
@@ -202,7 +199,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       // `moderation-actions.ts` requires: `ban` for a ban (and its alts),
       // `kick` for a warn or kick. `can_handle_reports` alone never grants it.
       const requiredSquad = req.body.action_type === 'ban' ? 'ban' : 'kick';
-      if (!req.user?.permissions.squadPermissions.has(requiredSquad)) {
+      if (!requestUser(req).permissions.squadPermissions.has(requiredSquad)) {
         reply.code(403);
         return { error: 'forbidden', required: requiredSquad };
       }
@@ -223,7 +220,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
         try {
           warning = await loadBanAltWarning(app, {
             playerId: report.targetPlayerId,
-            canViewIps: req.user?.permissions.permissions.has('player:view_ips') ?? false,
+            canViewIps: requestUser(req).permissions.permissions.has('player:view_ips') ?? false,
           });
         } catch (error) {
           req.log.warn({ error }, 'ALT-7 warning lookup failed; continuing with the ban');
@@ -272,8 +269,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const banLength = req.body.ban_length ?? '0';
-      // biome-ignore lint/style/noNonNullAssertion: handlerGuard rejects unauthenticated requests
-      const actor = req.user!;
+      const actor = requestUser(req);
       const actorPlayerId = actor.playerId;
 
       // Not transactional, like MOD-4 bulk moderation (moderation-bulk.ts): an
@@ -412,9 +408,6 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id/actions',
     { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const report = await loadReport(req.params.id);
       if (!report) {
         reply.code(404);
@@ -459,8 +452,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
         serverId: report.serverId,
         reporterPlayerId: report.reporterPlayerId,
         template: req.body.template,
-        // biome-ignore lint/style/noNonNullAssertion: handlerGuard rejects unauthenticated requests
-        actorPlayerId: req.user!.playerId,
+        actorPlayerId: requestUser(req).playerId,
       });
 
       if (!outcome.notified) {
@@ -504,8 +496,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
         status,
         resolution_note: resolutionNote,
       } = req.body;
-      // biome-ignore lint/style/noNonNullAssertion: handlerGuard rejects unauthenticated requests
-      const handlerPlayerId = req.user!.playerId;
+      const handlerPlayerId = requestUser(req).playerId;
       const resolvedAt = new Date();
       const bulkGroup = uuidv7();
       req.auditSnapshots = { targetId: targetPlayerId, context: { bulk_group: bulkGroup } };

@@ -14,7 +14,7 @@ import {
   reindexChatFlags,
   withChatFlagReindexLock,
 } from '../lib/chat-flags.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 
 const patternTypeSchema = z.enum(CHAT_FLAG_PATTERN_TYPES);
 const localeSchema = z.enum(CHAT_FLAG_LOCALES);
@@ -103,11 +103,7 @@ function editGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canEditRoles) {
+  if (!requestUser(req).permissions.canEditRoles) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_edit_roles' };
   }
@@ -135,9 +131,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/settings/chat-flag-rules',
     { schema: { querystring: listQuery }, config: { audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
+    async (req) => {
       const { search, pattern_type, enabled } = req.query;
       const conditions: SQL[] = [];
       if (search) conditions.push(ilike(chatFlagRules.pattern, `%${search}%`));
@@ -163,7 +157,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         items: rows.map(serializeRule),
-        can_mutate: req.user?.permissions.canEditRoles ?? false,
+        can_mutate: requestUser(req).permissions.canEditRoles ?? false,
       };
     },
   );
@@ -177,7 +171,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = editGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -223,7 +217,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         ...inserted,
         pattern_type: inserted.patternType,
         created_by: inserted.createdBy,
-        author_name: req.user?.canonicalName ?? null,
+        author_name: requestUser(req).canonicalName ?? null,
         created_at: inserted.createdAt,
       });
     },

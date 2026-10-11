@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
+import { requestUser } from '../lib/request-user.js';
 
 const BODY_MAX = 2000;
 const PAGE_SIZE_DEFAULT = 50;
@@ -115,8 +116,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
   }
 
   function auditActorId(req: FastifyRequest): string {
-    // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:view permission gate
-    return req.user!.playerId;
+    return requestUser(req).playerId;
   }
 
   fast.get(
@@ -300,8 +300,7 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const noteId = req.params.noteId;
       const actorId = auditActorId(req);
-      // biome-ignore lint/style/noNonNullAssertion: guaranteed by the player:view permission gate
-      const canDeleteOthers = req.user!.permissions.canEditRoles;
+      const canDeleteOthers = requestUser(req).permissions.canEditRoles;
       const outcome = await app.db.transaction(async (tx) => {
         const [existing] = await tx
           .select()

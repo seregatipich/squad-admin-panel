@@ -13,6 +13,7 @@ import {
   MARK_TYPE_SLUG_CONSTRAINT,
 } from '../lib/mark-types.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 
 const LABEL_MAX = 64;
 const SLUG_MAX = 40;
@@ -83,7 +84,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -168,7 +169,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -230,7 +231,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

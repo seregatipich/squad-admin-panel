@@ -5,8 +5,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
+import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
 const PAGE_SIZE_DEFAULT = 50;
@@ -186,10 +186,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/notes',
     { schema: { querystring: listQuery }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
-      const canEditRoles = req.user?.permissions.canEditRoles ?? false;
+      const canEditRoles = requestUser(req).permissions.canEditRoles ?? false;
       const limit = req.query.limit ?? PAGE_SIZE_DEFAULT;
       const clauses = filters(req.query, canEditRoles);
 
@@ -229,10 +226,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/notes/authors',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async () => {
       const rows = await app.db
         .selectDistinct({
           id: authorPlayer.id,
@@ -264,13 +258,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) {
-        reply.header('content-type', 'application/json; charset=utf-8');
-        return denied;
-      }
-
-      const canEditRoles = req.user?.permissions.canEditRoles ?? false;
+      const canEditRoles = requestUser(req).permissions.canEditRoles ?? false;
       const clauses = filters(req.query, canEditRoles);
       const rows = await feedSelection()
         .where(and(...clauses))

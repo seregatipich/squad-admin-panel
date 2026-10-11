@@ -13,8 +13,8 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 import { loadActiveMediaFile } from './media.js';
 
 const mediaIdParams = z.object({ id: z.guid() });
@@ -33,9 +33,7 @@ function manageMediaGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  const denied = panelGuard(req, reply);
-  if (denied) return denied;
-  if (!req.user?.permissions.canManageMedia) {
+  if (!requestUser(req).permissions.canManageMedia) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_manage_media' };
   }
@@ -103,7 +101,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = manageMediaGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -230,9 +228,6 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/media/:id/publications',
     { schema: { params: mediaIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const media = await loadActiveMediaFile(app.db, req.params.id);
       if (!media) {
         reply.code(404);
@@ -249,7 +244,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
       // to them instead of failing on submit (#440).
       return {
         items: rows.map(serializeMediaPublication),
-        can_manage_media: req.user?.permissions.canManageMedia ?? false,
+        can_manage_media: requestUser(req).permissions.canManageMedia ?? false,
       };
     },
   );
@@ -263,7 +258,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = manageMediaGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };
@@ -314,10 +309,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/integrations/media-publishing',
     { config: { permissions: ['player:view'], audit: false } },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async () => {
       const response: MediaPublishingIntegrationResponse = {
         youtube_configured: Boolean(
           app.config.YOUTUBE_CLIENT_ID &&
@@ -342,7 +334,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = manageMediaGuard(req, reply);
       if (denied) return denied;
-      const actorId = req.user?.playerId;
+      const actorId = requestUser(req).playerId;
       if (!actorId) {
         reply.code(401);
         return { error: 'unauthenticated' };

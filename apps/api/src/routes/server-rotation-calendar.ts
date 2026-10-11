@@ -9,10 +9,11 @@ import {
 } from '@squad/db/schema';
 import { expandCron5Occurrences, isValidCron5 } from '@squad/shared-types';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requireChangemap } from '../lib/map-guards.js';
+import { requestUser } from '../lib/request-user.js';
 import { validateLayerName } from '../lib/rotation-segment.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
@@ -113,21 +114,6 @@ function serializeProfile(row: typeof rotationProfiles.$inferSelect): RotationPr
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
   };
-}
-
-function changemapGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required_squad_permission?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.squadPermissions.has('changemap')) {
-    reply.code(403);
-    return { error: 'forbidden', required_squad_permission: 'changemap' };
-  }
-  return null;
 }
 
 function dateRange(query: z.infer<typeof calendarQuery>): { from: Date; to: Date } {
@@ -240,8 +226,6 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: calendarQuery },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };
@@ -307,7 +291,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         })),
         profiles: profileRows.map(serializeProfile),
         warnings: Object.fromEntries(warningGroups),
-        can_edit: req.user?.permissions.squadPermissions.has('changemap') ?? false,
+        can_edit: requestUser(req).permissions.squadPermissions.has('changemap') ?? false,
       };
     },
   );
@@ -321,10 +305,9 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, body: scheduleBody },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
+      const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
-      const actor = req.user;
+      const actor = requestUser(req);
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };
@@ -377,9 +360,8 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: entryParams, body: scheduleUpdateBody },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
+      const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };
@@ -453,9 +435,8 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: entryParams },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
+      const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };
@@ -487,10 +468,9 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, body: profilesBody },
     },
     async (req, reply) => {
-      const denied = changemapGuard(req, reply);
+      const denied = requireChangemap(req, reply);
       if (denied) return denied;
-      if (!req.user) throw new Error('changemap guard did not establish a user');
-      const actor = req.user;
+      const actor = requestUser(req);
       if (!(await loadServer(req.params.id))) {
         reply.code(404);
         return { error: 'not_found' };

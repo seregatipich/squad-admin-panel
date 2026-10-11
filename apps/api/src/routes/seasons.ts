@@ -4,8 +4,8 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { panelGuard } from '../lib/panel-guard.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
+import { requestUser } from '../lib/request-user.js';
 
 const NAME_MAX = 120;
 
@@ -65,11 +65,7 @@ function editRolesGuard(
   req: FastifyRequest,
   reply: FastifyReply,
 ): { error: string; required?: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.canEditRoles) {
+  if (!requestUser(req).permissions.canEditRoles) {
     reply.code(403);
     return { error: 'forbidden', required: 'can_edit_roles' };
   }
@@ -103,10 +99,7 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
       },
       config: { permissions: ['events:view'], audit: false },
     },
-    async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
+    async (req) => {
       const rows = req.query.status
         ? await app.db
             .select()

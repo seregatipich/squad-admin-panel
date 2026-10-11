@@ -14,6 +14,7 @@ import {
 } from '../lib/banlist-publish.js';
 import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { requestUser } from '../lib/request-user.js';
 
 const SINGLETON_ID = 1;
 const RATE_LIMIT_MAX = 30;
@@ -152,11 +153,7 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.permissions.has('banlist:read')) {
+      if (!requestUser(req).permissions.permissions.has('banlist:read')) {
         reply.code(403);
         return { error: 'forbidden', required: 'banlist:read' };
       }
