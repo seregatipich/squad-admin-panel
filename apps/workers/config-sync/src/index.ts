@@ -7,6 +7,7 @@ import {
   redisSinkStream,
   startHeartbeat,
 } from '@squad/shared-config';
+import { createWorkerRedis, redisReconnectDelayMs, requiredEnv } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
@@ -21,15 +22,6 @@ import { positiveIntEnv } from './env.js';
 import { syncServerAdminsCfg } from './syncer.js';
 
 const ADMINS_CFG_SYNC_STREAM_PREFIX = 'events:admins-cfg-sync:';
-
-const requiredEnv = (name: string): string => {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-};
 
 const SERVERS_REFRESH_MS = 30_000;
 const DRIFT_INTERVAL_MS = positiveIntEnv('ADMINS_CFG_DRIFT_INTERVAL_MS', 5 * 60_000);
@@ -75,13 +67,10 @@ async function ensureGroup(redis: Redis, serverId: string): Promise<void> {
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
   const redisUrl = requiredEnv('REDIS_URL');
-  const redis = new Redis(redisUrl, {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(redisUrl, {
     // Fails a command during a Redis blip instead of hanging the tick. The
     // blocking stream read runs on `streamRedis` below, which outlives this timeout.
     commandTimeout: 5_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
   const log = pino(
     { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-config-sync' } },
@@ -101,7 +90,7 @@ async function main() {
     enableReadyCheck: true,
     maxRetriesPerRequest: 1,
     commandTimeout: RELAY_XADD_TIMEOUT_MS,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
+    retryStrategy: (times: number) => redisReconnectDelayMs(times),
   });
   relayRedis.on('error', (err: Error) =>
     log.warn({ err: err.message }, 'outbox relay redis error (will retry)'),

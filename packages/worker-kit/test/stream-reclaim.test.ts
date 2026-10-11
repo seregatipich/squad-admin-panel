@@ -70,7 +70,7 @@ describeIfRedis('reclaimPendingEntries against Redis', () => {
     // Delivery 1 was the initial read; each sweep is one more, so the handler saw deliveries 2..5.
     expect(handle).toHaveBeenCalledTimes(4);
     expect(await pendingCount(stream)).toBe(0);
-    const [[, dead]] = await redis.xrange(deadLetterStream, '-', '+');
+    const dead = (await redis.xrange(deadLetterStream, '-', '+'))[0]?.[1] ?? [];
     const record = Object.fromEntries(
       Array.from({ length: dead.length / 2 }, (_, i) => [dead[2 * i], dead[2 * i + 1]]),
     );
@@ -116,7 +116,7 @@ describeIfRedis('reclaimPendingEntries against Redis', () => {
 
   it('dead-letters an entry already past the limit without another attempt', async () => {
     const { stream, deadLetterStream } = freshKeys();
-    const [id] = await addAndDeliver(stream, 1);
+    const id = (await addAndDeliver(stream, 1))[0] as string;
     // Each XCLAIM is one more delivery whose handler never reported back, like a crash loop.
     for (let i = 0; i < 5; i += 1) await redis.xclaim(stream, group, consumer, 0, id);
     const handle = vi.fn().mockRejectedValue(new Error('unreachable'));
@@ -130,7 +130,7 @@ describeIfRedis('reclaimPendingEntries against Redis', () => {
 
     expect(handle).not.toHaveBeenCalled();
     expect(await pendingCount(stream)).toBe(0);
-    const [[, dead]] = await redis.xrange(deadLetterStream, '-', '+');
+    const dead = (await redis.xrange(deadLetterStream, '-', '+'))[0]?.[1] ?? [];
     expect(dead).toContain('delivered 7 times without completing');
   });
 

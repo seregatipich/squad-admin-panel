@@ -20,7 +20,7 @@ and written by the API; this worker only reacts to the stored dates.
 | [`src/renewal.ts`](../../../../apps/workers/role-expirer/src/renewal.ts) | `runSubscriptionRenewalTick(deps)` | One renewal pass. Returns `{ renewed, expired, enqueued }`. |
 | `src/renewal.ts` | `createSubscriptionRenewalDeps(db, redis, { batchSize? })` | `batchSize` defaults to 500. |
 | `src/renewal.ts` | `findDueSubscriptions`, `chargeRenewal`, `expireSubscription`, `notifySubscriptionExpired` | The renewal queries and writes. |
-| [`src/env.ts`](../../../../apps/workers/role-expirer/src/env.ts) | `positiveIntEnv(value)`, `requiredTickIntervalMs(name, value, fallback)` | Interval parsing; an invalid non-empty value throws at startup. |
+| `@squad/worker-kit` | `positiveIntEnv(name, fallback)` | Interval parsing; an invalid non-empty value throws at startup. |
 | [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) | `writeSystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | Shared audit insert and live-bus publish. |
 
 `src/index.ts` re-exports `guardAgainstOverlap` from `@squad/worker-kit` for the

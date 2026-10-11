@@ -42,7 +42,26 @@ export async function emitStopped(diag: Diag, sig: NodeJS.Signals): Promise<void
 
 const GROUP = 'diag-flush';
 const CONSUMER = `diag-flush-${process.pid}`;
-const BATCH_SIZE = Number.parseInt(process.env.DIAG_FLUSH_BATCH_SIZE ?? '100', 10);
+const DEFAULT_BATCH_SIZE = 100;
+
+/**
+ * Entries read per `XREADGROUP`. Parsed here rather than with worker-kit's `integerEnv` because
+ * this sink deliberately depends on neither `@squad/db` nor the worker kit.
+ *
+ * @param raw - `DIAG_FLUSH_BATCH_SIZE`; unset or blank means {@link DEFAULT_BATCH_SIZE}.
+ * @throws Error when the value is not a positive integer: `parseInt('abc')` is `NaN`, which Redis
+ *   rejects as `COUNT`, and the loop would fail on every read.
+ */
+export function parseBatchSize(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_BATCH_SIZE;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`DIAG_FLUSH_BATCH_SIZE must be a positive integer, got "${raw}"`);
+  }
+  return value;
+}
+
+const BATCH_SIZE = parseBatchSize(process.env.DIAG_FLUSH_BATCH_SIZE);
 const BLOCK_MS = 1000;
 const STOPPED_EVENT_TIMEOUT_MS = 2_000;
 

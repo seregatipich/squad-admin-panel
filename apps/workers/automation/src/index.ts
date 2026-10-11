@@ -6,7 +6,7 @@ import {
 } from '@squad/shared-config';
 import type { AutomationRuleInput } from '@squad/shared-types';
 import { runMatch } from '@squad/shared-types';
-import Redis from 'ioredis';
+import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
 import pino from 'pino';
 import { runDispatchLoop } from './dispatch.js';
 import { BUILTIN_PLUGINS, loadPlugins } from './loader.js';
@@ -27,15 +27,6 @@ const log = pino({
   base: { service: 'worker-automation' },
 });
 
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    log.fatal(`${name} is required`);
-    process.exit(1);
-  }
-  return value;
-}
-
 /**
  * Plugin/event-hook host worker (INT-4). Loads the compiled-in plugin set,
  * then runs a Redis-stream consumer that dispatches every EventEnvelope
@@ -43,17 +34,13 @@ function requiredEnv(name: string): string {
  * its kind. See `dispatch.ts` for the consumer loop and permission gate.
  */
 async function main() {
-  const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
+  const db = createDatabaseClient(requiredEnv('DATABASE_URL', log));
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL', log), {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
     commandTimeout: 15_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
+    log,
   });
-  redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-  redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
 
   const registry = new PluginRegistry();
   loadPlugins(registry, BUILTIN_PLUGINS);
