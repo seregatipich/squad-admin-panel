@@ -320,7 +320,7 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/logs` | `host:view` | — |
-| GET | `/api/v1/logs/export` | `host:view`, `host:metrics`, `audit:view`, `server:download_logs` | — |
+| GET | `/api/v1/logs/export` | `host:view`, `host:metrics`, `audit:view`, `server:download_logs` | `logs.export` on `panel_logs` |
 
 ## mark-types
 
