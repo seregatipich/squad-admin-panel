@@ -98,7 +98,8 @@ services:
       context: ..
       dockerfile: docker/api.Dockerfile
     restart: unless-stopped
-    # chown of the rnsquadjs sidecar config to the sidecar uid (lib/rnsquadjs.ts).
+    # chgrp of the rnsquadjs sidecar config to the sidecar gid (lib/rnsquadjs.ts),
+    # needed only under a bridge that does not re-own it at sidecar launch.
     cap_add: ['CHOWN']
     <<: *hardening
     mem_limit: 1g

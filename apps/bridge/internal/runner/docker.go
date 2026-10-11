@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -69,6 +71,10 @@ type DockerRunner struct {
 	// bind is resolved under (production default validate.PanelSavedRoot).
 	// Tests point it at a temp dir.
 	SavedRoot string
+	// PanelGID overrides the gid of the panel group (auth.PeerGroup) that
+	// group-owns the rnsquadjs config tree's directories. Zero resolves the
+	// group by name; tests running in a container without that group set it.
+	PanelGID int
 	// ComposeDir is the panel deploy directory that holds the compose file,
 	// its env files and scripts/restore.sh. The backup RPCs run `docker compose`
 	// (and the restore script) from here so they inherit RESTIC_PASSWORD/
@@ -325,6 +331,11 @@ func retryTransientDockerFailures(ctx context.Context, beforeRetry func(), op fu
 // rcon.sock inside the read-only container.
 const sidecarUID = 1001
 
+// sidecarGID is the primary gid of the rnsquadjs sidecar (docker --user
+// 1001:1001). config.json is group-owned by it so the sidecar reads it
+// through the group bits while root keeps ownership.
+const sidecarGID = 1001
+
 // sidecarSockModeRaw is the raw syscall mode for the only sidecar-writable
 // level: group rwx, nothing for others. No setgid: the panel-host-bridge
 // systemd unit runs with RestrictSUIDSGID=yes, which makes the kernel reject
@@ -337,15 +348,28 @@ const sidecarUID = 1001
 // needing kernel inheritance from the parent.
 const sidecarSockModeRaw uint32 = 0o0770
 
-// sidecarServerDirModeRaw is the raw syscall mode for the per-server parent
-// dir holding the host-authored config.json: group r-x, no group write, no
-// setgid (see sidecarSockModeRaw for why). It stays root-owned (never
-// chowned) so the sidecar (uid 1001) cannot rewrite config.json through the
-// rw bind; only the nested sock subdir is sidecar-writable. Every writer of
-// this directory (this bridge process and the API's writeSidecarConfig) runs
-// as root, so group inheritance was never needed for consistent ownership
-// either.
-const sidecarServerDirModeRaw uint32 = 0o0750
+// sidecarRootModeRaw is the raw syscall mode of the sidecar config root
+// (/run/squad-panel/rnsquadjs), owned root:panel. Group write lets the API
+// create a server's directory whether it runs as uid 0 or as an unprivileged
+// uid in the panel group; dockerd resolves the sidecar's bind sources as
+// root, so nobody else needs to traverse it. tmpfiles.d creates it with the
+// same owner and mode at boot (deploy/panel-host-bridge.tmpfiles.conf).
+const sidecarRootModeRaw uint32 = 0o0770
+
+// sidecarServerDirModeRaw is the raw syscall mode for the per-server dir
+// holding the API-rendered config.json, owned root:panel. Group write lets a
+// non-root API (in the panel group, without CAP_CHOWN or CAP_DAC_OVERRIDE)
+// replace config.json by rename, and root ownership keeps a rolled-back uid-0
+// API (which has no CAP_DAC_OVERRIDE either) able to write it as the owner.
+// The sidecar (uid/gid 1001) is in neither, so it cannot rewrite config.json;
+// only the nested sock subdir is sidecar-writable. No setgid (see
+// sidecarSockModeRaw for why): the bridge sets the group explicitly.
+const sidecarServerDirModeRaw uint32 = 0o0770
+
+// sidecarConfigModeRaw is the mode config.json is handed to the sidecar
+// with: owner root read-write, group sidecarGID read-only, nothing for
+// others. The RCON password inside it never becomes world-readable.
+const sidecarConfigModeRaw uint32 = 0o0640
 
 // allowedSidecarEnv is the exhaustive set of environment keys the API may
 // pass through to the rnsquadjs sidecar. A compromised API container cannot
@@ -536,25 +560,34 @@ func openOrCreateGameDir(parentFd int, name string) (int, error) {
 	return fd, nil
 }
 
-// ensureSidecarDir builds the two-level per-server tree the sidecar needs:
+// ensureSidecarDir builds the per-server tree the sidecar needs and asserts the
+// owner and mode of every level, including the root:
 //
-//	{root}/{id}/       0o0750, root-owned      — holds host-authored config.json
-//	{root}/{id}/sock/  0o0770, chown uid 1001  — the only sidecar-writable level
+//	{root}/            0o0770, root:panel  — the API creates {id} in it
+//	{root}/{id}/       0o0770, root:panel  — holds the API-rendered config.json
+//	{root}/{id}/sock/  0o0770, uid 1001    — the only sidecar-writable level
 //
 // Splitting the levels keeps config.json out of any sidecar-writable mount: the
 // container sees {id}/sock bound rw at /run/panelBridge and config.json bound
-// :ro, so a compromised sidecar cannot rewrite the host config. In production
-// the per-server parent additionally must resolve under PanelSocketRoot; the
-// check is skipped when SocketRoot is test-overridden to a temp dir.
+// :ro, so a compromised sidecar cannot rewrite the host config. The panel group
+// owns the two upper levels so the API can write config.json whether it runs as
+// uid 0 or as an unprivileged uid in that group, and root owns them so a uid-0
+// API without CAP_DAC_OVERRIDE can still write there as the owner — whichever
+// API created a level, the next launch hands it back to root:panel. In
+// production the per-server dir additionally must resolve under
+// PanelSocketRoot; the check is skipped when SocketRoot is test-overridden to a
+// temp dir.
 //
 // Every mutation is anchored to a verified file descriptor, never a reusable
-// path string. The root is opened O_NOFOLLOW|O_DIRECTORY, each level is created
-// with Mkdirat and reopened O_NOFOLLOW|O_DIRECTORY relative to its parent fd,
-// and chmod/chown run as Fchmod/Fchown on that fd. A racer with rename access
-// to the parents (the API container bind-mounts the tree rw as uid 0)
-// therefore cannot swap a verified directory for a symlink between the check
-// and the privileged chmod/chown: a swapped-in symlink makes the O_NOFOLLOW
-// reopen fail closed with ELOOP/ENOTDIR.
+// path string. The root is opened O_PATH|O_NOFOLLOW|O_DIRECTORY, each level is
+// created with Mkdirat and reopened the same way relative to its parent fd,
+// and chmod/chown run on that fd (setOwnerAndMode). A racer with rename access
+// to the parents (the API container bind-mounts the tree rw) therefore cannot
+// swap a verified directory for a symlink between the check and the privileged
+// chmod/chown: a swapped-in symlink makes the O_NOFOLLOW reopen fail closed
+// with ENOTDIR. O_PATH needs no read permission on the directory itself, which
+// the bridge (CAP_CHOWN and CAP_FOWNER, no CAP_DAC_*) lacks on a directory a
+// non-root API created.
 func (d *DockerRunner) ensureSidecarDir(serverID string) error {
 	root := d.socketRoot()
 	if d.SocketRoot == "" {
@@ -562,64 +595,154 @@ func (d *DockerRunner) ensureSidecarDir(serverID string) error {
 			return err
 		}
 	}
-	rootFd, err := unix.Open(root, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	panelGID := d.panelGID()
+	rootFd, err := unix.Open(root, unix.O_PATH|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return forbidNonDir("sidecar root", root, err)
 	}
 	defer unix.Close(rootFd)
+	if err := setOwnerAndMode(rootFd, "sidecar root", sidecarRootModeRaw, 0, panelGID); err != nil {
+		return err
+	}
 
-	idFd, err := openVerifiedSidecarDir(rootFd, serverID, sidecarServerDirModeRaw, false)
+	idFd, err := openVerifiedSidecarDir(rootFd, serverID, sidecarServerDirModeRaw, 0, panelGID)
 	if err != nil {
 		return err
 	}
 	defer unix.Close(idFd)
 
-	sockFd, err := openVerifiedSidecarDir(idFd, "sock", sidecarSockModeRaw, true)
+	sockFd, err := openVerifiedSidecarDir(idFd, "sock", sidecarSockModeRaw, sidecarUID, -1)
 	if err != nil {
 		return err
 	}
 	return unix.Close(sockFd)
 }
 
+// panelGID returns the gid that group-owns the sidecar config directories:
+// PanelGID when set, otherwise the gid of auth.PeerGroup, or -1 (leave the
+// group unchanged) when that group does not exist. Without the group no peer
+// passes auth.ResolvePeer, so no sidecar launch can be requested anyway.
+func (d *DockerRunner) panelGID() int {
+	if d.PanelGID != 0 {
+		return d.PanelGID
+	}
+	group, err := user.LookupGroup(auth.PeerGroup)
+	if err != nil {
+		return -1
+	}
+	gid, err := strconv.Atoi(group.Gid)
+	if err != nil {
+		return -1
+	}
+	return gid
+}
+
 // openVerifiedSidecarDir creates name under parentFd (tolerating an existing
-// entry), reopens it O_NOFOLLOW|O_DIRECTORY relative to parentFd so a planted
-// symlink fails closed, then forces the exact mode with Fchmod (Mkdirat honours
-// the umask, which strips group/other bits down from what's requested — the
-// Fchmod re-asserts the exact target mode). mode must never carry S_ISUID or
-// S_ISGID: the panel-host-bridge systemd unit's RestrictSUIDSGID=yes makes
-// Mkdirat/Fchmod reject those bits with EPERM outright (see sidecarSockModeRaw).
-// When chownToSidecar it Fchowns the inode to the sidecar uid; a non-root
-// caller (dev/test) hits EPERM, tolerated because a non-root bridge cannot
-// drive containers anyway. Returns the open fd; the caller owns closing it.
-func openVerifiedSidecarDir(parentFd int, name string, mode uint32, chownToSidecar bool) (int, error) {
+// entry), reopens it O_PATH|O_NOFOLLOW|O_DIRECTORY relative to parentFd so a
+// planted symlink fails closed, then forces the exact mode and ownership with
+// setOwnerAndMode (Mkdirat honours the umask, which strips group/other bits
+// down from what's requested). mode must never carry S_ISUID or S_ISGID: the
+// panel-host-bridge systemd unit's RestrictSUIDSGID=yes makes Mkdirat/chmod
+// reject those bits with EPERM outright (see sidecarSockModeRaw). uid/gid -1
+// leave that id unchanged. Returns the O_PATH fd, usable as the dirfd of
+// further *at calls; the caller owns closing it.
+func openVerifiedSidecarDir(parentFd int, name string, mode uint32, uid, gid int) (int, error) {
 	if err := unix.Mkdirat(parentFd, name, mode); err != nil && !errors.Is(err, unix.EEXIST) {
 		return -1, fmt.Errorf("create sidecar dir %q: %w", name, err)
 	}
-	fd, err := unix.Openat(parentFd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(parentFd, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return -1, forbidNonDir("sidecar path", name, err)
 	}
-	if err := unix.Fchmod(fd, mode); err != nil {
+	if err := setOwnerAndMode(fd, fmt.Sprintf("sidecar dir %q", name), mode, uid, gid); err != nil {
 		unix.Close(fd)
-		return -1, fmt.Errorf("chmod sidecar dir %q: %w", name, err)
-	}
-	if !chownToSidecar {
-		return fd, nil
-	}
-	if err := unix.Fchown(fd, sidecarUID, -1); err != nil {
-		if errors.Is(err, unix.EPERM) && os.Geteuid() != 0 {
-			return fd, nil
-		}
-		unix.Close(fd)
-		return -1, fmt.Errorf("chown sidecar dir %q: %w", name, err)
+		return -1, err
 	}
 	return fd, nil
 }
 
+// setOwnerAndMode forces the exact mode, then the ownership, of the inode
+// behind fd: an O_PATH descriptor of a directory or regular file, opened
+// without following a final symlink (callers verify the type, because a chmod
+// through the magic link below would follow a symlink). fchmod(2) rejects
+// O_PATH descriptors, so the mode goes through the fd's /proc/self/fd magic
+// link, the way glibc implements fchmodat(AT_SYMLINK_NOFOLLOW); it changes
+// exactly the inode fd refers to, and CAP_FOWNER covers an inode the bridge
+// does not own. The ownership goes through fchownat(AT_EMPTY_PATH), which
+// accepts O_PATH descriptors. uid/gid -1 leave that id unchanged. A non-root
+// caller (dev/test) cannot chown; that EPERM is tolerated because a non-root
+// bridge cannot drive containers anyway.
+func setOwnerAndMode(fd int, what string, mode uint32, uid, gid int) error {
+	if err := unix.Fchmodat(unix.AT_FDCWD, "/proc/self/fd/"+strconv.Itoa(fd), mode, 0); err != nil {
+		return fmt.Errorf("chmod %s: %w", what, err)
+	}
+	if err := unix.Fchownat(fd, "", uid, gid, unix.AT_EMPTY_PATH); err != nil {
+		if errors.Is(err, unix.EPERM) && os.Geteuid() != 0 {
+			return nil
+		}
+		return fmt.Errorf("chown %s: %w", what, err)
+	}
+	return nil
+}
+
+// claimSidecarConfig verifies the API-rendered {root}/{id}/config.json and
+// hands it to the sidecar: owner root, group sidecarGID, mode 0640. An
+// unprivileged API cannot chown the file to the sidecar itself, and an older
+// API's 1001:1001 0600 file ends up in the same state, so the sidecar always
+// reads it through the group bits.
+//
+// If config.json is absent when docker runs the :ro bind, docker (root)
+// silently creates a DIRECTORY at the bind source, so a missing or
+// non-regular config.json fails the launch before docker runs. Every level is
+// opened O_PATH|O_NOFOLLOW relative to its parent fd, so the privileged
+// chown/chmod lands on the verified inode even if the path is swapped
+// afterwards. A config.json with more than one link is refused: the API can
+// write this directory, and a hard link would otherwise let it point the
+// chown at another file of the same filesystem.
+//
+// The surviving check-to-bind race (a replace after this claim but before
+// dockerd resolves the path) is non-escalating: the config content is
+// API-supplied by design, a replaced file merely keeps the API's ownership
+// until the next launch, and a deleted one lets docker create an empty dir at
+// the bind source, which the sidecar entrypoint rejects so the container
+// exits.
+func (d *DockerRunner) claimSidecarConfig(serverID string) error {
+	const dirFlags = unix.O_PATH | unix.O_NOFOLLOW | unix.O_DIRECTORY | unix.O_CLOEXEC
+	root := d.socketRoot()
+	rootFd, err := unix.Open(root, dirFlags, 0)
+	if err != nil {
+		return forbidNonDir("sidecar root", root, err)
+	}
+	defer unix.Close(rootFd)
+	idFd, err := unix.Openat(rootFd, serverID, dirFlags, 0)
+	if err != nil {
+		return forbidNonDir("sidecar path", serverID, err)
+	}
+	defer unix.Close(idFd)
+
+	configFd, err := unix.Openat(idFd, "config.json", unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("config.json not rendered for %s", serverID)
+	}
+	defer unix.Close(configFd)
+	var st unix.Stat_t
+	if err := unix.Fstat(configFd, &st); err != nil {
+		return fmt.Errorf("stat config.json for %s: %w", serverID, err)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return fmt.Errorf("config.json not rendered for %s", serverID)
+	}
+	if st.Nlink != 1 {
+		return fmt.Errorf("%w: config.json for %s has %d links", validate.ErrForbidden, serverID, st.Nlink)
+	}
+	return setOwnerAndMode(configFd, "sidecar config.json", sidecarConfigModeRaw, 0, sidecarGID)
+}
+
 // forbidNonDir maps the "not a real directory" open failures (a planted
-// symlink yields ELOOP under O_NOFOLLOW; a non-directory yields ENOTDIR under
-// O_DIRECTORY) onto validate.ErrForbidden so callers can match the policy
-// error, and wraps any other open failure verbatim.
+// symlink yields ELOOP under O_NOFOLLOW, or ENOTDIR under O_PATH|O_DIRECTORY;
+// a non-directory yields ENOTDIR under O_DIRECTORY) onto validate.ErrForbidden
+// so callers can match the policy error, and wraps any other open failure
+// verbatim.
 func forbidNonDir(what, path string, err error) error {
 	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) {
 		return fmt.Errorf("%w: %s %q is not a real directory", validate.ErrForbidden, what, path)
@@ -635,22 +758,11 @@ func (d *DockerRunner) RunRNSquadJS(ctx context.Context, spec RNSquadJSRunSpec) 
 	if err := d.ensureSidecarDir(spec.ServerID); err != nil {
 		return "", err
 	}
-	if err := d.ensureSidecarLogsDir(spec.ServerID); err != nil {
+	if err := d.claimSidecarConfig(spec.ServerID); err != nil {
 		return "", err
 	}
-	// config.json is rendered by the API into the (root-owned) server dir. If it
-	// is absent when docker runs the :ro bind, docker (root) silently creates a
-	// DIRECTORY at the bind source, so fail loudly before launching the sidecar.
-	//
-	// This check stays a path-based Lstat (not fd-anchored) on purpose: unlike
-	// the chmod/chown in ensureSidecarDir it drives no privileged mutation, so
-	// the surviving check-to-bind race is non-escalating. The config content is
-	// API-supplied by design, and the worst a delete race can do is let docker
-	// create an empty dir at the bind source, which the sidecar entrypoint
-	// rejects so the container exits — a nuisance, never a privilege escalation.
-	configPath := d.socketRoot() + "/" + spec.ServerID + "/config.json"
-	if info, err := os.Lstat(configPath); err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("config.json not rendered for %s", spec.ServerID)
+	if err := d.ensureSidecarLogsDir(spec.ServerID); err != nil {
+		return "", err
 	}
 	so, se, exit, err := d.R.Run(ctx, d.Bin, args, nil)
 	if err != nil {
