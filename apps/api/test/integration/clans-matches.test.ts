@@ -1,10 +1,11 @@
-import { clanMembers, clans, matches, matchPlayers, players, servers } from '@squad/db/schema';
+import { clanMembers, clans, matches, matchPlayers, players } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { seedPlayer, seedServer } from '../helpers/seed.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
@@ -24,29 +25,6 @@ let matchOneParticipant: string;
 let matchNoParticipants: string;
 let matchSeed: string;
 let matchServerB: string;
-
-async function seedPlayer(name: string, steamSeed: number): Promise<string> {
-  const [row] = await h.db
-    .insert(players)
-    .values({
-      steamId64: testSteamId(steamSeed),
-      canonicalName: name,
-      canonicalNameNormalized: name.toLowerCase(),
-    })
-    .returning({ id: players.id });
-  if (!row) throw new Error(`failed to seed player ${name}`);
-  return row.id;
-}
-
-async function seedServer(name: string): Promise<string> {
-  const id = uuidv7();
-  await h.db.insert(servers).values({
-    id,
-    displayName: name,
-    slug: `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${id}`,
-  });
-  return id;
-}
 
 async function seedMatch(opts: {
   serverId: string;
@@ -106,13 +84,13 @@ async function loginAsSteam(steamId64: bigint): Promise<string> {
 beforeAll(async () => {
   h = await buildIntegrationApp({ seedOwner: { steamId64: OWNER_STEAM } });
 
-  serverAId = await seedServer('Сервер А');
-  serverBId = await seedServer('Сервер Б');
+  serverAId = await seedServer(h.db, 'Сервер А');
+  serverBId = await seedServer(h.db, 'Сервер Б');
 
-  memberOne = await seedPlayer('Участник 1', 872002);
-  memberTwo = await seedPlayer('Участник 2', 872003);
-  memberThree = await seedPlayer('Участник 3', 872004);
-  stranger = await seedPlayer('Чужой', 872005);
+  memberOne = await seedPlayer(h.db, { name: 'Участник 1', steamId64: testSteamId(872002) });
+  memberTwo = await seedPlayer(h.db, { name: 'Участник 2', steamId64: testSteamId(872003) });
+  memberThree = await seedPlayer(h.db, { name: 'Участник 3', steamId64: testSteamId(872004) });
+  stranger = await seedPlayer(h.db, { name: 'Чужой', steamId64: testSteamId(872005) });
   await h.db.insert(players).values({
     steamId64: NO_PANEL_STEAM,
     canonicalName: 'Без доступа',
