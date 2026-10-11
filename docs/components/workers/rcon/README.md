@@ -26,7 +26,7 @@ The dial target is `resolveRconHost(server_credentials.rcon_host)`: `NULL` (pane
 
 - Does not accept arbitrary inbound RCON commands from the panel. The queue is limited to the P0 command allow-list; all other RCON commands remain unsupported here.
 - Does not manage container lifecycle or server start/stop.
-- Does not decrypt credentials itself; decryption uses an inline AES-256-GCM routine seeded from `APP_ENCRYPTION_KEY`.
+- Does not decrypt credentials itself; decryption uses `decryptString`/`deserializeBlob` from `@squad/shared-config`, keyed by `APP_ENCRYPTION_KEY`.
 
 ## Code location
 

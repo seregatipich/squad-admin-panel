@@ -38,7 +38,7 @@ Counts are the number of `it` declarations; the `it.each` in `fetch-source.test.
 
 | File | Tests | What it verifies |
 |---|---:|---|
-| `events.test.ts` | 2 | `persistAndPublish` stores the envelope once across retries with no `processed_events` row (#62), and never publishes to the live-bus channel (#858). Uses `DATABASE_URL` or a default local URL and is not skipped without it. |
+| `events.test.ts` | 2 | `persistAndPublish` stores the envelope once across retries with no `processed_events` row (#62), and never publishes to the live-bus channel (#858). `events-publish.test.ts` pins the publish order: a failing XADD together with a failing key release loses nothing, the retry publishes. Uses `DATABASE_URL` or a default local URL and is not skipped without it. |
 | `merge.integration.test.ts` | 1 | `syncSource` against the real `external_bans` table: a second sync of an unchanged `json_generic` list adds, updates and revokes nothing (regression for #34), and `imported_count` is 0. |
 | `merge-apply.integration.test.ts` | 4 | `applyMergePlan` against Postgres: insert, batch update and revoke in one pass; a reappearing ban gets `revoked_at` cleared and keeps a null expiry; a failure midway leaves no partial state (#854); an overlapping sync that already inserted the same ban does not fail (#853). |
 | `merge-batching.integration.test.ts` | 1 | Imports 7 000 rows (more than one statement can bind) and later revokes them. |
@@ -62,4 +62,4 @@ The pure tests use in-memory fakes for the database, Redis, fetch and diag depen
 
 - The `index.ts` wiring (tick timer, overlap skip, manual loop startup) is covered only by the contract and shutdown tests.
 - `raiseBanSyncFailureAlert` and `createTickDeps`' database listing are not asserted directly; the alert is checked through a stubbed dependency.
-- `crypto.ts` decryption is exercised only through a stubbed `decryptAuthHeader` in `sync-source.test.ts`.
+- Decryption (`decryptString`/`deserializeBlob` from `@squad/shared-config`) is exercised only through a stubbed `decryptAuthHeader` in `sync-source.test.ts`.

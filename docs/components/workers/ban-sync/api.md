@@ -42,7 +42,7 @@ Only `source_id` is used by the worker. A job without a `job` field, with invali
 | `bansync.completed` | `{ source_id, added, updated, revoked, skipped, duration_ms, bytes }` - `duration_ms` and `bytes` describe the download; `skipped` is the adapter's skipped records plus duplicate keys inside the list |
 | `bansync.failed` | `{ source_id, error, consecutive_failures, duration_ms }` - `duration_ms` is the elapsed time until the failure |
 
-`persistAndPublish` inserts the envelope into `events` (`ON CONFLICT (event_id, occurred_at) DO NOTHING`, no `processed_events` row), then claims the dedup key and appends to `events:global`. The events are never published to the `live-bus` pub/sub channel, because they name sources and fetch errors and would reach every WebSocket viewer.
+`persistAndPublish` inserts the envelope into `events` (`ON CONFLICT (event_id, occurred_at) DO NOTHING`, no `processed_events` row), then appends to `events:global` once per event id (`publishEnvelopeOnce` from `@squad/worker-kit`: the `dedup:worker-ban-sync:v1:<event_id>` key is written only after the XADD, so a failed XADD leaves nothing behind and a retry publishes the event). The events are never published to the `live-bus` pub/sub channel, because they name sources and fetch errors and would reach every WebSocket viewer.
 
 ## Diagnostic events (`diag:queue` Redis Stream)
 
@@ -71,7 +71,6 @@ On exactly the third consecutive failure of a source, `raiseBanSyncFailureAlert`
 | `manual-queue.ts` | `runManualQueueLoop`, `MANUAL_STREAM`, `MANUAL_GROUP` |
 | `events.ts` | `buildBansyncEnvelope`, `persistAndPublish`, `EVENT_PERSIST_GROUP` (`worker-ban-sync:v1`) |
 | `alerts.ts` | `raiseBanSyncFailureAlert` |
-| `crypto.ts` | `loadEncryptionKey`, `deserialize`, `decrypt` |
 
 The process entry point is [`src/index.ts`](../../../../apps/workers/ban-sync/src/index.ts); importing it from a test does not start the worker.
 
