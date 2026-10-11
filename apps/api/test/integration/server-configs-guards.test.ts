@@ -296,6 +296,26 @@ describe('Rcon.cfg password and port stay panel-managed (#280)', () => {
     expect(readDisk(id, 'Rcon.cfg')).toBe(rconCfg(port, password, 9));
   });
 
+  it('writes Rcon.cfg owner/group-only (0640) and every other config with the bridge default', async () => {
+    const id = await createServer();
+    const { password, port } = await panelRcon(id);
+    setDisk(id, 'Rcon.cfg', rconCfg(port, password));
+    const original = h.bridge.fileAtomicWrite;
+    const writes = vi.fn(original);
+    h.bridge.fileAtomicWrite = writes;
+    try {
+      expect((await put(id, 'Rcon.cfg', { content: rconCfg(port, MASK, 9) })).statusCode).toBe(200);
+      expect((await put(id, 'MOTD.cfg', { content: 'hello' })).statusCode).toBe(200);
+    } finally {
+      h.bridge.fileAtomicWrite = original;
+    }
+
+    const modeOf = (name: string) =>
+      writes.mock.calls.find(([params]) => params.path === diskPath(id, name))?.[0].mode;
+    expect(modeOf('Rcon.cfg')).toBe(0o640);
+    expect(modeOf('MOTD.cfg')).toBeUndefined();
+  });
+
   it('refuses a Port change that server_credentials would not follow', async () => {
     const id = await createServer();
     const { password, port } = await panelRcon(id);
