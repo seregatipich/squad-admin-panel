@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { InlineBanner } from '@/components/ui/InlineBanner';
 import { ApiError, apiSend } from '@/lib/api';
+import { describeApiError } from '@/lib/api-error-text';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface AdminsCfgStatus {
@@ -27,6 +28,12 @@ interface DriftResponse {
 
 const POLL_MS = 30_000;
 const SYNC_REFRESH_DELAY_MS = 1_500;
+/** Russian texts for the machine error codes of `POST /api/v1/admins-cfg/sync`. */
+const SYNC_ERROR_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Сессия истекла: войдите в панель заново',
+  forbidden: 'Недостаточно прав для синхронизации',
+  server_not_found: 'Сервер не найден',
+};
 // The caller lacks `admin_group:view` (or the endpoint is absent): polling again cannot succeed.
 const TERMINAL_STATUSES = new Set([401, 403, 404]);
 // Spec §2.7.7 — surface long-outage alert after this duration.
@@ -92,10 +99,19 @@ export function AdminsCfgDriftBanner({
     setErr(null);
     try {
       await apiSend(`/api/v1/admins-cfg/sync?server_id=${serverId}`, { method: 'POST' });
-      // Worker will pick up; refresh shortly.
-      refreshTimer.current = setTimeout(() => void refresh(), SYNC_REFRESH_DELAY_MS);
+      // The worker picks the sync up asynchronously: wait for it, then re-read
+      // the status. The button stays busy until then, so a second click cannot
+      // start another sync against a banner that is about to disappear.
+      await new Promise<void>((resolve) => {
+        refreshTimer.current = setTimeout(resolve, SYNC_REFRESH_DELAY_MS);
+      });
+      await refresh();
     } catch (e) {
-      setErr(e instanceof ApiError ? `Ошибка: ${e.codeOrStatus()}` : 'Не удалось связаться с API');
+      setErr(
+        e instanceof ApiError
+          ? describeApiError(e, SYNC_ERROR_MESSAGES, 'Не удалось запустить синхронизацию')
+          : 'Не удалось связаться с API',
+      );
     } finally {
       setBusy(false);
     }
