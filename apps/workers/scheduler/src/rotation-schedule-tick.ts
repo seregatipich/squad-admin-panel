@@ -38,11 +38,18 @@ export interface RotationScheduleTickDeps {
   now?: Date;
   loadEnabledEntries(): Promise<RotationScheduleEntry[]>;
   isDepotUpdating(): Promise<boolean>;
-  sendRconCommand(input: {
-    serverId: string;
-    command: RconOperatorCommandName;
-    args: string[];
-  }): Promise<void>;
+  /**
+   * Enqueues the command under `requestId`; worker-rcon runs a request id at
+   * most once, so re-sending an occurrence whose cursor write failed is a no-op.
+   */
+  sendRconCommand(
+    input: {
+      serverId: string;
+      command: RconOperatorCommandName;
+      args: string[];
+    },
+    requestId: string,
+  ): Promise<void>;
   setLastExecutedAt(entryId: string, executedAt: Date): Promise<void>;
   writeAuditEntry(entry: RotationScheduleAuditEntry): Promise<void>;
   /**
@@ -60,13 +67,30 @@ export interface RotationScheduleTickResult {
   skippedDepotUpdate: number;
 }
 
+/**
+ * RCON request id of one rotation-schedule occurrence. Deterministic, so a
+ * tick that re-sends the occurrence (its cursor write failed) reuses the id and
+ * worker-rcon's done marker drops the duplicate instead of cutting the round
+ * again.
+ */
+export function rotationScheduleRequestId(entryId: string, occurrence: Date): string {
+  return `rotation-schedule:${entryId}:${occurrence.toISOString()}`;
+}
+
 /** Returns the one-off schedule occurrence when it is due and not yet executed. */
 export function resolveDueRotationSchedule(entry: RotationScheduleEntry, now: Date): Date | null {
   if (entry.lastExecutedAt !== null || entry.scheduledAt.getTime() > now.getTime()) return null;
   return entry.scheduledAt;
 }
 
-/** Executes due rotation changes through worker-rcon and records their audit trail. */
+/**
+ * Executes due rotation changes through worker-rcon and records their audit
+ * trail. The command is enqueued before the cursor moves, under a request id
+ * derived from the occurrence ({@link rotationScheduleRequestId}): when the
+ * cursor write fails the next tick re-sends the occurrence and worker-rcon
+ * drops the duplicate. Each entry is isolated, so one failing entry is
+ * reported as `rotation_schedule.entry_failed` and the rest still run.
+ */
 export async function runRotationScheduleTick(
   deps: RotationScheduleTickDeps,
 ): Promise<RotationScheduleTickResult> {
@@ -79,90 +103,101 @@ export async function runRotationScheduleTick(
 
   try {
     for (const entry of await deps.loadEnabledEntries()) {
-      const occurrence = resolveDueRotationSchedule(entry, now);
-      if (!occurrence) continue;
+      // One entry's failure (a cursor or audit write) must not stop the
+      // entries after it; the failed one is retried on the next tick.
+      try {
+        const occurrence = resolveDueRotationSchedule(entry, now);
+        if (!occurrence) continue;
 
-      // #1004: a one-off entry more than ROTATION_SCHEDULE_MAX_LATENESS_MS
-      // past its scheduledAt is stale — likely queued while the worker,
-      // bridge, or Redis was down — and firing it now would change the map
-      // mid-match at an unpredictable time. Advance the cursor so it is
-      // marked done rather than retried forever, and audit the skip.
-      if (now.getTime() - occurrence.getTime() > ROTATION_SCHEDULE_MAX_LATENESS_MS) {
+        // #1004: a one-off entry more than ROTATION_SCHEDULE_MAX_LATENESS_MS
+        // past its scheduledAt is stale — likely queued while the worker,
+        // bridge, or Redis was down — and firing it now would change the map
+        // mid-match at an unpredictable time. Advance the cursor so it is
+        // marked done rather than retried forever, and audit the skip.
+        if (now.getTime() - occurrence.getTime() > ROTATION_SCHEDULE_MAX_LATENESS_MS) {
+          await deps.setLastExecutedAt(entry.id, occurrence);
+          await deps.writeAuditEntry({
+            actor: { kind: 'system', label: 'rotation-scheduler' },
+            actionType: 'server.rotation_schedule.skip_expired',
+            targetType: 'rotation_schedule',
+            targetId: entry.id,
+            context: {
+              server_id: entry.serverId,
+              occurrence: occurrence.toISOString(),
+              late_by_ms: now.getTime() - occurrence.getTime(),
+            },
+          });
+          await deps.diag.emit({
+            component: 'worker-scheduler',
+            kind: 'rotation_schedule.skip_expired',
+            severity: 'warn',
+            message: `rotation_schedule ${entry.id} skipped: ${Math.round(
+              (now.getTime() - occurrence.getTime()) / 60_000,
+            )} minutes late`,
+            payload: { entry_id: entry.id, server_id: entry.serverId },
+          });
+          continue;
+        }
+
+        depotUpdating ??= await deps.isDepotUpdating();
+        const skipKey = `${entry.id}:${occurrence.toISOString()}`;
+        if (depotUpdating) {
+          skippedDepotUpdate++;
+          if (auditedDepotSkips.has(skipKey)) continue;
+          await deps.writeAuditEntry({
+            actor: { kind: 'system', label: 'rotation-scheduler' },
+            actionType: 'server.rotation_schedule.skip_depot_update',
+            targetType: 'rotation_schedule',
+            targetId: entry.id,
+            context: { server_id: entry.serverId, occurrence: occurrence.toISOString() },
+          });
+          auditedDepotSkips.add(skipKey);
+          continue;
+        }
+        auditedDepotSkips.delete(skipKey);
+
+        const command: RconOperatorCommandName =
+          entry.mode === 'force_change' ? 'AdminChangeLayer' : 'AdminSetNextLayer';
+        try {
+          await deps.sendRconCommand(
+            { serverId: entry.serverId, command, args: [entry.layer] },
+            rotationScheduleRequestId(entry.id, occurrence),
+          );
+        } catch (error) {
+          await deps.diag.emit({
+            component: 'worker-scheduler',
+            kind: 'rotation_schedule.rcon_failed',
+            severity: 'error',
+            message: `rotation_schedule ${entry.id} rcon enqueue failed: ${String(error)}`,
+            payload: { entry_id: entry.id, server_id: entry.serverId },
+          });
+          continue;
+        }
+
         await deps.setLastExecutedAt(entry.id, occurrence);
         await deps.writeAuditEntry({
           actor: { kind: 'system', label: 'rotation-scheduler' },
-          actionType: 'server.rotation_schedule.skip_expired',
+          actionType: 'server.rotation_schedule.execute',
           targetType: 'rotation_schedule',
           targetId: entry.id,
           context: {
             server_id: entry.serverId,
+            layer: entry.layer,
+            mode: entry.mode,
+            command,
             occurrence: occurrence.toISOString(),
-            late_by_ms: now.getTime() - occurrence.getTime(),
           },
         });
-        await deps.diag.emit({
-          component: 'worker-scheduler',
-          kind: 'rotation_schedule.skip_expired',
-          severity: 'warn',
-          message: `rotation_schedule ${entry.id} skipped: ${Math.round(
-            (now.getTime() - occurrence.getTime()) / 60_000,
-          )} minutes late`,
-          payload: { entry_id: entry.id, server_id: entry.serverId },
-        });
-        continue;
-      }
-
-      depotUpdating ??= await deps.isDepotUpdating();
-      const skipKey = `${entry.id}:${occurrence.toISOString()}`;
-      if (depotUpdating) {
-        skippedDepotUpdate++;
-        if (auditedDepotSkips.has(skipKey)) continue;
-        await deps.writeAuditEntry({
-          actor: { kind: 'system', label: 'rotation-scheduler' },
-          actionType: 'server.rotation_schedule.skip_depot_update',
-          targetType: 'rotation_schedule',
-          targetId: entry.id,
-          context: { server_id: entry.serverId, occurrence: occurrence.toISOString() },
-        });
-        auditedDepotSkips.add(skipKey);
-        continue;
-      }
-      auditedDepotSkips.delete(skipKey);
-
-      const command: RconOperatorCommandName =
-        entry.mode === 'force_change' ? 'AdminChangeLayer' : 'AdminSetNextLayer';
-      try {
-        await deps.sendRconCommand({
-          serverId: entry.serverId,
-          command,
-          args: [entry.layer],
-        });
+        executed++;
       } catch (error) {
         await deps.diag.emit({
           component: 'worker-scheduler',
-          kind: 'rotation_schedule.rcon_failed',
+          kind: 'rotation_schedule.entry_failed',
           severity: 'error',
-          message: `rotation_schedule ${entry.id} rcon enqueue failed: ${String(error)}`,
-          payload: { entry_id: entry.id, server_id: entry.serverId },
+          message: `rotation_schedule ${entry.id} failed: ${String(error)}`,
+          payload: { entry_id: entry.id, server_id: entry.serverId, err: String(error) },
         });
-        continue;
       }
-
-      await deps.setLastExecutedAt(entry.id, occurrence);
-      await deps.writeAuditEntry({
-        actor: { kind: 'system', label: 'rotation-scheduler' },
-        actionType: 'server.rotation_schedule.execute',
-        targetType: 'rotation_schedule',
-        targetId: entry.id,
-        context: {
-          server_id: entry.serverId,
-          layer: entry.layer,
-          mode: entry.mode,
-          command,
-          occurrence: occurrence.toISOString(),
-        },
-      });
-      executed++;
     }
 
     await deps.diag.emit({

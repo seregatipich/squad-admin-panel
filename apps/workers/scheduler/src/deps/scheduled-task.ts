@@ -142,7 +142,7 @@ export function createScheduledTaskDeps(
     retries: new Map(),
     loadEnabledTasks: () => loadEnabledScheduledTasks(db),
     isDepotUpdating: () => isDepotUpdating(redis),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     restartServer: async (serverId) => {
       // A scheduled restart drives the panel's own container; an external
       // server's process is not ours to bounce, and a soft-deleted server's

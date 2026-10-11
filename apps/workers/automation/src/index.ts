@@ -8,6 +8,7 @@ import { runDispatchLoop } from './dispatch.js';
 import { BUILTIN_PLUGINS, loadPlugins } from './loader.js';
 import { PluginRegistry } from './registry.js';
 import {
+  automationRconRequestId,
   createRunMatchDeps,
   loadEnabledAutomationRules,
   resolvePlayerFlags,
@@ -56,7 +57,6 @@ async function main() {
 
   // AUTO-1 (#72): evaluate the trigger rules against each event. Enabled rules
   // are cached briefly so a busy event stream does not hammer the DB.
-  const runMatchDeps = createRunMatchDeps(db, redis, log);
   let rulesCache: { at: number; rules: AutomationRuleInput[] } | null = null;
   const loadRules = async (): Promise<AutomationRuleInput[]> => {
     if (rulesCache && Date.now() - rulesCache.at < RULES_CACHE_TTL_MS) return rulesCache.rules;
@@ -68,8 +68,12 @@ async function main() {
     loadRules,
     resolvePlayerFlags: (ref: { steamId64: string | null; eosId: string | null }) =>
       resolvePlayerFlags(db, ref),
-    runMatch: (match: Parameters<typeof runMatch>[1], opts: { dryRun: boolean }) =>
-      runMatch(runMatchDeps, match, opts),
+    runMatch: (match: Parameters<typeof runMatch>[1], opts: { dryRun: boolean }, eventId: string) =>
+      runMatch(
+        createRunMatchDeps(db, redis, log, automationRconRequestId(eventId, match.ruleId)),
+        match,
+        opts,
+      ),
     redis,
     log,
   };
