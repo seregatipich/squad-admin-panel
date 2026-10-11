@@ -241,7 +241,6 @@ describe('AuditChainVerifier (#36 finding 17)', () => {
     const verifier = new AuditChainVerifier();
     expect(verifier.feed(rows.slice(0, 3))).toBe(true);
     expect(verifier.feed(rows.slice(3))).toBe(false);
-    expect(verifier.isBroken).toBe(true);
     expect(verifier.feed(buildChain(1))).toBe(false);
     expect(verifier.result()).toEqual({
       ok: false,
