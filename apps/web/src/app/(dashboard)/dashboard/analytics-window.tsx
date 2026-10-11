@@ -7,6 +7,7 @@ import {
   buildAnalyticsWindowQuery,
 } from '@/lib/analytics-window';
 import { ApiError, apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 export interface AnalyticsServerOption {
   id: string;
@@ -39,9 +40,14 @@ export interface AnalyticsWindow<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
-  /** Window of the last successful load, for the CSV link; null until the first one. */
+  /** Window of the last successful load; null until the first one. */
   range: { from: string; to: string } | null;
-  csvHref: string;
+  /**
+   * CSV link for exactly the data on screen (the server and window of the last
+   * successful load, not the controls' current values); null until the first
+   * load succeeds.
+   */
+  csvHref: string | null;
   load: () => Promise<void>;
   exportJson: (fileName: string) => void;
 }
@@ -71,7 +77,11 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [applied, setApplied] = useState<{
+    serverId: string;
+    from: string;
+    to: string;
+  } | null>(null);
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -88,11 +98,14 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
       const body = await apiFetch<T>(`${endpoint}${query}`, { timeoutMs: ANALYTICS_TIMEOUT_MS });
       if (requestRef.current !== requestId) return;
       setData(body);
-      setRange(freshRange);
+      setApplied({ serverId, ...freshRange });
     } catch (e) {
       if (requestRef.current !== requestId) return;
-      if (e instanceof ApiError) setError(`ошибка ${e.status}`);
-      else setError(e instanceof Error ? e.message : String(e));
+      setError(
+        e instanceof ApiError && e.status === 403
+          ? 'Недостаточно прав для просмотра аналитики.'
+          : describeLoadError(e),
+      );
     } finally {
       if (requestRef.current === requestId) setLoading(false);
     }
@@ -102,12 +115,15 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
     void load();
   }, [load]);
 
-  const csvHref = `${endpoint}${buildAnalyticsWindowQuery({
-    serverId: serverId || null,
-    from: range?.from,
-    to: range?.to,
-    format: 'csv',
-  })}`;
+  const range = applied ? { from: applied.from, to: applied.to } : null;
+  const csvHref = applied
+    ? `${endpoint}${buildAnalyticsWindowQuery({
+        serverId: applied.serverId || null,
+        from: applied.from,
+        to: applied.to,
+        format: 'csv',
+      })}`
+    : null;
 
   const exportJson = useCallback(
     (fileName: string) => {
@@ -198,9 +214,15 @@ export function AnalyticsToolbar<T>({
       summary={state.loading ? 'Обновляем…' : undefined}
       actions={
         <>
-          <a href={state.csvHref} download className={DOWNLOAD_LINK_CLASS}>
-            CSV
-          </a>
+          {state.csvHref && !state.error && !state.loading ? (
+            <a href={state.csvHref} download className={DOWNLOAD_LINK_CLASS}>
+              CSV
+            </a>
+          ) : (
+            <Button size="sm" disabled>
+              CSV
+            </Button>
+          )}
           <Button size="sm" onClick={() => state.exportJson(jsonFileName)} disabled={!state.data}>
             JSON
           </Button>

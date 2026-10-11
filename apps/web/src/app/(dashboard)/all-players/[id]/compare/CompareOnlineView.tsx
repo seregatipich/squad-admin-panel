@@ -13,7 +13,8 @@ import {
   InlineBanner,
   Skeleton,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { type PickedPlayer, PlayerSearchSelect } from '../../../issues/PlayerSearchSelect';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import { SteamFriendCheck } from '../SteamFriendCheck';
@@ -39,6 +40,19 @@ const LEGEND = [
   { color: '#5fa377', label: 'Совместно' },
 ];
 
+const SELF_COMPARE_TEXT = 'Нельзя сравнивать игрока с самим собой.';
+
+/** Russian text for the error codes of `GET /api/v1/players/:id/compare-online`. */
+const COMPARE_ERROR_TEXT: Record<string, string> = {
+  same_player: SELF_COMPARE_TEXT,
+  invalid_window: 'Некорректный период сравнения.',
+  window_too_large: 'Период сравнения слишком большой.',
+  player_not_found: 'Игрок не найден.',
+};
+
+/** A failure whose message is already Russian and is shown to the operator as is. */
+class CompareLoadError extends Error {}
+
 function dayRowLabel(dayKey: string): string {
   const ms = Date.parse(`${dayKey}T00:00:00.000Z`);
   if (!Number.isFinite(ms)) return dayKey;
@@ -63,8 +77,11 @@ export function CompareOnlineView({
   initialOther?: string;
 }) {
   const [other, setOther] = useState<PickedPlayer | null>(
-    initialOther ? { id: initialOther, canonical_name: initialOther } : null,
+    initialOther && initialOther !== playerId
+      ? { id: initialOther, canonical_name: initialOther }
+      : null,
   );
+  const [pickError, setPickError] = useState<string | null>(null);
   const [endDay, setEndDay] = useState<string>(() => utcDayKey(Date.now()));
   const [data, setData] = useState<CompareOnlineResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -95,13 +112,15 @@ export function CompareOnlineView({
             setHidden(true);
             return null;
           }
-          const body = res.error.jsonBody<{ error?: string }>();
-          throw new Error(body?.error ?? `HTTP ${res.error.status}`);
+          const code = res.error.jsonBody<{ error?: string }>()?.error;
+          throw new CompareLoadError(
+            (code && COMPARE_ERROR_TEXT[code]) || describeHttpStatus(res.error.status),
+          );
         }
         const body = parseCompareOnlineResponse(res.data);
-        if (!body) throw new Error('Некорректный ответ сервера');
+        if (!body) throw new CompareLoadError('Некорректный ответ сервера');
         if (body.players[1].id !== otherId) {
-          throw new Error('Ответ относится к другому игроку');
+          throw new CompareLoadError('Ответ относится к другому игроку');
         }
         return body;
       })
@@ -109,7 +128,8 @@ export function CompareOnlineView({
         if (!cancelled && body) setData(body);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
+        if (cancelled) return;
+        setError(err instanceof CompareLoadError ? err.message : describeLoadError(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -170,8 +190,16 @@ export function CompareOnlineView({
         <div className="max-w-sm">
           <PlayerSearchSelect
             placeholder="Найти второго игрока…"
-            onSelect={(player) => setOther(player)}
+            onSelect={(player) => {
+              if (player.id === playerId) {
+                setPickError(SELF_COMPARE_TEXT);
+                return;
+              }
+              setPickError(null);
+              setOther(player);
+            }}
           />
+          {pickError ? <p className="mt-2 text-xs text-crit">{pickError}</p> : null}
           {other ? (
             <div className="mt-2 flex items-center gap-2 text-xs text-ink-2">
               Игрок B:

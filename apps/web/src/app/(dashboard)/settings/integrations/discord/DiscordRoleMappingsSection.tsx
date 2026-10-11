@@ -22,6 +22,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { type ApiError, apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 /**
  * Panel role → Discord role mapping management (DISCORD-5, #152) on
@@ -89,6 +90,8 @@ export default function DiscordRoleMappingsSection() {
 
   const [hidden, setHidden] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // True while the last list request failed: the empty list is then unknown, not empty.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [items, setItems] = useState<RoleMappingRow[]>([]);
   const [status, setStatus] = useState<RoleSyncStatus | null>(null);
   const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
@@ -110,6 +113,7 @@ export default function DiscordRoleMappingsSection() {
           return;
         }
         setError('Не удалось загрузить маппинги ролей');
+        setLoadFailed(true);
         setLoaded(true);
         return;
       }
@@ -117,9 +121,11 @@ export default function DiscordRoleMappingsSection() {
       setStatus(mappingsRes.data.status);
       if (rolesRes.ok) setRoleOptions(rolesRes.data);
       setError(null);
+      setLoadFailed(false);
       setLoaded(true);
     } catch {
       setError('Не удалось загрузить маппинги ролей');
+      setLoadFailed(true);
       setLoaded(true);
     }
   }, []);
@@ -155,19 +161,19 @@ export default function DiscordRoleMappingsSection() {
       setFormDiscordRoleId('');
       await load();
     } catch (err) {
-      setError(`Ошибка сети: ${(err as Error).message}`);
+      setError(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setBusy(false);
     }
   }
 
-  async function toggle(row: RoleMappingRow) {
+  async function setMappingEnabled(row: RoleMappingRow, enabled: boolean) {
     setBusy(true);
     setError(null);
     try {
       const res = await apiResult<unknown>(`${BASE}/${row.id}`, {
         method: 'PATCH',
-        json: { enabled: !row.enabled },
+        json: { enabled },
         discardBody: true,
       });
       if (!res.ok) {
@@ -176,7 +182,7 @@ export default function DiscordRoleMappingsSection() {
       }
       await load();
     } catch (err) {
-      setError(`Ошибка сети: ${(err as Error).message}`);
+      setError(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setBusy(false);
     }
@@ -196,7 +202,7 @@ export default function DiscordRoleMappingsSection() {
       }
       await load();
     } catch (err) {
-      setError(`Ошибка сети: ${(err as Error).message}`);
+      setError(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setBusy(false);
     }
@@ -217,7 +223,7 @@ export default function DiscordRoleMappingsSection() {
       }
       setNotice('Синхронизация поставлена в очередь');
     } catch (err) {
-      setError(`Ошибка сети: ${(err as Error).message}`);
+      setError(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setBusy(false);
     }
@@ -238,7 +244,19 @@ export default function DiscordRoleMappingsSection() {
       {(statusText || error || notice) && (
         <CardBody padding="sm" className="space-y-2">
           {statusText && <InlineBanner tone="crit" title={statusText} />}
-          {error && <InlineBanner tone="crit" title={error} />}
+          {error && (
+            <InlineBanner
+              tone="crit"
+              title={error}
+              action={
+                loadFailed ? (
+                  <Button size="sm" onClick={() => void load()}>
+                    Повторить
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
           {notice && <InlineBanner tone="good" title={notice} />}
         </CardBody>
       )}
@@ -247,7 +265,7 @@ export default function DiscordRoleMappingsSection() {
         <CardBody padding="sm">
           <SkeletonTable rows={3} cols={4} label="Загрузка маппингов" />
         </CardBody>
-      ) : items.length === 0 ? (
+      ) : loadFailed && items.length === 0 ? null : items.length === 0 ? (
         <EmptyState
           title="Маппингов пока нет"
           description="Добавьте первый маппинг ниже — роль панели начнёт выдавать роль Discord при следующей сверке."
@@ -272,7 +290,7 @@ export default function DiscordRoleMappingsSection() {
                     <Switch
                       checked={row.enabled}
                       disabled={busy}
-                      onChange={() => void toggle(row)}
+                      onChange={(next) => void setMappingEnabled(row, next)}
                       label={`Выдавать роль Discord для «${row.role_name ?? row.role_id}»`}
                     />
                     <span className="text-xs text-ink-3">

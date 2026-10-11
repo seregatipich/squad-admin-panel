@@ -148,6 +148,18 @@ describe('validateAdjust', () => {
   it('rejects a blank comment', () => {
     expect(validateAdjust('10', '   ')).toBe('Комментарий обязателен.');
   });
+
+  it('rejects an amount beyond the server int32 bound', () => {
+    expect(validateAdjust('1e20', 'x')).toBe('Сумма не может превышать 2147483647 по модулю.');
+    expect(validateAdjust('-2147483648', 'x')).toBe(
+      'Сумма не может превышать 2147483647 по модулю.',
+    );
+  });
+
+  it('accepts the int32 bound itself', () => {
+    expect(validateAdjust('2147483647', 'x')).toEqual({ amount: 2147483647, comment: 'x' });
+    expect(validateAdjust('-2147483647', 'x')).toEqual({ amount: -2147483647, comment: 'x' });
+  });
 });
 
 describe('canAfford', () => {
@@ -191,8 +203,10 @@ describe('purchaseErrorText', () => {
     );
   });
 
-  it('falls back to the raw code for unknown errors', () => {
-    expect(purchaseErrorText('mystery_code')).toBe('Ошибка: mystery_code');
+  it('falls back to Russian text without the raw code for unknown errors', () => {
+    const text = purchaseErrorText('mystery_code');
+    expect(text).not.toContain('mystery_code');
+    expect(text).toMatch(/[а-я]/i);
   });
 });
 

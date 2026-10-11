@@ -511,6 +511,43 @@ describeIfDb('accrueDailyBonuses with a negative recompute delta (#18)', () => {
   });
 });
 
+describeIfDb('accrueDailyBonuses with a session that connected days before the accrual day', () => {
+  it('does not claw back a paid accrual when a multi-day session is closed late', async () => {
+    await sql`
+      INSERT INTO player_sessions (player_id, server_id, connected_at, mode)
+      VALUES (${PLAYER_STEAM}, ${SERVER_1}, '2026-07-02T00:00:00.000Z', 'online')
+    `;
+    await seedSession({
+      playerId: PLAYER_STEAM,
+      serverId: SERVER_2,
+      connectedAt: `${DAY}T10:00:00.000Z`,
+      disconnectedAt: `${DAY}T11:00:00.000Z`,
+    });
+    await setEconomy({ enabled: true, kOnline: 1, seedThreshold: 1 });
+    await recompute();
+    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    expect(await balanceOf(PLAYER_STEAM)).toBe(25);
+
+    // RCON reconnect after an outage closes the stale session at its first poll.
+    await sql`
+      UPDATE player_sessions
+      SET disconnected_at = ${NOW.toISOString()}::timestamptz,
+          duration_seconds = 5 * 86400,
+          closed_reason = 'disconnect'
+      WHERE player_id = ${PLAYER_STEAM} AND server_id = ${SERVER_1}
+    `;
+    await recompute();
+    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+
+    expect(result.balanceDelta).toBe(0);
+    expect(result.shortfallForgiven).toBe(0);
+    expect(await balanceOf(PLAYER_STEAM)).toBe(25);
+    expect(await ledgerFor(PLAYER_STEAM)).toEqual([
+      { type: 'earn_online', amount: 25, reference_id: DAY },
+    ]);
+  });
+});
+
 describeIfDb('accrueDailyBonuses statement count', () => {
   it('rewrites the ledger and balances with a fixed number of statements, not one per player (#1107)', async () => {
     for (const playerId of [PLAYER_STEAM, PLAYER_EOS]) {

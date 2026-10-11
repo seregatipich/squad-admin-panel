@@ -80,6 +80,7 @@ describe('IssueLinksBlock', () => {
             }),
           ]}
           viewer={null}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -110,6 +111,7 @@ describe('IssueLinksBlock', () => {
           issueId="issue-1"
           links={[link({ label: 'Удалённый объект', ref: null, exists: false })]}
           viewer={null}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -124,7 +126,15 @@ describe('IssueLinksBlock', () => {
     'shows an empty state when the ticket has no links',
     async () => {
       stubRoutes([SERVERS_OK]);
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={vi.fn()} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={vi.fn()}
+        />,
+      );
 
       await screen.findByText('Связанных объектов нет');
     },
@@ -143,6 +153,7 @@ describe('IssueLinksBlock', () => {
             link({ id: 'theirs', label: 'Theirs', created_by: 'someone-else' }),
           ]}
           viewer={{ player_id: 'me', can_manage_issues: false }}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -167,6 +178,7 @@ describe('IssueLinksBlock', () => {
           issueId="issue-1"
           links={[link({ id: 'link-9', label: 'Mine', created_by: 'me' })]}
           viewer={{ player_id: 'me', can_manage_issues: false }}
+          canAttach
           onChanged={onChanged}
         />,
       );
@@ -198,6 +210,7 @@ describe('IssueLinksBlock', () => {
           issueId="issue-1"
           links={[link({ id: 'link-9', label: 'Mine', created_by: 'me' })]}
           viewer={{ player_id: 'me', can_manage_issues: false }}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -214,7 +227,15 @@ describe('IssueLinksBlock', () => {
     'hides the server option when GET /api/v1/servers is forbidden',
     async () => {
       stubRoutes([SERVERS_FORBIDDEN]);
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={vi.fn()} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={vi.fn()}
+        />,
+      );
 
       await screen.findByText('Связанных объектов нет');
       const typeSelect = screen.getByLabelText('Тип объекта');
@@ -240,7 +261,15 @@ describe('IssueLinksBlock', () => {
           calls.push({ url, method: init?.method, body: init?.body as string | undefined }),
       );
       const onChanged = vi.fn();
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={onChanged} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={onChanged}
+        />,
+      );
 
       const typeSelect = await screen.findByLabelText('Тип объекта');
       await waitFor(() => expect(typeSelect.querySelectorAll('option')).toHaveLength(2));
@@ -273,7 +302,15 @@ describe('IssueLinksBlock', () => {
           calls.push({ url, method: init?.method, body: init?.body as string | undefined }),
       );
       const onChanged = vi.fn();
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={onChanged} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={onChanged}
+        />,
+      );
 
       fireEvent.change(await screen.findByPlaceholderText('Связать с игроком'), {
         target: { value: 'Vasya' },
@@ -314,7 +351,15 @@ describe('IssueLinksBlock', () => {
           calls.push({ url, method: init?.method, body: init?.body as string | undefined }),
       );
       const onChanged = vi.fn();
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={onChanged} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={onChanged}
+        />,
+      );
 
       const field = await screen.findByRole('combobox', { name: 'Связать с игроком' });
       expect(field).toHaveAttribute('aria-expanded', 'false');
@@ -352,7 +397,15 @@ describe('IssueLinksBlock', () => {
           calls.push({ url, method: init?.method, body: init?.body as string | undefined }),
       );
       const onChanged = vi.fn();
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={onChanged} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={onChanged}
+        />,
+      );
 
       const typeSelect = await screen.findByLabelText('Тип объекта');
       await waitFor(() => expect(typeSelect.querySelectorAll('option')).toHaveLength(2));
@@ -390,6 +443,7 @@ describe('IssueLinksBlock', () => {
             }),
           ]}
           viewer={null}
+          canAttach
           onChanged={vi.fn()}
         />,
       );
@@ -407,7 +461,15 @@ describe('IssueLinksBlock', () => {
         [/\/api\/v1\/issues\/issue-1\/links$/, { status: 409, body: { error: 'link_exists' } }],
         SERVERS_OK,
       ]);
-      render(<IssueLinksBlock issueId="issue-1" links={[]} viewer={null} onChanged={vi.fn()} />);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[]}
+          viewer={null}
+          canAttach
+          onChanged={vi.fn()}
+        />,
+      );
 
       const typeSelect = await screen.findByLabelText('Тип объекта');
       await waitFor(() => expect(typeSelect.querySelectorAll('option')).toHaveLength(2));
@@ -417,6 +479,29 @@ describe('IssueLinksBlock', () => {
       });
 
       await screen.findByText('Такая связь уже существует.');
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('IssueLinksBlock without attach rights', () => {
+  it(
+    'hides the attach controls but keeps the links list',
+    async () => {
+      stubRoutes([SERVERS_OK]);
+      render(
+        <IssueLinksBlock
+          issueId="issue-1"
+          links={[link()]}
+          viewer={{ player_id: 'someone-else', can_manage_issues: false }}
+          canAttach={false}
+          onChanged={vi.fn()}
+        />,
+      );
+
+      await screen.findByRole('link', { name: 'Vasya' });
+      expect(screen.queryByLabelText('Тип объекта')).toBeNull();
+      expect(screen.queryByPlaceholderText('Связать с игроком')).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

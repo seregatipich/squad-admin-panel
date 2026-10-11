@@ -16,6 +16,12 @@ export interface RunSamplerOpts {
   intervalMs?: number;
   /** Runs every {@link REDIS_MEMORY_CHECK_EVERY_TICKS} ticks (about a minute at the default interval). */
   checkRedisMemory?: () => Promise<void>;
+  /**
+   * Called each time a sampling pass finishes, whatever its outcome. A pass
+   * that never finishes (a bridge call that never answers) leaves it
+   * uncalled, which is how the worker's heartbeat notices a wedged sampler.
+   */
+  onTickSettled?: () => void;
 }
 
 const REDIS_MEMORY_CHECK_EVERY_TICKS = 4;
@@ -128,6 +134,7 @@ export function runSampler(opts: RunSamplerOpts): () => void {
       await sampleOnce();
     } finally {
       tickInFlight = false;
+      opts.onTickSettled?.();
     }
   }
 

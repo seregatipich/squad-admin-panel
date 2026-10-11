@@ -120,3 +120,74 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
     clearInterval(handle);
   };
 }
+
+/*
+ * Progress gate. A heartbeat timer runs independently of the work loop, so a
+ * wedged loop (a tick awaiting a call that never settles) keeps refreshing the
+ * key and `worker.heartbeat_lost` never fires. A worker marks progress each
+ * time its loop completes an iteration and hands `ProgressGate.shouldPublish`
+ * to `startHeartbeat`: once no iteration has completed for `staleAfterMs`,
+ * beats stop, the key ages out and the API reports the worker as behind, then
+ * lost. `runWorker` in `@squad/worker-kit` applies the same rule per pass;
+ * workers with their own `main()` use this gate instead.
+ */
+
+/** Default allowance for one iteration: matches the 10 min statement timeout of worker sessions. */
+export const DEFAULT_ITERATION_ALLOWANCE_MS = 10 * 60 * 1000;
+
+/** How many missed intervals {@link tickStaleAfterMs} tolerates on top of the allowance. */
+const STALE_AFTER_INTERVALS = 3;
+
+/** Handle returned by {@link createProgressGate}. */
+export interface ProgressGate {
+  /** Records that the work loop completed an iteration just now. */
+  markProgress(): void;
+  /** `true` when no iteration completed within the gate's `staleAfterMs`. */
+  isStale(): boolean;
+  /** Gate for `startHeartbeat`'s `shouldPublish`: `false` while the loop is stale. */
+  shouldPublish(): boolean;
+}
+
+/** Options for {@link createProgressGate}. */
+export interface ProgressGateOptions {
+  /** Longest silence, in milliseconds, before the loop counts as stuck. */
+  staleAfterMs: number;
+  /** Clock in milliseconds; injectable for tests. Defaults to `Date.now`. */
+  now?: () => number;
+}
+
+/**
+ * How long a loop that runs every `intervalMs` may stay silent before it is
+ * considered stuck: three intervals plus `allowanceMs` for one slow iteration,
+ * so a pass that is merely slow is not reported stale.
+ *
+ * @param intervalMs - Pause or period between iterations.
+ * @param allowanceMs - Longest legitimate duration of one iteration.
+ */
+export function tickStaleAfterMs(
+  intervalMs: number,
+  allowanceMs: number = DEFAULT_ITERATION_ALLOWANCE_MS,
+): number {
+  return intervalMs * STALE_AFTER_INTERVALS + allowanceMs;
+}
+
+/**
+ * Creates a gate that starts fresh (the startup phase gets one full
+ * `staleAfterMs`) and goes stale when {@link ProgressGate.markProgress} is not
+ * called for `staleAfterMs`. A later `markProgress` makes it fresh again, so a
+ * loop that recovers resumes publishing on its own.
+ *
+ * @param options - See {@link ProgressGateOptions}.
+ */
+export function createProgressGate(options: ProgressGateOptions): ProgressGate {
+  const now = options.now ?? Date.now;
+  let lastProgressAt = now();
+  const isStale = () => now() - lastProgressAt > options.staleAfterMs;
+  return {
+    markProgress: () => {
+      lastProgressAt = now();
+    },
+    isStale,
+    shouldPublish: () => !isStale(),
+  };
+}

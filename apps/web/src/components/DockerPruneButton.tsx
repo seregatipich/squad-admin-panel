@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { AlertDialog, Button, InlineBanner } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeHostActionError } from '@/lib/api-error-text';
 
 type Phase = 'idle' | 'confirming' | 'running' | 'done' | 'error';
 
@@ -42,8 +43,7 @@ export function DockerPruneButton({ disabled, disabledReason, onCleaned }: Props
         if (res.error.status === 403) {
           setErrorText('Нет прав на эту операцию.');
         } else {
-          const j = res.error.jsonBody<{ detail?: string }>();
-          setErrorText(`Не удалось очистить: ${j?.detail ?? `HTTP ${res.error.status}`}`);
+          setErrorText(`Не удалось очистить: ${describeHostActionError(res.error)}`);
         }
         setPhase('error');
         return;

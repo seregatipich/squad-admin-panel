@@ -13,8 +13,9 @@ import {
   Skeleton,
   Textarea,
 } from '@/components/ui';
-import { apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
 import type { LiveEvent, PlayerNote } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 import {
   formatRelativeNote,
   type NotesPage,
@@ -100,7 +101,7 @@ export function NotesSection({ playerId, me }: { playerId: string; me: Viewer | 
       const body = await apiFetch<unknown>(`/api/v1/players/${encodeURIComponent(playerId)}/notes`);
       applyPage(readNotesPage(body), false);
     } catch (e) {
-      setLoadError(describeHttpError(e));
+      setLoadError(describeLoadError(e));
     } finally {
       setLoading(false);
     }
@@ -167,7 +168,7 @@ export function NotesSection({ playerId, me }: { playerId: string; me: Viewer | 
       }
       setDraft('');
     } catch (e) {
-      setMutationError({ title: 'Не удалось отправить заметку', message: describeHttpError(e) });
+      setMutationError({ title: 'Не удалось отправить заметку', message: describeLoadError(e) });
     } finally {
       setBusy(false);
     }
@@ -184,7 +185,7 @@ export function NotesSection({ playerId, me }: { playerId: string; me: Viewer | 
     } catch (e) {
       setMutationError({
         title: 'Не удалось загрузить ещё заметки',
-        message: describeHttpError(e),
+        message: describeLoadError(e),
       });
     } finally {
       setBusy(false);
@@ -320,7 +321,7 @@ function NoteItem({
       onChanged(updated);
       setEditing(false);
     } catch (e) {
-      onError({ title: 'Не удалось сохранить заметку', message: describeHttpError(e) });
+      onError({ title: 'Не удалось сохранить заметку', message: describeLoadError(e) });
     } finally {
       setBusy(false);
     }
@@ -335,7 +336,7 @@ function NoteItem({
       onRemoved(note.id);
     } catch (e) {
       setConfirmOpen(false);
-      onError({ title: 'Не удалось удалить заметку', message: describeHttpError(e) });
+      onError({ title: 'Не удалось удалить заметку', message: describeLoadError(e) });
     } finally {
       setBusy(false);
     }

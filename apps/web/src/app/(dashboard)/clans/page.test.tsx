@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -135,5 +135,54 @@ describe('ClansPage', () => {
     await user.click(screen.getByRole('button', { name: 'Создать клан' }));
     const reopenedInput = await screen.findByLabelText('Название');
     expect(reopenedInput).toHaveValue('');
+  });
+  describe('create-clan modal', () => {
+    function createFetch(createResponse: () => Promise<Response>) {
+      const base = mockFetch(true);
+      return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') return createResponse();
+        return base(input);
+      });
+    }
+
+    async function openFilledModal(name: string) {
+      const user = userEvent.setup();
+      render(<ClansPage />);
+      await user.click(await screen.findByRole('button', { name: 'Создать клан' }));
+      await user.type(await screen.findByLabelText('Название'), name);
+      return screen.getByLabelText('Название').closest('form') as HTMLFormElement;
+    }
+
+    it('creates the clan once when the form is submitted again while the request is in flight', async () => {
+      const fetchMock = createFetch(() => new Promise<Response>(() => {}));
+      vi.stubGlobal('fetch', fetchMock);
+      const form = await openFilledModal('Бета');
+
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+
+      await waitFor(() =>
+        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1),
+      );
+    });
+
+    it('explains a taken name in Russian instead of showing the raw API code', async () => {
+      vi.stubGlobal(
+        'fetch',
+        createFetch(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ error: 'clan_name_taken' }), { status: 409 }),
+          ),
+        ),
+      );
+      const form = await openFilledModal('Альфа');
+
+      fireEvent.submit(form);
+
+      expect(
+        await screen.findByText('Не удалось создать клан: название уже занято'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/clan_name_taken/)).not.toBeInTheDocument();
+    });
   });
 });

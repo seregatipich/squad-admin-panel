@@ -13,11 +13,16 @@ import {
   Modal,
   SearchField,
 } from '@/components/ui';
-import { type ApiError, apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
 import { announcesMatchBoundary } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { canSubmitLayer, filterLayers, formatMatchElapsed } from './map-widget-helpers';
+import {
+  canSubmitLayer,
+  describeMapError,
+  filterLayers,
+  formatMatchElapsed,
+} from './map-widget-helpers';
 
 /** Резервный опрос: изменения карты приходят по live-шине, воркер обновляет статус раз в ~30 с. */
 const REFRESH_INTERVAL_MS = 30_000;
@@ -48,10 +53,6 @@ interface CatalogLayer {
 type PickerMode = 'next' | 'change' | null;
 
 const NO_LAYERS: CatalogLayer[] = [];
-
-function readJsonError(error: ApiError): string {
-  return error.jsonBody<{ error?: string }>()?.error ?? `HTTP ${error.status}`;
-}
 
 /** Служебный ярлык над значением — единственное место, где разрешён капслок (§1). */
 function MapSlot({ label, children }: { label: string; children: ReactNode }) {
@@ -108,7 +109,15 @@ export function MapWidget({ serverId, canChangeMap }: { serverId: string; canCha
     [serverId, load],
   );
   useLiveSubscription('server.map.changed', onMapChanged);
-  useLiveSubscription('rcon.status', onMapChanged);
+  // `rcon.status` приходит часто и без смены карты: перезагрузка не должна
+  // обрывать уже идущий запрос карты (как и на странице сервера).
+  const onRconStatus = useCallback(
+    (event: { data: { server_id: string } }) => {
+      if (event.data.server_id === serverId) void load({ skipIfInFlight: true });
+    },
+    [serverId, load],
+  );
+  useLiveSubscription('rcon.status', onRconStatus);
   /*
    * There is no `match.started`/`match.ended` live-bus event: nothing
    * publishes it, so subscribing to it here was a dead listener
@@ -153,7 +162,7 @@ export function MapWidget({ serverId, canChangeMap }: { serverId: string; canCha
           confirm_deprecated: confirmDeprecated,
         },
       });
-      if (!res.ok) throw new Error(readJsonError(res.error));
+      if (!res.ok) throw res.error;
       setFeedback({
         kind: 'ok',
         text: pickerMode === 'next' ? 'Следующая карта установлена' : 'Карта сменена',
@@ -162,7 +171,7 @@ export function MapWidget({ serverId, canChangeMap }: { serverId: string; canCha
       closePicker();
       void load();
     } catch (e) {
-      setFeedback({ kind: 'err', text: describeHttpError(e) });
+      setFeedback({ kind: 'err', text: describeMapError(e) });
     } finally {
       setBusy(false);
     }
@@ -177,12 +186,12 @@ export function MapWidget({ serverId, canChangeMap }: { serverId: string; canCha
         method: 'POST',
         discardBody: true,
       });
-      if (!res.ok) throw new Error(readJsonError(res.error));
+      if (!res.ok) throw res.error;
       setFeedback({ kind: 'ok', text: 'Матч завершён' });
       setEndMatchConfirmOpen(false);
       void load();
     } catch (e) {
-      setFeedback({ kind: 'err', text: describeHttpError(e) });
+      setFeedback({ kind: 'err', text: describeMapError(e) });
     } finally {
       setBusy(false);
     }

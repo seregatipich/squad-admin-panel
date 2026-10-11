@@ -170,6 +170,19 @@ describe('ServerBar', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the switcher when a later refresh fails', async () => {
+    respondWith(SERVERS);
+    renderBar();
+    await screen.findByRole('link', { name: /Main #1/ });
+
+    fetchMock.mockResolvedValue(new Response('nope', { status: 500 }));
+    emit('server.status', { server_id: 'a1', status: 'running', source: 'reconciler' });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByRole('link', { name: /Main #1/ })).toBeInTheDocument();
+  });
+
   it('never lets an older response overwrite a newer one', async () => {
     respondWith(SERVERS);
     renderBar();

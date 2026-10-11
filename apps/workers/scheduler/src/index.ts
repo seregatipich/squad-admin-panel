@@ -6,8 +6,10 @@ import * as schema from '@squad/db/schema';
 import { createDiag, type Diag } from '@squad/diag';
 import {
   createGracefulShutdownController,
+  createProgressGate,
   intervalMsFromEnv,
   startHeartbeat,
+  tickStaleAfterMs,
 } from '@squad/shared-config';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import Redis from 'ioredis';
@@ -39,6 +41,9 @@ const log = pino({
 });
 
 const TICK_INTERVAL_MS = intervalMsFromEnv(process.env.SCHEDULER_INTERVAL_MS, 30_000);
+
+/** A tick running longer than this is logged; a scheduled restart waits up to two minutes. */
+const SLOW_TICK_REPORT_MS = 5 * 60_000;
 
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
@@ -86,9 +91,13 @@ async function main() {
     onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
   });
   let lastTickAt: string | null = null;
+  // A tick that never settles stops the beats, so the key ages out and
+  // `worker.heartbeat_lost` fires instead of reporting a wedged loop healthy.
+  const tickProgress = createProgressGate({ staleAfterMs: tickStaleAfterMs(TICK_INTERVAL_MS) });
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'scheduler',
+    shouldPublish: tickProgress.shouldPublish,
     statusFn: () => (lastTickAt ? `running (last tick ${lastTickAt})` : 'starting'),
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
@@ -141,6 +150,7 @@ async function main() {
       log.error({ err, tick: name }, 'scheduler tick failed');
     });
     lastTickAt = new Date().toISOString();
+    tickProgress.markProgress();
     log.info({ results }, 'scheduler tick');
   }
 
@@ -195,6 +205,8 @@ async function main() {
     tick,
     intervalMs: TICK_INTERVAL_MS,
     onError: (err) => log.error({ err: err.message }, 'scheduler tick failed'),
+    overrunMs: SLOW_TICK_REPORT_MS,
+    onOverrun: (elapsedMs) => log.warn({ elapsedMs }, 'scheduler tick still running'),
   });
 }
 

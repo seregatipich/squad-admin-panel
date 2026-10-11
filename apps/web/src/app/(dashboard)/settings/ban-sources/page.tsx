@@ -23,7 +23,8 @@ import {
   TextInput,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { PublicationSection } from './PublicationSection';
 
 interface BanSource {
@@ -115,6 +116,23 @@ function SourceStat({ label, value }: { label: string; value: React.ReactNode })
   );
 }
 
+/** Russian text for the machine codes the ban-sources API answers with. */
+const BAN_SOURCE_ERROR_TEXT: Record<string, string> = {
+  kick_requires_trusted_source: 'кик по совпадению доступен только доверенным источникам',
+  ban_source_not_found: 'источник не найден — возможно, его уже удалили',
+  sync_already_queued: 'синхронизация уже поставлена в очередь',
+  forbidden: 'недостаточно прав',
+};
+
+/** Russian reason for a failed ban-source call: a known API code, else the HTTP status. */
+function describeBanSourceError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && BAN_SOURCE_ERROR_TEXT[code]) return BAN_SOURCE_ERROR_TEXT[code];
+  }
+  return describeLoadError(error);
+}
+
 export default function BanSourcesPage() {
   const [sources, setSources] = useState<BanSource[] | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -139,11 +157,11 @@ export default function BanSourcesPage() {
         setSources(sourcesRes.data);
         setError(null);
       } else {
-        setError(`Не удалось загрузить источники (HTTP ${sourcesRes.error.status})`);
+        setError(`Не удалось загрузить источники: ${describeHttpStatus(sourcesRes.error.status)}`);
       }
       if (meRes.ok) setMe(meRes.data);
     } catch (err) {
-      setError(`Не удалось загрузить источники: ${(err as Error).message}`);
+      setError(`Не удалось загрузить источники: ${describeLoadError(err)}`);
     }
   }, []);
 
@@ -179,29 +197,24 @@ export default function BanSourcesPage() {
       setPollIntervalInput(String(EMPTY_FORM.poll_interval_minutes));
       await refresh();
     } catch (err) {
-      let reason = (err as Error).message;
-      if (err instanceof ApiError) {
-        const body = err.jsonBody<Record<string, unknown>>() ?? {};
-        reason = String(body.message ?? body.error ?? err.status);
-      }
-      setError(`Не удалось создать источник: ${reason}`);
+      setError(`Не удалось создать источник: ${describeBanSourceError(err)}`);
     } finally {
       setCreating(false);
     }
   }
 
-  async function toggleEnabled(source: BanSource) {
+  async function setSourceEnabled(source: BanSource, enabled: boolean) {
     if (!canManage) return;
     setBusyId(source.id);
     setError(null);
     try {
       await apiSend(`/api/v1/ban-sources/${source.id}`, {
         method: 'PUT',
-        json: { enabled: !source.enabled },
+        json: { enabled },
       });
       await refresh();
     } catch (err) {
-      setError(`Не удалось изменить статус: ${describeHttpError(err)}`);
+      setError(`Не удалось изменить статус: ${describeBanSourceError(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -215,7 +228,7 @@ export default function BanSourcesPage() {
       await apiSend(`/api/v1/ban-sources/${source.id}/sync`, { method: 'POST' });
       await refresh();
     } catch (err) {
-      setError(`Синхронизация не удалась: ${describeHttpError(err)}`);
+      setError(`Синхронизация не удалась: ${describeBanSourceError(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -231,7 +244,7 @@ export default function BanSourcesPage() {
       await refresh();
     } catch (err) {
       setPendingDelete(null);
-      setError(`Не удалось удалить: ${describeHttpError(err)}`);
+      setError(`Не удалось удалить: ${describeBanSourceError(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -503,7 +516,7 @@ export default function BanSourcesPage() {
                     label={`Включить источник ${source.name}`}
                     checked={source.enabled}
                     disabled={!canManage || busyId === source.id}
-                    onChange={() => void toggleEnabled(source)}
+                    onChange={(next) => void setSourceEnabled(source, next)}
                   />
                 </CardFooter>
               </Card>

@@ -149,12 +149,20 @@ Single source of truth: [`apps/api/src/lib/server-configs/write.ts`](../../../ap
 **Editor exception — `License.cfg` is panel-managed (SRV-6, #45).** The editor never touches it: `PUT` (and `POST …/restore/:vid`) return `400 {error:'panel_managed_file'}`, and `GET …/configs/License.cfg` re-renders a masked copy (`LicenseKey=********`) from `server_credentials` instead of reading the disk bytes. The file is written exclusively by the server-settings license flow ([`lib/license-cfg.ts`](../../../apps/api/src/lib/license-cfg.ts) `syncLicenseCfg`, called from `PATCH /api/v1/servers/:id`): it bypasses `writeVersion`, writes the plaintext id+key pair to disk via the same `fileAtomicWrite`, inserts a **masked** `config_versions` row, and never fires a reload — the license applies on the next container start, surfaced as `server.license.restart_required` on `GET /servers/:id`.
 
 ```
-PUT /api/v1/servers/:id/configs/:name   body={content, message?}
+PUT /api/v1/servers/:id/configs/:name   body={content, message?, base_sha256?}
   ↓ name ∈ ALLOWED_CONFIG_FILES (19, in @squad/shared-config)
   ↓ name != 'License.cfg' (panel-managed → 400 panel_managed_file, see above)
-  ↓ content ≤ 1 MiB
+  ↓ content ≤ 1 MiB (Fastify's default 1 MiB body limit applies first: Cyrillic text,
+  ↓   two bytes per character, is answered 413 from roughly half that many characters)
   ↓
 writeVersion():
+  Step 0 — lost-update guard (only when base_sha256 is given), inside the
+    per-file advisory lock (Admins.cfg: the server-wide fence)
+    if sha256(file on disk) != base_sha256: ConfigStaleBaseError → 409
+      { error:'stale_base', current_sha256 }  ← nothing written, no DB row.
+    The check shares the lock with the write, so two PUTs holding one base
+    cannot both pass; POST …/drift/accept uses the same guard with the digest
+    of the bytes it read.
   Step 1 — read previous tip
     SELECT id, sha256 FROM config_versions
      WHERE server_id=$id AND filename=$name

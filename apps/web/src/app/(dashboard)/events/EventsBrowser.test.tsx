@@ -69,7 +69,7 @@ describe('EventsBrowser — BANNAME-3 rule filter chip', () => {
   });
 
   it('sends ruleId on the events list/count requests when ?rule is set', async () => {
-    mockSearchParams = new URLSearchParams('rule=rule-abc');
+    mockSearchParams = new URLSearchParams('rule=33333333-3333-4333-8333-333333333333');
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser />);
@@ -77,7 +77,9 @@ describe('EventsBrowser — BANNAME-3 rule filter chip', () => {
     const calledUrls = fetchMock.mock.calls.map(([input]) =>
       typeof input === 'string' ? input : String(input),
     );
-    expect(calledUrls.some((url) => url.includes('ruleId=rule-abc'))).toBe(true);
+    expect(
+      calledUrls.some((url) => url.includes('ruleId=33333333-3333-4333-8333-333333333333')),
+    ).toBe(true);
   });
 });
 
@@ -593,5 +595,329 @@ describe('EventsBrowser — счётчик событий', () => {
     vi.stubGlobal('fetch', countFetch({ total: 12345678, estimated: true }));
     render(<EventsBrowser />);
     expect(await screen.findByText('Всего: ≈12345678')).toBeInTheDocument();
+  });
+
+  it('предупреждает, что выгрузка обрежется, когда событий больше лимита API', async () => {
+    vi.stubGlobal('fetch', countFetch({ total: 60_000, estimated: false }));
+    render(<EventsBrowser />);
+    expect(await screen.findByText(/попадут первые 50\s000 событий/)).toBeInTheDocument();
+  });
+
+  it('не предупреждает о выгрузке, пока событий не больше лимита API', async () => {
+    vi.stubGlobal('fetch', countFetch({ total: 50_000, estimated: false }));
+    render(<EventsBrowser />);
+    await screen.findByText('Всего: 50000');
+    expect(screen.queryByText(/попадут первые/)).not.toBeInTheDocument();
+  });
+});
+
+function listUrls(fetchMock: ReturnType<typeof vi.fn>): string[] {
+  return fetchMock.mock.calls
+    .map(([input]) => (typeof input === 'string' ? input : String(input)))
+    .filter((url) => url.startsWith('/api/v1/events?'));
+}
+
+describe('EventsBrowser — ошибка первой страницы', () => {
+  function failingThenOkFetch() {
+    let listCall = 0;
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/events/count')) {
+        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+      }
+      if (url.startsWith('/api/v1/events')) {
+        listCall += 1;
+        if (listCall === 1) return Promise.resolve(new Response(null, { status: 500 }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    });
+  }
+
+  it('показывает русское описание ошибки и не выдаёт её за пустой журнал', async () => {
+    vi.stubGlobal('fetch', failingThenOkFetch());
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('Событий пока нет')).not.toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument();
+  });
+
+  it('«Повторить» заново запрашивает первую страницу', async () => {
+    const fetchMock = failingThenOkFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('evt00001')).toBeInTheDocument();
+    expect(listUrls(fetchMock)).toHaveLength(2);
+    expect(screen.queryByText('Сервер вернул ошибку (код 500).')).not.toBeInTheDocument();
+  });
+});
+
+describe('EventsBrowser — смена фильтра во время подгрузки', () => {
+  it('сбрасывает курсор и занятость подгрузки: следующая страница идёт с новым курсором', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/events/count')) {
+        return Promise.resolve(new Response(JSON.stringify({ total: 2 }), { status: 200 }));
+      }
+      if (url.startsWith('/api/v1/events')) {
+        if (url.includes('cursor=cursor-1')) return new Promise<Response>(() => {});
+        const filtered = url.includes('kind=player.disconnected');
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                filtered ? eventItem('evtfltrd', 'player.disconnected') : eventItem('evt00001'),
+              ],
+              next_cursor: filtered ? 'cursor-2' : 'cursor-1',
+              limit: 50,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByText('evt00001');
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() =>
+      expect(listUrls(fetchMock).some((u) => u.includes('cursor=cursor-1'))).toBe(true),
+    );
+
+    mockSearchParams = new URLSearchParams('kinds=player.disconnected');
+    rerender(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByText('evtfltrd');
+
+    // The superseded load-more never settles; the new list must not stay locked.
+    const button = screen.getByRole('button', { name: 'Показать ещё' });
+    expect(button).not.toHaveAttribute('aria-busy');
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(listUrls(fetchMock).some((u) => u.includes('cursor=cursor-2'))).toBe(true),
+    );
+    const afterFilter = listUrls(fetchMock).filter((u) => u.includes('kind=player.disconnected'));
+    expect(afterFilter[0]).not.toContain('cursor=');
+  });
+});
+
+describe('EventsBrowser — живое обновление и смена фильтра', () => {
+  it('не подмешивает строки старого фильтра, если отложенное обновление сработало после смены фильтра', async () => {
+    let unfilteredCalls = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/events/count')) {
+        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+      }
+      if (url.startsWith('/api/v1/events')) {
+        if (url.includes('kind=player.disconnected')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                items: [eventItem('evtfltrd', 'player.disconnected')],
+                next_cursor: null,
+                limit: 50,
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        unfilteredCalls += 1;
+        const items =
+          unfilteredCalls === 1
+            ? [eventItem('evt00001')]
+            : [eventItem(`evtold0${unfilteredCalls}`), eventItem('evt00001')];
+        return Promise.resolve(
+          new Response(JSON.stringify({ items, next_cursor: null, limit: 50 }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByText('evt00001');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const advance = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      const frame = () =>
+        act(async () => {
+          liveHandlers.get('server.events.appended')?.({
+            type: 'server.events.appended',
+            ts: '2026-09-25T10:00:01.000Z',
+            data: { server_id: 'srv-1', kinds: ['player.connected', 'player.disconnected'] },
+          });
+        });
+
+      await frame();
+      await advance(1);
+      expect(unfilteredCalls).toBe(2);
+
+      // A second frame inside the throttle window schedules a refresh ~5 s out.
+      await frame();
+      mockSearchParams = new URLSearchParams('kinds=player.disconnected');
+      rerender(<EventsBrowser lockedServerId="srv-1" />);
+      await advance(1);
+      expect(screen.getByText('evtfltrd')).toBeInTheDocument();
+
+      await advance(6000);
+      expect(unfilteredCalls).toBe(2);
+      expect(screen.queryByText('evtold02')).not.toBeInTheDocument();
+      expect(screen.queryByText('evtold03')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('перечитывает начало списка, если кадр пришёл, пока грузилась первая страница', async () => {
+    let listCall = 0;
+    let resolveFirst: (() => void) | undefined;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/events/count')) {
+        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+      }
+      if (url.startsWith('/api/v1/events')) {
+        listCall += 1;
+        if (listCall === 1) {
+          return new Promise<Response>((resolve) => {
+            resolveFirst = () =>
+              resolve(
+                new Response(
+                  JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
+                  { status: 200 },
+                ),
+              );
+          });
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [eventItem('evt00002'), eventItem('evt00001')],
+              next_cursor: null,
+              limit: 50,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    await waitFor(() => expect(resolveFirst).toBeDefined());
+
+    await act(async () => {
+      liveHandlers.get('server.events.appended')?.({
+        type: 'server.events.appended',
+        ts: '2026-09-25T10:00:01.000Z',
+        data: { server_id: 'srv-1', kinds: ['player.connected'] },
+      });
+    });
+    expect(listCall).toBe(1);
+
+    await act(async () => {
+      resolveFirst?.();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('evt00002', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(listCall).toBe(2);
+  });
+
+  it('заменяет список началом ленты, когда догонка не дошла до известных строк (без тихого разрыва)', async () => {
+    let headCalls = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/events/count')) {
+        return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+      }
+      if (url.startsWith('/api/v1/events')) {
+        const cursorMatch = /cursor=page-(\d+)/.exec(url);
+        if (!cursorMatch) {
+          headCalls += 1;
+          if (headCalls === 1) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
+                { status: 200 },
+              ),
+            );
+          }
+        }
+        const page = cursorMatch ? Number(cursorMatch[1]) : 1;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: Array.from({ length: 50 }, (_, i) =>
+                eventItem(`pg${String(page).padStart(2, '0')}-${String(i).padStart(2, '0')}`),
+              ),
+              next_cursor: `page-${page + 1}`,
+              limit: 50,
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByText('evt00001');
+
+    await act(async () => {
+      liveHandlers.get('server.events.appended')?.({
+        type: 'server.events.appended',
+        ts: '2026-09-25T10:00:01.000Z',
+        data: { server_id: 'srv-1', kinds: ['player.connected'] },
+      });
+    });
+    expect(await screen.findByText('pg01-00', {}, { timeout: 3000 })).toBeInTheDocument();
+    // Ten pages were walked without meeting the old head: it is dropped, not
+    // left behind a hole, and paging resumes after the last fetched page.
+    expect(screen.queryByText('evt00001')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() =>
+      expect(listUrls(fetchMock).some((u) => u.includes('cursor=page-11'))).toBe(true),
+    );
+  }, 20_000);
+});
+
+describe('EventsBrowser — конверт события', () => {
+  it('показывает русское описание ошибки загрузки конверта', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.startsWith('/api/v1/events/count')) {
+          return Promise.resolve(new Response(JSON.stringify({ total: 1 }), { status: 200 }));
+        }
+        if (/^\/api\/v1\/events\/[^?]+$/.test(url)) {
+          return Promise.resolve(new Response(null, { status: 500 }));
+        }
+        if (url.startsWith('/api/v1/events')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ items: [eventItem('evt00001')], next_cursor: null, limit: 50 }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+      }),
+    );
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByText('evt00001');
+    fireEvent.click(screen.getByTitle(/Показать конверт события/));
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
   });
 });

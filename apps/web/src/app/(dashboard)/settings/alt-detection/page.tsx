@@ -23,6 +23,7 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import {
   type AltDetectionSettingsForm,
   isValidIpOrCidr,
@@ -45,13 +46,22 @@ interface AltDetectionSettingsView extends AltDetectionSettingsForm {
 
 type Banner = { kind: 'ok' | 'err'; text: string } | null;
 
-/** Banner text for a failed call: the HTTP status plus the API's `error` code. */
+/** Russian text for the machine codes the alt-detection settings API answers with. */
+const ALT_DETECTION_ERROR_TEXT: Record<string, string> = {
+  medium_threshold_above_high_threshold: 'Порог «средний» не может быть больше порога «высокий».',
+  cidr_already_ignored: 'Этот адрес уже добавлен в исключения.',
+  not_found: 'Запись не найдена: возможно, её уже удалили.',
+};
+
+/** Banner text for a failed call: the API's known error code in Russian, else the status. */
 function describeFailure(error: unknown): string {
   if (error instanceof ApiError) {
-    const body = error.jsonBody<Record<string, unknown>>() ?? {};
-    return `HTTP ${error.status}: ${body.error ?? 'unknown'}`;
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && ALT_DETECTION_ERROR_TEXT[code]) {
+      return ALT_DETECTION_ERROR_TEXT[code];
+    }
   }
-  return (error as Error).message;
+  return describeLoadError(error);
 }
 
 export default function AltDetectionPage() {
@@ -67,6 +77,12 @@ export default function AltDetectionPage() {
   const [newNote, setNewNote] = useState('');
   const [addingIp, setAddingIp] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  // What the operator typed into each numeric field. The numeric value in
+  // `settings` is derived from it on every edit; keeping the raw text lets a
+  // field be cleared and retyped without snapping to a default.
+  const [rawFields, setRawFields] = useState<
+    Partial<Record<keyof AltDetectionSettingsForm, string>>
+  >({});
   const [pendingDelete, setPendingDelete] = useState<IgnoredIp | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -89,6 +105,14 @@ export default function AltDetectionPage() {
     setSettings(result.data.settings);
     setIgnoredIps(result.data.ignored_ips);
     setCanEdit(result.data.can_edit);
+  }, []);
+
+  // Re-reads only the exclusion list: a full `load()` would replace the weight
+  // form and drop the operator's unsaved edits.
+  const refreshIgnoredIps = useCallback(async () => {
+    const result = await apiResult<{ ignored_ips: IgnoredIp[] }>('/api/v1/settings/alt-detection');
+    if (!result.ok) throw result.error;
+    setIgnoredIps(result.data.ignored_ips);
   }, []);
 
   const reload = useCallback(async () => {
@@ -123,13 +147,9 @@ export default function AltDetectionPage() {
       });
       setNewCidr('');
       setNewNote('');
-      await load();
+      await refreshIgnoredIps();
       setBanner({ kind: 'ok', text: 'Исключение добавлено.' });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setBanner({ kind: 'err', text: 'Этот адрес уже добавлен в исключения.' });
-        return;
-      }
       setBanner({ kind: 'err', text: describeFailure(e) });
     } finally {
       setAddingIp(false);
@@ -142,7 +162,7 @@ export default function AltDetectionPage() {
     try {
       await apiSend(`/api/v1/settings/alt-detection/ignored-ips/${row.id}`, { method: 'DELETE' });
       setPendingDelete(null);
-      await load();
+      await refreshIgnoredIps();
       setBanner({ kind: 'ok', text: 'Исключение удалено.' });
     } catch (e) {
       setPendingDelete(null);
@@ -178,6 +198,7 @@ export default function AltDetectionPage() {
         },
       });
       setSettings(updated);
+      setRawFields({});
       setBanner({ kind: 'ok', text: 'Параметры сохранены.' });
     } catch (e) {
       setBanner({ kind: 'err', text: describeFailure(e) });
@@ -187,7 +208,15 @@ export default function AltDetectionPage() {
   }
 
   function updateField(field: keyof AltDetectionSettingsForm, value: string) {
-    setSettings((prev) => (prev ? { ...prev, [field]: Number(value) || 0 } : prev));
+    setRawFields((prev) => ({ ...prev, [field]: value }));
+    // A cleared field becomes NaN, which the submit validation rejects.
+    setSettings((prev) =>
+      prev ? { ...prev, [field]: value.trim() === '' ? Number.NaN : Number(value) } : prev,
+    );
+  }
+
+  function fieldText(field: keyof AltDetectionSettingsForm): string {
+    return rawFields[field] ?? String(settings?.[field] ?? '');
   }
 
   if (forbidden) {
@@ -230,10 +259,14 @@ export default function AltDetectionPage() {
           tone="crit"
           title="Не удалось выполнить запрос"
           description={banner.text}
+          onDismiss={() => setBanner(null)}
+          dismissLabel="Скрыть сообщение"
           action={
-            <Button size="sm" onClick={() => void reload()}>
-              Повторить
-            </Button>
+            settings ? undefined : (
+              <Button size="sm" onClick={() => void reload()}>
+                Повторить
+              </Button>
+            )
           }
         />
       ) : null}
@@ -342,55 +375,55 @@ export default function AltDetectionPage() {
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: общий IP"
-                  value={settings.weight_shared_ip}
+                  value={fieldText('weight_shared_ip')}
                   onChange={(v) => updateField('weight_shared_ip', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: общий ник"
-                  value={settings.weight_shared_name}
+                  value={fieldText('weight_shared_name')}
                   onChange={(v) => updateField('weight_shared_name', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: молодой аккаунт"
-                  value={settings.weight_young_account}
+                  value={fieldText('weight_young_account')}
                   onChange={(v) => updateField('weight_young_account', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: близкий SteamID64"
-                  value={settings.weight_steamid_proximity}
+                  value={fieldText('weight_steamid_proximity')}
                   onChange={(v) => updateField('weight_steamid_proximity', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: совместная игра"
-                  value={settings.weight_coplay_overlap}
+                  value={fieldText('weight_coplay_overlap')}
                   onChange={(v) => updateField('weight_coplay_overlap', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог дельты SteamID64"
-                  value={settings.steamid_delta_threshold}
+                  value={fieldText('steamid_delta_threshold')}
                   onChange={(v) => updateField('steamid_delta_threshold', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог совместной игры (сек)"
-                  value={settings.coplay_overlap_threshold_seconds}
+                  value={fieldText('coplay_overlap_threshold_seconds')}
                   onChange={(v) => updateField('coplay_overlap_threshold_seconds', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог доверия: средний"
-                  value={settings.medium_threshold}
+                  value={fieldText('medium_threshold')}
                   onChange={(v) => updateField('medium_threshold', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог доверия: высокий"
-                  value={settings.high_threshold}
+                  value={fieldText('high_threshold')}
                   onChange={(v) => updateField('high_threshold', v)}
                 />
               </div>
@@ -431,7 +464,7 @@ export default function AltDetectionPage() {
 /** Числовой параметр оценки: подпись, поле и общий для страницы шаг вёрстки. */
 function NumberField(props: {
   label: string;
-  value: number;
+  value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {

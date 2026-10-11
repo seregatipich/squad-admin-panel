@@ -101,23 +101,29 @@ export function LogList(props: {
   const [paused, setPaused] = useState(false);
   const lastIdRef = useRef<string | null>(null);
 
+  // The src/lvl/srv/q query shared by the list and the export link.
+  const filterParams = useCallback(() => {
+    const p = new URLSearchParams();
+    if (src.size > 0 && src.size < LOG_SOURCES.length) {
+      const codes = Array.from(src).map((s) => sourceCode(s as LogSource));
+      if (codes.length) p.set('src', codes.join(','));
+    }
+    p.set('lvl', lvl);
+    if (srv) p.set('srv', srv);
+    if (q) p.set('q', q);
+    return p;
+  }, [src, lvl, srv, q]);
+
   const buildUrl = useCallback(
     (extra: Record<string, string> = {}) => {
-      const p = new URLSearchParams();
-      if (src.size > 0 && src.size < LOG_SOURCES.length) {
-        const codes = Array.from(src).map((s) => sourceCode(s as LogSource));
-        if (codes.length) p.set('src', codes.join(','));
-      }
-      p.set('lvl', lvl);
-      if (srv) p.set('srv', srv);
-      if (q) p.set('q', q);
+      const p = filterParams();
       // Matches the "последние 1000 записей" subtitle promise: the API
       // defaults to 500 (`GET /api/v1/logs` in apps/api/src/routes/logs.ts).
       p.set('limit', '1000');
       for (const [k, v] of Object.entries(extra)) p.set(k, v);
       return `/api/v1/logs?${p.toString()}`;
     },
-    [src, lvl, srv, q],
+    [filterParams],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the initial load on «Повторить».
@@ -143,24 +149,39 @@ export function LogList(props: {
     return () => controller.abort();
   }, [buildUrl, attempt]);
 
+  // One poll at a time: a slow response must not overlap the next tick, or
+  // both resume from the same cursor and prepend the same rows twice. The
+  // effect re-runs on a filter change, which aborts the poll still in flight,
+  // so a response for the previous filter is never prepended to the new list.
   useEffect(() => {
     if (paused) return;
+    const controller = new AbortController();
+    let inFlight = false;
     const t = setInterval(async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (inFlight || (typeof document !== 'undefined' && document.hidden)) return;
+      inFlight = true;
       const after = lastIdRef.current;
       // No cursor yet (the initial load returned zero entries) must not stop
       // polling forever — fall back to the plain query so the first log to
       // appear is still picked up, matching the "в реальном времени" promise.
       try {
-        const body = await apiFetch<LogsResponse>(buildUrl(after ? { after } : {}));
+        const body = await apiFetch<LogsResponse>(buildUrl(after ? { after } : {}), {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
         lastIdRef.current = body.newest_scanned_id ?? body.entries[0]?.id ?? after;
         if (body.entries.length === 0) return;
         setEntries((prev) => (after ? [...body.entries, ...prev] : body.entries).slice(0, 1000));
       } catch {
         // ignore transient errors
+      } finally {
+        inFlight = false;
       }
     }, 1000);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      controller.abort();
+    };
   }, [buildUrl, paused]);
 
   const toggleSrc = (s: string, on: boolean) => {
@@ -229,7 +250,11 @@ export function LogList(props: {
           {paused ? 'Возобновить' : 'Пауза'}
         </Button>
         {props.canExport ? (
-          <a href="/api/v1/logs/export" download className={DOWNLOAD_LINK_CLASS}>
+          <a
+            href={`/api/v1/logs/export?${filterParams().toString()}`}
+            download
+            className={DOWNLOAD_LINK_CLASS}
+          >
             Экспорт
           </a>
         ) : null}

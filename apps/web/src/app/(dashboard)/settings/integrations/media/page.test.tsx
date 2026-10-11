@@ -108,12 +108,12 @@ describe('MediaPublishingIntegrationPage', () => {
   );
 
   it(
-    'surfaces a rejected switch change and leaves the stored value showing',
+    'surfaces a failed switch change and leaves the stored value showing',
     async () => {
       const fetchImpl = vi
         .fn()
         .mockResolvedValueOnce(new Response(JSON.stringify(status()), { status: 200 }))
-        .mockResolvedValueOnce(new Response(null, { status: 403 }));
+        .mockResolvedValueOnce(new Response(null, { status: 500 }));
       vi.stubGlobal('fetch', fetchImpl);
       render(<MediaPublishingIntegrationPage />);
 
@@ -124,6 +124,34 @@ describe('MediaPublishingIntegrationPage', () => {
 
       await screen.findByText(/Не удалось сохранить настройку/);
       expect(toggle).not.toBeChecked();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'locks the switch and explains the missing right once the API refuses with 403',
+    async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify(status()), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: 'forbidden', required: 'can_manage_media' }), {
+            status: 403,
+          }),
+        );
+      vi.stubGlobal('fetch', fetchImpl);
+      render(<MediaPublishingIntegrationPage />);
+
+      const toggle = await screen.findByRole('switch', {
+        name: /Освобождать локальный файл/,
+      });
+      expect(toggle).toBeEnabled();
+      fireEvent.click(toggle);
+
+      await screen.findByText('Недостаточно прав для изменения настройки');
+      expect(toggle).toBeDisabled();
+      expect(toggle).not.toBeChecked();
+      expect(screen.queryByText(/Не удалось сохранить настройку/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

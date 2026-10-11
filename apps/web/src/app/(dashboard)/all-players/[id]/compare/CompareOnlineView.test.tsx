@@ -107,4 +107,61 @@ describe('CompareOnlineView', () => {
 
     await screen.findByText(/Игрок B \(PlayerB\)/);
   });
+
+  it.each([
+    ['same_player', 'Нельзя сравнивать игрока с самим собой.'],
+    ['invalid_window', 'Некорректный период сравнения.'],
+    ['window_too_large', 'Период сравнения слишком большой.'],
+    ['player_not_found', 'Игрок не найден.'],
+  ])('shows %s as Russian text, not the raw API code', async (code, text) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ error: code }, 400))),
+    );
+    render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(code)).not.toBeInTheDocument();
+  });
+
+  it('keeps the malformed-body message instead of reporting a connection problem', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ players: [] }))),
+    );
+    render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
+
+    expect(await screen.findByText('Некорректный ответ сервера')).toBeInTheDocument();
+  });
+
+  // Regression: the picker offered the player being viewed, and the API then
+  // answered 400 same_player.
+  it('refuses to compare a player with themselves', async () => {
+    const fetchMock = vi.fn((url: string) => {
+      if (url.startsWith('/api/v1/players/search?q=')) {
+        return Promise.resolve(json({ items: [{ id: PLAYER_A, canonical_name: 'PlayerA' }] }));
+      }
+      return Promise.resolve(json(compareBody(PLAYER_B, 'PlayerB')));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CompareOnlineView playerId={PLAYER_A} />);
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Pla' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'PlayerA' }, { timeout: 3000 }));
+
+    expect(await screen.findByText('Нельзя сравнивать игрока с самим собой.')).toBeInTheDocument();
+    expect(screen.getByText('Второй игрок не выбран')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('compare-online'))).toBe(
+      false,
+    );
+  }, 15_000);
+
+  it('ignores a deep-linked second player equal to the viewed one', () => {
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_A} />);
+
+    expect(screen.getByText('Второй игрок не выбран')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

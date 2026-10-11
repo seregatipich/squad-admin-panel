@@ -2,14 +2,19 @@ import { BridgeClient } from '@squad/bridge-client';
 import { createDiag } from '@squad/diag';
 import {
   createGracefulShutdownController,
+  createProgressGate,
   redisSinkStream,
   startHeartbeat,
+  tickStaleAfterMs,
 } from '@squad/shared-config';
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
 import { emitStarted, emitStopped } from './lifecycle.js';
 import { createRedisMemoryWatch } from './redis-memory.js';
 import { runSampler } from './sampler.js';
+
+/** Sampling period; the sampler's own default, repeated here to size the heartbeat gate. */
+const SAMPLER_INTERVAL_MS = 15_000;
 
 function requiredEnv(name: string): string {
   const v = process.env[name];
@@ -46,9 +51,15 @@ async function main(): Promise<void> {
     onLog: (m, meta) => log.debug({ src: 'bridge', ...meta }, m),
   });
 
+  // A sampler pass that never settles stops the beats, so the key ages out and
+  // `worker.heartbeat_lost` fires instead of reporting a wedged sampler healthy.
+  const samplerProgress = createProgressGate({
+    staleAfterMs: tickStaleAfterMs(SAMPLER_INTERVAL_MS),
+  });
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'metrics-sampler',
+    shouldPublish: samplerProgress.shouldPublish,
     intervalMs: 5_000,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
@@ -79,7 +90,9 @@ async function main(): Promise<void> {
     bridge,
     redis,
     log,
+    intervalMs: SAMPLER_INTERVAL_MS,
     checkRedisMemory: createRedisMemoryWatch({ redis, diag, log }),
+    onTickSettled: samplerProgress.markProgress,
   });
   await shutdown.markReady();
 }

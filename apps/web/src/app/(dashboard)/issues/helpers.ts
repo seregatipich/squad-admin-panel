@@ -1,4 +1,6 @@
+import { ApiError } from '@/lib/api';
 import type { IssueComment, IssueState, IssueView } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 
 export const TITLE_MAX = 200;
 export const BODY_MAX = 4000;
@@ -120,6 +122,35 @@ export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleString('ru-RU');
+}
+
+/** Russian text for the `error` codes the issues API returns. */
+const ISSUE_ERROR_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Сессия истекла, войдите заново.',
+  forbidden: 'Недостаточно прав для этого действия.',
+  issue_not_found: 'Тикет не найден — возможно, он удалён.',
+  unknown_assignee: 'Исполнитель не найден.',
+  unknown_labels: 'Некоторые метки не найдены.',
+  unknown_entity: 'Связываемый объект не найден.',
+  link_exists: 'Такая связь уже существует.',
+  link_not_found: 'Связь не найдена.',
+  insert_failed: 'Не удалось сохранить запись, повторите попытку.',
+  update_failed: 'Не удалось сохранить изменения, повторите попытку.',
+};
+
+/**
+ * Message for a failed issues request: the Russian text of the API's `error` code
+ * when it is known, else the generic status or connection message.
+ *
+ * @param error Value caught from a request.
+ * @returns Text for an error banner; never a raw API code.
+ */
+export function describeIssueError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && ISSUE_ERROR_MESSAGES[code]) return ISSUE_ERROR_MESSAGES[code];
+  }
+  return describeLoadError(error);
 }
 
 export function authorLabel(ref: { id: string; name: string } | null, fallbackId: string): string {

@@ -8,10 +8,15 @@ import { useLiveSubscription } from '@/lib/use-live-bus';
 type AlertTriggeredEvent = Extract<LiveEvent, { type: 'alert.triggered' }>;
 
 interface RoleExpiryNotification {
+  /** Игрок и роль: повторное напоминание о той же роли заменяет прежнюю карточку. */
+  key: string;
   playerName: string;
   roleName: string;
   windowDays: number;
 }
+
+/** Сколько карточек живёт одновременно; при переполнении уходит самая старая. */
+const MAX_NOTIFICATIONS = 5;
 
 function readRoleExpiryNotification(event: AlertTriggeredEvent): RoleExpiryNotification | null {
   const { data } = event;
@@ -21,6 +26,7 @@ function readRoleExpiryNotification(event: AlertTriggeredEvent): RoleExpiryNotif
   if (typeof data.window_days !== 'number') return null;
 
   return {
+    key: `${typeof data.player_id === 'string' ? data.player_id : data.player_name}:${data.role_name}`,
     playerName: data.player_name,
     roleName: data.role_name,
     windowDays: data.window_days,
@@ -29,6 +35,7 @@ function readRoleExpiryNotification(event: AlertTriggeredEvent): RoleExpiryNotif
 
 /**
  * VIPSUB-4 (#170): surfaces `role_expiring` reminder frames from the live bus.
+ * Несколько напоминаний подряд ложатся стопкой (не больше {@link MAX_NOTIFICATIONS}).
  * The server only fans these frames out to sockets holding `can_assign_roles`
  * (`apps/api/src/routes/live.ts`); this client-side filter is defense-in-depth.
  *
@@ -37,18 +44,19 @@ function readRoleExpiryNotification(event: AlertTriggeredEvent): RoleExpiryNotif
  * указатель, и вернуть перехват обязано каждое уведомление.
  */
 export function RoleExpiryToast() {
-  const [notification, setNotification] = useState<RoleExpiryNotification | null>(null);
+  const [notifications, setNotifications] = useState<RoleExpiryNotification[]>([]);
 
   const onAlert = useCallback((event: AlertTriggeredEvent) => {
     const next = readRoleExpiryNotification(event);
-    if (next) setNotification(next);
+    if (!next) return;
+    setNotifications((prev) =>
+      [...prev.filter((entry) => entry.key !== next.key), next].slice(-MAX_NOTIFICATIONS),
+    );
   }, []);
   useLiveSubscription('alert.triggered', onAlert);
 
-  if (!notification) return null;
-
-  return (
-    <output className="pointer-events-auto block w-80">
+  return notifications.map((notification) => (
+    <output key={notification.key} className="pointer-events-auto block w-80">
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -62,11 +70,13 @@ export function RoleExpiryToast() {
           <IconButton
             icon={<CloseIcon />}
             label="Закрыть уведомление об истечении VIP"
-            onClick={() => setNotification(null)}
+            onClick={() =>
+              setNotifications((prev) => prev.filter((entry) => entry.key !== notification.key))
+            }
             className="-mr-1 -mt-1 shrink-0"
           />
         </div>
       </Card>
     </output>
-  );
+  ));
 }

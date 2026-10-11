@@ -15,6 +15,12 @@ import type Redis from 'ioredis';
 
 export const STEAM_REFRESH_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 export const STEAM_REFRESH_BATCH_SIZE = STEAM_BATCH_SIZE;
+/**
+ * How long a player whose owned-games lookup failed (a 429, an outage, a bad
+ * response) waits before the next attempt, instead of the full
+ * {@link STEAM_REFRESH_STALE_MS}.
+ */
+export const STEAM_REFRESH_RETRY_MS = 60 * 60 * 1000;
 const OWNED_GAMES_CONCURRENCY = 4;
 
 export interface SteamRefreshCandidate {
@@ -50,7 +56,8 @@ export interface SteamRefreshTickDeps {
    * `steamCheckedAt ASC NULLS FIRST`, so a permanently-unresolvable SteamID
    * (deleted/nonexistent account — `GetPlayerSummaries` silently omits it)
    * would otherwise sort first in every batch forever, starving the refresh
-   * of every other stale player once ~100 such records accumulate.
+   * of every other stale player once ~100 such records accumulate. The same
+   * holds for a row the database rejects on `saveSnapshot`.
    */
   markAttempted(playerId: string, attemptedAt: Date): Promise<void>;
   diag: Pick<Diag, 'emit'>;
@@ -82,6 +89,13 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+/** Steam sends the account creation time in epoch seconds; an out-of-range value yields `null` instead of an invalid `Date` that the database rejects. */
+function accountCreatedAt(epochSeconds: number | null): Date | null {
+  if (epochSeconds === null) return null;
+  const createdAt = new Date(epochSeconds * 1000);
+  return Number.isNaN(createdAt.getTime()) ? null : createdAt;
+}
+
 function buildSnapshot(
   profile: SteamProfile,
   ban: SteamBanInfo,
@@ -94,7 +108,7 @@ function buildSnapshot(
     avatarUrl: profile.avatarUrl || null,
     personaName: profile.persona || null,
     profileVisibility: profile.visibility,
-    steamAccountCreatedAt: profile.createdAt === null ? null : new Date(profile.createdAt * 1000),
+    steamAccountCreatedAt: accountCreatedAt(profile.createdAt),
     vacBanned: ban.vacBanned,
     vacBanCount,
     gameBanCount,
@@ -159,13 +173,25 @@ export async function runSteamRefreshTick(
       const profile = profiles.get(id);
       const ban = bans.get(id);
       const owned = ownedGames[index] ?? null;
-      if (!profile || !ban || !owned) {
-        failed++;
-        await deps.markAttempted(candidate.playerId, now);
-        continue;
+      // One candidate must never abort the tick: the row that fails sorts first
+      // in `findCandidates`, so it would block every other player until fixed.
+      let attemptedAt: Date;
+      try {
+        if (!profile || !ban) {
+          attemptedAt = now;
+        } else if (!owned) {
+          // Transient (rate limit, outage): retry soon rather than after a week.
+          attemptedAt = new Date(now.getTime() - STEAM_REFRESH_STALE_MS + STEAM_REFRESH_RETRY_MS);
+        } else {
+          await deps.saveSnapshot(candidate.playerId, buildSnapshot(profile, ban, owned, now));
+          updated++;
+          continue;
+        }
+      } catch {
+        attemptedAt = now;
       }
-      await deps.saveSnapshot(candidate.playerId, buildSnapshot(profile, ban, owned, now));
-      updated++;
+      failed++;
+      await deps.markAttempted(candidate.playerId, attemptedAt).catch(() => undefined);
     }
 
     const result = {

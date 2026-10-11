@@ -213,4 +213,79 @@ describe('NotesFeedPage', () => {
     await screen.findByText('Свежий');
     expect(screen.queryByText('Устаревший')).not.toBeInTheDocument();
   });
+
+  it('shows the error, not the "no notes yet" empty state, when the feed fails', async () => {
+    vi.stubGlobal('fetch', stubFetch({ items: [], next_cursor: null }, false));
+    render(<NotesFeedPage />);
+
+    await screen.findByText('Не удалось загрузить заметки');
+    expect(screen.queryByText('Заметок пока нет')).not.toBeInTheDocument();
+  });
+
+  // Regression: "Показать ещё" kept the cursor of the previous query while a
+  // new filter loaded, so the old feed's next page could be appended to the
+  // new feed.
+  it('withdraws "Показать ещё" while a new query loads and drops a late old page', async () => {
+    const firstFeed = { items: [NOTE], next_cursor: 'CURSOR-1', can_view_deleted: false };
+    const newFeed = {
+      items: [{ ...NOTE, id: 'note-new', target: { id: 'p9', name: 'Новый' } }],
+      next_cursor: null,
+      can_view_deleted: false,
+    };
+    const lateOldPage = {
+      items: [{ ...NOTE, id: 'note-old', target: { id: 'p8', name: 'Старый' } }],
+      next_cursor: null,
+      can_view_deleted: false,
+    };
+    let resolveMore!: (value: Response) => void;
+    const morePage = new Promise<Response>((resolve) => {
+      resolveMore = resolve;
+    });
+    let resolveNew!: (value: Response) => void;
+    const newPage = new Promise<Response>((resolve) => {
+      resolveNew = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/notes/authors')) {
+          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+        }
+        if (url.includes('cursor=CURSOR-1')) return morePage;
+        if (url.includes('q=x')) return newPage;
+        return Promise.resolve(new Response(JSON.stringify(firstFeed), { status: 200 }));
+      }),
+    );
+    render(<NotesFeedPage />);
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    await user.type(screen.getByLabelText('Поиск по тексту'), 'x{Enter}');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Показать ещё' })).not.toBeInTheDocument(),
+    );
+
+    resolveMore(new Response(JSON.stringify(lateOldPage), { status: 200 }));
+    resolveNew(new Response(JSON.stringify(newFeed), { status: 200 }));
+
+    await screen.findByText('Новый');
+    expect(screen.queryByText('Старый')).not.toBeInTheDocument();
+  });
+
+  it('cuts a long note on a code point boundary, never inside an emoji', async () => {
+    const body = `${'а'.repeat(159)}😀${'б'.repeat(40)}`;
+    vi.stubGlobal('fetch', stubFetch({ items: [{ ...NOTE, body }], next_cursor: null }));
+    render(<NotesFeedPage />);
+
+    expect(await screen.findByText(`${'а'.repeat(159)}😀…`)).toBeInTheDocument();
+  });
+
+  it('tells the operator how many notes a CSV export can hold', async () => {
+    vi.stubGlobal('fetch', stubFetch({ items: [NOTE], next_cursor: null }));
+    render(<NotesFeedPage />);
+
+    expect(await screen.findByText(/Экспорт CSV: не более 10\s000 заметок/)).toBeInTheDocument();
+  });
 });

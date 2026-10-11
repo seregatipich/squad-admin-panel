@@ -62,22 +62,22 @@ export const PUBLIC_STATS_RATE_LIMIT = 30;
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
- * Builds the payload for a window, through a Redis cache (#30, finding #246):
- * the route is anonymous and every miss costs five aggregate queries, so the
- * window is widened to whole hours (start floored, end ceiled) and the result
- * cached under that key for {@link PUBLIC_STATS_CACHE_TTL_SECONDS}. Without
- * the rounding the default window (`to = now`) would never hit the cache. A
- * Redis failure only costs the cache — the payload is still computed.
+ * Computes, or reads from Redis, the payload for one hour-aligned window
+ * (#30, finding #246): the route is anonymous and every miss costs five
+ * aggregate queries, so the window is widened to whole hours (start floored,
+ * end ceiled) and the result cached under that key for
+ * {@link PUBLIC_STATS_CACHE_TTL_SECONDS}. Without the rounding the default
+ * window (`to = now`) would never hit the cache. The popular maps/layers are
+ * always computed at {@link POPULAR_LIMIT_MAX} and cut to the requested
+ * `limit` by the caller, so `limit` never splits the cache. A Redis failure
+ * only costs the cache — the payload is still computed.
  */
-async function buildPayload(
+async function loadWindowPayload(
   app: FastifyInstance,
-  query: z.infer<typeof publicStatsQuery>,
+  fromIso: string,
+  toIso: string,
 ): Promise<PublicStatsPayload> {
-  const window = resolveWindow(query.from, query.to);
-  const fromIso = new Date(Math.floor(window.from.getTime() / HOUR_MS) * HOUR_MS).toISOString();
-  const toIso = new Date(Math.ceil(window.to.getTime() / HOUR_MS) * HOUR_MS).toISOString();
-  const cacheKey = `public-stats:v1:${fromIso}:${toIso}:${query.limit}`;
-
+  const cacheKey = `public-stats:v2:${fromIso}:${toIso}`;
   try {
     const cached = await app.redis.get(cacheKey);
     if (cached) return JSON.parse(cached) as PublicStatsPayload;
@@ -89,7 +89,7 @@ async function buildPayload(
     serverId: null,
     fromIso,
     toIso,
-    limit: query.limit,
+    limit: POPULAR_LIMIT_MAX,
   });
   const payload: PublicStatsPayload = { from: fromIso, to: toIso, ...aggregates };
 
@@ -112,17 +112,46 @@ const publicRouteConfig = {
  * over network-wide match/session data (peak concurrent players by hour,
  * match outcomes, and popular maps/layers) — no session, no permissions
  * check, and no player- or server-identifying fields in the response.
- * Responses are cached per hour-aligned window and each route carries its own
- * per-IP rate limit, so anonymous traffic cannot keep Postgres busy.
+ * Responses are cached per hour-aligned window (whatever the `limit`),
+ * concurrent misses for one window share a single computation, and each route
+ * carries its own per-IP rate limit, so anonymous traffic cannot keep
+ * Postgres busy.
  */
 const publicStatsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
+
+  /**
+   * Window loads in progress, by hour-aligned window: concurrent misses for
+   * the same window (a burst of visitors when the cached entry expires) share
+   * one computation instead of each running the five aggregate queries.
+   */
+  const inFlight = new Map<string, Promise<PublicStatsPayload>>();
+
+  const buildPayload = async (
+    query: z.infer<typeof publicStatsQuery>,
+  ): Promise<PublicStatsPayload> => {
+    const window = resolveWindow(query.from, query.to);
+    const fromIso = new Date(Math.floor(window.from.getTime() / HOUR_MS) * HOUR_MS).toISOString();
+    const toIso = new Date(Math.ceil(window.to.getTime() / HOUR_MS) * HOUR_MS).toISOString();
+    const windowKey = `${fromIso}:${toIso}`;
+    let pending = inFlight.get(windowKey);
+    if (!pending) {
+      pending = loadWindowPayload(app, fromIso, toIso).finally(() => inFlight.delete(windowKey));
+      inFlight.set(windowKey, pending);
+    }
+    const payload = await pending;
+    return {
+      ...payload,
+      popular_maps: payload.popular_maps.slice(0, query.limit),
+      popular_layers: payload.popular_layers.slice(0, query.limit),
+    };
+  };
 
   fast.get(
     '/api/v1/public/stats',
     { config: publicRouteConfig, schema: { querystring: publicStatsQuery } },
     async (req, reply) => {
-      const payload = await buildPayload(app, req.query);
+      const payload = await buildPayload(req.query);
 
       if (req.query.format === 'csv') {
         void reply.header('content-type', 'text/csv; charset=utf-8');
@@ -138,7 +167,7 @@ const publicStatsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/public/stats.csv',
     { config: publicRouteConfig, schema: { querystring: publicStatsQuery } },
     async (req, reply) => {
-      const payload = await buildPayload(app, req.query);
+      const payload = await buildPayload(req.query);
       void reply.header('content-type', 'text/csv; charset=utf-8');
       void reply.header('content-disposition', 'attachment; filename="public-stats.csv"');
       return toCsv(payload);

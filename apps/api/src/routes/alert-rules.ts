@@ -18,6 +18,13 @@ const ALERT_CHANNELS = ['email', 'webpush'] as const;
 // Mirrors the alert_events_severity_chk DB constraint (packages/db/src/schema/alert-rules.ts).
 const ALERT_EVENT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 
+/**
+ * Upper bound of an `unusual_activity` counting window: one day. The worker
+ * (`apps/workers/log-ingest/src/alerts/store.ts`) only requires a positive
+ * number; the cap keeps its per-server Redis window bounded.
+ */
+const MAX_UNUSUAL_WINDOW_MINUTES = 1440;
+
 const configSchema = z.record(z.string(), z.unknown());
 
 interface ConfigIssue {
@@ -44,6 +51,13 @@ function configIssues(type: string, config: Record<string, unknown>): ConfigIssu
         message: 'custom rules require a non-empty eventKind',
       });
     }
+    const threshold = config.threshold;
+    if (threshold !== undefined && (typeof threshold !== 'number' || threshold < 0)) {
+      issues.push({
+        path: ['config', 'threshold'],
+        message: 'config.threshold must be a non-negative number',
+      });
+    }
     const severity = config.severity;
     if (severity !== undefined && !ALERT_EVENT_SEVERITIES.includes(severity as never)) {
       issues.push({
@@ -58,6 +72,19 @@ function configIssues(type: string, config: Record<string, unknown>): ConfigIssu
       issues.push({
         path: ['config', 'connectThreshold'],
         message: 'unusual_activity rules require a positive connectThreshold',
+      });
+    }
+    // Optional: the worker falls back to its default window when it is absent.
+    const windowMinutes = config.windowMinutes;
+    if (
+      windowMinutes !== undefined &&
+      (typeof windowMinutes !== 'number' ||
+        windowMinutes <= 0 ||
+        windowMinutes > MAX_UNUSUAL_WINDOW_MINUTES)
+    ) {
+      issues.push({
+        path: ['config', 'windowMinutes'],
+        message: `config.windowMinutes must be a number in (0, ${MAX_UNUSUAL_WINDOW_MINUTES}]`,
       });
     }
   }

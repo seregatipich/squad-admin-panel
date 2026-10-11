@@ -1,5 +1,9 @@
 import { createDatabaseClient } from '@squad/db';
-import { startHeartbeat } from '@squad/shared-config';
+import {
+  createProgressGate,
+  DEFAULT_ITERATION_ALLOWANCE_MS,
+  startHeartbeat,
+} from '@squad/shared-config';
 import type { AutomationRuleInput } from '@squad/shared-types';
 import { runMatch } from '@squad/shared-types';
 import Redis from 'ioredis';
@@ -8,6 +12,7 @@ import { runDispatchLoop } from './dispatch.js';
 import { BUILTIN_PLUGINS, loadPlugins } from './loader.js';
 import { PluginRegistry } from './registry.js';
 import {
+  automationRconRequestId,
   createRunMatchDeps,
   loadEnabledAutomationRules,
   resolvePlayerFlags,
@@ -56,7 +61,6 @@ async function main() {
 
   // AUTO-1 (#72): evaluate the trigger rules against each event. Enabled rules
   // are cached briefly so a busy event stream does not hammer the DB.
-  const runMatchDeps = createRunMatchDeps(db, redis, log);
   let rulesCache: { at: number; rules: AutomationRuleInput[] } | null = null;
   const loadRules = async (): Promise<AutomationRuleInput[]> => {
     if (rulesCache && Date.now() - rulesCache.at < RULES_CACHE_TTL_MS) return rulesCache.rules;
@@ -68,18 +72,29 @@ async function main() {
     loadRules,
     resolvePlayerFlags: (ref: { steamId64: string | null; eosId: string | null }) =>
       resolvePlayerFlags(db, ref),
-    runMatch: (match: Parameters<typeof runMatch>[1], opts: { dryRun: boolean }) =>
-      runMatch(runMatchDeps, match, opts),
+    runMatch: (match: Parameters<typeof runMatch>[1], opts: { dryRun: boolean }, eventId: string) =>
+      runMatch(
+        createRunMatchDeps(db, redis, log, automationRconRequestId(eventId, match.ruleId)),
+        match,
+        opts,
+      ),
     redis,
     log,
   };
 
   let stopped = false;
+  // The loop polls `shouldStop` once per iteration, so a poll is proof of
+  // progress; a loop wedged inside an iteration stops the beats and the key
+  // ages out instead of reporting a healthy consumer.
+  const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
   const dispatchLoop = runDispatchLoop({
     redis,
     registry,
     log,
-    shouldStop: () => stopped,
+    shouldStop: () => {
+      loopProgress.markProgress();
+      return stopped;
+    },
     onEnvelope: (envelope) =>
       processAutomationEnvelope(runtimeDeps, envelope).then(() => undefined),
   }).catch((err) => {
@@ -93,6 +108,7 @@ async function main() {
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'automation',
+    shouldPublish: loopProgress.shouldPublish,
     statusFn: () => `plugins=${registry.list().length}`,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });

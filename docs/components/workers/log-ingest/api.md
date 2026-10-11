@@ -35,11 +35,11 @@ All envelopes share the base shape:
 
 ## Dedup key: `dedup:log-ingest:v1:{event_id}`
 
-Written as `SET … EX 86400 NX` before each `XADD`. If the key already exists the event is dropped (TTL 24 h).
+Checked (`EXISTS`) before each `XADD` and written as `SET … EX 86400` after it succeeded. If the key already exists the event is dropped (TTL 24 h). A failed `XADD` leaves no key, so the replay of the line publishes it again; a failed key write can publish an envelope twice, which the consumers' own dedup absorbs.
 
 ## Alert rules (`alert_events`)
 
-`src/alerts/store.ts` runs the AUTO-3 engine (`src/alerts/engine.ts`) for every event the parser emits ([#19](https://github.com/seregatipich/squad-admin-panel/issues/19)). Enabled rules are cached for 15 s; each row's `config` is validated against its type's schema and an invalid row is skipped with an `alert rule skipped: invalid config` warning. `role_expiring` is not evaluated here (worker-role-expirer schedules it).
+`src/alerts/store.ts` runs the AUTO-3 engine (`src/alerts/engine.ts`) for every event the parser emits ([#19](https://github.com/seregatipich/squad-admin-panel/issues/19)). Enabled rules are cached for 15 s; each row's `config` is validated against its type's schema and an invalid row is skipped with an `alert rule skipped: invalid config` warning. `POST`/`PUT /api/v1/alert-rules` refuse such configs up front (400): a positive `connectThreshold` and, when given, a `windowMinutes` in (0, 1440]; a non-empty `eventKind` and, when given, a non-negative `threshold`. `role_expiring` is not evaluated here (worker-role-expirer schedules it).
 
 | Rule type | Fires on | Firing policy |
 |---|---|---|
@@ -56,7 +56,7 @@ Redis keys:
 
 | Key | Type | Purpose |
 |---|---|---|
-| `dedup:log-ingest-alerts:v1:{event_id}` | string, `EX 86400 NX` | one evaluation per event — the tail replays its last lines on reattach |
+| `dedup:log-ingest-alerts:v1:{event_id}` | string, `EX 86400`, set after the alerts were stored | one evaluation per event — the tail replays its last lines on reattach; a failed evaluation leaves no key and is retried |
 | `alerts:connects:{serverId}` | sorted set (score = event time, member = event id) | sliding connect window for `unusual_activity`; trimmed to the longest window |
 | `alerts:cooldown:{ruleId}:{serverId}` | string, `PX <window> NX` | `unusual_activity` once-per-window guard |
 | `alerts:custom-count:{ruleId}:{serverId}` | counter | matches since the last firing of a `custom` rule with a threshold |

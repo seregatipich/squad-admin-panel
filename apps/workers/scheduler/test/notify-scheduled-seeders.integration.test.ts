@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createDatabaseClient, events, servers } from '@squad/db';
+import { auditLog, createDatabaseClient, events, servers } from '@squad/db';
 import { serverSettings } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -156,5 +156,37 @@ describeIfDb('notifyScheduledSeeders (#1003)', () => {
     ).rejects.toThrow('redis down');
 
     expect(redis.has(key)).toBe(false);
+  });
+
+  it('keeps the cooldown key when a step after the stream publish fails, so the call is not re-published', async () => {
+    if (!db) throw new Error('database not configured');
+    const redis = makeRedis();
+    const bridge = {
+      hostInfo: vi.fn().mockResolvedValue({ hostname: 'panel.example.com', ip_addresses: [] }),
+    };
+    const realDb = db;
+    const auditFailingDb = new Proxy(realDb, {
+      get(target, prop, receiver) {
+        if (prop !== 'insert') return Reflect.get(target, prop, receiver);
+        return (table: Parameters<typeof realDb.insert>[0]) => {
+          if (table === auditLog) throw new Error('audit down');
+          return target.insert(table);
+        };
+      },
+    });
+    const key = `seed:call:cooldown:${serverId}`;
+
+    await expect(
+      notifyScheduledSeeders(
+        auditFailingDb,
+        redis,
+        bridge,
+        makeEntry(),
+        new Date('2026-01-04T00:00:00.000Z'),
+      ),
+    ).rejects.toThrow('audit down');
+
+    expect(redis.xadd).toHaveBeenCalledOnce();
+    expect(redis.has(key)).toBe(true);
   });
 });

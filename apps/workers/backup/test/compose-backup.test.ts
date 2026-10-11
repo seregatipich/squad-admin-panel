@@ -44,6 +44,20 @@ describe('docker-compose backup service (INFRA-8)', () => {
     expect(block).toMatch(/redis-cli[^\n]*--rdb[^\n]*\/data\/redis\/dump\.rdb/);
   });
 
+  it('writes the dumps owner-only, tightening a staging tree left by an older release', () => {
+    const commands = block.slice(block.indexOf('PRE_COMMANDS'), block.indexOf('    volumes:'));
+    const lines = commands
+      .split('\n')
+      .slice(1)
+      .map((line) => line.trim());
+    expect(lines[0]).toBe('umask 077');
+    expect(lines.indexOf('chmod 0700 /data /data/postgres /data/redis')).toBeGreaterThan(0);
+    const dumpAt = lines.findIndex((line) => line.includes('pg_dump'));
+    const chmodDirsAt = lines.indexOf('chmod 0700 /data /data/postgres /data/redis');
+    expect(chmodDirsAt).toBeLessThan(dumpAt);
+    expect(lines).toContain('chmod 0600 /data/postgres/admin.dump /data/redis/dump.rdb');
+  });
+
   it('backs up the dump staging dir, not the raw data volumes', () => {
     expect(block).toContain('RESTIC_BACKUP_SOURCES: /data');
     expect(block).toContain('backup_dump:/data');

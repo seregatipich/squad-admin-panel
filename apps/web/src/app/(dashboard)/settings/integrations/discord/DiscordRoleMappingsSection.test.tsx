@@ -288,6 +288,31 @@ describe('DiscordRoleMappingsSection', () => {
 
     expect(await screen.findByText('Не удалось загрузить маппинги ролей')).toBeInTheDocument();
     expect(screen.queryByLabelText('Загрузка маппингов')).not.toBeInTheDocument();
+    expect(screen.queryByText('Маппингов пока нет')).not.toBeInTheDocument();
+  });
+
+  it('retries the failed list request instead of showing an empty state', async () => {
+    const user = userEvent.setup();
+    let listCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        list: () => {
+          listCalls += 1;
+          return listCalls === 1
+            ? Promise.resolve(new Response('{}', { status: 500 }))
+            : Promise.resolve(
+                new Response(JSON.stringify({ items: [MAPPING], status: null }), { status: 200 }),
+              );
+        },
+      }),
+    );
+    render(<DiscordRoleMappingsSection />);
+
+    await user.click(await screen.findByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('700000000000000001')).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить маппинги ролей')).not.toBeInTheDocument();
   });
 
   it('surfaces a network error from a mutation instead of failing silently (#706)', async () => {
@@ -297,7 +322,10 @@ describe('DiscordRoleMappingsSection', () => {
 
     await user.click(await screen.findByRole('button', { name: /синхронизировать/i }));
 
-    expect(await screen.findByText(/Ошибка сети: offline/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Ошибка сети: Не удалось связаться с сервером/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/offline/)).not.toBeInTheDocument();
   });
 
   it('does not offer the Owner role as a mapping target', async () => {

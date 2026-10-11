@@ -842,3 +842,78 @@ describe('LivePlayers — корона создателя отряда', () => {
     TEST_TIMEOUT_MS,
   );
 });
+
+describe('LivePlayers — нагрузка на API и таймеры', () => {
+  it(
+    'не листает /api/v1/players ради часов игры: они приходят в ответе ростера',
+    async () => {
+      const fetchMock = stubRosterFetch();
+      render(<LivePlayers serverId="srv-1" panelPermissions={['player:view']} />);
+      await screen.findByText('Leader');
+      await act(async () => {});
+
+      const playerListCalls = fetchMock.mock.calls.filter(([url]) =>
+        String(url).startsWith('/api/v1/players'),
+      );
+      expect(playerListCalls).toHaveLength(0);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'помечает New по played_seconds из ростера, без отдельных запросов',
+    async () => {
+      const veteran = 200 * 3600;
+      const roster = {
+        ...ROSTER,
+        players: ROSTER.players.map((player) => ({
+          ...player,
+          played_seconds: player.name === 'Leader' || player.name === 'Yankee' ? veteran : 3600,
+        })),
+      };
+      stubRosterFetch(undefined, roster);
+      render(<LivePlayers serverId="srv-1" />);
+      await screen.findByText('Leader');
+
+      const rowOf = (name: string) => screen.getByText(name).closest('tr');
+      expect(rowOf('Leader')).not.toHaveTextContent('New');
+      expect(rowOf('Yankee')).not.toHaveTextContent('New');
+      expect(rowOf('Cmd')).toHaveTextContent('New');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'ведёт колонку «На сервере» одним общим секундным таймером на весь ростер',
+    async () => {
+      const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+      try {
+        render(<LivePlayers serverId="srv-1" />);
+        await screen.findByText('Leader');
+
+        const everySecond = setIntervalSpy.mock.calls.filter(([, delay]) => delay === 1000);
+        expect(everySecond).toHaveLength(1);
+      } finally {
+        setIntervalSpy.mockRestore();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'останавливает общий таймер, когда ростер размонтирован',
+    async () => {
+      const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
+      try {
+        const view = render(<LivePlayers serverId="srv-1" />);
+        await screen.findByText('Leader');
+        const before = clearIntervalSpy.mock.calls.length;
+        view.unmount();
+        expect(clearIntervalSpy.mock.calls.length).toBeGreaterThan(before);
+      } finally {
+        clearIntervalSpy.mockRestore();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

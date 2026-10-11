@@ -40,10 +40,11 @@ In CI the package runs in the `packages` shard of `test:cov`;
 | `handleChat` | Still returns the frame when no publisher is wired (`redis` null) |
 | `handleChat` flag detection failures | A rejecting detector calls `onFlagError` and the line is archived with `isFlagged: false`, `matchedRuleId: null` |
 | `resolvePlayerId` name fallback (#1057) | A sender whose ids match nobody is not matched by name (exactly one `select`) |
-| `resolvePlayerId` name fallback (#1057) | A sender with no ids falls back to the name |
+| `resolvePlayerId` name fallback (#1057) | A sender with no ids is never attributed by name, even when a player wears it (no `select`) |
+| `handleChat` with a sender that carries no id | The line is published live, not archived, and `onUnidentifiedSender` is called; a sender with ids does not trigger it |
 | `handleChat` publish failure (#1058) | A rejecting `publish` calls `onPublishError` and the line is still archived |
 | `resolvePlayerId` with a cache | A repeat sender (also with only one of the two ids) is answered from the cache with a single query in total |
-| `resolvePlayerId` with a cache | Misses and name-only matches are not cached |
+| `resolvePlayerId` with a cache | Misses are not cached |
 | `PlayerIdCache` | Entries expire after `ttlMs`; past `maxEntries` the oldest is evicted (injected clock) |
 
 ### `flag-rules.test.ts`

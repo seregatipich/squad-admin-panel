@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@/lib/api';
 import type { IssueComment, IssueView } from '@/lib/live-bus';
 import {
   appendComment,
   authorLabel,
   buildApiQuery,
   buildQueryString,
+  describeIssueError,
   issueMatchesFilters,
   parseFilters,
   removeIssue,
@@ -182,5 +184,27 @@ describe('authorLabel', () => {
   it('prefers the resolved name and falls back to a short id', () => {
     expect(authorLabel({ id: 'p1', name: 'Alice' }, 'p1')).toBe('Alice');
     expect(authorLabel(null, 'abcdefghijkl')).toBe('abcdefgh…');
+  });
+});
+
+describe('describeIssueError', () => {
+  it('translates a known API error code into Russian', () => {
+    const error = new ApiError(
+      '/api/v1/issues/x',
+      404,
+      JSON.stringify({ error: 'issue_not_found' }),
+    );
+    expect(describeIssueError(error)).toBe('Тикет не найден — возможно, он удалён.');
+  });
+
+  it('never shows an unknown code, only the status', () => {
+    const error = new ApiError('/api/v1/issues/x', 500, JSON.stringify({ error: 'weird_code' }));
+    expect(describeIssueError(error)).toBe('Сервер вернул ошибку (код 500).');
+  });
+
+  it('reports a connection failure for a non-API error', () => {
+    expect(describeIssueError(new TypeError('Failed to fetch'))).toBe(
+      'Не удалось связаться с сервером. Проверьте подключение.',
+    );
   });
 });

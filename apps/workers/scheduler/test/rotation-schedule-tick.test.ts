@@ -3,6 +3,7 @@ import {
   type RotationScheduleEntry,
   type RotationScheduleTickDeps,
   resolveDueRotationSchedule,
+  rotationScheduleRequestId,
   runRotationScheduleTick,
 } from '../src/rotation-schedule-tick.js';
 
@@ -62,11 +63,10 @@ describe('runRotationScheduleTick', () => {
       executed: 1,
       skippedDepotUpdate: 0,
     });
-    expect(deps.sendRconCommand).toHaveBeenCalledWith({
-      serverId: entry.serverId,
-      command: 'AdminSetNextLayer',
-      args: [entry.layer],
-    });
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      { serverId: entry.serverId, command: 'AdminSetNextLayer', args: [entry.layer] },
+      `rotation-schedule:${entry.id}:2026-07-13T10:00:00.000Z`,
+    );
     expect(deps.setLastExecutedAt).toHaveBeenCalledWith(entry.id, entry.scheduledAt);
     expect(deps.writeAuditEntry).toHaveBeenCalledWith(
       expect.objectContaining({ actionType: 'server.rotation_schedule.execute' }),
@@ -84,6 +84,7 @@ describe('runRotationScheduleTick', () => {
 
     expect(deps.sendRconCommand).toHaveBeenCalledWith(
       expect.objectContaining({ command: 'AdminChangeLayer' }),
+      expect.any(String),
     );
   });
 
@@ -167,5 +168,39 @@ describe('runRotationScheduleTick', () => {
 
     expect(deps.isDepotUpdating).toHaveBeenCalledTimes(1);
     expect(deps.sendRconCommand).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-sends an occurrence whose cursor write failed under the same request id, without stopping later entries', async () => {
+    const first = makeEntry({ mode: 'force_change' });
+    const second = makeEntry({ id: '019f7800-0000-7000-8000-000000000003' });
+    const deps = makeDeps({
+      now: new Date('2026-07-13T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([first, second]),
+      setLastExecutedAt: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('connection reset'))
+        .mockResolvedValue(undefined),
+    });
+
+    await expect(runRotationScheduleTick(deps)).resolves.toEqual({
+      executed: 1,
+      skippedDepotUpdate: 0,
+    });
+    expect(deps.setLastExecutedAt).toHaveBeenCalledWith(second.id, second.scheduledAt);
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'rotation_schedule.entry_failed' }),
+    );
+
+    vi.mocked(deps.loadEnabledEntries).mockResolvedValue([first]);
+    await runRotationScheduleTick(deps);
+
+    const firstRequestIds = vi
+      .mocked(deps.sendRconCommand)
+      .mock.calls.filter(([input]) => input.command === 'AdminChangeLayer')
+      .map(([, requestId]) => requestId);
+    expect(firstRequestIds).toEqual([
+      rotationScheduleRequestId(first.id, first.scheduledAt),
+      rotationScheduleRequestId(first.id, first.scheduledAt),
+    ]);
   });
 });

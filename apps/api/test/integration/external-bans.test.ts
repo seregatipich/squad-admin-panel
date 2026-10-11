@@ -695,6 +695,31 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
     });
   });
 
+  it('refuses a second local ban of the same external ban on the same server', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockReset();
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());
+    const playerId = await getPlayerId(BigInt(STEAM_TWO_SOURCES));
+    const externalBanId = await createBanRow({
+      sourceId: sourceTrustedId,
+      steamId64: STEAM_TWO_SOURCES,
+      issuedAt: new Date(Date.now() + 3),
+    });
+    const send = () =>
+      h.app.inject({
+        method: 'POST',
+        url: `/api/v1/players/${playerId}/external-bans/${externalBanId}/local-ban`,
+        headers: { cookie: ownerCookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ server_id: serverId, reason: 'duplicate', ban_length: '0' }),
+      });
+
+    expect((await send()).statusCode).toBe(200);
+    const second = await send();
+
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error).toBe('already_banned_locally');
+    expect(sendRconCommandViaWorker).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects an inactive external ban before RCON execution', async () => {
     vi.mocked(sendRconCommandViaWorker).mockReset();
     const playerId = await getPlayerId(BigInt(STEAM_TWO_SOURCES));

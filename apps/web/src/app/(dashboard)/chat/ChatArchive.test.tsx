@@ -178,3 +178,123 @@ describe('ChatArchive — race between loadMore() and a filter-driven load() (#5
     expect(screen.getByText('new filter message')).toBeInTheDocument();
   });
 });
+
+function chatItem(id: number, message: string) {
+  return {
+    id,
+    serverId: 'srv-1',
+    scope: 'all',
+    message,
+    source: 'chat',
+    isFlagged: false,
+    teamId: null,
+    squadId: null,
+    sentAt: '2026-04-23T11:30:20.485Z',
+    player: { id: `player-${id}`, nickname: `Nick${id}` },
+  };
+}
+
+function chatFetch(handle: (url: string) => Promise<Response>) {
+  return vi.fn((input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.startsWith('/api/v1/chat/messages')) return handle(url);
+    if (url === '/api/v1/me') {
+      return Promise.resolve(
+        new Response(JSON.stringify({ squad_permissions: [] }), { status: 200 }),
+      );
+    }
+    return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+  });
+}
+
+function page(items: ReturnType<typeof chatItem>[], nextCursor: string | null) {
+  return Promise.resolve(
+    new Response(JSON.stringify({ items, next_cursor: nextCursor }), { status: 200 }),
+  );
+}
+
+describe('ChatArchive — смена фильтра во время подгрузки', () => {
+  it('снимает занятость «Показать ещё» и берёт курсор новой выборки', async () => {
+    const fetchMock = chatFetch((url) => {
+      if (url.includes('cursor=CURSOR_1')) return new Promise<Response>(() => {});
+      if (url.includes('cursor=CURSOR_2')) return page([chatItem(3, 'third page')], null);
+      if (url.includes('scope=admin')) return page([chatItem(2, 'admin page')], 'CURSOR_2');
+      return page([chatItem(1, 'page one')], 'CURSOR_1');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    currentSearchParams = new URLSearchParams();
+    const { rerender } = render(<ChatArchive />);
+    await screen.findByText('page one');
+
+    fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=CURSOR_1'))).toBe(
+        true,
+      ),
+    );
+
+    currentSearchParams = new URLSearchParams({ scope: 'admin' });
+    rerender(<ChatArchive />);
+    await screen.findByText('admin page');
+
+    const button = screen.getByRole('button', { name: /показать ещё/i });
+    expect(button).not.toHaveAttribute('aria-busy');
+    fireEvent.click(button);
+    expect(await screen.findByText('third page')).toBeInTheDocument();
+  });
+});
+
+describe('ChatArchive — ошибки загрузки', () => {
+  it('не выдаёт ошибку за пустой архив и описывает её по-русски', async () => {
+    vi.stubGlobal(
+      'fetch',
+      chatFetch(() => Promise.resolve(new Response(null, { status: 500 }))),
+    );
+    render(<ChatArchive />);
+
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('Сообщений пока нет')).not.toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument();
+  });
+
+  it('убирает баннер ошибки, когда повторная подгрузка удалась', async () => {
+    let moreCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      chatFetch((url) => {
+        if (url.includes('cursor=')) {
+          moreCalls += 1;
+          return moreCalls === 1
+            ? Promise.resolve(new Response(null, { status: 500 }))
+            : page([chatItem(2, 'second page')], null);
+        }
+        return page([chatItem(1, 'page one')], 'CURSOR_1');
+      }),
+    );
+    render(<ChatArchive />);
+    await screen.findByText('page one');
+
+    fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
+    await screen.findByText('Сервер вернул ошибку (код 500).');
+    fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
+
+    expect(await screen.findByText('second page')).toBeInTheDocument();
+    expect(screen.queryByText('Сервер вернул ошибку (код 500).')).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatArchive — живой поток и поиск по игроку', () => {
+  it('предупреждает, что сообщения под прежним ником в потоке не появятся', async () => {
+    vi.stubGlobal(
+      'fetch',
+      chatFetch(() => page([chatItem(1, 'page one')], null)),
+    );
+    currentSearchParams = new URLSearchParams({ player: 'Rambo' });
+    render(<ChatArchive />);
+    await screen.findByText('page one');
+    expect(screen.queryAllByText(/под прежним ником/)).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
+    expect(screen.getAllByText(/под прежним ником/).length).toBeGreaterThan(0);
+  });
+});

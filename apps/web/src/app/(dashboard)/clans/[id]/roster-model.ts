@@ -1,3 +1,5 @@
+import { clanErrorReason } from '../helpers';
+
 export interface RosterMember {
   player_id: string;
   canonical_name: string;
@@ -36,9 +38,10 @@ export interface PriorityErrorBody {
 }
 
 /**
- * Maps a `PUT .../priority` error body to a Russian message for the error
- * banner. `priority_pool_limit` includes the pool usage when the API
- * returns it; other codes fall back to a fixed message.
+ * Maps a roster action's error body (`PUT .../priority`, role change, removal,
+ * transfer, add) to a Russian message for the error banner.
+ * `priority_pool_limit` includes the pool usage when the API returns it;
+ * other codes are described by {@link clanErrorReason}.
  */
 export function priorityErrorMessage(body: PriorityErrorBody): string {
   switch (body.error) {
@@ -51,7 +54,7 @@ export function priorityErrorMessage(body: PriorityErrorBody): string {
     case 'priority_source_conflict':
       return 'Приоритет уже предоставлен через роль игрока';
     default:
-      return `Действие не выполнено: ${body.error ?? 'unknown'}`;
+      return `Действие не выполнено: ${clanErrorReason(body.error)}`;
   }
 }
 

@@ -6,6 +6,7 @@ import {
 } from '@squad/shared-config/discord-template';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertDialog,
   Badge,
   Button,
   Card,
@@ -22,6 +23,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { describeApiError, eventLabel } from './discord-events';
 
 const PREVIEW_DEBOUNCE_MS = 300;
@@ -152,6 +154,7 @@ export default function DiscordTemplatesSection() {
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
 
@@ -172,7 +175,7 @@ export default function DiscordTemplatesSection() {
         const first = body[0];
         if (first) setForm(toForm(first));
       } catch (e) {
-        setError((e as Error).message);
+        setError(describeLoadError(e));
       }
     }
     void load();
@@ -230,7 +233,7 @@ export default function DiscordTemplatesSection() {
           setError(`${failure}: ${describeApiError(e.status, body?.error)}`);
           return;
         }
-        setError((e as Error).message);
+        setError(describeLoadError(e));
       } finally {
         setBusy(false);
       }
@@ -431,7 +434,7 @@ export default function DiscordTemplatesSection() {
               <Button
                 loading={resetting}
                 disabled={saving}
-                onClick={() => void resetToDefault(form)}
+                onClick={() => setConfirmingReset(true)}
               >
                 Сбросить к дефолту
               </Button>
@@ -475,6 +478,25 @@ export default function DiscordTemplatesSection() {
           </div>
         </CardBody>
       )}
+
+      <AlertDialog
+        open={confirmingReset}
+        onClose={() => setConfirmingReset(false)}
+        title="Сбросить шаблон"
+        body={
+          form
+            ? `Шаблон события «${eventLabel(form.eventType)}» вернётся к значениям по умолчанию, а сохранённые правки будут потеряны.`
+            : ''
+        }
+        confirmLabel="Сбросить шаблон"
+        cancelLabel="Отмена"
+        tone="destructive"
+        busy={resetting}
+        onConfirm={async () => {
+          if (form) await resetToDefault(form);
+          setConfirmingReset(false);
+        }}
+      />
     </Card>
   );
 }

@@ -10,7 +10,8 @@ type MonacoInstance = Parameters<OnMount>[1];
  * Admins.cfg managed-segment read-only enforcement (CFG-1, #63). monaco
  * 0.56.0 has no read-only-range API, so the segment is guarded by a
  * decorations overlay plus an undo of any edit that touches it — the rest
- * of the file stays editable.
+ * of the file stays editable. The overlay is re-applied every time the editor
+ * (re)mounts, e.g. after a visit to the History or Blame tab.
  *
  * @param content Text currently shown in the editor.
  * @param isManagedAdmins The open file is Admins.cfg and carries a managed segment.
@@ -25,7 +26,10 @@ export function useManagedSegmentGuard(content: string, isManagedAdmins: boolean
   );
   const protectedRangeRef = useRef<{ startLine: number; endLine: number } | null>(null);
   const undoingRef = useRef(false);
-  const [editorReady, setEditorReady] = useState(false);
+  // Counts editor mounts rather than flagging "ready": the editor remounts when
+  // the operator returns from History/Blame, and a flag that is already true
+  // would not re-run the decorations effect for the fresh instance.
+  const [editorMounts, setEditorMounts] = useState(0);
   const [segmentNotice, setSegmentNotice] = useState(false);
   const segmentNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -55,13 +59,13 @@ export function useManagedSegmentGuard(content: string, isManagedAdmins: boolean
         undoingRef.current = false;
         flashSegmentNotice();
       });
-      setEditorReady(true);
+      setEditorMounts((count) => count + 1);
     },
     [flashSegmentNotice],
   );
 
   useEffect(() => {
-    if (!editorReady) return;
+    if (editorMounts === 0) return;
     const editor = editorRef.current;
     const monaco = monacoRef.current;
     if (!editor || !monaco) return;
@@ -89,7 +93,7 @@ export function useManagedSegmentGuard(content: string, isManagedAdmins: boolean
         },
       ]);
     }
-  }, [editorReady, content, isManagedAdmins]);
+  }, [editorMounts, content, isManagedAdmins]);
 
   useEffect(
     () => () => {

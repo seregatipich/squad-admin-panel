@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { FactionFlag } from '@/components/FactionFlag';
 import { layerGamemode, MapArt, mapBaseName } from '@/components/MapArt';
 import {
+  AlertDialog,
   Badge,
   Button,
   ButtonLink,
@@ -23,10 +24,13 @@ import {
   UsersIcon,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { ApiError, apiSend } from '@/lib/api';
+import { apiResult } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { lifecycleConfirmBody } from './lifecycle-confirm';
 import { formatSeedProgress, type SeedingSummary } from './seeding-format';
+import { describeServerApiError } from './server-errors';
+import { useServerPermissions } from './use-server-permissions';
 
 /** Кэшированный A2S-ответ из `a2s:status:<id>` — карта, слоты, пинг. */
 interface A2SStatus {
@@ -101,11 +105,33 @@ const RCON_LABEL: Record<string, string> = {
   disconnected: 'отключён',
 };
 
-const ACTION_LABEL = {
+type LifecycleAction = 'start' | 'stop' | 'restart';
+
+const ACTION_LABEL: Record<LifecycleAction, string> = {
   start: 'Пуск',
   stop: 'Стоп',
   restart: 'Рестарт',
-} as const;
+};
+
+/** Право панели на каждое действие жизненного цикла (то же проверяет API). */
+const ACTION_PERMISSION: Record<LifecycleAction, string> = {
+  start: 'server:start',
+  stop: 'server:stop',
+  restart: 'server:restart',
+};
+
+/** Статус, в который карточка переводит сервер сразу после принятого запроса. */
+const OPTIMISTIC_STATUS: Record<LifecycleAction, string> = {
+  start: 'starting',
+  stop: 'stopping',
+  restart: 'starting',
+};
+
+/** Игроки на сервере сейчас: A2S точнее RCON-опроса, RCON — запасной источник. */
+function onlinePlayers(server: Server): number | null {
+  if (server.status !== 'running') return null;
+  return server.a2s_status?.players ?? server.player_count;
+}
 
 export default function ServersPage() {
   const locale = useIntlLocale();
@@ -118,6 +144,11 @@ export default function ServersPage() {
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [actingId, setActingId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    server: Server;
+    action: 'stop' | 'restart';
+  } | null>(null);
+  const { can } = useServerPermissions();
   const [tagFilter, setTagFilter] = useState<string | null>(null);
 
   const onStatus = useCallback(
@@ -229,22 +260,47 @@ export default function ServersPage() {
     );
   }, [data, q, tagFilter]);
 
-  async function runAction(id: string, action: 'start' | 'stop' | 'restart') {
+  async function runAction(id: string, action: LifecycleAction) {
     setActingId(`${id}:${action}`);
     setActionErr(null);
     try {
-      await apiSend(`/api/v1/servers/${id}/${action}`, { method: 'POST', json: {} });
+      const res = await apiResult<unknown>(`/api/v1/servers/${id}/${action}`, {
+        method: 'POST',
+        json: {},
+        discardBody: true,
+      });
+      if (!res.ok) {
+        setActionErr(
+          `Не удалось выполнить «${ACTION_LABEL[action]}»: ${describeServerApiError(res.error)}`,
+        );
+      } else {
+        // The list polls every two minutes: flip the status now so the
+        // opposite button is disabled at once, then let the API confirm it.
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((server) =>
+                  server.id === id ? { ...server, status: OPTIMISTIC_STATUS[action] } : server,
+                ),
+              }
+            : prev,
+        );
+      }
     } catch (e) {
-      const body =
-        e instanceof ApiError ? e.jsonBody<{ message?: string; error?: string }>() : null;
-      const reason =
-        e instanceof ApiError
-          ? (body?.message ?? body?.error ?? `HTTP ${e.status}`)
-          : (e as Error).message;
-      setActionErr(`Не удалось выполнить «${ACTION_LABEL[action]}»: ${reason}`);
-    } finally {
-      setActingId(null);
+      setActionErr(`Не удалось выполнить «${ACTION_LABEL[action]}»: ${describeServerApiError(e)}`);
     }
+    await loadServers();
+    setActingId(null);
+  }
+
+  /** Стоп и рестарт выбивают игроков с сервера, поэтому идут через подтверждение. */
+  function requestAction(server: Server, action: LifecycleAction) {
+    if (action === 'start') {
+      void runAction(server.id, action);
+      return;
+    }
+    setPendingConfirm({ server, action });
   }
 
   const filtered = q.trim() !== '' || tagFilter !== null;
@@ -375,11 +431,36 @@ export default function ServersPage() {
               server={row}
               actingId={actingId}
               locale={locale}
-              onAction={runAction}
+              can={can}
+              onAction={requestAction}
             />
           ))}
         </ul>
       )}
+
+      <AlertDialog
+        open={pendingConfirm !== null}
+        onClose={() => setPendingConfirm(null)}
+        title={pendingConfirm?.action === 'restart' ? 'Перезапустить сервер' : 'Остановить сервер'}
+        body={
+          pendingConfirm
+            ? lifecycleConfirmBody(
+                pendingConfirm.server.display_name,
+                pendingConfirm.action,
+                onlinePlayers(pendingConfirm.server),
+              )
+            : ''
+        }
+        confirmLabel={pendingConfirm?.action === 'restart' ? 'Перезапустить' : 'Остановить'}
+        cancelLabel="Отмена"
+        tone="destructive"
+        onConfirm={() => {
+          if (!pendingConfirm) return;
+          const { server, action } = pendingConfirm;
+          setPendingConfirm(null);
+          void runAction(server.id, action);
+        }}
+      />
     </PageContainer>
   );
 }
@@ -393,12 +474,14 @@ function ServerListCard({
   server,
   actingId,
   locale,
+  can,
   onAction,
 }: {
   server: Server;
   actingId: string | null;
   locale: string;
-  onAction: (id: string, action: 'start' | 'stop' | 'restart') => void;
+  can: (permission: string) => boolean;
+  onAction: (server: Server, action: LifecycleAction) => void;
 }) {
   const isLive = server.status === 'running';
   const mapName = isLive ? mapBaseName(server.a2s_status?.map) : null;
@@ -548,10 +631,10 @@ function ServerListCard({
             </ButtonLink>
           ) : (
             <ActionButtons
-              status={server.status}
-              id={server.id}
+              server={server}
               actingKey={actingId}
-              run={onAction}
+              can={can}
+              run={(action) => onAction(server, action)}
             />
           )}
         </div>
@@ -561,44 +644,55 @@ function ServerListCard({
 }
 
 function ActionButtons({
-  status,
-  id,
+  server,
   actingKey,
+  can,
   run,
 }: {
-  status: string;
-  id: string;
+  server: Server;
   actingKey: string | null;
-  run: (id: string, action: 'start' | 'stop' | 'restart') => void;
+  can: (permission: string) => boolean;
+  run: (action: LifecycleAction) => void;
 }) {
+  const { id, status } = server;
+  // A pending or failed server has no container to start: the install has to
+  // be (re)run first, and the wizard page shows its progress.
+  if (status === 'pending' || status === 'failed') {
+    return (
+      <div className="flex items-center gap-1">
+        {can('server:install') ? (
+          <ButtonLink href={`/servers/new?retry=${id}`} size="sm" variant="primary">
+            {status === 'failed' ? 'Повторить установку' : 'Установить'}
+          </ButtonLink>
+        ) : null}
+        <ButtonLink href={`/servers/${id}`} size="sm" variant="plain">
+          Открыть
+        </ButtonLink>
+      </div>
+    );
+  }
   const canStart = status !== 'running' && status !== 'starting' && status !== 'installing';
   const canStop = status === 'running' || status === 'starting';
+  const enabled: Record<LifecycleAction, boolean> = {
+    start: canStart,
+    stop: canStop,
+    restart: canStop,
+  };
   return (
     <div className="flex items-center gap-1">
-      <Button
-        size="sm"
-        disabled={!canStart || !!actingKey}
-        loading={actingKey === `${id}:start`}
-        onClick={() => run(id, 'start')}
-      >
-        {ACTION_LABEL.start}
-      </Button>
-      <Button
-        size="sm"
-        disabled={!canStop || !!actingKey}
-        loading={actingKey === `${id}:stop`}
-        onClick={() => run(id, 'stop')}
-      >
-        {ACTION_LABEL.stop}
-      </Button>
-      <Button
-        size="sm"
-        disabled={!canStop || !!actingKey}
-        loading={actingKey === `${id}:restart`}
-        onClick={() => run(id, 'restart')}
-      >
-        {ACTION_LABEL.restart}
-      </Button>
+      {(['start', 'stop', 'restart'] as const)
+        .filter((action) => can(ACTION_PERMISSION[action]))
+        .map((action) => (
+          <Button
+            key={action}
+            size="sm"
+            disabled={!enabled[action] || !!actingKey}
+            loading={actingKey === `${id}:${action}`}
+            onClick={() => run(action)}
+          >
+            {ACTION_LABEL[action]}
+          </Button>
+        ))}
       <ButtonLink href={`/servers/${id}`} size="sm" variant="plain">
         Открыть
       </ButtonLink>

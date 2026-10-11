@@ -26,6 +26,7 @@ const LOCAL_BAN_ERROR_MESSAGES_RU: Record<string, string> = {
   player_not_found: 'Игрок не найден.',
   external_ban_not_found: 'Внешний бан не найден или уже не относится к этому игроку.',
   external_ban_inactive: 'Внешний бан уже неактивен.',
+  already_banned_locally: 'На этом сервере локальный бан по этой записи уже действует.',
   server_not_found: 'Выбранный сервер не найден.',
   target_identity_missing: 'У игрока нет SteamID или EOS ID для отправки команды.',
   action_failed: 'Сервер не выполнил команду AdminBan.',

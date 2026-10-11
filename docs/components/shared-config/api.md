@@ -175,6 +175,10 @@ const logger = pino({ level: 'info' }, pino.multistream([{ stream: sink }]));
 
 The sink strips pino-http metadata keys (`req`, `res`, `responseTime`, `reqId`, `name`, `pid`, `hostname`, `time`, `v`, `service`) from the `ctx` field to avoid leaking PII or verbose HTTP objects.
 
+The stream is readable from the web UI, so the sink also redacts on its own (the workers' pino instances have no `redact` paths): the value of any `ctx` key, at any depth, whose name contains `password`, `passwd`, `passphrase`, `secret`, `token`, `authorization`, `cookie` or `credential`, ends in `apiKey`/`privateKey`/`encryptionKey`/`licenseKey`/`accessKey`/`sessionKey`/`signingKey`/`secretKey` (case, `_` and `-` ignored), or is exactly `key`, becomes `[redacted]`; Discord webhook tokens anywhere in the line are masked with `redactDiscordSecrets`. A line that is not a JSON object is dropped.
+
+An unterminated line is held until its newline only up to `LOG_SINK_MAX_PENDING_CHARS` (1 MiB); past that the partial line and the rest of it up to the next newline are dropped, so a writer that never sends a newline cannot grow the buffer without bound.
+
 On `redis.xadd` failure the error is written to `process.stderr` once per sink instance (latch prevents log storms).
 
 ---
@@ -215,7 +219,7 @@ Returns `{ ok: true, url }` or `{ ok: false, reason }`, where `reason` is `inval
 
 ### `isPublicUnicastAddress(address: string): boolean`
 
-`true` only for a globally reachable unicast IPv4/IPv6 address. Refuses loopback, RFC 1918, CGNAT (`100.64/10`), link-local (`169.254/16`, `fe80::/10`), unique-local (`fc00::/7`), multicast, documentation/benchmark ranges, `0.0.0.0/8`, `240/4`, scoped IPv6 and malformed input; IPv4-mapped, NAT64 and 6to4 IPv6 addresses are judged by their embedded IPv4 address.
+`true` only for a globally reachable unicast IPv4/IPv6 address. Refuses loopback, RFC 1918, CGNAT (`100.64/10`), link-local (`169.254/16`, `fe80::/10`), unique-local (`fc00::/7`), multicast, documentation/benchmark ranges (`2001:db8::/32`, `3fff::/20`), the IETF protocol assignments `2001::/23` (Teredo, benchmarking `2001:2::/48`, ORCHID), local-use NAT64 `64:ff9b:1::/48`, SRv6 SIDs `5f00::/16`, `0.0.0.0/8`, `240/4`, scoped IPv6 and malformed input; IPv4-mapped, well-known-prefix NAT64 (`64:ff9b::/96`) and 6to4 IPv6 addresses are judged by their embedded IPv4 address.
 
 ## `permissions.ts`
 

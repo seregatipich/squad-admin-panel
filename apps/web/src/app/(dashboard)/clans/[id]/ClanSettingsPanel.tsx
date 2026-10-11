@@ -19,6 +19,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { type ApiError, apiResult } from '@/lib/api';
+import { clanErrorReason } from '../helpers';
 
 export interface ClanSettingsInitial {
   name: string;
@@ -42,15 +43,6 @@ const EXPIRE_PRESETS = [
   { label: '90 дней', days: 90 },
 ] as const;
 
-const API_ERROR_MESSAGES: Record<string, string> = {
-  forbidden: 'недостаточно прав',
-  unauthenticated: 'сессия истекла, войдите заново',
-  clan_not_found: 'клан не найден',
-  clan_name_taken: 'название уже занято',
-  invalid_primary_server: 'выбран недопустимый сервер',
-  invalid_body: 'некорректные данные',
-};
-
 const NETWORK_ERROR_MESSAGE = 'Не удалось связаться с сервером. Повторите попытку.';
 
 function errorBody(error: ApiError): { error?: string } {
@@ -58,8 +50,7 @@ function errorBody(error: ApiError): { error?: string } {
 }
 
 function errorMessage(prefix: string, body: { error?: string }): string {
-  const reason = (body.error && API_ERROR_MESSAGES[body.error]) ?? 'неизвестная ошибка';
-  return `${prefix}: ${reason}`;
+  return `${prefix}: ${clanErrorReason(body.error)}`;
 }
 
 /**

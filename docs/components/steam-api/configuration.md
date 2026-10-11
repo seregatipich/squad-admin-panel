@@ -19,6 +19,7 @@ See [`docs/operations/environment-variables.md`](../../operations/environment-va
 |---|---|---|
 | `timeoutMs` | `STEAM_REQUEST_TIMEOUT_MS` = `10_000` | `auth-steam.ts` passes `3_000` (`STEAM_LOGIN_PROFILE_TIMEOUT_MS`) so a slow Steam Web API delays a login by at most about 3 s |
 | `fetch` | global `fetch` | tests only |
+| `bypassCache` | `false` | none yet; meant for an explicit user refresh. Skips the Redis read so the call always asks Steam; the fresh result is still cached |
 
 ## Fixed constants
 
@@ -28,7 +29,7 @@ See [`docs/operations/environment-variables.md`](../../operations/environment-va
 | `SQUAD_APP_ID` | `393380` |
 | Profile cache key prefix / TTL | `steam-profile:` / 3 600 s (1 h) |
 | Bans cache key prefix / TTL | `steam-bans:` / 21 600 s (6 h) |
-| Owned-games cache key prefix / TTL | `steam-owned-games:` / 86 400 s (24 h) |
+| Owned-games cache key prefix / TTL | `steam-owned-games:` / 86 400 s (24 h, `OWNED_GAMES_CACHE_TTL_SECONDS`); 3 600 s (1 h, `OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS`) for an unknown `ownsSquad: null` answer |
 
 None of these can be changed without editing the source.
 

@@ -507,4 +507,33 @@ describeIfDb('PATCH /api/v1/reports/:id — reopening (audit #71, #261)', () => 
     expect(stored?.resolvedAt).toBeNull();
     expect(stored?.claimedAt?.getTime()).toBe(original?.claimedAt?.getTime());
   });
+
+  it('409s a status change whose expected_status is stale and leaves the report untouched', async () => {
+    const id = await seedResolvedReport();
+    const res = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/reports/${id}`,
+      headers: { cookie: await loginAsSteam(HANDLER_STEAM) },
+      payload: { status: 'pending', expected_status: 'in_review' },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: 'report_status_changed', status: 'resolved' });
+    const [stored] = await h.db
+      .select({ status: playerReports.status })
+      .from(playerReports)
+      .where(eq(playerReports.id, id));
+    expect(stored?.status).toBe('resolved');
+  });
+
+  it('applies a status change whose expected_status matches the stored status', async () => {
+    const id = await seedResolvedReport();
+    const res = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/reports/${id}`,
+      headers: { cookie: await loginAsSteam(HANDLER_STEAM) },
+      payload: { status: 'pending', expected_status: 'resolved' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { status: string }).status).toBe('pending');
+  });
 });

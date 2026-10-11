@@ -49,6 +49,12 @@ export interface SupervisorOptions {
   initialBackoffMs?: number;
   maxBackoffMs?: number;
   /**
+   * How long an authenticated connection must stay up before the reconnect
+   * backoff resets to `initialBackoffMs`; a shorter one keeps doubling it up
+   * to `maxBackoffMs`. Defaults to 60s.
+   */
+  stableConnectionMs?: number;
+  /**
    * Profanity/flag matcher applied to incoming chat (CHATLOG-5). Shared across
    * every supervisor so the rule cache is loaded once.
    */

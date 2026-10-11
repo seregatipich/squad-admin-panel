@@ -2,7 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { players, roles, servers } from '@squad/db/schema';
 import { sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
@@ -395,6 +395,20 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
   it('reports an exact approxTotal when filters are active', async () => {
     const body = await list(`?serverId=${serverA}&type=death`);
     expect(body.approxTotal).toBe(1000);
+  });
+
+  it('reports no total for a filtered list whose count times out instead of the unfiltered estimate', async () => {
+    const countTimeout = vi
+      .spyOn(h.app.db, 'transaction')
+      .mockRejectedValueOnce(new Error('canceling statement due to statement timeout'));
+    try {
+      const body = await list(`?serverId=${serverA}&type=death`);
+      expect(countTimeout).toHaveBeenCalledTimes(1);
+      expect(body.rows.length).toBeGreaterThan(0);
+      expect(body.approxTotal).toBeNull();
+    } finally {
+      countTimeout.mockRestore();
+    }
   });
 
   it('streams a CSV export with header and all matching rows', async () => {

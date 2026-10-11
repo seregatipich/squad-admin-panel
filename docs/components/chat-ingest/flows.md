@@ -35,13 +35,10 @@ sender has eosId or steamId64?
    ├─ yes ─▶ SELECT id FROM players WHERE eos_id = ? OR steam_id64 = ? LIMIT 1
    │            ├─ row  ─▶ cache under every carried id, return id
    │            └─ none ─▶ return null          (never falls back to the name)
-   └─ no  ─▶ n = normalizePlayerName(playerName); empty -> null
-              players.canonical_name_normalized = n   ─▶ row -> id
-              player_name_history.name_normalized = n
-                 ORDER BY last_seen_at DESC LIMIT 1   ─▶ row -> id, else null
+   └─ no  ─▶ return null                        (no query; handleChat calls onUnidentifiedSender)
 ```
 
-Rationale (from the source comments): a display name is not an identity. A sender whose platform ids match nobody (the roster poll has not created the player yet) is left unresolved rather than filed under whoever else wears the same normalised name. Misses are never cached because the roster poll can create the player at any moment, and name-only matches are never cached because names move between players.
+Rationale (from the source comments): a display name is not an identity. A sender whose platform ids match nobody (the roster poll has not created the player yet) is left unresolved rather than filed under whoever else wears the same normalised name, and so is a sender with no ids at all (only legacy log formats produce one): anyone can wear `[XX] Victim`, and the clan tag is stripped before names are compared. Misses are never cached because the roster poll can create the player at any moment.
 
 ## Flag rule cache reload
 

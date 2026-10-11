@@ -36,7 +36,7 @@ producer                                    consumers
 
 ### Idempotency
 
-- Producer side: `worker-log-ingest` claims `dedup:log-ingest:v1:{event_id}` with `SET ... EX 86400 NX` before `XADD` (stream capped with `MAXLEN ~ 10000`) and deletes the key when `XADD` fails, so a re-read line cannot publish twice.
+- Producer side: `worker-log-ingest` checks `dedup:log-ingest:v1:{event_id}` before `XADD` (stream capped with `MAXLEN ~ 10000`) and sets it with `EX 86400` only after the `XADD` succeeded, so a re-read line is not published again and a failed `XADD` leaves nothing that would suppress its replay (consumers dedupe the rare double publish).
 - Consumer side: each consumer claims `dedup:{group}:{event_id}` (24 h TTL) and `XACK`s only after the side effect committed (`worker-discord`, `worker-automation`).
 
 ### Reclaim and retries

@@ -108,3 +108,89 @@ describe('BonusSection — race between loadMore() and a filter-driven load() (#
     expect(screen.getByText('filtered comment')).toBeInTheDocument();
   });
 });
+
+function bonusTx(id: number, comment: string) {
+  return {
+    id,
+    player_id: PLAYER_ID,
+    amount: 10,
+    type: 'earn_online',
+    reference_type: null,
+    reference_id: null,
+    comment,
+    actor_player_id: null,
+    created_at: '2026-07-01T10:00:00.000Z',
+  };
+}
+
+describe('BonusSection — busy state and failed reloads', () => {
+  it('re-enables "Показать ещё" when a filter load supersedes an in-flight loadMore()', async () => {
+    let listCalls = 0;
+    const staleLoadMore = deferred<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('/bonus-balance')) {
+          return Promise.resolve(new Response(JSON.stringify({ balance: 1 }), { status: 200 }));
+        }
+        listCalls += 1;
+        if (listCalls === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ items: [bonusTx(1, 'first')], next_cursor: 1 }), {
+              status: 200,
+            }),
+          );
+        }
+        if (listCalls === 2) return staleLoadMore.promise;
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [bonusTx(2, 'filtered')], next_cursor: 2 }), {
+            status: 200,
+          }),
+        );
+      }),
+    );
+
+    render(<BonusSection playerId={PLAYER_ID} canManage={false} canAssign={false} />);
+    await screen.findByText('first');
+    fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
+    await vi.waitFor(() => expect(listCalls).toBe(2));
+
+    fireEvent.click(screen.getByRole('button', { name: /применить/i }));
+    await screen.findByText('filtered');
+
+    expect(screen.getByRole('button', { name: /показать ещё/i })).toBeEnabled();
+  });
+
+  it('drops the old rows and cursor and shows only the error when a filter reload fails', async () => {
+    let listCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.includes('/bonus-balance')) {
+          return Promise.resolve(new Response(JSON.stringify({ balance: 1 }), { status: 200 }));
+        }
+        listCalls += 1;
+        if (listCalls === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ items: [bonusTx(1, 'first')], next_cursor: 1 }), {
+              status: 200,
+            }),
+          );
+        }
+        return Promise.resolve(new Response('{}', { status: 500 }));
+      }),
+    );
+
+    render(<BonusSection playerId={PLAYER_ID} canManage={false} canAssign={false} />);
+    await screen.findByText('first');
+
+    fireEvent.click(screen.getByRole('button', { name: /применить/i }));
+    await screen.findByText('Сервер вернул ошибку (код 500).');
+
+    expect(screen.queryByText('first')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /показать ещё/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Операций нет')).not.toBeInTheDocument();
+  });
+});

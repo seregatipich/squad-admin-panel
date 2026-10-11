@@ -48,7 +48,12 @@ export default function DiscordStatusChannelsSection() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  /**
+   * Reads the rows. `savedServerId` marks a reload after saving that server:
+   * only its draft is replaced by the stored value, so unsaved edits in the
+   * other rows survive.
+   */
+  const load = useCallback(async (savedServerId?: string) => {
     try {
       const res = await apiResult<{ items: StatusChannelRow[] }>(
         '/api/v1/integrations/discord/status-channels',
@@ -63,7 +68,17 @@ export default function DiscordStatusChannelsSection() {
       }
       const body = res.data;
       setRows(body.items);
-      setDrafts(Object.fromEntries(body.items.map((i) => [i.server_id, i.channel_id ?? ''])));
+      setDrafts((previous) =>
+        Object.fromEntries(
+          body.items.map((i) => {
+            const keepEdit = savedServerId !== undefined && i.server_id !== savedServerId;
+            return [
+              i.server_id,
+              keepEdit ? (previous[i.server_id] ?? i.channel_id ?? '') : (i.channel_id ?? ''),
+            ];
+          }),
+        ),
+      );
     } catch {
       setError('Не удалось загрузить статус-каналы.');
     }
@@ -95,7 +110,7 @@ export default function DiscordStatusChannelsSection() {
       setBusy(null);
     }
     // The value is already stored: a failed reload is reported by load() itself.
-    await load();
+    await load(row.server_id);
   }
 
   if (hidden) return null;
@@ -149,7 +164,11 @@ export default function DiscordStatusChannelsSection() {
                 >
                   Сохранить
                 </Button>
-                {preview && <span className="text-xs text-ink-3">→ {preview}</span>}
+                {preview && (
+                  <span className="text-xs text-ink-3">
+                    → пример имени (значения условные): {preview}
+                  </span>
+                )}
                 {saved === row.server_id && <span className="text-xs text-good">Сохранено</span>}
               </li>
             );

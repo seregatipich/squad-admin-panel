@@ -30,7 +30,6 @@ import { QuickModerationDialog, type QuickRequest, quickAbilities } from './Quic
 import { TeamRoster } from './RosterTeams';
 import {
   groupRosterByTeam,
-  NEW_PLAYER_HOURS,
   type RosterPlayer,
   type RosterResponse,
   sortRoster,
@@ -42,14 +41,6 @@ export interface RosterMark {
   label_ru: string;
   severity: number;
 }
-
-interface PlayedListItem {
-  id: string;
-  total_time_played_seconds: number;
-}
-
-const PLAYED_PAGE_SIZE = 500;
-const PLAYED_MAX_PAGES = 10;
 
 interface MarksSummaryItem {
   player_id: string;
@@ -134,47 +125,6 @@ export function LivePlayers({
     };
   }, []);
 
-  // Часы игры: список игроков, отсортированный по времени, читаем страницами до
-  // первого игрока с временем меньше порога «новичка». Все, кого в этом наборе нет, играли
-  // меньше порога — нужный набор собран одними запросами без изменения API ростера.
-  // Без `player:view` часы неизвестны — такие игроки помечаются New.
-  const [playedByPlayer, setPlayedByPlayer] = useState<ReadonlyMap<string, number>>(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const threshold = NEW_PLAYER_HOURS * 3600;
-      const veterans = new Map<string, number>();
-      try {
-        for (let page = 0; page < PLAYED_MAX_PAGES; page += 1) {
-          const body = await apiFetch<{ items?: PlayedListItem[] }>(
-            `/api/v1/players?sort=total_time&dir=desc&limit=${PLAYED_PAGE_SIZE}&offset=${page * PLAYED_PAGE_SIZE}`,
-          );
-          if (cancelled || !Array.isArray(body.items)) return;
-          for (const item of body.items) {
-            if (item.total_time_played_seconds >= threshold) {
-              veterans.set(item.id, item.total_time_played_seconds);
-            }
-          }
-          const last = body.items[body.items.length - 1];
-          if (
-            body.items.length < PLAYED_PAGE_SIZE ||
-            !last ||
-            last.total_time_played_seconds < threshold
-          ) {
-            break;
-          }
-        }
-        if (!cancelled) setPlayedByPlayer(veterans);
-      } catch {
-        // Нет права или сбой сети — часы неизвестны, бейдж New у всех.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const canBulk = BULK_KEYS.some((key) => modPermissions.includes(key));
 
   const toggleSelected = useCallback((playerId: string) => {
@@ -201,19 +151,9 @@ export function LivePlayers({
   );
   useLiveSubscription('rcon.roster', onRoster);
 
-  const players = useMemo(
-    () =>
-      roster
-        ? sortRoster(
-            roster.players.map((player) =>
-              player.played_seconds != null || !player.player_id
-                ? player
-                : { ...player, played_seconds: playedByPlayer.get(player.player_id) ?? null },
-            ),
-          )
-        : [],
-    [roster, playedByPlayer],
-  );
+  // `played_seconds` приходит прямо в ответе ростера (`players.total_time_played_seconds`),
+  // поэтому отдельных запросов за часами игры нет.
+  const players = useMemo(() => (roster ? sortRoster(roster.players) : []), [roster]);
   const { teams, unaffiliated } = useMemo(
     () =>
       groupRosterByTeam(players, {
@@ -256,7 +196,7 @@ export function LivePlayers({
     onMessageSquad: setSquadTarget,
     onQuickAction: setQuick,
     onOpenPlayer: setCardPlayer,
-    onPrefetchPlayer: prefetchPlayerCard,
+    onPrefetchPlayer: (playerId: string) => prefetchPlayerCard(playerId, panelPermissions),
     marksByPlayer,
   };
 
@@ -448,7 +388,6 @@ export function LivePlayers({
         onClose={() => setQuick(null)}
         onApplied={() => {
           setQuick(null);
-          invalidateReadCache();
           void load();
         }}
       />

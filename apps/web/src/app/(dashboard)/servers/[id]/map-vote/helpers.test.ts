@@ -4,22 +4,25 @@ import {
   addCandidate,
   buildCandidatesPayload,
   buildSettingsPayload,
+  type CandidateDraft,
   describeApiError,
+  describePickFailure,
   isValidCooldown,
   isValidWeight,
-  type MapVoteCandidate,
   type MapVoteSettingsForm,
+  parseWholeNumber,
   removeCandidateAt,
+  toCandidateDrafts,
   validateCandidates,
   validateSettings,
 } from './helpers';
 
-function candidate(overrides: Partial<MapVoteCandidate> = {}): MapVoteCandidate {
+function candidate(overrides: Partial<CandidateDraft> = {}): CandidateDraft {
   return {
     layer: 'Yehorivka RAAS v11',
     map: 'Yehorivka',
     gamemode: 'RAAS',
-    weight: 1,
+    weight: '1',
     enabled: true,
     deprecated: false,
     ...overrides,
@@ -30,8 +33,8 @@ function settingsForm(overrides: Partial<MapVoteSettingsForm> = {}): MapVoteSett
   return {
     enabled: false,
     selection: 'weighted_random',
-    layerCooldown: 3,
-    mapCooldown: 2,
+    layerCooldown: '3',
+    mapCooldown: '2',
     broadcastTemplate: '',
     ...overrides,
   };
@@ -64,9 +67,35 @@ describe('validateCandidates', () => {
   });
 
   it('names the offending layer for an out-of-range weight', () => {
-    const error = validateCandidates([candidate({ weight: 0 })]);
+    const error = validateCandidates([candidate({ weight: '0' })]);
     expect(error).toContain('Yehorivka RAAS v11');
     expect(error).toContain('от 1 до 100');
+  });
+
+  it('rejects an emptied or non-numeric weight instead of reading it as 0', () => {
+    for (const weight of ['', '  ', 'abc', '1e1', '-3', '2.5']) {
+      expect(validateCandidates([candidate({ weight })])).toContain('от 1 до 100');
+    }
+  });
+});
+
+describe('parseWholeNumber', () => {
+  it('accepts plain figures only; blank text is not zero', () => {
+    expect(parseWholeNumber('7')).toBe(7);
+    expect(parseWholeNumber(' 12 ')).toBe(12);
+    expect(parseWholeNumber('0')).toBe(0);
+    for (const raw of ['', ' ', '-1', '1.5', '1e1', 'x']) {
+      expect(parseWholeNumber(raw)).toBeNaN();
+    }
+  });
+});
+
+describe('toCandidateDrafts', () => {
+  it('keeps the weight as the text of its input', () => {
+    const [draft] = toCandidateDrafts([
+      { layer: 'A', map: null, gamemode: null, weight: 4, enabled: true, deprecated: false },
+    ]);
+    expect(draft?.weight).toBe('4');
   });
 });
 
@@ -83,11 +112,16 @@ describe('validateSettings', () => {
   });
 
   it('rejects out-of-range cooldowns and an over-long template', () => {
-    expect(validateSettings(settingsForm({ layerCooldown: 21 }), 0)).toContain('от 0 до 20');
-    expect(validateSettings(settingsForm({ mapCooldown: -1 }), 0)).toContain('от 0 до 20');
+    expect(validateSettings(settingsForm({ layerCooldown: '21' }), 0)).toContain('от 0 до 20');
+    expect(validateSettings(settingsForm({ mapCooldown: '-1' }), 0)).toContain('от 0 до 20');
     expect(validateSettings(settingsForm({ broadcastTemplate: 'x'.repeat(301) }), 0)).toContain(
       '300',
     );
+  });
+
+  it('rejects an emptied cooldown instead of saving it as zero', () => {
+    expect(validateSettings(settingsForm({ layerCooldown: '' }), 0)).toContain('от 0 до 20');
+    expect(validateSettings(settingsForm({ mapCooldown: '  ' }), 0)).toContain('от 0 до 20');
   });
 });
 
@@ -109,7 +143,7 @@ describe('buildSettingsPayload', () => {
 
 describe('buildCandidatesPayload', () => {
   it('strips catalog metadata and includes confirm_deprecated only when set', () => {
-    const rows = [candidate({ weight: 7, enabled: false })];
+    const rows = [candidate({ weight: '7', enabled: false })];
     expect(buildCandidatesPayload(rows, false)).toEqual({
       candidates: [{ layer: 'Yehorivka RAAS v11', weight: 7, enabled: false }],
     });
@@ -125,7 +159,7 @@ describe('addCandidate / removeCandidateAt', () => {
     const layer = { name: 'Gorodok RAAS v1', map: 'Gorodok', gamemode: 'RAAS', deprecated: false };
     const next = addCandidate([candidate()], layer);
     expect(next).toHaveLength(2);
-    expect(next[1]).toMatchObject({ layer: 'Gorodok RAAS v1', weight: 1, enabled: true });
+    expect(next[1]).toMatchObject({ layer: 'Gorodok RAAS v1', weight: '1', enabled: true });
     expect(addCandidate(next, layer)).toHaveLength(2);
   });
 
@@ -152,5 +186,14 @@ describe('describeApiError', () => {
     expect(describeApiError(new ApiError('/api/v1/servers/s/map-vote', 502, 'boom'))).toBe(
       'Не удалось выполнить запрос (HTTP 502).',
     );
+  });
+});
+
+describe('describePickFailure', () => {
+  it('translates the scheduler codes and never echoes an unknown one', () => {
+    expect(describePickFailure('depot_update')).toBe('пропущен: на сервере идёт обновление игры');
+    expect(describePickFailure('rcon_enqueue_failed')).toContain('RCON');
+    expect(describePickFailure('something_new')).toBe('не применён');
+    expect(describePickFailure(null)).toBe('не применён');
   });
 });

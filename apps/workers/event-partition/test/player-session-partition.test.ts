@@ -28,7 +28,9 @@ describe('ensurePlayerSessionPartitions', () => {
     expect(creates).toHaveLength(2);
     for (const stmt of creates) {
       expect(stmt).toMatch(/player_sessions_\d{4}_\d{2} PARTITION OF player_sessions/);
-      expect(stmt).toMatch(/FOR VALUES FROM \('\d{4}-\d{2}-01'\) TO \('\d{4}-\d{2}-01'\)/);
+      expect(stmt).toMatch(
+        /FOR VALUES FROM \('\d{4}-\d{2}-01T00:00:00Z'\) TO \('\d{4}-\d{2}-01T00:00:00Z'\)/,
+      );
     }
 
     const now = new Date();

@@ -14,7 +14,8 @@ import {
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError, nullOnHttpError } from '@/lib/api';
+import { apiFetch, apiResult, nullOnHttpError } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { EnvelopeModal } from './EnvelopeModal';
@@ -30,6 +31,7 @@ import {
   type EventListItem,
   type EventListResponse,
   type EventsAppendedBatch,
+  EXPORT_ROW_LIMIT,
   eventsBatchAffectsList,
   kindOptionsFromEvents,
   mergeEventPage,
@@ -101,7 +103,6 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selected, setSelected] = useState<EventListItem | null>(null);
-  const [_reloadToken, setReloadToken] = useState(0);
 
   /**
    * Bumped every time `filters`/`lockedServerId` change (a new first page is
@@ -130,30 +131,56 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     [filters, pathname, router],
   );
 
-  useEffect(() => {
-    let cancelled = false;
+  // Live-refresh bookkeeping. Declared before `loadFirstPage` because a new
+  // first page cancels the pending refresh of the previous query.
+  const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
+  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Set when a live frame arrives while the first page is loading: that frame
+  // may postdate the response, so the head is refetched once loading ends.
+  const missedWhileLoadingRef = useRef(false);
+
+  const loadFirstPage = useCallback(() => {
     requestGenerationRef.current += 1;
+    const generation = requestGenerationRef.current;
+    const current = () => requestGenerationRef.current === generation;
     loadMoreFailedRef.current = false;
+    loadingMoreRef.current = false;
+    missedWhileLoadingRef.current = false;
+    // A refresh scheduled under the previous query would merge that query's
+    // rows into the list this first page is about to replace.
+    if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
+    liveTimerRef.current = null;
+    liveRef.current = { inFlight: false, again: false, lastAt: 0 };
     setLoading(true);
     setError(null);
+    // Keyset cursors are bound to the position and filters they were issued
+    // for: the previous query's cursor sent with the new filters would skip
+    // rows, and its rows must not sit on screen while the new page loads.
+    setNextCursor(null);
+    setItems((prev) => (prev.length === 0 ? prev : []));
+    setLoadingMore(false);
     apiFetch<EventListResponse>(
       `/api/v1/events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, lockedServerId })}`,
     )
       .then((data) => {
-        if (cancelled) return;
+        if (!current()) return;
         setItems(data.items);
         setNextCursor(data.next_cursor);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
+        if (current()) setError(describeLoadError(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (current()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [filters, lockedServerId]);
+
+  useEffect(() => {
+    loadFirstPage();
+    return () => {
+      requestGenerationRef.current += 1;
+    };
+  }, [loadFirstPage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -191,16 +218,21 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       if (requestGenerationRef.current !== generation) return;
       setItems((prev) => appendEventPage(prev, data.items));
       setNextCursor(data.next_cursor);
+      setError(null);
       loadMoreFailedRef.current = false;
     } catch (err) {
       if (requestGenerationRef.current !== generation) return;
-      setError(describeHttpError(err));
+      setError(describeLoadError(err));
       // Stop the IntersectionObserver from firing again on its own; only the
       // visible "Показать ещё" click clears this (EVENTS-552).
       loadMoreFailedRef.current = true;
     } finally {
-      loadingMoreRef.current = false;
-      if (requestGenerationRef.current === generation) setLoadingMore(false);
+      // A superseded request leaves the busy state to whoever superseded it:
+      // clearing it here would unlock a newer load already in flight.
+      if (requestGenerationRef.current === generation) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }, [filters, nextCursor, lockedServerId]);
 
@@ -209,8 +241,6 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   // трогая уже догруженный хвост. Кадр не несёт самих событий — они приходят
   // через тот же REST с проверкой прав. Не чаще раза в LIVE_REFRESH_MS: в
   // разгар боя строки идут десятками в секунду.
-  const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
-  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshHead = useCallback(async () => {
     const live = liveRef.current;
     if (live.inFlight) {
@@ -230,6 +260,11 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       const known = new Set(itemsRef.current.map((event) => event.event_id));
       let collected: EventListItem[] = [];
       let cursor: string | undefined;
+      // Cursor after the last collected row: it resumes paging from there when
+      // `collected` replaces the list.
+      let tailCursor: string | null = null;
+      let joinsKnownRows = false;
+      let reachedEnd = false;
       for (let page = 0; page < MAX_CATCHUP_PAGES; page++) {
         const result = await apiResult<EventListResponse>(
           `/api/v1/events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, cursor, lockedServerId })}`,
@@ -237,23 +272,45 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         if (!result.ok) break;
         const data = result.data;
         collected = collected.concat(data.items);
-        const reachedKnownRow = data.items.some((event) => known.has(event.event_id));
-        if (reachedKnownRow || !data.next_cursor || data.items.length < PAGE_LIMIT) break;
+        tailCursor = data.next_cursor;
+        if (data.items.some((event) => known.has(event.event_id))) {
+          joinsKnownRows = true;
+          break;
+        }
+        if (!data.next_cursor || data.items.length < PAGE_LIMIT) {
+          reachedEnd = true;
+          break;
+        }
         cursor = data.next_cursor;
       }
       if (requestGenerationRef.current !== generation) return;
       const added = collected.filter((event) => !known.has(event.event_id)).length;
       if (added > 0) setTotal((current) => (current === null ? current : current + added));
-      setItems((prev) => {
-        const merged = mergeEventPage(collected, prev);
-        // A long-lived tab must not grow this list forever (EVENTS-1336).
-        return merged.length > ITEMS_CAP ? merged.slice(0, ITEMS_CAP) : merged;
-      });
+      // Rows between the fetched prefix and the list's old head are missing
+      // when the walk neither met a known row nor reached the end of the data
+      // (the page budget ran out, or a page failed). Splicing would leave a
+      // silent gap, so the fetched prefix replaces the list instead.
+      const hasGap = collected.length > 0 && !joinsKnownRows && !reachedEnd;
+      // A long-lived tab must not grow this list forever (EVENTS-1336). The
+      // paging cursor points past the loaded tail, so trimming the tail would
+      // lose the trimmed rows for good; restart paging from the fetched prefix.
+      const overflows = mergeEventPage(collected, itemsRef.current).length > ITEMS_CAP;
+      if (hasGap || overflows) {
+        // A load-more still in flight carries a cursor into the old list.
+        requestGenerationRef.current += 1;
+        loadingMoreRef.current = false;
+        loadMoreFailedRef.current = false;
+        setLoadingMore(false);
+        setItems(collected);
+        setNextCursor(tailCursor);
+        return;
+      }
+      setItems((prev) => mergeEventPage(collected, prev));
     } catch {
       // Живое обновление — надбавка; при ошибке список просто ждёт следующего кадра.
     } finally {
       live.inFlight = false;
-      if (live.again) {
+      if (live.again && requestGenerationRef.current === generation) {
         live.again = false;
         liveTimerRef.current = setTimeout(() => {
           // Without this reset, `onEventsAppended`'s
@@ -267,19 +324,32 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     }
   }, [filters, lockedServerId]);
 
+  const scheduleHeadRefresh = useCallback(() => {
+    if (liveTimerRef.current) return;
+    const wait = Math.max(0, liveRef.current.lastAt + LIVE_REFRESH_MS - Date.now());
+    liveTimerRef.current = setTimeout(() => {
+      liveTimerRef.current = null;
+      void refreshHead();
+    }, wait);
+  }, [refreshHead]);
+
   const onEventsAppended = useCallback(
     (event: { data: EventsAppendedBatch }) => {
-      if (loading || !eventsBatchAffectsList(event.data, filters, lockedServerId)) return;
-      if (liveTimerRef.current) return;
-      const wait = Math.max(0, liveRef.current.lastAt + LIVE_REFRESH_MS - Date.now());
-      liveTimerRef.current = setTimeout(() => {
-        liveTimerRef.current = null;
-        void refreshHead();
-      }, wait);
+      if (!eventsBatchAffectsList(event.data, filters, lockedServerId)) return;
+      if (loading) {
+        missedWhileLoadingRef.current = true;
+        return;
+      }
+      scheduleHeadRefresh();
     },
-    [filters, loading, lockedServerId, refreshHead],
+    [filters, loading, lockedServerId, scheduleHeadRefresh],
   );
   useLiveSubscription('server.events.appended', onEventsAppended);
+  useEffect(() => {
+    if (loading || error || !missedWhileLoadingRef.current) return;
+    missedWhileLoadingRef.current = false;
+    scheduleHeadRefresh();
+  }, [loading, error, scheduleHeadRefresh]);
   useEffect(
     () => () => {
       if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
@@ -312,6 +382,18 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   }, [fetchedServers, items]);
 
   const kindOptions = useMemo(() => kindOptionsFromEvents(items), [items]);
+
+  // A failed page after the first keeps the rows already shown: retrying it
+  // must resume paging, not throw the list away.
+  const retry = () => {
+    if (items.length > 0 && nextCursor) {
+      loadMoreFailedRef.current = false;
+      setError(null);
+      void loadMore();
+      return;
+    }
+    loadFirstPage();
+  };
 
   const exportHref = `/api/v1/events/export?${buildExportApiQuery(filters, { lockedServerId })}`;
 
@@ -360,7 +442,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
           title="Не удалось загрузить события"
           description={error}
           action={
-            <Button size="sm" onClick={() => setReloadToken((token) => token + 1)}>
+            <Button size="sm" onClick={retry}>
               Повторить
             </Button>
           }
@@ -385,9 +467,16 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         {...resetProps}
         summary={total === null ? 'Всего: …' : `Всего: ${totalEstimated ? '≈' : ''}${total}`}
         actions={
-          <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
-            Экспорт CSV
-          </a>
+          <>
+            {total !== null && total > EXPORT_ROW_LIMIT ? (
+              <span className="text-xs text-ink-3">
+                В выгрузку попадут первые {EXPORT_ROW_LIMIT.toLocaleString('ru-RU')} событий
+              </span>
+            ) : null}
+            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
+              Экспорт CSV
+            </a>
+          </>
         }
       />
 
@@ -410,6 +499,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
             <EventList
               items={items}
               loading={loading}
+              failed={error !== null}
               filtersApplied={filtersApplied}
               showServer={!lockedServerId}
               onSelect={setSelected}

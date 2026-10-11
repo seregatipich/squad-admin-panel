@@ -314,6 +314,31 @@ describeIfDb('server map-vote routes', () => {
     expect((await putSettings(cookie)).statusCode).toBe(200);
   });
 
+  it('PUT candidates refuses a pool without an enabled candidate while auto-selection is on', async () => {
+    const cookie = await asRoleWithSquadPermissions(['changemap']);
+    await putCandidates(cookie, [{ layer: LAYER_A, weight: 1, enabled: true }]);
+    expect((await putSettings(cookie)).statusCode).toBe(200);
+
+    const allDisabled = await putCandidates(cookie, [
+      { layer: LAYER_A, weight: 1, enabled: false },
+    ]);
+    expect(allDisabled.statusCode).toBe(409);
+    expect(allDisabled.json()).toEqual({ error: 'no_enabled_candidates' });
+    const emptied = await putCandidates(cookie, []);
+    expect(emptied.statusCode).toBe(409);
+
+    const unchanged = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/map-vote`,
+      headers: { cookie },
+    });
+    expect(unchanged.json().candidates).toMatchObject([{ layer: LAYER_A, enabled: true }]);
+
+    expect((await putSettings(cookie, { enabled: false })).statusCode).toBe(200);
+    const accepted = await putCandidates(cookie, [{ layer: LAYER_A, weight: 1, enabled: false }]);
+    expect(accepted.statusCode).toBe(200);
+  });
+
   it('writes audit rows for settings and candidates mutations', async () => {
     const cookie = await asRoleWithSquadPermissions(['changemap']);
     await putCandidates(cookie, [{ layer: LAYER_A, weight: 1, enabled: true }]);
@@ -541,8 +566,8 @@ describeIfDb('map-vote history in config_versions', () => {
     await putSettings(cookie, { layer_cooldown: 7 });
     const original = (await listVersions(cookie)).json().versions[0].id;
 
-    await putCandidates(cookie, [{ layer: LAYER_B, weight: 9, enabled: false }]);
     await putSettings(cookie, { layer_cooldown: 1, enabled: false });
+    await putCandidates(cookie, [{ layer: LAYER_B, weight: 9, enabled: false }]);
 
     const one = await h.app.inject({
       method: 'GET',
@@ -611,6 +636,37 @@ describeIfDb('map-vote history in config_versions', () => {
     });
     expect(forced.statusCode).toBe(200);
     expect(forced.json()).toMatchObject({ count: 1, dropped_layers: [LAYER_B] });
+  });
+
+  it('restores a version with auto-selection off when none of its enabled layers survived', async () => {
+    const cookie = await loginAsOwner(h);
+    await putCandidates(cookie, [{ layer: LAYER_B, weight: 1, enabled: true }]);
+    expect((await putSettings(cookie)).statusCode).toBe(200);
+    const versionId = (await listVersions(cookie)).json().versions[0].id;
+
+    expect((await putSettings(cookie, { enabled: false })).statusCode).toBe(200);
+    await putCandidates(cookie, [{ layer: LAYER_A, weight: 1, enabled: true }]);
+    await h.db.delete(layers).where(eq(layers.name, LAYER_B));
+
+    const restored = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/map-vote/versions/${versionId}/restore`,
+      headers: { cookie },
+      payload: { drop_unknown_layers: true },
+    });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json()).toMatchObject({
+      count: 0,
+      dropped_layers: [LAYER_B],
+      auto_pick_disabled: true,
+    });
+
+    const state = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/map-vote`,
+      headers: { cookie },
+    });
+    expect(state.json()).toMatchObject({ enabled: false, candidates: [] });
   });
 
   it('lets a viewer read the history but not restore it', async () => {

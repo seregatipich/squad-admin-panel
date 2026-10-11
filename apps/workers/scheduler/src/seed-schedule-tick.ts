@@ -35,11 +35,22 @@ export interface SeedScheduleTickDeps {
   loadEnabledEntries(): Promise<SeedScheduleEntry[]>;
   isDepotUpdating(): Promise<boolean>;
   getSeedingLiveness(serverId: string): Promise<SeedingLiveness>;
-  sendRconCommand(input: SendRconCommandInput): Promise<void>;
+  /**
+   * Enqueues the command under `requestId`; worker-rcon runs a request id at
+   * most once, so re-sending an occurrence whose cursor write failed is a no-op.
+   */
+  sendRconCommand(input: SendRconCommandInput, requestId: string): Promise<void>;
   /** Best-effort notification for a scheduled occurrence; must be idempotent. */
   notifySeeders?(entry: SeedScheduleEntry, occurrence: Date): Promise<void>;
   setLastExecutedAt(entryId: string, executedAt: Date): Promise<void>;
   writeAuditEntry(entry: SeedScheduleAuditEntry): Promise<void>;
+  /**
+   * Occurrences (`<entry id>:<ISO time>`) whose depot-update skip is already
+   * audited, so a depot update lasting many ticks appends one row instead of
+   * one per tick. Must outlive a single tick: the runtime deps supply a
+   * long-lived set.
+   */
+  auditedDepotSkips?: Set<string>;
   diag: Pick<Diag, 'emit'>;
 }
 
@@ -55,6 +66,19 @@ export interface SeedScheduleTickResult {
  */
 export function resolveDueOccurrence(entry: SeedScheduleEntry, now: Date): Date | null {
   return resolveCronDueOccurrence({ ...entry, oneOffAt: entry.startsAt }, now);
+}
+
+/**
+ * RCON request id of one seed-schedule occurrence's `step` (the layer change
+ * or the broadcast). Deterministic, so a tick that re-sends the occurrence
+ * (its cursor write failed) reuses the id and worker-rcon drops the duplicate.
+ */
+export function seedScheduleRequestId(
+  entryId: string,
+  occurrence: Date,
+  step: 'layer' | 'broadcast',
+): string {
+  return `seed-schedule:${entryId}:${occurrence.toISOString()}:${step}`;
 }
 
 /**
@@ -76,13 +100,17 @@ export function resolveNotificationOccurrence(entry: SeedScheduleEntry, now: Dat
  * `AdminBroadcast` when `broadcastText` is set (best-effort: once the layer
  * change is queued a failing broadcast is only reported, never re-sent). Skips (without advancing the
  * execution cursor, so the same occurrence retries next tick) while a depot
- * update is in progress (redis `depot:updating`), auditing the skip. Every
- * execution is written to `audit_log` with actor `{kind:'system',
- * label:'seed-scheduler'}`.
+ * update is in progress (redis `depot:updating`), auditing the skip once per
+ * occurrence. Every execution is written to `audit_log` with actor
+ * `{kind:'system', label:'seed-scheduler'}`.
  *
  * If the layer-change enqueue (or the liveness read) throws, `lastExecutedAt` is deliberately left
  * unset so the occurrence is retried on the next tick rather than silently
- * dropped.
+ * dropped. Commands carry a request id derived from the occurrence
+ * ({@link seedScheduleRequestId}), so when the cursor write fails after the
+ * enqueue, the next tick's re-send is dropped by worker-rcon instead of
+ * changing the layer twice. Each entry is isolated: one failing entry is
+ * reported as `seed_schedule.entry_failed` and the rest still run.
  */
 export async function runSeedScheduleTick(
   deps: SeedScheduleTickDeps,
@@ -90,104 +118,122 @@ export async function runSeedScheduleTick(
   const now = deps.now ?? new Date();
   let executed = 0;
   let skippedDepotUpdate = 0;
+  const auditedDepotSkips = deps.auditedDepotSkips ?? new Set<string>();
 
   try {
     const entries = await deps.loadEnabledEntries();
 
     for (const entry of entries) {
-      const occurrence = resolveDueOccurrence(entry, now);
-      const notificationOccurrence = resolveNotificationOccurrence(entry, now);
-      if (notificationOccurrence && deps.notifySeeders) {
+      // One entry's failure (a cursor or audit write) must not stop the
+      // entries after it; the failed one is retried on the next tick.
+      try {
+        const occurrence = resolveDueOccurrence(entry, now);
+        const notificationOccurrence = resolveNotificationOccurrence(entry, now);
+        if (notificationOccurrence && deps.notifySeeders) {
+          try {
+            await deps.notifySeeders(entry, notificationOccurrence);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            await deps.diag.emit({
+              component: 'worker-scheduler',
+              kind: 'seed_schedule.notify_failed',
+              severity: 'error',
+              message: `seed_schedule ${entry.id} notification failed: ${message}`,
+              payload: { entry_id: entry.id, server_id: entry.serverId, err: message },
+            });
+          }
+        }
+        if (!occurrence) continue;
+
+        const skipKey = `${entry.id}:${occurrence.toISOString()}`;
+        if (await deps.isDepotUpdating()) {
+          skippedDepotUpdate++;
+          if (auditedDepotSkips.has(skipKey)) continue;
+          await deps.writeAuditEntry({
+            actor: { kind: 'system', label: 'seed-scheduler' },
+            actionType: 'server.seed_schedule.skip_depot_update',
+            targetType: 'seed_schedule',
+            targetId: entry.id,
+            context: { server_id: entry.serverId, occurrence: occurrence.toISOString() },
+          });
+          await deps.diag.emit({
+            component: 'worker-scheduler',
+            kind: 'seed_schedule.skipped_depot_update',
+            severity: 'warn',
+            message: `seed_schedule ${entry.id} skipped: depot update in progress`,
+            payload: { entry_id: entry.id, server_id: entry.serverId },
+          });
+          auditedDepotSkips.add(skipKey);
+          continue;
+        }
+        auditedDepotSkips.delete(skipKey);
+
+        let command: RconOperatorCommandName;
         try {
-          await deps.notifySeeders(entry, notificationOccurrence);
+          const liveness = await deps.getSeedingLiveness(entry.serverId);
+          command = liveness === 'live' ? 'AdminSetNextLayer' : 'AdminChangeLayer';
+          await deps.sendRconCommand(
+            { serverId: entry.serverId, command, args: [entry.seedLayer] },
+            seedScheduleRequestId(entry.id, occurrence, 'layer'),
+          );
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           await deps.diag.emit({
             component: 'worker-scheduler',
-            kind: 'seed_schedule.notify_failed',
+            kind: 'seed_schedule.rcon_failed',
             severity: 'error',
-            message: `seed_schedule ${entry.id} notification failed: ${message}`,
+            message: `seed_schedule ${entry.id} rcon enqueue failed: ${message}`,
             payload: { entry_id: entry.id, server_id: entry.serverId, err: message },
           });
+          continue;
         }
-      }
-      if (!occurrence) continue;
 
-      if (await deps.isDepotUpdating()) {
-        skippedDepotUpdate++;
+        // The layer change is queued, so the occurrence is consumed from here on:
+        // a failed broadcast must not send the change again on the next tick.
+        // Should this cursor write fail, the next tick re-sends both commands
+        // under the same request ids and worker-rcon drops the duplicates.
+        await deps.setLastExecutedAt(entry.id, occurrence);
+        if (entry.broadcastText) {
+          try {
+            await deps.sendRconCommand(
+              { serverId: entry.serverId, command: 'AdminBroadcast', args: [entry.broadcastText] },
+              seedScheduleRequestId(entry.id, occurrence, 'broadcast'),
+            );
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            await deps.diag.emit({
+              component: 'worker-scheduler',
+              kind: 'seed_schedule.broadcast_failed',
+              severity: 'error',
+              message: `seed_schedule ${entry.id} broadcast enqueue failed: ${message}`,
+              payload: { entry_id: entry.id, server_id: entry.serverId, err: message },
+            });
+          }
+        }
         await deps.writeAuditEntry({
           actor: { kind: 'system', label: 'seed-scheduler' },
-          actionType: 'server.seed_schedule.skip_depot_update',
+          actionType: 'server.seed_schedule.execute',
           targetType: 'seed_schedule',
           targetId: entry.id,
-          context: { server_id: entry.serverId, occurrence: occurrence.toISOString() },
+          context: {
+            server_id: entry.serverId,
+            seed_layer: entry.seedLayer,
+            command,
+            occurrence: occurrence.toISOString(),
+            broadcast: entry.broadcastText !== null,
+          },
         });
-        await deps.diag.emit({
-          component: 'worker-scheduler',
-          kind: 'seed_schedule.skipped_depot_update',
-          severity: 'warn',
-          message: `seed_schedule ${entry.id} skipped: depot update in progress`,
-          payload: { entry_id: entry.id, server_id: entry.serverId },
-        });
-        continue;
-      }
-
-      let command: RconOperatorCommandName;
-      try {
-        const liveness = await deps.getSeedingLiveness(entry.serverId);
-        command = liveness === 'live' ? 'AdminSetNextLayer' : 'AdminChangeLayer';
-        await deps.sendRconCommand({
-          serverId: entry.serverId,
-          command,
-          args: [entry.seedLayer],
-        });
+        executed++;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         await deps.diag.emit({
           component: 'worker-scheduler',
-          kind: 'seed_schedule.rcon_failed',
+          kind: 'seed_schedule.entry_failed',
           severity: 'error',
-          message: `seed_schedule ${entry.id} rcon enqueue failed: ${message}`,
+          message: `seed_schedule ${entry.id} failed: ${message}`,
           payload: { entry_id: entry.id, server_id: entry.serverId, err: message },
         });
-        continue;
       }
-
-      // The layer change is queued, so the occurrence is consumed from here on.
-      // A failed broadcast must not send the change again on the next tick.
-      await deps.setLastExecutedAt(entry.id, occurrence);
-      if (entry.broadcastText) {
-        try {
-          await deps.sendRconCommand({
-            serverId: entry.serverId,
-            command: 'AdminBroadcast',
-            args: [entry.broadcastText],
-          });
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          await deps.diag.emit({
-            component: 'worker-scheduler',
-            kind: 'seed_schedule.broadcast_failed',
-            severity: 'error',
-            message: `seed_schedule ${entry.id} broadcast enqueue failed: ${message}`,
-            payload: { entry_id: entry.id, server_id: entry.serverId, err: message },
-          });
-        }
-      }
-      await deps.writeAuditEntry({
-        actor: { kind: 'system', label: 'seed-scheduler' },
-        actionType: 'server.seed_schedule.execute',
-        targetType: 'seed_schedule',
-        targetId: entry.id,
-        context: {
-          server_id: entry.serverId,
-          seed_layer: entry.seedLayer,
-          command,
-          occurrence: occurrence.toISOString(),
-          broadcast: entry.broadcastText !== null,
-        },
-      });
-      executed++;
     }
 
     await deps.diag.emit({

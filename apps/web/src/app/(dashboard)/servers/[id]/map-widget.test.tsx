@@ -280,7 +280,29 @@ describe('MapWidget', () => {
       const picker = (
         await screen.findByRole('heading', { name: 'Установить следующую карту' })
       ).closest('dialog') as HTMLElement;
-      expect(await within(picker).findByText('rcon_unavailable')).toBeInTheDocument();
+      expect(
+        await within(picker).findByText('RCON сервера недоступен. Проверьте, что сервер запущен.'),
+      ).toBeInTheDocument();
+      expect(within(picker).queryByText('rcon_unavailable')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'translates an unknown API code instead of echoing it',
+    async () => {
+      const post = vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify({ error: 'unknown_layer' }), { status: 404 })),
+      );
+      vi.stubGlobal('fetch', mockFetch({ post }));
+
+      render(<MapWidget serverId="srv-1" canChangeMap={true} />);
+      fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(screen.getByRole('button', { name: /применить/i }));
+
+      expect((await screen.findAllByText('Такого слоя нет в каталоге.')).length).toBeGreaterThan(0);
+      expect(screen.queryByText('unknown_layer')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -336,6 +358,46 @@ describe('MapWidget', () => {
 
       expect(await screen.findByText('Fresh Layer')).toBeInTheDocument();
       expect(screen.queryByText('Stale Layer')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not abort an in-flight map request on a frequent rcon.status frame',
+    async () => {
+      const replies: Array<(r: Response) => void> = [];
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          map: () =>
+            new Promise<Response>((resolve) => {
+              replies.push(resolve);
+            }),
+        }),
+      );
+      render(<MapWidget serverId="srv-1" canChangeMap={false} />);
+      await waitFor(() => expect(replies).toHaveLength(1));
+
+      act(() => emitLive('rcon.status', { server_id: 'srv-1' }));
+      await act(async () => {});
+
+      expect(replies).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'reloads the map on rcon.status once nothing is in flight',
+    async () => {
+      const fetchMock = mockFetch();
+      vi.stubGlobal('fetch', fetchMock);
+      render(<MapWidget serverId="srv-1" canChangeMap={false} />);
+      await screen.findByText('По ротации');
+      const before = mapFetchCount(fetchMock);
+
+      act(() => emitLive('rcon.status', { server_id: 'srv-1' }));
+
+      await waitFor(() => expect(mapFetchCount(fetchMock)).toBe(before + 1));
     },
     TEST_TIMEOUT_MS,
   );

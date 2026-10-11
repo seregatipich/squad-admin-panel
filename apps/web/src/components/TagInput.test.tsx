@@ -73,4 +73,51 @@ describe('TagInput', () => {
     render(<TagInput tags={[]} onChange={vi.fn()} label="Метки сервера" />);
     expect(screen.getByRole('textbox', { name: 'Метки сервера' })).toBeInTheDocument();
   });
+
+  it.each([
+    {
+      name: 'a duplicate',
+      tags: ['dup'],
+      maxTags: 20,
+      value: 'DUP',
+      hint: 'Тег «dup» уже добавлен',
+    },
+    {
+      name: 'the tag limit',
+      tags: ['one', 'two'],
+      maxTags: 2,
+      value: 'three',
+      hint: 'Достигнут предел: не больше 2 тегов',
+    },
+    {
+      name: 'an over-long tag',
+      tags: [],
+      maxTags: 20,
+      value: 'x'.repeat(51),
+      hint: 'Тег длиннее 50 символов',
+    },
+  ])(
+    'tells the operator why $name was not added, and drops the hint on the next keystroke',
+    ({ tags, maxTags, value, hint }) => {
+      render(<TagInput tags={tags} onChange={vi.fn()} maxTags={maxTags} />);
+      const input = screen.getByRole('textbox');
+
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(screen.getByRole('status')).toHaveTextContent(hint);
+
+      fireEvent.change(input, { target: { value: 'next' } });
+      expect(screen.queryByRole('status')).toBeNull();
+    },
+  );
+
+  it('shows no hint after an accepted tag', () => {
+    render(<TagInput tags={[]} onChange={vi.fn()} />);
+    const input = screen.getByRole('textbox');
+
+    fireEvent.change(input, { target: { value: 'fresh' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

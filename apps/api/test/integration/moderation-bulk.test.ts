@@ -465,6 +465,25 @@ describeIfDb('POST /api/v1/moderation-actions/bulk', () => {
     expect(vi.mocked(sendRconCommandViaWorker).mock.calls).toHaveLength(0);
   });
 
+  it('rejects a zero ban_length with a unit instead of issuing permanent bans', async () => {
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: {
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: [targetIds[0]],
+        reason: 'Zero custom length',
+        ban_length: '0d',
+        confirm_bulk: true,
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(vi.mocked(sendRconCommandViaWorker).mock.calls).toHaveLength(0);
+  });
+
   it('rejects more than 50 player_ids', async () => {
     const cookie = await loginAsOwner(h);
     const res = await h.app.inject({

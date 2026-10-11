@@ -7,6 +7,16 @@ import { runFreshServerContainer } from '../../lib/server-container.js';
 import { isExternalRuntime, rejectExternalServer } from '../../lib/server-runtime.js';
 import { containerName, isDepotUpdating, serverIdParams } from '../../lib/servers/common.js';
 
+/**
+ * Whether a server's install never completed. `servers.container_id` is
+ * written only when an install finishes, so a `pending` (new or restored) or
+ * `failed` (install failed) row without one has no container to start and
+ * needs `POST /install` instead.
+ */
+function isNeverInstalled(server: { status: string; containerId: string | null }): boolean {
+  return (server.status === 'pending' || server.status === 'failed') && server.containerId === null;
+}
+
 /** Server start, restart and reconcile. */
 const serverStartRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -29,6 +39,10 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'not_found' };
       }
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
+      if (isNeverInstalled(s)) {
+        reply.code(400);
+        return { error: 'server_not_installed' };
+      }
       if (await isDepotUpdating(app.redis)) {
         reply.code(409);
         return { error: 'depot_update_in_progress' };
@@ -55,10 +69,11 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
       try {
         const inspect = await app.bridge.containerInspect({ name }).catch(() => null);
         if (inspect?.running) {
+          // Not on a server soft-deleted during the inspect: `servers_deleted_not_live_chk`.
           await app.db
             .update(servers)
             .set({ status: 'running', updatedAt: new Date() })
-            .where(eq(servers.id, s.id));
+            .where(and(eq(servers.id, s.id), isNull(servers.deletedAt)));
           await req.diag.emit({
             component: 'api',
             kind: 'server.start.done',
@@ -157,6 +172,10 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'not_found' };
       }
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
+      if (isNeverInstalled(s)) {
+        reply.code(400);
+        return { error: 'server_not_installed' };
+      }
       if (await isDepotUpdating(app.redis)) {
         reply.code(409);
         return { error: 'depot_update_in_progress' };
@@ -206,10 +225,11 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
             // failed stop that left it up must not be reported as a restart.
             const after = await app.bridge.containerInspect({ name }).catch(() => null);
             if (after?.running !== false) {
+              // Not on a server soft-deleted meanwhile: `servers_deleted_not_live_chk`.
               await app.db
                 .update(servers)
                 .set({ status: 'running', updatedAt: new Date() })
-                .where(eq(servers.id, s.id));
+                .where(and(eq(servers.id, s.id), isNull(servers.deletedAt)));
               await req.diag.emit({
                 component: 'api',
                 kind: 'server.restart.failed',

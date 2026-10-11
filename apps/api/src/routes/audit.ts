@@ -9,6 +9,7 @@ import {
   type AuditChainRow,
   AuditChainVerifier,
 } from '../lib/audit-chain.js';
+import { canViewIps } from '../lib/ip-visibility.js';
 
 /** Redis key that serialises `GET /api/v1/audit/verify-chain` runs. */
 export const AUDIT_VERIFY_LOCK_KEY = 'audit:verify-chain:lock';
@@ -64,7 +65,8 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
    * Lists audit rows newest first. Returns `{ items, total, total_is_estimate,
    * page, page_size, next_cursor }`: `next_cursor` is the last item's id when
    * more rows follow (pass it back as `cursor` for an OFFSET-free next page),
-   * else `null`; see {@link countAuditLog} for `total`.
+   * else `null`; see {@link countAuditLog} for `total`. `actor_ip` is `null`
+   * unless the caller also holds `player:view_ips`, like every other IP read.
    */
   fast.get(
     '/api/v1/audit',
@@ -99,10 +101,12 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         .limit(page_size + 1)
         .offset(cursor === undefined ? (page - 1) * page_size : 0);
       const hasMore = rows.length > page_size;
+      const showIps = canViewIps(req);
       const items = rows.slice(0, page_size).map((r) => ({
         ...r,
         id: String(r.id),
         actor_player_id: r.actor_player_id ?? null,
+        actor_ip: showIps ? r.actor_ip : null,
       }));
       const { total, isEstimate } = await countAuditLog();
       return {

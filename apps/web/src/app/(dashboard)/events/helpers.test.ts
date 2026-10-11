@@ -1,3 +1,4 @@
+import { EVENT_TYPES } from '@squad/shared-types';
 import { describe, expect, it } from 'vitest';
 import {
   appendEventPage,
@@ -14,6 +15,7 @@ import {
   kindOptionsFromEvents,
   kindTone,
   mergeEventPage,
+  PLAYER_QUERY_MAX_LENGTH,
   parseFilters,
   resolveDateRange,
   serverOptionsFromEvents,
@@ -43,7 +45,7 @@ function makeEvent(overrides: Partial<EventListItem> = {}): EventListItem {
 describe('events helpers', () => {
   it('round-trips filters through the query string', () => {
     const filters: EventFilters = {
-      servers: ['srv-1', 'srv-2'],
+      servers: ['aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb'],
       kinds: ['player.connected', 'match.ended'],
       playerQuery: 'rambo',
       ruleId: '22222222-2222-2222-2222-222222222222',
@@ -57,20 +59,26 @@ describe('events helpers', () => {
   });
 
   it('round-trips the rule filter through the "rule" query param', () => {
-    const filters: EventFilters = { ...defaultFilters(), ruleId: 'rule-abc' };
+    const filters: EventFilters = {
+      ...defaultFilters(),
+      ruleId: '33333333-3333-4333-8333-333333333333',
+    };
     const qs = buildQueryString(filters);
-    expect(new URLSearchParams(qs).get('rule')).toBe('rule-abc');
+    expect(new URLSearchParams(qs).get('rule')).toBe('33333333-3333-4333-8333-333333333333');
     expect(parseFilters(params(qs))).toEqual(filters);
   });
 
   it('sends the rule filter as ruleId on list/count/export API queries', () => {
-    const filters: EventFilters = { ...defaultFilters(), ruleId: 'rule-abc' };
+    const filters: EventFilters = {
+      ...defaultFilters(),
+      ruleId: '33333333-3333-4333-8333-333333333333',
+    };
     for (const qs of [
       buildListApiQuery(filters),
       buildCountApiQuery(filters),
       buildExportApiQuery(filters),
     ]) {
-      expect(new URLSearchParams(qs).get('ruleId')).toBe('rule-abc');
+      expect(new URLSearchParams(qs).get('ruleId')).toBe('33333333-3333-4333-8333-333333333333');
     }
   });
 
@@ -246,5 +254,39 @@ describe('eventsBatchAffectsList', () => {
         now,
       ),
     ).toBe(true);
+  });
+});
+
+describe('parseFilters — values the API would answer with a 400', () => {
+  const serverId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+
+  it('drops servers that are not uuids and keeps the valid ones', () => {
+    const parsed = parseFilters(params(`servers=${serverId},not-a-uuid,,srv-1`));
+    expect(parsed.servers).toEqual([serverId]);
+  });
+
+  it('drops a rule that is not a uuid', () => {
+    expect(parseFilters(params('rule=rule-abc')).ruleId).toBe('');
+  });
+
+  it('cuts an over-long player query to the API limit', () => {
+    const parsed = parseFilters(params(`q=${'x'.repeat(300)}`));
+    expect(parsed.playerQuery).toHaveLength(PLAYER_QUERY_MAX_LENGTH);
+  });
+
+  it('drops kinds longer than the API allows', () => {
+    const parsed = parseFilters(params(`kinds=match.ended,${'k'.repeat(65)}`));
+    expect(parsed.kinds).toEqual(['match.ended']);
+  });
+});
+
+describe('kindLabel', () => {
+  it('has a Russian label for every event type the API can emit', () => {
+    const unlabelled = EVENT_TYPES.filter((type) => kindLabel(type) === type);
+    expect(unlabelled).toEqual([]);
+  });
+
+  it('falls back to the raw kind for an unknown type', () => {
+    expect(kindLabel('something.new')).toBe('something.new');
   });
 });

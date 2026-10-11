@@ -18,9 +18,15 @@ const putTemplateBody = z.object({
   locale: z.enum(DISCORD_TEMPLATE_LOCALES).optional(),
 });
 
+/** Longest placeholder name and substituted value accepted by the preview route. */
+const PREVIEW_CONTEXT_KEY_MAX = 64;
+const PREVIEW_CONTEXT_VALUE_MAX = 1024;
+
 const previewBody = z.object({
   template: embedTemplateSchema,
-  context: z.record(z.string(), z.string()).default({}),
+  context: z
+    .record(z.string().max(PREVIEW_CONTEXT_KEY_MAX), z.string().max(PREVIEW_CONTEXT_VALUE_MAX))
+    .default({}),
 });
 
 /** Discord message templates: list, read, edit, reset and preview. */

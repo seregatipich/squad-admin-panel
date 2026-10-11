@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   runSteamRefreshTick,
   STEAM_REFRESH_BATCH_SIZE,
+  STEAM_REFRESH_RETRY_MS,
   STEAM_REFRESH_STALE_MS,
   type SteamRefreshCandidate,
   type SteamRefreshSnapshot,
@@ -19,6 +20,8 @@ const candidateB: SteamRefreshCandidate = {
   steamId64: 76561198000000002n,
 };
 const candidates = [candidateA, candidateB];
+/** Stamp that makes a player due again after {@link STEAM_REFRESH_RETRY_MS}. */
+const RETRY_STAMP = new Date(NOW.getTime() - STEAM_REFRESH_STALE_MS + STEAM_REFRESH_RETRY_MS);
 
 function profile(name: string): SteamProfile {
   return {
@@ -131,8 +134,9 @@ describe('runSteamRefreshTick', () => {
     expect(testDeps.saveSnapshot).toHaveBeenCalledWith('player-a', expect.any(Object));
     // player-b failed (missing owned games) — its steamCheckedAt is still
     // touched so it does not permanently sort first in every future batch
-    // (findCandidates orders by steamCheckedAt ASC NULLS FIRST).
-    expect(testDeps.markAttempted).toHaveBeenCalledExactlyOnceWith('player-b', NOW);
+    // (findCandidates orders by steamCheckedAt ASC NULLS FIRST). The failure is
+    // transient, so it is due again after the short retry delay, not in a week.
+    expect(testDeps.markAttempted).toHaveBeenCalledExactlyOnceWith('player-b', RETRY_STAMP);
   });
 
   it('does not turn an omitted ban response into a false clean record, and marks the omitted player attempted', async () => {
@@ -169,7 +173,58 @@ describe('runSteamRefreshTick', () => {
     });
     expect(testDeps.saveSnapshot).toHaveBeenCalledOnce();
     expect(testDeps.saveSnapshot).toHaveBeenCalledWith('player-a', expect.any(Object));
-    expect(testDeps.markAttempted).toHaveBeenCalledExactlyOnceWith('player-b', NOW);
+    expect(testDeps.markAttempted).toHaveBeenCalledExactlyOnceWith('player-b', RETRY_STAMP);
+  });
+
+  it('isolates a row the database rejects: the other players are saved and the bad row is stamped', async () => {
+    const testDeps = deps({
+      fetchOwnedGames: vi.fn().mockResolvedValue(owned(600)),
+      saveSnapshot: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('invalid input syntax'))
+        .mockResolvedValue(undefined),
+    });
+
+    await expect(runSteamRefreshTick(testDeps)).resolves.toEqual({
+      disabled: false,
+      selected: 2,
+      updated: 1,
+      failed: 1,
+    });
+    expect(testDeps.saveSnapshot).toHaveBeenCalledTimes(2);
+    expect(testDeps.saveSnapshot).toHaveBeenLastCalledWith('player-b', expect.any(Object));
+    expect(testDeps.markAttempted).toHaveBeenCalledExactlyOnceWith('player-a', NOW);
+    expect(testDeps.diag.emit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'steam_refresh.run_partial' }),
+    );
+  });
+
+  it('survives markAttempted failing for a failed row', async () => {
+    const testDeps = deps({
+      fetchOwnedGames: vi.fn().mockResolvedValue(owned(600)),
+      saveSnapshot: vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined),
+      markAttempted: vi.fn().mockRejectedValue(new Error('db down')),
+    });
+
+    await expect(runSteamRefreshTick(testDeps)).resolves.toMatchObject({ updated: 1, failed: 1 });
+  });
+
+  it('stores a null account creation date when Steam sends an out-of-range timestamp', async () => {
+    const testDeps = deps({
+      fetchOwnedGames: vi.fn().mockResolvedValue(owned(600)),
+      fetchProfiles: vi.fn().mockResolvedValue(
+        new Map([
+          [String(candidateA.steamId64), { ...profile('Alpha'), createdAt: 9e15 }],
+          [String(candidateB.steamId64), profile('Bravo')],
+        ]),
+      ),
+    });
+
+    await expect(runSteamRefreshTick(testDeps)).resolves.toMatchObject({ updated: 2, failed: 0 });
+    expect(testDeps.saveSnapshot).toHaveBeenCalledWith(
+      'player-a',
+      expect.objectContaining({ steamAccountCreatedAt: null }),
+    );
   });
 
   it('fails the tick without writes when a shared batch request fails', async () => {

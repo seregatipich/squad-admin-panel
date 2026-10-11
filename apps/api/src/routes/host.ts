@@ -13,6 +13,9 @@ const queryBoolean = z
 
 const hostMetricsSample = z.array(z.number());
 
+/** `error` of `GET /api/v1/host/bridge-status` when the bridge ping fails. */
+export const BRIDGE_UNREACHABLE = 'bridge_unreachable';
+
 const hostRoutes: FastifyPluginAsync = async (base) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
 
@@ -52,12 +55,18 @@ const hostRoutes: FastifyPluginAsync = async (base) => {
     },
   );
 
+  /**
+   * Bridge reachability for the dashboard. A failed ping answers the stable
+   * code {@link BRIDGE_UNREACHABLE} and logs the cause: the raw error text
+   * (socket path, Node errno) is not shown to every `host:view` holder, the
+   * same rule `/ready` follows (`plugins/health.ts`).
+   */
   app.get(
     '/api/v1/host/bridge-status',
     {
       config: { permissions: ['host:view'], audit: false },
     },
-    async () => {
+    async (req) => {
       try {
         const start = Date.now();
         const res = await app.bridge.ping();
@@ -68,9 +77,10 @@ const hostRoutes: FastifyPluginAsync = async (base) => {
           round_trip_ms: Date.now() - start,
         };
       } catch (err) {
+        req.log.warn({ err: (err as Error).message }, 'bridge-status ping failed');
         return {
           connected: false,
-          error: (err as Error).message,
+          error: BRIDGE_UNREACHABLE,
         };
       }
     },

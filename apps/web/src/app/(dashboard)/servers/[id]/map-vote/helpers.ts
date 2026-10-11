@@ -58,13 +58,38 @@ export interface CatalogLayer {
   deprecated: boolean;
 }
 
-/** Editable map-vote settings, camelCase page state for `PUT /map-vote/settings`. */
+/**
+ * Editable map-vote settings, camelCase page state for `PUT /map-vote/settings`.
+ * The cooldowns stay the raw text of their inputs: `Number('')` is `0`, so an
+ * emptied field would otherwise be saved as a valid cooldown of zero matches.
+ */
 export interface MapVoteSettingsForm {
   enabled: boolean;
   selection: 'weighted_random' | 'least_recently_played';
-  layerCooldown: number;
-  mapCooldown: number;
+  layerCooldown: string;
+  mapCooldown: string;
   broadcastTemplate: string;
+}
+
+/**
+ * A candidate row in the editor: the server's row with the weight kept as the
+ * raw text of its input, validated on submit (see {@link MapVoteSettingsForm}).
+ */
+export type CandidateDraft = Omit<MapVoteCandidate, 'weight'> & { weight: string };
+
+/** Turns the candidates of `GET /map-vote` into editor rows. */
+export function toCandidateDrafts(candidates: readonly MapVoteCandidate[]): CandidateDraft[] {
+  return candidates.map((candidate) => ({ ...candidate, weight: String(candidate.weight) }));
+}
+
+/**
+ * Parses the text of a whole-number input. `Number()` alone would turn an empty
+ * or blank string into `0` and `'1e1'` into `10`, so only plain digits count.
+ *
+ * @returns The number, or `NaN` when the text is not a plain non-negative integer.
+ */
+export function parseWholeNumber(raw: string): number {
+  return /^\d+$/.test(raw.trim()) ? Number(raw) : Number.NaN;
 }
 
 /** Weight must be an integer in 1..100 (mirrors the API/DB constraint). */
@@ -81,9 +106,9 @@ export function isValidCooldown(value: number): boolean {
  * Validates the candidate list before `PUT /map-vote/candidates`.
  * Returns a Russian error message, or null when the list is valid.
  */
-export function validateCandidates(candidates: readonly MapVoteCandidate[]): string | null {
+export function validateCandidates(candidates: readonly CandidateDraft[]): string | null {
   for (const candidate of candidates) {
-    if (!isValidWeight(candidate.weight)) {
+    if (!isValidWeight(parseWholeNumber(candidate.weight))) {
       return `Вес слоя «${candidate.layer}» должен быть целым числом от 1 до 100.`;
     }
   }
@@ -99,7 +124,10 @@ export function validateSettings(
   form: MapVoteSettingsForm,
   enabledCandidateCount: number,
 ): string | null {
-  if (!isValidCooldown(form.layerCooldown) || !isValidCooldown(form.mapCooldown)) {
+  if (
+    !isValidCooldown(parseWholeNumber(form.layerCooldown)) ||
+    !isValidCooldown(parseWholeNumber(form.mapCooldown))
+  ) {
     return 'Кулдауны должны быть целыми числами от 0 до 20.';
   }
   if (form.broadcastTemplate.length > 300) {
@@ -111,7 +139,10 @@ export function validateSettings(
   return null;
 }
 
-/** Builds the `PUT /map-vote/settings` body (empty template becomes null). */
+/**
+ * Builds the `PUT /map-vote/settings` body (empty template becomes null).
+ * Call it after {@link validateSettings}: the cooldowns are parsed, not checked.
+ */
 export function buildSettingsPayload(form: MapVoteSettingsForm): {
   enabled: boolean;
   selection: 'weighted_random' | 'least_recently_played';
@@ -122,15 +153,18 @@ export function buildSettingsPayload(form: MapVoteSettingsForm): {
   return {
     enabled: form.enabled,
     selection: form.selection,
-    layer_cooldown: form.layerCooldown,
-    map_cooldown: form.mapCooldown,
+    layer_cooldown: parseWholeNumber(form.layerCooldown),
+    map_cooldown: parseWholeNumber(form.mapCooldown),
     broadcast_template: form.broadcastTemplate.trim() === '' ? null : form.broadcastTemplate,
   };
 }
 
-/** Builds the `PUT /map-vote/candidates` body from the current editor rows. */
+/**
+ * Builds the `PUT /map-vote/candidates` body from the current editor rows.
+ * Call it after {@link validateCandidates}: the weights are parsed, not checked.
+ */
 export function buildCandidatesPayload(
-  candidates: readonly MapVoteCandidate[],
+  candidates: readonly CandidateDraft[],
   confirmDeprecated: boolean,
 ): {
   candidates: Array<{ layer: string; weight: number; enabled: boolean }>;
@@ -140,7 +174,11 @@ export function buildCandidatesPayload(
     candidates: Array<{ layer: string; weight: number; enabled: boolean }>;
     confirm_deprecated?: boolean;
   } = {
-    candidates: candidates.map((c) => ({ layer: c.layer, weight: c.weight, enabled: c.enabled })),
+    candidates: candidates.map((c) => ({
+      layer: c.layer,
+      weight: parseWholeNumber(c.weight),
+      enabled: c.enabled,
+    })),
   };
   if (confirmDeprecated) body.confirm_deprecated = true;
   return body;
@@ -148,9 +186,9 @@ export function buildCandidatesPayload(
 
 /** Appends a catalog layer as a new candidate; duplicates are ignored. */
 export function addCandidate(
-  candidates: readonly MapVoteCandidate[],
+  candidates: readonly CandidateDraft[],
   layer: { name: string; map: string; gamemode: string; deprecated: boolean },
-): MapVoteCandidate[] {
+): CandidateDraft[] {
   if (candidates.some((c) => c.layer === layer.name)) return [...candidates];
   return [
     ...candidates,
@@ -158,7 +196,7 @@ export function addCandidate(
       layer: layer.name,
       map: layer.map,
       gamemode: layer.gamemode,
-      weight: 1,
+      weight: '1',
       enabled: true,
       deprecated: layer.deprecated,
     },
@@ -167,9 +205,9 @@ export function addCandidate(
 
 /** Removes the candidate at `index`. */
 export function removeCandidateAt(
-  candidates: readonly MapVoteCandidate[],
+  candidates: readonly CandidateDraft[],
   index: number,
-): MapVoteCandidate[] {
+): CandidateDraft[] {
   return candidates.filter((_, i) => i !== index);
 }
 
@@ -180,8 +218,24 @@ const ERROR_LABELS: Record<string, string> = {
   duplicate_layer: 'Слой указан в списке дважды.',
   forbidden: 'Недостаточно прав для этого действия.',
   settings_not_found: 'Настройки сервера не найдены.',
-  no_enabled_candidates: 'Нельзя включить автовыбор без включённых кандидатов.',
+  no_enabled_candidates:
+    'Автовыбор не может работать без включённых кандидатов — оставьте в пуле хотя бы один включённый слой или выключите автовыбор.',
 };
+
+const PICK_FAILURE_LABELS: Record<string, string> = {
+  depot_update: 'пропущен: на сервере идёт обновление игры',
+  rcon_enqueue_failed: 'команда на сервер не отправлена (RCON)',
+};
+
+/**
+ * Russian label for why an auto-pick was not applied, so the worker's code
+ * (`depot_update`, `rcon_enqueue_failed`) never reaches the operator.
+ *
+ * @param reason `failure_reason` of a pick row; `null` when the worker recorded none.
+ */
+export function describePickFailure(reason: string | null): string {
+  return (reason && PICK_FAILURE_LABELS[reason]) || 'не применён';
+}
 
 /**
  * Turns a failed map-vote API answer into a Russian message: known error

@@ -1,10 +1,5 @@
-import {
-  ApiError,
-  ApiResponseError,
-  apiFetch,
-  describeHttpError,
-  type RequestOptions,
-} from '@/lib/api';
+import { ApiError, ApiResponseError, apiFetch, type RequestOptions } from '@/lib/api';
+import { describeServerApiError } from '../../server-errors';
 
 /**
  * SRV-6 (#45): License.cfg is a `requires_restart` config — Squad reads it at
@@ -108,18 +103,28 @@ interface ResponseSchema<T> {
   safeParse(data: unknown): { success: true; data: T } | { success: false };
 }
 
+const CYRILLIC = /[А-Яа-яЁё]/;
+
 /**
- * Builds the operator-facing message of a failed settings request.
+ * Builds the operator-facing message of a failed settings request, always in
+ * Russian.
  *
  * @param error - Value caught from `apiFetch`/`fetchValidated`.
- * @returns For an API answer the body's `message`, else its `error`, else
- *   `HTTP <status>`; for anything else (network failure, bad body) the error's
- *   own message.
+ * @returns For an API answer a Russian `message` of its body when it carries
+ *   one, else the Russian text of its `error` code, else a caption for the
+ *   HTTP status (the validator's English `message` is never shown); for
+ *   anything else the error's own message when it is Russian (e.g. the
+ *   response-drift error of {@link fetchValidated}), else a lost-connection
+ *   caption.
  */
 export function describeSettingsError(error: unknown): string {
-  if (!(error instanceof ApiError)) return describeHttpError(error);
-  const body = error.jsonBody<{ message?: string; error?: string }>();
-  return body?.message ?? body?.error ?? `HTTP ${error.status}`;
+  if (error instanceof ApiError) {
+    const message = error.jsonBody<{ message?: unknown }>()?.message;
+    if (typeof message === 'string' && CYRILLIC.test(message)) return message;
+    return describeServerApiError(error);
+  }
+  if (error instanceof Error && CYRILLIC.test(error.message)) return error.message;
+  return describeServerApiError(error);
 }
 
 /**

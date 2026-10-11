@@ -20,6 +20,25 @@ import { sendRconCommandViaWorker } from '../rcon-worker-command.js';
 import { configPath, hex, sha256 } from './common.js';
 
 /**
+ * Mode `Rcon.cfg` is written with: it holds the RCON password in plaintext, and
+ * the ServerConfig directory is visible to the host and to other containers, so
+ * "other" gets no access. `docker/squad-server-entrypoint.sh` re-owns the group
+ * to Squad's gid and keeps 0640 on every container start, which is when Squad
+ * reads this file. Every other config keeps the bridge default (0644).
+ */
+const RCON_CFG_FILE_MODE = 0o640;
+
+/** The `file_atomic_write` arguments for config `name` holding `content` on disk. */
+function diskWrite(
+  serverId: string,
+  name: AllowedConfigFile,
+  content: string,
+): { path: string; content: string; mode?: number } {
+  const path = configPath(serverId, name);
+  return name === 'Rcon.cfg' ? { path, content, mode: RCON_CFG_FILE_MODE } : { path, content };
+}
+
+/**
  * Thrown by {@link writeVersion} when the server does not exist or is
  * soft-deleted (#281): the bridge would recreate its config directory and the
  * history row would land on an archived server.
@@ -30,6 +49,20 @@ class ConfigServerNotFoundError extends Error {
   constructor() {
     super('not_found');
     this.name = 'ConfigServerNotFoundError';
+  }
+}
+
+/**
+ * Thrown by {@link writeVersion} when `opts.baseSha256` no longer matches the
+ * file on disk: someone else changed it after the caller read it (#608).
+ * Carries the digest now on disk so the caller can report it.
+ */
+export class ConfigStaleBaseError extends Error {
+  readonly statusCode = 409;
+
+  constructor(readonly currentSha256: string | null) {
+    super('stale_base');
+    this.name = 'ConfigStaleBaseError';
   }
 }
 
@@ -74,6 +107,11 @@ async function withConfigFileLock<T>(
  * history) alongside `disk_repaired` and, when a write happened, the `reload`
  * outcome.
  *
+ * `opts.baseSha256` is the lost-update guard (#608): the digest of the on-disk
+ * bytes the caller's content was derived from. It is compared with the disk
+ * inside the lock, so two writers holding the same base cannot both pass the
+ * check; the loser gets {@link ConfigStaleBaseError} and nothing is written.
+ *
  * `Rcon.cfg` (#10, #280): a masked `Password=` line is replaced with the
  * panel's password before the disk write, the stored history row carries the
  * masked rendering, and its `sha256` is the digest of the bytes on disk. The
@@ -84,6 +122,8 @@ async function withConfigFileLock<T>(
  * Monaco editor, and by the unban flow, which rewrites `Bans.cfg`.
  *
  * @throws {ConfigServerNotFoundError} 404 when the server is unknown or deleted.
+ * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is set and the file
+ *   on disk no longer has that digest.
  * @throws {RconPasswordUnavailableError} 422 when a masked `Rcon.cfg` has no
  *   real password to fill in.
  * @throws {RconCredentialsManagedError} 422 when an `Rcon.cfg` write would move
@@ -97,7 +137,7 @@ export async function writeVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; baseSha256?: string },
 ) {
   // #10: `content` may carry the masked RCON password (editor round-trip or a
   // masked history row). The disk gets the real bytes and the sha describes
@@ -140,7 +180,7 @@ async function persistVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; baseSha256?: string },
 ) {
   const live = await db
     .select({ id: servers.id })
@@ -148,6 +188,17 @@ async function persistVersion(
     .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
     .limit(1);
   if (live.length === 0) throw new ConfigServerNotFoundError();
+
+  if (opts?.baseSha256) {
+    let diskSha256: string | null = null;
+    try {
+      const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });
+      diskSha256 = hex(sha256(onDisk.content));
+    } catch {
+      diskSha256 = null;
+    }
+    if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
+  }
 
   // read previous for parent_version_id linkage (best-effort)
   const prev = await db
@@ -176,7 +227,7 @@ async function persistVersion(
     }
     const wroteDisk = Boolean(opts?.force) || !diskInSync;
     if (wroteDisk) {
-      await app.bridge.fileAtomicWrite({ path: configPath(serverId, name), content: diskContent });
+      await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
     }
     return {
       wroteDisk,
@@ -204,7 +255,7 @@ async function persistVersion(
       message,
     })
     .returning({ id: configVersions.id, createdAt: configVersions.createdAt });
-  await app.bridge.fileAtomicWrite({ path: configPath(serverId, name), content: diskContent });
+  await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
   return {
     wroteDisk: true,
     response: {

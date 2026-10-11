@@ -177,4 +177,135 @@ describe('SquadMessageModal', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  async function sendMessage(text = 'Push the flag') {
+    const input = await screen.findByPlaceholderText(/текст сообщения/i);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
+  }
+
+  function answerWith(body: unknown, status = 200) {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({ message: () => Promise.resolve(new Response(JSON.stringify(body), { status })) }),
+    );
+  }
+
+  it(
+    'uses a single-line field, so a newline can never reach the RCON worker',
+    async () => {
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      const input = await screen.findByPlaceholderText(/текст сообщения/i);
+      expect(input.tagName).toBe('INPUT');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'flattens a multi-line template into one line',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) =>
+          String(input).endsWith('/api/v1/message-templates')
+            ? Promise.resolve(
+                new Response(
+                  JSON.stringify([
+                    { ...TEMPLATES[0], title: 'Две строки', body: 'Строка 1\nСтрока 2' },
+                  ]),
+                ),
+              )
+            : Promise.reject(new Error('unexpected fetch')),
+        ),
+      );
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      fireEvent.click(await screen.findByText('Две строки'));
+
+      expect(await screen.findByPlaceholderText(/текст сообщения/i)).toHaveValue(
+        'Строка 1 Строка 2',
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'reports an empty squad instead of claiming the message was sent',
+    async () => {
+      answerWith({ ok: true, squad_id: 2, team_id: 1, recipients: [] });
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(await screen.findByText('Сообщение никому не доставлено')).toBeInTheDocument();
+      expect(screen.queryByText('Сообщение отправлено')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'reports the delivered count and names the members who did not get the message',
+    async () => {
+      answerWith({
+        ok: true,
+        recipients: [
+          { target: 'a', name: 'Alpha', ok: true },
+          { target: 'b', name: 'Bravo', ok: false, reason: 'rcon_failed' },
+          { target: 'c', name: 'Charlie', ok: true },
+        ],
+      });
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(await screen.findByText('Доставлено 2 из 3')).toBeInTheDocument();
+      expect(screen.getByText('Не доставлено: Bravo')).toBeInTheDocument();
+      expect(screen.queryByText('Сообщение отправлено')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'says «Сообщение отправлено» when every member received it',
+    async () => {
+      answerWith({ ok: true, recipients: [{ target: 'a', name: 'Alpha', ok: true }] });
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text for the machine error code',
+    async () => {
+      answerWith({ error: 'squad_message_failed', recipients: [] }, 502);
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(
+        await screen.findByText('Сообщение не доставлено ни одному игроку отряда'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('squad_message_failed')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'ignores the close button while the request is in flight',
+    async () => {
+      const onOpenChange = vi.fn();
+      vi.stubGlobal('fetch', mockFetch({ message: () => new Promise<Response>(() => undefined) }));
+      render(<SquadMessageModal target={TARGET} onOpenChange={onOpenChange} />);
+      await sendMessage();
+      const modal = screen.getByRole('dialog', { name: /Сообщение отряду/ });
+      await waitFor(() =>
+        expect(within(modal).getByRole('button', { name: 'Отмена' })).toBeDisabled(),
+      );
+
+      fireEvent.click(within(modal).getByRole('button', { name: 'Закрыть' }));
+
+      expect(onOpenChange).not.toHaveBeenCalled();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

@@ -76,3 +76,59 @@ export function buildPlayersListQuery(
   if (trimmed.length > 0 && trimmed.length <= 64) params.set('q', trimmed);
   return params.toString();
 }
+
+/** Everything the list page mirrors into its address bar. */
+export interface PlayersViewState {
+  sort: PlayerSortState;
+  onlyNew: boolean;
+  onlyOnline: boolean;
+  page: number;
+  q: string;
+}
+
+interface ParamsLike {
+  get(key: string): string | null;
+}
+
+/**
+ * Restores the list view from the page's search params, so returning from a
+ * player dossier lands on the same page, sort and filters. Unknown or
+ * malformed values fall back to the defaults.
+ *
+ * @param params - The current search params (`useSearchParams()`).
+ * @returns The view state to start the page with.
+ */
+export function parsePlayersViewParams(params: ParamsLike): PlayersViewState {
+  const key = PLAYER_SORT_KEYS.find((candidate) => candidate === params.get('sort'));
+  const dir = params.get('dir');
+  const pageRaw = Number.parseInt(params.get('page') ?? '1', 10);
+  return {
+    sort: key
+      ? { key, dir: dir === 'asc' || dir === 'desc' ? dir : COLUMN_DEFAULT_DIR[key] }
+      : DEFAULT_SORT_STATE,
+    onlyNew: params.get('new') === '1',
+    onlyOnline: params.get('online') === '1',
+    page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1,
+    q: params.get('q') ?? '',
+  };
+}
+
+/**
+ * Serializes the list view for the page's own address bar (not the API
+ * query): defaults are omitted, so the default view has an empty query string.
+ *
+ * @param state - The view to mirror into the URL.
+ * @returns The querystring without the leading `?`.
+ */
+export function buildPlayersViewQuery(state: PlayersViewState): string {
+  const params = new URLSearchParams();
+  if (state.sort.key !== DEFAULT_SORT_STATE.key || state.sort.dir !== DEFAULT_SORT_STATE.dir) {
+    params.set('sort', state.sort.key);
+    params.set('dir', state.sort.dir);
+  }
+  if (state.onlyNew) params.set('new', '1');
+  if (state.onlyOnline) params.set('online', '1');
+  if (state.page > 1) params.set('page', String(state.page));
+  if (state.q.trim() !== '') params.set('q', state.q.trim());
+  return params.toString();
+}

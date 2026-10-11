@@ -38,6 +38,7 @@ Read `media_publications.error`:
 | `youtube_unsupported_kind` | YouTube only accepts `video/*` media. |
 | `youtube_auth_failed` | Google rejected the refresh token or client credentials; replace them. |
 | `telegram_rejected: ...` | Telegram refused the request, for example the bot is not an admin of the chat. |
+| `telegram_delivery_unknown: ...` | The request may have reached Telegram but no response came back (timeout or a connection reset mid-upload). The worker does not resend, since the media could be posted twice. Check the chat; if the post is missing, delete the publication row and publish again. |
 | `telegram_missing_message_id` | Telegram accepted the upload but returned no message id; check the chat before queueing it again to avoid a duplicate post. |
 | `youtube_initiate_rejected_<status>: ...`, `youtube_upload_rejected_<status>: ...` | Google rejected the request permanently. |
 | `upload_interrupted` | The upload kept dying with the worker (see above). |

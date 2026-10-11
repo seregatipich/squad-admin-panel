@@ -1,9 +1,10 @@
 'use client';
 
 import { isValidCron5, minCron5IntervalMinutes } from '@squad/shared-types';
-import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TemplatePicker } from '@/components/TemplatePicker';
 import {
+  AlertDialog,
   Badge,
   Button,
   Card,
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiResult, apiSend, describeHttpError } from '@/lib/api';
 import type { MessageTemplate } from '@/lib/messageTemplates';
+import { describeServerApiError } from '../../server-errors';
 
 type TaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
 type ScheduleMode = 'one_off' | 'cron';
@@ -38,6 +40,8 @@ const MIN_BROADCAST_INTERVAL_MINUTES = 5;
 const MAX_ROTATION_MESSAGES = 10;
 /** Mirrors BROADCAST_MESSAGE_MAX in the scheduled-tasks API (AdminBroadcast cap). */
 const BROADCAST_MESSAGE_MAX = 300;
+/** Mirrors PAST_SCHEDULE_TOLERANCE_MS in the scheduled-tasks API (`schedule_in_past`). */
+const PAST_SCHEDULE_TOLERANCE_MS = 60_000;
 
 interface ScheduledTask {
   id: string;
@@ -112,6 +116,17 @@ function isLayerType(taskType: TaskType): boolean {
   return taskType === 'set_next_layer' || taskType === 'change_layer';
 }
 
+/** Milliseconds of a `datetime-local` value read as UTC; `NaN` for an incomplete value. */
+function utcMillis(localValue: string): number {
+  return Date.parse(`${localValue}Z`);
+}
+
+/** ISO form of a run timestamp; the raw value when it is not a valid date. */
+function formatRunTime(value: string): string {
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? value : time.toISOString();
+}
+
 /**
  * AUTO-2 (#73): manages the general `scheduled_tasks` for a server — restart,
  * layer change (`set_next_layer`/`change_layer`) and broadcast actions run on a
@@ -128,9 +143,18 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [caps, setCaps] = useState<Capabilities>(EMPTY_CAPS);
   const [pool, setPool] = useState<LayerRow[]>([]);
   const [loading, setLoading] = useState(true);
+  // Distinguishes "the load failed" from "there is nothing": caps and tasks
+  // default to empty, which must never be read as a permission problem or an
+  // empty schedule.
+  const [loaded, setLoaded] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [taskToDelete, setTaskToDelete] = useState<ScheduledTask | null>(null);
+  // Generation of the newest load: a response of an older one (another server,
+  // or a refresh that lost the race) never reaches state.
+  const loadSeq = useRef(0);
 
   const [name, setName] = useState('');
   const [taskType, setTaskType] = useState<TaskType>('restart');
@@ -147,6 +171,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setErr(null);
     try {
       const [tasksBody, historyBody, layersBody] = await Promise.all([
@@ -156,10 +181,12 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         apiFetch<{ runs: TaskRun[] }>(`/api/v1/servers/${id}/scheduled-tasks/history`),
         apiFetch<{ rows: LayerRow[] }>('/api/v1/layers'),
       ]);
+      if (seq !== loadSeq.current) return;
       setTasks(tasksBody.tasks);
       setCaps(tasksBody.capabilities);
       setRuns(historyBody.runs);
       setPool(layersBody.rows);
+      setLoaded(true);
 
       // Broadcast extras (templates + servers) are best-effort: a failure here
       // only disables the template picker / server multi-select, never the page.
@@ -168,20 +195,36 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
           apiResult<MessageTemplate[]>('/api/v1/message-templates'),
           apiResult<{ items: ServerRow[] }>('/api/v1/servers'),
         ]);
+        if (seq !== loadSeq.current) return;
         if (templatesRes.ok) setTemplates(templatesRes.data);
         if (serversRes.ok) setServerList(serversRes.data.items ?? []);
       } catch {
         // ignore — broadcast extras stay empty
       }
     } catch (e) {
-      setErr(describeHttpError(e));
+      if (seq === loadSeq.current) setErr(describeHttpError(e));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [id]);
 
+  // Mutations reload through this ref: a closure captured at click time would
+  // reload the server the page showed then, not the one it shows now.
+  const loadRef = useRef(load);
   useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+
+  useEffect(() => {
+    setLoading(true);
+    setLoaded(false);
+    setTasks([]);
+    setRuns([]);
+    setCaps(EMPTY_CAPS);
     void load();
+    return () => {
+      loadSeq.current += 1;
+    };
   }, [load]);
 
   const allowedTypes = useMemo(() => ALL_TASK_TYPES.filter((t) => caps[t]), [caps]);
@@ -242,9 +285,14 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const cronInvalid =
     scheduleMode === 'cron' && recurrence.trim() !== '' && !isValidCron5(recurrence);
 
+  const scheduledInPast =
+    scheduleMode === 'one_off' &&
+    !Number.isNaN(utcMillis(scheduledAt)) &&
+    utcMillis(scheduledAt) < Date.now() - PAST_SCHEDULE_TOLERANCE_MS;
+
   const scheduleValid =
     scheduleMode === 'one_off'
-      ? scheduledAt !== ''
+      ? !Number.isNaN(utcMillis(scheduledAt)) && !scheduledInPast
       : recurrence.trim() !== '' && isValidCron5(recurrence);
   const paramsValid =
     taskType === 'restart'
@@ -276,7 +324,10 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       if (scheduleMode === 'one_off') body.scheduled_at = new Date(`${scheduledAt}Z`).toISOString();
       else body.recurrence = recurrence.trim();
 
-      await apiSend(`/api/v1/servers/${id}/scheduled-tasks`, { method: 'POST', json: body });
+      const created = await apiFetch<{ also_created?: { id: string; server_id: string }[] }>(
+        `/api/v1/servers/${id}/scheduled-tasks`,
+        { method: 'POST', json: body },
+      );
       setName('');
       setLayer('');
       setMessage('');
@@ -284,42 +335,86 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       setRecurrence('');
       setRotation([]);
       setSelectedServerIds([]);
-      setMsg('Задача создана');
-      await load();
+      // A broadcast fan-out creates one independent task per server: say where
+      // the copies went, because each one is edited and deleted on its own page.
+      const copies = (created.also_created ?? []).map(
+        (copy) =>
+          serverList.find((server) => server.id === copy.server_id)?.display_name ?? copy.server_id,
+      );
+      setMsg(
+        copies.length > 0
+          ? `Задача создана. Копии созданы на серверах: ${copies.join(', ')}. Каждая копия редактируется и удаляется отдельно, на странице расписания своего сервера.`
+          : 'Задача создана',
+      );
+      await loadRef.current();
     } catch (e) {
-      setErr(describeHttpError(e, true));
+      setErr(describeServerApiError(e));
     } finally {
       setSaving(false);
     }
   }
 
   async function toggle(task: ScheduledTask) {
+    if (busyTaskId) return;
+    setBusyTaskId(task.id);
     setErr(null);
     try {
       await apiSend(`/api/v1/servers/${id}/scheduled-tasks/${task.id}`, {
         method: 'PATCH',
         json: { enabled: !task.enabled },
       });
-      await load();
+      await loadRef.current();
     } catch (e) {
-      setErr(describeHttpError(e));
+      setErr(describeServerApiError(e));
+    } finally {
+      setBusyTaskId(null);
     }
   }
 
   async function remove(task: ScheduledTask) {
+    if (busyTaskId) return;
+    setBusyTaskId(task.id);
     setErr(null);
     try {
       await apiSend(`/api/v1/servers/${id}/scheduled-tasks/${task.id}`, { method: 'DELETE' });
-      await load();
+      await loadRef.current();
     } catch (e) {
-      setErr(describeHttpError(e));
+      setErr(describeServerApiError(e));
+    } finally {
+      setBusyTaskId(null);
     }
+  }
+
+  /** A broadcast may have copies on other servers, so its deletion is confirmed first. */
+  function requestRemove(task: ScheduledTask) {
+    if (task.task_type === 'broadcast') {
+      setTaskToDelete(task);
+      return;
+    }
+    void remove(task);
   }
 
   if (loading) {
     return (
       <PageContainer width="wide">
         <Skeleton variant="row" count={6} label="Планировщик загружается" />
+      </PageContainer>
+    );
+  }
+
+  if (!loaded) {
+    return (
+      <PageContainer width="wide">
+        <InlineBanner
+          tone="crit"
+          title="Не удалось загрузить расписание"
+          description={err ?? undefined}
+          action={
+            <Button size="sm" onClick={() => void load()}>
+              Повторить
+            </Button>
+          }
+        />
       </PageContainer>
     );
   }
@@ -400,10 +495,20 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               </div>
               {canManage(task.task_type) ? (
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => toggle(task)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busyTaskId === task.id}
+                    onClick={() => toggle(task)}
+                  >
                     {task.enabled ? 'выключить' : 'включить'}
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => remove(task)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busyTaskId === task.id}
+                    onClick={() => requestRemove(task)}
+                  >
                     удалить
                   </Button>
                 </div>
@@ -539,7 +644,12 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               </FieldRow>
 
               {scheduleMode === 'one_off' ? (
-                <FieldRow label="Дата и время (UTC)">
+                <FieldRow
+                  label="Дата и время (UTC)"
+                  error={
+                    scheduledInPast ? 'Это время уже прошло: выберите момент в будущем.' : undefined
+                  }
+                >
                   <TextInput
                     type="datetime-local"
                     value={scheduledAt}
@@ -596,7 +706,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               <TableBody>
                 {runs.map((run) => (
                   <TableRow key={run.id}>
-                    <Td>{new Date(run.executed_at).toISOString()}</Td>
+                    <Td>{formatRunTime(run.executed_at)}</Td>
                     <Td>{run.task_name}</Td>
                     <Td>
                       <Badge tone={STATUS_TONE[run.status]}>{STATUS_LABELS[run.status]}</Badge>
@@ -608,6 +718,23 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
           )}
         </div>
       </Card>
+
+      <AlertDialog
+        open={taskToDelete !== null}
+        onClose={() => setTaskToDelete(null)}
+        title="Удалить оповещение"
+        body={`Задача «${taskToDelete?.name ?? ''}» будет удалена только на этом сервере. Если оповещение создавалось сразу для нескольких серверов, его копии на других серверах останутся — удалите их на страницах расписания этих серверов.`}
+        confirmLabel="Удалить"
+        cancelLabel="Отмена"
+        tone="destructive"
+        busy={busyTaskId !== null}
+        onConfirm={async () => {
+          if (!taskToDelete) return;
+          const task = taskToDelete;
+          setTaskToDelete(null);
+          await remove(task);
+        }}
+      />
     </PageContainer>
   );
 }

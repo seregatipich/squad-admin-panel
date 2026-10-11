@@ -101,6 +101,7 @@ interface LogSections {
 async function collectLogSections(
   app: FastifyInstance,
   servers: readonly ServerRef[],
+  matches: LogEntryFilter,
 ): Promise<LogSections> {
   const sections: LogSections = {
     bridge: [],
@@ -112,6 +113,7 @@ async function collectLogSections(
   };
   const nameById = new Map(servers.map((s) => [s.id, s.display_name]));
   for await (const e of iterateLogs(app)) {
+    if (!matches(e)) continue;
     switch (e.source) {
       case 'bridge':
         sections.bridge.push(fmtEntry(e));
@@ -141,13 +143,24 @@ async function collectLogSections(
   return sections;
 }
 
+/** Predicate deciding which `panel:logs` entries an export keeps. */
+export type LogEntryFilter = (entry: LogEntry) => boolean;
+
+const MATCH_ALL: LogEntryFilter = () => true;
+
+/**
+ * Yields the support bundle text. `matches` narrows only the `panel:logs`
+ * sections; the host metrics, audit slice and game server tails are not log
+ * entries and are always included for the given `servers`.
+ */
 export async function* exportBundle(
   app: FastifyInstance,
   servers: ServerRef[],
+  matches: LogEntryFilter = MATCH_ALL,
 ): AsyncGenerator<string> {
   yield `===== EXPORT panel-logs ${new Date().toISOString()} =====\n`;
 
-  const logs = await collectLogSections(app, servers);
+  const logs = await collectLogSections(app, servers, matches);
 
   yield SECTION('BRIDGE');
   yield* logs.bridge;
@@ -232,11 +245,16 @@ export async function* exportBundle(
  * listener, became an `uncaughtException` and took down the API process, and
  * the gzip stream never ended (#36).
  *
+ * @param matches - Keeps only the `panel:logs` entries it accepts (see {@link exportBundle}).
  * @returns The gzip stream; it errors (and is destroyed) if the export fails.
  */
-export function streamBundle(app: FastifyInstance, servers: ServerRef[]): NodeJS.ReadableStream {
+export function streamBundle(
+  app: FastifyInstance,
+  servers: ServerRef[],
+  matches: LogEntryFilter = MATCH_ALL,
+): NodeJS.ReadableStream {
   const gz = createGzip();
-  pipeline(Readable.from(exportBundle(app, servers), { objectMode: false }), gz, (err) => {
+  pipeline(Readable.from(exportBundle(app, servers, matches), { objectMode: false }), gz, (err) => {
     if (err) app.log.warn({ err }, 'log export failed');
   });
   return gz;

@@ -151,7 +151,7 @@ describe('TeamkillsBrowser moderation column', () => {
     'keeps the response for the current filter even when an older request resolves last',
     async () => {
       // The first (server=all) request is deliberately the slow one; the
-      // second (server=srv-2) fires after a filter change and resolves
+      // second (server=22222222-2222-4222-8222-222222222222) fires after a filter change and resolves
       // first. Without request cancellation, the stale "all" response would
       // land last and overwrite the fresh per-server one.
       const allRequest: { resolve: (() => void) | null } = { resolve: null };
@@ -159,7 +159,7 @@ describe('TeamkillsBrowser moderation column', () => {
         if (url.includes('/api/v1/servers')) {
           return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
         }
-        if (url.includes('serverId=srv-2')) {
+        if (url.includes('serverId=22222222-2222-4222-8222-222222222222')) {
           return Promise.resolve(
             new Response(
               JSON.stringify({ generated_at: SUMMARY.generated_at, rows: [SUMMARY.rows[1]] }),
@@ -182,7 +182,9 @@ describe('TeamkillsBrowser moderation column', () => {
       // The "all" request is now in flight but not yet resolved.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
-      mockUseSearchParams.mockReturnValue(new URLSearchParams('server=srv-2'));
+      mockUseSearchParams.mockReturnValue(
+        new URLSearchParams('server=22222222-2222-4222-8222-222222222222'),
+      );
       rerender(<TeamkillsBrowser />);
       await screen.findAllByText('Charlie TK');
 
@@ -193,6 +195,62 @@ describe('TeamkillsBrowser moderation column', () => {
 
       expect(screen.queryByText('Alpha TK')).not.toBeInTheDocument();
       expect(screen.getByText('Charlie TK')).toBeInTheDocument();
+
+      mockUseSearchParams.mockReturnValue(stableSearchParams);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  // Regression: after a filter change the previous server's rows stayed on
+  // screen with no loading indicator until the new answer arrived.
+  it(
+    'clears the previous rows while the next filter loads',
+    async () => {
+      const serverId = '22222222-2222-4222-8222-222222222222';
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (url.includes('/api/v1/servers')) {
+            return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+          }
+          if (url.includes(`serverId=${serverId}`)) return new Promise<Response>(() => {});
+          return Promise.resolve(new Response(JSON.stringify(SUMMARY), { status: 200 }));
+        }),
+      );
+      const { rerender } = render(<TeamkillsBrowser />);
+      await screen.findAllByText('Alpha TK');
+
+      mockUseSearchParams.mockReturnValue(new URLSearchParams(`server=${serverId}`));
+      rerender(<TeamkillsBrowser />);
+
+      await vi.waitFor(() => expect(screen.queryByText('Alpha TK')).not.toBeInTheDocument());
+      expect(screen.getByRole('status')).toHaveTextContent('Загрузка тимкиллов');
+
+      mockUseSearchParams.mockReturnValue(stableSearchParams);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not send an invalid ?server= value to the API',
+    async () => {
+      const fetchMock = vi.fn((url: string) => {
+        if (url.includes('/api/v1/servers')) {
+          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify(SUMMARY), { status: 200 }));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      mockUseSearchParams.mockReturnValue(new URLSearchParams('server=not-a-uuid'));
+
+      render(<TeamkillsBrowser />);
+      await screen.findAllByText('Alpha TK');
+
+      const summaryCalls = fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes('/api/v1/moderation/teamkills'));
+      expect(summaryCalls.length).toBeGreaterThan(0);
+      expect(summaryCalls.every((url) => !url.includes('serverId='))).toBe(true);
 
       mockUseSearchParams.mockReturnValue(stableSearchParams);
     },

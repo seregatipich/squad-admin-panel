@@ -26,8 +26,9 @@ import {
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -138,6 +139,10 @@ export function ChatArchive() {
     setLoading(true);
     setError(null);
     setLiveRows([]);
+    // A superseded loadMore never clears its busy state (its response is
+    // dropped), and its cursor belongs to the previous filters.
+    setCursor(null);
+    setLoadingMore(false);
     try {
       const data = await apiFetch<ChatListResponse>(
         `/api/v1/chat/messages?${buildApiQuery(filters)}`,
@@ -147,7 +152,7 @@ export function ChatArchive() {
       setCursor(data.next_cursor);
     } catch (err) {
       if (requestIdRef.current !== requestId) return;
-      setError(describeHttpError(err));
+      setError(describeLoadError(err));
       setPageRows([]);
       setCursor(null);
     } finally {
@@ -170,9 +175,10 @@ export function ChatArchive() {
       if (requestIdRef.current !== requestId) return;
       setPageRows((prev) => [...prev, ...data.items.map(apiItemToRow)]);
       setCursor(data.next_cursor);
+      setError(null);
     } catch (err) {
       if (requestIdRef.current !== requestId) return;
-      setError(describeHttpError(err));
+      setError(describeLoadError(err));
     } finally {
       if (requestIdRef.current === requestId) setLoadingMore(false);
     }
@@ -258,60 +264,63 @@ export function ChatArchive() {
             />
           ) : null}
 
-          <Card padding="none">
-            {loading ? (
-              <div className="p-3">
-                <SkeletonTable rows={8} cols={6} label="Загружаем архив чата" />
-              </div>
-            ) : rows.length === 0 ? (
-              <EmptyState
-                variant={filtersApplied ? 'filtered' : 'initial'}
-                title={filtersApplied ? 'Ничего не нашлось' : 'Сообщений пока нет'}
-                description={
-                  filtersApplied
-                    ? 'Ни одно сообщение не подходит под запрос и выбранные фильтры.'
-                    : 'Как только игроки напишут в чат, сообщения появятся здесь.'
-                }
-                action={
-                  filtersApplied ? <Button onClick={resetFilters}>Сбросить фильтр</Button> : null
-                }
-              />
-            ) : (
-              <>
-                <Table ariaLabel="Сообщения чата">
-                  <TableHead>
-                    <TableRow>
-                      <Th>Время</Th>
-                      <Th>Сервер</Th>
-                      <Th>Команда</Th>
-                      <Th>Игрок</Th>
-                      <Th>Канал</Th>
-                      <Th>Сообщение</Th>
-                      {canBan ? <Th align="right">Действия</Th> : null}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {rows.map((row) => (
-                      <ChatTableRow
-                        key={row.key}
-                        row={row}
-                        serverName={serverNames.get(row.serverId)}
-                        canBan={canBan}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
+          {/* A failed load leaves no rows: the banner above says so, an empty-state card would claim there are none. */}
+          {error && !loading && rows.length === 0 ? null : (
+            <Card padding="none">
+              {loading ? (
+                <div className="p-3">
+                  <SkeletonTable rows={8} cols={6} label="Загружаем архив чата" />
+                </div>
+              ) : rows.length === 0 ? (
+                <EmptyState
+                  variant={filtersApplied ? 'filtered' : 'initial'}
+                  title={filtersApplied ? 'Ничего не нашлось' : 'Сообщений пока нет'}
+                  description={
+                    filtersApplied
+                      ? 'Ни одно сообщение не подходит под запрос и выбранные фильтры.'
+                      : 'Как только игроки напишут в чат, сообщения появятся здесь.'
+                  }
+                  action={
+                    filtersApplied ? <Button onClick={resetFilters}>Сбросить фильтр</Button> : null
+                  }
+                />
+              ) : (
+                <>
+                  <Table ariaLabel="Сообщения чата">
+                    <TableHead>
+                      <TableRow>
+                        <Th>Время</Th>
+                        <Th>Сервер</Th>
+                        <Th>Команда</Th>
+                        <Th>Игрок</Th>
+                        <Th>Канал</Th>
+                        <Th>Сообщение</Th>
+                        {canBan ? <Th align="right">Действия</Th> : null}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {rows.map((row) => (
+                        <ChatTableRow
+                          key={row.key}
+                          row={row}
+                          serverName={serverNames.get(row.serverId)}
+                          canBan={canBan}
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
 
-                {cursor ? (
-                  <div className="flex justify-center border-t border-line p-3">
-                    <Button onClick={() => void loadMore()} loading={loadingMore}>
-                      Показать ещё
-                    </Button>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </Card>
+                  {cursor ? (
+                    <div className="flex justify-center border-t border-line p-3">
+                      <Button onClick={() => void loadMore()} loading={loadingMore}>
+                        Показать ещё
+                      </Button>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </Card>
+          )}
         </section>
       </div>
 
@@ -494,6 +503,12 @@ function FilterSidebar({
           <p className="text-xs text-ink-3">
             Живой поток недоступен при фильтре по дате — очистите даты, чтобы получать новые
             сообщения.
+          </p>
+        ) : null}
+        {liveEnabled && liveAvailable && filters.playerQuery ? (
+          <p className="text-xs text-ink-3">
+            Новые сообщения сверяются с запросом по текущему нику, SteamID64 и EOS ID. Сообщения
+            игрока под прежним ником в потоке не появятся — они попадут в список после обновления.
           </p>
         ) : null}
       </div>

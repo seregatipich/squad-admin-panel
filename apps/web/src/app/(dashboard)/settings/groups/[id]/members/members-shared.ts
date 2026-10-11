@@ -1,3 +1,5 @@
+import { describeHttpStatus } from '@/lib/load-error';
+
 export interface Member {
   id: string;
   steam_id64: string | null;
@@ -45,17 +47,19 @@ export const ACTION_ERROR_LABELS: Record<string, string> = {
   owner_role_immutable: 'роль Owner нельзя изменять',
   cannot_remove_last_owner: 'нельзя снять роль с последнего владельца',
   too_many_rows: 'слишком много строк в файле',
+  validation_failed: 'проверьте введённые значения',
 };
 
 /**
  * Builds the banner text for a failed member action, translating the API
- * error codes the members routes return; unknown codes are shown verbatim.
+ * error codes the members routes return; an unknown or missing code falls back
+ * to the Russian HTTP status text, so a machine code never reaches the operator.
  *
  * @param failure Russian description of the attempted action.
  * @param code Error code from the response body, if any.
  * @param status HTTP status used when the body carries no code.
  */
 export function actionErrorText(failure: string, code: unknown, status: number): string {
-  if (typeof code === 'string') return `${failure}: ${ACTION_ERROR_LABELS[code] ?? code}`;
-  return `${failure}: ${status}`;
+  const label = typeof code === 'string' ? ACTION_ERROR_LABELS[code] : undefined;
+  return `${failure}: ${label ?? describeHttpStatus(status)}`;
 }

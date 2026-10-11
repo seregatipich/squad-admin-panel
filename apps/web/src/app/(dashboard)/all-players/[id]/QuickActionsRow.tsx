@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { BanIcon, Button, LogoutIcon, WarningIcon } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+import { invalidateReadCache } from '@/lib/read-cache';
 import {
   QuickModerationDialog,
   type QuickRequest,
@@ -18,7 +20,8 @@ interface PresenceResponse {
  * кикнуть, забанить и забанить ник. Варн/кик/бан идут по RCON и привязаны к
  * серверу, поэтому диалог открывается только когда у игрока есть открытая
  * сессия (presence отдаёт её по `player:view`); для оффлайн-игрока показано
- * короткое пояснение. Бан по нику серверу не нужен — он доступен всегда,
+ * короткое пояснение, а сбой самого запроса presence отличается от «оффлайн»
+ * и предлагает повторить попытку. Бан по нику серверу не нужен — он доступен всегда,
  * когда есть `squad_permissions: ban`.
  */
 export function QuickActionsRow({
@@ -38,6 +41,10 @@ export function QuickActionsRow({
 }) {
   const [dialog, setDialog] = useState<{ request: QuickRequest; serverId: string } | null>(null);
   const [offlineNote, setOfflineNote] = useState(false);
+  const [presenceError, setPresenceError] = useState<{
+    text: string;
+    retry: () => void;
+  } | null>(null);
   const abilities = quickAbilities(permissions);
 
   // Пояснение «игрок оффлайн» гаснет само — иначе висит в шапке вечно.
@@ -50,13 +57,18 @@ export function QuickActionsRow({
   /** Сервер открытой сессии — единственное место, куда можно отправить варн/кик/бан по RCON. */
   async function openAction(action: QuickRequest['action'], banSubject?: 'nick') {
     setOfflineNote(false);
-    let presence: PresenceResponse | null = null;
+    setPresenceError(null);
+    let presence: PresenceResponse;
     try {
       presence = await apiFetch<PresenceResponse>(`/api/v1/players/${playerId}/presence`);
-    } catch {
-      presence = null;
+    } catch (err) {
+      setPresenceError({
+        text: `Не удалось определить, на сервере ли игрок. ${describeLoadError(err)}`,
+        retry: () => void openAction(action, banSubject),
+      });
+      return;
     }
-    const serverId = presence?.sessions?.find((s) => s.disconnected_at === null)?.server_id;
+    const serverId = presence.sessions?.find((s) => s.disconnected_at === null)?.server_id;
     if (!serverId) {
       // Бан по нику и без сессии живёт как name-ban-правило — оффлайн-игроку
       // показываем пояснение только для действий, которым сервер нужен.
@@ -118,13 +130,25 @@ export function QuickActionsRow({
           Игрок сейчас оффлайн — действие через RCON недоступно.
         </span>
       ) : null}
+      {presenceError ? (
+        <span className="col-span-full flex items-center gap-2 text-xs text-crit">
+          {presenceError.text}
+          <Button size="sm" onClick={presenceError.retry}>
+            Повторить
+          </Button>
+        </span>
+      ) : null}
       {dialog ? (
         <QuickModerationDialog
           serverId={dialog.serverId}
           request={dialog.request}
           permissions={permissions}
           onClose={() => setDialog(null)}
-          onApplied={() => setDialog(null)}
+          onApplied={() => {
+            // Действие дописывает журнал модерации игрока — убираем его из кэша чтений.
+            invalidateReadCache(`/api/v1/players/${playerId}`);
+            setDialog(null);
+          }}
         />
       ) : null}
     </>
