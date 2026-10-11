@@ -1,7 +1,8 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import { Button, Card, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -10,6 +11,7 @@ import { announcesMatchBoundary } from '@/lib/live-bus';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   arrivedByHistoryTraversal,
   buildCountApiQuery,
@@ -18,7 +20,6 @@ import {
   buildQueryString,
   clearMatchListScroll,
   isOpenMatch,
-  type MatchFilters,
   type MatchListItem,
   type MatchListScrollSnapshot,
   nextSort,
@@ -38,23 +39,14 @@ import {
   parseServerOptions,
 } from './response-parsers';
 
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `md` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
-
 const NO_SERVERS: ServerOption[] = [];
 
 const matchId = (match: MatchListItem) => match.id;
 
 export function MatchesBrowser() {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
   const currentListHref = useMemo(() => {
     const query = searchParams.toString();
     return query ? `${pathname}?${query}` : pathname;
@@ -89,15 +81,6 @@ export function MatchesBrowser() {
       }
     },
     [],
-  );
-
-  const navigate = useCallback(
-    (partial: Partial<MatchFilters>) => {
-      const nextFilters: MatchFilters = { ...filters, ...partial };
-      const qs = buildQueryString(nextFilters);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
   );
 
   const fetchPage = useCallback(
@@ -230,9 +213,7 @@ export function MatchesBrowser() {
         meta={<span>всего: {total === null ? '…' : total}</span>}
         actions={
           <>
-            <a href={exportUrl} className={DOWNLOAD_LINK_CLASS}>
-              Экспорт CSV
-            </a>
+            <DownloadLink href={exportUrl}>Экспорт CSV</DownloadLink>
             <Button className="lg:hidden" onClick={() => setDrawerOpen(true)}>
               Фильтры
             </Button>

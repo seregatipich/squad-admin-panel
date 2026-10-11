@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BanNickButton } from '@/components/BannedNameRuleModal';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
@@ -31,6 +30,7 @@ import type { LiveEvent } from '@/lib/live-bus';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   apiItemToRow,
   buildApiQuery,
@@ -95,10 +95,7 @@ const SCOPE_TONE: Record<ChatScope, BadgeTone> = {
 const TEAM_TONE: Record<number, BadgeTone> = { 1: 'accent', 2: 'warn' };
 
 export function ChatArchive() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
   const [liveRows, setLiveRows] = useState<ChatRow[]>([]);
   const [liveEnabled, setLiveEnabled] = useState(false);
@@ -124,15 +121,6 @@ export function ChatArchive() {
 
   const liveAvailable = !hasDateFilter(filters);
   const liveOn = liveEnabled && liveAvailable;
-
-  const navigate = useCallback(
-    (partial: Partial<ChatFilters>) => {
-      const next: ChatFilters = { ...filters, ...partial };
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const fetchPage = useCallback(
     (cursor: string | null) =>

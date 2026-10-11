@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import {
   FilterDrawer,
@@ -34,6 +33,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   buildCountApiQuery,
   buildListApiQuery,
@@ -84,10 +84,7 @@ const ORDER_ITEMS = [
 ];
 
 export function VotesBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const fetchPage = useCallback(
@@ -110,15 +107,6 @@ export function VotesBrowser() {
   const refreshCount = count.refresh;
   const fetchedServers =
     useApiResource<ServersResponse>('/api/v1/servers').data?.items ?? NO_SERVERS;
-
-  const navigate = useCallback(
-    (partial: Partial<VoteFilters>) => {
-      const nextFilters: VoteFilters = { ...filters, ...partial };
-      const qs = buildQueryString(nextFilters);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const onVoteEnded = useCallback(() => {
     void refreshCount();

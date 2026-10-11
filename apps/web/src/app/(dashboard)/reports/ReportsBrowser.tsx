@@ -1,7 +1,6 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -21,6 +20,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { buildQueueApiQuery, buildQueueQueryString, totalPages } from '@/lib/queue-filters';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { backToFirstPage, useUrlFilters } from '@/lib/use-url-filters';
 import { groupPendingByTarget, parseFilters, STATUS_FILTERS } from './helpers';
 import { ReportCard } from './ReportCard';
 import { ReportGroupBlock } from './ReportGroupBlock';
@@ -46,10 +46,7 @@ function upsertReport(list: ReportListItem[], incoming: ReportListItem): ReportL
 }
 
 export function ReportsBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = parseFilters(searchParams);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueueQueryString, backToFirstPage);
 
   const [reports, setReports] = useState<ReportListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -61,15 +58,6 @@ export function ReportsBrowser() {
   const loadRequestId = useRef(0);
   const reportsRef = useRef(reports);
   reportsRef.current = reports;
-
-  const navigate = useCallback(
-    (partial: Partial<{ status: '' | ReportStatus; page: number }>) => {
-      const next = { ...filters, ...partial, page: partial.page ?? 1 };
-      const qs = buildQueueQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const { status: filterStatus, page: filterPage } = filters;
   // Only the newest request may write state: a slow answer for the previous
