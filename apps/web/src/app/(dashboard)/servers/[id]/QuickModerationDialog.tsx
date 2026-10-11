@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useMemo, useState } from 'react';
-import { BAN_LENGTHS, BanLengthField } from '@/components/BanLengthField';
+import { BAN_LENGTHS, BanLengthField, isBanLengthValid } from '@/components/BanLengthField';
 import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { TemplatePicker } from '@/components/TemplatePicker';
 import { AlertDialog, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
@@ -173,10 +173,10 @@ export function QuickModerationDialog({
       setError('Отметьте хотя бы один вид бана.');
       return;
     }
-    // «Свой срок» с пустым числом сериализуется в '' — серверный regex
-    // его не примет, поэтому проверяем здесь, на русском.
-    if (action === 'ban' && hasAccountSubject && banLength.trim().length === 0) {
-      setError('Укажите срок бана — число и единицу (часов, дней, недель).');
+    // «Свой срок» с пустым числом сериализуется в '', а с нулём — в '0h', который
+    // API читает как «навсегда»: оба случая отсекаем здесь, на русском.
+    if (action === 'ban' && hasAccountSubject && !isBanLengthValid(banLength)) {
+      setError('Укажите срок бана — число больше нуля и единицу (часов, дней, недель).');
       return;
     }
     setBusy(true);
