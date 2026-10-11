@@ -13,6 +13,8 @@
 #    an ACCESS EXCLUSIVE lock held until the migration transaction commits;
 #    `NOT VALID` plus a separate `VALIDATE CONSTRAINT` (SHARE UPDATE EXCLUSIVE)
 #    does not block writes. Migrations up to 0118 are grandfathered.
+#    Measured on Postgres 18: NOT VALID does not make the migration lock-free,
+#    see rule 3b.
 # 3. New migrations (0139 and later; everything before is the grandfathered
 #    baseline) do not build an index on, or rewrite rows of, a large table
 #    inside the migration transaction (issue: migration lock safety). Every
@@ -27,6 +29,17 @@
 #    flagged: `CREATE INDEX ... ON ONLY` (metadata only; the per-partition
 #    indexes are separate tables), a table created in the same file, and an
 #    UPDATE/DELETE whose statement has a `LIMIT` (one batch).
+# 3b. New migrations (0143 and later) do not add a CHECK or FOREIGN KEY
+#    constraint to a large table even with `NOT VALID`. migrate() runs every
+#    pending migration in one transaction, and measured inside one transaction
+#    `ADD CONSTRAINT ... CHECK ... NOT VALID` holds ACCESS EXCLUSIVE and
+#    `ADD CONSTRAINT ... FOREIGN KEY ... NOT VALID` holds SHARE ROW EXCLUSIVE on
+#    the table (and the referenced one) until commit, and a `VALIDATE
+#    CONSTRAINT` in the same transaction scans every partition under that lock.
+#    The same migrations also build plain indexes on `player_sessions`,
+#    `bonus_transactions` and `player_*history` (rule 3 list). A migration that
+#    really needs one opts out with a `-- migration-lint: allow <reason>` line
+#    (docs/operations/migrations.md, "NOT VALID does not avoid the lock").
 # 4. The journal (meta/_journal.json) and the .sql files agree. Two branches
 #    that each add a migration collide on the journal tail; resolving that by
 #    keeping both sides can leave two files sharing one number, a file with no
@@ -57,6 +70,13 @@ LARGE_PARTITIONED_TABLES='events|chat_messages|combat_events|diagnostic_events|b
 # Migrations up to this number predate the large-table rule and are never edited.
 LAST_UNCHECKED_LARGE_TABLE_MIGRATION=138
 LARGE_TABLES='events|diagnostic_events|combat_events|chat_messages|audit_log|players'
+# Tables whose plain index builds are flagged: LARGE_TABLES plus the other big
+# ledgers and histories (rule 3).
+LARGE_INDEX_TABLES="$LARGE_TABLES|player_sessions|bonus_transactions|player_[a-z_]*history"
+# Migrations up to this number predate the large-table constraint rule (rule 3b).
+LAST_UNCHECKED_LARGE_CONSTRAINT_MIGRATION=142
+# Tables on which even a NOT VALID constraint is flagged (rule 3b).
+LARGE_CONSTRAINT_TABLES='events|chat_messages|combat_events|player_sessions|audit_log|bonus_transactions|diagnostic_events|player_[a-z_]*history'
 
 # Prints one line per violation in the migrations under "$1".
 lint_migrations() {
@@ -100,7 +120,7 @@ lint_large_tables() {
     # One statement per record: drop comments, join lines, split on ';'.
     while IFS= read -r statement; do
       statement=$(sed -E 's/[[:space:]]+/ /g' <<<"$statement")
-      table=$(grep -ioE "^ *CREATE (UNIQUE )?INDEX (CONCURRENTLY )?(IF NOT EXISTS )?([^ ]+ )?ON (public\.)?($LARGE_TABLES)[ (]" <<<"$statement" |
+      table=$(grep -ioE "^ *CREATE (UNIQUE )?INDEX (CONCURRENTLY )?(IF NOT EXISTS )?([^ ]+ )?ON (public\.)?($LARGE_INDEX_TABLES)[ (]" <<<"$statement" |
         sed -E 's/[ (]$//; s/.*[ .]//' | tr '[:upper:]' '[:lower:]')
       if [[ -n "$table" && "$created" != *" $table "* ]]; then
         echo "$name:CREATE INDEX on large table $table (build it out of band, or add a migration-lint allow marker): $statement"
@@ -111,6 +131,33 @@ lint_large_tables() {
         grep -ioE "(^|[^a-z_])(UPDATE (ONLY )?|DELETE FROM (ONLY )?)(public\.)?($LARGE_TABLES)( |$)" | head -n 1 | sed -E 's/ $//; s/.*[ .]//' | tr '[:upper:]' '[:lower:]')
       if [[ -n "$table" && "$created" != *" $table "* ]]; then
         echo "$name:unbatched UPDATE/DELETE on large table $table (backfill in batches out of band, or add a migration-lint allow marker): $statement"
+      fi
+    done < <(sed 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n')
+  done
+}
+
+# Prints one line per CHECK or FOREIGN KEY constraint added to a large table in
+# the migrations numbered above LAST_UNCHECKED_LARGE_CONSTRAINT_MIGRATION under
+# "$1", NOT VALID or not, unless the file carries
+# `-- migration-lint: allow <reason>` or the table is created in the same file.
+lint_large_table_constraints() {
+  local dir=$1 file name number statement table created
+  for file in "$dir"/*.sql; do
+    [[ -e "$file" ]] || continue
+    name=$(basename "$file")
+    number=$((10#${name%%_*}))
+    ((number > LAST_UNCHECKED_LARGE_CONSTRAINT_MIGRATION)) || continue
+    grep -qE -- '--[[:space:]]*migration-lint:[[:space:]]*allow[[:space:]]+[^[:space:]]' "$file" && continue
+
+    created=" $(sed 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n' |
+      grep -ioE "CREATE[[:space:]]+TABLE[[:space:]]+(IF[[:space:]]+NOT[[:space:]]+EXISTS[[:space:]]+)?(public\.)?[a-z_0-9]+" |
+      sed -E 's/.*[[:space:].]//' | tr '[:upper:]\n' '[:lower:] ') "
+    while IFS= read -r statement; do
+      statement=$(sed -E 's/[[:space:]]+/ /g' <<<"$statement")
+      table=$(grep -ioE "^ *ALTER TABLE (ONLY )?(IF EXISTS )?(public\.)?($LARGE_CONSTRAINT_TABLES) .*ADD (COLUMN .*REFERENCES |CONSTRAINT .*(CHECK|FOREIGN KEY) ?\(|(CHECK|FOREIGN KEY) ?\()" <<<"$statement" |
+        head -n 1 | sed -E 's/^ *ALTER TABLE (ONLY )?(IF EXISTS )?(public\.)?//I; s/ .*//' | tr '[:upper:]' '[:lower:]')
+      if [[ -n "$table" && "$created" != *" $table "* ]]; then
+        echo "$name:ADD CONSTRAINT (CHECK/FOREIGN KEY/REFERENCES) on large table $table holds its lock until the migrate() transaction commits even with NOT VALID (add the constraint out of band, or add a migration-lint allow marker): $statement"
       fi
     done < <(sed 's/--.*$//' "$file" | tr '\n' ' ' | tr ';' '\n')
   done
@@ -230,6 +277,15 @@ SQL
 cat >"$large/0127_ok_grandfathered.sql" <<'SQL'
 CREATE INDEX IF NOT EXISTS events_old_idx ON events (kind);
 SQL
+cat >"$large/0149_bad_index_player_sessions.sql" <<'SQL'
+CREATE INDEX IF NOT EXISTS lint_probe_idx ON player_sessions (started_at);
+SQL
+cat >"$large/0150_bad_index_history.sql" <<'SQL'
+CREATE INDEX IF NOT EXISTS lint_probe_idx ON player_ip_history (ip);
+SQL
+cat >"$large/0151_bad_index_bonus.sql" <<'SQL'
+CREATE INDEX IF NOT EXISTS lint_probe_idx ON bonus_transactions (created_at);
+SQL
 
 large_self_test=$(lint_large_tables "$large")
 large_expected_hits=(
@@ -237,6 +293,9 @@ large_expected_hits=(
   '0140_bad_unique_index.sql:CREATE INDEX on large table players'
   '0141_bad_update.sql:unbatched UPDATE/DELETE on large table chat_messages'
   '0142_bad_delete.sql:unbatched UPDATE/DELETE on large table audit_log'
+  '0149_bad_index_player_sessions.sql:CREATE INDEX on large table player_sessions'
+  '0150_bad_index_history.sql:CREATE INDEX on large table player_ip_history'
+  '0151_bad_index_bonus.sql:CREATE INDEX on large table bonus_transactions'
 )
 for hit in "${large_expected_hits[@]}"; do
   if [[ "$large_self_test" != *"$hit"* ]]; then
@@ -248,6 +307,60 @@ done
 if [[ "$large_self_test" == *_ok_* ]]; then
   echo "FAIL: large-table lint self-test flagged a valid migration:" >&2
   echo "$large_self_test" >&2
+  exit 1
+fi
+
+constraints="$fixture/constraints"
+mkdir -p "$constraints"
+cat >"$constraints/0143_bad_check_not_valid.sql" <<'SQL'
+ALTER TABLE events
+  ADD CONSTRAINT lint_probe_chk CHECK (kind <> '') NOT VALID;
+SQL
+cat >"$constraints/0144_bad_foreign_key.sql" <<'SQL'
+ALTER TABLE ONLY public.player_sessions ADD CONSTRAINT lint_probe_fk
+  FOREIGN KEY (server_id) REFERENCES servers (id) NOT VALID;
+--> statement-breakpoint
+ALTER TABLE player_sessions VALIDATE CONSTRAINT lint_probe_fk;
+SQL
+cat >"$constraints/0145_bad_unnamed_check.sql" <<'SQL'
+ALTER TABLE player_name_history ADD CHECK (name <> '');
+SQL
+cat >"$constraints/0146_bad_references_column.sql" <<'SQL'
+ALTER TABLE bonus_transactions ADD COLUMN IF NOT EXISTS lint_probe_id uuid REFERENCES players (id);
+SQL
+cat >"$constraints/0147_ok_allowed.sql" <<'SQL'
+-- migration-lint: allow table is empty on every deployed stand until the feature ships
+ALTER TABLE audit_log ADD CONSTRAINT lint_probe_chk CHECK (action <> '') NOT VALID;
+SQL
+cat >"$constraints/0148_ok_small_and_new.sql" <<'SQL'
+ALTER TABLE servers ADD CONSTRAINT lint_probe_chk CHECK (name <> '') NOT VALID;
+ALTER TABLE chat_messages DROP CONSTRAINT IF EXISTS lint_probe_chk;
+ALTER TABLE chat_messages ADD COLUMN lint_check_flag boolean;
+CREATE TABLE IF NOT EXISTS combat_events (id uuid PRIMARY KEY, kind text);
+ALTER TABLE combat_events ADD CONSTRAINT lint_probe_chk CHECK (kind <> '') NOT VALID;
+-- ALTER TABLE events ADD CONSTRAINT commented_chk CHECK (kind <> '');
+SQL
+cat >"$constraints/0142_ok_grandfathered.sql" <<'SQL'
+ALTER TABLE events ADD CONSTRAINT lint_probe_chk CHECK (kind <> '') NOT VALID;
+SQL
+
+constraint_self_test=$(lint_large_table_constraints "$constraints")
+constraint_expected_hits=(
+  '0143_bad_check_not_valid.sql:ADD CONSTRAINT (CHECK/FOREIGN KEY/REFERENCES) on large table events'
+  '0144_bad_foreign_key.sql:ADD CONSTRAINT (CHECK/FOREIGN KEY/REFERENCES) on large table player_sessions'
+  '0145_bad_unnamed_check.sql:ADD CONSTRAINT (CHECK/FOREIGN KEY/REFERENCES) on large table player_name_history'
+  '0146_bad_references_column.sql:ADD CONSTRAINT (CHECK/FOREIGN KEY/REFERENCES) on large table bonus_transactions'
+)
+for hit in "${constraint_expected_hits[@]}"; do
+  if [[ "$constraint_self_test" != *"$hit"* ]]; then
+    echo "FAIL: large-table constraint lint self-test did not report: $hit" >&2
+    echo "$constraint_self_test" >&2
+    exit 1
+  fi
+done
+if [[ "$constraint_self_test" == *_ok_* ]]; then
+  echo "FAIL: large-table constraint lint self-test flagged a valid migration:" >&2
+  echo "$constraint_self_test" >&2
   exit 1
 fi
 
@@ -293,6 +406,7 @@ fi
 violations=$(
   lint_migrations "$repo_root/packages/db/drizzle"
   lint_large_tables "$repo_root/packages/db/drizzle"
+  lint_large_table_constraints "$repo_root/packages/db/drizzle"
   lint_journal "$repo_root/packages/db/drizzle"
 )
 if [[ -n "$violations" ]]; then
@@ -300,4 +414,4 @@ if [[ -n "$violations" ]]; then
   echo "$violations" >&2
   exit 1
 fi
-echo "ok: migrations use no explicit transaction control, add large-table CHECKs NOT VALID, leave large-table indexes and backfills out of the migration transaction and match the journal"
+echo "ok: migrations use no explicit transaction control, add no large-table constraints, indexes or backfills inside the migration transaction and match the journal"

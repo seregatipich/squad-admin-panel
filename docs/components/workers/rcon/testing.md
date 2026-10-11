@@ -104,12 +104,13 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 | Publishes heartbeat within 30s of start | `worker:heartbeat:rcon` key has TTL ≤ 30s |
 | Heartbeat gate (`supervisor-progress.test.ts`, `index.test.ts`) | healthy with no targets, with answering servers and when the only server is down; stalled when every connected server's loop is stuck; healthy while one connected server progresses (the stuck one is counted in `stalled`); the beat stops when the reconcile pass is silent |
 | Roster guard (`roster-parse-guard.test.ts`, `roster-format-change.integration.test.ts`) | a partly parsed reply and a roster far shorter than the reported count are not applied, the previous roster stays, a redacted `rcon.roster_distrusted` event is emitted; slack boundaries |
+| Cache writes (`status-publisher.integration.test.ts`, `supervisor.test.ts`) | against real Redis: the ~25 KB `rcon:roster` / `rcon:squads` body is sent once while unchanged and rewritten when it changes; unchanged polls refresh `polled_at` and the TTL in place; a vanished key is recreated as valid JSON; a failed refresh falls back to a full write; `rcon.players_polled` carries `player_count` only |
 | Exits 0 on SIGTERM within 5s | Graceful shutdown path |
 
 ## Coverage gaps
 
 - `client.ts` is unit-tested with an in-process TCP fixture for command serialization; `supervisor-diag.test.ts` also exercises it indirectly for connect/auth-fail paths.
-- `persist.ts` has no isolated test; covered indirectly by e2e tests that verify player rows appear after a poll cycle.
+- `persist.ts` is covered by `persist.test.ts` (mocked client: which writes a poll issues), `persist.integration.test.ts` (real Postgres: an unchanged 80-player roster costs one statement, a stale or renamed one a fixed five regardless of roster size; `observation_count` counts name changes), `kit-time.integration.test.ts` and `player-sessions.integration.test.ts` (the ids `upsertPlayers` resolved are reused without a second lookup).
 - The command queue is at-least-once for the actual RCON side effect. A crash after RCON execution but before result write can still replay after reclaim; a crash after result write but before `XACK` is covered by the result-key guard.
 - `rcon.disconnected` and `rcon.reconnect_attempt` diag emits are not asserted in unit tests because the connect loop's backoff sleep makes their timing brittle in fake-timer mode; the e2e suite exercises them end-to-end during graceful-stop.
 
@@ -128,4 +129,4 @@ Tests use hardcoded Squad log line samples matching actual v10.3.1 output docume
 | `client.test.ts` | the RCON client refuses hostnames resolving to loopback, link-local, unspecified or non-allowlisted private addresses (stub resolver) |
 | `chat-broadcast.integration.test.ts` | each chat line is XADDed to `rcon:chat:{id}`; a feed failure does not cost the archive or the live frame |
 | `supervisor-backoff.test.ts` | a server that accepts auth and drops the session keeps doubling the reconnect backoff; a session that stayed up `stableConnectionMs` resets it |
-| `chat-queue-bound.test.ts` | the per-server chat queue drops lines beyond 500 queued, keeps order and survives a failing line |
+| `chat-queue-bound.test.ts` | the per-server chat queue drops lines beyond 500 queued (`BoundedChain` itself is tested in `packages/worker-kit`) |

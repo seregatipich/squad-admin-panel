@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
 import { PageContainer } from '@/components/ui';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata = pageTitle('nav.group.settings');
 
 /**
  * Каркас раздела «Настройки»: одна ширина содержимого на все его страницы.

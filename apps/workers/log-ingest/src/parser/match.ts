@@ -16,8 +16,6 @@
  */
 
 export interface NewGameInfo {
-  dlc: string;
-  mapClassname: string;
   layer: string;
 }
 
@@ -29,11 +27,7 @@ export function parseNewGame(message: string): NewGameInfo | null {
   if (!match) return null;
   const layer = match[3] as string;
   if (/transition/i.test(layer) || /transition/i.test(match[2] as string)) return null;
-  return {
-    dlc: match[1] as string,
-    mapClassname: match[2] as string,
-    layer,
-  };
+  return { layer };
 }
 
 export interface RoundTicketsInfo {

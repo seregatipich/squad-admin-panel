@@ -9,7 +9,7 @@ import { panelGuard } from '../lib/panel-guard.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
-const idParam = z.object({ id: z.string().uuid() });
+const idParam = z.object({ id: z.uuid() });
 
 const listQuery = z.object({
   search: z.string().trim().max(256).optional(),

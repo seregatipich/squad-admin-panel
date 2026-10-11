@@ -62,8 +62,8 @@ describe('formatPercent', () => {
     expect(formatPercent(1, 2)).toBe('50.0%');
   });
 
-  it('respects decimals argument', () => {
-    expect(formatPercent(1, 3, 0)).toBe('33%');
+  it('rounds to one decimal', () => {
+    expect(formatPercent(1, 3)).toBe('33.3%');
   });
 });
 

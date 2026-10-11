@@ -58,7 +58,12 @@ export interface AutomationRuntimeDeps {
 
 function readPlayerCount(payload: unknown): number | null {
   if (!payload || typeof payload !== 'object') return null;
-  const players = (payload as { players?: unknown }).players;
+  const { player_count: playerCount, players } = payload as {
+    player_count?: unknown;
+    players?: unknown;
+  };
+  if (typeof playerCount === 'number') return playerCount;
+  // Events written before worker-rcon sent `player_count` carry the full roster.
   return Array.isArray(players) ? players.length : null;
 }
 

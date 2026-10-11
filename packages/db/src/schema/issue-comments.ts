@@ -16,10 +16,10 @@ export const issueComments = pgTable(
     body: text('body').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    issueIdx: index('issue_comments_issue_idx').on(table.issueId, table.createdAt),
-    bodyLenCheck: check('issue_comments_body_len', sql`char_length(body) <= 4000`),
-  }),
+  (table) => [
+    index('issue_comments_issue_idx').on(table.issueId, table.createdAt),
+    check('issue_comments_body_len', sql`char_length(body) <= 4000`),
+  ],
 );
 
 export type IssueCommentRow = typeof issueComments.$inferSelect;

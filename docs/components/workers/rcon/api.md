@@ -182,22 +182,12 @@ Emitted when the TCP connection drops or the supervisor stops.
 
 ### `rcon.players_polled`
 
-Emitted after every successful poll cycle.
+Emitted after every successful full poll cycle (every `RCON_POLL_INTERVAL_MS`, 30 s by default). It carries the player count only: the roster itself is in `rcon:roster:{id}`, and the full list (~16-20 KB at 80 players) used to make the 10000-entry `events:server:{id}` stream hold ~170 MB per busy server. Entries written before this change still carry a `players` array instead of `player_count`; readers accept both (`rconPlayersPolledPayload`).
 
 ```json
 {
   "payload": {
-    "players": [
-      {
-        "steam_id64": "76561198012345678",
-        "eos_id": "abcdef0123456789abcdef0123456789",
-        "name": "Alpha",
-        "team_id": 1,
-        "squad_id": 2,
-        "is_leader": true,
-        "role": "USA_Rifleman_01"
-      }
-    ],
+    "player_count": 80,
     "polled_at": "<ISO-8601>",
     "latency_ms": 45
   }

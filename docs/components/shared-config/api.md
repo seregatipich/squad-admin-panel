@@ -16,8 +16,9 @@ import { ... } from '@squad/shared-config/role-colors';   // browser-safe
 
 | Export | Type | Value |
 |---|---|---|
-| `BRIDGE_METHODS` | `readonly string[]` | 27-element tuple of all allowed RPC method names |
-| `BRIDGE_STREAMING_METHODS` | `readonly BridgeMethod[]` | `['container_logs_follow', 'depot_update', 'docker_prune', 'backup_run', 'backup_restore', 'file_read_stream']` |
+| `BRIDGE_METHODS` | `readonly string[]` | Tuple of all allowed RPC method names |
+| `BRIDGE_METHOD_POLICY` | `Record<BridgeMethod, BridgeMethodPolicy>` | Per-method client policy in one table: `timeoutMs?`, `retry` (retried once on a transport failure), `outcomeUnknown` (a timeout may still have taken effect), `streaming`. Keyed by `BridgeMethod`, so a method without a policy fails the type check |
+| `BRIDGE_STREAMING_METHODS` | `readonly BridgeMethod[]` | derived from `BRIDGE_METHOD_POLICY`: `['container_logs_follow', 'depot_update', 'docker_prune', 'backup_run', 'backup_restore', 'file_read_stream']` |
 | `BRIDGE_SOCKET_DEFAULT` | `string` | `/run/panel-host-bridge/bridge.sock` |
 | `BRIDGE_MAX_FRAME_BYTES` | `number` | `16777216` (16 MiB) |
 | `SQUAD_APP_ID` | `number` | `403240` (Steam app ID) |
@@ -37,7 +38,8 @@ import { ... } from '@squad/shared-config/role-colors';   // browser-safe
 
 | Export | Description |
 |---|---|
-| `BridgeMethod` | Union of the 27 method name strings |
+| `BridgeMethod` | Union of the method name strings in `BRIDGE_METHODS` |
+| `BridgeMethodPolicy` | Shape of one `BRIDGE_METHOD_POLICY` entry |
 | `AllowedConfigFile` | Union of the 19 allowed `.cfg` filenames |
 
 ### `configFileClass(name: AllowedConfigFile): 'hot_reload' | 'rotation' | 'requires_restart'`

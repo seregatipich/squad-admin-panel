@@ -8,6 +8,7 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 const limitsTestServerID = "019dbb45-3556-751f-9124-d4cf0e6b0053"
@@ -32,7 +33,7 @@ func containerRunParamsFor(extra map[string]any) json.RawMessage {
 }
 
 func TestContainerRun_ForwardsResourceLimitsToDocker(t *testing.T) {
-	fake := &runner.Fake{Stdout: []byte("cid\n")}
+	fake := &runnertest.Fake{Stdout: []byte("cid\n")}
 	d := &Dispatcher{Docker: runner.NewDocker(fake)}
 	req := &rpc.Request{ID: "req-limits", Method: "container_run", Params: containerRunParamsFor(map[string]any{
 		"memory_mb":             8192,
@@ -59,7 +60,7 @@ func TestContainerRun_WithoutLimitsStartsUnlimited(t *testing.T) {
 		"fields null":   {"memory_mb": nil, "memory_reservation_mb": nil, "pids_limit": nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			fake := &runner.Fake{Stdout: []byte("cid\n")}
+			fake := &runnertest.Fake{Stdout: []byte("cid\n")}
 			d := &Dispatcher{Docker: runner.NewDocker(fake)}
 			req := &rpc.Request{ID: "req-nolimits", Method: "container_run", Params: containerRunParamsFor(extra)}
 			resp := d.Handle(context.Background(), req, func(rpc.StreamFrame) {})
@@ -77,7 +78,7 @@ func TestContainerRun_WithoutLimitsStartsUnlimited(t *testing.T) {
 }
 
 func TestContainerRun_OutOfRangeLimitReturnsForbidden(t *testing.T) {
-	fake := &runner.Fake{}
+	fake := &runnertest.Fake{}
 	d := &Dispatcher{Docker: runner.NewDocker(fake)}
 	req := &rpc.Request{ID: "req-badlimit", Method: "container_run", Params: containerRunParamsFor(map[string]any{
 		"pids_limit": 2,

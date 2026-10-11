@@ -16,6 +16,10 @@
 #      field (pnpm-workspace.yaml settings arrived in pnpm 10), so the list
 #      in pnpm-workspace.yaml was inert and every dependency's install script
 #      ran.
+#   4. The CI service containers (Postgres, Redis) use the digest-pinned
+#      images docker/compose.stand.yml deploys.
+#   5. Every actions/checkout drops the job token (persist-credentials: false)
+#      unless the line carries an explicit zizmor ignore.
 #
 # Run locally or in CI: `bash scripts/test-dependency-pins.sh`. Exit 0 = all
 # contracts hold; exit 1 = at least one is broken (each is listed).
@@ -69,6 +73,43 @@ if grep -q '"packageManager": "pnpm@9\.' package.json &&
   grep -nE '^[[:space:]]*(onlyBuiltDependencies|neverBuiltDependencies|ignoredBuiltDependencies)[[:space:]]*:' pnpm-workspace.yaml >/dev/null; then
   failures+=("pnpm-workspace.yaml declares a build-script setting that pnpm 9 ignores — keep it in package.json's pnpm field")
 fi
+
+# --- 4. CI service containers use the stand's image digests ------------------
+# The ci.yml test jobs run Postgres and Redis service containers; they are pinned by the same digest
+# docker/compose.stand.yml deploys, so the tests never run against an image the stand does not.
+for image in postgres:18-alpine redis:8-alpine; do
+  stand_ref=$(grep -oE "image: ${image}@sha256:[0-9a-f]{64}" docker/compose.stand.yml | head -n 1 | sed 's/^image: //')
+  if [ -z "$stand_ref" ]; then
+    failures+=("docker/compose.stand.yml: no digest-pinned ${image} image found")
+    continue
+  fi
+  while IFS=: read -r line_number service_image; do
+    service_image=$(printf '%s' "$service_image" | sed -E 's/^[[:space:]]*image:[[:space:]]*//')
+    if [ "$service_image" != "$stand_ref" ]; then
+      failures+=(".github/workflows/ci.yml:${line_number} — service image '${service_image}' is not '${stand_ref}'")
+    fi
+  done < <(grep -nE "^[[:space:]]+image:[[:space:]]*${image}" .github/workflows/ci.yml)
+done
+
+# --- 4b. the SteamCMD bootstrap is checksum-verified, not piped into tar ----
+grep -q 'sha256sum -c' docker/depot-init.Dockerfile ||
+  failures+=("docker/depot-init.Dockerfile: the SteamCMD tarball is not verified with sha256sum -c")
+if grep -Eq 'curl[^|]*\|[[:space:]]*tar' docker/depot-init.Dockerfile; then
+  failures+=("docker/depot-init.Dockerfile: the SteamCMD tarball is piped from curl into tar unverified")
+fi
+
+# --- 5. checkouts drop the job token unless the job needs it ----------------
+# actions/checkout leaves the token in .git/config for every later step, including third-party
+# actions (zizmor artipacked). A checkout either sets persist-credentials: false or carries an
+# explicit zizmor ignore explaining why the job still needs git credentials.
+for workflow in .github/workflows/*.yml; do
+  while IFS=: read -r line_number _; do
+    window=$(sed -n "${line_number},$((line_number + 4))p" "$workflow")
+    if ! grep -q 'persist-credentials: false' <<<"$window" && ! sed -n "${line_number}p" "$workflow" | grep -q 'zizmor: ignore\[artipacked\]'; then
+      failures+=("${workflow}:${line_number} — actions/checkout keeps the job token (add persist-credentials: false)")
+    fi
+  done < <(grep -n 'uses: actions/checkout@' "$workflow")
+done
 
 if [ ${#failures[@]} -gt 0 ]; then
   echo "test-dependency-pins: ${#failures[@]} contract violation(s):"

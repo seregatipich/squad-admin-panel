@@ -394,6 +394,53 @@ describeIfDb('recomputeDailyPresence reconciliation and idempotency', () => {
   });
 });
 
+describeIfDb('recomputeDailyPresence rewrites only what changed', () => {
+  const rowVersions = async () =>
+    sql<{ day: string; xmin: string; online_seconds: number }[]>`
+      SELECT day::text AS day, xmin::text AS xmin, online_seconds
+      FROM player_daily_presence ORDER BY day
+    `;
+
+  it('leaves unchanged rows untouched, updates changed ones and deletes vanished ones', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-04T10:00:00.000Z',
+      disconnectedAt: '2026-07-04T11:00:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T10:00:00.000Z',
+      disconnectedAt: '2026-07-05T11:00:00.000Z',
+    });
+    const window = { fromDay: '2026-07-04', toDay: '2026-07-05', now: NOW };
+    await recomputeDailyPresence(sql, window);
+    const first = await rowVersions();
+    expect(first).toHaveLength(2);
+
+    // Nothing changed: no row may be rewritten (a delete + insert gives a new xmin).
+    await recomputeDailyPresence(sql, window);
+    expect(await rowVersions()).toEqual(first);
+
+    // One day changes: only that row is rewritten.
+    await sql`
+      UPDATE player_sessions SET disconnected_at = '2026-07-05T12:00:00.000Z', duration_seconds = 7200
+      WHERE connected_at = '2026-07-05T10:00:00.000Z'
+    `;
+    await recomputeDailyPresence(sql, window);
+    const changed = await rowVersions();
+    expect(changed[0]).toEqual(first[0]);
+    expect(changed[1]?.xmin).not.toBe(first[1]?.xmin);
+    expect(changed[1]?.online_seconds).toBe(7200);
+
+    // A day the sessions no longer produce is removed.
+    await sql`DELETE FROM player_sessions WHERE connected_at = '2026-07-04T10:00:00.000Z'`;
+    expect(await recomputeDailyPresence(sql, window)).toBe(1);
+    expect((await rowVersions()).map((row) => row.day)).toEqual(['2026-07-05']);
+  });
+});
+
 describeIfDb('recomputeDailyPresence with a session that connected long before the window', () => {
   it('keeps the window seconds of a multi-day session once it is closed', async () => {
     await seedSession({

@@ -137,13 +137,15 @@ beforeAll(async () => {
     slug: `match3-test-${SERVER_ID.slice(0, 8)}`,
   });
   await db.insert(players).values(
-    [
-      [PLAYER_A, 'Alpha'],
-      [PLAYER_B, 'Bravo'],
-      [PLAYER_C, 'Charlie'],
-      [PLAYER_D, 'Delta'],
-      [PLAYER_E, 'Echo'],
-    ].map(([id, name]) => ({
+    (
+      [
+        [PLAYER_A, 'Alpha'],
+        [PLAYER_B, 'Bravo'],
+        [PLAYER_C, 'Charlie'],
+        [PLAYER_D, 'Delta'],
+        [PLAYER_E, 'Echo'],
+      ] as const
+    ).map(([id, name]) => ({
       id,
       canonicalName: name,
       canonicalNameNormalized: name.toLowerCase(),

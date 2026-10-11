@@ -37,7 +37,7 @@ Fields: `event_id` (UUID), `version` (positive int), `type` (EventType), `server
 
 ### `validatePayload(type, payload): { ok: true; data } | { ok: false; errors }`
 
-Validates a payload against the registered schema for the given event type. For a type in `PAYLOAD_SCHEMAS`, `data` is typed as that schema's inferred payload (e.g. `PlayerConnectedPayload`); for any other type it returns `ok: true` with `data: unknown` (forward-compat). Not called by the worker consumers: they still narrow `event.payload` with assertions, and wiring validation in would send events from a newer producer to the DLQ, so it stays opt-in.
+Validates a payload against the registered schema for the given event type. For a type in `PAYLOAD_SCHEMAS`, `data` is typed as that schema's inferred payload (e.g. `PlayerConnectedPayload`); for any other type it returns `ok: true` with `data: unknown` (forward-compat). Only the log-ingest alt-ban handler calls it (an event whose `player.connected` payload fails validation is ignored); the other worker consumers still narrow `event.payload` with assertions, and wiring validation into all of them would send events from a newer producer to the DLQ, so it stays opt-in.
 
 ```ts
 const result = validatePayload('player.connected', body);
@@ -56,7 +56,7 @@ Returns `dedup:{group}:{eventId}`.
 | `playerDisconnectedPayload` | `player.disconnected` | `PlayerDisconnectedPayload` |
 | `rconPlayersPolledPayload` | `rcon.players_polled` | `RconPlayersPolledPayload` |
 | `matchStateChangedPayload` | `match.started`, `match.ended` | `MatchStateChangedPayload` |
-| `serverLifecyclePayload` | `server.ready`, `server.starting`, `server.running`, `server.stopping`, `server.stopped`, `server.crashed` | `ServerLifecyclePayload` |
+| `serverLifecyclePayload` | `server.ready`, `server.stopped`, `server.crashed` | `ServerLifecyclePayload` |
 
 #### `playerConnectedPayload`
 
@@ -97,6 +97,25 @@ Returns `dedup:{group}:{eventId}`.
 ```ts
 { pid: number | null; reason: string | null; exit_code: number | null }
 ```
+
+---
+
+## `json-boundary.ts`
+
+Helpers for JSON that arrives from outside the process (external API responses, Redis values, queue fields), so it is validated instead of cast with `as T`.
+
+| Export | Purpose |
+|---|---|
+| `parseJson(schema, raw, source)` | `JSON.parse` + `schema.safeParse`; returns the schema's output |
+| `parseResponseJson(schema, response, source)` | The same for a `fetch` `Response` (reads `response.json()`); accepts anything with a `json()` method |
+| `JsonBoundaryError` | Thrown by both. `failure` is `'invalid_json'` or `'schema_mismatch'`; `source` is the label the caller passed. The message lists failing field paths and never echoes payload values |
+| `lenientOptional(schema)` | `schema.optional().catch(undefined)` — marks a cosmetic field of an external payload that degrades to absent when missing or of the wrong type |
+
+```ts
+const token = await parseResponseJson(z.object({ access_token: z.string().min(1) }), res, 'discord token response');
+```
+
+Callers decide what a rejected payload means: the Discord OAuth helpers let `JsonBoundaryError` propagate (the callback route already treats any throw as a failed link), the Steam clients treat it as a failed request and cache nothing, and the Telegram publisher treats an unreadable body as one it can only classify by status code. The consuming package needs `zod` to build the schema.
 
 ---
 

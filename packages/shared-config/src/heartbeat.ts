@@ -50,9 +50,9 @@ export interface HeartbeatPayload {
   name: string;
   ts: string;
   pid: number;
-  hostname?: string;
+  hostname?: string | undefined;
   started_at: string;
-  status?: string;
+  status?: string | undefined;
 }
 
 export function heartbeatKey(name: string): string {

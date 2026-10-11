@@ -566,3 +566,106 @@ describe('useApiResource', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('usePolledResource: unchanged answers', () => {
+  it('keeps the data identity and skips the re-render when a poll returns the same JSON', async () => {
+    const fetcher = vi
+      .fn()
+      .mockImplementation(async () => ({ items: [{ id: 1, name: 'a' }], total: 1 }));
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return usePolledResource('k', fetcher, { intervalMs: 1000 });
+    });
+    await flush();
+    const firstData = result.current.data;
+    const rendersAfterLoad = renders;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(result.current.data).toBe(firstData);
+    expect(renders).toBe(rendersAfterLoad);
+  });
+
+  it('publishes a changed answer', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce({ total: 1 }).mockResolvedValue({ total: 2 });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    expect(result.current.data).toEqual({ total: 1 });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(result.current.data).toEqual({ total: 2 });
+  });
+
+  it('keeps the data identity but clears the error when an unchanged answer follows a failure', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({ total: 1 })
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue({ total: 1 });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    const firstData = result.current.data;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.error).not.toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.data).toBe(firstData);
+  });
+
+  it('overwrites a locally set value with the server answer even when it equals the old fetch', async () => {
+    const fetcher = vi.fn().mockResolvedValue({ status: 'running' });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+
+    act(() => result.current.setData({ status: 'stopped' }));
+    expect(result.current.data).toEqual({ status: 'stopped' });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.data).toEqual({ status: 'running' });
+  });
+
+  it('keeps the identity of unchanged entries when a poll changes only part of the answer', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({
+        items: [
+          { id: 'a', n: 1 },
+          { id: 'b', n: 1 },
+        ],
+      })
+      .mockResolvedValue({
+        items: [
+          { id: 'c', n: 1 },
+          { id: 'a', n: 1 },
+          { id: 'b', n: 2 },
+        ],
+      });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    const first = result.current.data as { items: { id: string }[] };
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const second = result.current.data as { items: { id: string; n: number }[] };
+    expect(second.items.map((item) => item.id)).toEqual(['c', 'a', 'b']);
+    expect(second.items[1]).toBe(first.items[0]);
+    expect(second.items[2]).not.toBe(first.items[1]);
+  });
+});

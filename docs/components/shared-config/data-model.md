@@ -2,7 +2,7 @@
 
 ## Bridge method allowlist
 
-27 RPC method names in declaration order (from `BRIDGE_METHODS`):
+29 RPC method names in declaration order (from `BRIDGE_METHODS`):
 
 ```
 ping  host_info  host_metrics
@@ -10,7 +10,8 @@ file_read  file_atomic_write  directory_delete
 list_panel_dirs  list_squad_containers  ufw_rule
 container_run  container_run_rnsquadjs  container_start
 container_stop  container_rm  container_inspect
-container_stats  container_logs_follow  depot_update
+container_inspect_batch  container_stats  container_stats_batch
+container_logs_follow  depot_update
 docker_prune  backup_snapshots  backup_run
 backup_restore  panel_disk_usage  squad_log_retention_sweep
 squad_log_list  file_read_stream  host_agent_restart

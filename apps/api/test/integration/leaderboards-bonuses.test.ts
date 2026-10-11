@@ -2,6 +2,7 @@ import { economySettings, playerBonusAccruals, players, roles } from '@squad/db/
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { invalidateEconomySettingsCache } from '../../src/lib/economy-settings.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -61,6 +62,7 @@ async function setEconomyEnabled(enabled: boolean) {
     .update(economySettings)
     .set({ economyEnabled: enabled })
     .where(eq(economySettings.id, 1));
+  invalidateEconomySettingsCache(h.db);
   const keys = await h.redis.keys('leaderboard-bonuses:*');
   if (keys.length > 0) await h.redis.del(...keys);
 }

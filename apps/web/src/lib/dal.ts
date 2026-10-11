@@ -16,6 +16,14 @@ export interface Me {
   squad_permissions: string[];
   /** ECON-5 (#165): economy module flag; gates economy-only nav items. */
   economy_enabled?: boolean;
+  can_manage_ban_sources?: boolean;
+  can_manage_clans?: boolean;
+  can_manage_issues?: boolean;
+  can_manage_economy?: boolean;
+  can_handle_reports?: boolean;
+  can_manage_media?: boolean;
+  /** Combat routes gate on this role flag, not on a catalogue key. */
+  combat_view?: boolean;
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string';

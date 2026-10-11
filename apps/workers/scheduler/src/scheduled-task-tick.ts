@@ -319,13 +319,15 @@ export async function runScheduledTaskTick(
       }
     }
 
-    await deps.diag.emit({
-      component: 'worker-scheduler',
-      kind: 'scheduled_task.run_ok',
-      severity: 'info',
-      message: `executed ${executed} scheduled task${executed === 1 ? '' : 's'}`,
-      payload: { executed, skipped_depot_update: skippedDepotUpdate, failed },
-    });
+    if (executed > 0 || skippedDepotUpdate > 0 || failed > 0) {
+      await deps.diag.emit({
+        component: 'worker-scheduler',
+        kind: 'scheduled_task.run_ok',
+        severity: 'info',
+        message: `executed ${executed} scheduled task${executed === 1 ? '' : 's'}`,
+        payload: { executed, skipped_depot_update: skippedDepotUpdate, failed },
+      });
+    }
     return { executed, skippedDepotUpdate, failed };
   } catch (err) {
     const message = errorMessage(err);

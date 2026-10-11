@@ -65,16 +65,16 @@ export const serverDailyStats = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.serverId, table.day] }),
-    dayIdx: index('server_daily_stats_day_idx').on(table.day),
-    nonNegChk: check(
+  (table) => [
+    primaryKey({ columns: [table.serverId, table.day] }),
+    index('server_daily_stats_day_idx').on(table.day),
+    check(
       'server_daily_stats_nonneg_chk',
       sql`avg_online >= 0 AND peak_online >= 0 AND avg_queue >= 0 AND online_seconds >= 0
         AND matches >= 0 AND new_players >= 0 AND chat_messages >= 0 AND teamkills >= 0
         AND punishments >= 0 AND avg_admins >= 0 AND peak_admins >= 0`,
     ),
-  }),
+  ],
 );
 
 export type ServerDailyStatsRow = typeof serverDailyStats.$inferSelect;

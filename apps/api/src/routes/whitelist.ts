@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { csvCell } from '../lib/csv.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
-import { revokeAllForPlayer } from '../lib/sessions.js';
+import { revokeAllForPlayer, revokeAllForPlayers } from '../lib/sessions.js';
 import {
   callerCanManageRoles,
   isOwnerRole,
@@ -453,11 +453,9 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
           request_id: req.id,
         });
       });
-      for (const playerId of changedPlayerIds) {
-        invalidatePermissionCache(playerId);
-        if (!whitelistRole.panelAccess) {
-          await revokeAllForPlayer(app.db, app.redis, playerId, app.liveBus);
-        }
+      for (const playerId of changedPlayerIds) invalidatePermissionCache(playerId);
+      if (!whitelistRole.panelAccess) {
+        await revokeAllForPlayers(app.db, app.redis, changedPlayerIds, app.liveBus);
       }
       req.auditSnapshots = {
         targetId: String(PANEL_META_SINGLETON_ID),

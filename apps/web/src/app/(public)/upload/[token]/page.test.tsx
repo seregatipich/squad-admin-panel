@@ -23,6 +23,6 @@ describe('UploadPage', () => {
   });
 
   it('titles the tab for the uploader', () => {
-    expect(metadata.title).toBe('Загрузка доказательства — Squad Admin Panel');
+    expect(metadata.title).toBe('Загрузка доказательства');
   });
 });

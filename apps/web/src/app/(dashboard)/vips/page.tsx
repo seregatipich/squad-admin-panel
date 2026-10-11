@@ -24,6 +24,7 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiFetchWithMeta } from '@/lib/api';
 import { requireSession, SESSION_COOKIE } from '@/lib/dal';
+import { pageTitle } from '@/lib/page-title';
 import {
   DEFAULT_VIP_EXPIRY_WINDOWS_DAYS,
   formatVipExpiry,
@@ -31,6 +32,8 @@ import {
 } from '@/lib/role-expiry';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = pageTitle('nav.vips');
 
 interface RoleOption {
   id: string;

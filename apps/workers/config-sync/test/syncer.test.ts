@@ -60,7 +60,7 @@ function makeRedis(opts: RedisFakeOptions = {}) {
       if (opts.xaddError) return Promise.reject(opts.xaddError);
       return Promise.resolve('1-0');
     }),
-  } as never;
+  };
 }
 
 function makeTx(lastRowHash: string | null) {
@@ -92,7 +92,7 @@ function makeBridge(fileReadResult: { content: string } | Error, writeError?: Er
       if (writeError) return Promise.reject(writeError);
       return Promise.resolve({});
     }),
-  } as never;
+  };
 }
 
 function makeCtx(
@@ -102,8 +102,8 @@ function makeCtx(
 ): SyncContext {
   return {
     db: makeDb(),
-    redis: makeRedis(redisOpts),
-    bridge: makeBridge(bridgeResult, writeError),
+    redis: makeRedis(redisOpts) as never,
+    bridge: makeBridge(bridgeResult, writeError) as never,
     log: makeLogger(),
   };
 }
@@ -138,7 +138,7 @@ describe('syncServerAdminsCfg', () => {
   it('publishes syncing status to redis at start', async () => {
     const ctx = makeCtx(new Error('bridge down'));
     await syncServerAdminsCfg(ctx, SERVER_ID, { reason: 'manual', actorPlayerId: null });
-    const redis = ctx.redis as ReturnType<typeof makeRedis>;
+    const redis = ctx.redis as unknown as ReturnType<typeof makeRedis>;
     expect(redis.set).toHaveBeenCalled();
     const firstSetKey = (redis.set as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
     expect(firstSetKey).toBe(`${ADMINS_CFG_STATUS_KEY_PREFIX}${SERVER_ID}`);
@@ -147,7 +147,7 @@ describe('syncServerAdminsCfg', () => {
   it('publishes unreachable status when fileRead fails', async () => {
     const ctx = makeCtx(new Error('timeout'));
     await syncServerAdminsCfg(ctx, SERVER_ID, { reason: 'manual', actorPlayerId: null });
-    const redis = ctx.redis as ReturnType<typeof makeRedis>;
+    const redis = ctx.redis as unknown as ReturnType<typeof makeRedis>;
     const calls = (redis.set as ReturnType<typeof vi.fn>).mock.calls;
     const statusCalls = calls.filter((c: string[]) =>
       (c[0] as string).startsWith(ADMINS_CFG_STATUS_KEY_PREFIX),
@@ -184,7 +184,7 @@ describe('syncServerAdminsCfg', () => {
   it('clears the outage start once a sync succeeds', async () => {
     const ctx = makeCtx(new Error('bridge down'));
     await syncServerAdminsCfg(ctx, SERVER_ID, { reason: 'manual', actorPlayerId: null });
-    const recovered = { ...ctx, bridge: makeBridge({ content: inSyncFileContent() }) };
+    const recovered = { ...ctx, bridge: makeBridge({ content: inSyncFileContent() }) as never };
     await syncServerAdminsCfg(recovered, SERVER_ID, { reason: 'drift_check', actorPlayerId: null });
 
     const raw = await (ctx.redis as unknown as { get: (k: string) => Promise<string> }).get(
@@ -212,7 +212,7 @@ describe('syncServerAdminsCfg', () => {
       actorPlayerId: null,
     });
     expect(result.state).toBe('wrote');
-    const bridge = ctx.bridge as ReturnType<typeof makeBridge>;
+    const bridge = ctx.bridge as unknown as ReturnType<typeof makeBridge>;
     expect(bridge.fileAtomicWrite).toHaveBeenCalledOnce();
   });
 
@@ -224,7 +224,7 @@ describe('syncServerAdminsCfg', () => {
       reason: 'drift_check',
       actorPlayerId: null,
     });
-    const bridge = ctx.bridge as ReturnType<typeof makeBridge>;
+    const bridge = ctx.bridge as unknown as ReturnType<typeof makeBridge>;
 
     expect(result.state).toBe('drift');
     expect(bridge.fileAtomicWrite).not.toHaveBeenCalled();
@@ -239,7 +239,7 @@ describe('syncServerAdminsCfg', () => {
       actorPlayerId: null,
       mode: 'active',
     });
-    const bridge = ctx.bridge as ReturnType<typeof makeBridge>;
+    const bridge = ctx.bridge as unknown as ReturnType<typeof makeBridge>;
 
     expect(result.state).toBe('wrote');
     expect(bridge.fileAtomicWrite).toHaveBeenCalledOnce();

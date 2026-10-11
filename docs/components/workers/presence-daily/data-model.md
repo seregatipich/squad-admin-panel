@@ -4,10 +4,10 @@
 
 | Table | Operation | Writer function | Notes |
 |---|---|---|---|
-| `player_daily_presence` | `DELETE` the window, then `INSERT`; later `UPDATE` of `seed_seconds` | `recomputeDailyPresence`, `accrueDailyBonuses` | Primary key `(player_id, day, server_id)`. |
+| `player_daily_presence` | Window reconciled in one statement (`INSERT ... ON CONFLICT DO UPDATE ... WHERE IS DISTINCT FROM`, plus a `DELETE` of rows the sessions no longer produce); later `UPDATE` of `seed_seconds` | `recomputeDailyPresence`, `accrueDailyBonuses` | Primary key `(player_id, day, server_id)`. |
 | `players` | `UPDATE` | `recomputeDailyPresence`, `accrueDailyBonuses` | `total_time_played_seconds` (and `updated_at`) from `player_sessions.duration_seconds`; `bonus_balance` (and `updated_at`) from accrual deltas. |
 | `server_daily_stats` | `DELETE` the window, then `INSERT` | `recomputeServerDailyStats` | One row per non-deleted server per day, including days with no activity. This worker is the table's only writer. |
-| `player_coplay` | `DELETE` the window, then `INSERT` | `recomputeCoplayWindow`, `recomputeCoplayForAllSessions` | One row per unordered player pair (`player_a_id < player_b_id`), server and UTC day. |
+| `player_coplay` | Window reconciled like `player_daily_presence` (unchanged buckets are not rewritten); `DELETE` of buckets older than `COPLAY_WINDOW_DAYS` (`pruneCoplayOutsideWindow`) | `recomputeCoplayWindow`, `recomputeCoplayForAllSessions` | One row per unordered player pair (`player_a_id < player_b_id`), server and UTC day. |
 | `bonus_transactions` | `DELETE` and `INSERT` per day | `accrueDailyBonuses` | Types `earn_online`, `earn_boost`, `earn_seed` with `reference_type = 'daily_presence'` and `reference_id = <day>`; `adjust` rows when a shrinking accrual exceeds the player's balance. Not audited in `audit_log`. |
 
 Every function runs its writes in one transaction (`sql.begin`), so a failure leaves the previous rows of that function intact.

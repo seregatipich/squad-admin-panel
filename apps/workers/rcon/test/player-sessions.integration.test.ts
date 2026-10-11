@@ -5,7 +5,7 @@ import { playerSessions, players, servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import type { RconPlayer } from '../src/parse-list-players.js';
 import { closeServerSessions, reconcilePlayerSessions, upsertPlayers } from '../src/persist.js';
@@ -105,6 +105,29 @@ describeIfDb('reconcilePlayerSessions', () => {
     expect(rowsA).toHaveLength(1);
     expect(rowsA[0]?.disconnectedAt).toBeNull();
     expect(rowsA[0]?.mode).toBe('online');
+  });
+
+  it('opens the same sessions from the ids upsertPlayers resolved, without looking the roster up again', async () => {
+    const a = makePlayer();
+    const b = makePlayer();
+    const knownIds = await upsertPlayers(db, [a, b]);
+    const pollAt = new Date(`${MONTH}-01T00:00:00.000Z`);
+
+    const selectSpy = vi.spyOn(db, 'select');
+    const result = await reconcilePlayerSessions(db, {
+      serverId,
+      onlinePlayers: [a, b],
+      pollAt,
+      knownPlayerIds: knownIds,
+    });
+    const selects = selectSpy.mock.calls.length;
+    selectSpy.mockRestore();
+
+    expect(result).toEqual({ opened: 2, closed: 0 });
+    // Only the open-sessions read: the roster ids came with the call.
+    expect(selects).toBe(1);
+    expect(await sessionsFor(await playerIdByEos(a.eos_id))).toHaveLength(1);
+    expect(await sessionsFor(await playerIdByEos(b.eos_id))).toHaveLength(1);
   });
 
   it('closes the session of a player who left the roster and records its duration', async () => {

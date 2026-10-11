@@ -4,8 +4,11 @@ import { LogList, type ServersResponse } from '@/components/LogList';
 import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { requireSession, SESSION_COOKIE } from '@/lib/dal';
+import { pageTitle } from '@/lib/page-title';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = pageTitle('nav.logs');
 
 export default async function LogsPage() {
   const me = await requireSession();

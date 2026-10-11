@@ -27,7 +27,7 @@ async function readRconRequests(serverId: string): Promise<{ command: string; ar
   ][];
   return entries.map(([, fields]) => {
     const idx = fields.indexOf('request');
-    return JSON.parse(fields[idx + 1]);
+    return JSON.parse(fields[idx + 1]!);
   });
 }
 

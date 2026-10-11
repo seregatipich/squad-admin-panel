@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_CONFIG_FILES,
   BRIDGE_MAX_FRAME_BYTES,
+  BRIDGE_METHOD_POLICY,
   BRIDGE_METHODS,
   BRIDGE_SOCKET_DEFAULT,
   BRIDGE_STREAMING_METHODS,
@@ -37,7 +38,9 @@ describe('bridge methods constants', () => {
       'container_stop',
       'container_rm',
       'container_inspect',
+      'container_inspect_batch',
       'container_stats',
+      'container_stats_batch',
       'container_logs_follow',
       'depot_update',
       'docker_prune',
@@ -71,6 +74,41 @@ describe('bridge methods constants', () => {
     ]);
     for (const m of BRIDGE_STREAMING_METHODS) {
       expect(BRIDGE_METHODS).toContain(m);
+    }
+  });
+
+  it('has exactly one client policy per method', () => {
+    expect(Object.keys(BRIDGE_METHOD_POLICY).sort()).toEqual([...BRIDGE_METHODS].sort());
+  });
+
+  it('marks the side-effecting methods whose timeout leaves the outcome unknown', () => {
+    const outcomeUnknown = BRIDGE_METHODS.filter((m) => BRIDGE_METHOD_POLICY[m].outcomeUnknown);
+    expect(outcomeUnknown).toEqual([
+      'container_run',
+      'container_run_rnsquadjs',
+      'container_start',
+      'container_stop',
+      'container_rm',
+      'depot_update',
+      'docker_prune',
+      'backup_run',
+      'backup_restore',
+      'squad_log_retention_sweep',
+      'host_agent_restart',
+    ]);
+  });
+
+  it('never retries a streaming or side-effecting method on a transport failure', () => {
+    for (const method of BRIDGE_METHODS) {
+      const policy = BRIDGE_METHOD_POLICY[method];
+      if (policy.streaming || policy.outcomeUnknown) expect(policy.retry, method).toBe(false);
+    }
+  });
+
+  it('retries the read-only batch methods and gives them a bounded timeout', () => {
+    for (const method of ['container_inspect_batch', 'container_stats_batch'] as const) {
+      expect(BRIDGE_METHOD_POLICY[method].retry, method).toBe(true);
+      expect(BRIDGE_METHOD_POLICY[method].timeoutMs, method).toBeGreaterThan(0);
     }
   });
 

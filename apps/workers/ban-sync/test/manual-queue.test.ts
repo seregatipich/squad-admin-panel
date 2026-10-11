@@ -64,7 +64,7 @@ function deps(redis: ReturnType<typeof fakeRedis>, iterations: number) {
     readRedis: redis as any,
     consumer: 'test',
     blockMs: 1,
-    loadSource: vi.fn(async (id: string) => source(id)),
+    loadSource: vi.fn(async (id: string): Promise<DueSource | null> => source(id)),
     syncOne: vi.fn(async () => OK_REPORT),
     inFlight: new Set<string>(),
     log: silentLog,
@@ -137,6 +137,21 @@ describe('runManualQueueLoop', () => {
 
     expect(d.syncOne).not.toHaveBeenCalled();
     expect(redis.xack).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ['a numeric source_id', { source_id: 7 }],
+    ['an empty source_id', { source_id: '' }],
+    ['a JSON null', null],
+  ])('acks a job with %s without loading or syncing a source', async (_name, payload) => {
+    const redis = fakeRedis([[['1-0', ['job', JSON.stringify(payload)]]]]);
+    const d = deps(redis, 1);
+
+    await runManualQueueLoop(d);
+
+    expect(d.loadSource).not.toHaveBeenCalled();
+    expect(d.syncOne).not.toHaveBeenCalled();
+    expect(redis.xack).toHaveBeenCalledWith(MANUAL_STREAM, MANUAL_GROUP, '1-0');
   });
 
   it('retries group creation and re-creates the group after NOGROUP (#1292)', async () => {

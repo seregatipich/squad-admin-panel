@@ -1,18 +1,18 @@
+import type { PlayerIdCache } from '@squad/chat-ingest';
 import {
-  applyCombatEventToDossier,
+  applyCombatEventsToDossier,
   type CombatEventType,
   combatEvents,
   type DatabaseClient,
+  type DossierCombatEvent,
   events,
-  matches,
   playerNameHistory,
   players,
 } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
-import { and, desc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { eq, or, type SQL } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import {
-  buildTeamIndex,
   type CombatIdentity,
   type CombatKind,
   type CombatRecordCommand,
@@ -22,6 +22,7 @@ import {
   type VehicleRecordCommand,
 } from '../parser/combat.js';
 import { createPlayerWithHistory, isUniqueViolation } from '../player-identity/create-player.js';
+import { CombatLookups } from './lookups.js';
 
 export const LIVE_BUS_CHANNEL = 'live-bus';
 const COMBAT_EVENT_NAMESPACE = '2a7c1f6e-9b3d-4c8a-8e5f-1d6b0a4c9e73';
@@ -77,7 +78,7 @@ async function resolveByIdentity(
   db: DatabaseClient,
   identity: { eosId: string | null; steamId64: string | null },
 ): Promise<IdentityMatch | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
   if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
   if (filters.length === 0) return null;
@@ -178,6 +179,7 @@ function identityFromRoster(
 
 async function resolveOrCreatePlayer(
   db: DatabaseClient,
+  playerIds: PlayerIdCache,
   combatant: CombatIdentity | null,
   roster: RosterTeamMember[] = [],
 ): Promise<string | null> {
@@ -185,54 +187,23 @@ async function resolveOrCreatePlayer(
   const identity = identityFromRoster(combatant, roster);
   if (!identity) return null;
   const hasIds = Boolean(identity.eosId || identity.steamId64);
-  if (hasIds) {
-    const existing = await resolveByIdentity(db, {
-      eosId: identity.eosId,
-      steamId64: identity.steamId64,
-    });
-    if (existing) {
-      await backfillIdentity(db, existing, identity);
-      return existing.id;
-    }
-    return createPlayer(db, identity);
-  }
-  return resolveByName(db, identity.name);
-}
+  if (!hasIds) return resolveByName(db, identity.name);
 
-/** Reads the live roster snapshot worker-rcon caches; empty when absent or unreadable. */
-async function loadRoster(
-  redis: CombatRedis | null,
-  serverId: string,
-): Promise<RosterTeamMember[]> {
-  if (!redis) return [];
-  try {
-    const raw = await redis.get(`rcon:roster:${serverId}`);
-    if (!raw) return [];
-    const snapshot = JSON.parse(raw) as { players?: RosterTeamMember[] };
-    return Array.isArray(snapshot.players) ? snapshot.players : [];
-  } catch {
-    return [];
+  const cached = playerIds.lookup(identity);
+  if (cached) return cached;
+  const existing = await resolveByIdentity(db, {
+    eosId: identity.eosId,
+    steamId64: identity.steamId64,
+  });
+  let playerId: string | null;
+  if (existing) {
+    await backfillIdentity(db, existing, identity);
+    playerId = existing.id;
+  } else {
+    playerId = await createPlayer(db, identity);
   }
-}
-
-async function resolveMatchId(
-  db: DatabaseClient,
-  serverId: string,
-  occurredAt: Date,
-): Promise<string | null> {
-  const rows = await db
-    .select({ id: matches.id })
-    .from(matches)
-    .where(
-      and(
-        eq(matches.serverId, serverId),
-        lte(matches.startedAt, occurredAt),
-        or(isNull(matches.endedAt), gte(matches.endedAt, occurredAt)),
-      ),
-    )
-    .orderBy(desc(matches.startedAt))
-    .limit(1);
-  return rows[0]?.id ?? null;
+  if (playerId) playerIds.remember(identity, playerId);
+  return playerId;
 }
 
 function deterministicEventId(command: CombatRecordCommand): string {
@@ -279,15 +250,42 @@ function buildPayload(
   };
 }
 
-export async function handleCombat(
+/** One combat or vehicle log line waiting to be recorded. */
+export type CombatLine =
+  | { type: 'combat'; command: CombatRecordCommand }
+  | { type: 'vehicle'; command: VehicleRecordCommand };
+
+/** The outcome of recording one {@link CombatLine}. */
+export type CombatLineResult = HandleCombatResult | HandleVehicleResult;
+
+/**
+ * A line resolved to everything its inserts and live frame need, so that a
+ * batch of them can be written with one statement per table.
+ */
+interface PreparedLine {
+  eventId: string;
+  eventRow: typeof events.$inferInsert;
+  combatRow: typeof combatEvents.$inferInsert;
+  dossierEvent: DossierCombatEvent;
+  frame: { type: 'combat.event' | 'combat.vehicle'; data: Record<string, unknown> };
+  result: CombatLineResult;
+}
+
+async function prepareCombat(
   db: DatabaseClient,
   redis: CombatRedis | null,
   command: CombatRecordCommand,
-): Promise<HandleCombatResult> {
+  lookups: CombatLookups,
+): Promise<PreparedLine> {
   const occurredAt = new Date(command.ts);
-  const roster = await loadRoster(redis, command.serverId);
-  const attackerPlayerId = await resolveOrCreatePlayer(db, command.attacker, roster);
-  const victimPlayerId = await resolveOrCreatePlayer(db, command.victim, roster);
+  const { members: roster, teamIndex } = await lookups.roster(redis, command.serverId);
+  const attackerPlayerId = await resolveOrCreatePlayer(
+    db,
+    lookups.playerIds,
+    command.attacker,
+    roster,
+  );
+  const victimPlayerId = await resolveOrCreatePlayer(db, lookups.playerIds, command.victim, roster);
   // The parser's isSuicide only has the two combatants' names/ids to compare
   // (Squad's Wound/Die lines never carry a victim id segment — see
   // parser/combat.ts), so it can miss a self-damage line whose attacker
@@ -297,47 +295,31 @@ export async function handleCombat(
   const isSuicide =
     command.isSuicide || (attackerPlayerId !== null && attackerPlayerId === victimPlayerId);
 
-  const teamIndex = buildTeamIndex(roster);
   const isTeamkill = !isSuicide && detectTeamkill(command, teamIndex);
-  const matchId = await resolveMatchId(db, command.serverId, occurredAt);
+  const matchId = await lookups.matchId(db, command.serverId, occurredAt);
 
   const eventId = deterministicEventId(command);
-  const payload = buildPayload(
-    { ...command, isSuicide },
-    attackerPlayerId,
-    victimPlayerId,
-    isTeamkill,
-    matchId,
-  );
   const eventType = COMBAT_KIND_TO_EVENT_TYPE[command.kind];
-
-  // DOSSIER-2 (#189): the events envelope, the typed combat_events row and the
-  // dossier aggregate fold commit atomically. The fold runs only when the events
-  // insert actually inserted (onConflictDoNothing returns [] on replay), so a
-  // redelivered line never double-counts. The resolved match goes to
-  // combat_events.match_uuid; the legacy bigint match_id is never written.
-  let wasInserted = false;
-  await db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(events)
-      .values({
-        eventId,
-        serverId: command.serverId,
-        occurredAt,
-        kind: command.kind,
-        version: 1,
-        actorKind: 'system',
-        actorId: attackerPlayerId,
-        correlationId: matchId,
-        payload,
-      })
-      .onConflictDoNothing({ target: [events.eventId, events.occurredAt] })
-      .returning({ eventId: events.eventId });
-
-    wasInserted = inserted.length > 0;
-    if (!wasInserted) return;
-
-    await tx.insert(combatEvents).values({
+  return {
+    eventId,
+    eventRow: {
+      eventId,
+      serverId: command.serverId,
+      occurredAt,
+      kind: command.kind,
+      version: 1,
+      actorKind: 'system',
+      actorId: attackerPlayerId,
+      correlationId: matchId,
+      payload: buildPayload(
+        { ...command, isSuicide },
+        attackerPlayerId,
+        victimPlayerId,
+        isTeamkill,
+        matchId,
+      ),
+    },
+    combatRow: {
       eventType,
       serverId: command.serverId,
       matchUuid: matchId,
@@ -350,9 +332,8 @@ export async function handleCombat(
       attackerKit: null,
       isTeamkill,
       occurredAt,
-    });
-
-    await applyCombatEventToDossier(tx, {
+    },
+    dossierEvent: {
       eventType,
       attackerPlayerId,
       victimPlayerId,
@@ -362,13 +343,9 @@ export async function handleCombat(
       damage: command.damage,
       isTeamkill,
       occurredAt,
-    });
-  });
-
-  if (wasInserted && redis) {
-    const frame = JSON.stringify({
+    },
+    frame: {
       type: 'combat.event',
-      ts: new Date().toISOString(),
       data: {
         server_id: command.serverId,
         match_id: matchId,
@@ -382,18 +359,16 @@ export async function handleCombat(
         is_suicide: isSuicide,
         occurred_at: occurredAt.toISOString(),
       },
-    });
-    await redis.publish(LIVE_BUS_CHANNEL, frame);
-  }
-
-  return {
-    eventId,
-    kind: command.kind,
-    inserted: wasInserted,
-    attackerPlayerId,
-    victimPlayerId,
-    isTeamkill,
-    matchId,
+    },
+    result: {
+      eventId,
+      kind: command.kind,
+      inserted: false,
+      attackerPlayerId,
+      victimPlayerId,
+      isTeamkill,
+      matchId,
+    },
   };
 }
 
@@ -421,51 +396,39 @@ function deterministicVehicleEventId(command: VehicleRecordCommand): string {
   return uuidv5(key, COMBAT_EVENT_NAMESPACE);
 }
 
-export async function handleVehicle(
+async function prepareVehicle(
   db: DatabaseClient,
-  redis: CombatRedis | null,
   command: VehicleRecordCommand,
-): Promise<HandleVehicleResult> {
+  lookups: CombatLookups,
+): Promise<PreparedLine> {
   const occurredAt = new Date(command.ts);
-  const attackerPlayerId = await resolveOrCreatePlayer(db, command.attacker);
-  const matchId = await resolveMatchId(db, command.serverId, occurredAt);
+  const attackerPlayerId = await resolveOrCreatePlayer(db, lookups.playerIds, command.attacker);
+  const matchId = await lookups.matchId(db, command.serverId, occurredAt);
   const eventId = deterministicVehicleEventId(command);
-
-  const payload = {
-    match_id: matchId,
-    attacker_player_id: attackerPlayerId,
-    attacker_name: command.attacker?.name ?? null,
-    victim_vehicle: command.victimVehicle,
-    attacker_vehicle: command.attackerVehicle,
-    weapon: command.weapon,
-    damage: command.damage,
-  };
   const eventType = VEHICLE_KIND_TO_EVENT_TYPE[command.kind];
-
-  // DOSSIER-2 (#189): same atomic envelope + combat_events + aggregate fold as
-  // handleCombat. Vehicle victims are not players, so victim_player_id is NULL.
-  let wasInserted = false;
-  await db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(events)
-      .values({
-        eventId,
-        serverId: command.serverId,
-        occurredAt,
-        kind: command.kind,
-        version: 1,
-        actorKind: 'system',
-        actorId: attackerPlayerId,
-        correlationId: matchId,
-        payload,
-      })
-      .onConflictDoNothing({ target: [events.eventId, events.occurredAt] })
-      .returning({ eventId: events.eventId });
-
-    wasInserted = inserted.length > 0;
-    if (!wasInserted) return;
-
-    await tx.insert(combatEvents).values({
+  // Vehicle victims are not players, so victim_player_id is NULL.
+  return {
+    eventId,
+    eventRow: {
+      eventId,
+      serverId: command.serverId,
+      occurredAt,
+      kind: command.kind,
+      version: 1,
+      actorKind: 'system',
+      actorId: attackerPlayerId,
+      correlationId: matchId,
+      payload: {
+        match_id: matchId,
+        attacker_player_id: attackerPlayerId,
+        attacker_name: command.attacker?.name ?? null,
+        victim_vehicle: command.victimVehicle,
+        attacker_vehicle: command.attackerVehicle,
+        weapon: command.weapon,
+        damage: command.damage,
+      },
+    },
+    combatRow: {
       eventType,
       serverId: command.serverId,
       matchUuid: matchId,
@@ -478,9 +441,8 @@ export async function handleVehicle(
       attackerKit: null,
       isTeamkill: false,
       occurredAt,
-    });
-
-    await applyCombatEventToDossier(tx, {
+    },
+    dossierEvent: {
       eventType,
       attackerPlayerId,
       victimPlayerId: null,
@@ -490,13 +452,9 @@ export async function handleVehicle(
       damage: command.damage,
       isTeamkill: false,
       occurredAt,
-    });
-  });
-
-  if (wasInserted && redis) {
-    const frame = JSON.stringify({
+    },
+    frame: {
       type: 'combat.vehicle',
-      ts: new Date().toISOString(),
       data: {
         server_id: command.serverId,
         match_id: matchId,
@@ -508,17 +466,152 @@ export async function handleVehicle(
         damage: command.damage,
         occurred_at: occurredAt.toISOString(),
       },
-    });
-    await redis.publish(LIVE_BUS_CHANNEL, frame);
+    },
+    result: {
+      eventId,
+      kind: command.kind,
+      inserted: false,
+      attackerPlayerId,
+      victimVehicle: command.victimVehicle,
+      attackerVehicle: command.attackerVehicle,
+      matchId,
+    },
+  };
+}
+
+/**
+ * Writes the prepared lines in one transaction: one multi-row insert into
+ * `events` (the envelope, and the idempotency guard: its `(event_id,
+ * occurred_at)` key skips a line that was recorded before), then one into
+ * `combat_events` and one dossier fold, both only for the lines the first
+ * insert accepted, so a redelivered line is never counted twice. A line whose
+ * event id already appears earlier in the batch is such a duplicate too.
+ *
+ * @returns The event ids that were inserted, i.e. were not replays.
+ */
+async function persistLines(db: DatabaseClient, lines: PreparedLine[]): Promise<Set<string>> {
+  const firstOfEachEvent = [...new Map(lines.map((line) => [line.eventId, line])).values()];
+  const insertedIds = new Set<string>();
+  await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(events)
+      .values(firstOfEachEvent.map((line) => line.eventRow))
+      .onConflictDoNothing({ target: [events.eventId, events.occurredAt] })
+      .returning({ eventId: events.eventId });
+    for (const row of inserted) insertedIds.add(row.eventId);
+
+    const fresh = firstOfEachEvent.filter((line) => insertedIds.has(line.eventId));
+    if (fresh.length === 0) return;
+    await tx.insert(combatEvents).values(fresh.map((line) => line.combatRow));
+    await applyCombatEventsToDossier(
+      tx,
+      fresh.map((line) => line.dossierEvent),
+    );
+  });
+  return insertedIds;
+}
+
+/** Options of {@link recordCombatBatch}. */
+export interface RecordCombatOptions {
+  /**
+   * The caches behind the per-line lookups. Omitted, nothing is reused across
+   * calls (every call reads the roster and the match afresh).
+   */
+  lookups?: CombatLookups;
+  /**
+   * Receives a live-bus publish failure. The events are already committed when
+   * a frame is published, so the failure never undoes them. Omitted, the first
+   * failure is thrown once every frame has been attempted.
+   */
+  onPublishError?: (err: unknown) => void;
+}
+
+/**
+ * Records combat and vehicle log lines: resolves each line's players, match and
+ * teamkill flag in order, then writes them all in a single transaction (see
+ * {@link persistLines}) and publishes a `combat.event` / `combat.vehicle` frame
+ * on the live bus for every line that was newly recorded, in line order.
+ *
+ * DOSSIER-2 (#189): the events envelope, the typed `combat_events` row and the
+ * dossier aggregate fold commit atomically. The resolved match goes to
+ * `combat_events.match_uuid`; the legacy bigint `match_id` is never written.
+ *
+ * @param db - Database client.
+ * @param redis - Roster reader and live-bus publisher; `null` skips both.
+ * @param lines - The lines, oldest first; `[]` is a no-op.
+ * @param options - See {@link RecordCombatOptions}.
+ * @returns One result per line, in order; `inserted` is false for a replay.
+ */
+export async function recordCombatBatch(
+  db: DatabaseClient,
+  redis: CombatRedis | null,
+  lines: readonly CombatLine[],
+  options: RecordCombatOptions = {},
+): Promise<CombatLineResult[]> {
+  if (lines.length === 0) return [];
+  const lookups = options.lookups ?? new CombatLookups({ rosterTtlMs: 0, matchTtlMs: 0 });
+  const prepared: PreparedLine[] = [];
+  for (const line of lines) {
+    prepared.push(
+      line.type === 'combat'
+        ? await prepareCombat(db, redis, line.command, lookups)
+        : await prepareVehicle(db, line.command, lookups),
+    );
   }
 
-  return {
-    eventId,
-    kind: command.kind,
-    inserted: wasInserted,
-    attackerPlayerId,
-    victimVehicle: command.victimVehicle,
-    attackerVehicle: command.attackerVehicle,
-    matchId,
-  };
+  const insertedIds = await persistLines(db, prepared);
+  const recorded = new Set<string>();
+  const fresh = prepared.filter((line) => {
+    const isFirstInsert = insertedIds.has(line.eventId) && !recorded.has(line.eventId);
+    if (isFirstInsert) recorded.add(line.eventId);
+    line.result.inserted = isFirstInsert;
+    return isFirstInsert;
+  });
+
+  if (redis) {
+    const published = await Promise.allSettled(
+      fresh.map((line) =>
+        redis.publish(
+          LIVE_BUS_CHANNEL,
+          JSON.stringify({ ...line.frame, ts: new Date().toISOString() }),
+        ),
+      ),
+    );
+    for (const outcome of published) {
+      if (outcome.status !== 'rejected') continue;
+      if (!options.onPublishError) throw outcome.reason;
+      options.onPublishError(outcome.reason);
+    }
+  }
+  return prepared.map((line) => line.result);
+}
+
+/**
+ * Records one combat line; see {@link recordCombatBatch}.
+ *
+ * @param lookups - Optional caches shared across calls.
+ */
+export async function handleCombat(
+  db: DatabaseClient,
+  redis: CombatRedis | null,
+  command: CombatRecordCommand,
+  lookups?: CombatLookups,
+): Promise<HandleCombatResult> {
+  const [result] = await recordCombatBatch(db, redis, [{ type: 'combat', command }], { lookups });
+  return result as HandleCombatResult;
+}
+
+/**
+ * Records one vehicle line; see {@link recordCombatBatch}.
+ *
+ * @param lookups - Optional caches shared across calls.
+ */
+export async function handleVehicle(
+  db: DatabaseClient,
+  redis: CombatRedis | null,
+  command: VehicleRecordCommand,
+  lookups?: CombatLookups,
+): Promise<HandleVehicleResult> {
+  const [result] = await recordCombatBatch(db, redis, [{ type: 'vehicle', command }], { lookups });
+  return result as HandleVehicleResult;
 }

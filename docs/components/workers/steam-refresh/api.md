@@ -10,7 +10,7 @@ same `@squad/steam-api` functions and Redis caches as this worker.
 
 | Module | Function or constant | Purpose |
 |---|---|---|
-| [`src/tick.ts`](../../../../apps/workers/steam-refresh/src/tick.ts) | `runSteamRefreshTick(deps)` | One sweep. Returns `{ disabled, selected, updated, failed }`. |
+| [`src/tick.ts`](../../../../apps/workers/steam-refresh/src/tick.ts) | `runSteamRefreshTick(deps)` | One sweep of up to ten batches. Returns `{ disabled, selected, updated, failed }` totalled over its batches. |
 | `src/tick.ts` | `createSteamRefreshDeps(db, redis, apiKey)` | Builds the database and Steam dependencies; `redis` needs only `get` and `set`. |
 | `src/tick.ts` | `STEAM_REFRESH_STALE_MS`, `STEAM_REFRESH_BATCH_SIZE` | Seven days and 100 players. |
 
@@ -51,6 +51,6 @@ All events use `component: 'worker-steam-refresh'`.
 | `steam_refresh.started` | `info` | Startup | `{ intervalMs, configured }` |
 | `steam_refresh.stopped` | `info` | SIGINT or SIGTERM | `{ sig }` |
 | `steam_refresh.disabled` | `info` | A tick runs with an empty `STEAM_API_KEY` (every tick) | `{ disabled: true, selected: 0, updated: 0, failed: 0 }` |
-| `steam_refresh.run_ok` | `info` | No stale players, or every selected player updated | `{ disabled, selected, updated, failed }` |
+| `steam_refresh.run_ok` | `info` | No stale players, or every selected player updated (one event per tick) | `{ disabled, selected, updated, failed }` |
 | `steam_refresh.run_partial` | `warn` | At least one selected player failed | `{ disabled, selected, updated, failed }` |
 | `steam_refresh.run_failed` | `error` | The shared profile or ban request recovered nothing; the error is rethrown to the runner. A save that throws for one player is counted as `failed` and does not abort the sweep. A failure of the candidate query itself emits no event and is only logged by the runner | `{ selected, error }` |

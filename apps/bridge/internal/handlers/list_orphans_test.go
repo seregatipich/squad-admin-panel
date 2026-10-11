@@ -10,6 +10,7 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 const orphanTestUUID = "019dbaa5-1234-7abc-8def-0123456789ab"
@@ -18,8 +19,8 @@ const orphanTestUUID = "019dbaa5-1234-7abc-8def-0123456789ab"
 // game-server containers, so a sidecar whose server row is gone (and whose
 // config dir holds a plaintext RCON password) can be removed (#66).
 func TestListSquadContainersReportsSidecars(t *testing.T) {
-	f := &runner.Fake{}
-	f.OnRun = func(call runner.FakeCall) {
+	f := &runnertest.Fake{}
+	f.OnRun = func(call runnertest.FakeCall) {
 		args := strings.Join(call.Args, " ")
 		switch {
 		case strings.Contains(args, "name=^rnsquadjs-"):

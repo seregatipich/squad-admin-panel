@@ -28,18 +28,14 @@ export const playerNameHistory = pgTable(
       .notNull(),
     observationCount: integer('observation_count').notNull().default(1),
   },
-  (table) => ({
-    playerNameKey: uniqueIndex('player_name_history_player_name_key').on(
-      table.playerId,
-      table.nameNormalized,
-    ),
-    nameNormalizedIdx: index('player_name_history_name_normalized_idx').on(table.nameNormalized),
-    nameNormalizedTrgmIdx: index('player_name_history_name_normalized_trgm_idx').using(
+  (table) => [
+    uniqueIndex('player_name_history_player_name_key').on(table.playerId, table.nameNormalized),
+    index('player_name_history_name_normalized_idx').on(table.nameNormalized),
+    index('player_name_history_name_normalized_trgm_idx').using(
       'gin',
       sql`${table.nameNormalized} gin_trgm_ops`,
     ),
-    lastSeenAtIdx: index('player_name_history_last_seen_at_idx').on(table.lastSeenAt),
-  }),
+  ],
 );
 
 export type PlayerNameHistoryRow = typeof playerNameHistory.$inferSelect;

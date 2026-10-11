@@ -17,6 +17,7 @@
     "mint:owner-session": "pnpm --filter @squad/api mint:owner-session",
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
+    "typecheck:scripts": "tsc -p scripts/tsconfig.json",
     "test": "turbo run test",
     "test:cov": "pnpm --workspace-concurrency=${PNPM_WORKSPACE_CONCURRENCY:-4} $(node scripts/vitest-packages.mjs --filters) exec vitest run --coverage",
     "test:unit": "turbo run test:unit",

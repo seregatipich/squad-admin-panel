@@ -425,6 +425,37 @@ describe('GET /api/v1/auth/steam/callback', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it.each([
+    ['another nonce', 'someone-elses-nonce'],
+    ['no nonce', null],
+  ])(
+    'rejects a signed return_to that carries %s instead of the cookie nonce',
+    async (_name, embedded) => {
+      const NONCE = 'bound-nonce';
+      await h.redis.set(`steam-nonce:${NONCE}`, '{}', 'EX', 300);
+      const callback = 'https://panel.test/api/v1/auth/steam/callback';
+      const u = new URLSearchParams({
+        n: NONCE,
+        'openid.ns': 'http://specs.openid.net/auth/2.0',
+        'openid.mode': 'id_res',
+        'openid.claimed_id': 'https://steamcommunity.com/openid/id/76561198000000102',
+        'openid.identity': 'https://steamcommunity.com/openid/id/76561198000000102',
+        'openid.return_to': embedded === null ? callback : `${callback}?n=${embedded}`,
+        'openid.response_nonce': '2026-04-25T12:00:00Zboundnonce',
+        'openid.signed': 'signed,op_endpoint',
+        'openid.sig': 'sig',
+      });
+      const res = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/auth/steam/callback?${u.toString()}`,
+        cookies: { '__Host-steam-nonce': NONCE },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'return_to_mismatch' });
+      expect(await h.db.select().from(sessions).limit(1)).toHaveLength(0);
+    },
+  );
+
   // VIPSUB-5 (#171) deliberately replaces the two assertions that used to pin
   // "no panel access ⇒ no session at all". Self-service requires a session for
   // a player whose role has no `panel_access`, so the callback now mints one

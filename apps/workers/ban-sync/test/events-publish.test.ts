@@ -15,7 +15,7 @@ function fakeDb(): DatabaseClient {
  * dedup must not depend on releasing a claim, because during a Redis blip the
  * release fails together with the XADD.
  */
-function fakeRedis(xadd: () => Promise<string>) {
+function fakeRedis(xadd: (...args: unknown[]) => Promise<string>) {
   const keys = new Set<string>();
   return {
     keys,
@@ -45,7 +45,7 @@ describe('persistAndPublish producer-side dedup', () => {
   // claim survived and every retry of the envelope was skipped for good.
   it('loses nothing when XADD and the claim release both fail: the retry publishes', async () => {
     const xadd = vi
-      .fn<() => Promise<string>>()
+      .fn<(...args: unknown[]) => Promise<string>>()
       .mockRejectedValueOnce(new Error('redis timeout'))
       .mockResolvedValueOnce('1-0');
     const redis = fakeRedis(xadd);

@@ -2,6 +2,8 @@
 
 ## Purpose
 
+> Not deployed: the worker is built and tested, but neither `docker/compose.yml` nor `docker/compose.stand.yml` has a service for it, so no reconcile runs today.
+
 Runs the **dossier-aggregate reconcile guard** (DOSSIER-2): a scheduled integrity
 check that recomputes the per-weapon / per-vehicle dossier aggregates
 (`player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills`) from the

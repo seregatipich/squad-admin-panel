@@ -21,7 +21,7 @@ function makeRedis(): {
   publish: ReturnType<typeof vi.fn>;
 } {
   const del = vi.fn(async () => 1);
-  const publish = vi.fn(async () => 1);
+  const publish = vi.fn(async (_channel: string, _raw: string) => 1);
   return {
     redis: { del, publish } as unknown as Pick<Redis, 'del' | 'publish'>,
     del,
@@ -36,7 +36,7 @@ function revokedFor(
     .filter(([channel]) => channel === 'live-bus')
     .map(([, raw]) => JSON.parse(raw as string) as { type: string; data: Record<string, string> })
     .filter((evt) => evt.type === 'session.revoked')
-    .map((evt) => ({ playerId: evt.data.player_id, sessionId: evt.data.session_id }));
+    .map((evt) => ({ playerId: evt.data.player_id!, sessionId: evt.data.session_id! }));
 }
 
 beforeAll(async () => {
