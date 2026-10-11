@@ -12,7 +12,8 @@
 #   nothing differs (docs, tests)  -> exit before any Docker call
 #
 # A missing REDIS_PASSWORD or REDIS_SIDECAR_PASSWORD is generated into
-# .env.stand first (see ensure_env_secret). A RESTIC_REPOSITORY without a
+# .env.stand first (see ensure_env_secret), and a missing JOURNAL_GID is set to
+# the host's systemd-journal group. A RESTIC_REPOSITORY without a
 # RESTIC_PASSWORD aborts the deploy; an empty RESTIC_PASSWORD alone only warns
 # (backups are an opt-in profile).
 #   an image differs               -> pull that image, unless already present
@@ -54,6 +55,8 @@ NEXT_FILE=".release.next.env"
 # Release-file key and image name of each panel image, index for index.
 IMAGE_KEYS=(API_IMAGE WEB_IMAGE WORKERS_IMAGE CADDY_IMAGE)
 IMAGE_NAMES=(api web workers caddy)
+# Compose services that run to completion on every `up` instead of staying up.
+ONE_SHOT_SERVICES=(media-permissions)
 
 fatal() {
   echo "fatal: $*" >&2
@@ -124,9 +127,14 @@ done
 # before that gets them generated once (hex, since they are embedded in
 # redis:// URLs); an existing value is never rotated.
 ensure_env_secret() {
-  local key="$1" value updated
+  local key="$1"
   grep -qE "^${key}=.+" "$ENV_FILE" && return 0
-  value="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  set_missing_env_value "$key" "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+}
+
+# Writes KEY=VALUE into .env.stand, filling an empty KEY= line or appending one.
+set_missing_env_value() {
+  local key="$1" value="$2" updated
   if grep -qE "^${key}=$" "$ENV_FILE"; then
     # No `sed -i`: its flag differs between GNU and BSD sed. Overwriting in place
     # keeps the file's owner and mode.
@@ -141,6 +149,17 @@ ensure_env_secret() {
 }
 ensure_env_secret REDIS_PASSWORD
 ensure_env_secret REDIS_SIDECAR_PASSWORD
+
+# worker-diag-flush reads the host journal as an unprivileged user through the
+# host's systemd-journal group (#157); with a wrong GID it silently forwards
+# nothing. A .env.stand from before that gets the host's GID once; a value
+# already there is left alone.
+if ! grep -qE '^JOURNAL_GID=.+' "$ENV_FILE"; then
+  journal_gid="$(getent group systemd-journal | cut -d: -f3 || true)"
+  [[ "$journal_gid" =~ ^[0-9]+$ ]] ||
+    fatal "the host has no systemd-journal group, which worker-diag-flush reads the journal through; set JOURNAL_GID in $APP_DIR/$ENV_FILE"
+  set_missing_env_value JOURNAL_GID "$journal_gid"
+fi
 
 # Prints KEY's value from a release file, or nothing. The files are data this
 # script writes, so they are read rather than sourced.
@@ -302,9 +321,13 @@ before="$(containers)"
 echo "==> Starting ${RELEASE_SHA}"
 compose up -d --remove-orphans
 after="$(containers)"
+# One-shot services exit once done, so they never turn running/healthy:
+# `up` has already waited for their successful exit (the services that depend
+# on them require it, and a failure fails `up`), and they are left out here.
 recreated="$(
   LC_ALL=C comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") |
-    awk 'NF { print $1 }' | LC_ALL=C sort -u | tr '\n' ' '
+    awk -v one_shot=" ${ONE_SHOT_SERVICES[*]} " 'NF && index(one_shot, " " $1 " ") == 0 { print $1 }' |
+    LC_ALL=C sort -u | tr '\n' ' '
 )"
 recreated="${recreated% }"
 
