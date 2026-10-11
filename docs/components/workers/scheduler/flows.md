@@ -2,8 +2,14 @@
 
 1. Connect to Postgres, Redis, and the host bridge, then publish the scheduler
    heartbeat.
-2. On each tick, run the seed schedule, one-off rotation schedule, and weekly
-   profile ticks concurrently.
+2. On each tick, run the seed schedule, one-off rotation schedule, weekly
+   profile, scheduled task, map vote and season finalize ticks concurrently.
+   Each has a 10 minute deadline (`SUB_TICK_TIMEOUT_MS`): a tick that outruns it is
+   logged as failed (`tick timed out after 600000 ms`) and the pass stops waiting for
+   it, so the other ticks and the heartbeat progress are not held. It cannot be
+   cancelled, so it is not started again (the pass logs `scheduler tick skipped`)
+   until the earlier run settles; two overlapping runs would dispatch the same due
+   work twice. The Redis client has a 5 s `commandTimeout`.
 3. Due one-off rotations are skipped while `depot:updating` is set (the skip
    is audited once per occurrence); otherwise the selected RCON command is
    queued and the execution cursor/audit row is written. Every scheduled RCON
