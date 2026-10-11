@@ -19,6 +19,7 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 const POLL_MS = 30_000;
@@ -41,11 +42,6 @@ type Load =
   | { kind: 'forbidden' }
   | { kind: 'error'; text: string }
   | { kind: 'ready'; snapshots: Snapshot[] };
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU');
-}
 
 function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
@@ -150,7 +146,7 @@ export default function BackupPage() {
                 {state.snapshots.map((s) => (
                   <TableRow key={s.id} interactive>
                     <Td className="font-mono text-xs">{s.short_id}</Td>
-                    <Td className="text-xs text-ink-3">{formatDate(s.time)}</Td>
+                    <Td className="text-xs text-ink-3">{formatDateOrDash(s.time, s.time)}</Td>
                     <Td className="text-xs text-ink-3">{s.hostname}</Td>
                     <Td>
                       {s.tags.length === 0 ? (
@@ -168,7 +164,7 @@ export default function BackupPage() {
                     <Td align="right">
                       <RestoreSnapshotButton
                         shortId={s.short_id}
-                        time={formatDate(s.time)}
+                        time={formatDateOrDash(s.time, s.time)}
                         onRestored={() => void refresh()}
                       />
                     </Td>

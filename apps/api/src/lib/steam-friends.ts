@@ -115,9 +115,7 @@ export async function fetchSteamFriendCheck(
   secondSteamId64: bigint,
   deps: FetchSteamFriendCheckDeps,
 ): Promise<SteamFriendCheckResult> {
-  if (!deps.apiKey) {
-    return { inFriend: null, reason: 'api_key_missing', cached: false };
-  }
+  if (!deps.apiKey) return { inFriend: null, reason: 'api_key_missing', cached: false };
 
   const key = cacheKey(firstSteamId64, secondSteamId64);
   const cached = deps.bypassCache ? null : await deps.redis.get(key);

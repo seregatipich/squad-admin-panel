@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { requestUser } from '../lib/request-user.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 
@@ -51,7 +52,7 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
           max: STEAM_REFRESH_RATE_LIMIT_PER_MINUTE,
           timeWindow: '1 minute',
           hook: 'preHandler',
-          keyGenerator: (req) => `steam-refresh:${req.user?.playerId ?? req.ip}`,
+          keyGenerator: (req) => `steam-refresh:${requestUser(req).playerId}`,
         },
       },
     },
@@ -62,19 +63,10 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (!player) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
-      if (player.steamId64 == null) {
-        reply.code(409);
-        return { error: 'no_steam_id' };
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
+      if (player.steamId64 == null) return reply.code(409).send({ error: 'no_steam_id' });
       const apiKey = app.config.STEAM_API_KEY ?? '';
-      if (!apiKey) {
-        reply.code(503);
-        return { error: 'steam_api_key_missing' };
-      }
+      if (!apiKey) return reply.code(503).send({ error: 'steam_api_key_missing' });
 
       const steamId64 = player.steamId64;
       const deps = { apiKey, redis: app.redis };
@@ -97,8 +89,7 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
           },
           'steam refresh aborted: Steam Web API did not answer',
         );
-        reply.code(502);
-        return { error: 'steam_api_error' };
+        return reply.code(502).send({ error: 'steam_api_error' });
       }
 
       const vacBanCount = ban.vacBanCount;

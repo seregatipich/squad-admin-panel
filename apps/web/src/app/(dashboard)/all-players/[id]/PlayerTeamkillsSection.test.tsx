@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { formatTeamkillDate } from '../../moderation/teamkills/helpers';
+import { formatDateTimeRu } from '@/lib/format';
 import { PlayerTeamkillsSection } from './PlayerTeamkillsSection';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -63,7 +63,7 @@ describe('PlayerTeamkillsSection moderation metric', () => {
       await screen.findByText('Модерация');
       expect(
         screen.getByText(
-          `Последнее: Предупреждение · ${formatTeamkillDate('2026-07-12T13:00:00.000Z')}`,
+          `Последнее: Предупреждение · ${formatDateTimeRu('2026-07-12T13:00:00.000Z')}`,
         ),
       ).toBeInTheDocument();
     },

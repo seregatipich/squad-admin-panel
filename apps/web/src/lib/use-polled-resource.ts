@@ -1,6 +1,7 @@
 import { type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, describeHttpError } from './api';
 import { isDeepEqual, shareEqualParts } from './deep-equal';
+import { cachedApiGet } from './read-cache';
 
 export interface PolledResourceOptions {
   /** Poll period in milliseconds. Omitted: the resource is fetched once per key. */
@@ -26,6 +27,12 @@ export interface PolledResourceOptions {
    * still fetches, and a successful fetch re-arms the poll.
    */
   stopPolling?: (error: unknown) => boolean;
+  /**
+   * A change of this value after mount refetches like `refresh()` (the page
+   * reloads a section after a change made elsewhere). The mount value and a
+   * `key` change do not count.
+   */
+  reloadToken?: unknown;
 }
 
 export interface PolledResource<T> {
@@ -104,6 +111,7 @@ export function usePolledResource<T>(
     // A falsy interval means no timer (see the effect below), i.e. one-shot.
     pauseWhenHidden = Boolean(intervalMs),
     stopPolling,
+    reloadToken,
   } = options;
   const active = enabled && key !== null;
 
@@ -189,29 +197,47 @@ export function usePolledResource<T>(
     };
   }, [active, run, intervalMs, pauseWhenHidden]);
 
-  const refresh = useCallback(
-    async (refreshOptions?: { skipIfInFlight?: boolean }) => {
-      if (!active) return;
-      if (refreshOptions?.skipIfInFlight === true && inFlight.current) return;
-      await run();
-    },
-    [active, run],
-  );
+  // `refresh` keeps one identity and always reaches the latest key, so a
+  // handler that captured it before a `key` change still reloads the current
+  // resource instead of overwriting it with the old one.
+  const refreshTarget = useRef({ active, run });
+  useEffect(() => {
+    refreshTarget.current = { active, run };
+  });
+  const refresh = useCallback(async (refreshOptions?: { skipIfInFlight?: boolean }) => {
+    const target = refreshTarget.current;
+    if (!target.active) return;
+    if (refreshOptions?.skipIfInFlight === true && inFlight.current) return;
+    await target.run();
+  }, []);
 
-  const setData = useCallback(
-    (next: SetStateAction<T | undefined>) => {
-      setState((prev) => {
-        const base: State<T> =
-          prev.key === key ? prev : { key, data: undefined, error: null, settled: false };
-        const data =
-          typeof next === 'function'
-            ? (next as (previous: T | undefined) => T | undefined)(base.data)
-            : next;
-        return { ...base, data };
-      });
-    },
-    [key],
-  );
+  const seenReloadToken = useRef(reloadToken);
+  useEffect(() => {
+    if (Object.is(seenReloadToken.current, reloadToken)) return;
+    seenReloadToken.current = reloadToken;
+    void refresh();
+  }, [reloadToken, refresh]);
+
+  // Like `refresh`, `setData` keeps one identity and targets the latest key, so
+  // a handler that outlives a `key` change never writes the old key into state.
+  const latestKey = useRef(key);
+  useEffect(() => {
+    latestKey.current = key;
+  });
+  const setData = useCallback((next: SetStateAction<T | undefined>) => {
+    const targetKey = latestKey.current;
+    setState((prev) => {
+      const base: State<T> =
+        prev.key === targetKey
+          ? prev
+          : { key: targetKey, data: undefined, error: null, settled: false };
+      const data =
+        typeof next === 'function'
+          ? (next as (previous: T | undefined) => T | undefined)(base.data)
+          : next;
+      return { ...base, data };
+    });
+  }, []);
 
   const current = state.key === key ? state : null;
   const error = current?.error ?? null;
@@ -225,21 +251,55 @@ export function usePolledResource<T>(
   };
 }
 
+/** {@link PolledResourceOptions} plus the body check of {@link useApiResource}. */
+export interface ApiResourceOptions<T> extends PolledResourceOptions {
+  /**
+   * Validates the decoded body and returns it typed, or `null` for a malformed
+   * one, which fails the load with «Некорректный ответ сервера». Without it
+   * the body is only asserted to be `T`.
+   */
+  parse?: (body: unknown) => T | null;
+}
+
 /**
  * {@link usePolledResource} for a plain JSON GET of an API path: the common
  * case of a page that shows one endpoint. `path` doubles as the resource key,
  * so a changed path refetches; `null` keeps the hook idle until the path is
  * known.
  *
- * @typeParam T Shape of the response body (asserted, not validated).
+ * @typeParam T Shape of the response body (asserted unless `options.parse` validates it).
  */
 export function useApiResource<T>(
   path: string | null,
-  options: PolledResourceOptions = {},
+  { parse, ...options }: ApiResourceOptions<T> = {},
 ): PolledResource<T> {
   return usePolledResource<T>(
     path,
-    (signal) => apiFetch<T>(path ?? '', { signal, timeoutMs: RESOURCE_TIMEOUT_MS }),
+    async (signal) => {
+      const body = await apiFetch<unknown>(path ?? '', { signal, timeoutMs: RESOURCE_TIMEOUT_MS });
+      if (!parse) return body as T;
+      const parsed = parse(body);
+      if (parsed === null) throw new Error('Некорректный ответ сервера');
+      return parsed;
+    },
     options,
   );
+}
+
+/**
+ * {@link usePolledResource} over {@link cachedApiGet}, for a read that other
+ * code may have warmed (a hover prefetch) or that several sections share: the
+ * request is deduplicated and a fresh answer comes from memory. A mutation
+ * calls `invalidateReadCache(prefix)` before `refresh()` so the refetch is not
+ * served stale. `path` doubles as the key; `null` keeps the hook idle.
+ *
+ * @typeParam T Shape of the response body (asserted, not validated).
+ * @param options {@link PolledResourceOptions} plus `ttlMs`, how long the cache
+ *   keeps the answer (the cache default when omitted).
+ */
+export function useCachedResource<T>(
+  path: string | null,
+  { ttlMs, ...options }: PolledResourceOptions & { ttlMs?: number } = {},
+): PolledResource<T> {
+  return usePolledResource<T>(path, () => cachedApiGet<T>(path ?? '', ttlMs), options);
 }

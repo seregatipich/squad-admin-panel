@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json } from '@/test-support';
 import { PlayerActionCard } from './PlayerActionCard';
 import { prefetchPlayerCard } from './player-card-prefetch';
 import type { RosterPlayer } from './roster-format';
@@ -64,10 +65,6 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
 }
 
 function urlsOf(fetchMock: ReturnType<typeof stubCardApi>): string[] {

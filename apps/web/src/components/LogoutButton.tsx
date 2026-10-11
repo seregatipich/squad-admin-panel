@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
 import { invalidateReadCache } from '@/lib/read-cache';
 
@@ -39,7 +39,6 @@ export async function logout(): Promise<void> {
  */
 export function LogoutButton() {
   const [pending, setPending] = useState(false);
-  const t = useTranslator();
   return (
     <button
       type="button"

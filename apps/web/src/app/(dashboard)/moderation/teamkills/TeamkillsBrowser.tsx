@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
   ButtonLink,
@@ -24,15 +23,16 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import {
   buildCombatLogTeamkillHref,
   buildTeamkillQueryString,
   buildTeamkillSummaryApiQuery,
   formatModerationSummary,
   formatTeamkillCount,
-  formatTeamkillDate,
   parseTeamkillFilters,
   TEAMKILL_SUMMARY_LIMIT,
   type TeamkillFilters,
@@ -58,25 +58,13 @@ const NO_SERVERS: ServerOption[] = [];
 const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
 
 export function TeamkillsBrowser() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseTeamkillFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseTeamkillFilters, buildTeamkillQueryString);
 
   const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const [data, setData] = useState<TeamkillSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const navigate = useCallback(
-    (partial: Partial<TeamkillFilters>) => {
-      const next: TeamkillFilters = { ...filters, ...partial };
-      const qs = buildTeamkillQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   // Отдельная функция, а не тело эффекта: тот же запрос повторяет кнопка
   // «Повторить» в полосе ошибки, и фильтры при этом не меняются.
@@ -117,7 +105,7 @@ export function TeamkillsBrowser() {
     <PageContainer>
       <PageHeader
         title="Тимкиллы"
-        meta={<span>Обновлено: {formatTeamkillDate(data?.generated_at ?? null)}</span>}
+        meta={<span>Обновлено: {formatDateTimeRu(data?.generated_at ?? null)}</span>}
         actions={
           <ButtonLink href="/combat-log?facet=teamkills" size="md">
             Боевой лог
@@ -288,7 +276,7 @@ function TeamkillTable({
                 {formatTeamkillCount(row.victim_of_tk_total)}
               </Td>
               <Td className="whitespace-nowrap text-xs text-ink-2">
-                {formatTeamkillDate(row.last_tk_at)}
+                {formatDateTimeRu(row.last_tk_at)}
               </Td>
               <Td
                 className={`whitespace-nowrap text-xs ${

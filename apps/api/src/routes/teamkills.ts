@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { toIso } from '../lib/iso-date.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 const SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
@@ -55,26 +56,9 @@ type TeamkillEventRow = Record<string, unknown> & {
   victim_name: string | null;
 };
 
-function combatGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!req.user) {
-    reply.code(401);
-    return { error: 'unauthenticated' };
-  }
-  if (!req.user.permissions.combatView) {
-    reply.code(403);
-    return { error: 'forbidden' };
-  }
-  return null;
-}
-
 function toNumber(value: number | string | bigint | null): number {
   if (value == null) return 0;
   return Number(value);
-}
-
-function toIso(value: Date | string | null): string | null {
-  if (value == null) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function toStringOrNull(value: bigint | string | null): string | null {
@@ -321,11 +305,8 @@ const teamkillsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/moderation/teamkills',
-    { schema: { querystring: summaryQuery }, config: { audit: false } },
-    async (req, reply) => {
-      const denied = combatGuard(req, reply);
-      if (denied) return denied;
-
+    { schema: { querystring: summaryQuery }, config: { roleFlags: ['combatView'], audit: false } },
+    async (req) => {
       return {
         generated_at: new Date().toISOString(),
         rows: await loadSummaryRows(app, req.query),
@@ -337,17 +318,11 @@ const teamkillsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/teamkills',
     {
       schema: { params: playerParams, querystring: playerQuery },
-      config: { audit: false },
+      config: { roleFlags: ['combatView'], audit: false },
     },
     async (req, reply) => {
-      const denied = combatGuard(req, reply);
-      if (denied) return denied;
-
       const stats = await loadPlayerStats(app, req.params.playerId, req.query);
-      if (!stats) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!stats) return reply.code(404).send({ error: 'player_not_found' });
       return {
         stats,
         recent: await loadRecentEvents(app, req.params.playerId, req.query),

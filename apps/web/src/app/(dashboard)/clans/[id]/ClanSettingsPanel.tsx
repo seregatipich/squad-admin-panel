@@ -390,8 +390,6 @@ export default function ClanSettingsPanel({
           </>
         }
         confirmLabel="Расформировать навсегда"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={disbanding}
         onConfirm={() => void disband()}
         challenge={{

@@ -8,6 +8,7 @@
  * relative to the Vitest root, i.e. the worker package directory.
  */
 export const workerTestBase = {
+  clearMocks: false,
   exclude: ['**/node_modules/**', '**/dist/**'],
   testTimeout: 40_000,
   setupFiles: ['../_test-shared/load-env.ts'],

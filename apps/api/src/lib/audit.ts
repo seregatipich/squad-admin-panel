@@ -34,7 +34,7 @@ function toAuditRow(entry: AuditEntryInput) {
     targetId: entry.targetId,
     beforeSnapshot: entry.before === undefined ? null : (entry.before as object),
     afterSnapshot: entry.after === undefined ? null : (entry.after as object),
-    context: (entry.context ?? {}) as object,
+    context: entry.context as object,
     statusCode: entry.statusCode ?? null,
     durationMs: entry.durationMs ?? null,
     rowHash: Buffer.from([]),

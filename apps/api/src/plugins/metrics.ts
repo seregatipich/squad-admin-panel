@@ -41,7 +41,7 @@ export default fp(async (app) => {
   // anonymous client grow the registry — and the API's memory — without bound
   // and leaked query strings into the scrape output (#9).
   app.addHook('onResponse', async (req, reply) => {
-    const route = req.routeOptions?.url ?? UNMATCHED_ROUTE_LABEL;
+    const route = req.routeOptions.url ?? UNMATCHED_ROUTE_LABEL;
     const method = req.method;
     const status = String(reply.statusCode);
     httpRequests.inc({ route, method, status });

@@ -4,7 +4,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { loadEconomySettings } from '../lib/economy-settings.js';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const CACHE_PREFIX = 'leaderboard-bonuses:';
 const CACHE_TTL_SECONDS = 60;
@@ -47,9 +46,6 @@ const leaderboardsBonusesRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const { period, limit } = req.query;
 
       const economyEnabled = (await loadEconomySettings(app.db))?.economyEnabled ?? false;

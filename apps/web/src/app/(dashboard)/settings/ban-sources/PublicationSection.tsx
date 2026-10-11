@@ -14,6 +14,7 @@ import {
   Switch,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 
 type PublishScope = 'all_active' | 'permanent_only';
@@ -28,19 +29,6 @@ const SCOPE_OPTIONS: ReadonlyArray<{ value: PublishScope; label: string }> = [
   { value: 'all_active', label: 'Все активные баны' },
   { value: 'permanent_only', label: 'Только перманентные' },
 ];
-
-function formatUpdatedAt(iso: string | null): string {
-  if (!iso) return 'ещё не изменялось';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'ещё не изменялось';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 /**
  * «Публикация банлиста» (CBAN-5) — секция на `/settings/ban-sources`
@@ -212,7 +200,7 @@ export function PublicationSection() {
 
         <CardFooter>
           <span className="mr-auto text-xs text-ink-3">
-            Последнее изменение: {formatUpdatedAt(settings.updated_at)}
+            Последнее изменение: {formatDateTimeRu(settings.updated_at, 'ещё не изменялось')}
           </span>
           <Button variant="primary" loading={saving} onClick={() => void save()}>
             Сохранить

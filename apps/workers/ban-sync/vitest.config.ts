@@ -2,13 +2,14 @@ import { defineConfig } from 'vitest/config';
 
 // Every worker slot holds its own Redis database and connections; CI lowers
 // the slot count through VITEST_MAX_FORKS when several packages run at once.
-const maxForks = Number(process.env.VITEST_MAX_FORKS) || 4;
+const maxWorkers = Number(process.env.VITEST_MAX_FORKS) || 4;
 
 export default defineConfig({
   test: {
+    clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**'],
     pool: 'forks',
-    poolOptions: { forks: { maxForks, minForks: 1 } },
+    maxWorkers,
     testTimeout: 40_000,
     // Each worker slot gets its own Redis database: `contract.test.ts` and
     // `shutdown.regression.test.ts` both spawn the worker, which shares one

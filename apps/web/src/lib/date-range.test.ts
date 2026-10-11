@@ -58,6 +58,16 @@ describe('resolveDateRange', () => {
   it('all is unbounded', () => {
     expect(resolveDateRange({ preset: 'all', ...none }, NOW)).toEqual({});
   });
+
+  it('rolling presets look back a fixed number of days from now', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const lookback = { '24h': 1, '30days': 30, '60days': 60, '90days': 90 } as const;
+    for (const [preset, days] of Object.entries(lookback)) {
+      const range = resolveDateRange({ preset: preset as keyof typeof lookback, ...none }, NOW);
+      expect(range.dateTo).toEqual(NOW);
+      expect(range.dateFrom?.getTime()).toBe(NOW.getTime() - days * day);
+    }
+  });
 });
 
 describe('COMMON_DATE_PRESETS', () => {

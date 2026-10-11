@@ -13,7 +13,7 @@
 # `api` and `web` are the two slowest suites, so each is split by test file with
 # vitest's `--shard=<index>/<count>`. One shard sees only part of the suite, so
 # its coverage cannot meet the package's thresholds: the shard switches them off
-# and writes a blob report to <package>/.vitest-reports/blob-<index>-<count>.json
+# and writes a blob report to <package>/.vitest/blob/blob-<index>-<count>.json
 # instead. The last shard of the suite to finish (scripts/ci-merge-coverage.sh) merges every blob with
 # `vitest --merge-reports --coverage`, which applies the thresholds from the
 # package's vitest.config.ts to the merged coverage.
@@ -90,7 +90,7 @@ run_sharded() {
   exec pnpm --filter "$package" exec vitest run \
     --shard="$index/$count" \
     --reporter=default --reporter=blob \
-    --outputFile.blob=".vitest-reports/blob-$index-$count.json" \
+    --outputFile.blob=".vitest/blob/blob-$index-$count.json" \
     --coverage \
     --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 \
     --coverage.thresholds.branches=0 --coverage.thresholds.statements=0

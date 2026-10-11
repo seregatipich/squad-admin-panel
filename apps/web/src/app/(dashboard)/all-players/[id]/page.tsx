@@ -21,7 +21,6 @@ import {
   PageHeader,
   Skeleton,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -58,7 +57,6 @@ import { WhitelistQuickAction } from './WhitelistQuickAction';
 const BACK_TO_LIST = { backHref: '/all-players', backLabel: 'К списку игроков' } as const;
 
 export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
-  const locale = useIntlLocale();
   const { id: playerId } = use(params);
   // The route segment arrives URL-decoded and every section builds API paths
   // from it; anything but a UUID is refused before a single request (#472).
@@ -264,12 +262,9 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
               />
               <GroupedRow
                 label="Впервые замечен"
-                control={<DateTime value={player.first_seen_at} locale={locale} />}
+                control={<DateTime value={player.first_seen_at} />}
               />
-              <GroupedRow
-                label="Был(а)"
-                control={<DateTime value={player.last_seen_at} locale={locale} />}
-              />
+              <GroupedRow label="Был(а)" control={<DateTime value={player.last_seen_at} />} />
               <GroupedRow
                 label="Наиграно"
                 control={

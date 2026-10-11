@@ -4,7 +4,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const DEFAULT_WINDOW_DAYS = 30;
 const MAX_WINDOW_DAYS = 366;
@@ -86,9 +85,6 @@ const voteAnalyticsRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: dashboardQuery },
     },
     async (req, reply) => {
-      const guard = panelGuard(req, reply);
-      if (guard) return guard;
-
       const serverId = req.query.server_id ?? null;
       const { from, to } = resolveWindow(req.query.from, req.query.to);
       const fromIso = from.toISOString();
@@ -276,10 +272,7 @@ const voteAnalyticsRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/players/:playerId/vote-stats',
     { config: { permissions: ['player:view'], audit: false }, schema: { params: playerParams } },
-    async (req, reply) => {
-      const guard = panelGuard(req, reply);
-      if (guard) return guard;
-
+    async (req) => {
       const playerId = req.params.playerId;
       const windowStart = new Date(Date.now() - SERIAL_SKIPPER_WINDOW_DAYS * DAY_MS).toISOString();
 

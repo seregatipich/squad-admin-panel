@@ -25,6 +25,7 @@ import {
   shouldSearchPlayers,
 } from '@/lib/commandPalette';
 import { NAV_GROUPS } from '@/lib/nav';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 interface PlayerSearchResponse {
   items: PlayerSearchResult[];
@@ -33,6 +34,8 @@ interface PlayerSearchResponse {
 interface ServersResponse {
   items: ServerResult[];
 }
+
+const NO_SERVERS: ServerResult[] = [];
 
 const PLAYER_SEARCH_DEBOUNCE_MS = 250;
 
@@ -66,7 +69,9 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [players, setPlayers] = useState<PlayerSearchResult[]>([]);
-  const [servers, setServers] = useState<ServerResult[]>([]);
+  // The list is read each time the palette opens; a failed read leaves it empty.
+  const servers =
+    useApiResource<ServersResponse>(open ? '/api/v1/servers' : null).data?.items ?? NO_SERVERS;
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
 
@@ -102,16 +107,13 @@ export function CommandPalette({
     return () => window.removeEventListener(PALETTE_OPEN_EVENT, handleOpenRequest);
   }, []);
 
-  // Reset transient state and load the servers list each time the palette opens.
+  // Reset transient state each time the palette opens.
   useEffect(() => {
     if (!open) return;
     setQuery('');
     setSelectedIndex(0);
     setPlayers([]);
     inputRef.current?.focus();
-    apiFetch<ServersResponse>('/api/v1/servers')
-      .then((data) => setServers(data.items ?? []))
-      .catch(() => setServers([]));
   }, [open]);
 
   // Debounced player search, fired once the query is long enough.

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { formatDateTimeRu } from '@/lib/format';
 import {
   buildCombatLogTeamkillHref,
   buildPlayerTeamkillApiPath,
   buildTeamkillSummaryApiQuery,
   formatModerationSummary,
-  formatTeamkillDate,
   parseTeamkillFilters,
   parseTeamkillPlayerResponse,
   teamkillSortLabel,
@@ -53,15 +53,8 @@ describe('teamkill moderation helpers', () => {
     );
   });
 
-  it('formats sort labels and missing dates for compact table cells', () => {
+  it('formats sort labels for compact table cells', () => {
     expect(teamkillSortLabel('tk_30d')).toBe('30 дней');
-    expect(formatTeamkillDate(null)).toBe('—');
-    expect(formatTeamkillDate('bad date')).toBe('—');
-    expect(formatTeamkillDate('2026-07-07T18:30:00.000Z')).not.toBe('—');
-  });
-
-  it('includes the year, since the last-TK/moderation columns can show dates years apart', () => {
-    expect(formatTeamkillDate('2024-01-05T09:00:00.000Z')).toContain('2024');
   });
 
   describe('formatModerationSummary', () => {
@@ -82,7 +75,7 @@ describe('teamkill moderation helpers', () => {
           last_moderation_at: '2026-07-12T14:30:00.000Z',
           last_moderation_type: 'warn',
         }),
-      ).toBe(`Предупреждение · ${formatTeamkillDate('2026-07-12T14:30:00.000Z')}, всего 3`);
+      ).toBe(`Предупреждение · ${formatDateTimeRu('2026-07-12T14:30:00.000Z')}, всего 3`);
     });
 
     it('falls back to the raw action type for a code with no Russian label', () => {

@@ -2,12 +2,10 @@ import { servers } from '@squad/db/schema';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 import { acquireDepotLock } from '../lib/depot-lock.js';
 import { publishDepotProgressDone, publishDepotProgressLine } from '../lib/depot-progress.js';
+import { idParam } from '../lib/id-param.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
-
-const idParams = z.object({ id: z.guid() });
 
 /**
  * Statuses in which a container server has (or is about to have) the shared
@@ -29,29 +27,22 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
         permissions: ['server:update'],
         audit: { action: 'server.game_update', resource: 'server' },
       },
-      schema: { params: idParams },
+      schema: { params: idParam },
     },
     async (req, reply) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       if (row.status !== 'stopped' && row.status !== 'ready') {
-        reply.code(409);
-        return { error: 'server_must_be_stopped' };
+        return reply.code(409).send({ error: 'server_must_be_stopped' });
       }
 
       const lock = await acquireDepotLock(app.redis, {
         onRenewError: (error) =>
           app.log.error({ err: error, server_id: row.id }, 'failed to renew depot update lock'),
       });
-      if (!lock) {
-        reply.code(409);
-        return { error: 'depot_update_in_progress' };
-      }
+      if (!lock) return reply.code(409).send({ error: 'depot_update_in_progress' });
 
       // The depot is one volume mounted into every Squad container, so this
       // "per-server" update rewrites the install under every server on the
@@ -72,8 +63,9 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
         );
       if (liveServers.length > 0) {
         await lock.release();
-        reply.code(409);
-        return { error: 'servers_running', server_ids: liveServers.map((s) => s.id) };
+        return reply
+          .code(409)
+          .send({ error: 'servers_running', server_ids: liveServers.map((s) => s.id) });
       }
 
       (async () => {

@@ -3,7 +3,7 @@
 // which GET /api/v1/me does not expose, so the page self-hides its controls on
 // a 403 instead of reading a capability boolean.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import SeasonsSettingsPage from './page';
 
@@ -56,7 +56,7 @@ interface StubOpts {
 }
 
 function stubFetch(opts: StubOpts = {}): {
-  fn: ReturnType<typeof vi.fn>;
+  fn: Mock<typeof fetch>;
   calls: Array<{ url: string; init?: RequestInit }>;
 } {
   const items = opts.items ?? [ACTIVE, UPCOMING, FROZEN];

@@ -57,10 +57,7 @@ const discordTemplateRoutes: FastifyPluginAsync = async (app) => {
         .from(discordMessageTemplates)
         .where(eq(discordMessageTemplates.eventType, req.params.eventType))
         .limit(1);
-      if (!row) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'template_not_found' });
       return templateView(row);
     },
   );
@@ -84,10 +81,7 @@ const discordTemplateRoutes: FastifyPluginAsync = async (app) => {
         .from(discordMessageTemplates)
         .where(eq(discordMessageTemplates.eventType, req.params.eventType))
         .limit(1);
-      if (!existing) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'template_not_found' });
       const before = templateView(existing);
       const [updated] = await app.db
         .update(discordMessageTemplates)
@@ -99,10 +93,7 @@ const discordTemplateRoutes: FastifyPluginAsync = async (app) => {
         })
         .where(eq(discordMessageTemplates.eventType, req.params.eventType))
         .returning();
-      if (!updated) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (!updated) return reply.code(404).send({ error: 'template_not_found' });
       const after = templateView(updated);
       req.auditSnapshots = { before, after, targetId: req.params.eventType };
       return after;
@@ -124,10 +115,7 @@ const discordTemplateRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       req.auditSnapshots = { targetId: req.params.eventType };
       const fallback = defaultDiscordTemplate(req.params.eventType);
-      if (!fallback) {
-        reply.code(404);
-        return { error: 'template_not_found' };
-      }
+      if (!fallback) return reply.code(404).send({ error: 'template_not_found' });
       const [existing] = await app.db
         .select()
         .from(discordMessageTemplates)

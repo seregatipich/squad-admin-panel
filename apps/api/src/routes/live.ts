@@ -9,6 +9,7 @@ import {
 import { loadUserPermissions, narrowToTokenScopes, type PermissionContext } from '../lib/rbac.js';
 import { ServerRingBuffer } from '../lib/server-ring-buffer.js';
 import { resolveSession } from '../lib/sessions.js';
+import { trackWsLifecycle } from '../lib/ws-diag.js';
 import { sendUnlessStalled, serialiseOnce, WS_MAX_BUFFERED_BYTES } from '../lib/ws-send.js';
 import { SESSION_COOKIE } from '../plugins/auth.js';
 import type { LiveEvent } from '../plugins/live-bus.js';
@@ -194,15 +195,7 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
       };
       const subscribedEvents = new Set<string>();
 
-      app.diag
-        .emit({
-          component: 'api',
-          kind: 'ws.connected',
-          severity: 'info',
-          message: `ws ${req.url} connected`,
-          payload: { url: req.url },
-        })
-        .catch(() => undefined);
+      trackWsLifecycle(app, socket, req);
 
       // Every bus event reaches every socket, so it is encoded once for all
       // of them. A socket that stops reading (#1297), or a slow client that
@@ -385,36 +378,11 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
         else unsubscribeEvents(events);
       });
 
-      socket.on('close', (code, reason) => {
+      socket.on('close', () => {
         closed = true;
         clearInterval(pinger);
         clearTimeout(revalidator);
         stopForwarding();
-        app.diag
-          .emit({
-            component: 'api',
-            kind: 'ws.disconnected',
-            severity: 'info',
-            message: `ws ${req.url} closed code=${code}`,
-            payload: {
-              code,
-              reason: reason?.toString().slice(0, 200) ?? '',
-              url: req.url,
-            },
-          })
-          .catch(() => undefined);
-      });
-
-      socket.on('error', (err) => {
-        app.diag
-          .emit({
-            component: 'api',
-            kind: 'ws.error',
-            severity: 'warn',
-            message: `ws error: ${err.message}`,
-            payload: { errorMessage: err.message, url: req.url },
-          })
-          .catch(() => undefined);
       });
     },
   );

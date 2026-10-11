@@ -162,17 +162,6 @@ const publicStatsRoutes: FastifyPluginAsync = async (app) => {
       return payload;
     },
   );
-
-  fast.get(
-    '/api/v1/public/stats.csv',
-    { config: publicRouteConfig, schema: { querystring: publicStatsQuery } },
-    async (req, reply) => {
-      const payload = await buildPayload(req.query);
-      void reply.header('content-type', 'text/csv; charset=utf-8');
-      void reply.header('content-disposition', 'attachment; filename="public-stats.csv"');
-      return toCsv(payload);
-    },
-  );
 };
 
 export default publicStatsRoutes;

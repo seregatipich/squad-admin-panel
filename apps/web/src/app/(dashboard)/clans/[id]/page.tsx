@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
 import {
   Badge,
   Button,
@@ -22,10 +23,11 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
-import { formatMatchDuration } from '@/lib/format';
+import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import type { MeResponse, ServerOption } from '../helpers';
+import type { ServerOption } from '../helpers';
 import { priorityBadge } from '../helpers';
 import { PRIORITY_TONE } from '../priority-tone';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
@@ -118,18 +120,6 @@ const ROLE_LABELS: Record<string, string> = {
   member: 'Участник',
 };
 
-function formatMatchStart(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 /**
  * Победа и поражение подкрашиваются, но никогда не остаются одним лишь цветом:
  * рядом стоит колонка «Победитель», которая называет исход словом (§5).
@@ -187,7 +177,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const allServers = serversBody?.items ?? NO_SERVERS;
   // null until /me answers; RosterPanel waits for it instead of fetching /me itself.
   // A failed read leaves the settings panel hidden.
-  const { data: me, loading: meLoading } = useApiResource<MeResponse>('/api/v1/me');
+  const { me, loading: meLoading } = useMe();
   const canManageClans = meLoading ? null : (me?.can_manage_clans ?? false);
   // The filter lists every known server (not only those seen on the loaded
   // history pages, finding #523); servers found in matches but no longer
@@ -549,16 +539,12 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                   </TableBody>
                 </Table>
 
-                {matchCursor ? (
-                  <div className="flex justify-center border-t border-line p-3">
-                    <Button
-                      onClick={() => void loadMatches(matchCursor, matchServerFilter, false)}
-                      loading={matchesLoading}
-                    >
-                      Показать ещё
-                    </Button>
-                  </div>
-                ) : null}
+                <LoadMoreFooter
+                  bordered
+                  hasMore={matchCursor !== null}
+                  loadingMore={matchesLoading}
+                  onLoadMore={() => void loadMatches(matchCursor, matchServerFilter, false)}
+                />
               </>
             )}
           </Card>
@@ -581,7 +567,7 @@ function MatchHistoryRow({
   return (
     <>
       <TableRow interactive>
-        <Td className="whitespace-nowrap text-ink-2">{formatMatchStart(match.started_at)}</Td>
+        <Td className="whitespace-nowrap text-ink-2">{formatDateTimeRu(match.started_at)}</Td>
         <Td>
           <div className="flex items-center gap-2">
             <Link

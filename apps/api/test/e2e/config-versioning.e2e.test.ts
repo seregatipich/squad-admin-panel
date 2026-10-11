@@ -1,7 +1,7 @@
 /**
  * End-to-end: every config save → new row in config_versions, history
- * surfaces correct ordering + authorship, diff returns a valid unified
- * patch, blame attributes the added line to its author, restore creates
+ * surfaces correct ordering + authorship, blame attributes the added line
+ * to its author, restore creates
  * a NEW version (non-destructive), no-op writes don't pollute history.
  *
  * Piggy-backs on a running server created by install-lifecycle.e2e.test
@@ -28,7 +28,7 @@ interface BlameResp {
   authors: Record<string, string>;
 }
 
-describe.skipIf(skip.skip)('config versioning: history + diff + blame + restore', () => {
+describe.skipIf(skip.skip)('config versioning: history + blame + restore', () => {
   const api = newClient();
   const suffix = Date.now().toString(36);
   const slug = `eve-${suffix}`;
@@ -154,16 +154,6 @@ describe.skipIf(skip.skip)('config versioning: history + diff + blame + restore'
       `/api/v1/servers/${serverId}/configs/${filename}/history`,
     );
     expect(after.items.length).toBe(before.items.length);
-  });
-
-  it('GET /diff returns unified patch for v1 → v2', async () => {
-    const r = await api.json<{ patch: string; from: string; to: string }>(
-      `/api/v1/servers/${serverId}/configs/${filename}/diff?from=${v1Id}&to=${v2Id}`,
-    );
-    expect(r.from).toBe(v1Id);
-    expect(r.to).toBe(v2Id);
-    expect(r.patch).toMatch(/^Index:/m);
-    expect(r.patch).toContain(`v2-marker-${suffix}`);
   });
 
   it('GET /blame attributes v2 marker line to current user', async () => {

@@ -8,10 +8,11 @@ import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js'
 import { publishDiscordRoleSync } from '../../lib/discord-role-sync.js';
 import { steamId64Equals } from '../../lib/player-search.js';
 import { invalidatePermissionCache } from '../../lib/rbac.js';
+import { requestUser } from '../../lib/request-user.js';
 import { checkRoleAssignment } from '../../lib/role-hierarchy.js';
 import { COMMENT_MAX_LEN, roleIdParam } from '../../lib/role-members/common.js';
 import { revokeAllForPlayer } from '../../lib/sessions.js';
-import { escapeLike } from '../../lib/sql-like.js';
+import { containsPattern } from '../../lib/sql-like.js';
 
 const listQuery = z.object({
   q: z.string().min(1).max(64).optional(),
@@ -45,21 +46,16 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['user:view'], audit: false },
     },
     async (req, reply) => {
-      const role = await app.db
+      const [role] = await app.db
         .select({ id: roles.id, name: roles.name, color: roles.color })
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (role.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
+      if (!role) return reply.code(404).send({ error: 'role_not_found' });
       const q = req.query.q?.toLowerCase().trim();
       // `%`/`_` in the query match literally; a full SteamID64 is compared as
       // a bigint so the steam_id64 index serves it.
-      const nameMatch = q
-        ? ilike(players.canonicalNameNormalized, `%${escapeLike(q)}%`)
-        : undefined;
+      const nameMatch = q ? ilike(players.canonicalNameNormalized, containsPattern(q)) : undefined;
       const where = q
         ? and(
             eq(players.roleId, req.params.id),
@@ -85,8 +81,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .limit(req.query.limit)
         .offset(req.query.offset);
       return {
-        // biome-ignore lint/style/noNonNullAssertion: length-check above
-        role: role[0]!,
+        role,
         items: items.map((r) => ({
           id: r.id,
           steam_id64: r.steamId64 ? r.steamId64.toString() : null,
@@ -121,15 +116,10 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (target.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const role = target[0]!;
+      const [role] = target;
+      if (!role) return reply.code(404).send({ error: 'role_not_found' });
       if (role.isSystemRole && role.name === 'Owner') {
-        reply.code(403);
-        return { error: 'owner_assignment_forbidden' };
+        return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
       const playerId = req.body.player_id;
       const rawComment = req.body.comment?.trim() ?? null;
@@ -139,18 +129,12 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (player.length === 0) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (player.length === 0) return reply.code(404).send({ error: 'player_not_found' });
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId: role.id,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       await app.db.transaction(async (tx) => {
         await tx
           .update(players)
@@ -158,7 +142,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(players.id, playerId));
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.add',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
@@ -188,21 +172,14 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (role.length === 0) {
-        reply.code(404);
-        return { error: 'role_not_found' };
-      }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const r = role[0]!;
+      const [r] = role;
+      if (!r) return reply.code(404).send({ error: 'role_not_found' });
       const playerId = req.params.playerId;
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId: null,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       if (r.isSystemRole && r.name === 'Owner') {
         const membership = await app.db
           .select({ id: players.id })
@@ -215,8 +192,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.roleId, r.id));
         if ((count[0]?.c ?? 0) <= 1) {
-          reply.code(409);
-          return { error: 'cannot_remove_last_owner' };
+          return reply.code(409).send({ error: 'cannot_remove_last_owner' });
         }
       }
       const removed = await app.db.transaction(async (tx) => {
@@ -228,7 +204,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         if (updated.length === 0) return false;
         await publishAdminsCfgSyncForAllServers(tx, {
           reason: 'role.member.remove',
-          actor_player_id: req.user?.playerId ?? null,
+          actor_player_id: requestUser(req).playerId,
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });

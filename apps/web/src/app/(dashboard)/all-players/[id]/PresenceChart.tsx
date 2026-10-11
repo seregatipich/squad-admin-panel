@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
   EmptyState,
@@ -10,15 +10,9 @@ import {
   StatTile,
   StatusDot,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
-import {
-  CHART_AXIS,
-  CHART_FRAME,
-  CHART_GRID,
-  CHART_HOVER,
-  CHART_HOVER_OPACITY,
-} from '@/lib/chart-tokens';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
+import { DailyBarsChart } from './DailyBarsChart';
 import { fmtDuration, MODE_HEX } from './presence';
 import {
   buildDailyBars,
@@ -28,16 +22,7 @@ import {
   type DailyPresenceResponse,
   type DailyRange,
   liveElapsedLabel,
-  maxTotalSeconds,
-  niceHourMax,
-  yTickHours,
 } from './presence-chart';
-
-const VIEW_W = 720;
-const VIEW_H = 200;
-const PAD = { top: 12, right: 8, bottom: 22, left: 34 };
-const INNER_W = VIEW_W - PAD.left - PAD.right;
-const INNER_H = VIEW_H - PAD.top - PAD.bottom;
 
 const RANGE_ITEMS = DAILY_RANGES.map((preset) => ({
   value: String(preset),
@@ -47,45 +32,16 @@ const RANGE_ITEMS = DAILY_RANGES.map((preset) => ({
 /**
  * «Онлайн по дням» chart with the «Наиграно» tile.
  *
- * Every request goes through the effect, whose cleanup aborts it when the
- * range changes or the section unmounts; «Повторить» only bumps a counter
- * that re-runs the effect, so a retried request can never answer after — and
- * overwrite — the range selected since (#451). The tile shows a skeleton while
- * loading and a dash on error, never a made-up zero (#454).
+ * The range is the resource key: a change aborts the request in flight and a
+ * retried request can never answer after — and overwrite — the range selected
+ * since (#451). The tile shows a skeleton while loading and a dash on error,
+ * never a made-up zero (#454).
  */
 export function PresenceChart({ playerId }: { playerId: string }) {
   const [range, setRange] = useState<DailyRange>(30);
-  const [data, setData] = useState<DailyPresenceResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiFetch<DailyPresenceResponse>(
-      `/api/v1/players/${encodeURIComponent(playerId)}/presence/daily?range=${range}`,
-      { signal: controller.signal },
-    )
-      .then((body) => {
-        if (!cancelled) setData(body);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeLoadError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId, range]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
+  const { data, error, refresh } = useApiResource<DailyPresenceResponse>(
+    `/api/v1/players/${encodeURIComponent(playerId)}/presence/daily?range=${range}`,
+  );
 
   const bars = useMemo(() => (data ? buildDailyBars(data.series, data.from, data.to) : []), [data]);
 
@@ -117,14 +73,14 @@ export function PresenceChart({ playerId }: { playerId: string }) {
         <InlineBanner
           tone="crit"
           title="Не удалось загрузить онлайн по дням"
-          description={error}
+          description={describeLoadError(error)}
           action={
-            <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+            <Button size="sm" onClick={() => void refresh()}>
               Повторить
             </Button>
           }
         />
-      ) : loading || !data ? (
+      ) : !data ? (
         <Skeleton variant="card" label="Загрузка онлайна по дням" />
       ) : (
         <DailyBarChart bars={bars} />
@@ -164,8 +120,6 @@ function LiveBadge({ live }: { live: DailyPresenceResponse['live'] | null }) {
 }
 
 function DailyBarChart({ bars }: { bars: DailyBar[] }) {
-  const [selected, setSelected] = useState<number | null>(null);
-
   if (bars.length === 0) {
     return (
       <EmptyState
@@ -175,32 +129,14 @@ function DailyBarChart({ bars }: { bars: DailyBar[] }) {
     );
   }
 
-  const maxSeconds = maxTotalSeconds(bars);
-  const hourMax = niceHourMax(maxSeconds);
-  const yMaxSeconds = hourMax * 3600;
-  const slot = INNER_W / bars.length;
-  const barWidth = Math.max(1, slot * 0.72);
-  const yScale = (seconds: number) => INNER_H - (seconds / yMaxSeconds) * INNER_H;
-  const labelStep = Math.max(1, Math.ceil(bars.length / 6));
-  const active = selected !== null ? bars[selected] : null;
-
-  const selectFromPointer = (event: React.PointerEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width === 0) return;
-    const viewBoxX = ((event.clientX - rect.left) / rect.width) * VIEW_W;
-    const plotX = viewBoxX - PAD.left;
-    if (plotX < 0 || plotX > INNER_W) {
-      setSelected(null);
-      return;
-    }
-    setSelected(Math.min(bars.length - 1, Math.max(0, Math.floor(plotX / slot))));
-  };
-
   return (
-    <div className="space-y-2">
-      <div className="h-4 text-xs text-ink-2">
-        {active ? (
-          <span className="tabular-nums">
+    <DailyBarsChart
+      days={bars}
+      ariaLabel="График онлайна по дням"
+      segmentsOf={(bar) => [{ seconds: bar.total_seconds, fill: MODE_HEX.online }]}
+      readout={(active) =>
+        active ? (
+          <span className="tabular-nums text-ink-2">
             {active.day} · <span className="text-good">{fmtDuration(active.total_seconds)}</span>
             {active.boost_seconds > 0 ? ` · буст ${fmtDuration(active.boost_seconds)}` : ''}
             {active.queue_seconds > 0 ? ` · очередь ${fmtDuration(active.queue_seconds)}` : ''}
@@ -208,94 +144,8 @@ function DailyBarChart({ bars }: { bars: DailyBar[] }) {
           </span>
         ) : (
           <span className="text-ink-3">Наведите на столбец для точных чисел</span>
-        )}
-      </div>
-
-      <svg
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        className="w-full touch-none"
-        role="img"
-        aria-label="График онлайна по дням"
-        onPointerMove={selectFromPointer}
-        onPointerDown={selectFromPointer}
-        onPointerLeave={() => setSelected(null)}
-      >
-        <title>Онлайн по дням</title>
-        {yTickHours(hourMax).map((hour) => {
-          const y = PAD.top + INNER_H - (hour / hourMax) * INNER_H;
-          return (
-            <g key={hour}>
-              <line
-                x1={PAD.left}
-                y1={y}
-                x2={PAD.left + INNER_W}
-                y2={y}
-                stroke={CHART_GRID}
-                strokeWidth="0.5"
-              />
-              <text x={PAD.left - 4} y={y + 3} textAnchor="end" fontSize="9" fill={CHART_AXIS}>
-                {hour}ч
-              </text>
-            </g>
-          );
-        })}
-
-        {selected !== null ? (
-          <rect
-            x={PAD.left + selected * slot}
-            y={PAD.top}
-            width={slot}
-            height={INNER_H}
-            fill={CHART_HOVER}
-            opacity={CHART_HOVER_OPACITY}
-            pointerEvents="none"
-          />
-        ) : null}
-
-        {bars.map((bar, index) => {
-          if (bar.total_seconds === 0) return null;
-          const x = PAD.left + index * slot + (slot - barWidth) / 2;
-          const barTop = PAD.top + yScale(bar.total_seconds);
-          const height = Math.max(0, PAD.top + INNER_H - barTop);
-          return (
-            <rect
-              key={bar.day}
-              x={x}
-              y={barTop}
-              width={barWidth}
-              height={height}
-              rx={barWidth > 4 ? 1 : 0}
-              fill={MODE_HEX.online}
-              opacity={index === selected ? 1 : 0.82}
-              pointerEvents="none"
-            />
-          );
-        })}
-
-        <line
-          x1={PAD.left}
-          y1={PAD.top + INNER_H}
-          x2={PAD.left + INNER_W}
-          y2={PAD.top + INNER_H}
-          stroke={CHART_FRAME}
-          strokeWidth="1"
-        />
-
-        {bars.map((bar, index) =>
-          index % labelStep === 0 ? (
-            <text
-              key={`lbl-${bar.day}`}
-              x={PAD.left + index * slot + slot / 2}
-              y={VIEW_H - 6}
-              textAnchor="middle"
-              fontSize="9"
-              fill={CHART_AXIS}
-            >
-              {bar.day.slice(5)}
-            </text>
-          ) : null,
-        )}
-      </svg>
-    </div>
+        )
+      }
+    />
   );
 }

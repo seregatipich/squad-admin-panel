@@ -67,11 +67,11 @@ Independent deployables that share types, not code. Each `src/index.ts` hand-rol
 | Group | Workers |
 |---|---|
 | Game server I/O | `rcon` (RCON supervisor, rosters, A2S, squad history), `log-ingest` (log parser, retention), `config-sync` (writes managed `Admins.cfg` segments through the bridge) |
-| Data lifecycle | `event-partition`, `audit-archiver`, `diag-flush` (`diag:queue` to `diagnostic_events`), `metrics-sampler`, `backup` (idle placeholder; real backups run in the `restic` compose service) |
+| Data lifecycle | `event-partition`, `audit-archiver`, `diag-flush` (`diag:queue` to `diagnostic_events`), `metrics-sampler` (backups run in the `restic` compose service, not in a worker) |
 | Aggregation | `stats` (dossier reconcile guard, no compose service), `leaderboard-aggregator`, `presence-daily`, `seed-reward` |
 | Access and moderation | `role-expirer`, `clan-guard`, `clan-priority-expirer`, `ban-sync` |
-| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (plugin and event-hook host) |
-| Scheduling | `scheduler` (seed, rotation, scheduled tasks, map vote, season finalize ticks) |
+| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (event-driven trigger rules) |
+| Scheduling | `scheduler` (rotation, scheduled tasks, map vote, season finalize ticks) |
 
 Docs: [components/workers](../components/workers/README.md).
 

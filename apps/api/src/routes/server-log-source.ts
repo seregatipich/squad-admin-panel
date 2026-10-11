@@ -11,16 +11,14 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import ssh2 from 'ssh2';
-import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
 
 // ssh2 is CommonJS: under real Node ESM (the production `node dist/index.js`)
 // only the default import is guaranteed, and `utils` in particular is not a
 // statically detectable named export — the api crash-looped on that once.
 const sshUtils = ssh2.utils;
-
-const idParam = z.object({ id: z.guid() });
 
 export interface SshKeyPair {
   /** PKCS#1 PEM, the format ssh2 dials with. */
@@ -111,10 +109,7 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadExternalServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
       if (!isExternalRuntime(server.runtime)) {
         reply.code(409);
         return {
@@ -141,10 +136,7 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadExternalServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
       if (!isExternalRuntime(server.runtime)) {
         reply.code(409);
         return {
@@ -243,18 +235,12 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadExternalServer(req.params.id);
-      if (!server) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
       const deleted = await app.db
         .delete(serverLogSources)
         .where(eq(serverLogSources.serverId, server.id))
         .returning({ serverId: serverLogSources.serverId });
-      if (deleted.length === 0) {
-        reply.code(404);
-        return { error: 'log_source_not_configured' };
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'log_source_not_configured' });
       await app.redis.del(logSourceStatusKey(server.id));
       return { ok: true };
     },

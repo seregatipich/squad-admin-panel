@@ -12,16 +12,16 @@ import {
 } from '@squad/db/schema';
 import { selectNextLayer } from '@squad/shared-config';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireSquadPermission } from '../lib/map-guards.js';
 import {
   MAP_VOTE_VERSION_FILENAME,
   type MapVoteSnapshot,
   parseMapVoteSnapshot,
   recordMapVoteVersion,
 } from '../lib/map-vote-versions.js';
+import { requestUser } from '../lib/request-user.js';
 
 const serverIdParams = z.object({ serverId: z.guid() });
 
@@ -72,13 +72,6 @@ const DEFAULT_SETTINGS: MapVoteSettingsView = {
   mapCooldown: 2,
   broadcastTemplate: null,
 };
-
-function requireChangemap(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required_squad_permission?: string } | null {
-  return requireSquadPermission(req, reply, 'changemap');
-}
 
 async function loadSettings(db: DatabaseClient, serverId: string): Promise<MapVoteSettingsView> {
   const row = await db.query.serverSettings.findFirst({
@@ -167,8 +160,8 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         serverId,
         snapshot: await currentSnapshot(serverId),
         message,
-        authorPlayerId: req.user?.playerId ?? null,
-        authorIp: req.ip ?? null,
+        authorPlayerId: requestUser(req).playerId,
+        authorIp: req.ip,
       });
     } catch (err) {
       req.log.warn(
@@ -190,15 +183,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:serverId/map-vote',
     { schema: { params: serverIdParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
       const [settings, candidates] = await Promise.all([
         loadSettings(app.db, serverId),
@@ -210,7 +195,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
         layer_cooldown: settings.layerCooldown,
         map_cooldown: settings.mapCooldown,
         broadcast_template: settings.broadcastTemplate,
-        can_edit: req.user.permissions.squadPermissions.has('changemap'),
+        can_edit: requestUser(req).permissions.squadPermissions.has('changemap'),
         candidates: candidates.map((c) => ({
           id: c.id,
           layer: c.layer,
@@ -228,21 +213,19 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/settings',
     {
       schema: { params: serverIdParams, body: settingsBody },
-      config: { audit: { action: 'server.map_vote.settings.write', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map_vote.settings.write', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const { serverId } = req.params;
       const body = req.body;
 
       const existing = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
-      if (!existing) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'settings_not_found' });
 
       // Автовыбор без включённых кандидатов шедулер молча пропускает.
       if (body.enabled) {
@@ -251,10 +234,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
           .from(mapVoteCandidates)
           .where(and(eq(mapVoteCandidates.serverId, serverId), eq(mapVoteCandidates.enabled, true)))
           .limit(1);
-        if (!enabledCandidate) {
-          reply.code(409);
-          return { error: 'no_enabled_candidates' };
-        }
+        if (!enabledCandidate) return reply.code(409).send({ error: 'no_enabled_candidates' });
       }
 
       await app.db
@@ -278,32 +258,26 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/candidates',
     {
       schema: { params: serverIdParams, body: candidatesBody },
-      config: { audit: { action: 'server.map_vote.candidates.write', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map_vote.candidates.write', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
       const { serverId } = req.params;
       const { candidates, confirm_deprecated } = req.body;
 
-      // #305: unlike PUT /settings and POST /restore, this route used to skip
-      // checking the server exists — an unknown UUID hit the
-      // map_vote_candidates.server_id FK and 500ed, and a soft-deleted
-      // server's pool was silently rewritten/versioned.
+      // An unknown UUID would hit the map_vote_candidates.server_id FK (500), and a
+      // soft-deleted server's pool would be rewritten.
       const existingSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
-      if (!existingSettings) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
-      }
+      if (!existingSettings) return reply.code(404).send({ error: 'settings_not_found' });
 
       const names = candidates.map((c) => c.layer);
       if (new Set(names).size !== names.length) {
-        reply.code(400);
-        return { error: 'duplicate_layer' };
+        return reply.code(400).send({ error: 'duplicate_layer' });
       }
 
       const catalogRows = names.length
@@ -312,21 +286,18 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const catalog = new Map(catalogRows.map((row) => [row.name, row]));
       for (const name of names) {
         const row = catalog.get(name);
-        if (!row) {
-          reply.code(404);
-          return { error: 'unknown_layer', layer: name };
-        }
+        if (!row) return reply.code(404).send({ error: 'unknown_layer', layer: name });
         if (row.deprecated && !confirm_deprecated) {
-          reply.code(409);
-          return { error: 'deprecated_layer_confirmation_required', layer: name };
+          return reply
+            .code(409)
+            .send({ error: 'deprecated_layer_confirmation_required', layer: name });
         }
       }
 
       // Same invariant as PUT /settings: with auto-selection on, a pool without
       // an enabled candidate makes the scheduler skip every pick silently.
       if (existingSettings.mapVoteEnabled && !candidates.some((c) => c.enabled)) {
-        reply.code(409);
-        return { error: 'no_enabled_candidates' };
+        return reply.code(409).send({ error: 'no_enabled_candidates' });
       }
 
       await app.db.transaction(async (tx) => {
@@ -353,15 +324,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:serverId/map-vote/preview',
     { schema: { params: serverIdParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
 
       // #306: latestMatch used to be a separate query with the same
@@ -424,15 +387,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: versionsQuery },
       config: { permissions: ['server:view'], audit: false },
     },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const rows = await app.db
         .select({
           id: configVersions.id,
@@ -457,7 +412,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         filename: MAP_VOTE_VERSION_FILENAME,
-        can_restore: req.user.permissions.squadPermissions.has('changemap'),
+        can_restore: requestUser(req).permissions.squadPermissions.has('changemap'),
         versions: rows.map((row) => ({
           id: row.id,
           sha256: Buffer.from(row.sha256).toString('hex'),
@@ -474,19 +429,8 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/versions/:versionId',
     { schema: { params: versionParams }, config: { permissions: ['server:view'], audit: false } },
     async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const row = await loadVersionRow(req.params.serverId, req.params.versionId);
-      if (!row) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'version_not_found' });
       return {
         id: row.id,
         created_at: row.createdAt.toISOString(),
@@ -501,33 +445,24 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/versions/:versionId/restore',
     {
       schema: { params: versionParams, body: restoreBody },
-      config: { audit: { action: 'server.map_vote.restore', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map_vote.restore', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
-      // biome-ignore lint/style/noNonNullAssertion: requireChangemap already 401s when req.user is missing
-      const user = req.user!;
+      const user = requestUser(req);
       const { serverId, versionId } = req.params;
 
       const row = await loadVersionRow(serverId, versionId);
-      if (!row) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
+      if (!row) return reply.code(404).send({ error: 'version_not_found' });
       const snapshot = parseMapVoteSnapshot(row.content);
-      if (!snapshot) {
-        reply.code(422);
-        return { error: 'version_unreadable' };
-      }
+      if (!snapshot) return reply.code(422).send({ error: 'version_unreadable' });
 
       const existing = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });
-      if (!existing) {
-        reply.code(404);
-        return { error: 'settings_not_found' };
-      }
+      if (!existing) return reply.code(404).send({ error: 'settings_not_found' });
 
       // A layer can leave the catalog between the save and the restore. Such a
       // pool would be silently unusable — the scheduler drops candidates whose
@@ -540,8 +475,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const knownNames = new Set(known.map((entry) => entry.name));
       const missing = names.filter((name) => !knownNames.has(name));
       if (missing.length > 0 && !req.body?.drop_unknown_layers) {
-        reply.code(409);
-        return { error: 'unknown_layers_in_version', layers: missing };
+        return reply.code(409).send({ error: 'unknown_layers_in_version', layers: missing });
       }
       const restored = snapshot.candidates.filter((candidate) => knownNames.has(candidate.layer));
       // A snapshot saved with auto-selection on can come back without any enabled
@@ -599,15 +533,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: picksQuery },
       config: { permissions: ['server:view'], audit: false },
     },
-    async (req, reply) => {
-      if (!req.user) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
-      if (!req.user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { serverId } = req.params;
       const rows = await app.db
         .select()

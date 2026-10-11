@@ -5,7 +5,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { calendarDaySchema } from '../lib/calendar-day.js';
 import { computeCoPresence, type RawSession } from '../lib/compare-online.js';
-import { panelGuard } from '../lib/panel-guard.js';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_WINDOW_DAYS = 7;
@@ -52,9 +51,7 @@ function resolveWindow(
   }
 
   const spanDays = (toMidnight - fromMidnight) / DAY_MS + 1;
-  if (spanDays > MAX_WINDOW_DAYS) {
-    return { error: 'window_too_large' };
-  }
+  if (spanDays > MAX_WINDOW_DAYS) return { error: 'window_too_large' };
 
   return {
     fromDay,
@@ -74,24 +71,17 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-
       const { playerId } = req.params;
       const { other } = req.query;
 
       // UUIDs are case-insensitive (Postgres matches either case), so compare
       // them normalised or the same player in two spellings slips through.
       if (other.toLowerCase() === playerId.toLowerCase()) {
-        reply.code(422);
-        return { error: 'same_player' };
+        return reply.code(422).send({ error: 'same_player' });
       }
 
       const resolved = resolveWindow(req.query.from, req.query.to);
-      if ('error' in resolved) {
-        reply.code(422);
-        return resolved;
-      }
+      if ('error' in resolved) return reply.code(422).send(resolved);
       const { fromDay, toDay, windowStartMs, windowEndMs } = resolved;
       const windowStart = new Date(windowStartMs);
       const windowEnd = new Date(windowEndMs);
@@ -118,10 +108,7 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
           .limit(1)
           .then((rows) => rows[0]),
       ]);
-      if (!playerA || !playerB) {
-        reply.code(404);
-        return { error: 'player_not_found' };
-      }
+      if (!playerA || !playerB) return reply.code(404).send({ error: 'player_not_found' });
 
       const [sessionRowsA, sessionRowsB] = await Promise.all([
         fetchSessionsInWindow(app, playerId, windowStart, windowEnd),
@@ -220,7 +207,7 @@ function toSessionPayload(row: SessionRow) {
     server_slug: row.serverSlug,
     mode: row.mode,
     connected_at: row.connectedAt.toISOString(),
-    disconnected_at: row.disconnectedAt ? row.disconnectedAt.toISOString() : null,
+    disconnected_at: row.disconnectedAt?.toISOString() ?? null,
   };
 }
 

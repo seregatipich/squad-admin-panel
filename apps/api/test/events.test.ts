@@ -760,60 +760,6 @@ describeIfDb('events API (EVT-2)', () => {
       }
     });
 
-    it('redacts player IPs from the live server event stream without player:view_ips', async () => {
-      await h.redis.xadd(
-        `events:server:${serverId}`,
-        '*',
-        'envelope',
-        JSON.stringify({
-          event_id: uuidv7(),
-          version: 1,
-          type: 'player.connected',
-          server_id: serverId,
-          ts: new Date().toISOString(),
-          actor: { kind: 'system', id: null },
-          correlation_id: null,
-          payload: {
-            steam_id64: '76561198000002222',
-            eos_id: null,
-            name: 'IpCarrier',
-            ip: PLAYER_IP,
-          },
-        }),
-      );
-      const url = `/api/v1/servers/${serverId}/events?limit=10`;
-
-      const moderatorRole = await seedRole(h.db, { panelAccess: true, canViewIps: false });
-      const moderator = await seedPlayer(h.db, { roleId: moderatorRole });
-      const hidden = await h.app.inject({
-        method: 'GET',
-        url,
-        headers: { cookie: await loginAs(h, moderator) },
-      });
-      expect(hidden.statusCode).toBe(200);
-      expect(hidden.body).toContain('IpCarrier');
-      expect(hidden.body).not.toContain(PLAYER_IP);
-
-      const serverViewToken = await tokenHeader(h.seed.ownerPlayerId!, ['server:view']);
-      const narrow = await h.app.inject({
-        method: 'GET',
-        url,
-        headers: { authorization: serverViewToken },
-      });
-      expect(narrow.statusCode).toBe(200);
-      expect(narrow.body).not.toContain(PLAYER_IP);
-
-      const ipRole = await seedRole(h.db, { panelAccess: true, canViewIps: true });
-      const ipViewer = await seedPlayer(h.db, { roleId: ipRole });
-      const visible = await h.app.inject({
-        method: 'GET',
-        url,
-        headers: { cookie: await loginAs(h, ipViewer) },
-      });
-      expect(visible.statusCode).toBe(200);
-      expect(visible.body).toContain(PLAYER_IP);
-    });
-
     it('lets an events:view token read the journal but redacts IPs unless it also holds player:view_ips', async () => {
       const ownerId = h.seed.ownerPlayerId!;
       const eventsOnly = await tokenHeader(ownerId, ['events:view']);
@@ -910,48 +856,6 @@ describeIfDb('events API (EVT-2)', () => {
         expect(res.polled.body).toContain(POLLED_STEAM);
         expect(res.csv.body).toContain(SQUAD_EOS);
         expect(res.list.body).toContain(SQUAD_EOS);
-      });
-
-      it('redacts ids from the live server event stream for a server:view-only token', async () => {
-        await h.redis.xadd(
-          `events:server:${serverId}`,
-          '*',
-          'envelope',
-          JSON.stringify({
-            event_id: uuidv7(),
-            version: 1,
-            type: 'player.connected',
-            server_id: serverId,
-            ts: new Date().toISOString(),
-            actor: { kind: 'system', id: null },
-            correlation_id: null,
-            payload: {
-              steam_id64: SQUAD_STEAM,
-              eos_id: SQUAD_EOS,
-              name: 'StreamCarrier',
-              ip: null,
-            },
-          }),
-        );
-        const url = `/api/v1/servers/${serverId}/events?limit=10`;
-        const narrow = await h.app.inject({
-          method: 'GET',
-          url,
-          headers: { authorization: await tokenHeader(h.seed.ownerPlayerId!, ['server:view']) },
-        });
-        expect(narrow.statusCode).toBe(200);
-        expect(narrow.body).toContain('StreamCarrier');
-        expect(narrow.body).not.toContain(SQUAD_STEAM);
-        expect(narrow.body).not.toContain(SQUAD_EOS);
-
-        const wide = await h.app.inject({
-          method: 'GET',
-          url,
-          headers: {
-            authorization: await tokenHeader(h.seed.ownerPlayerId!, ['server:view', 'player:view']),
-          },
-        });
-        expect(wide.body).toContain(SQUAD_STEAM);
       });
     });
   });

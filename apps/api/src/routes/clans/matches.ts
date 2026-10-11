@@ -5,7 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { clanAccess } from '../../lib/clans/access.js';
 import { clanIdParams } from '../../lib/clans/common.js';
-import { requestUser } from '../../lib/request-user.js';
+import { decodeJsonCursor, encodeJsonCursor } from '../../lib/cursor.js';
 
 const MATCHES_LIMIT_DEFAULT = 20;
 const MATCHES_LIMIT_MAX = 100;
@@ -26,21 +26,6 @@ const matchesCursorSchema = z.object({
   v: z.number().int().min(0).max(8.64e15),
   id: z.guid(),
 });
-type MatchesCursor = z.infer<typeof matchesCursorSchema>;
-
-function encodeMatchesCursor(cursor: MatchesCursor): string {
-  return Buffer.from(JSON.stringify(cursor), 'utf-8').toString('base64url');
-}
-
-function parseMatchesCursor(raw: string): MatchesCursor | null {
-  try {
-    const decoded: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf-8'));
-    const parsed = matchesCursorSchema.safeParse(decoded);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Keyset-paginated match feed of a clan. */
 const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
@@ -54,16 +39,8 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const clan = await loadActiveClan(req.params.id);
-      if (!clan) {
-        reply.code(404);
-        return { error: 'clan_not_found' };
-      }
+      if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
 
       const { limit, server_id: serverId } = req.query;
       const participationExists = sql`EXISTS (
@@ -76,11 +53,8 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       if (serverId) clauses.push(eq(matches.serverId, serverId));
 
       if (req.query.cursor) {
-        const cursor = parseMatchesCursor(req.query.cursor);
-        if (!cursor) {
-          reply.code(400);
-          return { error: 'invalid_cursor' };
-        }
+        const cursor = decodeJsonCursor(matchesCursorSchema, req.query.cursor);
+        if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
         const startedAt = new Date(cursor.v);
         const keyset = or(
           lt(matches.startedAt, startedAt),
@@ -117,7 +91,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
       const nextCursor =
-        hasMore && last ? encodeMatchesCursor({ v: last.startedAt.getTime(), id: last.id }) : null;
+        hasMore && last ? encodeJsonCursor({ v: last.startedAt.getTime(), id: last.id }) : null;
 
       const participantsByMatch = new Map<
         string,
@@ -176,7 +150,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
             winner: row.winner,
             is_seed: row.isSeed,
             started_at: row.startedAt.toISOString(),
-            ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+            ended_at: row.endedAt?.toISOString() ?? null,
             duration_seconds: row.durationSeconds,
             clan_participants_count: participants.length,
             participants,

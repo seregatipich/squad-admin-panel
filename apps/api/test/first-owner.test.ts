@@ -3,15 +3,15 @@ import { panelMeta, players, roles } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, type Mock, vi } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { claimFirstOwner } from '../src/lib/first-owner.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import { createIsolatedSchema } from './integration/isolated-db.js';
 
 interface FakeBridge {
-  fileRead: ReturnType<typeof vi.fn>;
-  fileAtomicWrite: ReturnType<typeof vi.fn>;
+  fileRead: Mock<() => Promise<{ content: string }>>;
+  fileAtomicWrite: Mock<() => Promise<{ status: string }>>;
 }
 
 const fakeBridge = (existingSentinel: boolean): FakeBridge => ({

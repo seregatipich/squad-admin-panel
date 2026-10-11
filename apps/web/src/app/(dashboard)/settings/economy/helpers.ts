@@ -158,13 +158,6 @@ export function validateEconomyForm(form: EconomyFormState): EconomyValidation {
   };
 }
 
-export function formatUpdatedAt(iso: string | null): string {
-  if (!iso) return 'ещё не сохранялись';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'ещё не сохранялись';
-  return date.toLocaleString('ru-RU');
-}
-
 // VIP tier catalog (VIPSUB-3, #169). Bounds mirror the server zod schema in
 // apps/api/src/routes/vip-tiers.ts — keep them in sync.
 export const VIP_TIER_NAME_MAX = 64;

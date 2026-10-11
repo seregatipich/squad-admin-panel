@@ -5,7 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { MEDIA_MAX_UPLOAD_BYTES } from '../lib/media-storage.js';
 import { mintUploadToken, uploadTokenUrl } from '../lib/media-upload-tokens.js';
-import { panelGuard } from '../lib/panel-guard.js';
+import { requestUser } from '../lib/request-user.js';
 import { entityExists } from './media-links.js';
 
 /**
@@ -31,25 +31,15 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply);
-      if (denied) return denied;
-      const actorId = req.user?.playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
+      const actorId = requestUser(req).playerId;
 
       const { target_entity_type, target_entity_id, expires_in_seconds, max_size_bytes } = req.body;
       if ((target_entity_type === undefined) !== (target_entity_id === undefined)) {
-        reply.code(400);
-        return { error: 'invalid_target' };
+        return reply.code(400).send({ error: 'invalid_target' });
       }
       if (target_entity_type && target_entity_id) {
         const exists = await entityExists(app.db, target_entity_type, target_entity_id);
-        if (!exists) {
-          reply.code(404);
-          return { error: 'entity_not_found' };
-        }
+        if (!exists) return reply.code(404).send({ error: 'entity_not_found' });
       }
 
       // A token can request a smaller cap but never a larger one than the
@@ -95,8 +85,7 @@ const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
         },
       };
 
-      reply.code(201);
-      return response;
+      return reply.code(201).send(response);
     },
   );
 };

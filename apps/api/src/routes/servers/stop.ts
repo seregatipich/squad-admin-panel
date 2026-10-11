@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { decryptString, deserialize } from '../../lib/crypto.js';
 import { rconSendOnce } from '../../lib/rcon-send.js';
 import { sendRconCommandViaWorker } from '../../lib/rcon-worker-command.js';
+import { requestUser } from '../../lib/request-user.js';
 import { isExternalRuntime, rejectExternalServer } from '../../lib/server-runtime.js';
 import { containerName, serverIdParams } from '../../lib/servers/common.js';
 import { stopSidecar } from '../../lib/sidecar-lifecycle.js';
@@ -27,10 +28,7 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
       const s = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!s) {
-        reply.code(404);
-        return { error: 'not_found' };
-      }
+      if (!s) return reply.code(404).send({ error: 'not_found' });
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
 
       const settings = await app.db.query.serverSettings.findFirst({
@@ -40,7 +38,7 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
         where: eq(serverCredentials.serverId, s.id),
       });
 
-      const actorPlayerId = req.user?.playerId;
+      const actorPlayerId = requestUser(req).playerId;
       const stopT0 = Date.now();
       // Mark requested-vs-unexpected exit window so the reconciler (status-
       // reconciler.ts) can distinguish a planned stop from a crash. TTL 5 min
@@ -65,7 +63,7 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
           .update(servers)
           .set({ status: 'stopping', updatedAt: new Date() })
           .where(eq(servers.id, s.id));
-        app.liveBus?.publish({
+        app.liveBus.publish({
           type: 'server.status',
           ts: new Date().toISOString(),
           data: { server_id: s.id, status: 'stopping', source: 'stop' },

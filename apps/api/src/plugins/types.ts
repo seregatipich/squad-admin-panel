@@ -1,7 +1,7 @@
 import type { BridgeClient } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import type { SessionScope } from '@squad/db/schema';
-import type { PermissionKey } from '@squad/shared-config';
+import type { PermissionKey, SquadPermissionKey } from '@squad/shared-config';
 import type Redis from 'ioredis';
 import type { AppConfig } from '../config.js';
 import type { AuditActor } from '../lib/audit.js';
@@ -18,6 +18,13 @@ declare module 'fastify' {
      * where `required` is the snake_case flag name.
      */
     roleFlags?: readonly RoleFlagName[];
+    /**
+     * Live-Squad permissions (`ban`, `kick`, `changemap`, …) the caller's role
+     * must all hold; they have no catalogue key. Enforced by the global hook in
+     * `plugins/auth.ts` right after `roleFlags`; a miss answers 403
+     * `{ error: 'forbidden', required }` with the missing permission.
+     */
+    squadPermissions?: readonly SquadPermissionKey[];
     /**
      * Audit policy of the route (TZ §17.12, enforced by
      * `test/audit-coverage.test.ts` for every mutating route):

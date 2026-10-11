@@ -28,6 +28,9 @@ async function buildApp(): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
   instance.setValidatorCompiler(validatorCompiler);
   instance.setSerializerCompiler(serializerCompiler);
+  instance.addHook('onRequest', async (req) => {
+    req.user = { playerId: 'actor' } as never;
+  });
   instance.decorate('db', {
     query: { servers: { findFirst: async () => ({ runtime: 'container' }) } },
   } as never);
