@@ -78,6 +78,9 @@ func (d *Dispatcher) fileReadStream(ctx context.Context, req *rpc.Request, onStr
 	chunkSize := p.ChunkSize
 	if chunkSize <= 0 {
 		chunkSize = fileReadStreamDefaultChunkBytes
+		if d.streamChunkBytes > 0 {
+			chunkSize = d.streamChunkBytes
+		}
 	} else if chunkSize > fileReadStreamMaxChunkBytes {
 		chunkSize = fileReadStreamMaxChunkBytes
 	}

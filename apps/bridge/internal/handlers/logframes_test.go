@@ -10,6 +10,7 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 // recordedFrames collects what a coalescer emits.
@@ -185,7 +186,7 @@ func TestContainerLogsFollow_FlushesQuietOutputWithoutWaitingForEOF(t *testing.T
 // holdingRunner delivers one stdout chunk and then keeps the follow open until
 // released, like a container that went quiet.
 type holdingRunner struct {
-	runner.Fake
+	runnertest.Fake
 	chunk []byte
 	hold  chan struct{}
 }
@@ -229,7 +230,7 @@ func TestContainerLogsFollow_DropStderrSkipsThatPipe(t *testing.T) {
 }
 
 type pipeProbeRunner struct {
-	runner.Fake
+	runnertest.Fake
 	stdoutWired, stderrWired bool
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 const (
@@ -14,7 +15,7 @@ const (
 	batchContainerB = "squad-019dbb45-3556-751f-9124-d4cf0e6b0054"
 )
 
-func callBatch(t *testing.T, fake *runner.Fake, method string, names []string) rpc.Response {
+func callBatch(t *testing.T, fake *runnertest.Fake, method string, names []string) rpc.Response {
 	t.Helper()
 	params, _ := json.Marshal(map[string]any{"names": names})
 	d := &Dispatcher{Docker: runner.NewDocker(fake)}
@@ -22,7 +23,7 @@ func callBatch(t *testing.T, fake *runner.Fake, method string, names []string) r
 }
 
 func TestContainerStatsBatch_ReturnsOneEntryPerContainerFromOneFork(t *testing.T) {
-	fake := &runner.Fake{Stdout: []byte(
+	fake := &runnertest.Fake{Stdout: []byte(
 		`{"Name":"` + batchContainerA + `","CPUPerc":"12.50%","MemUsage":"1GiB / 4GiB","MemPerc":"25.00%","PIDs":"9"}` + "\n" +
 			`{"Name":"` + batchContainerB + `","CPUPerc":"1.00%","MemUsage":"2GiB / 4GiB","MemPerc":"50.00%","PIDs":"3"}` + "\n")}
 	resp := callBatch(t, fake, "container_stats_batch", []string{batchContainerA, batchContainerB})
@@ -44,7 +45,7 @@ func TestContainerStatsBatch_ReturnsOneEntryPerContainerFromOneFork(t *testing.T
 }
 
 func TestContainerInspectBatch_ReportsMissingAsNotFound(t *testing.T) {
-	fake := &runner.Fake{
+	fake := &runnertest.Fake{
 		Stdout: []byte(`{"Name":"/` + batchContainerA + `","State":{"Status":"running","Running":true},"Config":{"Image":"i"}}` + "\n"),
 		Stderr: []byte("error: no such object: " + batchContainerB + "\n"),
 		Exit:   1,
@@ -69,7 +70,7 @@ func TestContainerInspectBatch_ReportsMissingAsNotFound(t *testing.T) {
 
 func TestContainerBatch_ForbiddenNameInvalidParamsAndLimit(t *testing.T) {
 	for _, method := range []string{"container_stats_batch", "container_inspect_batch"} {
-		fake := &runner.Fake{}
+		fake := &runnertest.Fake{}
 		resp := callBatch(t, fake, method, []string{batchContainerA, "evil-container"})
 		if resp.OK || resp.Error == nil || resp.Error.Code != rpc.CodeForbidden {
 			t.Errorf("%s: expected forbidden for a non-squad name, got %+v", method, resp)

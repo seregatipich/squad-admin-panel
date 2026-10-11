@@ -75,6 +75,11 @@ type Dispatcher struct {
 	// observation window down to a few milliseconds.
 	restartDelay time.Duration
 
+	// streamChunkBytes overrides fileReadStreamDefaultChunkBytes, the read size
+	// file_read_stream uses when the caller pins no chunk_size. Tests set it so
+	// a few KiB of file already span several frames.
+	streamChunkBytes int64
+
 	// panelRoot overrides the panel data root (production default
 	// /var/lib/squad-panel) for panel_disk_usage. Tests inject a t.TempDir.
 	panelRoot string

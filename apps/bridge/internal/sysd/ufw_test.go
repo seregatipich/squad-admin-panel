@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
 func TestUFWRuleAdd(t *testing.T) {
-	fake := &runner.Fake{Stdout: []byte("Rule added")}
+	fake := &runnertest.Fake{Stdout: []byte("Rule added")}
 	u := &UFW{R: fake}
 	out, err := u.Rule(context.Background(), "add", "udp", 7787, "squad-game")
 	if err != nil {
@@ -39,7 +39,7 @@ func TestUFWRuleAdd(t *testing.T) {
 }
 
 func TestUFWRuleRemove(t *testing.T) {
-	fake := &runner.Fake{Stdout: []byte("Rule deleted")}
+	fake := &runnertest.Fake{Stdout: []byte("Rule deleted")}
 	u := &UFW{R: fake}
 	out, err := u.Rule(context.Background(), "remove", "tcp", 21114, "")
 	if err != nil {
@@ -59,7 +59,7 @@ func TestUFWRuleRemove(t *testing.T) {
 // ufw says so on stdout and, on some versions, exits non-zero.
 func TestUFWRuleRemoveMissingRuleIsIdempotent(t *testing.T) {
 	for _, exit := range []int{0, 1} {
-		fake := &runner.Fake{
+		fake := &runnertest.Fake{
 			Stdout: []byte("Could not delete non-existent rule\nCould not delete non-existent rule (v6)\n"),
 			Exit:   exit,
 		}
@@ -75,7 +75,7 @@ func TestUFWRuleRemoveMissingRuleIsIdempotent(t *testing.T) {
 }
 
 func TestUFWRuleAddMissingRuleMessageStillFails(t *testing.T) {
-	fake := &runner.Fake{Stderr: []byte("Could not delete non-existent rule"), Exit: 1}
+	fake := &runnertest.Fake{Stderr: []byte("Could not delete non-existent rule"), Exit: 1}
 	u := &UFW{R: fake}
 	if _, err := u.Rule(context.Background(), "add", "udp", 7787, ""); err == nil {
 		t.Fatal("the idempotent shortcut is for remove only")
@@ -83,7 +83,7 @@ func TestUFWRuleAddMissingRuleMessageStillFails(t *testing.T) {
 }
 
 func TestUFWRuleRemoveOtherFailureStillFails(t *testing.T) {
-	fake := &runner.Fake{Stderr: []byte("ERROR: problem running ufw"), Exit: 1}
+	fake := &runnertest.Fake{Stderr: []byte("ERROR: problem running ufw"), Exit: 1}
 	u := &UFW{R: fake}
 	if _, err := u.Rule(context.Background(), "remove", "udp", 7787, ""); err == nil {
 		t.Fatal("expected error for an unrelated ufw failure")
@@ -91,7 +91,7 @@ func TestUFWRuleRemoveOtherFailureStillFails(t *testing.T) {
 }
 
 func TestUFWRuleInvalidAction(t *testing.T) {
-	fake := &runner.Fake{}
+	fake := &runnertest.Fake{}
 	u := &UFW{R: fake}
 	_, err := u.Rule(context.Background(), "purge", "tcp", 7787, "")
 	if err == nil {
@@ -103,7 +103,7 @@ func TestUFWRuleInvalidAction(t *testing.T) {
 }
 
 func TestUFWRuleInvalidProto(t *testing.T) {
-	fake := &runner.Fake{}
+	fake := &runnertest.Fake{}
 	u := &UFW{R: fake}
 	_, err := u.Rule(context.Background(), "add", "icmp", 7787, "")
 	if err == nil {
@@ -112,7 +112,7 @@ func TestUFWRuleInvalidProto(t *testing.T) {
 }
 
 func TestUFWRuleInvalidPort(t *testing.T) {
-	fake := &runner.Fake{}
+	fake := &runnertest.Fake{}
 	u := &UFW{R: fake}
 	_, err := u.Rule(context.Background(), "add", "udp", 22, "")
 	if err == nil {
@@ -121,7 +121,7 @@ func TestUFWRuleInvalidPort(t *testing.T) {
 }
 
 func TestUFWRuleNonZeroExit(t *testing.T) {
-	fake := &runner.Fake{Exit: 1, Stderr: []byte("permission denied")}
+	fake := &runnertest.Fake{Exit: 1, Stderr: []byte("permission denied")}
 	u := &UFW{R: fake}
 	_, err := u.Rule(context.Background(), "add", "tcp", 7787, "test")
 	if err == nil {
@@ -135,7 +135,7 @@ func TestUFWRuleNonZeroExit(t *testing.T) {
 // Regression for #74 (finding #421): an unsafe comment must be rejected
 // before ufw is ever invoked.
 func TestUFWRuleRejectsUnsafeComment(t *testing.T) {
-	fake := &runner.Fake{}
+	fake := &runnertest.Fake{}
 	u := &UFW{R: fake}
 	for _, comment := range []string{"--force", "squad\ngame", strings.Repeat("x", 200)} {
 		if _, err := u.Rule(context.Background(), "add", "udp", 7787, comment); !errors.Is(err, validate.ErrForbidden) {

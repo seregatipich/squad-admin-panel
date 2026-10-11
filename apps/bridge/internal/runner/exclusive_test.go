@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
 // gatedRunner blocks every Stream call until release is closed, so a test can
 // hold one maintenance operation in flight while it starts a conflicting one.
 type gatedRunner struct {
-	Fake
+	runnertest.Fake
 	started chan struct{}
 	release chan struct{}
 }
@@ -70,7 +71,7 @@ func TestDepotUpdateRefusesConcurrentUpdate(t *testing.T) {
 	}
 	finish()
 
-	d.R = &Fake{}
+	d.R = &runnertest.Fake{}
 	if _, err := d.DepotUpdate(context.Background(), nil, nil); err != nil {
 		t.Fatalf("depot update after the first finished must be allowed, got %v", err)
 	}
@@ -93,7 +94,7 @@ func TestBackupRunRefusedWhileRestoreRuns(t *testing.T) {
 	}
 	finish()
 
-	d.R = &Fake{}
+	d.R = &runnertest.Fake{}
 	if _, err := d.BackupRun(context.Background(), nil, nil); err != nil {
 		t.Fatalf("backup run after the restore finished must be allowed, got %v", err)
 	}
@@ -122,25 +123,25 @@ func TestDepotUpdateDoesNotBlockBackup(t *testing.T) {
 	})
 	defer finish()
 
-	other := newMaintenanceDocker(&Fake{})
+	other := newMaintenanceDocker(&runnertest.Fake{})
 	if _, err := other.BackupRun(context.Background(), nil, nil); err != nil {
 		t.Fatalf("backup_run must not conflict with depot_update, got %v", err)
 	}
 }
 
 func TestMaintenanceGuardReleasedOnRunnerError(t *testing.T) {
-	d := newMaintenanceDocker(&Fake{Err: errors.New("docker exploded")})
+	d := newMaintenanceDocker(&runnertest.Fake{Err: errors.New("docker exploded")})
 	if _, err := d.BackupRun(context.Background(), nil, nil); err == nil {
 		t.Fatal("expected the runner error")
 	}
-	d.R = &Fake{}
+	d.R = &runnertest.Fake{}
 	if _, err := d.BackupRun(context.Background(), nil, nil); err != nil {
 		t.Fatalf("guard leaked after a failed run: %v", err)
 	}
 }
 
 func TestDepotUpdateJobNameIsUniquePerCall(t *testing.T) {
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := newMaintenanceDocker(f)
 	for range 2 {
 		if _, err := d.DepotUpdate(context.Background(), nil, nil); err != nil {
