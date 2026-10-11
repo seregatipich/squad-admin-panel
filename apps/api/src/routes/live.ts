@@ -17,6 +17,13 @@ const PING_INTERVAL_MS = 10_000;
 const PONG_TIMEOUT_MS = 30_000;
 /** Matches the `loadUserPermissions` cache TTL, so a re-check never reads older data than a request would. */
 const DEFAULT_REVALIDATE_INTERVAL_MS = 30_000;
+/** Fraction of the revalidation interval a delay may deviate by, either way. */
+const REVALIDATE_JITTER = 0.2;
+
+/** `intervalMs` scaled by a random factor in `1 ± REVALIDATE_JITTER`. */
+function jitteredInterval(intervalMs: number): number {
+  return intervalMs * (1 + (Math.random() * 2 - 1) * REVALIDATE_JITTER);
+}
 const CHAT_BUFFER_PER_SERVER = 100;
 const COMBAT_BUFFER_PER_SERVER = 100;
 /**
@@ -290,30 +297,33 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
         return { ok: true, permissions };
       };
 
-      // One re-check at a time; a slow database must not stack them up. A
-      // failed check (database or Redis unavailable) keeps the socket and
-      // retries on the next tick: nothing has been granted since the last
-      // successful check, and failing closed would disconnect every client
-      // on a transient blip.
-      let revalidating = false;
-      const revalidator = setInterval(() => {
-        if (closed || revalidating) return;
-        revalidating = true;
-        revalidate()
-          .then((result) => {
-            if (!result.ok) {
-              closeSocket(result.code, result.reason);
-              return;
-            }
-            viewer.permissions = result.permissions;
-          })
-          .catch((err: unknown) => {
-            req.log.warn({ err: (err as Error).message }, 'live-bus: revalidation failed');
-          })
-          .finally(() => {
-            revalidating = false;
-          });
-      }, revalidateIntervalMs);
+      // One re-check at a time (the next is scheduled when the previous one
+      // settles), so a slow database cannot stack them up. A failed check
+      // (database or Redis unavailable) keeps the socket and retries on the
+      // next tick: nothing has been granted since the last successful check, and
+      // failing closed would disconnect every client on a transient blip. Each
+      // delay is jittered so sockets do not all revalidate on the same tick, and
+      // so the checks do not keep landing on the instant the 30 s permission
+      // cache entry expires.
+      const scheduleRevalidation = (): NodeJS.Timeout =>
+        setTimeout(() => {
+          if (closed) return;
+          revalidate()
+            .then((result) => {
+              if (!result.ok) {
+                closeSocket(result.code, result.reason);
+                return;
+              }
+              viewer.permissions = result.permissions;
+            })
+            .catch((err: unknown) => {
+              req.log.warn({ err: (err as Error).message }, 'live-bus: revalidation failed');
+            })
+            .finally(() => {
+              if (!closed) revalidator = scheduleRevalidation();
+            });
+        }, jitteredInterval(revalidateIntervalMs));
+      let revalidator = scheduleRevalidation();
 
       const stopForwarding = app.liveBus.subscribe((event) => {
         if (!canReceiveLiveEvent(event, viewer)) return;
@@ -378,7 +388,7 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
       socket.on('close', (code, reason) => {
         closed = true;
         clearInterval(pinger);
-        clearInterval(revalidator);
+        clearTimeout(revalidator);
         stopForwarding();
         app.diag
           .emit({

@@ -171,6 +171,33 @@ describe('exportBundle', () => {
     expect(client.close).toHaveBeenCalledTimes(1);
   });
 
+  it('collects up to three game-server tails at once and keeps the sections in server order', async () => {
+    const servers = Array.from({ length: 5 }, (_, index) => ({
+      id: `srv-${index}`,
+      display_name: `Server ${index}`,
+    }));
+    const app = makeFakeApp({ containerLogsText: 'LogSquad: tail\n' });
+    const parts: string[] = [];
+    const drained = (async () => {
+      for await (const chunk of exportBundle(app as never, servers)) parts.push(chunk);
+    })();
+
+    // No tail deadline has fired yet: three are already running side by side.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(app.makeBridgeClient).toHaveBeenCalledTimes(3);
+
+    await vi.runAllTimersAsync();
+    await drained;
+    expect(app.makeBridgeClient).toHaveBeenCalledTimes(5);
+    const output = parts.join('');
+    const positions = servers.map((s) =>
+      output.indexOf(`SQUAD GAME LOGS server "${s.display_name}" (${s.id})`),
+    );
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(output.match(/LogSquad: tail/g)).toHaveLength(5);
+  });
+
   it('handles bridge client creation error gracefully', async () => {
     const servers = [{ id: 'srv-err', display_name: 'Broken' }];
     const app = makeFakeApp({ bridgeClientError: new Error('socket unavailable') });

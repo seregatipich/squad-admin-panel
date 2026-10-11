@@ -146,7 +146,7 @@ describe('GET /api/v1/me', () => {
     const nearExpiry = new Date(Date.now() + 60_000);
     await h.db
       .update(sessionsTable)
-      .set({ expiresAt: nearExpiry })
+      .set({ expiresAt: nearExpiry, lastActivityAt: new Date(Date.now() - 10 * 60_000) })
       .where(eq(sessionsTable.id, sessionId));
     await h.redis.del(cacheKey);
 
@@ -156,7 +156,9 @@ describe('GET /api/v1/me', () => {
       cookies: { [SESSION_COOKIE]: token },
     });
     expect(first.statusCode).toBe(200);
-    // The touch extended the row, so the cache must not keep the old deadline.
+    // The touch extended the row, so the cache must not keep the old deadline,
+    // and it must be rewritten in place rather than dropped (the next request is
+    // then served from Redis instead of Postgres).
     // The cache entry is `{ payload, mac }` (HMAC-signed), the payload a JSON string.
     const cachedExpiry = async (): Promise<number> => {
       const raw = await h.redis.get(cacheKey);
@@ -165,10 +167,33 @@ describe('GET /api/v1/me', () => {
       return new Date((JSON.parse(payload) as { expiresAt: string }).expiresAt).getTime();
     };
     const afterFirst = await cachedExpiry();
-    if (afterFirst > 0) expect(afterFirst).toBeGreaterThan(nearExpiry.getTime());
+    expect(afterFirst).toBeGreaterThan(nearExpiry.getTime());
 
     await h.app.inject({ method: 'GET', url: '/api/v1/me', cookies: { [SESSION_COOKIE]: token } });
     expect(await cachedExpiry()).toBeGreaterThan(nearExpiry.getTime());
+  });
+
+  it('does not touch a session that was active inside the throttle window', async () => {
+    const { token, sessionId } = await seedAuthedPlayer(h.db, h.redis, 76561198000000303n);
+    const [before] = await h.db
+      .select({ expiresAt: sessionsTable.expiresAt, lastActivityAt: sessionsTable.lastActivityAt })
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, sessionId));
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      cookies: { [SESSION_COOKIE]: token },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(await h.redis.exists(`session-touch:${sessionId}`)).toBe(0);
+    const [after] = await h.db
+      .select({ expiresAt: sessionsTable.expiresAt, lastActivityAt: sessionsTable.lastActivityAt })
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, sessionId));
+    expect(after).toEqual(before);
   });
 });
 

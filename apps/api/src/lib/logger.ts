@@ -36,16 +36,26 @@ export function shouldDisableSensitiveAuthRequestLogging(request: { url: string 
 }
 
 /**
- * Status GETs the dashboard polls every 4 s per open tab. Their
- * `incoming request`/`request completed` lines were the bulk of the API's
- * stdout and of the `panel:logs` stream without saying anything the response
- * itself does not.
+ * GETs the web client polls (every 3 s to 30 s per open tab: the dashboard
+ * status cards, the server list and page, roster, metrics, map and config
+ * drift). Their `incoming request`/`request completed` lines were the bulk of
+ * the API's stdout and of the `panel:logs` stream, each one parsed, redacted
+ * and XADDed, without saying anything the response itself does not.
  */
 export const QUIET_POLLING_ROUTES: ReadonlySet<string> = new Set([
   '/api/v1/health/dependencies',
   '/api/v1/health/workers',
   '/api/v1/host/bridge-status',
   '/api/v1/host/metrics',
+  '/api/v1/servers',
+  '/api/v1/servers/:id',
+  '/api/v1/servers/:id/roster',
+  '/api/v1/servers/:id/metrics',
+  '/api/v1/servers/:serverId/map',
+  '/api/v1/servers/:id/configs/drift',
+  '/api/v1/admins-cfg/drift',
+  '/api/v1/players/online-status',
+  '/api/v1/marks/active-summary',
 ]);
 
 /**
@@ -67,6 +77,32 @@ export function quietPollingRouteLogs(route: {
   if (route.logLevel || !QUIET_POLLING_ROUTES.has(route.url)) return;
   const methods = Array.isArray(route.method) ? route.method : [route.method];
   if (methods.every((method) => method === 'GET' || method === 'HEAD')) route.logLevel = 'warn';
+}
+
+/**
+ * Fastify `onResponse` hook: a {@link QUIET_POLLING_ROUTES} request that ends
+ * in a 4xx/5xx still leaves one `warn` line, so quieting the polled routes
+ * hides only their successes.
+ */
+export async function logQuietRouteFailure(
+  req: {
+    method: string;
+    url: string;
+    routeOptions: { logLevel?: string };
+    log: { warn(obj: object, msg: string): void };
+  },
+  reply: { statusCode: number; elapsedTime: number },
+): Promise<void> {
+  if (reply.statusCode < 400 || req.routeOptions.logLevel !== 'warn') return;
+  req.log.warn(
+    {
+      method: req.method,
+      url: redactSensitiveUrl(req.url),
+      statusCode: reply.statusCode,
+      responseTimeMs: Math.round(reply.elapsedTime),
+    },
+    'request failed',
+  );
 }
 
 const REDACTED = '[redacted]';
@@ -133,13 +169,22 @@ export function buildLogger(level: string): { logger: pino.Logger; lateSink: Lat
     paths: [
       'req.headers.cookie',
       'req.headers.authorization',
+      'req.headers["x-api-key"]',
       'req.body.password',
       'req.body.passwordConfirm',
       'req.body.totp_code',
       'req.body.backup_code',
       'req.body.client_secret',
+      'req.body.token',
+      'req.body.apiKey',
+      'req.body.api_key',
+      'rcon_password',
       '*.rcon_password',
+      '*.*.rcon_password',
+      'license_key',
       '*.license_key',
+      '*.*.license_key',
+      'APP_ENCRYPTION_KEY',
       '*.APP_ENCRYPTION_KEY',
     ],
     censor: '[redacted]',

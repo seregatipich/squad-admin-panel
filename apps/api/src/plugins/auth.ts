@@ -9,7 +9,7 @@ import {
   looksLikeApiToken,
 } from '../lib/api-tokens.js';
 import { loadAuthContext, narrowToTokenScopes } from '../lib/rbac.js';
-import { invalidateSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
+import { refreshSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
 
 export const SESSION_COOKIE = '__Host-sid';
 
@@ -56,15 +56,18 @@ export default fp(async (app) => {
           sessionId: session.id,
           redis: app.redis,
           now: new Date(),
+          lastActivityAt: session.lastActivityAt,
           ttlSeconds,
           throttleSeconds,
-          updateDb: async (expiresAt, lastActivity) => {
+          updateDb: async (expiresAt, lastActivityAt) => {
             await app.db
               .update(sessionsTable)
-              .set({ expiresAt, lastActivityAt: lastActivity })
+              .set({ expiresAt, lastActivityAt })
               .where(eq(sessionsTable.id, session.id));
-            // The cached entry still carries the pre-touch deadline (#52).
-            await invalidateSessionCache(app.redis, session.id);
+            // The cached entry still carries the pre-touch deadline (#52):
+            // rewrite it rather than delete it, so the next request does not
+            // fall through to Postgres.
+            await refreshSessionCache(app.redis, { ...session, expiresAt, lastActivityAt });
           },
         });
         if (touched) {

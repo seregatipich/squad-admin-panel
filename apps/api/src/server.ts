@@ -14,6 +14,7 @@ import { loadEncryptionKey } from './lib/crypto.js';
 import diagPlugin from './lib/diag.js';
 import {
   buildLogger,
+  logQuietRouteFailure,
   quietPollingRouteLogs,
   shouldDisableSensitiveAuthRequestLogging,
 } from './lib/logger.js';
@@ -60,6 +61,7 @@ export async function buildServer(config: AppConfig) {
   app.addHook('onRoute', quietPollingRouteLogs);
   // Before `swagger`, which reads each route's schema when its own hook fires.
   app.addHook('onRoute', addOpenApiDefaults);
+  app.addHook('onResponse', logQuietRouteFailure);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
