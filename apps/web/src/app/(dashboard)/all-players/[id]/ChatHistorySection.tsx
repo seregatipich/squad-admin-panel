@@ -22,9 +22,10 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   buildChatQuery,
@@ -44,6 +45,9 @@ import {
   thirtyDayCountQuery,
 } from './chat-history';
 
+/** Pause after the last live message before the 30-day badge is recounted. */
+const LIVE_RECOUNT_DELAY_MS = 2000;
+
 interface ServerOption {
   id: string;
   display_name: string;
@@ -60,6 +64,8 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const appliedRef = useRef<ChatFilters>(EMPTY_CHAT_FILTERS);
+  const countRequestRef = useRef(0);
+  const recountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Tracks the most recently started load()/loadMore() request; a response is
   // applied only if it is still current, so a slower loadMore() can never
   // overwrite a fresher filter-driven load() (see finding #433).
@@ -91,7 +97,12 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
     async (next: ChatFilters) => {
       const requestId = ++requestIdRef.current;
       setLoading(true);
+      // A newer load supersedes an in-flight loadMore(), whose `finally` then no
+      // longer clears `busy`; rows and cursor belong to the previous query.
+      setBusy(false);
       setError(null);
+      setMessages([]);
+      setNextCursor(null);
       try {
         const body = await apiFetch<unknown>(
           `/api/v1/chat/messages${buildChatQuery(playerId, next)}`,
@@ -103,7 +114,7 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
         setNextCursor(page.next_cursor);
       } catch (e) {
         if (requestIdRef.current !== requestId) return;
-        setError(describeHttpError(e));
+        setError(describeLoadError(e));
       } finally {
         if (requestIdRef.current === requestId) setLoading(false);
       }
@@ -117,21 +128,29 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
     void load(EMPTY_CHAT_FILTERS);
   }, [load]);
 
-  // The 30-day badge is independent of the filters (#436): it does not need
-  // to be re-fetched on every "Применить"/"Сбросить"/search, only once per
-  // player. Live chat events keep it current after that (onLiveMessage).
-  useEffect(() => {
-    let cancelled = false;
+  const loadMonthlyCount = useCallback(() => {
+    const requestId = ++countRequestRef.current;
     apiFetch<unknown>(`/api/v1/chat/messages/count${thirtyDayCountQuery(playerId)}`)
       .then((body) => {
         const count = parseChatCount(body);
-        if (!cancelled && count !== null) setMonthlyCount(count);
+        if (countRequestRef.current === requestId && count !== null) setMonthlyCount(count);
       })
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
   }, [playerId]);
+
+  // The 30-day badge is independent of the filters (#436): it does not need
+  // to be re-fetched on every "Применить"/"Сбросить"/search, only once per
+  // player. Live chat events schedule a recount (onLiveMessage) instead of
+  // adding to it, so the window keeps sliding and a message is never counted
+  // twice.
+  useEffect(() => {
+    setMonthlyCount(null);
+    loadMonthlyCount();
+    return () => {
+      countRequestRef.current += 1;
+      if (recountTimerRef.current) clearTimeout(recountTimerRef.current);
+    };
+  }, [loadMonthlyCount]);
 
   async function loadMore() {
     if (!nextCursor || busy) return;
@@ -148,7 +167,7 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
       setNextCursor(page.next_cursor);
     } catch (e) {
       if (requestIdRef.current !== requestId) return;
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       if (requestIdRef.current === requestId) setBusy(false);
     }
@@ -156,6 +175,14 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
 
   function apply(next: ChatFilters) {
     setFilters(next);
+    setApplied(next);
+    void load(next);
+  }
+
+  /** Committing the search text must not also apply dropdown or date edits nobody confirmed. */
+  function commitSearch(text: string) {
+    setFilters((prev) => ({ ...prev, text }));
+    const next = { ...applied, text };
     setApplied(next);
     void load(next);
   }
@@ -168,11 +195,13 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
     (event: Extract<LiveEvent, { type: 'chat.message' }>) => {
       if (event.data.player_id !== playerId) return;
       const row = liveToChatMsg(event.data);
-      if (!row || !matchesFilters(row, appliedRef.current)) return;
+      if (!row) return;
+      if (recountTimerRef.current) clearTimeout(recountTimerRef.current);
+      recountTimerRef.current = setTimeout(loadMonthlyCount, LIVE_RECOUNT_DELAY_MS);
+      if (!matchesFilters(row, appliedRef.current)) return;
       setMessages((prev) => prependLiveMessage(prev, row));
-      setMonthlyCount((prev) => (prev === null ? prev : prev + 1));
     },
-    [playerId],
+    [playerId, loadMonthlyCount],
   );
   useLiveSubscription('chat.message', onLiveMessage);
 
@@ -204,7 +233,7 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
           search={
             <SearchField
               value={applied.text}
-              onCommit={(text) => apply({ ...filters, text })}
+              onCommit={commitSearch}
               label="Поиск по сообщениям"
               placeholder="Поиск по тексту сообщения…"
               clearLabel="Очистить поиск"
@@ -323,22 +352,24 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
         {loading ? (
           <SkeletonTable rows={6} cols={5} label="Загрузка истории чата" />
         ) : messages.length === 0 ? (
-          <EmptyState
-            variant={filtersApplied ? 'filtered' : 'initial'}
-            title={filtersApplied ? 'Нет сообщений по фильтру' : 'Сообщений нет'}
-            description={
-              filtersApplied
-                ? 'Ни одно сообщение не подходит под выбранные фильтры.'
-                : 'Панель ещё не записала ни одного сообщения этого игрока.'
-            }
-            action={
-              filtersApplied ? (
-                <Button size="sm" onClick={resetFilters}>
-                  Сбросить фильтр
-                </Button>
-              ) : undefined
-            }
-          />
+          error ? null : (
+            <EmptyState
+              variant={filtersApplied ? 'filtered' : 'initial'}
+              title={filtersApplied ? 'Нет сообщений по фильтру' : 'Сообщений нет'}
+              description={
+                filtersApplied
+                  ? 'Ни одно сообщение не подходит под выбранные фильтры.'
+                  : 'Панель ещё не записала ни одного сообщения этого игрока.'
+              }
+              action={
+                filtersApplied ? (
+                  <Button size="sm" onClick={resetFilters}>
+                    Сбросить фильтр
+                  </Button>
+                ) : undefined
+              }
+            />
+          )
         ) : (
           <Table ariaLabel="История чата игрока">
             <TableHead sticky={false}>

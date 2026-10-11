@@ -4,11 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAbsolute } from '@/components/ui';
 
+const navigation = vi.hoisted(() => ({
+  replace: vi.fn(),
+  searchParams: new URLSearchParams(),
+}));
+
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
+  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn(), replace: navigation.replace })),
   usePathname: vi.fn(() => '/all-players'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
+  useSearchParams: vi.fn(() => navigation.searchParams),
 }));
 
 vi.mock('@/lib/use-live-bus', () => ({
@@ -134,6 +139,8 @@ async function renderPage(opts: MockOptions = {}): Promise<string[]> {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  navigation.replace.mockClear();
+  navigation.searchParams = new URLSearchParams();
 });
 
 describe('PlayersPage', () => {
@@ -271,7 +278,7 @@ describe('PlayersPage', () => {
   it('shows the error banner when the list request fails', async () => {
     vi.stubGlobal('fetch', mockFetch({ listStatus: 500 }).fetch);
     render(<PlayersPage />);
-    expect(await screen.findByText('HTTP 500')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
   });
 
   it('shows the empty-state message when no player has ever connected', async () => {
@@ -332,10 +339,10 @@ describe('PlayersPage', () => {
     expect(await screen.findByText(/онлайн сейчас: 2/)).toBeInTheDocument();
   });
 
-  it('marks an online player and hides the offline ones behind только онлайн', async () => {
+  it('marks an online player and hides the offline ones behind онлайн на этой странице', async () => {
     await renderPage({ onlinePlayerIds: ['player-2'] });
     expect(await screen.findByText('сейчас на сервере')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('checkbox', { name: 'только онлайн' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'онлайн на этой странице' }));
     await waitFor(() => {
       expect(screen.queryByText('Alphazz')).not.toBeInTheDocument();
     });
@@ -414,5 +421,66 @@ describe('PlayersPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // Regression: page, sort and filters lived only in component state, so going
+  // back from a dossier reset the list to page 1.
+  it('restores page, sort, filters and search from the address bar', async () => {
+    navigation.searchParams = new URLSearchParams('sort=nickname&dir=desc&new=1&page=2&q=Alpha');
+    const { fetch: fetchMock, listUrls } = mockFetch({
+      players: { ...PLAYERS_RESPONSE, total: 450 },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PlayersPage />);
+    await screen.findByText('Alphazz');
+    expect(listUrls[0]).toBe(
+      '/api/v1/players?sort=nickname&dir=desc&filter=new&limit=200&offset=200&q=Alpha',
+    );
+    expect(screen.getByRole('checkbox', { name: 'новые (<7 дней)' })).toBeChecked();
+  });
+
+  it('mirrors the page and filters into the address bar', async () => {
+    await renderPage({ players: { ...PLAYERS_RESPONSE, total: 450 } });
+    await userEvent.click(screen.getByRole('button', { name: 'Вперёд' }));
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenLastCalledWith('/all-players?page=2', {
+        scroll: false,
+      }),
+    );
+    await userEvent.click(screen.getByRole('checkbox', { name: 'новые (<7 дней)' }));
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenLastCalledWith('/all-players?new=1', {
+        scroll: false,
+      }),
+    );
+  });
+
+  // Regression: after a failed reload the rows of the previous query stayed
+  // visible under the error banner.
+  it('hides the previous rows when the list request fails', async () => {
+    let failing = false;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.startsWith('/api/v1/players?') && failing) {
+        return Promise.resolve(new Response('{}', { status: 500 }));
+      }
+      if (url.startsWith('/api/v1/players?')) {
+        return Promise.resolve(new Response(JSON.stringify(PLAYERS_RESPONSE), { status: 200 }));
+      }
+      if (url.startsWith('/api/v1/players/online-status')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ online_player_ids: [] }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PlayersPage />);
+    await screen.findByText('Alphazz');
+
+    failing = true;
+    await userEvent.click(screen.getByRole('button', { name: /^Ник/ }));
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('Alphazz')).not.toBeInTheDocument();
   });
 });

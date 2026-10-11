@@ -24,8 +24,10 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { invalidateReadCache } from '@/lib/read-cache';
 import {
   type AdjustResponse,
   BONUS_TYPE_OPTIONS,
@@ -96,7 +98,12 @@ export function BonusSection({
     async (next: BonusFilters) => {
       const requestId = ++requestIdRef.current;
       setLoading(true);
+      // A newer load supersedes an in-flight loadMore(), whose `finally` then no
+      // longer clears `busy`; rows and cursor belong to the previous query.
+      setBusy(false);
       setError(null);
+      setTransactions([]);
+      setNextCursor(null);
       try {
         const body = await apiFetch<unknown>(
           `/api/v1/players/${playerId}/bonus-transactions${buildBonusQuery(next)}`,
@@ -108,7 +115,7 @@ export function BonusSection({
         setNextCursor(page.next_cursor);
       } catch (e) {
         if (requestIdRef.current !== requestId) return;
-        setError(describeHttpError(e));
+        setError(describeLoadError(e));
       } finally {
         if (requestIdRef.current === requestId) setLoading(false);
       }
@@ -137,7 +144,7 @@ export function BonusSection({
       setNextCursor(page.next_cursor);
     } catch (e) {
       if (requestIdRef.current !== requestId) return;
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       if (requestIdRef.current === requestId) setBusy(false);
     }
@@ -155,6 +162,7 @@ export function BonusSection({
   }
 
   function onAdjusted(result: AdjustResponse) {
+    invalidateReadCache(`/api/v1/players/${playerId}`);
     setBalance(result.balance);
     // Only splice the new row into the visible table when it would survive
     // the current filters (#437); otherwise a "Списание"/date-range filter
@@ -166,6 +174,7 @@ export function BonusSection({
   }
 
   function onPurchased(result: PurchaseResponse) {
+    invalidateReadCache(`/api/v1/players/${playerId}`);
     setBalance(result.balance);
     setPurchaseOpen(false);
     // The purchase response carries no ledger row — refresh the history so the
@@ -281,22 +290,24 @@ export function BonusSection({
         {loading ? (
           <SkeletonTable rows={5} cols={5} label="Загрузка истории бонусов" />
         ) : transactions.length === 0 ? (
-          <EmptyState
-            variant={filtersApplied ? 'filtered' : 'initial'}
-            title={filtersApplied ? 'Нет операций по фильтру' : 'Операций нет'}
-            description={
-              filtersApplied
-                ? 'Ни одна операция не подходит под выбранные тип и даты.'
-                : 'Бонусы этому игроку ещё ни разу не начисляли и не списывали.'
-            }
-            action={
-              filtersApplied ? (
-                <Button size="sm" onClick={resetFilters}>
-                  Сбросить фильтр
-                </Button>
-              ) : undefined
-            }
-          />
+          error ? null : (
+            <EmptyState
+              variant={filtersApplied ? 'filtered' : 'initial'}
+              title={filtersApplied ? 'Нет операций по фильтру' : 'Операций нет'}
+              description={
+                filtersApplied
+                  ? 'Ни одна операция не подходит под выбранные тип и даты.'
+                  : 'Бонусы этому игроку ещё ни разу не начисляли и не списывали.'
+              }
+              action={
+                filtersApplied ? (
+                  <Button size="sm" onClick={resetFilters}>
+                    Сбросить фильтр
+                  </Button>
+                ) : undefined
+              }
+            />
+          )
         ) : (
           <Table ariaLabel="История бонусов">
             <TableHead sticky={false}>
@@ -391,7 +402,7 @@ function PurchaseModal({
         if (!parsed) throw new Error('Неожиданный формат ответа сервера.');
         setTiers(parsed);
       })
-      .catch((e: unknown) => setError(describeHttpError(e)))
+      .catch((e: unknown) => setError(describeLoadError(e)))
       .finally(() => setLoading(false));
   }, []);
 
@@ -412,14 +423,16 @@ function PurchaseModal({
       });
       if (!res.ok) {
         const body = res.error.jsonBody<{ error?: string }>();
-        setError(purchaseErrorText(body?.error ?? `HTTP ${res.error.status}`));
+        setError(
+          body?.error ? purchaseErrorText(body.error) : describeHttpStatus(res.error.status),
+        );
         return;
       }
       const result = parsePurchaseResponse(res.data);
       if (!result) throw new Error('Неожиданный формат ответа сервера.');
       onPurchased(result);
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setBusy(false);
     }
@@ -546,7 +559,7 @@ function AdjustModal({
       if (!result) throw new Error('Неожиданный формат ответа сервера.');
       onAdjusted(result);
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setBusy(false);
     }

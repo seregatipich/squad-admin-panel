@@ -31,7 +31,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { buildRoleAssignPayload, formatRoleExpiryLabel } from '@/lib/role-expiry';
 
@@ -426,7 +426,7 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
         setRoles(body as RoleOption[]);
       })
       .catch((e) => {
-        if (!cancelled) setErr(`Не удалось загрузить список ролей: ${describeHttpError(e)}`);
+        if (!cancelled) setErr(`Не удалось загрузить список ролей: ${describeLoadError(e)}`);
       });
     return () => {
       cancelled = true;

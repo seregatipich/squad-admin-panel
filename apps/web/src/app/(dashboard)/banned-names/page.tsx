@@ -35,7 +35,8 @@ import {
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 interface ListResponse {
   items: BannedNameRule[];
@@ -107,7 +108,7 @@ export default function BannedNamesPage() {
       setMsg((current) => (current?.kind === 'err' ? null : current));
     } catch (e) {
       if (requestId !== latestLoadRef.current) return;
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       if (requestId === latestLoadRef.current) setLoading(false);
     }
@@ -175,7 +176,7 @@ export default function BannedNamesPage() {
       await load();
     } catch (e) {
       setPendingDelete(null);
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
       setDeletingId(null);
     }

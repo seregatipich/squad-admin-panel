@@ -25,7 +25,8 @@ import {
   TextInput,
   Toolbar,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   type AppealFilters,
@@ -159,7 +160,7 @@ export function AppealsBrowser() {
             setItems([]);
             return;
           }
-          throw new Error(describeHttpError(result.error));
+          throw new Error(describeLoadError(result.error));
         }
         const parsed = appealListResponseSchema.safeParse(result.data);
         if (!parsed.success) throw new Error('Неожиданный формат ответа сервера');

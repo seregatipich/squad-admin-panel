@@ -11,7 +11,8 @@ import {
   CardHeader,
   InlineBanner,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 interface LinkedIssue {
   id: string;
@@ -68,7 +69,7 @@ export function IssueLinksSection({ playerId }: { playerId: string }) {
         if (!cancelled && body) setData(body);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
+        if (!cancelled) setError(describeLoadError(err));
       });
     return () => {
       cancelled = true;
