@@ -43,20 +43,22 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(() => ({
-    close: harness.bridgeClose,
-    squadLogRetentionSweep: vi.fn().mockResolvedValue({
-      retention_days: 10,
-      cutoff: '2026-06-27T12:00:00Z',
-      servers_scanned: 0,
-      log_dirs_scanned: 0,
-      files_scanned: 0,
-      deleted_count: 0,
-      deleted_bytes: 0,
-      error_count: 0,
-      errors: [],
-    }),
-  })),
+  BridgeClient: vi.fn(function BridgeClient() {
+    return {
+      close: harness.bridgeClose,
+      squadLogRetentionSweep: vi.fn().mockResolvedValue({
+        retention_days: 10,
+        cutoff: '2026-06-27T12:00:00Z',
+        servers_scanned: 0,
+        log_dirs_scanned: 0,
+        files_scanned: 0,
+        deleted_count: 0,
+        deleted_bytes: 0,
+        error_count: 0,
+        errors: [],
+      }),
+    };
+  }),
 }));
 vi.mock('../src/tail.js', () => ({
   tailContainerLogs: vi.fn((options: CapturedTail) => {
@@ -65,10 +67,12 @@ vi.mock('../src/tail.js', () => ({
   }),
 }));
 vi.mock('../src/geoip/provider.js', () => ({
-  GeoIpProvider: vi.fn(() => ({
-    refreshIfDue: vi.fn().mockResolvedValue(false),
-    getLookup: vi.fn().mockResolvedValue(null),
-  })),
+  GeoIpProvider: vi.fn(function GeoIpProvider() {
+    return {
+      refreshIfDue: vi.fn().mockResolvedValue(false),
+      getLookup: vi.fn().mockResolvedValue(null),
+    };
+  }),
 }));
 vi.mock('@squad/shared-config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@squad/shared-config')>()),
