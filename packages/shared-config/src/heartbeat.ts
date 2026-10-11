@@ -96,8 +96,8 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
   const started = new Date().toISOString();
 
   const publish = async () => {
-    if (opts.shouldPublish && !opts.shouldPublish()) return;
     try {
+      if (opts.shouldPublish && !opts.shouldPublish()) return;
       const payload: HeartbeatPayload = {
         name: opts.name,
         ts: new Date().toISOString(),
