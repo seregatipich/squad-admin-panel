@@ -309,13 +309,13 @@ describe('match combat-log links', () => {
     const RealDate = Date;
     const shifted = (date: Date) => new RealDate(date.getTime() + 3 * 60 * 60 * 1000);
     class Utc3Date extends RealDate {
-      getFullYear() {
+      override getFullYear() {
         return shifted(this).getUTCFullYear();
       }
-      getMonth() {
+      override getMonth() {
         return shifted(this).getUTCMonth();
       }
-      getDate() {
+      override getDate() {
         return shifted(this).getUTCDate();
       }
     }

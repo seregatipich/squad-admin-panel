@@ -464,7 +464,7 @@ function CreateIssueForm({
     });
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const check = validateCreateForm({ title, body, labelCount: selected.size });
     if (!check.ok) {

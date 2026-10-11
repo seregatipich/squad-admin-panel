@@ -175,15 +175,24 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
 
-    await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-other', kinds: ['player.connected'] },
+    // Time is faked only after the first load, so the wait below is a clock
+    // advance past the whole LIVE_REFRESH_MS throttle window, not a real sleep.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await act(async () => {
+        liveHandlers.get('server.events.appended')?.({
+          type: 'server.events.appended',
+          ts: '2026-09-25T10:00:01.000Z',
+          data: { server_id: 'srv-other', kinds: ['player.connected'] },
+        });
       });
-    });
-    await new Promise((r) => setTimeout(r, 1200));
-    expect(listCalls(fetchMock)).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(listCalls(fetchMock)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('склеивает пачку уведомлений в одно перечитывание', async () => {
@@ -195,18 +204,31 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
 
-    await act(async () => {
-      for (let i = 0; i < 20; i++) {
-        liveHandlers.get('server.events.appended')?.({
-          type: 'server.events.appended',
-          ts: '2026-09-25T10:00:01.000Z',
-          data: { server_id: 'srv-1', kinds: ['combat_damage'] },
-        });
-      }
-    });
-    await waitFor(() => expect(listCalls(fetchMock)).toBe(2), { timeout: 2000 });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(listCalls(fetchMock)).toBe(2);
+    // Time is faked only after the first load; the burst is followed by a
+    // clock advance past the whole LIVE_REFRESH_MS throttle window.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await act(async () => {
+        for (let i = 0; i < 20; i++) {
+          liveHandlers.get('server.events.appended')?.({
+            type: 'server.events.appended',
+            ts: '2026-09-25T10:00:01.000Z',
+            data: { server_id: 'srv-1', kinds: ['combat_damage'] },
+          });
+        }
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(listCalls(fetchMock)).toBe(2);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(listCalls(fetchMock)).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /*
@@ -575,7 +597,7 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
 });
 
 describe('EventsBrowser — счётчик событий', () => {
-  function countFetch(count: { total: number; estimated?: boolean }) {
+  function countFetch(count: { total: number | null; estimated?: boolean }) {
     return vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.startsWith('/api/v1/events/count')) {
@@ -589,6 +611,13 @@ describe('EventsBrowser — счётчик событий', () => {
     vi.stubGlobal('fetch', countFetch({ total: 42, estimated: false }));
     render(<EventsBrowser />);
     expect(await screen.findByText('Всего: 42')).toBeInTheDocument();
+  });
+
+  it('показывает «…», когда API не уложился в лимит времени подсчёта (total: null)', async () => {
+    vi.stubGlobal('fetch', countFetch({ total: null, estimated: false }));
+    render(<EventsBrowser />);
+    expect(await screen.findByText('Всего: …')).toBeInTheDocument();
+    expect(screen.queryByText('Всего: 0')).not.toBeInTheDocument();
   });
 
   it('помечает оценку планировщика знаком «≈»', async () => {

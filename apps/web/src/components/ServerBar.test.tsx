@@ -35,6 +35,20 @@ function respondWith(items: unknown[]) {
   fetchMock.mockResolvedValue(new Response(JSON.stringify({ items }), { status: 200 }));
 }
 
+/**
+ * Fakes only the timers, so the bar's 500 ms refresh debounce is driven by hand
+ * while the mocked fetches and React keep running on real microtasks.
+ */
+function fakeTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+
+function advance(ms: number) {
+  return act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 function renderBar() {
   return render(
     <LocaleProvider>
@@ -45,6 +59,7 @@ function renderBar() {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   mockUsePathname.mockReturnValue('/dashboard');
   fetchMock.mockReset();
   liveHandlers.clear();
@@ -136,23 +151,25 @@ describe('ServerBar', () => {
     renderBar();
     await screen.findByRole('link', { name: /Main #1/ });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    fakeTimers();
 
     emit('rcon.status', { server_id: 'a1', state: 'connected', player_count: 91 });
 
     expect(screen.getByRole('link', { name: /Main #1/ })).toHaveTextContent('91');
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await advance(700);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('ignores live events on pages where the bar is hidden', async () => {
     mockUsePathname.mockReturnValue('/settings/account');
     respondWith(SERVERS);
+    fakeTimers();
     renderBar();
 
     emit('server.status', { server_id: 'a1', status: 'stopped', source: 'reconciler' });
     emit('rcon.status', { server_id: 'a1', state: 'connected', player_count: 5 });
 
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await advance(700);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -160,13 +177,15 @@ describe('ServerBar', () => {
     respondWith(SERVERS);
     renderBar();
     await screen.findByRole('link', { name: /Main #1/ });
+    fakeTimers();
 
     for (let i = 0; i < 5; i += 1) {
       emit('server.status', { server_id: 'a1', status: 'running', source: 'reconciler' });
     }
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await advance(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(700);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -174,11 +193,13 @@ describe('ServerBar', () => {
     respondWith(SERVERS);
     renderBar();
     await screen.findByRole('link', { name: /Main #1/ });
+    fakeTimers();
 
     fetchMock.mockResolvedValue(new Response('nope', { status: 500 }));
     emit('server.status', { server_id: 'a1', status: 'running', source: 'reconciler' });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await advance(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(50);
 
     expect(screen.getByRole('link', { name: /Main #1/ })).toBeInTheDocument();
   });
@@ -187,6 +208,7 @@ describe('ServerBar', () => {
     respondWith(SERVERS);
     renderBar();
     await screen.findByRole('link', { name: /Main #1/ });
+    fakeTimers();
 
     const pending: Array<(items: unknown[]) => void> = [];
     fetchMock.mockImplementation(
@@ -198,16 +220,18 @@ describe('ServerBar', () => {
         }),
     );
     emit('server.deleted', { server_id: 'b2', deleted_at: '', by: null });
-    await waitFor(() => expect(pending).toHaveLength(1), { timeout: 2000 });
+    await advance(1000);
+    expect(pending).toHaveLength(1);
     emit('server.status', { server_id: 'a1', status: 'stopped', source: 'reconciler' });
-    await waitFor(() => expect(pending).toHaveLength(2), { timeout: 2000 });
+    await advance(1000);
+    expect(pending).toHaveLength(2);
 
     const newest = [{ id: 'a1', display_name: 'Main #1', status: 'stopped', player_count: 0 }];
     await act(async () => {
       pending[1]?.(newest);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
       pending[0]?.(SERVERS);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
     });
 
     expect(screen.queryByRole('link', { name: /Seed #2/ })).toBeNull();

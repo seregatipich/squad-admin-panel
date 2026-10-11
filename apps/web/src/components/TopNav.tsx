@@ -1,11 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
-import { ThemeCustomizer } from '@/components/ThemeCustomizer';
-import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
+import { IconButton } from '@/components/ui/Button';
+import { KeyIcon, LogoutIcon, PaletteIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
 import { useTranslator } from '@/i18n/LocaleProvider';
@@ -15,6 +16,17 @@ import { openCommandPalette } from '@/lib/commandPalette';
 import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } from '@/lib/nav';
 import { fitNavEntries } from '@/lib/nav-overflow';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+
+// The customizer (preset tables, modal) is not needed to paint the page:
+// `/theme-init.js` already replays the saved theme before the first paint, so
+// the component loads after hydration and the button is inert until then.
+const ThemeCustomizer = dynamic(
+  () => import('@/components/ThemeCustomizer').then((mod) => mod.ThemeCustomizer),
+  {
+    ssr: false,
+    loading: () => <IconButton icon={<PaletteIcon />} label="Оформление панели" disabled />,
+  },
+);
 
 /** Filters an item's own gates, and — for a menu column — its children's too. */
 function visibleFor(item: NavItem, permissions: string[], economyEnabled: boolean): NavItem | null {
@@ -411,6 +423,7 @@ export function TopNav({
           <button
             type="button"
             onClick={openCommandPalette}
+            aria-label={t('nav.search')}
             className="flex h-10 w-[300px] items-center gap-2.5 rounded-ctl border border-line-2 bg-bg px-3 text-sm text-ink-3 transition-colors duration-150 hover:border-accent/60 max-xl:w-[220px] max-lg:w-10 max-lg:justify-center max-lg:px-0"
           >
             <SearchIcon className="size-4" />
@@ -455,7 +468,8 @@ function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
       open={open}
       onOpenChange={setOpen}
       trigger={{
-        ariaLabel: t('nav.userMenu'),
+        // The visible text is the user's name; WCAG 2.5.3 wants it inside the accessible name.
+        ariaLabel: `${t('nav.userMenu')}: ${displayName}`,
         label: (
           <span className="flex items-center gap-2">
             <span

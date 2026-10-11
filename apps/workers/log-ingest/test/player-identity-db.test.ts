@@ -119,10 +119,10 @@ describeIfDb('handlePlayerConnected (real database)', () => {
     const history = await db
       .select()
       .from(playerNameHistory)
-      .where(eq(playerNameHistory.playerId, rows[0].id));
+      .where(eq(playerNameHistory.playerId, rows[0]!.id));
     expect(history).toHaveLength(1);
 
-    const createdAudits = await auditsFor(rows[0].id, 'player.created');
+    const createdAudits = await auditsFor(rows[0]!.id, 'player.created');
     expect(createdAudits).toHaveLength(1);
 
     const after = await playerByEos(EOS_IDEMPOTENT);
@@ -143,7 +143,7 @@ describeIfDb('handlePlayerConnected (real database)', () => {
     const history = await db
       .select()
       .from(playerNameHistory)
-      .where(eq(playerNameHistory.playerId, rows[0].id));
+      .where(eq(playerNameHistory.playerId, rows[0]!.id));
     expect(history).toHaveLength(1);
   });
 
@@ -224,7 +224,7 @@ describeIfDb('handlePlayerConnected (real database)', () => {
                     return txTarget.insert(table as typeof playerNameHistory);
                   };
                 },
-              }) as typeof db,
+              }) as unknown as typeof db,
             ),
           );
       },

@@ -50,10 +50,9 @@ export interface HeartbeatPayload {
   name: string;
   ts: string;
   pid: number;
-  hostname?: string;
-  version?: string;
+  hostname?: string | undefined;
   started_at: string;
-  status?: string;
+  status?: string | undefined;
 }
 
 export function heartbeatKey(name: string): string {
@@ -72,8 +71,6 @@ export interface StartHeartbeatOptions {
   redis: HeartbeatRedis;
   name: string;
   intervalMs?: number;
-  ttlSeconds?: number;
-  version?: string;
   onError?: (err: Error) => void;
   /** Returns a short ad-hoc status string published alongside each heartbeat. */
   statusFn?: () => string | undefined;
@@ -92,7 +89,6 @@ export interface StartHeartbeatOptions {
  */
 export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
   const interval = opts.intervalMs ?? HEARTBEAT_INTERVAL_MS;
-  const ttl = opts.ttlSeconds ?? HEARTBEAT_TTL_SECONDS;
   const started = new Date().toISOString();
 
   const publish = async () => {
@@ -103,11 +99,15 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
         ts: new Date().toISOString(),
         pid: process.pid,
         hostname: process.env.HOSTNAME,
-        version: opts.version,
         started_at: started,
         status: opts.statusFn?.(),
       };
-      await opts.redis.set(heartbeatKey(opts.name), JSON.stringify(payload), 'EX', ttl);
+      await opts.redis.set(
+        heartbeatKey(opts.name),
+        JSON.stringify(payload),
+        'EX',
+        HEARTBEAT_TTL_SECONDS,
+      );
     } catch (err) {
       opts.onError?.(err as Error);
     }
@@ -142,8 +142,6 @@ const STALE_AFTER_INTERVALS = 3;
 export interface ProgressGate {
   /** Records that the work loop completed an iteration just now. */
   markProgress(): void;
-  /** `true` when no iteration completed within the gate's `staleAfterMs`. */
-  isStale(): boolean;
   /** Gate for `startHeartbeat`'s `shouldPublish`: `false` while the loop is stale. */
   shouldPublish(): boolean;
 }
@@ -152,8 +150,6 @@ export interface ProgressGate {
 export interface ProgressGateOptions {
   /** Longest silence, in milliseconds, before the loop counts as stuck. */
   staleAfterMs: number;
-  /** Clock in milliseconds; injectable for tests. Defaults to `Date.now`. */
-  now?: () => number;
 }
 
 /**
@@ -180,15 +176,12 @@ export function tickStaleAfterMs(
  * @param options - See {@link ProgressGateOptions}.
  */
 export function createProgressGate(options: ProgressGateOptions): ProgressGate {
-  const now = options.now ?? Date.now;
-  let lastProgressAt = now();
-  const isStale = () => now() - lastProgressAt > options.staleAfterMs;
+  let lastProgressAt = Date.now();
   return {
     markProgress: () => {
-      lastProgressAt = now();
+      lastProgressAt = Date.now();
     },
-    isStale,
-    shouldPublish: () => !isStale(),
+    shouldPublish: () => Date.now() - lastProgressAt <= options.staleAfterMs,
   };
 }
 

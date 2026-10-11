@@ -1,5 +1,5 @@
 import {
-  events,
+  insertEventEnvelope,
   layers,
   notifySeedSubscribers,
   serverSettings,
@@ -7,7 +7,8 @@ import {
   splitOpenSessionsAtSeedingTransition,
 } from '@squad/db';
 import { seedPublicHost } from '@squad/shared-config';
-import { type EventEnvelope, STREAM_NAME } from '@squad/shared-types';
+import type { EventEnvelope } from '@squad/shared-types';
+import { publishEnvelope } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -178,33 +179,12 @@ export class SeedingTracker {
       this.opts.log.warn({ err: (err as Error).message, type }, 'seeding session split failed');
     }
     try {
-      await this.opts.redis.xadd(
-        STREAM_NAME.eventsServer(this.target.serverId),
-        'MAXLEN',
-        '~',
-        '10000',
-        '*',
-        'envelope',
-        JSON.stringify(envelope),
-      );
+      await publishEnvelope(this.opts.redis, envelope);
     } catch (err) {
       this.opts.log.warn({ err: (err as Error).message, type }, 'event publish failed');
     }
     try {
-      await this.opts.db
-        .insert(events)
-        .values({
-          eventId,
-          serverId: this.target.serverId,
-          occurredAt: ts,
-          kind: type,
-          version: 1,
-          actorKind: 'system',
-          actorId: null,
-          correlationId: null,
-          payload: eventPayload,
-        })
-        .onConflictDoNothing({ target: [events.eventId, events.occurredAt] });
+      await insertEventEnvelope(this.opts.db, envelope);
     } catch (err) {
       this.opts.log.warn({ err: (err as Error).message, type }, 'seeding event persist failed');
     }

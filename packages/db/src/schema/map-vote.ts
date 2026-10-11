@@ -41,16 +41,11 @@ export const mapVoteCandidates = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    serverLayerKey: uniqueIndex('map_vote_candidates_server_layer_key').on(
-      table.serverId,
-      table.layer,
-    ),
-    serverEnabledIdx: index('map_vote_candidates_server_enabled_idx')
-      .on(table.serverId)
-      .where(sql`enabled`),
-    weightCheck: check('map_vote_candidates_weight_check', sql`weight >= 1 AND weight <= 100`),
-  }),
+  (table) => [
+    uniqueIndex('map_vote_candidates_server_layer_key').on(table.serverId, table.layer),
+    index('map_vote_candidates_server_enabled_idx').on(table.serverId).where(sql`enabled`),
+    check('map_vote_candidates_weight_check', sql`weight >= 1 AND weight <= 100`),
+  ],
 );
 
 export type MapVoteCandidateRow = typeof mapVoteCandidates.$inferSelect;
@@ -81,17 +76,14 @@ export const mapVotePicks = pgTable(
     failureReason: text('failure_reason'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    matchKey: uniqueIndex('map_vote_picks_match_key').on(table.matchId),
-    serverCreatedIdx: index('map_vote_picks_server_created_idx').on(
-      table.serverId,
-      table.createdAt.desc(),
-    ),
-    selectionCheck: check(
+  (table) => [
+    uniqueIndex('map_vote_picks_match_key').on(table.matchId),
+    index('map_vote_picks_server_created_idx').on(table.serverId, table.createdAt.desc()),
+    check(
       'map_vote_picks_selection_check',
       sql`selection IN ('weighted_random','least_recently_played')`,
     ),
-  }),
+  ],
 );
 
 export type MapVotePickRow = typeof mapVotePicks.$inferSelect;

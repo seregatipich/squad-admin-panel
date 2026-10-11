@@ -13,7 +13,8 @@ import {
   TextInput,
   TrashIcon,
 } from '@/components/ui';
-import { apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiResult, apiSend, describeHttpError } from '@/lib/api';
+import { cachedApiGet } from '@/lib/read-cache';
 import {
   buildReportPayload,
   mapReportError,
@@ -96,14 +97,14 @@ export function ReportPlayerSection({
     setServersLoading(true);
     setServersError(null);
     try {
-      const res = await apiResult<ServersResponse>('/api/v1/servers');
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          throw new Error('Нет доступа к списку серверов');
-        }
-        throw res.error;
-      }
-      const data = res.data;
+      const data = await cachedApiGet<ServersResponse>('/api/v1/servers').catch(
+        (error: unknown) => {
+          if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+            throw new Error('Нет доступа к списку серверов');
+          }
+          throw error;
+        },
+      );
       setServers(data.items);
       setServerId((current) => current || (data.items[0]?.id ?? ''));
     } catch (e) {

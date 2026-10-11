@@ -8,9 +8,7 @@ export const issueLabels = pgTable(
     color: text('color').notNull(),
     isSystem: boolean('is_system').notNull().default(false),
   },
-  (table) => ({
-    nameKey: uniqueIndex('issue_labels_name_key').on(table.name),
-  }),
+  (table) => [uniqueIndex('issue_labels_name_key').on(table.name)],
 );
 
 export type IssueLabelRow = typeof issueLabels.$inferSelect;

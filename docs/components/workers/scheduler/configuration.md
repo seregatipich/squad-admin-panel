@@ -11,4 +11,4 @@
 
 | `SCHEDULER_INTERVAL_MS` | no | `30000` | Delay between scheduler ticks; a non-numeric, non-positive or above 2147483647 value falls back to the default | no |
 | `PANEL_BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` | Host bridge socket used to read/write server config files | no |
-| `ROTATION_PROFILE_APPLY_HOUR` | no | `4` | Server-local hour at which the selected weekly profile may first be applied | no |
+| `ROTATION_PROFILE_APPLY_HOUR` | no | `4` | Server-local hour at which the selected weekly profile may first be applied. Integer 0-23; an unset or blank value uses the default, anything else stops the worker at startup | no |

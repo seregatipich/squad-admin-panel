@@ -1,9 +1,9 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { discordMessageTemplates, discordWebhooks, servers } from '@squad/db/schema';
+import type { EncryptedBlob } from '@squad/shared-config';
 import type { EventEnvelope } from '@squad/shared-types';
 import pino from 'pino';
 import { describe, expect, it, vi } from 'vitest';
-import type { EncryptedBlob } from '../src/crypto.js';
 import {
   deliverEnvelope,
   MAX_RETRY_AFTER_MS,
@@ -129,7 +129,10 @@ describe('deliverEnvelope', () => {
   it('sends exactly one POST with the rendered embed to a matching enabled webhook', async () => {
     const row = webhookRow({ url: 'https://discord.com/api/webhooks/1/aaa', serverId: null });
     const db = makeFakeDb({ webhookRows: [row], serverName: 'RU #1' });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchImpl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(null, { status: 204 }),
+    );
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
 
     expect(result).toEqual({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
@@ -236,7 +239,7 @@ describe('deliverEnvelope', () => {
     const bad = webhookRow({ id: 'wh-bad', url: 'https://discord.com/api/webhooks/1/aaa' });
     const good = webhookRow({ id: 'wh-good', url: 'https://discord.com/api/webhooks/2/bbb' });
     const db = makeFakeDb({ webhookRows: [bad, good] });
-    const fetchImpl = vi.fn(async (url: string | URL) => {
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
       if (String(url).includes('/1/aaa')) return new Response(null, { status: 500 });
       return new Response(null, { status: 204 });
     });
@@ -248,7 +251,10 @@ describe('deliverEnvelope', () => {
   it('falls back to the default template when no template row is stored', async () => {
     const row = webhookRow({ url: 'https://discord.com/api/webhooks/1/aaa' });
     const db = makeFakeDb({ webhookRows: [row], templateRow: null });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchImpl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(null, { status: 204 }),
+    );
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
     expect(result.sent).toBe(1);
     const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
@@ -259,7 +265,10 @@ describe('deliverEnvelope', () => {
   it('falls back to the default template when the stored jsonb is malformed (#1126)', async () => {
     const row = webhookRow({ url: 'https://discord.com/api/webhooks/1/aaa' });
     const db = makeFakeDb({ webhookRows: [row], templateRow: { template: { title: 42 } } });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchImpl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(null, { status: 204 }),
+    );
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
     expect(result.sent).toBe(1);
     const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
@@ -273,7 +282,10 @@ describe('deliverEnvelope', () => {
       eventType: 'map_changed',
     });
     const db = makeFakeDb({ webhookRows: [row] });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchImpl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(null, { status: 204 }),
+    );
     const result = await deliverEnvelope(
       makeDeps({ db, fetchImpl }),
       envelope({
@@ -294,7 +306,10 @@ describe('deliverEnvelope', () => {
       mentionEveryone: true,
     });
     const db = makeFakeDb({ webhookRows: [row] });
-    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchImpl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(null, { status: 204 }),
+    );
     await deliverEnvelope(makeDeps({ db, fetchImpl }), envelope());
     const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string);

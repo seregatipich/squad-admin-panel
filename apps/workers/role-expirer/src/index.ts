@@ -1,34 +1,19 @@
-import { createWorkerLog, guardAgainstOverlap, runWorker } from '@squad/worker-kit';
-import { requiredTickIntervalMs } from './env.js';
+import { createWorkerLog, positiveIntEnv, runWorker } from '@squad/worker-kit';
 import { createRoleExpiryReminderDeps, runRoleExpiryReminderTick } from './reminders.js';
 import { createSubscriptionRenewalDeps, runSubscriptionRenewalTick } from './renewal.js';
 import { createRoleExpiryDeps, runRoleExpiryTick } from './tick.js';
 
-export { guardAgainstOverlap };
-
 const log = createWorkerLog('role-expirer');
 
-const TICK_INTERVAL_MS = requiredTickIntervalMs(
-  'ROLE_EXPIRER_INTERVAL_MS',
-  process.env.ROLE_EXPIRER_INTERVAL_MS,
-  60_000,
-);
+const TICK_INTERVAL_MS = positiveIntEnv('ROLE_EXPIRER_INTERVAL_MS', 60_000);
 /** Daily VIPSUB-4 reminder pass — window crossings fire at most once, so once a day is enough. */
-const REMINDER_INTERVAL_MS = requiredTickIntervalMs(
-  'ROLE_EXPIRY_REMINDER_INTERVAL_MS',
-  process.env.ROLE_EXPIRY_REMINDER_INTERVAL_MS,
-  86_400_000,
-);
+const REMINDER_INTERVAL_MS = positiveIntEnv('ROLE_EXPIRY_REMINDER_INTERVAL_MS', 86_400_000);
 /**
  * VIPSUB-5 subscription renewal pass. Hourly: a renewal is due on a date, not
  * at a second, and each pass charges real bonus points — an hour keeps the
  * billing punctual without hammering the ledger.
  */
-const RENEWAL_INTERVAL_MS = requiredTickIntervalMs(
-  'VIP_RENEWAL_INTERVAL_MS',
-  process.env.VIP_RENEWAL_INTERVAL_MS,
-  3_600_000,
-);
+const RENEWAL_INTERVAL_MS = positiveIntEnv('VIP_RENEWAL_INTERVAL_MS', 3_600_000);
 
 runWorker({
   name: 'role-expirer',

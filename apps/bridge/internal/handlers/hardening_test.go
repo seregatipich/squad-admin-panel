@@ -8,6 +8,7 @@ import (
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 )
 
 // Regression for #74 (findings #395/#404/#1245): file_atomic_write applied the
@@ -29,7 +30,7 @@ func TestFileAtomicWrite_RejectsUnsafeMode(t *testing.T) {
 // err.Error() for "forbidden", so raw docker/registry stderr such as
 // "403 Forbidden" turned a genuine runtime failure into a policy violation.
 func TestDockerStderrMentioningForbiddenStaysRuntimeError(t *testing.T) {
-	fake := &runner.Fake{Exit: 1, Stderr: []byte("Error response from daemon: pull access denied: 403 forbidden")}
+	fake := &runnertest.Fake{Exit: 1, Stderr: []byte("Error response from daemon: pull access denied: 403 forbidden")}
 	d := &Dispatcher{Docker: runner.NewDocker(fake)}
 	params, _ := json.Marshal(map[string]any{"name": "squad-019dbaa5-1234-7abc-8def-0123456789ab"})
 	resp := d.Handle(context.Background(), &rpc.Request{ID: "s", Method: "container_start", Params: params}, func(rpc.StreamFrame) {})

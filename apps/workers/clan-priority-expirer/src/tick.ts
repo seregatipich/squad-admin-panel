@@ -1,6 +1,11 @@
-import { type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
-import { auditLog, clanMembers, clans } from '@squad/db/schema';
+import {
+  appendAuditEntry,
+  type DatabaseClient,
+  enqueueAdminsCfgSyncForAllServers,
+} from '@squad/db';
+import { clanMembers, clans } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 export interface ExpiredClan {
@@ -67,16 +72,7 @@ export async function runClanPriorityExpiryTick(
   const now = deps.now ?? new Date();
   try {
     const expired = await deps.findExpiredUnprocessedClans(now);
-    if (expired.length === 0) {
-      await deps.diag.emit({
-        component: 'worker-clan-priority-expirer',
-        kind: 'clan_priority_expirer.run_ok',
-        severity: 'info',
-        message: 'expired 0 clan priority windows',
-        payload: { expiredClans: 0, enqueued: 0 },
-      });
-      return { expiredClans: 0, enqueued: 0 };
-    }
+    if (expired.length === 0) return { expiredClans: 0, enqueued: 0 };
 
     const event: AdminsCfgSyncEvent = {
       reason: 'clan.priority.expire',
@@ -96,7 +92,7 @@ export async function runClanPriorityExpiryTick(
 
     return { expiredClans: processed.length, enqueued };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-clan-priority-expirer',
       kind: 'clan_priority_expirer.run_failed',
@@ -229,29 +225,8 @@ export async function expireClans(
     const { enqueued } = await enqueueAdminsCfgSyncForAllServers(tx, event);
     // Audit rows last: the audit_log trigger holds a global advisory lock until commit.
     for (const clan of expired) {
-      await writeClanPriorityExpiryAuditEntry(tx, buildClanPriorityExpiryAuditEntry(clan, now));
+      await appendAuditEntry(tx, buildClanPriorityExpiryAuditEntry(clan, now));
     }
     return { expired, enqueued };
-  });
-}
-
-async function writeClanPriorityExpiryAuditEntry(
-  db: Pick<DatabaseClient, 'insert'>,
-  entry: ClanPriorityExpiryAuditEntry,
-): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: entry.actor.kind,
-    actorPlayerId: null,
-    actorTokenId: null,
-    actorSystemLabel: entry.actor.label,
-    actorIp: entry.actorIp,
-    actionType: entry.actionType,
-    targetType: entry.targetType,
-    targetId: entry.targetId,
-    beforeSnapshot: entry.before,
-    afterSnapshot: entry.after,
-    context: entry.context,
-    statusCode: entry.statusCode,
-    rowHash: Buffer.from([]),
   });
 }

@@ -118,7 +118,7 @@ export default function TokensPage() {
     });
   }
 
-  async function createToken(e: React.FormEvent) {
+  async function createToken(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!name.trim()) {
       setMsg({ kind: 'err', text: 'Укажите имя токена.' });

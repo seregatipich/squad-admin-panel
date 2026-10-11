@@ -45,7 +45,7 @@ export interface SyncResult {
   error?: string;
   /** Legacy best-effort RCON outcome. Correlated outbox delivery confirms RCON
    *  in `delivery.ts`, so this is absent there even after a successful write. */
-  reload?: AdminsCfgReloadOutcome;
+  reload?: AdminsCfgReloadOutcome | undefined;
 }
 
 export function adminsCfgPath(serverId: string): string {
@@ -140,11 +140,24 @@ async function syncServerAdminsCfgLocked(
 
   const snapshot = await snapshotRolesAndAdmins(db);
   const generated = buildManagedSegment(snapshot);
+  const result = (
+    state: SyncResult['state'],
+    actualHash: string | null,
+    extra: Pick<SyncResult, 'error' | 'reload'> = {},
+  ): SyncResult => ({
+    serverId,
+    state,
+    expectedHash: generated.hash,
+    actualHash,
+    groupsCount: generated.groupsCount,
+    adminsCount: generated.adminsCount,
+    ...extra,
+  });
 
   let original: string;
   try {
-    const result = await bridge.fileRead({ path });
-    original = result.content ?? '';
+    const file = await bridge.fileRead({ path });
+    original = file.content ?? '';
   } catch (err) {
     const e = err as { code?: string; message?: string };
     if (
@@ -180,15 +193,7 @@ async function syncServerAdminsCfgLocked(
           admins_count: generated.adminsCount,
         },
       });
-      return {
-        serverId,
-        state: 'unreachable',
-        expectedHash: generated.hash,
-        actualHash: null,
-        groupsCount: generated.groupsCount,
-        adminsCount: generated.adminsCount,
-        error: msg,
-      };
+      return result('unreachable', null, { error: msg });
     }
   }
 
@@ -223,14 +228,7 @@ async function syncServerAdminsCfgLocked(
         { serverId, expected: generated.hash, actual: currentHash },
         'admins.cfg drift detected — awaiting force-sync',
       );
-      return {
-        serverId,
-        state: 'drift',
-        expectedHash: generated.hash,
-        actualHash: currentHash,
-        groupsCount: generated.groupsCount,
-        adminsCount: generated.adminsCount,
-      };
+      return result('drift', currentHash);
     }
     await publishStatus(redis, serverId, {
       state: 'in_sync',
@@ -240,14 +238,7 @@ async function syncServerAdminsCfgLocked(
       groups_count: generated.groupsCount,
       admins_count: generated.adminsCount,
     });
-    return {
-      serverId,
-      state: 'in_sync',
-      expectedHash: generated.hash,
-      actualHash: currentHash,
-      groupsCount: generated.groupsCount,
-      adminsCount: generated.adminsCount,
-    };
+    return result('in_sync', currentHash);
   }
 
   try {
@@ -277,15 +268,7 @@ async function syncServerAdminsCfgLocked(
         admins_count: generated.adminsCount,
       },
     });
-    return {
-      serverId,
-      state: 'unreachable',
-      expectedHash: generated.hash,
-      actualHash: currentHash,
-      groupsCount: generated.groupsCount,
-      adminsCount: generated.adminsCount,
-      error: msg,
-    };
+    return result('unreachable', currentHash, { error: msg });
   }
 
   await publishStatus(redis, serverId, {
@@ -318,15 +301,7 @@ async function syncServerAdminsCfgLocked(
     },
   });
 
-  return {
-    serverId,
-    state: 'wrote',
-    expectedHash: generated.hash,
-    actualHash: currentHash,
-    groupsCount: generated.groupsCount,
-    adminsCount: generated.adminsCount,
-    reload,
-  };
+  return result('wrote', currentHash, { reload });
 }
 
 /**

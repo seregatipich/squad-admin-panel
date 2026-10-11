@@ -192,6 +192,47 @@ describe('docker/worker.Dockerfile builder inputs', () => {
   });
 });
 
+describe.each(IMAGES)('$path runtime toolchain', ({ path }) => {
+  const dockerfile = readFileSync(resolve(REPO_ROOT, path), 'utf-8');
+  const runtime = stage(dockerfile, 'runtime');
+  const nodeImage = /^FROM (node:\S+@sha256:[0-9a-f]{64}) AS base$/im.exec(dockerfile)?.[1];
+
+  it('starts from the same pinned Node image as base, not from base itself', () => {
+    expect(nodeImage).toBeDefined();
+    expect(runtime[0]).toBe(`FROM ${nodeImage} AS runtime`);
+  });
+
+  it('ships no package manager: npm is removed, and no pnpm or corepack runs', () => {
+    expect(runtime.some((line) => line.includes('rm -rf /usr/local/lib/node_modules/npm'))).toBe(
+      true,
+    );
+    expect(runtime.filter((line) => /\b(pnpm|corepack)\b/.test(line))).toEqual([]);
+  });
+
+  it('strips setuid and setgid bits', () => {
+    expect(runtime.some((line) => line.includes('find / -xdev -perm /6000'))).toBe(true);
+  });
+});
+
+describe.each(['docker/api.Dockerfile', 'docker/worker.Dockerfile'])(
+  '%s prod-deps trimming',
+  (path) => {
+    const install =
+      stage(readFileSync(resolve(REPO_ROOT, path), 'utf-8'), 'prod-deps').find((line) =>
+        line.includes('pnpm install'),
+      ) ?? '';
+
+    it("deletes dependencies' source maps and ssh2's test fixtures in the install layer", () => {
+      expect(install).toContain("-path '*/node_modules/*/ssh2/test'");
+      expect(install).toContain("-path '*/node_modules/*' -name '*.map' -delete");
+    });
+
+    it("keeps the panel's own maps, which live outside node_modules, for --enable-source-maps", () => {
+      expect(install).not.toMatch(/find \/app -type f -name '\*\.map'/);
+    });
+  },
+);
+
 describe('docker/web.Dockerfile build caches', () => {
   it("keeps Next's webpack cache in a BuildKit cache mount", () => {
     const builder = stage(

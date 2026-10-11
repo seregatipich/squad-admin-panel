@@ -2,7 +2,11 @@ import { Writable } from 'node:stream';
 import Fastify from 'fastify';
 import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { QUIET_POLLING_ROUTES, quietPollingRouteLogs } from '../src/lib/logger.js';
+import {
+  logQuietRouteFailure,
+  QUIET_POLLING_ROUTES,
+  quietPollingRouteLogs,
+} from '../src/lib/logger.js';
 
 /**
  * Log volume (perf plan, Phase 4 item 2): the dashboard's 4 s status polls and
@@ -33,6 +37,7 @@ interface LogLine {
   level: number;
   msg: string;
   url?: string;
+  statusCode?: number;
 }
 
 function captureLogger() {
@@ -59,11 +64,15 @@ describe('quiet polling route logs', () => {
     const app = Fastify({ loggerInstance: logger });
     apps.push(app);
     app.addHook('onRoute', quietPollingRouteLogs);
+    app.addHook('onResponse', logQuietRouteFailure);
     app.get('/api/v1/health/workers', async () => ({ items: [] }));
+    app.get('/api/v1/servers/:id/roster', async (_req, reply) => reply.code(404).send({}));
+    app.get('/api/v1/servers/:id/metrics', async () => ({ points: [] }));
     app.get('/api/v1/health/dependencies', async () => {
       throw new Error('redis down');
     });
     app.get('/api/v1/servers', async () => ({ items: [] }));
+    app.get('/api/v1/audit', async () => ({ items: [] }));
     await app.ready();
     return { app, lines };
   }
@@ -76,6 +85,31 @@ describe('quiet polling route logs', () => {
     );
 
     expect(lines).toEqual([]);
+  });
+
+  it('drops the request lines of the polled server list, roster and metrics routes', async () => {
+    const { app, lines } = await buildApp();
+    const id = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
+
+    await app.inject({ method: 'GET', url: '/api/v1/servers' });
+    await app.inject({ method: 'GET', url: `/api/v1/servers/${id}/metrics` });
+
+    expect(lines).toEqual([]);
+  });
+
+  it('keeps one warn line for a polled route that answers 4xx or 5xx', async () => {
+    const { app, lines } = await buildApp();
+    const id = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
+
+    await app.inject({ method: 'GET', url: `/api/v1/servers/${id}/roster` });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      level: 40,
+      msg: 'request failed',
+      statusCode: 404,
+      url: `/api/v1/servers/${id}/roster`,
+    });
   });
 
   it('still logs a failing polled route', async () => {
@@ -91,7 +125,7 @@ describe('quiet polling route logs', () => {
   it('keeps the request lines of every other route', async () => {
     const { app, lines } = await buildApp();
 
-    await app.inject({ method: 'GET', url: '/api/v1/servers' });
+    await app.inject({ method: 'GET', url: '/api/v1/audit' });
 
     expect(lines.map((line) => line.msg)).toEqual(['incoming request', 'request completed']);
   });
@@ -110,12 +144,11 @@ describe('quiet polling route logs', () => {
   });
 
   it('names only routes the API defines', async () => {
-    const { readFile } = await import('node:fs/promises');
-    const sources = await Promise.all(
-      ['../src/plugins/health.ts', '../src/routes/host.ts'].map((file) =>
-        readFile(new URL(file, import.meta.url), 'utf8'),
-      ),
-    );
+    const { readdir, readFile } = await import('node:fs/promises');
+    const sourceFiles = (await readdir(new URL('../src/', import.meta.url), { recursive: true }))
+      .filter((file) => file.endsWith('.ts') && /^(routes|plugins)[\\/]/.test(file))
+      .map((file) => new URL(`../src/${file}`, import.meta.url));
+    const sources = await Promise.all(sourceFiles.map((file) => readFile(file, 'utf8')));
     for (const url of QUIET_POLLING_ROUTES) {
       expect(sources.some((source) => source.includes(`'${url}'`))).toBe(true);
     }

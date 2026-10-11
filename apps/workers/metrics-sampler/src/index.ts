@@ -7,7 +7,7 @@ import {
   startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
-import Redis from 'ioredis';
+import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
 import pino, { multistream } from 'pino';
 import { emitStarted, emitStopped } from './lifecycle.js';
 import { createRedisMemoryWatch } from './redis-memory.js';
@@ -16,23 +16,11 @@ import { runSampler } from './sampler.js';
 /** Sampling period; the sampler's own default, repeated here to size the heartbeat gate. */
 const SAMPLER_INTERVAL_MS = 15_000;
 
-function requiredEnv(name: string): string {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-}
-
 async function main(): Promise<void> {
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
     // Fails a command during a Redis blip instead of hanging the tick. No
     // blocking reads on this client.
     commandTimeout: 5_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
 
   const log = pino(

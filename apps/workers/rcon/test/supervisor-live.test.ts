@@ -1,6 +1,7 @@
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import {
   encodePacket,
   RconPacketStream,
@@ -40,7 +41,7 @@ function makeGameServer(state: GameState): Promise<{
       };
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             reply(packet.id, '');
             reply(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -127,14 +128,6 @@ function statusPublishes(redis: RedisMock, serverId: string): Array<Record<strin
     .filter(([channel]) => channel === 'rcon:status:changed')
     .map(([, raw]) => JSON.parse(String(raw)) as Record<string, unknown>)
     .filter((msg) => msg.server_id === serverId);
-}
-
-async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(10);
-  }
 }
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -252,16 +245,23 @@ describe('worker-rcon live path', () => {
 
   it('repeats a hinted roster refresh once, to catch a player RCON listed late', async () => {
     const state = { players: 1, map: 'M', nextLayer: 'L', queue: 0, tickrate: 50 };
-    const { supervisor, redis } = await start('srv-follow', state, { hintFollowUpMs: 100 });
+    const { supervisor, redis, commands } = await start('srv-follow', state, {
+      hintFollowUpMs: 100,
+    });
     await waitFor(() => lastStatus(redis, 'srv-follow')?.player_count === 1);
     // The initial connect refresh schedules a follow-up too; let it pass.
     await sleep(200);
+    const rosterReads = () => commands.filter((c) => c === 'ListPlayers').length;
+    const before = rosterReads();
 
     supervisor.hint('srv-follow', ['roster']);
     await sleep(40);
     // The log line arrived before RCON caught up: the first read still sees 1.
     state.players = 2;
     await waitFor(() => lastStatus(redis, 'srv-follow')?.player_count === 2, 1000);
+    // The follow-up is a second read after the hinted one.
+    await waitFor(() => rosterReads() - before >= 2, 1000);
+    expect(lastStatus(redis, 'srv-follow')).toMatchObject({ player_count: 2 });
   });
 
   it('publishes rcon:status:changed only when a rendered field changes, not on every refresh', async () => {
@@ -315,6 +315,7 @@ describe('worker-rcon live path', () => {
     await waitFor(() => lastStatus(redis, 'srv-info')?.current_map === 'A');
     state.map = 'B';
     await waitFor(() => lastStatus(redis, 'srv-info')?.current_map === 'B', 1000);
+    expect(lastStatus(redis, 'srv-info')).toMatchObject({ current_map: 'B', player_count: 0 });
   });
 });
 

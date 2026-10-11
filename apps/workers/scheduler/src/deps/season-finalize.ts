@@ -1,4 +1,9 @@
-import { type DatabaseClient, loadSeasonTarget, recomputeLeaderboardPeriod } from '@squad/db';
+import {
+  appendAuditEntry,
+  type DatabaseClient,
+  loadSeasonTarget,
+  recomputeLeaderboardPeriod,
+} from '@squad/db';
 import { seasons } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -7,7 +12,6 @@ import type {
   SeasonFinalizeAuditEntry,
   SeasonFinalizeTickDeps,
 } from '../season-finalize-tick.js';
-import { writeSystemAuditEntry } from './shared.js';
 
 // LEAD-7 (#178) — season finalisation.
 
@@ -64,7 +68,7 @@ export async function finalizeSeason(
       .where(and(eq(seasons.id, seasonId), eq(seasons.finalized, false)))
       .returning({ id: seasons.id });
     if (closed.length === 0) return;
-    await writeSystemAuditEntry(tx, audit);
+    await appendAuditEntry(tx, audit);
   });
 }
 

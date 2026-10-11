@@ -43,7 +43,8 @@ function makeDb(options: {
     update: () => ({
       set: (values: Record<string, unknown>) => {
         updates.push(values);
-        const where = Promise.resolve([]) as Promise<unknown[]> & Record<string, unknown>;
+        const where = Promise.resolve<unknown[]>([]) as Promise<unknown[]> &
+          Record<string, unknown>;
         where.returning = () => Promise.resolve(options.claimed);
         return { where: () => where };
       },

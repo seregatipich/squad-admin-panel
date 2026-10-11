@@ -21,6 +21,7 @@ import { NOTIFY_CONSUMER_GROUP, runNotifyLoop } from '../../../workers/discord/s
 import { encrypt, serialize } from '../../src/lib/crypto.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { seedPlayer } from '../helpers/seed.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -74,20 +75,6 @@ function bansCfgPath(id: string): string {
   return `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Bans.cfg`;
 }
 
-async function seedPlayer(steamId64: bigint, name: string): Promise<string> {
-  const [row] = await h.db
-    .insert(players)
-    .values({
-      steamId64,
-      canonicalName: name,
-      canonicalNameNormalized: name.toLowerCase(),
-      eosId: `eos-${name.toLowerCase()}`,
-    })
-    .returning({ id: players.id });
-  if (!row) throw new Error(`failed to seed player ${name}`);
-  return row.id;
-}
-
 /** Seeds a panel-access role carrying the given live-Squad permissions plus a player on it. */
 async function seedActor(opts: { steamId64: bigint; squadPermissionKeys: string[] }): Promise<{
   playerId: string;
@@ -134,7 +121,11 @@ async function seedBannedPlayer(
   name: string,
   opts: { banLength?: string } = {},
 ): Promise<{ playerId: string; actionId: string }> {
-  const playerId = await seedPlayer(steamId64, name);
+  const playerId = await seedPlayer(h.db, {
+    steamId64,
+    name,
+    eosId: `eos-${name.toLowerCase()}`,
+  });
   const [action] = await h.db
     .insert(moderationActions)
     .values({
@@ -328,7 +319,11 @@ describeIfDb('POST /api/v1/public/appeals (Steam-verified submission)', () => {
     const victimSteam = testSteamId(987103);
     const attackerSteam = testSteamId(987110);
     await seedBannedPlayer(victimSteam, 'AppealVictim103');
-    await seedPlayer(attackerSteam, 'AppealAttacker110');
+    await seedPlayer(h.db, {
+      steamId64: attackerSteam,
+      name: 'AppealAttacker110',
+      eosId: 'eos-appealattacker110',
+    });
 
     const forged = await submitAppeal(
       {
@@ -431,7 +426,11 @@ describeIfDb('POST /api/v1/public/appeals (Steam-verified submission)', () => {
 
   it('rejects a malformed steam_id64', async () => {
     const steamId64 = testSteamId(987112);
-    await seedPlayer(steamId64, 'AppealTarget112');
+    await seedPlayer(h.db, {
+      steamId64,
+      name: 'AppealTarget112',
+      eosId: 'eos-appealtarget112',
+    });
     const res = await submitAppeal(
       { steam_id64: '123', body: 'Нормальное тело апелляции достаточной длины.' },
       await steamSessionCookie(steamId64),
@@ -1081,6 +1080,9 @@ describeIfDb('approve removes the player from the published banlist', () => {
       payload: JSON.stringify({ status: 'approved' }),
     });
     expect(patched.statusCode).toBe(200);
+
+    // The published list is cached for a few seconds (public-banlist.ts); the write above is not visible until it expires.
+    for (const key of await h.redis.keys('public-banlist:v1:*')) await h.redis.del(key);
 
     const afterRes = await h.app.inject({
       method: 'GET',

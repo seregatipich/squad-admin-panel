@@ -7,7 +7,7 @@ import {
   players,
 } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
-import { desc, eq, inArray, or } from 'drizzle-orm';
+import { desc, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { VoteIdentity, VoteRecordCommand } from '../parser/vote.js';
 
@@ -28,7 +28,7 @@ async function resolveByIdentity(
   db: DatabaseClient,
   identity: { eosId: string | null; steamId64: string | null },
 ): Promise<string | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
   if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
   if (filters.length === 0) return null;

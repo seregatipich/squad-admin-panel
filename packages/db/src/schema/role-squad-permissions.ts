@@ -9,9 +9,7 @@ export const roleSquadPermissions = pgTable(
       .references(() => roles.id, { onDelete: 'cascade' }),
     squadPermissionKey: text('squad_permission_key').notNull(),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.roleId, table.squadPermissionKey] }),
-  }),
+  (table) => [primaryKey({ columns: [table.roleId, table.squadPermissionKey] })],
 );
 
 export type RoleSquadPermissionRow = typeof roleSquadPermissions.$inferSelect;

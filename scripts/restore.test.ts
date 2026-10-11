@@ -163,7 +163,7 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
     );
     assert.match(safetyScript, /umask 077/);
     assert.match(safetyScript, /pg_dump -h postgres -U admin -d admin -Fc/);
-    assert.ok(commands[safetyDump]?.includes('|-e|SAFETY_STAMP='), commands[safetyDump]);
+    assert.ok(commands[safetyDump]?.includes('|-e|SAFETY_STAMP='), String(commands[safetyDump]));
     assert.match(
       result.stdout,
       new RegExp(

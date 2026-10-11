@@ -4,7 +4,7 @@ Tiny TypeScript package (`@squad/diag`) that lets every Node-side panel componen
 
 ## Why it exists
 
-The diagnostic-bundle endpoint (`GET /api/v1/host/diagnostics/bundle`) needs a panel-wide, queryable, time-bounded record of "what was the panel doing" — server lifecycle steps, reconciler decisions, RCON state changes, WS connect/disconnect, db/redis ping failures. `pino` logs alone are not queryable, can be split across files, and rotate. `audit_log` is for human-actor decisions, not internal state changes, and its append-only hash chain would be too expensive for high-volume diagnostics.
+A diagnostic-bundle endpoint (planned as `GET /api/v1/host/diagnostics/bundle`, not implemented yet) would need a panel-wide, queryable, time-bounded record of "what was the panel doing" — server lifecycle steps, reconciler decisions, RCON state changes, WS connect/disconnect, db/redis ping failures. `pino` logs alone are not queryable, can be split across files, and rotate. `audit_log` is for human-actor decisions, not internal state changes, and its append-only hash chain would be too expensive for high-volume diagnostics.
 
 `@squad/diag` is therefore a thin write path: producers do not need to know how the rows reach Postgres or what the bundle endpoint will do with them — they call `emit()`, and either the row reaches Redis or it falls back to `pino.warn` so it is not silently lost.
 
@@ -70,4 +70,3 @@ await diag.emit({
 
 ## Cross-references
 
-- Design spec: [`docs/superpowers/specs/2026-04-28-diagnostic-bundle-and-panel-disk-breakdown-design.md`](../../superpowers/specs/2026-04-28-diagnostic-bundle-and-panel-disk-breakdown-design.md) §3.2

@@ -69,10 +69,10 @@ Since migration 0135 (issue #50) rows are hashed with the **v2** canonical form:
 
 | Name | Columns | Notes |
 |---|---|---|
-| `audit_log_created_at_idx` | `created_at` | Time-range queries |
-| `audit_log_actor_steam_idx` | `(actor_steam_id64, created_at)` | Per-player activity |
-| `audit_log_action_idx` | `(action_type, created_at)` | Filter by action class |
-| `audit_log_target_idx` | `(target_type, target_id)` | "What happened to X?" |
+| `audit_log_created_at_idx` | `created_at` | Time-range queries (the log export) |
+| `audit_log_actor_player_idx` | `(actor_player_id, created_at)` | No query reads it; it backs the `actor_player_id` foreign key so a player delete does not scan the log |
+
+`audit_log_action_idx` and `audit_log_target_idx` were dropped by migration 0152: nothing filters on either column, and every audit insert maintained them inside the global advisory-lock section. The list pages by primary key and the chain verifier walks by `id`.
 
 **Constraints**
 
@@ -93,9 +93,9 @@ v1 (rows with hash_version = 1): sha256( prev_hash || utf8( action_type | target
 v2 (hash_version = 2):           sha256( prev_hash || utf8( 'v2' || field(id) || field(created_at UTC) || ... every column ) )
 ```
 
-The trigger pins `TimeZone = 'UTC'` on itself (migration 0135), so the hash does not depend on the writer's session settings; verifiers read `created_at::text` under a UTC session. The trigger also assigns `id` itself, after taking the advisory lock; the column has no default.
+The trigger pins `TimeZone = 'UTC'` on itself (migration 0135), so the hash does not depend on the writer's session settings; verifiers read `created_at::text` under a UTC session. The trigger also assigns `id` itself, after taking the advisory lock; the column has no default. The Drizzle schema still declares it `bigserial` so inserts may omit it; that difference is intentional (see [migrations](../../operations/migrations.md#typescript-schema-versus-the-database)).
 
-**Audit insert last.** The advisory lock is transaction-scoped and global: from the first `audit_log` insert until `COMMIT`, every other audit writer of the panel waits. A transaction that writes an audit row must therefore make its audit insert(s) its last statement(s) — run the updates, outbox enqueues (`enqueueAdminsCfgSyncForAllServers`) and session deletes first, then the audit rows, then commit. `apps/api/test/audit-insert-last.regression.test.ts` scans every `.transaction(async (tx) => { … })` / `sql.begin(…)` callback (plus helpers that always run inside one, such as `upsertPlayer` in `apps/workers/rcon/src/persist.ts`) and fails on a database statement that can run after an audit insert. The config-sync per-server lease (`withAdminsCfgSyncLease` in `apps/workers/config-sync/src/syncer.ts`) is covered the same way, and a second case pins its structure, because the scan cannot follow calls across functions: the sync step only queues its `admins_cfg.*` rows, and the lease appends them after the delivery work — including the seconds-long RCON reload confirmation and the outbox update in `delivery.ts` — has returned, right before `COMMIT`. A transaction that must not lose its main result over a failed audit insert puts that insert in a `SAVEPOINT` (config-sync's `appendWorkerAuditInSavepoint`): catching the error without one is ineffective, because Postgres has already aborted the whole transaction.
+**Audit insert last.** The advisory lock is transaction-scoped and global: from the first `audit_log` insert until `COMMIT`, every other audit writer of the panel waits. A transaction that writes an audit row (through `appendAuditEntry`/`appendAuditEntries` or the API's `writeAuditEntry`) must therefore make its audit insert(s) its last statement(s) — run the updates, outbox enqueues (`enqueueAdminsCfgSyncForAllServers`) and session deletes first, then the audit rows, then commit. `apps/api/test/audit-insert-last.regression.test.ts` scans every `.transaction(async (tx) => { … })` / `sql.begin(…)` callback (plus helpers that always run inside one, such as `upsertPlayer` in `apps/workers/rcon/src/persist.ts`) and fails on a database statement that can run after an audit insert. The config-sync per-server lease (`withAdminsCfgSyncLease` in `apps/workers/config-sync/src/syncer.ts`) is covered the same way, and a second case pins its structure, because the scan cannot follow calls across functions: the sync step only queues its `admins_cfg.*` rows, and the lease appends them after the delivery work — including the seconds-long RCON reload confirmation and the outbox update in `delivery.ts` — has returned, right before `COMMIT`. A transaction that must not lose its main result over a failed audit insert puts that insert in a `SAVEPOINT` (config-sync's `appendWorkerAuditInSavepoint`): catching the error without one is ineffective, because Postgres has already aborted the whole transaction.
 
 **Example row:**
 
@@ -183,7 +183,7 @@ Append-only history of every server configuration file edit. Every PUT on `/api/
 
 ## `diagnostic_events`
 
-Per-day range-partitioned table for panel-internal diagnostic events emitted by the API, workers, and host bridge through `packages/diag` (design: `docs/superpowers/specs/2026-04-28-diagnostic-bundle-and-panel-disk-breakdown-design.md`). Unlike [`audit_log`](#audit_log) the table is **mutable** (no append-only trigger): `worker-event-partition` drops day-partitions older than 24h to keep the working set small. The composite primary key `(id, ts)` is required because `ts` is the partition key — Postgres mandates the partition key be part of every unique constraint.
+Per-day range-partitioned table for panel-internal diagnostic events emitted by the API, workers, and host bridge through `packages/diag`. Unlike [`audit_log`](#audit_log) the table is **mutable** (no append-only trigger): `worker-event-partition` drops day-partitions older than 24h to keep the working set small. The composite primary key `(id, ts)` is required because `ts` is the partition key — Postgres mandates the partition key be part of every unique constraint.
 
 **Partitioning**
 
@@ -224,7 +224,7 @@ Per-day range-partitioned table for panel-internal diagnostic events emitted by 
 |---|---|---|
 | Mutability | Append-only (UPDATE/DELETE blocked by trigger) | Mutable; DELETE used by partition pruner, UPDATE allowed |
 | Partitioning | None (single table) | Range-partitioned by `ts`, one partition per UTC day |
-| Retention | 90 days, then archived by `worker-audit-archiver` | 24h, day-partitions dropped by `worker-event-partition` |
+| Retention | None enforced: `worker-audit-archiver` is a heartbeat-only stub, so rows are kept (90-day cold archiving is planned) | 24h, day-partitions dropped by `worker-event-partition` |
 | Hash chain | Yes (`prev_hash` / `row_hash`) | No |
 | Primary key | `id bigserial` | `(id uuid, ts timestamptz)` composite |
 
@@ -294,9 +294,7 @@ Monthly-partitioned table for Squad event envelopes produced by `worker-rcon` an
 
 ## `processed_events`
 
-Idempotency table for event consumers. Before a worker processes an event it inserts `event_id` here. ON CONFLICT means the event was already handled by this consumer group. Rows older than 30 days are deleted hourly by `worker-event-partition` (`pruneProcessedEvents`, issue #50).
-
-Retention: `worker-event-partition` deletes rows whose `processed_at` falls before the `events` retention cutoff (24 months, UTC month boundary), served by `processed_events_processed_at_idx` (migration 0128, which also dropped the never-queried `processed_events_group_idx`).
+Legacy idempotency table for event consumers. Nothing writes it since #62 (consumers dedup through a Redis key per group) and nothing prunes it any more: the leftover rows stay until the table is dropped. It is kept only so the previous release can still read and prune it on a rollback; it is scheduled for removal in the release after next (see [migrations.md](../../operations/migrations.md#schema-scheduled-for-removal)). `processed_events_processed_at_idx` is the index of migration 0128.
 
 **Columns**
 
@@ -408,7 +406,7 @@ Deduplicated log of observed `(steam_id64, ip)` pairs. When a player connects wi
 
 ## `player_name_history`
 
-Deduplicated log of observed `(player_id, name_normalized)` pairs. Normalization (`normalizePlayerName` in `@squad/shared-config`) prevents clan-tag and casing variants from inflating the table: the same base nickname observed 50 times in a day collapses to a single row (`observation_count` incremented, `last_seen_at` bumped).
+Deduplicated log of observed `(player_id, name_normalized)` pairs. Normalization (`normalizePlayerName` in `@squad/shared-config`) prevents clan-tag and casing variants from inflating the table: the same base nickname observed 50 times in a day collapses to a single row. `observation_count` counts how often the name came into use (worker-rcon increments it when a player's name changes, log-ingest on each connect), not how many polls saw it; `last_seen_at` of the current name is refreshed by worker-rcon at most every 5 minutes (`PLAYER_LAST_SEEN_REFRESH_MS`). The former `player_name_history_last_seen_at_idx` was dropped in migration 0143: no query read it.
 
 **Columns**
 
@@ -429,7 +427,6 @@ Deduplicated log of observed `(player_id, name_normalized)` pairs. Normalization
 | `player_name_history_player_name_key` | `(player_id, name_normalized)` | UNIQUE |
 | `player_name_history_name_normalized_idx` | `name_normalized` | plain |
 | `player_name_history_name_normalized_trgm_idx` | `name_normalized gin_trgm_ops` | GIN (migration 0126) — serves `LIKE '%…%'` nickname search |
-| `player_name_history_last_seen_at_idx` | `last_seen_at` | plain |
 
 ---
 
@@ -759,7 +756,7 @@ They are maintained by two paths in [`packages/db/src/dossier/aggregate.ts`](../
 - **Incremental** — `worker-log-ingest` calls `applyCombatEventToDossier(tx, …)` in
   the same transaction as each `combat_events` insert (see
   [log-ingest/flows.md](../workers/log-ingest/flows.md#combat--vehicle-events-dossier-2)).
-- **Reconcile** — `worker-stats` runs `reconcileDossierAggregates(sql, { windowHours: 48 })`
+- **Reconcile** — `worker-stats` (not deployed, no compose service) would run `reconcileDossierAggregates(sql, { windowHours: 48 })`
   nightly, report-only, to alert on drift (see [workers/stats/README.md](../workers/stats/README.md)).
 
 **Retention is indefinite.** Unlike the source `combat_events` feed (COMBAT-2,

@@ -52,9 +52,4 @@ export class ServerRingBuffer<T extends ReplayableEventType> {
     // Only events of type `T` are ever pushed into the buckets.
     return all as Extract<LiveEvent, { type: T }>[];
   }
-
-  /** Number of servers currently holding a bucket. */
-  serverCount(): number {
-    return this.byServer.size;
-  }
 }

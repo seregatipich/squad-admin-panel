@@ -23,6 +23,7 @@ import {
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { isUuid } from '@/lib/uuid';
 import { AltsSection } from './AltsSection';
@@ -43,7 +44,7 @@ import { PlayerTeamkillsSection } from './PlayerTeamkillsSection';
 import { PlaysWithSection } from './PlaysWithSection';
 import { PresenceSection } from './PresenceSection';
 import { ProfileTabPanel, ProfileTabs } from './ProfileTabs';
-import type { Me, PlayerResponse } from './player-detail';
+import type { PlayerResponse } from './player-detail';
 import { fmtDuration } from './presence';
 import { QuickActionsRow } from './QuickActionsRow';
 import { ReportPlayerSection } from './ReportPlayerSection';
@@ -67,10 +68,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
     error: loadError,
     refresh: refreshPlayer,
   } = useApiResource<PlayerResponse>(validPlayerId ? `/api/v1/players/${playerId}` : null);
-  const { data: meData, refresh: refreshMe } = useApiResource<Me>(
-    validPlayerId ? '/api/v1/me' : null,
-  );
-  const me = meData ?? null;
+  const { me, refresh: refreshMe } = useMe({ enabled: validPlayerId });
   const [banTarget, setBanTarget] = useState<string | null>(null);
   const [nickBanRefreshKey, setNickBanRefreshKey] = useState(0);
   // WhitelistQuickAction and PanelAccessSection each show the same player role
@@ -136,17 +134,17 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   }
 
   const { player, clan, names, ips, locations, ips_visible, geo_configured } = data;
-  const canManageRoles = me?.permissions.includes('user:manage_roles') ?? false;
-  const canEditWhitelist = me?.permissions.includes('whitelist:edit') ?? false;
+  const canManageRoles = hasPermission(me, 'user:manage_roles');
+  const canEditWhitelist = hasPermission(me, 'whitelist:edit');
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
-  const canViewIps = me?.permissions.includes('player:view_ips') ?? false;
-  const canUnban = me?.permissions.includes('mod:unban') ?? false;
-  const canSetFlags = me?.permissions.includes('player:set_flags') ?? false;
-  const canAccessPanel = me?.permissions.includes('player:view') ?? false;
+  const canViewIps = hasPermission(me, 'player:view_ips');
+  const canUnban = hasPermission(me, 'mod:unban');
+  const canSetFlags = hasPermission(me, 'player:set_flags');
+  const canAccessPanel = hasPermission(me, 'player:view');
   const canManageEconomy = me?.can_manage_economy ?? false;
-  const canViewServers = me?.permissions.includes('server:view') ?? false;
-  const canViewEvents = me?.permissions.includes('events:view') ?? false;
+  const canViewServers = hasPermission(me, 'server:view');
+  const canViewEvents = hasPermission(me, 'events:view');
 
   async function copyEosId() {
     if (!player.eos_id) return;

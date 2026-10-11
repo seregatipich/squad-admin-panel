@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "rootDir": "${configDir}/../../.."
+  },
+  "include": [
+    "${configDir}/src/**/*.ts",
+    "${configDir}/test/**/*.ts",
+    "${configDir}/*.config.ts",
+    "${configDir}/../_test-shared/**/*.ts",
+    "${configDir}/../../../packages/db/test/helpers/package-template.ts"
+  ]
+}

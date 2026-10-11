@@ -32,7 +32,6 @@ SUITES=(
   test-ci-runner-strategy
   test-ci-test-shard
   test-ci-merge-coverage
-  test-image-preserve-labels
   test-rnsquadjs-runtime-copy
   test-bridge-package-scripts
   test-compose-env-passthrough

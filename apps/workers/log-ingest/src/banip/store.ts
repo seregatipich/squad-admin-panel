@@ -1,25 +1,16 @@
 import { bannedIpRules, type DatabaseClient, moderationActions, players } from '@squad/db';
 import { buildBannedIpKickMessage } from '@squad/shared-config/banned-ips';
-import {
-  type EventEnvelope,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
-import { eq, or, sql } from 'drizzle-orm';
+import type { EventEnvelope } from '@squad/shared-types';
+import { eq, or, type SQL, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { persistEventEnvelope } from '../event-store.js';
-import { publish } from '../publish.js';
+import {
+  announceEnforcementEvent,
+  claimEnforcementCooldown,
+  countKickAndCheckEscalation,
+  enqueueKick,
+} from '../kick-enforcement.js';
 import type { BannedIpRuleCache } from './rules-cache.js';
-
-const LIVE_BUS_CHANNEL = 'live-bus';
-
-/** No two kicks for the same identity+rule within this window (kick-loop prevention). */
-const COOLDOWN_SECONDS = 60;
-/** Rolling window over which repeated kicks of the same player are counted for escalation. */
-const ESCALATION_WINDOW_SECONDS = 600;
-/** The 4th kick (i.e. count > this) within the window is skipped — the rule stays active. */
-const ESCALATION_KICK_THRESHOLD = 3;
 
 interface BannedIpEventPayload {
   steam_id64: string;
@@ -50,7 +41,7 @@ async function resolvePlayerId(
   db: DatabaseClient,
   payload: BannedIpEventPayload,
 ): Promise<string | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (payload.eos_id) filters.push(eq(players.eosId, payload.eos_id));
   if (payload.steam_id64) filters.push(eq(players.steamId64, BigInt(payload.steam_id64)));
   if (filters.length === 0) return null;
@@ -78,42 +69,15 @@ export async function handleBannedIpConnect(
 
   const identity = payload.eos_id ?? payload.steam_id64;
   const cooldownKey = `banip:cooldown:${identity}:${match.id}`;
-  const claimed = await redis.set(cooldownKey, '1', 'EX', COOLDOWN_SECONDS, 'NX');
-  if (!claimed) return { outcome: 'cooldown', ruleId: match.id };
-
-  let escalated = false;
-  const kicksKey = `banip:kicks:${identity}`;
-  const counted = await redis
-    .multi()
-    .incr(kicksKey)
-    .expire(kicksKey, ESCALATION_WINDOW_SECONDS, 'NX')
-    .exec();
-  if (Number(counted?.[0]?.[1]) > ESCALATION_KICK_THRESHOLD) escalated = true;
-
-  let kickEnqueued = false;
-  if (!escalated && identity) {
-    const request = rconCommandRequestSchema.parse({
-      request_id: uuidv7(),
-      command: 'AdminKick',
-      args: [identity, buildBannedIpKickMessage(match.reason)],
-      actor_player_id: null,
-      enqueued_at: new Date().toISOString(),
-    });
-    try {
-      await redis.xadd(
-        rconCommandStream(serverId),
-        'MAXLEN',
-        '~',
-        '500',
-        '*',
-        'request',
-        JSON.stringify(request),
-      );
-      kickEnqueued = true;
-    } catch {
-      kickEnqueued = false;
-    }
+  if (!(await claimEnforcementCooldown(redis, cooldownKey))) {
+    return { outcome: 'cooldown', ruleId: match.id };
   }
+
+  const escalated = await countKickAndCheckEscalation(redis, `banip:kicks:${identity}`);
+  const kickEnqueued =
+    !escalated && identity
+      ? await enqueueKick(redis, serverId, identity, buildBannedIpKickMessage(match.reason))
+      : false;
 
   // Ledger row: the kick record lives in moderation_actions so the player
   // card's history shows why the join was refused. The connect-time identity
@@ -157,18 +121,14 @@ export async function handleBannedIpConnect(
       kick_enqueued: kickEnqueued,
     },
   };
-  await persistEventEnvelope(db, matchedEvent).catch(() => undefined);
-  await publish(redis, matchedEvent).catch(() => undefined);
-  await redis
-    .publish(
-      LIVE_BUS_CHANNEL,
-      JSON.stringify({
-        type: 'banip.matched',
-        ts: matchedEvent.ts,
-        data: { playerId, ruleId: match.id, ip, kickEnqueued, escalated, serverId },
-      }),
-    )
-    .catch(() => undefined);
+  await announceEnforcementEvent(db, redis, matchedEvent, {
+    playerId,
+    ruleId: match.id,
+    ip,
+    kickEnqueued,
+    escalated,
+    serverId,
+  });
 
   return { outcome: 'handled', ruleId: match.id, kickEnqueued, escalated };
 }

@@ -20,9 +20,8 @@ export function httpUrlSchema(
   protocols: readonly string[] = ['http:', 'https:'],
 ) {
   return z
-    .string()
-    .max(maxLength)
     .url()
+    .max(maxLength)
     .refine(
       (value) => {
         try {
@@ -50,9 +49,4 @@ export function isSafeHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** {@link httpUrlSchema} restricted to `http:`/`https:`, for URLs rendered as a link. */
-export function httpUrl(maxLength: number) {
-  return httpUrlSchema(maxLength);
 }

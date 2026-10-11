@@ -32,10 +32,10 @@ let connectingPlayerId: string;
 function makeRedis() {
   const redis = {
     exists: vi.fn(async () => 0),
-    publish: vi.fn(async () => 1),
+    publish: vi.fn(async (_channel: string, _frame: string) => 1),
     set: vi.fn(async () => 'OK'),
     del: vi.fn(async () => 1),
-    xadd: vi.fn(async () => 'stream-id'),
+    xadd: vi.fn(async (..._args: string[]) => 'stream-id'),
   };
   return redis as unknown as Redis & typeof redis;
 }
@@ -70,7 +70,7 @@ async function seedRule(enabled = true): Promise<void> {
 }
 
 async function seedLink(status: 'confirmed' | 'rejected'): Promise<void> {
-  const [playerAId, playerBId] = [bannedPlayerId, connectingPlayerId].sort();
+  const [playerAId, playerBId] = [bannedPlayerId, connectingPlayerId].sort() as [string, string];
   await db.insert(playerLinks).values({
     playerAId,
     playerBId,
@@ -319,6 +319,24 @@ describeIfDb('handleAltBanConnect', () => {
     expect(await db.select().from(alertEvents).where(eq(alertEvents.ruleId, RULE_ID))).toHaveLength(
       0,
     );
+  });
+
+  it.each([
+    ['a missing steam_id64', { eos_id: null, name: 'Alt', ip: null }],
+    [
+      'a non-string steam_id64',
+      { steam_id64: 76561198000000000, eos_id: null, name: 'Alt', ip: null },
+    ],
+    ['a payload that is not an object', 'connected'],
+  ])('ignores a player.connected event with %s', async (_name, payload) => {
+    await seedRule();
+    await seedLink('confirmed');
+    await seedBan();
+
+    const result = await handleAltBanConnect(db, makeRedis(), { ...connectEvent(), payload });
+
+    expect(result).toEqual({ outcome: 'ignored' });
+    expect(await db.select().from(events).where(eq(events.serverId, SERVER_ID))).toHaveLength(0);
   });
 
   it('ignores a temporary ban that has already expired (#901)', async () => {

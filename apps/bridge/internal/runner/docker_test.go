@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
 // #53: an injected multihome must be refused before `docker run` is invoked.
 func TestDockerRunRejectsNonIPMultihome(t *testing.T) {
 	for _, multihome := range []string{"0.0.0.0 -ExecCmds=quit", "localhost"} {
-		f := &Fake{Stdout: []byte("containerid\n")}
+		f := &runnertest.Fake{Stdout: []byte("containerid\n")}
 		d := NewDocker(f)
 		_, err := d.Run(context.Background(), ContainerRunSpec{
 			ServerID:    "019dbb45-3556-751f-9124-d4cf0e6b0053",
@@ -40,7 +41,7 @@ func TestDockerRunRejectsNonIPMultihome(t *testing.T) {
 }
 
 func TestDockerRunComposesCommand(t *testing.T) {
-	f := &Fake{Stdout: []byte("containerid\n")}
+	f := &runnertest.Fake{Stdout: []byte("containerid\n")}
 	d := NewDocker(f)
 	spec := ContainerRunSpec{
 		ServerID:    "019dbb45-3556-751f-9124-d4cf0e6b0053",
@@ -89,7 +90,7 @@ func TestDockerRunComposesCommand(t *testing.T) {
 // docker reaching out to Docker Hub for `squad-server:latest` (which would
 // fail with `pull access denied`).
 func TestDockerRunPullNeverPreventsRegistryPull(t *testing.T) {
-	f := &Fake{Stdout: []byte("cid\n")}
+	f := &runnertest.Fake{Stdout: []byte("cid\n")}
 	d := NewDocker(f)
 	spec := ContainerRunSpec{
 		ServerID:    "019dbb45-3556-751f-9124-d4cf0e6b0053",
@@ -122,7 +123,7 @@ func TestDockerRunPullNeverPreventsRegistryPull(t *testing.T) {
 }
 
 func TestDockerRunRejectsBadImage(t *testing.T) {
-	d := NewDocker(&Fake{})
+	d := NewDocker(&runnertest.Fake{})
 	spec := ContainerRunSpec{
 		ServerID: "019dbb45-3556-751f-9124-d4cf0e6b0053",
 		Image:    "alpine:latest",
@@ -133,7 +134,7 @@ func TestDockerRunRejectsBadImage(t *testing.T) {
 }
 
 func TestDockerRunRejectsBadMount(t *testing.T) {
-	d := NewDocker(&Fake{})
+	d := NewDocker(&runnertest.Fake{})
 	spec := ContainerRunSpec{
 		ServerID:    "019dbb45-3556-751f-9124-d4cf0e6b0053",
 		Image:       "squad-server:latest",
@@ -204,8 +205,8 @@ func TestIsTransientDockerRunError(t *testing.T) {
 // POST /servers/:id/start request on the first blip.
 func TestDockerStartRetriesTransientReadOnlyFilesystemError(t *testing.T) {
 	zeroRetryBackoff(t)
-	f := &Fake{}
-	f.OnRun = func(FakeCall) {
+	f := &runnertest.Fake{}
+	f.OnRun = func(runnertest.FakeCall) {
 		if len(f.Calls) < 3 {
 			f.Stderr = []byte(overlayReadOnlyStderr)
 			f.Exit = 1
@@ -236,8 +237,8 @@ func TestDockerStartRetriesTransientReadOnlyFilesystemError(t *testing.T) {
 // container first, exactly like the operator's manual force-stop did.
 func TestDockerRunRetriesTransientReadOnlyFilesystemErrorAndClearsStaleContainer(t *testing.T) {
 	zeroRetryBackoff(t)
-	f := &Fake{}
-	f.OnRun = func(call FakeCall) {
+	f := &runnertest.Fake{}
+	f.OnRun = func(call runnertest.FakeCall) {
 		if call.Args[0] == "rm" {
 			return
 		}
@@ -286,7 +287,7 @@ func TestDockerRunRetriesTransientReadOnlyFilesystemErrorAndClearsStaleContainer
 // container_start and surface the real error.
 func TestDockerStartGivesUpAfterMaxAttempts(t *testing.T) {
 	zeroRetryBackoff(t)
-	f := &Fake{Stderr: []byte(overlayReadOnlyStderr), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte(overlayReadOnlyStderr), Exit: 1}
 	d := NewDocker(f)
 	err := d.Start(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err == nil {
@@ -305,7 +306,7 @@ func TestDockerStartGivesUpAfterMaxAttempts(t *testing.T) {
 // with no retry, exactly like before this change.
 func TestDockerStartDoesNotRetryUnrelatedError(t *testing.T) {
 	zeroRetryBackoff(t)
-	f := &Fake{Stderr: []byte("Error: No such image: squad-server:latest\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("Error: No such image: squad-server:latest\n"), Exit: 1}
 	d := NewDocker(f)
 	err := d.Start(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err == nil {
@@ -317,7 +318,7 @@ func TestDockerStartDoesNotRetryUnrelatedError(t *testing.T) {
 }
 
 func TestDockerStopIdempotent(t *testing.T) {
-	f := &Fake{Stderr: []byte("Error: No such container: foo\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("Error: No such container: foo\n"), Exit: 1}
 	d := NewDocker(f)
 	if err := d.Stop(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053", 0); err != nil {
 		t.Errorf("expected idempotent stop on missing container, got %v", err)
@@ -326,7 +327,7 @@ func TestDockerStopIdempotent(t *testing.T) {
 
 func TestDockerStatsParsesOutput(t *testing.T) {
 	line := `{"Name":"/squad-019dbb45-3556-751f-9124-d4cf0e6b0053","CPUPerc":"37.5%","MemUsage":"1.5GiB / 4GiB","MemPerc":"37.50%","PIDs":"42"}` + "\n"
-	f := &Fake{Stdout: []byte(line)}
+	f := &runnertest.Fake{Stdout: []byte(line)}
 	d := NewDocker(f)
 	res, err := d.Stats(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err != nil {
@@ -351,7 +352,7 @@ func TestDockerStatsParsesOutput(t *testing.T) {
 }
 
 func TestDockerStatsMissingContainer(t *testing.T) {
-	f := &Fake{Stderr: []byte("Error response from daemon: No such container: squad-x\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("Error response from daemon: No such container: squad-x\n"), Exit: 1}
 	d := NewDocker(f)
 	res, err := d.Stats(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err != nil {
@@ -363,7 +364,7 @@ func TestDockerStatsMissingContainer(t *testing.T) {
 }
 
 func TestDockerStatsRejectsBadName(t *testing.T) {
-	d := NewDocker(&Fake{})
+	d := NewDocker(&runnertest.Fake{})
 	if _, err := d.Stats(context.Background(), "../etc/passwd"); err == nil {
 		t.Errorf("expected validate.ContainerName to reject traversal name")
 	}
@@ -376,7 +377,7 @@ func TestDockerStatsRejectsBadName(t *testing.T) {
 // to the reconciler instead of returning State="not_found", which the
 // reconciler can flip to status='stopped'.
 func TestDockerInspectLowercaseNoSuchObjectIsNotFound(t *testing.T) {
-	f := &Fake{Stderr: []byte("error: no such object: squad-foo\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("error: no such object: squad-foo\n"), Exit: 1}
 	d := NewDocker(f)
 	res, err := d.Inspect(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err != nil {
@@ -391,7 +392,7 @@ func TestDockerInspectLowercaseNoSuchObjectIsNotFound(t *testing.T) {
 }
 
 func TestDockerInspectUppercaseNoSuchObjectIsNotFound(t *testing.T) {
-	f := &Fake{Stderr: []byte("Error: No such object: squad-foo\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("Error: No such object: squad-foo\n"), Exit: 1}
 	d := NewDocker(f)
 	res, err := d.Inspect(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053")
 	if err != nil {
@@ -403,7 +404,7 @@ func TestDockerInspectUppercaseNoSuchObjectIsNotFound(t *testing.T) {
 }
 
 func TestDockerStopLowercaseNoSuchContainerIsIdempotent(t *testing.T) {
-	f := &Fake{Stderr: []byte("error: no such container: foo\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("error: no such container: foo\n"), Exit: 1}
 	d := NewDocker(f)
 	if err := d.Stop(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053", 0); err != nil {
 		t.Errorf("expected idempotent stop on missing container (lowercase), got %v", err)
@@ -411,7 +412,7 @@ func TestDockerStopLowercaseNoSuchContainerIsIdempotent(t *testing.T) {
 }
 
 func TestDockerRmLowercaseNoSuchContainerIsIdempotent(t *testing.T) {
-	f := &Fake{Stderr: []byte("error: no such container: foo\n"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("error: no such container: foo\n"), Exit: 1}
 	d := NewDocker(f)
 	if err := d.Rm(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053"); err != nil {
 		t.Errorf("expected idempotent rm on missing container (lowercase), got %v", err)
@@ -566,7 +567,7 @@ func TestEnsureSidecarDirRejectsSymlinkedRoot(t *testing.T) {
 
 func TestRunRNSquadJS(t *testing.T) {
 	root := t.TempDir()
-	f := &Fake{Stdout: []byte("rns-container-id\n")}
+	f := &runnertest.Fake{Stdout: []byte("rns-container-id\n")}
 	d := NewDocker(f)
 	d.SocketRoot = root
 	d.SavedRoot = t.TempDir()
@@ -669,7 +670,7 @@ func TestEnsureSidecarDirRejectsSymlink(t *testing.T) {
 // missing or not a regular file.
 func TestRunRNSquadJSRequiresRenderedConfig(t *testing.T) {
 	root := t.TempDir()
-	f := &Fake{Stdout: []byte("should-not-run\n")}
+	f := &runnertest.Fake{Stdout: []byte("should-not-run\n")}
 	d := NewDocker(f)
 	d.SocketRoot = root
 	spec := RNSquadJSRunSpec{
@@ -755,7 +756,7 @@ func TestSidecarDirModesCarryNoSetuidOrSetgid(t *testing.T) {
 // --- restic backup / restore (INFRA-8-P1) ---
 
 func TestBackupSnapshotsParsesJSON(t *testing.T) {
-	f := &Fake{Stdout: []byte(`[
+	f := &runnertest.Fake{Stdout: []byte(`[
 	  {"id":"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90","short_id":"a1b2c3d4","time":"2026-07-24T03:00:00Z","hostname":"stand-host","paths":["/data"],"tags":["cron"]}
 	]`)}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
@@ -788,7 +789,7 @@ func TestBackupSnapshotsParsesJSON(t *testing.T) {
 }
 
 func TestBackupSnapshotsEmptyRepoReturnsEmpty(t *testing.T) {
-	f := &Fake{Stdout: []byte("  \n")}
+	f := &runnertest.Fake{Stdout: []byte("  \n")}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	snaps, err := d.BackupSnapshots(context.Background())
 	if err != nil {
@@ -800,7 +801,7 @@ func TestBackupSnapshotsEmptyRepoReturnsEmpty(t *testing.T) {
 }
 
 func TestBackupSnapshotsNonZeroExitErrors(t *testing.T) {
-	f := &Fake{Stderr: []byte("Fatal: unable to open config file"), Exit: 1}
+	f := &runnertest.Fake{Stderr: []byte("Fatal: unable to open config file"), Exit: 1}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	if _, err := d.BackupSnapshots(context.Background()); err == nil {
 		t.Fatalf("expected error on non-zero exit")
@@ -808,7 +809,7 @@ func TestBackupSnapshotsNonZeroExitErrors(t *testing.T) {
 }
 
 func TestBackupSnapshotsBadJSONErrors(t *testing.T) {
-	f := &Fake{Stdout: []byte("not json")}
+	f := &runnertest.Fake{Stdout: []byte("not json")}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	if _, err := d.BackupSnapshots(context.Background()); err == nil {
 		t.Fatalf("expected parse error for malformed json")
@@ -816,7 +817,7 @@ func TestBackupSnapshotsBadJSONErrors(t *testing.T) {
 }
 
 func TestBackupSnapshotsRunErrorPropagates(t *testing.T) {
-	f := &Fake{Err: errors.New("exec boom")}
+	f := &runnertest.Fake{Err: errors.New("exec boom")}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	if _, err := d.BackupSnapshots(context.Background()); err == nil {
 		t.Fatalf("expected runner error to propagate")
@@ -825,7 +826,7 @@ func TestBackupSnapshotsRunErrorPropagates(t *testing.T) {
 
 func TestBackupSnapshotsUnconfiguredComposeDirForbidden(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "")
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f}
 	_, err := d.BackupSnapshots(context.Background())
 	if err == nil || !errors.Is(err, validate.ErrForbidden) {
@@ -838,7 +839,7 @@ func TestBackupSnapshotsUnconfiguredComposeDirForbidden(t *testing.T) {
 
 func TestBackupSnapshotsComposeDirFromEnv(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "/srv/panel")
-	f := &Fake{Stdout: []byte("[]")}
+	f := &runnertest.Fake{Stdout: []byte("[]")}
 	d := &DockerRunner{Bin: "docker", R: f}
 	if _, err := d.BackupSnapshots(context.Background()); err != nil {
 		t.Fatalf("unexpected err: %v", err)
@@ -850,7 +851,7 @@ func TestBackupSnapshotsComposeDirFromEnv(t *testing.T) {
 }
 
 func TestBackupSnapshotsRelativeComposeDirForbidden(t *testing.T) {
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "relative/dir"}
 	_, err := d.BackupSnapshots(context.Background())
 	if err == nil || !errors.Is(err, validate.ErrForbidden) {
@@ -859,7 +860,7 @@ func TestBackupSnapshotsRelativeComposeDirForbidden(t *testing.T) {
 }
 
 func TestBackupRunComposesBackupCommand(t *testing.T) {
-	f := &Fake{Stdout: []byte("snapshot saved\n")}
+	f := &runnertest.Fake{Stdout: []byte("snapshot saved\n")}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	var out strings.Builder
 	exit, err := d.BackupRun(context.Background(), func(b []byte) { out.Write(b) }, nil)
@@ -884,7 +885,7 @@ func TestBackupRunComposesBackupCommand(t *testing.T) {
 func TestBackupRunOverridesEntrypointAndPassesNoCommand(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_FILE", "")
 	t.Setenv("PANEL_COMPOSE_ENV_FILES", "")
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	if _, err := d.BackupRun(context.Background(), nil, nil); err != nil {
 		t.Fatalf("unexpected err: %v", err)
@@ -905,7 +906,7 @@ func TestBackupRunOverridesEntrypointAndPassesNoCommand(t *testing.T) {
 
 func TestBackupRunUnconfiguredComposeDirForbidden(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "")
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f}
 	_, err := d.BackupRun(context.Background(), nil, nil)
 	if err == nil || !errors.Is(err, validate.ErrForbidden) {
@@ -914,7 +915,7 @@ func TestBackupRunUnconfiguredComposeDirForbidden(t *testing.T) {
 }
 
 func TestBackupRestoreInvokesRestoreScript(t *testing.T) {
-	f := &Fake{Stdout: []byte("Restore complete.\n")}
+	f := &runnertest.Fake{Stdout: []byte("Restore complete.\n")}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	exit, err := d.BackupRestore(context.Background(), "a1b2c3d4", nil, nil)
 	if err != nil {
@@ -934,7 +935,7 @@ func TestBackupRestoreInvokesRestoreScript(t *testing.T) {
 }
 
 func TestBackupRestoreRejectsBadSnapshotID(t *testing.T) {
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 	_, err := d.BackupRestore(context.Background(), "; rm -rf /", nil, nil)
 	if err == nil || !errors.Is(err, validate.ErrForbidden) {
@@ -947,7 +948,7 @@ func TestBackupRestoreRejectsBadSnapshotID(t *testing.T) {
 
 func TestBackupRestoreUnconfiguredComposeDirForbidden(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "")
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f}
 	_, err := d.BackupRestore(context.Background(), "a1b2c3d4", nil, nil)
 	if err == nil || !errors.Is(err, validate.ErrForbidden) {
@@ -962,7 +963,7 @@ func TestBackupSnapshotsUsesConfiguredComposeFileAndEnvFiles(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "/srv/panel")
 	t.Setenv("PANEL_COMPOSE_FILE", "docker/compose.stand.yml")
 	t.Setenv("PANEL_COMPOSE_ENV_FILES", ".env.stand,.release.env")
-	f := &Fake{Stdout: []byte("[]")}
+	f := &runnertest.Fake{Stdout: []byte("[]")}
 	d := &DockerRunner{Bin: "docker", R: f}
 	if _, err := d.BackupSnapshots(context.Background()); err != nil {
 		t.Fatalf("unexpected err: %v", err)
@@ -985,7 +986,7 @@ func TestBackupComposeFileOrEnvFileOutsideComposeDirForbidden(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("PANEL_COMPOSE_FILE", env[0])
 			t.Setenv("PANEL_COMPOSE_ENV_FILES", env[1])
-			f := &Fake{}
+			f := &runnertest.Fake{}
 			d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
 			_, err := d.BackupSnapshots(context.Background())
 			if err == nil || !errors.Is(err, validate.ErrForbidden) {
@@ -1001,7 +1002,7 @@ func TestBackupComposeFileOrEnvFileOutsideComposeDirForbidden(t *testing.T) {
 func TestBackupRestorePassesComposeTargetToRestoreScript(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_FILE", "docker/compose.stand.yml")
 	t.Setenv("PANEL_COMPOSE_ENV_FILES", ".env.stand,.release.env")
-	f := &Fake{}
+	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/srv/panel"}
 	if _, err := d.BackupRestore(context.Background(), "latest", nil, nil); err != nil {
 		t.Fatalf("unexpected err: %v", err)
@@ -1023,7 +1024,7 @@ func TestBackupRestorePassesComposeTargetToRestoreScript(t *testing.T) {
 
 func TestListSidecarContainersKeepsOnlyStrictSidecarNames(t *testing.T) {
 	uuid := "019dbb45-3556-751f-9124-d4cf0e6b0053"
-	f := &Fake{Stdout: []byte("rnsquadjs-" + uuid + "\nrnsquadjs-evil\nxrnsquadjs-" + uuid + "\nsquad-" + uuid + "\n")}
+	f := &runnertest.Fake{Stdout: []byte("rnsquadjs-" + uuid + "\nrnsquadjs-evil\nxrnsquadjs-" + uuid + "\nsquad-" + uuid + "\n")}
 	d := NewDocker(f)
 	names, err := d.ListSidecarContainers(context.Background())
 	if err != nil {

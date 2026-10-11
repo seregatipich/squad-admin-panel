@@ -18,6 +18,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { cachedApiGet, invalidateReadCache } from '@/lib/read-cache';
 import {
   buildRoleAssignPayload,
   DEFAULT_VIP_EXPIRY_WINDOWS_DAYS,
@@ -25,7 +26,7 @@ import {
   isRoleExpirySoon,
   toRoleExpiryDateValue,
 } from '@/lib/role-expiry';
-import type { SingleRole } from './player-detail';
+import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
 
 const ROLE_ACTION_ERROR_TEXT: Record<string, string> = {
   owner_assignment_forbidden: 'Нельзя выдать роль Owner через UI.',
@@ -95,7 +96,18 @@ export function PanelAccessSection({
   const reload = useCallback(async () => {
     try {
       const [roleRes, rolesRes] = await Promise.all([
-        apiResult<{ role: SingleRole | null }>(`/api/v1/players/${playerId}/role`),
+        // Shared with WhitelistQuickAction, which shows the same role: one
+        // request serves both while the section is open.
+        cachedApiGet<{ role: SingleRole | null }>(
+          playerRolePath(playerId),
+          PLAYER_ROLE_TTL_MS,
+        ).then(
+          (data) => ({ ok: true as const, data }),
+          (error: unknown) => {
+            if (error instanceof ApiError) return { ok: false as const, error };
+            throw error;
+          },
+        ),
         // Only managers need the full role list; viewers don't query it.
         canManage ? apiResult<SingleRole[]>('/api/v1/roles') : Promise.resolve(null),
       ]);
@@ -161,6 +173,7 @@ export function PanelAccessSection({
         }
         throw e;
       }
+      invalidateReadCache(playerRolePath(playerId));
       await reload();
       onRoleChanged();
       setEditing(false);

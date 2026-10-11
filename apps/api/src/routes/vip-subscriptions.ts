@@ -1,7 +1,6 @@
 import { type ApplyVipGrantResult, applyVipGrant, VIP_RENEWAL_LEAD_MS } from '@squad/db';
 import {
   bonusTransactions,
-  economySettings,
   players,
   roles,
   type VipSubscriptionRow,
@@ -14,6 +13,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
+import { loadEconomySettings } from '../lib/economy-settings.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
@@ -109,11 +109,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
   }
 
   async function economyEnabled(): Promise<boolean> {
-    const [row] = await app.db
-      .select({ enabled: economySettings.economyEnabled })
-      .from(economySettings)
-      .limit(1);
-    return row?.enabled ?? false;
+    return (await loadEconomySettings(app.db))?.economyEnabled ?? false;
   }
 
   async function resolveTier(tierId: string): Promise<ResolvedTier> {

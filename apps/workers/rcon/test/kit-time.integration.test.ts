@@ -5,7 +5,7 @@ import { playerKitTime, players, servers } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import type { RconPlayer } from '../src/parse-list-players.js';
 import { accruePlayerKitTime, upsertPlayers } from '../src/persist.js';
@@ -78,6 +78,33 @@ describeIfDb('accruePlayerKitTime', () => {
     expect(rows[0]?.seconds).toBeGreaterThanOrEqual(29);
     expect(rows[0]?.seconds).toBeLessThanOrEqual(31);
     expect(rows[0]?.lastPlayedAt?.toISOString()).toBe(poll2.toISOString());
+  });
+
+  it('reuses the ids upsertPlayers resolved instead of looking the roster up again', async () => {
+    const eosId = `eos-kit-${randomBytes(8).toString('hex')}`;
+    const roster = [makePlayer({ eos_id: eosId, role: 'USA_Medic_01' })];
+    const knownIds = await upsertPlayers(db, roster);
+    const poll1 = new Date('2026-01-03T00:00:00.000Z');
+
+    const selectSpy = vi.spyOn(db, 'select');
+    await accruePlayerKitTime(
+      db,
+      roster,
+      poll1,
+      new Date(poll1.getTime() + 30_000),
+      serverId,
+      30_000,
+      knownIds,
+    );
+    const selectsWithKnownIds = selectSpy.mock.calls.length;
+    await accruePlayerKitTime(db, roster, poll1, new Date(poll1.getTime() + 30_000), serverId);
+    const selectsWithout = selectSpy.mock.calls.length - selectsWithKnownIds;
+    selectSpy.mockRestore();
+
+    expect(selectsWithKnownIds).toBe(0);
+    expect(selectsWithout).toBe(1);
+    const rows = await kitTimeRows(await playerIdByEos(eosId));
+    expect(rows[0]?.seconds).toBe(60);
   });
 
   it('does not accrue anything on the first poll after (re)connect (prevPollAt = null)', async () => {

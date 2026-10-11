@@ -4,7 +4,7 @@
 // a hand-copied list once lacked config-sync, whose entries then vanished as
 // soon as any source box was unchecked (#781).
 import { LOG_SOURCES, type LogSource, sourceCode } from '@squad/shared-config/log-stream';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -78,6 +78,73 @@ function formatLogTime(ts: number): string {
 interface ServersResponse {
   items: Array<{ id: string; display_name: string }>;
 }
+
+/**
+ * One log entry (plus its expanded context row). Memoized: a poll prepends a
+ * few entries to a list of up to 1000, and only the new rows, or the one whose
+ * `open` flipped, should render.
+ */
+const LogRow = memo(function LogRow({
+  entry,
+  open,
+  onToggle,
+}: {
+  entry: Entry;
+  open: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const detailId = `log-detail-${entry.id}`;
+  return (
+    <>
+      <TableRow interactive>
+        <Td className="whitespace-nowrap font-mono text-xs tabular-nums text-ink-3">
+          {formatLogTime(entry.ts)}
+        </Td>
+        <Td>
+          <Badge tone={LEVEL_TONE[entry.level]} size="sm">
+            {entry.level}
+          </Badge>
+        </Td>
+        <Td truncate className="font-mono text-xs text-ink-2">
+          {entry.source}
+        </Td>
+        <Td truncate className="font-mono text-xs text-ink-3">
+          {entry.serverId ? entry.serverId.slice(0, 8) : '—'}
+        </Td>
+        {/* Раскрывается только запись с контекстом: кнопка, которая
+            ничего не открывает, врёт и скринридеру, и указателю.
+            Раскрытие живёт в ячейке, а не в `onClick` на строке —
+            до строки не добраться с клавиатуры. */}
+        {entry.ctx ? (
+          <Td className="p-0!">
+            <button
+              type="button"
+              onClick={() => onToggle(entry.id)}
+              aria-expanded={open}
+              aria-controls={detailId}
+              className="flex h-7 w-full items-center px-3 text-left font-mono transition-colors hover:text-accent"
+            >
+              <span className="truncate">{entry.msg}</span>
+            </button>
+          </Td>
+        ) : (
+          <Td truncate className="font-mono">
+            {entry.msg}
+          </Td>
+        )}
+      </TableRow>
+      {open && entry.ctx ? (
+        <tr id={detailId}>
+          <td colSpan={5} className="bg-raised/40 px-3 py-3">
+            <pre className="whitespace-pre-wrap break-all font-mono text-2xs text-ink-2">
+              {JSON.stringify(entry.ctx, null, 2)}
+            </pre>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+});
 
 /**
  * Live panel log table.
@@ -191,12 +258,14 @@ export function LogList(props: {
     setSrc(next);
   };
 
-  const toggleExpand = (id: string) => {
-    const next = new Set(expanded);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setExpanded(next);
-  };
+  const toggleExpand = useCallback((id: string) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const filtered =
     q !== '' || srv !== '' || lvl !== DEFAULT_LEVEL || src.size !== LOG_SOURCES.length;
@@ -331,60 +400,14 @@ export function LogList(props: {
               </TableRow>
             </TableHead>
             <TableBody>
-              {entries.map((e) => {
-                const open = expanded.has(e.id);
-                const detailId = `log-detail-${e.id}`;
-                return (
-                  <Fragment key={e.id}>
-                    <TableRow interactive>
-                      <Td className="whitespace-nowrap font-mono text-xs tabular-nums text-ink-3">
-                        {formatLogTime(e.ts)}
-                      </Td>
-                      <Td>
-                        <Badge tone={LEVEL_TONE[e.level]} size="sm">
-                          {e.level}
-                        </Badge>
-                      </Td>
-                      <Td truncate className="font-mono text-xs text-ink-2">
-                        {e.source}
-                      </Td>
-                      <Td truncate className="font-mono text-xs text-ink-3">
-                        {e.serverId ? e.serverId.slice(0, 8) : '—'}
-                      </Td>
-                      {/* Раскрывается только запись с контекстом: кнопка, которая
-                          ничего не открывает, врёт и скринридеру, и указателю.
-                          Раскрытие живёт в ячейке, а не в `onClick` на строке —
-                          до строки не добраться с клавиатуры. */}
-                      {e.ctx ? (
-                        <Td className="p-0!">
-                          <button
-                            type="button"
-                            onClick={() => toggleExpand(e.id)}
-                            aria-expanded={open}
-                            aria-controls={detailId}
-                            className="flex h-7 w-full items-center px-3 text-left font-mono transition-colors hover:text-accent"
-                          >
-                            <span className="truncate">{e.msg}</span>
-                          </button>
-                        </Td>
-                      ) : (
-                        <Td truncate className="font-mono">
-                          {e.msg}
-                        </Td>
-                      )}
-                    </TableRow>
-                    {open && e.ctx ? (
-                      <tr id={detailId}>
-                        <td colSpan={5} className="bg-raised/40 px-3 py-3">
-                          <pre className="whitespace-pre-wrap break-all font-mono text-2xs text-ink-2">
-                            {JSON.stringify(e.ctx, null, 2)}
-                          </pre>
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
+              {entries.map((entry) => (
+                <LogRow
+                  key={entry.id}
+                  entry={entry}
+                  open={expanded.has(entry.id)}
+                  onToggle={toggleExpand}
+                />
+              ))}
             </TableBody>
           </Table>
         )}

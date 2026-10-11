@@ -9,7 +9,7 @@ import {
   looksLikeApiToken,
 } from '../lib/api-tokens.js';
 import { loadAuthContext, narrowToTokenScopes } from '../lib/rbac.js';
-import { invalidateSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
+import { refreshSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
 
 export const SESSION_COOKIE = '__Host-sid';
 
@@ -32,6 +32,7 @@ export const HOST_COOKIE_ATTRIBUTES = {
 export default fp(async (app) => {
   const ttlSeconds = app.config.SESSION_TTL_SECONDS;
   const throttleSeconds = app.config.SESSION_TOUCH_THROTTLE_SECONDS;
+  const absoluteTtlSeconds = app.config.SESSION_ABSOLUTE_TTL_SECONDS;
 
   app.addHook('onRequest', async (req, reply) => {
     const cookieToken = req.cookies[SESSION_COOKIE];
@@ -39,7 +40,7 @@ export default fp(async (app) => {
       // The session itself is resolved on every request, so revoking it (Redis
       // entry and row deleted) takes effect at once; only the player's identity
       // and role come from the 30 s auth cache (`loadAuthContext`).
-      const session = await resolveSession(app.db, app.redis, cookieToken);
+      const session = await resolveSession(app.db, app.redis, cookieToken, absoluteTtlSeconds);
       const auth = session ? await loadAuthContext(app.db, session.playerId) : null;
       if (session && auth) {
         const { player, permissions } = auth;
@@ -55,15 +56,18 @@ export default fp(async (app) => {
           sessionId: session.id,
           redis: app.redis,
           now: new Date(),
+          lastActivityAt: session.lastActivityAt,
           ttlSeconds,
           throttleSeconds,
-          updateDb: async (expiresAt, lastActivity) => {
+          updateDb: async (expiresAt, lastActivityAt) => {
             await app.db
               .update(sessionsTable)
-              .set({ expiresAt, lastActivityAt: lastActivity })
+              .set({ expiresAt, lastActivityAt })
               .where(eq(sessionsTable.id, session.id));
-            // The cached entry still carries the pre-touch deadline (#52).
-            await invalidateSessionCache(app.redis, session.id);
+            // The cached entry still carries the pre-touch deadline (#52):
+            // rewrite it rather than delete it, so the next request does not
+            // fall through to Postgres.
+            await refreshSessionCache(app.redis, { ...session, expiresAt, lastActivityAt });
           },
         });
         if (touched) {

@@ -228,11 +228,23 @@ const { cpu_percent, mem_used_bytes, mem_limit_bytes } = await client.containerS
 
 ---
 
+#### `containerInspectBatch(p: ContainerBatchParams): Promise<ContainerInspectBatchResult>`
+
+Inspects up to 64 containers with one docker fork: `{ names }` in, `{ containers }` out, one entry per distinct name in first-seen order, `state: 'not_found'` for a container docker does not know. Timeout: 15 s, retried once on a transport failure.
+
+---
+
+#### `containerStatsBatch(p: ContainerBatchParams): Promise<ContainerStatsBatchResult>`
+
+Samples up to 64 containers with one `docker stats` fork (about two seconds in total instead of two seconds each): `{ names }` in, `{ stats }` out, `found: false` for an unknown container. Timeout: 30 s, retried once on a transport failure.
+
+---
+
 #### `panelDiskUsage(opts?: { force?: boolean }): Promise<PanelDiskUsage>`
 
-Returns a structured breakdown of the panel's disk footprint on the host. The Go-side computation lives in `apps/bridge/internal/handlers/handlers.go` (`panelDiskUsage`) and combines `du -sb` walks of the panel data root, a panel-owned filter on `docker system df`, and `syscall.Statfs` for whole-host capacity; results are cached inside the bridge for 5 minutes. E2E coverage against the live socket is in `apps/api/test/e2e/bridge-rpc.e2e.test.ts` (shape assertions plus a caching idempotence case). Timeout: 30 s.
+Returns a structured breakdown of the panel's disk footprint on the host. The Go-side computation lives in `apps/bridge/internal/handlers/diskusage.go` (`panelDiskUsage`) and combines `du -sb` walks of the panel data root, a panel-owned filter on `docker image ls`, and `syscall.Statfs` for whole-host capacity; results are cached inside the bridge and served stale-while-revalidate (a report older than 5 minutes is still answered at once while a refresh runs in the background). E2E coverage against the live socket is in `apps/api/test/e2e/bridge-rpc.e2e.test.ts` (shape assertions plus a caching idempotence case). Timeout: 30 s.
 
-Pass `{ force: true }` to bypass the 5-minute bridge-side cache and force a fresh `du`/`docker df`/`statfs` recompute (rate-limited bridge-side: within 30 s of the last computation the cache answers, and concurrent forced calls share one computation). The fresh result is still written back into the cache so the next non-force call sees it immediately. The API surfaces this as `?refresh=1` on `GET /api/v1/host/disk-usage`. With no argument or `{}`, the client sends `params: {}` and the bridge returns a cached result if one is fresh enough.
+Pass `{ force: true }` to ask the bridge to refresh: it starts a background `du`/`docker image ls`/`statfs` recompute (rate-limited bridge-side to one per 30 s, concurrent requests share one) and answers from the cache without waiting, so the new report shows up on the next call. Only the very first call after a bridge restart waits for the computation (at most 25 s, then it fails with `runtime_error` while the walk continues). The API surfaces this as `?refresh=1` on `GET /api/v1/host/disk-usage`. With no argument or `{}`, the client sends `params: {}` and the bridge returns a cached result if one is fresh enough.
 
 | Field | Type | Description |
 |---|---|---|

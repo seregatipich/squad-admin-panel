@@ -1,11 +1,10 @@
-import type { DatabaseClient } from '@squad/db';
-import { moderationActions, players, roles, servers } from '@squad/db/schema';
+import { moderationActions } from '@squad/db/schema';
 import { sql } from 'drizzle-orm';
-import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
+import { seedPlayer, seedRole, seedServer } from './helpers/seed.js';
 import {
   buildIntegrationApp,
   type IntegrationHarness,
@@ -14,53 +13,6 @@ import {
 
 const STEAM_RUN_BASE = 76561198200000000n + BigInt(Date.now() % 1_000_000_000);
 const OWNER_STEAM_ID = STEAM_RUN_BASE + 5_000_000n;
-let steamCounter = STEAM_RUN_BASE;
-function nextSteam(): bigint {
-  steamCounter += 1n;
-  return steamCounter;
-}
-
-async function seedRole(
-  db: DatabaseClient,
-  opts: { panelAccess?: boolean; combatView?: boolean } = {},
-): Promise<string> {
-  const id = uuidv7();
-  await db.insert(roles).values({
-    id,
-    name: `TeamkillRole-${id}`,
-    color: 'neutral',
-    isSystemRole: false,
-    panelAccess: opts.panelAccess ?? true,
-    combatView: opts.combatView ?? true,
-  });
-  return id;
-}
-
-async function seedPlayer(
-  db: DatabaseClient,
-  opts: { name?: string; roleId?: string | null } = {},
-): Promise<string> {
-  const id = uuidv7();
-  const name = opts.name ?? `Teamkiller-${id.slice(0, 8)}`;
-  await db.insert(players).values({
-    id,
-    steamId64: nextSteam(),
-    canonicalName: name,
-    canonicalNameNormalized: name.toLowerCase(),
-    roleId: opts.roleId ?? null,
-  });
-  return id;
-}
-
-async function seedServer(db: DatabaseClient, name: string): Promise<string> {
-  const id = uuidv7();
-  await db.insert(servers).values({
-    id,
-    displayName: name,
-    slug: `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${id}`,
-  });
-  return id;
-}
 
 async function loginAs(h: IntegrationHarness, playerId: string): Promise<string> {
   invalidatePermissionCache(playerId);
@@ -235,6 +187,39 @@ describeIfDb('teamkill moderation API (COMBAT-5)', () => {
       last_moderation_at: null,
       last_moderation_type: null,
     });
+  });
+
+  it('serves a repeated ranking from Redis instead of aggregating combat_events again', async () => {
+    const url = `/api/v1/moderation/teamkills?serverId=${serverId}&sort=total&limit=4`;
+    const get = () => h.app.inject({ method: 'GET', url, headers: { cookie: ownerCookie } });
+    for (const key of await h.redis.keys(`teamkills:summary:v1:${serverId}:total:*`)) {
+      await h.redis.del(key);
+    }
+    const first = (await get()).json() as TeamkillSummaryResponse;
+
+    await h.db.execute(sql`
+      INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, is_teamkill, occurred_at)
+      VALUES ('death', ${serverId}::uuid, ${charlie}::uuid, ${bravo}::uuid, true, now())
+    `);
+    const cached = (await get()).json() as TeamkillSummaryResponse;
+    expect(cached.rows.map((row) => row.tk_total)).toEqual(first.rows.map((row) => row.tk_total));
+
+    for (const key of await h.redis.keys(`teamkills:summary:v1:${serverId}:total:*`)) {
+      await h.redis.del(key);
+    }
+    const fresh = (await get()).json() as TeamkillSummaryResponse;
+    const charlieTotal = (rows: TeamkillSummaryResponse) =>
+      rows.rows.find((row) => row.player_id === charlie)?.tk_total;
+    expect(charlieTotal(fresh)).toBe((charlieTotal(first) ?? 0) + 1);
+
+    await h.db.execute(sql`
+      DELETE FROM combat_events
+      WHERE server_id = ${serverId}::uuid AND attacker_player_id = ${charlie}::uuid
+        AND weapon IS NULL AND occurred_at > now() - interval '5 minutes'
+    `);
+    for (const key of await h.redis.keys(`teamkills:summary:v1:${serverId}:total:*`)) {
+      await h.redis.del(key);
+    }
   });
 
   it('returns player stats and the latest 10 teamkill events involving the player', async () => {

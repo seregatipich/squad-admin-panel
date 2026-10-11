@@ -152,10 +152,11 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
                 if (closed) return;
                 const text =
                   typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
+                const ts = new Date().toISOString();
                 for (const line of text.split(/\r?\n/)) {
                   if (line.length === 0) continue;
                   safeSend({
-                    ts: new Date().toISOString(),
+                    ts,
                     stream: frame.stream === 'stderr' ? 'stderr' : 'stdout',
                     message: line,
                   });

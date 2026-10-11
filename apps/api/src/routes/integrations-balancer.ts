@@ -98,7 +98,8 @@ const integrationsBalancerRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/integrations/balancer/proposals',
     {
       schema: { body: snapshotBody },
-      config: { audit: false, public: true },
+      // The limit is counted before the HMAC check, so it also bounds a flood of forged deliveries.
+      config: { audit: false, public: true, rateLimit: { max: 30, timeWindow: '1 minute' } },
     },
     async (req, reply) => {
       const secret = app.config.BALANCER_WEBHOOK_SECRET;

@@ -141,7 +141,7 @@ export default function MarkTypesPage() {
     }
   }
 
-  async function createType(e: React.FormEvent) {
+  async function createType(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!isValidSlug(draft.slug)) {
       setMsg({

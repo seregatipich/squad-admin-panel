@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RconPlayer } from '../src/parse-list-players.js';
-import { upsertPlayers } from '../src/persist.js';
+import { PLAYER_LAST_SEEN_REFRESH_MS, upsertPlayers } from '../src/persist.js';
 
 function makePlayer(overrides?: Partial<RconPlayer>): RconPlayer {
   return {
@@ -22,6 +22,7 @@ function makeDb(
     steamId64: bigint | null;
     canonicalName: string;
     eosId: string | null;
+    lastSeenAt?: Date;
   }> = [],
 ) {
   const insertedValues: Array<{ table: string; values: Record<string, unknown> }> = [];
@@ -29,11 +30,15 @@ function makeDb(
 
   const selectChain = {
     from: vi.fn().mockReturnValue({
-      where: vi
-        .fn()
-        .mockImplementation(() =>
-          Promise.resolve(existingPlayers.map((row) => ({ steamEosConflict: false, ...row }))),
+      where: vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          existingPlayers.map((row) => ({
+            steamEosConflict: false,
+            lastSeenAt: new Date(),
+            ...row,
+          })),
         ),
+      ),
     }),
   };
 
@@ -65,6 +70,7 @@ function makeDb(
     select: vi.fn().mockReturnValue(selectChain),
     update: vi.fn().mockReturnValue(updateChain),
     insert: vi.fn().mockReturnValue(insertChain),
+    execute: vi.fn().mockResolvedValue([]),
     transaction: vi.fn(),
     _insertedValues: insertedValues,
     _updatedValues: updatedValues,
@@ -97,9 +103,74 @@ describe('upsertPlayers', () => {
         eosId: 'abcdef0123456789abcdef0123456789',
       },
     ]);
-    await upsertPlayers(db, [makePlayer()]);
-    const updateMock = (db as { update: ReturnType<typeof vi.fn> }).update;
-    expect(updateMock).toHaveBeenCalled();
+    const ids = await upsertPlayers(db, [makePlayer()]);
+    const { execute, insert } = db as unknown as {
+      execute: ReturnType<typeof vi.fn>;
+      insert: ReturnType<typeof vi.fn>;
+    };
+    // One batched UPDATE ... FROM VALUES for the changed name, one history upsert, no new player.
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(ids.get('abcdef0123456789abcdef0123456789')).toBe(
+      '00000000-0000-7000-8000-000000000001',
+    );
+  });
+
+  it('leaves a known player with an unchanged name and a fresh last_seen_at alone', async () => {
+    const db = makeDb([
+      {
+        id: '00000000-0000-7000-8000-000000000001',
+        steamId64: BigInt('76561198000000001'),
+        canonicalName: 'TestPlayer',
+        eosId: 'abcdef0123456789abcdef0123456789',
+        lastSeenAt: new Date('2026-10-11T10:00:00.000Z'),
+      },
+    ]);
+
+    const ids = await upsertPlayers(
+      db,
+      [makePlayer()],
+      undefined,
+      new Date(Date.parse('2026-10-11T10:00:00.000Z') + PLAYER_LAST_SEEN_REFRESH_MS - 1),
+    );
+
+    const { execute, insert, transaction } = db as unknown as {
+      execute: ReturnType<typeof vi.fn>;
+      insert: ReturnType<typeof vi.fn>;
+      transaction: ReturnType<typeof vi.fn>;
+    };
+    expect(execute).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(ids.get('abcdef0123456789abcdef0123456789')).toBe(
+      '00000000-0000-7000-8000-000000000001',
+    );
+  });
+
+  it('refreshes a known player with an unchanged name once last_seen_at is stale', async () => {
+    const db = makeDb([
+      {
+        id: '00000000-0000-7000-8000-000000000001',
+        steamId64: BigInt('76561198000000001'),
+        canonicalName: 'TestPlayer',
+        eosId: 'abcdef0123456789abcdef0123456789',
+        lastSeenAt: new Date('2026-10-11T10:00:00.000Z'),
+      },
+    ]);
+
+    await upsertPlayers(
+      db,
+      [makePlayer()],
+      undefined,
+      new Date(Date.parse('2026-10-11T10:00:00.000Z') + PLAYER_LAST_SEEN_REFRESH_MS),
+    );
+
+    const { execute, insert } = db as unknown as {
+      execute: ReturnType<typeof vi.fn>;
+      insert: ReturnType<typeof vi.fn>;
+    };
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledTimes(1);
   });
 
   it('creates audit event for new player', async () => {
@@ -113,11 +184,16 @@ describe('upsertPlayers', () => {
     const db = makeDb([]);
     const players = [
       makePlayer({ steam_id64: '76561198000000001', name: 'Alpha' }),
-      makePlayer({ steam_id64: '76561198000000002', name: 'Beta' }),
+      makePlayer({
+        eos_id: 'fedcba9876543210fedcba9876543210',
+        steam_id64: '76561198000000002',
+        name: 'Beta',
+      }),
     ];
     await upsertPlayers(db, players);
     const selectMock = (db as { select: ReturnType<typeof vi.fn> }).select;
-    expect(selectMock).toHaveBeenCalledTimes(2);
+    // One lookup for the whole roster, plus one per new player inside its own transaction.
+    expect(selectMock).toHaveBeenCalledTimes(3);
   });
 
   it('creates an EOS-only player with a null steam_id64', async () => {
@@ -158,7 +234,14 @@ describe('upsertPlayers', () => {
 
     await upsertPlayers(
       db,
-      [makePlayer({ name: 'Broken' }), makePlayer({ name: 'Healthy', steam_id64: null })],
+      [
+        makePlayer({ name: 'Broken' }),
+        makePlayer({
+          name: 'Healthy',
+          eos_id: 'fedcba9876543210fedcba9876543210',
+          steam_id64: null,
+        }),
+      ],
       onPlayerError,
     );
 

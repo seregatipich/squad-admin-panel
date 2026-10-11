@@ -19,7 +19,7 @@ The only privileged component. A Go binary listening on `/run/panel-host-bridge/
 ## Code location
 
 - Entrypoint: [`apps/bridge/cmd/panel-host-bridge/main.go`](../../../apps/bridge/cmd/panel-host-bridge/main.go)
-- Handlers: [`apps/bridge/internal/handlers/handlers.go`](../../../apps/bridge/internal/handlers/handlers.go)
+- Handlers: the dispatch switch is [`apps/bridge/internal/handlers/handlers.go`](../../../apps/bridge/internal/handlers/handlers.go); the handlers sit beside it by domain (`fs.go`, `container.go`, `backup.go`, `diskusage.go`, `retention.go`, `firewall.go`) with the shared `decodeParams`/`failure`/`success` helpers in `helpers.go`. The in-memory fake runner for tests is `internal/runner/runnertest`.
 - Validators: `apps/bridge/internal/validate/`
 - systemd unit: [`apps/bridge/deploy/panel-host-bridge.service`](../../../apps/bridge/deploy/panel-host-bridge.service)
 - Build: `apps/bridge/Makefile` (CGO disabled, stripped binary)

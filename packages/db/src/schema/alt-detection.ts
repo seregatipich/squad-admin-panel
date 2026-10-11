@@ -58,9 +58,7 @@ export const altIgnoredIps = pgTable(
     createdBy: uuid('created_by').references(() => players.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    cidrKey: uniqueIndex('alt_ignored_ips_cidr_key').on(table.cidr),
-  }),
+  (table) => [uniqueIndex('alt_ignored_ips_cidr_key').on(table.cidr)],
 );
 
 /**
@@ -105,13 +103,13 @@ export const altDetectionSettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('alt_detection_settings_singleton', sql`${table.id} = 1`),
-    thresholdsOrder: check(
+  (table) => [
+    check('alt_detection_settings_singleton', sql`${table.id} = 1`),
+    check(
       'alt_detection_settings_thresholds_chk',
       sql`${table.mediumThreshold} <= ${table.highThreshold}`,
     ),
-  }),
+  ],
 );
 
 export type AltIgnoredIpRow = typeof altIgnoredIps.$inferSelect;

@@ -12,13 +12,16 @@ import {
   allProgressing,
   createGracefulShutdownController,
   createProgressGate,
+  decryptString,
+  deserializeBlob,
+  loadEncryptionKey,
   redisSinkStream,
   startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
+import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
 import { sinkDepsFromEnv } from './alerts/sink.js';
 import { AlertRuleCache, handleAlertEvent } from './alerts/store.js';
@@ -26,13 +29,13 @@ import { runAlertStreamConsumer } from './alerts/stream.js';
 import { handleAutomationChat } from './automation/chat.js';
 import { BannedIpRuleCache } from './banip/rules-cache.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
-import { BoundedChain } from './bounded-chain.js';
 import { handleChatCommand } from './chat/commands.js';
 import { claimChatLine, claimReport } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
-import { handleCombat, handleVehicle } from './combat/store.js';
+import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
+import { summarizeDrops } from './combat/drop-summary.js';
+import { CombatLookups } from './combat/lookups.js';
 import { enforceOnNewEvent } from './connect-enforcement.js';
-import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
@@ -65,24 +68,12 @@ const CONSUMER_ITERATION_MS = 1_000;
 /** Longest shutdown waits for queued match/vote/report/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
 
-const requiredEnv = (name: string): string => {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-};
-
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
     commandTimeout: 15_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
   const log = pino(
     { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-log-ingest' } },
@@ -156,13 +147,26 @@ async function main() {
   const seedThreshold =
     Number(process.env.MATCH_SEED_ONLINE_THRESHOLD) || DEFAULT_SEED_ONLINE_THRESHOLD;
 
-  const chatFlagDetector = new ChatFlagDetector(db);
+  const chatFlagDetector = new ChatFlagDetector(db, undefined, (ruleId, reason) =>
+    log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
+  );
   // Shared by chat archiving and chat commands so a sender is resolved once.
   const playerIds = new PlayerIdCache();
-  const bannedNameCache = new BannedNameRuleCache(db, undefined, {
-    onRegexTimeout: (ruleId) =>
-      log.warn({ ruleId }, 'banned-name regex rule exceeded its time budget; treated as no match'),
-  });
+  // Rosters, player ids and open matches reused across combat lines (and shared
+  // with chat for ids), so a damage line does not repeat the same lookups.
+  const combatLookups = new CombatLookups({ playerIds });
+  const bannedNameCache = new BannedNameRuleCache(
+    db,
+    undefined,
+    {
+      onRegexTimeout: (ruleId) =>
+        log.warn(
+          { ruleId },
+          'banned-name regex rule exceeded its time budget; treated as no match',
+        ),
+    },
+    (ruleId, reason) => log.warn({ ruleId, reason }, 'banned-name rule skipped: invalid row'),
+  );
   const bannedIpCache = new BannedIpRuleCache(db, undefined, (ruleId) =>
     log.warn({ ruleId }, 'banned-ip rule skipped: pattern does not parse'),
   );
@@ -187,46 +191,60 @@ async function main() {
     // in report/store.ts (#63 finding 941).
     let reportChain: Promise<void> = Promise.resolve();
     // Combat/vehicle lines are by far the highest-volume kind on a busy
-    // server; cap the backlog instead of letting it grow without bound
-    // (#63 finding 916).
-    const combatChain = new BoundedChain(500, (queued) =>
-      log.warn({ serverId, queued }, 'combat chain backlog full, dropping event'),
-    );
+    // server: they are written in batches (one transaction per batch instead
+    // of one per line) and the backlog is capped instead of growing without
+    // bound (#63 finding 916). Drops are reported as one summary per window.
+    const combatBatcher = new CombatBatcher({
+      flush: (lines) =>
+        flushCombatLines(lines, {
+          db,
+          redis,
+          lookups: combatLookups,
+          onLineError: (line, err) =>
+            log.error(
+              { err: (err as Error).message, kind: line.command.kind },
+              'combat handling failed',
+            ),
+          onPublishError: (err) =>
+            log.warn({ err: (err as Error).message, serverId }, 'combat live publish failed'),
+        }),
+      onDrop: summarizeDrops(({ dropped, queued }) =>
+        log.warn({ serverId, dropped, queued }, 'combat backlog full, dropped events'),
+      ),
+      onFlushError: (err) =>
+        log.error({ err: (err as Error).message, serverId }, 'combat batch flush failed'),
+    });
     const ingestor = new LogIngestor({
       serverId,
       beaconPort,
       onParseError: (report) => {
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'parser_error',
-            severity: 'warn',
-            serverId,
-            message: report.errorMessage,
-            payload: {
-              lineSample: report.lineSample,
-              regex: report.regex,
-              errorMessage: report.errorMessage,
-            },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'parser_error',
+          severity: 'warn',
+          serverId,
+          message: report.errorMessage,
+          payload: {
+            lineSample: report.lineSample,
+            regex: report.regex,
+            errorMessage: report.errorMessage,
+          },
+        });
       },
       onSquadFatal: (report) => {
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'squad.log.fatal',
-            severity: 'fatal',
-            serverId,
-            message: report.message.slice(0, 200),
-            payload: {
-              ts: report.ts,
-              file: report.file,
-              line: report.line,
-              raw: report.raw.slice(0, 500),
-            },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'squad.log.fatal',
+          severity: 'fatal',
+          serverId,
+          message: report.message.slice(0, 200),
+          payload: {
+            ts: report.ts,
+            file: report.file,
+            line: report.line,
+            raw: report.raw.slice(0, 500),
+          },
+        });
       },
       onReport: (report) => {
         // The same report can also arrive over worker-rcon's chat feed
@@ -242,12 +260,16 @@ async function main() {
         );
       },
       onMatch: (command) => {
+        // The open match changes under the combat lines' cached lookup; drop it
+        // before and after the match rows are written.
+        combatLookups.invalidateMatch(serverId);
         matchChain = inFlightWork.track(
           matchChain
             .then(() => handleMatchCommand(db, redis, command, { seedThreshold }))
             .then(async () => {
               await handleMatchClose(db, redis, command);
             })
+            .finally(() => combatLookups.invalidateMatch(serverId))
             .catch((err) =>
               log.error(
                 { err: (err as Error).message, kind: command.kind },
@@ -304,26 +326,10 @@ async function main() {
         );
       },
       onCombat: (command) => {
-        combatChain.enqueue(
-          () => handleCombat(db, redis, command),
-          (err) =>
-            log.error(
-              { err: (err as Error).message, kind: command.kind },
-              'combat handling failed',
-            ),
-        );
-        inFlightWork.track(combatChain.idle());
+        inFlightWork.track(combatBatcher.add({ type: 'combat', command }));
       },
       onVehicle: (command) => {
-        combatChain.enqueue(
-          () => handleVehicle(db, redis, command),
-          (err) =>
-            log.error(
-              { err: (err as Error).message, kind: command.kind },
-              'vehicle handling failed',
-            ),
-        );
-        inFlightWork.track(combatChain.idle());
+        inFlightWork.track(combatBatcher.add({ type: 'vehicle', command }));
       },
     });
     const onLine = (line: string) => {
@@ -357,9 +363,6 @@ async function main() {
               log.error({ err: (err as Error).message }, 'player identity handling failed'),
             )
             .finally(() => enforceOnNewEvent(enforcement, serverId, e, isNew));
-        }
-        if (e.type === 'player.name_changed') {
-          void enforceOnNewEvent(enforcement, serverId, e, isNew);
         }
       }
     };
@@ -412,21 +415,19 @@ async function main() {
         onStatus: (status) => {
           lastStatus = status;
           writeStatus();
-          diag
-            .emit({
-              component: 'worker-log-ingest',
-              kind: status.state === 'connected' ? 'tail.started' : 'tail.stopped',
-              severity: status.state === 'error' ? 'warn' : 'info',
-              serverId,
-              message: `ssh tail ${status.state} for ${src.username}@${src.host}:${src.port}${status.error ? ` (${status.error})` : ''}`,
-              payload: {
-                source: 'ssh',
-                host: src.host,
-                port: src.port,
-                ...(status.error ? { error: status.error } : {}),
-              },
-            })
-            .catch(() => undefined);
+          void diag.emit({
+            component: 'worker-log-ingest',
+            kind: status.state === 'connected' ? 'tail.started' : 'tail.stopped',
+            severity: status.state === 'error' ? 'warn' : 'info',
+            serverId,
+            message: `ssh tail ${status.state} for ${src.username}@${src.host}:${src.port}${status.error ? ` (${status.error})` : ''}`,
+            payload: {
+              source: 'ssh',
+              host: src.host,
+              port: src.port,
+              ...(status.error ? { error: status.error } : {}),
+            },
+          });
         },
         onHostKey: (fingerprint) => {
           // Trust on first use: pin the fingerprint so a later host-key change is refused.
@@ -461,35 +462,31 @@ async function main() {
       name: `squad-${serverId}`,
       onLine,
       onStarted: () => {
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'tail.started',
-            severity: 'info',
-            serverId,
-            message: `tail started for squad-${serverId}`,
-            payload: { container: `squad-${serverId}` },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'tail.started',
+          severity: 'info',
+          serverId,
+          message: `tail started for squad-${serverId}`,
+          payload: { container: `squad-${serverId}` },
+        });
       },
       onStopped: ({ reason, error }) => {
         // A stream that ended on its own (bridge restart, socket drop, Docker
         // restarting the container) must be re-dialled by the next reconcile.
         if (reason !== 'aborted') onDead();
-        diag
-          .emit({
-            component: 'worker-log-ingest',
-            kind: 'tail.stopped',
-            severity: 'info',
-            serverId,
-            message: `tail stopped for squad-${serverId} (${reason})`,
-            payload: {
-              container: `squad-${serverId}`,
-              reason,
-              ...(error ? { error } : {}),
-            },
-          })
-          .catch(() => undefined);
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'tail.stopped',
+          severity: 'info',
+          serverId,
+          message: `tail stopped for squad-${serverId} (${reason})`,
+          payload: {
+            container: `squad-${serverId}`,
+            reason,
+            ...(error ? { error } : {}),
+          },
+        });
       },
     });
     return { abort };
@@ -526,7 +523,7 @@ async function main() {
         );
       for (const r of sshRows) {
         try {
-          const privateKey = decrypt(encryptionKey, deserialize(Buffer.from(r.blob)));
+          const privateKey = decryptString(encryptionKey, deserializeBlob(Buffer.from(r.blob)));
           wanted.push({
             serverId: r.id,
             beaconPort: r.beaconPort,

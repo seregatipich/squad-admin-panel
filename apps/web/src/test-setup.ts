@@ -4,11 +4,18 @@
  * держал собственную копию полифилла `<dialog>`; теперь это делается один раз
  * здесь, и новый тест получает то же окружение без копирования.
  *
- * Импорт jest-dom регистрирует матчеры (`toBeInTheDocument` и др.) и заодно
- * подключает их типы ко всей программе `tsc`, поэтому файл лежит внутри `src/`.
+ * Всё, что нужно только DOM, подключается условно: файл без
+ * `// @vitest-environment happy-dom` (или `jsdom`) идёт в чистом node, и
+ * загружать для него testing-library, jest-dom и вместе с ними react-dom — это
+ * около четверти секунды CPU на файл впустую. Условие `typeof document` решает
+ * автоматически: стоит добавить файлу pragma DOM-среды — он получает всю
+ * подготовку, ничего больше менять не нужно. Контракт закреплён в
+ * `test-setup-node.test.ts` и `test-setup.test.ts`.
+ *
+ * Динамический импорт jest-dom регистрирует матчеры (`toBeInTheDocument` и др.)
+ * и заодно подключает их типы ко всей программе `tsc`, поэтому файл лежит
+ * внутри `src/`.
  */
-import { configure } from '@testing-library/react';
-import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { invalidateReadCache } from './lib/read-cache';
 
@@ -19,18 +26,23 @@ import { invalidateReadCache } from './lib/read-cache';
  */
 afterEach(() => invalidateReadCache());
 
-/**
- * testing-library's `findBy*`/`waitFor` default to a ~1000ms polling window
- * (`asyncUtilTimeout`), which is fine on an idle machine but flakes under
- * real host contention: several suites here run in parallel worker threads,
- * and a component whose `useEffect` fetch only resolves a macrotask or two
- * late (GC pause, scheduler backlog) can miss the window even though nothing
- * about the component is actually broken. This covers testing-library's
- * `findBy*`/`waitFor` only: vitest's own `vi.waitFor` keeps its separate 1000ms
- * default and must be given `{ timeout }` explicitly (or replaced with the
- * testing-library `waitFor`) where a suite still uses it.
- */
-configure({ asyncUtilTimeout: 5000 });
+if (typeof document !== 'undefined') {
+  const { configure } = await import('@testing-library/react');
+  await import('@testing-library/jest-dom/vitest');
+
+  /**
+   * testing-library's `findBy*`/`waitFor` default to a ~1000ms polling window
+   * (`asyncUtilTimeout`), which is fine on an idle machine but flakes under
+   * real host contention: several suites here run in parallel worker threads,
+   * and a component whose `useEffect` fetch only resolves a macrotask or two
+   * late (GC pause, scheduler backlog) can miss the window even though nothing
+   * about the component is actually broken. This covers testing-library's
+   * `findBy*`/`waitFor` only: vitest's own `vi.waitFor` keeps its separate 1000ms
+   * default and must be given `{ timeout }` explicitly (or replaced with the
+   * testing-library `waitFor`) where a suite still uses it.
+   */
+  configure({ asyncUtilTimeout: 5000 });
+}
 
 /**
  * Ни одна тестовая DOM-среда не ведёт `<dialog>` как браузер: jsdom 29 знает

@@ -18,7 +18,7 @@ function serviceBlock(name: string): string {
   for (let i = start + 1; i < lines.length; i++) {
     const l = lines[i];
     // Next top-level key (`volumes:`) or next 2-space-indented service key.
-    if (/^\S/.test(l) || /^ {2}\S/.test(l)) {
+    if (/^\S/.test(l!) || /^ {2}\S/.test(l!)) {
       end = i;
       break;
     }

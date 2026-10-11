@@ -30,11 +30,11 @@ export const sessions = pgTable(
     scope: text('scope').notNull().default('panel'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    playerIdIdx: index('sessions_player_id_idx').on(table.playerId),
-    expiresAtIdx: index('sessions_expires_at_idx').on(table.expiresAt),
-    scopeChk: check('sessions_scope_chk', sql`${table.scope} IN ('panel','self_service')`),
-  }),
+  (table) => [
+    index('sessions_player_id_idx').on(table.playerId),
+    index('sessions_expires_at_idx').on(table.expiresAt),
+    check('sessions_scope_chk', sql`${table.scope} IN ('panel','self_service')`),
+  ],
 );
 
 export type SessionRow = typeof sessions.$inferSelect;

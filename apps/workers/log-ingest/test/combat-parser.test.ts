@@ -33,7 +33,7 @@ const REVIVE_LINE = `[2026.07.05-12.00.03:000][103]LogSquad: MedicCarol (Online 
 
 describe('parseCombat damage/wound/death', () => {
   it('parses a damage line into attacker + victim + weapon + amount', () => {
-    const parsed = parseCombatDamage(line(DAMAGE_LINE)) as ParsedCombat;
+    const parsed = parseCombatDamage(line(DAMAGE_LINE)!) as ParsedCombat;
     expect(parsed.kind).toBe('combat_damage');
     expect(parsed.victim.name).toBe('VictimBob');
     expect(parsed.attacker?.name).toBe('AttackerAlice');
@@ -45,7 +45,7 @@ describe('parseCombat damage/wound/death', () => {
   });
 
   it('parses a wound line with negative KillingDamage', () => {
-    const parsed = parseCombatWound(line(WOUND_LINE)) as ParsedCombat;
+    const parsed = parseCombatWound(line(WOUND_LINE)!) as ParsedCombat;
     expect(parsed.kind).toBe('combat_wound');
     expect(parsed.victim.name).toBe('VictimBob');
     expect(parsed.attacker?.eosId).toBe(ALICE_EOS);
@@ -54,7 +54,7 @@ describe('parseCombat damage/wound/death', () => {
   });
 
   it('parses a death line', () => {
-    const parsed = parseCombatDeath(line(DEATH_LINE)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(DEATH_LINE)!) as ParsedCombat;
     expect(parsed.kind).toBe('combat_death');
     expect(parsed.victim.name).toBe('VictimBob');
     expect(parsed.attacker?.name).toBe('AttackerAlice');
@@ -63,15 +63,15 @@ describe('parseCombat damage/wound/death', () => {
   });
 
   it('dispatches by category through parseCombat', () => {
-    expect(parseCombat(line(DAMAGE_LINE))?.kind).toBe('combat_damage');
-    expect(parseCombat(line(WOUND_LINE))?.kind).toBe('combat_wound');
-    expect(parseCombat(line(DEATH_LINE))?.kind).toBe('combat_death');
-    expect(parseCombat(line(REVIVE_LINE))?.kind).toBe('combat_revive');
+    expect(parseCombat(line(DAMAGE_LINE)!)?.kind).toBe('combat_damage');
+    expect(parseCombat(line(WOUND_LINE)!)?.kind).toBe('combat_wound');
+    expect(parseCombat(line(DEATH_LINE)!)?.kind).toBe('combat_death');
+    expect(parseCombat(line(REVIVE_LINE)!)?.kind).toBe('combat_revive');
   });
 
   it('resolves an EOS-only attacker (no steam id in the line)', () => {
     const raw = `[2026.07.05-12.05.00:000][200]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from EosOnly (Online IDs: EOS: ${BOB_EOS}) caused by BP_M4_C`;
-    const parsed = parseCombatDeath(line(raw)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(raw)!) as ParsedCombat;
     expect(parsed.attacker?.eosId).toBe(BOB_EOS);
     expect(parsed.attacker?.steamId64).toBeNull();
   });
@@ -79,7 +79,7 @@ describe('parseCombat damage/wound/death', () => {
 
 describe('parseCombat revive', () => {
   it('parses medic and revived with both identities', () => {
-    const parsed = parseCombatRevive(line(REVIVE_LINE)) as ParsedCombat;
+    const parsed = parseCombatRevive(line(REVIVE_LINE)!) as ParsedCombat;
     expect(parsed.kind).toBe('combat_revive');
     expect(parsed.attacker?.name).toBe('MedicCarol');
     expect(parsed.attacker?.eosId).toBe(CAROL_EOS);
@@ -94,14 +94,14 @@ describe('parseCombat revive', () => {
 describe('parseCombat edge cases', () => {
   it('flags a suicide when attacker equals victim', () => {
     const raw = `[2026.07.05-12.10.00:000][300]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:LoneWolf KillingDamage=-100.000000 from LoneWolf (Online IDs: EOS: ${BOB_EOS} steam: 76561198000000009) caused by BP_Grenade_C`;
-    const parsed = parseCombatDeath(line(raw)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(raw)!) as ParsedCombat;
     expect(parsed.isSuicide).toBe(true);
     expect(parsed.attacker?.name).toBe('LoneWolf');
   });
 
   it('treats environmental damage (from nullptr) as no attacker', () => {
     const raw = `[2026.07.05-12.11.00:000][301]LogSquad: Player:VictimBob ActualDamage=15.000000 from nullptr caused by BP_FallDamage_C`;
-    const parsed = parseCombatDamage(line(raw)) as ParsedCombat;
+    const parsed = parseCombatDamage(line(raw)!) as ParsedCombat;
     expect(parsed.attacker).toBeNull();
     expect(parsed.isSuicide).toBe(false);
     expect(parsed.weapon).toBe('BP_FallDamage');
@@ -110,7 +110,7 @@ describe('parseCombat edge cases', () => {
 
   it('does not crash on a bot actor without online ids', () => {
     const raw = `[2026.07.05-12.12.00:000][302]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-80.000000 from BP_Soldier_INS caused by BP_RPG7_C`;
-    const parsed = parseCombatDeath(line(raw)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(raw)!) as ParsedCombat;
     expect(parsed.attacker?.name).toBe('BP_Soldier_INS');
     expect(parsed.attacker?.eosId).toBeNull();
     expect(parsed.attacker?.steamId64).toBeNull();
@@ -118,12 +118,12 @@ describe('parseCombat edge cases', () => {
 
   it('ignores deployable-damage trace lines', () => {
     const raw = `[2026.07.05-12.13.00:000][303]LogSquadTrace: [DedicatedServer]ASQDeployable::TakeDamage(): BP_FOBRadio_C_2 TakeDamage=250.000000 from AttackerAlice caused by BP_C4_C`;
-    expect(parseCombat(line(raw))).toBeNull();
+    expect(parseCombat(line(raw)!)).toBeNull();
   });
 
   it('returns null for unrelated categories', () => {
     const raw = `[2026.07.05-12.14.00:000][304]LogNet: Join succeeded: SomePlayer`;
-    expect(parseCombat(line(raw))).toBeNull();
+    expect(parseCombat(line(raw)!)).toBeNull();
   });
 });
 
@@ -136,7 +136,7 @@ describe('teamkill detection', () => {
 
   it('flags a same-team kill as a teamkill', () => {
     const index = buildTeamIndex(roster);
-    const parsed = parseCombatDeath(line(DEATH_LINE)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(DEATH_LINE)!) as ParsedCombat;
     expect(detectTeamkill(parsed, index)).toBe(true);
   });
 
@@ -145,14 +145,14 @@ describe('teamkill detection', () => {
       { eos_id: ALICE_EOS, steam_id64: ALICE_STEAM, name: 'AttackerAlice', team_id: 1 },
       { eos_id: BOB_EOS, steam_id64: null, name: 'VictimBob', team_id: 2 },
     ]);
-    const parsed = parseCombatDeath(line(DEATH_LINE)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(DEATH_LINE)!) as ParsedCombat;
     expect(detectTeamkill(parsed, index)).toBe(false);
   });
 
   it('does not flag a suicide as a teamkill', () => {
     const raw = `[2026.07.05-12.10.00:000][300]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from VictimBob (Online IDs: EOS: ${BOB_EOS}) caused by BP_Grenade_C`;
     const index = buildTeamIndex(roster);
-    const parsed = parseCombatDeath(line(raw)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(raw)!) as ParsedCombat;
     expect(detectTeamkill(parsed, index)).toBe(false);
   });
 
@@ -160,7 +160,7 @@ describe('teamkill detection', () => {
     const index = buildTeamIndex([
       { eos_id: ALICE_EOS, steam_id64: ALICE_STEAM, name: 'AttackerAlice', team_id: 1 },
     ]);
-    const parsed = parseCombatDeath(line(DEATH_LINE)) as ParsedCombat;
+    const parsed = parseCombatDeath(line(DEATH_LINE)!) as ParsedCombat;
     expect(detectTeamkill(parsed, index)).toBe(false);
   });
 

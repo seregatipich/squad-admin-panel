@@ -92,7 +92,6 @@ describe('ServerRingBuffer', () => {
     buf.push(chat(SERVER_B, 'b1'));
     buf.push(serverDeleted(SERVER_B));
     expect(ids(buf.tail())).toEqual(['a1']);
-    expect(buf.serverCount()).toBe(1);
   });
 
   it('returns a copy, so callers cannot mutate the stored tail', () => {
