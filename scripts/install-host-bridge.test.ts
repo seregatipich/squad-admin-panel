@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   copyScript,
   executable,
@@ -251,6 +252,42 @@ describe('install-host-bridge unprivileged media and journal access (#157)', () 
       !commands.some((line) => line.startsWith('install|') || line.startsWith('useradd|')),
       commands.join('\n'),
     );
+  });
+});
+
+describe('install-host-bridge runtime directories', () => {
+  it('installs the tmpfiles.d snippet and applies it on a first install and on every re-run', () => {
+    const fixture = installerFixture();
+    const snippet = path.join(
+      fixture.repository,
+      'apps/bridge/deploy/panel-host-bridge.tmpfiles.conf',
+    );
+    for (const result of [fixture.install(), fixture.install()]) {
+      assert.equal(result.status, 0, result.stderr);
+      const installed = result.commands.indexOf(
+        `install|-m|0644|${snippet}|/etc/tmpfiles.d/panel-host-bridge.conf`,
+      );
+      const applied = result.commands.indexOf(
+        'systemd-tmpfiles|--create|/etc/tmpfiles.d/panel-host-bridge.conf',
+      );
+      assert.ok(installed >= 0, result.commands.join('\n'));
+      assert.ok(applied > installed, result.commands.join('\n'));
+    }
+  });
+
+  it('ships a snippet that keeps the sidecar config root group-writable for the panel group', () => {
+    const snippet = readFileSync(
+      fileURLToPath(
+        new URL('../apps/bridge/deploy/panel-host-bridge.tmpfiles.conf', import.meta.url),
+      ),
+      'utf8',
+    );
+    const lines = snippet
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .map((line) => line.trim().split(/\s+/))
+      .filter((fields) => fields[1] === '/run/squad-panel/rnsquadjs');
+    assert.deepEqual(lines, [['d', '/run/squad-panel/rnsquadjs', '0770', 'root', 'panel', '-']]);
   });
 });
 

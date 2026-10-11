@@ -14,7 +14,7 @@ The bridge itself reads no env vars at runtime — its allowlists are compiled i
 
 - `Type=notify` — bridge signals readiness to systemd.
 - `ProtectHome=yes` — the bridge cannot read `/root/`. Harmless docker-CLI warnings about `/root/.docker/config.json` are expected.
-- `CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_FOWNER` — `CAP_NET_ADMIN` for `ufw`; `CAP_CHOWN` + `CAP_FOWNER` so `container_run_rnsquadjs` can hand the sidecar's `sock/` directory to uid 1001 and re-assert its mode. The installer's drop-in adds `CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE`; drop-ins only add to the set. **After changing the unit, re-run `scripts/install-host-bridge.sh`** (it reinstalls the unit, reloads systemd and restarts the service whenever the binary, a unit or the drop-in changed — systemd applies the sandbox only at process start). At startup the bridge reads its own `CapBnd` and logs an error naming any missing required capability (`CAP_CHOWN`, `CAP_FOWNER`, `CAP_NET_ADMIN`), so a host left on an older unit is visible in `journalctl -u panel-host-bridge` instead of surfacing later as `chown sidecar dir "sock": operation not permitted`.
+- `CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_FOWNER` — `CAP_NET_ADMIN` for `ufw`; `CAP_CHOWN` + `CAP_FOWNER` so `container_run_rnsquadjs` can hand the sidecar's `sock/` directory to uid 1001, the config directories to `root:panel` and `config.json` to `root:1001`, and re-assert modes on inodes it does not own (the bridge has no `CAP_DAC_*` on an install outside `/home`, so it never opens those directories for reading — see [`container_run_rnsquadjs`](api.md#rnsquadjs-sidecar-config-tree)). The installer's drop-in adds `CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE`; drop-ins only add to the set. **After changing the unit, re-run `scripts/install-host-bridge.sh`** (it reinstalls the unit, reloads systemd and restarts the service whenever the binary, a unit or the drop-in changed — systemd applies the sandbox only at process start). At startup the bridge reads its own `CapBnd` and logs an error naming any missing required capability (`CAP_CHOWN`, `CAP_FOWNER`, `CAP_NET_ADMIN`), so a host left on an older unit is visible in `journalctl -u panel-host-bridge` instead of surfacing later as `chown sidecar dir "sock": operation not permitted`.
 - `ReadWritePaths=` — limited to `/var/lib/squad-panel`, `/run`, and `/var/log/panel-host-bridge`.
 - Socket activation via [`apps/bridge/deploy/panel-host-bridge.socket`](../../../apps/bridge/deploy/panel-host-bridge.socket): `SocketMode=0660`, `SocketGroup=panel`, owned by root.
 
@@ -31,7 +31,14 @@ The bridge expects these paths on the host (created by [`scripts/install-host-br
 
 /var/lib/docker/volumes/squad-depot/
 └── _data/SquadGame/...   # populated by depot_update; RO mount in containers
+
+/run/squad-panel/rnsquadjs/         # root:panel 0770 — tmpfiles.d, re-asserted on every sidecar launch
+└── {uuid}/                         # root:panel 0770 — the api writes config.json here
+    ├── config.json                 # root:1001 0640 — read-only bind into the sidecar
+    └── sock/                       # 1001 0770 — the only sidecar-writable level
 ```
+
+`/run` is a tmpfs, so the RNSquadJS tree is recreated at boot by the `d /run/squad-panel/rnsquadjs 0770 root panel -` line of [`panel-host-bridge.tmpfiles.conf`](../../../apps/bridge/deploy/panel-host-bridge.tmpfiles.conf); the installer copies it to `/etc/tmpfiles.d/panel-host-bridge.conf` and applies it with `systemd-tmpfiles --create`, which also fixes the owner and mode of a directory that already exists. Ownership and modes of the per-server levels are the bridge's job, see [`container_run_rnsquadjs`](api.md#rnsquadjs-sidecar-config-tree).
 
 ## Group membership
 
