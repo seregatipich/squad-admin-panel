@@ -18,7 +18,7 @@ const harness = vi.hoisted(() => {
 });
 
 vi.mock('ioredis', () => {
-  const client = () => {
+  function client() {
     const instance = {
       on: vi.fn(),
       quit: vi.fn().mockResolvedValue('OK'),
@@ -29,7 +29,7 @@ vi.mock('ioredis', () => {
     };
     harness.redisClients.push(instance);
     return instance;
-  };
+  }
   return { default: vi.fn(client) };
 });
 vi.mock('@squad/db', async (importOriginal) => ({
