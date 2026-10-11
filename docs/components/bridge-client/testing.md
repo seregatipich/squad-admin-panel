@@ -46,7 +46,7 @@ Seven cases:
 
 ## What is not covered by unit tests
 
-- All 27 RPC method param shapes — covered by E2E forbidden/success pairs where the API exposes the method.
+- All 29 RPC method param shapes — covered by E2E forbidden/success pairs where the API exposes the method.
 - `depotUpdate` streaming — structurally identical to `containerLogsFollow`; covered by E2E.
 - The Go-side computation behind `panel_disk_usage` is covered by Go unit tests in `apps/bridge/internal/handlers/handlers_test.go` (with stubbed `du`/`statfs`/`docker df` injectors). E2E coverage against the real socket is in `apps/api/test/e2e/bridge-rpc.e2e.test.ts` — one case asserts the result shape (host capacity, panel ≤ used, array fields, ISO timestamp, cache age), the other asserts that two consecutive calls return identical `computed_at` and advance `cache_age_seconds` (5-min in-bridge cache). The handler takes no params and ignores client-supplied keys, so there is no separate forbidden path.
 

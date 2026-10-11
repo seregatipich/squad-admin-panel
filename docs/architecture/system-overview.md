@@ -32,7 +32,7 @@
    - Inserts one `config_versions` baseline row per file.
    - Adds `ufw` rules for game/query/beacon/RCON ports.
    - Calls `bridge.container_run` with the structured spec; the bridge composes `docker run -d --network host --user 1001:1001 --read-only -v squad-depot:/squad:ro -v .../configs:/squad/SquadGame/ServerConfig:rw -v .../saved:/squad/SquadGame/Saved:rw squad-server:latest`.
-4. `plugins/status-reconciler.ts` polls `container_inspect` every 4 s and flips `servers.status` to `running` when the container is up.
+4. `plugins/status-reconciler.ts` polls Docker (`container_inspect_batch`, one fork per tick) every 4 s and flips `servers.status` to `running` when the container is up.
 5. `worker-rcon` notices the running server, AUTHs, starts polling.
 
 ### Connect an existing (external) Squad server

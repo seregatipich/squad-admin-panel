@@ -27,7 +27,7 @@ The bridge daemon is activated by systemd socket at that path, mode `0660 root:p
 
 ## Method-specific timeouts
 
-Hardcoded in `client.ts`:
+Per-method timeouts live in one table, `BRIDGE_METHOD_POLICY` in [`bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts), next to whether the method is retried on a transport failure (`retry`), whether a timeout leaves its outcome unknown (`outcomeUnknown`) and whether it streams (`streaming`); a method without `timeoutMs` uses `defaultTimeoutMs`. Current values:
 
 | Method | Timeout |
 |---|---|
@@ -36,7 +36,9 @@ Hardcoded in `client.ts`:
 | `containerStop` | 120 s |
 | `containerRm` | 30 s |
 | `containerInspect` | 10 s |
+| `containerInspectBatch` | 15 s |
 | `containerStats` | 10 s |
+| `containerStatsBatch` | 30 s |
 | `hostAgentRestart` | 5 s |
 | `containerLogsFollow` | `Infinity` |
 | `depotUpdate` | 3 600 s (1 hour) |

@@ -473,7 +473,7 @@ Plugins decorate the Fastify instance and `FastifyRequest` so route handlers can
 | `request.user` / `request.session` / `request.apiTokenId` | see [`plugins/types.ts`](../../../apps/api/src/plugins/types.ts) | [`plugins/auth.ts`](../../../apps/api/src/plugins/auth.ts) | Authenticated identity (cookie session or API token). |
 | `app.encryptionKey` | `Buffer` (32 B) | server bootstrap | Symmetric key for `crypto.ts`. |
 | `app.config` | `AppConfig` | server bootstrap | Validated env. |
-| `app.statusReconciler` | reconciler stats handle | [`plugins/status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) | Polls `container_inspect` every 4 s. |
+| `app.statusReconciler` | reconciler stats handle | [`plugins/status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) | Polls `container_inspect_batch` every 4 s (settled `stopped`/`ready` rows every 30 s). |
 
 The diag decoration is registered in [`server.ts`](../../../apps/api/src/server.ts) immediately after `redisPlugin` so it sees a live ioredis connection. Inside route handlers prefer `req.diag.emit(...)` so the request id is threaded automatically; module-level code (plugins, workers reused inside the API) may call `app.diag.emit(...)` directly with an explicit `requestId` or none.
 
