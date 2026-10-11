@@ -1,6 +1,6 @@
 name: ci
 # Verification runs on ephemeral GitHub-hosted Ubuntu VMs (the repository is
-# public, so hosted minutes are free) and only for what reaches `master` — a
+# private: its hosted minutes count against the plan's quota) and only for what reaches `master` — a
 # fast-forward promotion of `dev` — or a manual dispatch. `dev` itself deploys
 # straight to the development stand without tests (deploy.yml);
 # the local pre-push hook is the fast first check and this workflow is the
@@ -82,6 +82,53 @@ jobs:
       - name: Run solve-issues runner tests
         run: pnpm run solve:issues:test
       - run: pnpm turbo run typecheck --concurrency=4
+      # The two vulnerability scans below and the SBOM are warn-only: the known advisories are worked
+      # down in remediation waves first. To make a scan blocking, drop its `continue-on-error`.
+      - name: pnpm audit of the production dependencies (warn-only)
+        continue-on-error: true
+        run: |
+          pnpm audit --prod --audit-level=high || {
+            echo "::warning title=pnpm audit::the production dependencies have high or critical advisories (warn-only, see the step log)"
+            exit 1
+          }
+      # Pinned by version and checksum; bump both together by hand (Dependabot does not track them).
+      - name: OSV scan of pnpm-lock.yaml (warn-only)
+        continue-on-error: true
+        env:
+          OSV_SCANNER_VERSION: 2.6.0
+          OSV_SCANNER_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+        run: |
+          binary="${RUNNER_TEMP}/osv-scanner"
+          curl -sSfL -o "${binary}" "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  ${binary}" | sha256sum -c -
+          chmod +x "${binary}"
+          "${binary}" scan source --lockfile pnpm-lock.yaml || {
+            echo "::warning title=OSV::pnpm-lock.yaml has packages with known vulnerabilities (warn-only, see the step log)"
+            exit 1
+          }
+      # SBOM of the workspace (SLSA level 1 provenance material). The images carry no BuildKit
+      # attestations on purpose (docker/docker-bake.hcl keeps their digests stable), so the SBOM is
+      # produced from the lockfiles instead. node_modules is excluded so syft reads pnpm-lock.yaml.
+      - name: Generate the SBOM (master only, warn-only)
+        id: sbom
+        if: github.ref == 'refs/heads/master'
+        continue-on-error: true
+        env:
+          SYFT_IMAGE: anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa
+        run: |
+          docker run --rm -v "${GITHUB_WORKSPACE}:/src:ro" -v "${RUNNER_TEMP}:/out" "${SYFT_IMAGE}" \
+            dir:/src --exclude '**/node_modules/**' \
+            --source-name squad-admin-panel --source-version "${GITHUB_SHA}" \
+            -o cyclonedx-json=/out/sbom.cdx.json
+      - name: Upload the SBOM
+        if: steps.sbom.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sbom-cyclonedx
+          path: ${{ runner.temp }}/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
 
   # The API suite is split by test file over four VMs. It needs no build and no
   # migration step: the harness builds its template database from the SQL

@@ -340,8 +340,8 @@ runs-on: ubuntu-24.04
   collaborators require approval (repository setting), because a fork's pull
   request can carry its own workflow file.
 
-The repository is public on a personal account: hosted minutes are free and
-runner groups do not exist. `scripts/test-ci-runner-strategy.sh` fails CI if a job
+The repository is private on a personal account: hosted minutes count against the
+plan's quota and runner groups do not exist. `scripts/test-ci-runner-strategy.sh` fails CI if a job
 leaves the hosted image, the deploy leaves the `stand` environment, or any
 workflow selects a runner group or a self-hosted runner.
 
