@@ -10,11 +10,11 @@ import { KeyIcon, LogoutIcon, PaletteIcon, SearchIcon, UserIcon } from '@/compon
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
 import { t } from '@/i18n/translate';
-import { apiResult } from '@/lib/api';
 import { openCommandPalette } from '@/lib/commandPalette';
 import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } from '@/lib/nav';
 import { fitNavEntries } from '@/lib/nav-overflow';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 // The customizer (preset tables, modal) is not needed to paint the page:
 // `/theme-init.js` already replays the saved theme before the first paint, so
@@ -55,44 +55,30 @@ const PENDING_REPORTS_DEBOUNCE_MS = 400;
  * count.
  */
 function usePendingReportsCount(): number {
-  const [count, setCount] = useState(0);
-  const requestRef = useRef<AbortController | null>(null);
+  // A failed refresh keeps the last count instead of claiming an empty queue.
+  const { data, refresh } = useApiResource<{ total?: number }>(
+    '/api/v1/reports?status=pending&page=1&page_size=1',
+  );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const refresh = useCallback(() => {
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
-    apiResult<{ total?: number }>('/api/v1/reports?status=pending&page=1&page_size=1', {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        // A failed refresh keeps the last count instead of claiming an empty queue.
-        if (res.ok) setCount(res.data.total ?? 0);
-      })
-      .catch(() => {});
-  }, []);
 
   const scheduleRefresh = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       debounceRef.current = null;
-      refresh();
+      void refresh();
     }, PENDING_REPORTS_DEBOUNCE_MS);
   }, [refresh]);
 
-  useEffect(() => {
-    refresh();
-    return () => {
+  useEffect(
+    () => () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      requestRef.current?.abort();
-    };
-  }, [refresh]);
+    },
+    [],
+  );
   useLiveSubscription('report.created', scheduleRefresh);
   useLiveSubscription('report.updated', scheduleRefresh);
 
-  return count;
+  return data?.total ?? 0;
 }
 
 /** Whether any page inside `group` carries the pending-reports badge. */

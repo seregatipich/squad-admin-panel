@@ -1,15 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Badge, Button, InlineBanner, Skeleton } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { fmtDuration, MODE_HEX } from './presence';
-import {
-  type PrimetimeRange,
-  type PrimetimeResponse,
-  parsePrimetime,
-  primetimeUrl,
-} from './primetime';
+import { type PrimetimeRange, parsePrimetime, primetimeUrl } from './primetime';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** Столбцы — обычные часы, пик — те же цвета, что у режимов присутствия. */
@@ -38,54 +33,27 @@ function hourLabel(hour: number, seconds: number): string {
 /**
  * «Праймтайм» block: when in the day the player usually plays.
  *
- * The body is validated before rendering (#456), and a retry re-runs the
- * load effect (#451). Each hour is a labelled `role="img"` bar, not a button:
- * it has no action, and the hover caption is a pointer convenience on top of
+ * The body is validated before rendering (#456) and a retry refetches (#451).
+ * Each hour is a labelled `role="img"` bar, not a button: it has no action,
+ * and the hover caption is a pointer convenience on top of
  * labels a screen reader already announces (#458).
  */
 export function PrimetimeSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<PrimetimeResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, errorMessage, refresh } = useApiResource(primetimeUrl(playerId), {
+    parse: parsePrimetime,
+  });
   const [hoverHour, setHoverHour] = useState<number | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    apiFetch<unknown>(primetimeUrl(playerId), { signal: controller.signal })
-      .then((json) => {
-        const body = parsePrimetime(json);
-        if (!body) throw new Error('Некорректный ответ сервера');
-        if (!cancelled) setData(body);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeHttpError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
 
   const maxSeconds = useMemo(() => (data ? Math.max(1, ...data.histogram) : 1), [data]);
 
-  if (error) {
+  if (errorMessage) {
     return (
       <InlineBanner
         tone="crit"
         title="Не удалось загрузить праймтайм"
-        description={error}
+        description={errorMessage}
         action={
-          <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+          <Button size="sm" onClick={() => void refresh()}>
             Повторить
           </Button>
         }
@@ -93,7 +61,7 @@ export function PrimetimeSection({ playerId }: { playerId: string }) {
     );
   }
 
-  if (loading || !data) {
+  if (!data) {
     return <Skeleton variant="card" label="Загрузка праймтайма" />;
   }
 

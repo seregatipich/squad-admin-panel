@@ -1,14 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, Card, CardBody, CardHeader, InlineBanner, Skeleton } from '@/components/ui';
 import { apiResult, describeHttpError } from '@/lib/api';
 import { formatDateOnly } from '@/lib/format';
+import { hasPermission } from '@/lib/me-context';
+import { useSectionResource } from '@/lib/use-section-resource';
 import {
   buildDiscordLinkUrl,
   buildForceUnlinkUrl,
   DISCORD_OAUTH_LOGIN_URL,
-  type DiscordLinkResponse,
   parseDiscordLink,
   SELF_UNLINK_URL,
 } from './discord-link';
@@ -38,10 +39,10 @@ interface UnlinkAttempt {
  * viewer's permissions changed since `me` was loaded.
  */
 export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Viewer | null }) {
-  const [data, setData] = useState<DiscordLinkResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, hidden, error, refresh, setData } = useSectionResource(
+    buildDiscordLinkUrl(playerId),
+    { parse: parseDiscordLink },
+  );
   const [actionError, setActionError] = useState<{
     message: string;
     attempt: UnlinkAttempt;
@@ -49,49 +50,10 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
   const [busy, setBusy] = useState(false);
   const [forceForbidden, setForceForbidden] = useState(false);
 
-  /**
-   * Загрузка привязки. Возвращает отмену — та же функция служит и эффектом
-   * монтирования, и обработчиком «Повторить», поэтому повторная попытка
-   * повторяет ровно тот же запрос.
-   */
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    setForceForbidden(false);
-    apiResult<unknown>(buildDiscordLinkUrl(playerId))
-      .then((res) => {
-        if (res.ok) return res.data;
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return null;
-        }
-        throw res.error;
-      })
-      .then((body) => {
-        if (cancelled || !body) return;
-        const parsed = parseDiscordLink(body);
-        if (!parsed) throw new Error('invalid response shape');
-        setData(parsed);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
-
   if (hidden) return null;
 
   const isSelf = me !== null && me.player_id === playerId;
-  const canForceUnlink = me !== null && !isSelf && me.permissions.includes('user:manage_roles');
+  const canForceUnlink = !isSelf && hasPermission(me, 'user:manage_roles');
 
   async function unlink(attempt: UnlinkAttempt): Promise<void> {
     setBusy(true);
@@ -110,7 +72,8 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
         // The link was already removed elsewhere (another tab, another
         // operator): re-sync instead of showing an error for a stale state.
         if (res.error.status === 404) {
-          load();
+          setForceForbidden(false);
+          void refresh();
           return;
         }
         throw res.error;
@@ -135,9 +98,9 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
         {error ? (
           <InlineBanner
             tone="crit"
-            title={`Ошибка загрузки Discord-линковки: ${error}`}
+            title={`Ошибка загрузки Discord-линковки: ${describeHttpError(error)}`}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

@@ -8,6 +8,7 @@ import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
 import { invalidateReadCache } from '@/lib/read-cache';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 /** Действие модерации над одним игроком прямо из строки ростера. */
 type QuickAction = 'warn' | 'kick' | 'ban';
@@ -125,7 +126,13 @@ export function QuickModerationDialog({
   const [banSubjects, setBanSubjects] = useState<Set<BanSubject>>(new Set(['eos']));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  // Шаблоны подгружаются один раз на открытие окна и являются необязательным
+  // украшением: при ошибке (или не-массиве: ошибка прокси, устаревший бэкенд)
+  // список остаётся пустым, а поле причины работает.
+  const templatesBody = useApiResource<MessageTemplate[]>(
+    request ? '/api/v1/message-templates' : null,
+  ).data;
+  const templates = Array.isArray(templatesBody) ? templatesBody : [];
   const reasonId = useId();
   const lengthId = useId();
 
@@ -148,26 +155,6 @@ export function QuickModerationDialog({
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
   }, [open, banLengths, request?.banSubject]);
-
-  // Шаблоны подгружаются один раз на открытие окна и являются необязательным
-  // украшением: при ошибке список остаётся пустым, а поле причины работает.
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await apiFetch<MessageTemplate[]>('/api/v1/message-templates');
-        // Ответ не всегда массив (ошибка прокси, устаревший бэкенд): кривое
-        // тело не должно уронить окно — шаблоны просто не появятся.
-        if (!cancelled) setTemplates(Array.isArray(list) ? list : []);
-      } catch {
-        if (!cancelled) setTemplates([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
 
   if (!request) return null;
 

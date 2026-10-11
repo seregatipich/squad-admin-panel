@@ -25,7 +25,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
-import { usePolledResource } from '@/lib/use-polled-resource';
+import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
 import { prefetchPlayerCard } from './player-card-prefetch';
 import type { QuickRequest } from './QuickModerationDialog';
 import { quickAbilities } from './quick-abilities';
@@ -142,23 +142,18 @@ export const LivePlayers = memo(function LivePlayers({
   const [dmTarget, setDmTarget] = useState<DirectMessageTarget | null>(null);
   // Активные метки игроков — один сводный запрос на весь ростер вместо
   // запроса на строку; без `player:view` флажок меток просто не рисуется.
-  const [marksByPlayer, setMarksByPlayer] = useState<ReadonlyMap<string, RosterMark[]>>(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items?: MarksSummaryItem[] }>('/api/v1/marks/active-summary');
-        if (cancelled || !Array.isArray(body.items)) return;
-        setMarksByPlayer(new Map(body.items.map((entry) => [entry.player_id, entry.marks ?? []])));
-      } catch {
-        // Нет права или старый бэкенд — метки не показываем.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const marksSummary = useApiResource<{ items?: MarksSummaryItem[] }>(
+    '/api/v1/marks/active-summary',
+  ).data;
+  const marksByPlayer = useMemo<ReadonlyMap<string, RosterMark[]>>(
+    () =>
+      new Map(
+        Array.isArray(marksSummary?.items)
+          ? marksSummary.items.map((entry) => [entry.player_id, entry.marks ?? []])
+          : [],
+      ),
+    [marksSummary],
+  );
 
   const canBulk = BULK_KEYS.some((key) => modPermissions.includes(key));
 

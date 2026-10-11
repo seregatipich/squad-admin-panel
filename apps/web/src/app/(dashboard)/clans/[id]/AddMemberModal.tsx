@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Button,
   EmptyState,
@@ -9,8 +9,8 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { SEARCH_MIN_CHARS, type SearchCandidate } from './roster-model';
 
 /**
@@ -32,49 +32,20 @@ export function AddMemberModal({
   allowDeputy: boolean;
 }) {
   const [term, setTerm] = useState('');
-  const [results, setResults] = useState<SearchCandidate[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [role, setRole] = useState('member');
   const addRoleId = useId();
 
-  // SearchField already debounces onCommit (see its own `delay` prop); a
-  // second timer here only doubled the wait before a request and added a
-  // second place for a stale response to race a newer one. The effect runs
-  // straight off the committed `term`, with a `cancelled` guard so an older
-  // request never overwrites a newer one's results.
-  useEffect(() => {
-    const trimmed = term.trim();
-    if (trimmed.length < SEARCH_MIN_CHARS) {
-      setResults([]);
-      setSearching(false);
-      setSearchError(null);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    setSearchError(null);
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items: SearchCandidate[] }>(
-          `/api/v1/players/search?q=${encodeURIComponent(trimmed)}`,
-        );
-        if (!cancelled) setResults(body.items);
-      } catch (e) {
-        // Results of the previous term would otherwise stay on screen as if
-        // they answered this one.
-        if (!cancelled) {
-          setResults([]);
-          setSearchError(describeLoadError(e));
-        }
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [term]);
+  // SearchField already debounces onCommit (see its own `delay` prop), so the
+  // committed `term` is the resource key; a stale answer never reaches state.
+  const trimmed = term.trim();
+  const search = useApiResource<{ items: SearchCandidate[] }>(
+    trimmed.length < SEARCH_MIN_CHARS
+      ? null
+      : `/api/v1/players/search?q=${encodeURIComponent(trimmed)}`,
+  );
+  const results = search.data?.items ?? [];
+  const searching = search.loading;
+  const searchError = search.error ? describeLoadError(search.error) : null;
 
   return (
     <Modal

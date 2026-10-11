@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { t } from '@/i18n/translate';
-import { apiResult } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 interface ServerChip {
   id: string;
@@ -24,6 +24,8 @@ const CONTEXT_PREFIXES = ['/dashboard', '/servers', '/statistics', '/matches', '
  * server) costs one `GET /api/v1/servers` instead of one per event.
  */
 const REFRESH_DEBOUNCE_MS = 500;
+
+const NO_SERVERS: ServerChip[] = [];
 
 const STATUS_DOT: Record<string, string> = {
   running: 'bg-good',
@@ -56,7 +58,6 @@ const STATUS_DOT: Record<string, string> = {
  */
 export function ServerBar() {
   const pathname = usePathname() ?? '';
-  const [servers, setServers] = useState<ServerChip[]>([]);
   const barRef = useRef<HTMLElement>(null);
 
   const inContext = CONTEXT_PREFIXES.some(
@@ -65,51 +66,47 @@ export function ServerBar() {
 
   const inContextRef = useRef(inContext);
   inContextRef.current = inContext;
-  const requestRef = useRef<AbortController | null>(null);
+  // Outside the pages where the bar is shown the list is neither fetched nor kept.
+  const serversRead = useApiResource<{ items?: ServerChip[] }>(
+    inContext ? '/api/v1/servers' : null,
+  );
+  // A failed refresh keeps the last known list: dropping it would hide the
+  // whole switcher until some later event happened to refetch.
+  const { refresh, setData } = serversRead;
+  const servers = serversRead.data?.items ?? NO_SERVERS;
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const refresh = useCallback(() => {
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
-    apiResult<{ items?: ServerChip[] }>('/api/v1/servers', { signal: controller.signal })
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        // A failed refresh keeps the last known list: dropping it would hide the
-        // whole switcher until some later event happened to refetch.
-        if (res.ok) setServers(res.data.items ?? []);
-      })
-      .catch(() => {});
-  }, []);
 
   const scheduleRefresh = useCallback(() => {
     if (!inContextRef.current) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       debounceRef.current = null;
-      refresh();
+      void refresh();
     }, REFRESH_DEBOUNCE_MS);
   }, [refresh]);
 
-  const onRconStatus = useCallback((event: Extract<LiveEvent, { type: 'rcon.status' }>) => {
-    if (!inContextRef.current) return;
-    const { server_id: serverId, player_count: playerCount } = event.data;
-    if (playerCount === undefined) return;
-    setServers((prev) =>
-      prev.map((server) =>
-        server.id === serverId ? { ...server, player_count: playerCount } : server,
-      ),
-    );
-  }, []);
+  const onRconStatus = useCallback(
+    (event: Extract<LiveEvent, { type: 'rcon.status' }>) => {
+      if (!inContextRef.current) return;
+      const { server_id: serverId, player_count: playerCount } = event.data;
+      if (playerCount === undefined) return;
+      setData((prev) =>
+        prev?.items
+          ? {
+              ...prev,
+              items: prev.items.map((server) =>
+                server.id === serverId ? { ...server, player_count: playerCount } : server,
+              ),
+            }
+          : prev,
+      );
+    },
+    [setData],
+  );
 
-  useEffect(() => {
-    if (!inContext) return;
-    refresh();
-  }, [inContext, refresh]);
   useEffect(
     () => () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      requestRef.current?.abort();
     },
     [],
   );

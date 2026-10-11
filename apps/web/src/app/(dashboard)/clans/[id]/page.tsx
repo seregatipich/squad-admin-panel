@@ -25,8 +25,9 @@ import {
 import { ApiError, apiFetch } from '@/lib/api';
 import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import type { MeResponse, ServerOption } from '../helpers';
+import type { ServerOption } from '../helpers';
 import { priorityBadge } from '../helpers';
 import { PRIORITY_TONE } from '../priority-tone';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
@@ -176,7 +177,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const allServers = serversBody?.items ?? NO_SERVERS;
   // null until /me answers; RosterPanel waits for it instead of fetching /me itself.
   // A failed read leaves the settings panel hidden.
-  const { data: me, loading: meLoading } = useApiResource<MeResponse>('/api/v1/me');
+  const { me, loading: meLoading } = useMe();
   const canManageClans = meLoading ? null : (me?.can_manage_clans ?? false);
   // The filter lists every known server (not only those seen on the loaded
   // history pages, finding #523); servers found in matches but no longer

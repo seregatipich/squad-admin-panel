@@ -105,7 +105,10 @@ export function useMe(options: { enabled?: boolean } = {}): MeState {
  * @param me The operator from {@link useMe}, or `null` before the answer.
  * @param permission A key of the permission catalogue (`@squad/shared-config`).
  */
-export function hasPermission(me: Me | null, permission: PermissionKey): boolean {
+export function hasPermission(
+  me: Pick<Me, 'permissions'> | null,
+  permission: PermissionKey,
+): boolean {
   return me?.permissions?.includes(permission) ?? false;
 }
 

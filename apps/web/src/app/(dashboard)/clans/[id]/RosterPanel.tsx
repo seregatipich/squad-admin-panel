@@ -17,11 +17,11 @@ import {
 } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { AddMemberModal } from './AddMemberModal';
 import { RosterTable } from './RosterTable';
 import {
   deriveCapabilities,
-  type MeResponse,
   PAGE_LIMIT,
   PRIORITY_LOCK_MS,
   type PriorityErrorBody,
@@ -59,17 +59,16 @@ export default function RosterPanel({
    */
   onViewerManageLevel?: (level: RosterResponse['viewer_manage_level']) => void;
 }) {
-  const [fetchedMe, setMe] = useState<MeResponse | null>(null);
-  const me = useMemo<MeResponse | null>(
-    () =>
-      typeof canManageClans === 'boolean'
-        ? { player_id: '', can_manage_clans: canManageClans }
-        : fetchedMe,
-    [canManageClans, fetchedMe],
+  // The parent usually knows the flag already; without it the panel asks for the session itself.
+  const { me: session } = useMe({ enabled: canManageClans === undefined });
+  const viewerCanManageClans =
+    typeof canManageClans === 'boolean' ? canManageClans : (session?.can_manage_clans ?? false);
+  const me = useMemo(
+    () => ({ player_id: '', can_manage_clans: viewerCanManageClans }),
+    [viewerCanManageClans],
   );
   const [roster, setRoster] = useState<RosterResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [meError, setMeError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortField>('role');
@@ -105,15 +104,6 @@ export default function RosterPanel({
     lockTimeoutsRef.current.set(playerId, timeout);
   }, []);
 
-  const loadMe = useCallback(async () => {
-    try {
-      setMe(await apiFetch<MeResponse>('/api/v1/me'));
-      setMeError(null);
-    } catch (e) {
-      setMeError(describeLoadError(e));
-    }
-  }, []);
-
   const loadRoster = useCallback(async () => {
     const requestId = ++latestRosterRequestRef.current;
     try {
@@ -144,10 +134,6 @@ export default function RosterPanel({
       );
     }
   }, [clanId, q, sort, order, page]);
-
-  useEffect(() => {
-    if (canManageClans === undefined) void loadMe();
-  }, [loadMe, canManageClans]);
 
   useEffect(() => {
     void loadRoster();
@@ -330,19 +316,6 @@ export default function RosterPanel({
         />
 
         <div className="space-y-3 p-3">
-          {meError ? (
-            <InlineBanner
-              tone="warn"
-              title="Не удалось загрузить права доступа"
-              description={`${meError} Кнопки управления составом скрыты, пока права не получены.`}
-              action={
-                <Button size="sm" onClick={() => void loadMe()}>
-                  Повторить
-                </Button>
-              }
-            />
-          ) : null}
-
           {err ? (
             <InlineBanner
               tone="crit"
