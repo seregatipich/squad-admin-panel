@@ -429,7 +429,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.26.9'
+          go-version-file: apps/bridge/go.mod
           cache-dependency-path: apps/bridge/go.sum
       - run: go vet ./...
       # The race detector needs cgo; the hosted Ubuntu image ships a C compiler.

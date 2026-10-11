@@ -527,14 +527,21 @@ grep -Fq 'docker image rm --force "$TOOL_IMG"' "$backup_script" ||
 grep -Fq 'docker buildx build --builder "$CI_BUILDX_BUILDER" --load' "$backup_script" ||
   fail 'backup round-trip does not share the isolated CI builder'
 
+# One Node major everywhere: .nvmrc drives CI and local setups, the images must follow it.
+node_major=$(tr -d '[:space:]' <"$repo_root/.nvmrc")
+for dockerfile in api worker web rnsquadjs; do
+  grep -Eq "^FROM node:${node_major}-bookworm-slim@sha256:[0-9a-f]{64} " "$repo_root/docker/$dockerfile.Dockerfile" ||
+    fail "$dockerfile.Dockerfile does not build on the Node major of .nvmrc ($node_major)"
+done
+
 for node_dockerfile in \
   "$repo_root/docker/api.Dockerfile" \
   "$repo_root/docker/worker.Dockerfile" \
   "$repo_root/docker/web.Dockerfile"
 do
   corepack_block=$(sed -n '/^RUN corepack enable/,/^WORKDIR \/app$/p' "$node_dockerfile" | sed '$d')
-  grep -Fq 'ARG PNPM_VERSION=9.15.0' "$node_dockerfile" ||
-    fail "$(basename "$node_dockerfile") does not pin the pnpm version"
+  grep -Fxq "ARG PNPM_VERSION=$(node -p "require('$repo_root/package.json').packageManager.replace('pnpm@', '')")" "$node_dockerfile" ||
+    fail "$(basename "$node_dockerfile") does not pin the pnpm version of package.json packageManager"
   printf '%s\n' "$corepack_block" | grep -Fq 'for attempt in 1 2 3; do' ||
     fail "$(basename "$node_dockerfile") does not retry the Corepack download"
   printf '%s\n' "$corepack_block" | grep -Fq 'corepack prepare "pnpm@${PNPM_VERSION}" --activate' ||

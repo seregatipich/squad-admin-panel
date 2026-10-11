@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_EXTENDS$", "!drizzle/**", "!sql/**", "!drizzle.config.ts"]
+      "inputs": ["$TURBO_EXTENDS$", "!drizzle/**", "!drizzle.config.ts"]
     },
     "test": {
       "dependsOn": ["^build"]
