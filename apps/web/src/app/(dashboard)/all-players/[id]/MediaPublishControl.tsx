@@ -14,6 +14,7 @@ import {
   PUBLICATION_POLL_INTERVAL_MS,
   PUBLICATION_POLL_LIMIT,
   publicationErrorLabel,
+  publicationRequestErrorLabel,
   publicationsUrl,
   publicationUrl,
   statusLabel,
@@ -101,6 +102,7 @@ export function MediaPublishControl({
   const removePublication = useCallback(
     async (destination: MediaPublicationDestination) => {
       setRemovingDestination(destination);
+      setSubmitError(null);
       try {
         const res = await apiResult<void>(publicationUrl(mediaId, destination), {
           method: 'DELETE',
@@ -111,7 +113,13 @@ export function MediaPublishControl({
             setDenied(true);
             return;
           }
-          setSubmitError('Не удалось убрать публикацию. Попробуйте ещё раз.');
+          setSubmitError(
+            publicationRequestErrorLabel(
+              res.error,
+              'Не удалось убрать публикацию. Попробуйте ещё раз.',
+            ),
+          );
+          if (res.error.status === 404) await refresh();
           return;
         }
         await refresh();
@@ -138,11 +146,23 @@ export function MediaPublishControl({
           setPicking(false);
           return;
         }
-        setSubmitError('Не удалось поставить в очередь. Попробуйте ещё раз.');
+        setSubmitError(
+          publicationRequestErrorLabel(
+            res.error,
+            'Не удалось поставить в очередь. Попробуйте ещё раз.',
+          ),
+        );
+        if (res.error.status === 409) await refresh();
         return;
       }
       const body = res.data;
-      setItems((previous) => [...previous, ...body.items]);
+      // A retried destination comes back as its existing row, re-queued.
+      setItems((previous) => [
+        ...previous.filter(
+          (row) => !body.items.some((item) => item.destination === row.destination),
+        ),
+        ...body.items,
+      ]);
       setPollCount(0);
       setPicking(false);
     } catch {
@@ -150,7 +170,7 @@ export function MediaPublishControl({
     } finally {
       setSubmitting(false);
     }
-  }, [chosen, mediaId]);
+  }, [chosen, mediaId, refresh]);
 
   if (!publishable) return null;
   if (!mayPublish && !denied && items.length === 0) return null;
@@ -158,6 +178,7 @@ export function MediaPublishControl({
   return (
     <div className="mt-2 space-y-2 border-t border-line pt-2">
       {refreshError && <InlineBanner tone="warn" title={refreshError} />}
+      {submitError && <InlineBanner tone="crit" title={submitError} />}
       {denied && (
         <InlineBanner
           tone="crit"
@@ -214,7 +235,6 @@ export function MediaPublishControl({
                 />
               ))}
             </div>
-            {submitError && <InlineBanner tone="crit" title={submitError} />}
             <div className="flex gap-2">
               <Button
                 size="sm"
