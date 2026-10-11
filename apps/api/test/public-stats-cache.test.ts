@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import publicStatsRoutes from '../src/routes/public-stats.js';
 
 /**
@@ -15,6 +15,7 @@ const RANKED_ROWS = 30;
 
 let app: ReturnType<typeof Fastify>;
 let executeCalls: number;
+let requestsAtHandler: number;
 let releaseQueries: () => void;
 let queriesGate: Promise<void>;
 let cache: Map<string, string>;
@@ -34,6 +35,7 @@ function rankedRows() {
 
 beforeEach(async () => {
   executeCalls = 0;
+  requestsAtHandler = 0;
   cache = new Map();
   queriesGate = Promise.resolve();
   releaseQueries = () => undefined;
@@ -54,6 +56,9 @@ beforeEach(async () => {
       return 'OK';
     },
   } as never);
+  app.addHook('preHandler', async () => {
+    requestsAtHandler += 1;
+  });
   await app.register(publicStatsRoutes);
   await app.ready();
 });
@@ -88,7 +93,9 @@ describe('/api/v1/public/stats query amplification', () => {
       releaseQueries = resolve;
     });
     const requests = Array.from({ length: 5 }, () => fetchStats(WINDOW));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Every request has reached the handler while the queries are still held back.
+    await vi.waitFor(() => expect(requestsAtHandler).toBe(5));
+    await new Promise((resolve) => setImmediate(resolve));
     releaseQueries();
     const responses = await Promise.all(requests);
 
