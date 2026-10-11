@@ -5,7 +5,12 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
-import { canViewIps, redactPayloadIp } from '../lib/ip-visibility.js';
+import {
+  type EventVisibility,
+  eventVisibility,
+  redactActorId,
+  redactEventPayload,
+} from '../lib/ip-visibility.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 
 const LIMIT_DEFAULT = 50;
@@ -98,7 +103,7 @@ interface EventFullRow extends EventListRow {
   payload: unknown;
 }
 
-function serializeEvent(row: EventListRow) {
+function serializeEvent(row: EventListRow, visibility: EventVisibility) {
   return {
     event_id: row.eventId,
     server_id: row.serverId,
@@ -108,14 +113,17 @@ function serializeEvent(row: EventListRow) {
     kind: row.kind,
     version: row.version,
     actor_kind: row.actorKind,
-    actor_id: row.actorId,
+    actor_id: redactActorId(row.actorKind, row.actorId, visibility),
     actor_nickname: row.actorNickname,
     correlation_id: row.correlationId,
   };
 }
 
-function serializeEnvelope(row: EventFullRow, includeIps: boolean) {
-  const actor = row.actorKind || row.actorId ? { kind: row.actorKind, id: row.actorId } : null;
+function serializeEnvelope(row: EventFullRow, visibility: EventVisibility) {
+  const actor =
+    row.actorKind || row.actorId
+      ? { kind: row.actorKind, id: redactActorId(row.actorKind, row.actorId, visibility) }
+      : null;
   return {
     event_id: row.eventId,
     version: row.version,
@@ -127,7 +135,7 @@ function serializeEnvelope(row: EventFullRow, includeIps: boolean) {
     actor,
     actor_nickname: row.actorNickname,
     correlation_id: row.correlationId,
-    payload: includeIps ? row.payload : redactPayloadIp(row.payload),
+    payload: redactEventPayload(row.kind, row.payload, visibility),
   };
 }
 
@@ -145,7 +153,7 @@ const CSV_COLUMNS = [
   'payload',
 ] as const;
 
-function csvRow(row: EventFullRow, includeIps: boolean): string {
+function csvRow(row: EventFullRow, visibility: EventVisibility): string {
   const cells = [
     row.eventId,
     row.serverId,
@@ -154,10 +162,10 @@ function csvRow(row: EventFullRow, includeIps: boolean): string {
     row.kind,
     row.version,
     row.actorKind,
-    row.actorId,
+    redactActorId(row.actorKind, row.actorId, visibility),
     row.actorNickname,
     row.correlationId,
-    JSON.stringify(includeIps ? row.payload : redactPayloadIp(row.payload)),
+    JSON.stringify(redactEventPayload(row.kind, row.payload, visibility)),
   ];
   return cells.map(csvCell).join(',');
 }
@@ -285,8 +293,9 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       const last = page.at(-1);
       const nextCursor = hasMore && last ? encodeCursor(last.occurredAt, last.eventId) : null;
 
+      const visibility = eventVisibility(req);
       return {
-        items: page.map(serializeEvent),
+        items: page.map((row) => serializeEvent(row, visibility)),
         next_cursor: nextCursor,
         limit,
       };
@@ -322,12 +331,12 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const clauses = buildFilters(req.query);
-      const includeIps = canViewIps(req);
+      const visibility = eventVisibility(req);
       const stamp = new Date().toISOString().slice(0, 10);
 
       reply.header('content-type', 'text/csv; charset=utf-8');
       reply.header('content-disposition', `attachment; filename="events-${stamp}.csv"`);
-      return reply.send(Readable.from(csvLines(clauses, includeIps), { objectMode: false }));
+      return reply.send(Readable.from(csvLines(clauses, visibility), { objectMode: false }));
     },
   );
 
@@ -338,7 +347,10 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
    * own `occurred_at` text rather than a JS Date, whose millisecond precision
    * would skip or repeat rows that differ only in microseconds.
    */
-  async function* csvLines(baseClauses: SQL[], includeIps: boolean): AsyncGenerator<string> {
+  async function* csvLines(
+    baseClauses: SQL[],
+    visibility: EventVisibility,
+  ): AsyncGenerator<string> {
     yield `${CSV_COLUMNS.join(',')}\r\n`;
 
     let cursor: { occurredAtText: string; eventId: string } | null = null;
@@ -375,7 +387,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
         .limit(batchSize);
       if (rows.length === 0) break;
 
-      yield rows.map((row) => `${csvRow(row, includeIps)}\r\n`).join('');
+      yield rows.map((row) => `${csvRow(row, visibility)}\r\n`).join('');
 
       const tail = rows.at(-1);
       if (!tail || rows.length < batchSize) break;
@@ -394,7 +406,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
         reply.code(404);
         return { error: 'event_not_found' };
       }
-      return serializeEnvelope(row, canViewIps(req));
+      return serializeEnvelope(row, eventVisibility(req));
     },
   );
 };
