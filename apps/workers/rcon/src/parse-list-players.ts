@@ -92,7 +92,3 @@ export function parseListPlayersDetailed(raw: string): ListPlayersParse {
   }
   return { players, activeRows, unparsedRows };
 }
-
-export function parseListPlayers(raw: string): RconPlayer[] {
-  return parseListPlayersDetailed(raw).players;
-}

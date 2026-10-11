@@ -1,4 +1,9 @@
-import { applyVipGrant, type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
+import {
+  appendAuditEntry,
+  applyVipGrant,
+  type DatabaseClient,
+  enqueueAdminsCfgSyncForAllServers,
+} from '@squad/db';
 import {
   alertEvents,
   players,
@@ -8,13 +13,10 @@ import {
   vipTiers,
 } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, asc, eq, lte } from 'drizzle-orm';
 import type Redis from 'ioredis';
-import {
-  publishAlertFrame,
-  type SystemAuditEntry,
-  writeSystemAuditEntry,
-} from './system-events.js';
+import { publishAlertFrame, type SystemAuditEntry } from './system-events.js';
 import type { AdminsCfgSyncEvent } from './tick.js';
 
 /** An active subscription whose `next_renewal_at` has come due. */
@@ -253,7 +255,7 @@ export async function runSubscriptionRenewalTick(
           balance: result.status === 'insufficient_balance' ? result.balance : null,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         await deps.diag.emit({
           component: 'worker-role-expirer',
           kind: 'role_expirer.renewal_failed',
@@ -274,7 +276,7 @@ export async function runSubscriptionRenewalTick(
 
     return { renewed, expired, enqueued };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-role-expirer',
       kind: 'role_expirer.renewals_failed',
@@ -394,7 +396,7 @@ async function chargeRenewalTx(
     }
     const { enqueued } = await enqueueAdminsCfgSyncForAllServers(tx, input.syncEvent);
 
-    await writeSystemAuditEntry(tx, {
+    await appendAuditEntry(tx, {
       actor: { kind: 'system', label: 'role-expirer' },
       actorIp: null,
       actionType: 'player.subscription.renew',
@@ -445,7 +447,7 @@ export async function expireSubscription(
       .where(and(eq(vipSubscriptions.id, subscriptionId), eq(vipSubscriptions.status, 'active')))
       .returning({ id: vipSubscriptions.id });
     if (updated.length === 0) return false;
-    await writeSystemAuditEntry(tx, audit);
+    await appendAuditEntry(tx, audit);
     return true;
   });
 }

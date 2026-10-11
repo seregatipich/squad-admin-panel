@@ -79,20 +79,17 @@ describe('startHeartbeat', () => {
     expect(r.calls.length).toBe(ticks);
   });
 
-  it('honours custom ttl + version + statusFn payload fields', async () => {
+  it('publishes the statusFn text with the standard TTL', async () => {
     const r = fakeRedis();
     const stop = startHeartbeat({
       redis: r as never,
       name: 'metrics-sampler',
       intervalMs: 10,
-      ttlSeconds: 11,
-      version: '0.1.0',
       statusFn: () => 'sampling',
     });
     await vi.advanceTimersByTimeAsync(0);
-    expect(defined(r.calls[0]).ttl).toBe(11);
+    expect(defined(r.calls[0]).ttl).toBe(HEARTBEAT_TTL_SECONDS);
     const payload = JSON.parse(defined(r.calls[0]).value);
-    expect(payload.version).toBe('0.1.0');
     expect(payload.status).toBe('sampling');
     stop();
   });
@@ -190,23 +187,28 @@ describe('startHeartbeat shouldPublish', () => {
 });
 
 describe('createProgressGate', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('starts fresh and goes stale after staleAfterMs without progress', () => {
-    let nowMs = 1_000;
-    const gate = createProgressGate({ staleAfterMs: 500, now: () => nowMs });
+    const gate = createProgressGate({ staleAfterMs: 500 });
     expect(gate.shouldPublish()).toBe(true);
 
-    nowMs += 500;
-    expect(gate.isStale()).toBe(false);
+    vi.setSystemTime(500);
+    expect(gate.shouldPublish()).toBe(true);
 
-    nowMs += 1;
-    expect(gate.isStale()).toBe(true);
+    vi.setSystemTime(501);
     expect(gate.shouldPublish()).toBe(false);
   });
 
   it('markProgress makes a stale gate fresh again', () => {
-    let nowMs = 0;
-    const gate = createProgressGate({ staleAfterMs: 100, now: () => nowMs });
-    nowMs = 1_000;
+    const gate = createProgressGate({ staleAfterMs: 100 });
+    vi.setSystemTime(1_000);
     expect(gate.shouldPublish()).toBe(false);
 
     gate.markProgress();
@@ -250,18 +252,23 @@ describe('tickStaleAfterMs', () => {
 });
 
 describe('allProgressing', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('publishes only while every gate is fresh', () => {
-    let nowMs = 0;
-    const consumer = createProgressGate({ staleAfterMs: 100, now: () => nowMs });
-    const reconcile = createProgressGate({ staleAfterMs: 100, now: () => nowMs });
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const consumer = createProgressGate({ staleAfterMs: 100 });
+    const reconcile = createProgressGate({ staleAfterMs: 100 });
     const shouldPublish = allProgressing([consumer, reconcile]);
     expect(shouldPublish()).toBe(true);
 
-    nowMs = 90;
+    vi.setSystemTime(90);
     consumer.markProgress();
     expect(shouldPublish()).toBe(true);
 
-    nowMs = 150;
+    vi.setSystemTime(150);
     expect(shouldPublish()).toBe(false);
 
     reconcile.markProgress();

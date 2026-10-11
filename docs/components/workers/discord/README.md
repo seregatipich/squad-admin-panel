@@ -42,7 +42,6 @@ apps/workers/discord/
     consume.ts                — notify consumer group (events:*)
     sender.ts                 — embed rendering + webhook POST
     mapping.ts                — event type → Discord event type
-    crypto.ts                 — AES-256-GCM decrypt (mirrors the API's scheme)
     role-sync.ts               — panel role → Discord role derivation + reconcile; also exports loadDiscordBotContext, shared with the status channel loop
     role-sync-consume.ts       — discord:role-sync consumer group + status publishing
     status-channel.ts          — DISCORD-6: per-server channel rename tick + rename budget

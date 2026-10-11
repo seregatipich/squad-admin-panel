@@ -1,4 +1,4 @@
-import type { DatabaseClient } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient } from '@squad/db';
 import {
   layers,
   mapVoteCandidates,
@@ -14,7 +14,7 @@ import type {
   MapVoteServerEntry,
   MapVoteTickDeps,
 } from '../map-vote-tick.js';
-import { isDepotUpdating, sendRconCommand, writeSystemAuditEntry } from './shared.js';
+import { isDepotUpdating, sendRconCommand } from './shared.js';
 
 /** Loads servers with GAME-1 (#80) map auto-selection enabled. */
 async function loadEnabledMapVoteServers(db: DatabaseClient): Promise<MapVoteServerEntry[]> {
@@ -176,7 +176,7 @@ export function createMapVoteDeps(
     setPickFailure: (pickId, reason) => setMapVotePickFailure(db, pickId, reason),
     isDepotUpdating: () => isDepotUpdating(redis),
     sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
-    writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    writeAuditEntry: (entry) => appendAuditEntry(db, entry),
     loadEnqueueFailedPick: (matchId) => loadEnqueueFailedMapVotePick(db, matchId),
     enqueueAttempts: new Map(),
     auditedNoCandidates: new Map(),

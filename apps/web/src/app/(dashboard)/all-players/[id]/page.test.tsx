@@ -10,8 +10,25 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 vi.mock('@/components/RoleColorDot', () => ({ RoleColorDot: () => null }));
-vi.mock('@/components/PlayerMarks', () => ({ PlayerMarks: () => null }));
-vi.mock('./BonusSection', () => ({ BonusSection: () => null }));
+// Sections whose permission gating the page decides record the props they receive,
+// so the wiring `me` -> prop is asserted instead of being replaced by `() => null`.
+const gated = vi.hoisted(() => ({
+  marks: [] as Array<{ canEdit: boolean }>,
+  bonus: [] as Array<{ canManage: boolean; canAssign: boolean }>,
+  reportPlayer: [] as Array<{ canViewServers: boolean }>,
+}));
+vi.mock('@/components/PlayerMarks', () => ({
+  PlayerMarks: (props: { canEdit: boolean }) => {
+    gated.marks.push({ canEdit: props.canEdit });
+    return null;
+  },
+}));
+vi.mock('./BonusSection', () => ({
+  BonusSection: (props: { canManage: boolean; canAssign: boolean }) => {
+    gated.bonus.push({ canManage: props.canManage, canAssign: props.canAssign });
+    return null;
+  },
+}));
 vi.mock('./ChatHistorySection', () => ({
   ChatHistorySection: () => <div data-testid="chat-history" />,
 }));
@@ -21,7 +38,12 @@ vi.mock('./NotesSection', () => ({ NotesSection: () => null }));
 vi.mock('./PlayerTeamkillsSection', () => ({ PlayerTeamkillsSection: () => null }));
 vi.mock('./PresenceSection', () => ({ PresenceSection: () => null }));
 vi.mock('@/components/RecentMatchesSection', () => ({ RecentMatchesSection: () => null }));
-vi.mock('./ReportPlayerSection', () => ({ ReportPlayerSection: () => null }));
+vi.mock('./ReportPlayerSection', () => ({
+  ReportPlayerSection: (props: { canViewServers: boolean }) => {
+    gated.reportPlayer.push({ canViewServers: props.canViewServers });
+    return null;
+  },
+}));
 vi.mock('./ReportsSection', () => ({ ReportsSection: () => null }));
 vi.mock('./VotesSection', () => ({ VotesSection: () => null }));
 
@@ -69,6 +91,9 @@ function mockFetch(opts: {
   canManageRoles?: boolean;
   canEditWhitelist?: boolean;
   canViewEvents?: boolean;
+  canManageEconomy?: boolean;
+  canSetFlags?: boolean;
+  canViewServers?: boolean;
   whitelistRole?: { id: string; name: string };
   currentRole?: MockRole;
   checkMatched?: boolean;
@@ -96,7 +121,10 @@ function mockFetch(opts: {
               ...(opts.canManageRoles ? ['user:manage_roles'] : []),
               ...(opts.canEditWhitelist ? ['whitelist:edit'] : []),
               ...(opts.canViewEvents ? ['events:view'] : []),
+              ...(opts.canSetFlags ? ['player:set_flags'] : []),
+              ...(opts.canViewServers ? ['server:view'] : []),
             ],
+            can_manage_economy: opts.canManageEconomy ?? false,
             squad_permissions: opts.canBan ? ['ban'] : [],
           }),
           { status: 200 },
@@ -166,6 +194,9 @@ function mockFetch(opts: {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  gated.marks.length = 0;
+  gated.bonus.length = 0;
+  gated.reportPlayer.length = 0;
 });
 
 function stubClipboard(writeText: (text: string) => Promise<void>) {
@@ -604,5 +635,50 @@ describe('PlayerDetailPage', () => {
     await renderPage();
 
     expect(await screen.findByTestId('player-avatar')).toHaveTextContent('😀');
+  });
+  describe('permission wiring of the gated sections', () => {
+    it('hands the economy and role-management permissions to the bonus section independently', async () => {
+      vi.stubGlobal('fetch', mockFetch({ canBan: false, canManageEconomy: true }));
+      await renderPage();
+      await openTab('Бонусы');
+      await waitFor(() =>
+        expect(gated.bonus.at(-1)).toEqual({ canManage: true, canAssign: false }),
+      );
+
+      cleanup();
+      vi.stubGlobal('fetch', mockFetch({ canBan: false, canManageRoles: true }));
+      await renderPage();
+      await openTab('Бонусы');
+      await waitFor(() =>
+        expect(gated.bonus.at(-1)).toEqual({ canManage: false, canAssign: true }),
+      );
+    });
+
+    it('gives the bonus section no rights to a viewer who holds neither permission', async () => {
+      vi.stubGlobal('fetch', mockFetch({ canBan: false }));
+      await renderPage();
+      await openTab('Бонусы');
+
+      await waitFor(() => expect(gated.bonus.length).toBeGreaterThan(0));
+      expect(gated.bonus.every((props) => !props.canManage && !props.canAssign)).toBe(true);
+    });
+
+    it('lets player:set_flags edit the marks and server:view pick servers for a report', async () => {
+      vi.stubGlobal('fetch', mockFetch({ canBan: false, canSetFlags: true, canViewServers: true }));
+      await renderPage();
+
+      await waitFor(() => expect(gated.marks.at(-1)).toEqual({ canEdit: true }));
+      await waitFor(() => expect(gated.reportPlayer.at(-1)).toEqual({ canViewServers: true }));
+    });
+
+    it('keeps the marks read-only and the report server list closed without those permissions', async () => {
+      vi.stubGlobal('fetch', mockFetch({ canBan: false }));
+      await renderPage();
+      await screen.findByTestId('player-avatar');
+
+      expect(gated.marks.length).toBeGreaterThan(0);
+      expect(gated.marks.every((props) => !props.canEdit)).toBe(true);
+      expect(gated.reportPlayer.every((props) => !props.canViewServers)).toBe(true);
+    });
   });
 });

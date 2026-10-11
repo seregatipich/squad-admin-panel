@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { seedPlayer } from '../helpers/seed.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -48,19 +49,6 @@ async function loginAsSteam(steamId64: bigint): Promise<string> {
     ttlMs: 21_600_000,
   });
   return `__Host-sid=${token}`;
-}
-
-async function seedPlayer(steamOffset: number, name: string): Promise<string> {
-  const [row] = await h.db
-    .insert(players)
-    .values({
-      steamId64: testSteamId(steamOffset),
-      canonicalName: name,
-      canonicalNameNormalized: name.toLowerCase(),
-    })
-    .returning({ id: players.id });
-  if (!row) throw new Error(`failed to seed player ${name}`);
-  return row.id;
 }
 
 async function seedAccrual(
@@ -110,10 +98,13 @@ beforeAll(async () => {
   });
   ownerCookie = await loginAsOwner(h);
 
-  balancePlayerId = await seedPlayer(820010, 'BalancePlayer');
-  reconPlayerId = await seedPlayer(820011, 'ReconPlayer');
-  pagePlayerId = await seedPlayer(820012, 'PagePlayer');
-  datePlayerId = await seedPlayer(820013, 'DatePlayer');
+  balancePlayerId = await seedPlayer(h.db, {
+    steamId64: testSteamId(820010),
+    name: 'BalancePlayer',
+  });
+  reconPlayerId = await seedPlayer(h.db, { steamId64: testSteamId(820011), name: 'ReconPlayer' });
+  pagePlayerId = await seedPlayer(h.db, { steamId64: testSteamId(820012), name: 'PagePlayer' });
+  datePlayerId = await seedPlayer(h.db, { steamId64: testSteamId(820013), name: 'DatePlayer' });
 
   const [eos] = await h.db
     .insert(players)
@@ -373,7 +364,10 @@ describeIfDb('POST /api/v1/players/:id/bonus-adjustments', () => {
   });
 
   it('allows a non-owner with can_manage_economy to adjust the balance', async () => {
-    const targetId = await seedPlayer(820014, 'ManagerTarget');
+    const targetId = await seedPlayer(h.db, {
+      steamId64: testSteamId(820014),
+      name: 'ManagerTarget',
+    });
     const res = await h.app.inject({
       method: 'POST',
       url: `/api/v1/players/${targetId}/bonus-adjustments`,
@@ -399,7 +393,10 @@ describeIfDb('POST /api/v1/players/:id/bonus-adjustments', () => {
   });
 
   it('rolls the balance change back when the audit write fails (audit is atomic with the ledger)', async () => {
-    const playerId = await seedPlayer(820090, 'EconAuditFail');
+    const playerId = await seedPlayer(h.db, {
+      steamId64: testSteamId(820090),
+      name: 'EconAuditFail',
+    });
     const fn = `econ_audit_fail_${playerId.replaceAll('-', '')}`;
     // Scoped to this player's adjust row so parallel suites sharing audit_log are unaffected.
     await h.db.execute(
@@ -482,7 +479,10 @@ describeIfDb('reconciliation: balance == SUM(ledger)', () => {
 
 describeIfDb('idempotent accruals', () => {
   it('rejects a duplicate accrual for the same (player, type, reference) with a unique violation', async () => {
-    const accrualPlayerId = await seedPlayer(820020, 'AccrualPlayer');
+    const accrualPlayerId = await seedPlayer(h.db, {
+      steamId64: testSteamId(820020),
+      name: 'AccrualPlayer',
+    });
     const createdAt = new Date();
     createdAt.setUTCHours(0, 0, 0, 0);
 

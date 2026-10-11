@@ -57,7 +57,7 @@ detect(message)
 
 - Concurrent callers that find the cache stale share one `SELECT`.
 - A failed reload rejects every waiter, does not update `loadedAt`, and is not cached: the next `detect` retries. The stale compiled set is not served in the meantime.
-- `invalidate()` sets `loadedAt` to 0, so the next `detect` reloads regardless of the TTL. The package itself never calls it; a rule edited in the panel becomes visible to a worker within `ttlMs`.
+- A rule edited in the panel becomes visible to a worker within `ttlMs`.
 - Each worker process holds its own detector, so there is no cross-process invalidation.
 
 ## Failure matrix
