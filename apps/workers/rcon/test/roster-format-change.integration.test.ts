@@ -32,7 +32,7 @@ import { RconSupervisor, type Target } from '../src/supervisor.js';
 const DATABASE_URL = process.env.DATABASE_URL;
 const REDIS_URL = process.env.REDIS_URL;
 
-type Layout = 'old' | 'new' | 'unreadable';
+type Layout = 'old' | 'new' | 'unreadable' | 'partial';
 
 interface GamePlayer {
   eos: string;
@@ -54,10 +54,17 @@ function gamePlayer(name: string, squad: number | null, leader = false): GamePla
 
 const anna = gamePlayer('Anna', 1, true);
 const boris = gamePlayer('Boris', 1);
-const game: { layout: Layout; players: GamePlayer[]; squads: GamePlayer[] } = {
+const game: {
+  layout: Layout;
+  players: GamePlayer[];
+  squads: GamePlayer[];
+  /** The `PlayerCount_I` of `ShowServerInfo`; `null` leaves the reply empty. */
+  reportedPlayers: number | null;
+} = {
   layout: 'new',
   players: [],
   squads: [],
+  reportedPlayers: null,
 };
 const commands: string[] = [];
 
@@ -70,6 +77,12 @@ function listPlayers(): string {
       return `ID: ${i} | ${ids} | Name: ${p.name} | Team ID: 1 | Squad ID: ${squad} | Is Leader: ${leader} | Role: USA_Rifleman_01`;
     }
     if (game.layout === 'new') {
+      return `ID: ${i} | ${ids} | Name: ${p.name} | Team ID: 1 | Party ID: N/A | Squad ID: ${squad} | Is Leader: ${leader} | Role: USA_Rifleman_01 | Vehicle: N/A`;
+    }
+    if (game.layout === 'partial' && i > 0) {
+      return `ID: ${i} | ${ids} | Name: ${p.name} | Faction: 1 | Group: ${squad} | Role: USA_Rifleman_01`;
+    }
+    if (game.layout === 'partial') {
       return `ID: ${i} | ${ids} | Name: ${p.name} | Team ID: 1 | Party ID: N/A | Squad ID: ${squad} | Is Leader: ${leader} | Role: USA_Rifleman_01 | Vehicle: N/A`;
     }
     return `ID: ${i} | ${ids} | Name: ${p.name} | Faction: 1 | Group: ${squad} | Role: USA_Rifleman_01`;
@@ -119,7 +132,12 @@ function startGameServer(): Promise<{ server: Server; port: number }> {
           if (packet.body !== '') commands.push(packet.body);
           if (packet.body === 'ListPlayers') reply(packet.id, listPlayers());
           else if (packet.body === 'ListSquads') reply(packet.id, listSquads());
-          else reply(packet.id, '');
+          else if (packet.body === 'ShowServerInfo' && game.reportedPlayers !== null) {
+            reply(
+              packet.id,
+              JSON.stringify({ MapName_s: 'Gorodok_RAAS_v1', PlayerCount_I: game.reportedPlayers }),
+            );
+          } else reply(packet.id, '');
         }
       });
     });
@@ -138,6 +156,8 @@ const log = {
   fatal: vi.fn(),
   child: vi.fn().mockReturnThis(),
 } as never;
+
+const diagEmit = vi.fn().mockResolvedValue(undefined);
 
 const count = (command: string) => commands.filter((c) => c === command).length;
 
@@ -211,6 +231,7 @@ beforeAll(async () => {
     db,
     redis,
     log,
+    diag: { emit: diagEmit } as never,
     pollIntervalMs: 600_000,
     rosterIntervalMs: 600_000,
     infoIntervalMs: 600_000,
@@ -296,6 +317,54 @@ describeIfDbAndRedis('roster parsing across Squad reply layouts (#126)', () => {
       roster_parse_error: null,
     });
     expect(await squadEvents()).toEqual([]);
+  });
+
+  it('does not apply a roster the parser only partly read, and says so in a diagnostic event', async () => {
+    game.layout = 'partial';
+    const rosterBefore = await cached('roster');
+    await refresh();
+
+    expect(await status()).toMatchObject({
+      state: 'connected',
+      player_count: null,
+      roster_parse_error: ['players'],
+    });
+    // One readable row must not replace the two-player roster.
+    expect((await cached('roster')).players).toHaveLength(2);
+    expect((await cached('roster')).polled_at).toBe(rosterBefore.polled_at);
+    expect(await squadEvents()).toEqual([]);
+    expect(diagEmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        component: 'worker-rcon',
+        kind: 'rcon.roster_distrusted',
+        serverId,
+        payload: expect.objectContaining({ problem: 'players', rows: 2, parsed: 1 }),
+      }),
+    );
+    const logged = JSON.stringify(diagEmit.mock.calls);
+    expect(logged).not.toContain(boris.eos);
+    expect(logged).not.toContain(boris.steam);
+
+    game.layout = 'new';
+    await refresh();
+    expect(await status()).toMatchObject({ player_count: 2, roster_parse_error: null });
+  });
+
+  it('does not apply a roster far shorter than the player count the server reports', async () => {
+    game.reportedPlayers = 20;
+    // The first refresh reads the count, the second one judges a roster by it.
+    await refresh();
+    const rosterBefore = await cached('roster');
+    await refresh();
+
+    expect(await status()).toMatchObject({ player_count: null, roster_parse_error: ['players'] });
+    expect((await cached('roster')).polled_at).toBe(rosterBefore.polled_at);
+
+    game.reportedPlayers = 2;
+    await refresh();
+    await refresh();
+    expect(await status()).toMatchObject({ player_count: 2, roster_parse_error: null });
+    game.reportedPlayers = null;
   });
 
   it('still reports a squad that really disbanded', async () => {

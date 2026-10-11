@@ -2,7 +2,7 @@ import type { RconRefreshScope } from '@squad/shared-config';
 import type { RconClient } from '../client.js';
 import { parseListPlayersDetailed, type RconPlayer } from '../parse-list-players.js';
 import { parseListSquadsDetailed } from '../parse-list-squads.js';
-import { parseServerInfo } from '../parse-server-info.js';
+import { parseServerInfo, type SquadServerInfo } from '../parse-server-info.js';
 import { parseShowNextMap } from '../parse-show-next-map.js';
 import {
   accruePlayerKitTime,
@@ -32,6 +32,14 @@ const DEFAULT_HINT_DEBOUNCE_MS = 100;
  * them and the second one catches them without waiting for the timer.
  */
 const DEFAULT_HINT_FOLLOW_UP_MS = 1_500;
+
+/**
+ * How long the player count from `ShowServerInfo` may be used to judge a later
+ * `ListPlayers` roster. The light roster refresh runs between info refreshes
+ * (every few seconds), so a count older than a few of those is not a fair
+ * yardstick any more and is ignored.
+ */
+const REPORTED_COUNT_MAX_AGE_MS = 15_000;
 
 /**
  * What one supervised server does while its RCON connection is up: the
@@ -76,6 +84,9 @@ export abstract class ServerPoller {
   // refresh or full poll running to its end (a failed RCON exchange included —
   // the call returned, the loop is alive). Feeds the worker heartbeat gate.
   private lastProgressAt: number | null = null;
+  // The player count the server itself reported in the latest ShowServerInfo,
+  // the yardstick RosterParseGuard measures a parsed ListPlayers roster by.
+  private reportedPlayerCount: { count: number; at: number } | null = null;
   protected readonly publisher: StatusPublisher;
   protected readonly seeding: SeedingTracker;
   protected readonly squadHistory: SquadHistory;
@@ -200,14 +211,28 @@ export abstract class ServerPoller {
    * Parses one `ListPlayers` + `ListSquads` pair and says which of the two can
    * be trusted. A reply whose rows no parser pattern reads is not an empty
    * server (see {@link RosterParseGuard}): the caller keeps the last good roster,
-   * squads and sessions instead of acting on a list that is empty because the
-   * format changed, and publishes the problem in `rcon:status`.
+   * squads and sessions instead of acting on a list that is empty, or missing
+   * rows, because the format changed or the reply was cut short, and publishes
+   * the problem in `rcon:status`.
    */
   private readRoster(rawPlayers: string, rawSquads: string): RosterRead {
     return this.parseGuard.inspect(
       parseListPlayersDetailed(rawPlayers),
       parseListSquadsDetailed(rawSquads),
+      this.freshReportedPlayerCount(),
     );
+  }
+
+  /** Remembers the player count of a `ShowServerInfo` reply for the roster checks that follow it. */
+  private noteReportedPlayerCount(info: SquadServerInfo | null): void {
+    if (info?.player_count == null) return;
+    this.reportedPlayerCount = { count: info.player_count, at: Date.now() };
+  }
+
+  private freshReportedPlayerCount(): number | null {
+    const reported = this.reportedPlayerCount;
+    if (!reported || Date.now() - reported.at > REPORTED_COUNT_MAX_AGE_MS) return null;
+    return reported.count;
   }
 
   private async refreshRoster(): Promise<void> {
@@ -276,6 +301,7 @@ export abstract class ServerPoller {
       const nextMap = rawNextMap ? parseShowNextMap(rawNextMap) : null;
       this.parseGuard.inspectServerInfo(rawInfo, info);
       this.parseGuard.inspectNextMap(rawNextMap, nextMap !== null);
+      this.noteReportedPlayerCount(info);
       if (this.client && !this.stopped) {
         await this.publisher.writeStatus('connected', {
           tickrate_rt: info?.tickrate ?? undefined,
@@ -331,14 +357,15 @@ export abstract class ServerPoller {
       const rawSquads = await this.client.exec('ListSquads');
       const rawInfo = await this.client.exec('ShowServerInfo').catch(() => '');
       const rawNextMap = await this.client.exec('ShowNextMap').catch(() => '');
-      const { players, squads, playersOk, squadsOk, problems } = this.readRoster(
-        rawPlayers,
-        rawSquads,
-      );
       const info = rawInfo ? parseServerInfo(rawInfo) : null;
       const nextMap = rawNextMap ? parseShowNextMap(rawNextMap) : null;
       this.parseGuard.inspectServerInfo(rawInfo, info);
       this.parseGuard.inspectNextMap(rawNextMap, nextMap !== null);
+      this.noteReportedPlayerCount(info);
+      const { players, squads, playersOk, squadsOk, problems } = this.readRoster(
+        rawPlayers,
+        rawSquads,
+      );
       const pollAt = new Date();
       const polledAt = pollAt.toISOString();
       this.consecutivePollFails = 0;
