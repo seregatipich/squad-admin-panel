@@ -47,6 +47,10 @@ export async function recomputeSeasonSlice(db: DatabaseClient, seasonId: string)
  * Closes a season, freezes its materialised slice and appends its audit row in
  * one transaction, so none of the three can happen without the others. `loadActiveSeasonTarget` in @squad/db skips
  * finalized rows, which is what stops the aggregator recomputing it.
+ *
+ * Only a season that is not finalized yet is updated, and the audit row is
+ * written only when this call finalized it: two overlapping passes (an older
+ * worker still running during a deploy) cannot both audit the same season.
  */
 export async function finalizeSeason(
   db: DatabaseClient,
@@ -54,10 +58,12 @@ export async function finalizeSeason(
   audit: SeasonFinalizeAuditEntry,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx
+    const closed = await tx
       .update(seasons)
       .set({ status: 'closed', finalized: true, updatedAt: new Date() })
-      .where(eq(seasons.id, seasonId));
+      .where(and(eq(seasons.id, seasonId), eq(seasons.finalized, false)))
+      .returning({ id: seasons.id });
+    if (closed.length === 0) return;
     await writeSystemAuditEntry(tx, audit);
   });
 }
