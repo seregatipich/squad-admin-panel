@@ -17,7 +17,7 @@ Defined in [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts):
 
 ## Permission registry
 
-The registry is code, not configuration. Adding or renaming a permission requires editing `packages/shared-config/src/permissions.ts` and updating the relevant `config.permissions: [...]` entries in route files. The `audit-coverage.test.ts` and `permission-rename-coverage.test.ts` test files act as CI guards.
+The registry is code, not configuration. Adding or renaming a permission requires editing `packages/shared-config/src/permissions.ts` and updating the relevant `config.permissions: [...]` entries in route files. `config.permissions` is typed `readonly PermissionKey[]`, so a stale or misspelt key in a route file fails the typecheck; `audit-coverage.test.ts` and the permission matrix (`apps/api/test/security/permission-matrix.*`, built from the real route table) act as CI guards.
 
 ## Role color palette
 
