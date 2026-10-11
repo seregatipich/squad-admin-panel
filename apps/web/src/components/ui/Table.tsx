@@ -36,7 +36,7 @@ const ROW_TONE: Record<TableRowTone, string> = {
 };
 
 /** Типографика заголовка колонки из дизайн-системы, без отступов. */
-const TH_TYPE = 'text-2xs font-medium uppercase tracking-[0.1em] text-ink-3 whitespace-nowrap';
+const TH_TYPE = 'text-xs font-medium uppercase tracking-[0.08em] text-ink-3 whitespace-nowrap';
 
 function classes(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -111,7 +111,7 @@ export function Table({
       <table
         aria-label={ariaLabel}
         className={classes(
-          'w-full text-[13px]',
+          'w-full text-sm',
           layout === 'fixed' ? 'table-fixed' : 'table-auto',
           dense && '[&_tr]:h-8 [&_th]:py-1 [&_td]:py-1 [&_th_button]:py-1',
           className,
@@ -188,7 +188,7 @@ export function TableRow({
   return (
     <tr
       className={classes(
-        'h-8 transition-colors duration-150',
+        'h-10 transition-colors duration-150',
         ROW_TONE[tone],
         interactive && 'hover:bg-raised',
         selected &&
@@ -344,7 +344,7 @@ export function Td({
   return (
     <td
       className={classes(
-        'px-3 py-1.5 align-middle',
+        'px-3 py-2 align-middle',
         numeric ? 'text-right font-mono tabular-nums' : ALIGN[align],
         truncate && 'truncate',
         className,
