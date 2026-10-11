@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
@@ -233,8 +234,80 @@ describe('StatisticsBrowser — branch coverage', () => {
   it('shows the error branch when the request fails (self-hide on 403)', async () => {
     statisticsResponse = { status: 403, body: { error: 'forbidden' } };
     await mount(<StatisticsBrowser />);
-    expect(await screen.findByText('ошибка 403')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Недостаточно прав для просмотра статистики.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Население')).not.toBeInTheDocument();
+  });
+
+  it('does not claim «Нет данных.» on the first paint, before the range is known', () => {
+    const firstPaint = renderToString(<StatisticsBrowser />);
+
+    expect(firstPaint).not.toContain('Нет данных.');
+  });
+
+  it('shows the window the API actually served', async () => {
+    await mount(<StatisticsBrowser />);
+
+    expect(
+      await screen.findByText('Данные за период: 2026-07-01 — 2026-07-02 (UTC)'),
+    ).toBeInTheDocument();
+  });
+
+  it('explains a custom range longer than 92 days instead of sending it', async () => {
+    await mount(<StatisticsBrowser />);
+    await screen.findByText('Население');
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockClear();
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Начало периода'), {
+        target: { value: '2026-01-01' },
+      });
+      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-01' } });
+    });
+
+    expect(screen.getByText('Период не может быть длиннее 92 дней.')).toBeInTheDocument();
+    expect(screen.queryByText('Население')).not.toBeInTheDocument();
+    const statisticsCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).startsWith('/api/v1/statistics'),
+    );
+    expect(statisticsCalls).toHaveLength(0);
+  });
+
+  it('asks for both dates instead of silently using the last 30 days', async () => {
+    await mount(<StatisticsBrowser />);
+    await screen.findByText('Население');
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+    });
+
+    expect(screen.getByText('Укажите начало и конец периода.')).toBeInTheDocument();
+  });
+
+  it('loads again once a reversed custom range is corrected', async () => {
+    await mount(<StatisticsBrowser />);
+    await screen.findByText('Население');
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Начало периода'), {
+        target: { value: '2026-07-05' },
+      });
+      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-01' } });
+    });
+    expect(screen.getByText('Начало периода позже его конца.')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-06' } });
+    });
+
+    expect(await screen.findByText('Население')).toBeInTheDocument();
   });
 
   it('exports JSON when data is present', async () => {

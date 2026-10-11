@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@/lib/api';
+import { resolveDateRange } from '@/lib/date-range';
 import {
   buildStatisticsQuery,
   chartRows,
+  customRangeProblem,
+  describeStatisticsError,
   drillDownHref,
+  effectiveWindowLabel,
   formatMetric,
   hourLabel,
   presetRange,
@@ -206,8 +211,23 @@ describe('hourLabel / weekdayLabel', () => {
 describe('drillDownHref', () => {
   it('sends population and match bars to the events list, filtered to that day', () => {
     expect(drillDownHref('events', A, '2026-07-04')).toBe(
-      `/events?servers=${A}&preset=custom&from=2026-07-04&to=2026-07-04`,
+      `/events?servers=${A}&preset=custom&from=2026-07-04T00:00:00.000Z&to=2026-07-04T23:59:59.999Z`,
     );
+  });
+
+  it('hands events and combat log the exact UTC day, whatever the viewer time zone is', () => {
+    for (const target of ['events', 'combat-log'] as const) {
+      const query = new URL(drillDownHref(target, A, '2026-07-04'), 'http://panel.local')
+        .searchParams;
+      const range = resolveDateRange({
+        preset: 'custom',
+        from: query.get('from') ?? '',
+        to: query.get('to') ?? '',
+      });
+
+      expect(range.dateFrom?.toISOString()).toBe('2026-07-04T00:00:00.000Z');
+      expect(range.dateTo?.toISOString()).toBe('2026-07-04T23:59:59.999Z');
+    }
   });
 
   it('sends chat bars to the chat archive with its own date parameters', () => {
@@ -218,7 +238,7 @@ describe('drillDownHref', () => {
 
   it('sends teamkill bars to the combat log on the teamkill facet', () => {
     expect(drillDownHref('combat-log', A, '2026-07-04')).toBe(
-      `/combat-log?server=${A}&facet=teamkills&preset=custom&from=2026-07-04&to=2026-07-04`,
+      `/combat-log?server=${A}&facet=teamkills&preset=custom&from=2026-07-04T00:00:00.000Z&to=2026-07-04T23:59:59.999Z`,
     );
   });
 
@@ -231,5 +251,50 @@ describe('drillDownHref', () => {
   it('drops the day when the bar is not day-keyed (hour/weekday buckets)', () => {
     expect(drillDownHref('events', A, null)).toBe(`/events?servers=${A}`);
     expect(drillDownHref('chat', A, null)).toBe(`/chat?server=${A}`);
+  });
+});
+
+describe('customRangeProblem', () => {
+  it('accepts a servable range, including exactly 92 days', () => {
+    expect(customRangeProblem('2026-07-01', '2026-07-03')).toBeNull();
+    expect(customRangeProblem('2026-04-01', '2026-07-01')).toBeNull();
+  });
+
+  it('asks for both dates when one is missing or malformed', () => {
+    expect(customRangeProblem('', '2026-07-03')).toBe('Укажите начало и конец периода.');
+    expect(customRangeProblem('2026-07-01', 'abc')).toBe('Укажите начало и конец периода.');
+  });
+
+  it('rejects a day that does not exist', () => {
+    expect(customRangeProblem('2026-02-31', '2026-03-05')).toBe('Укажите существующие даты.');
+  });
+
+  it('rejects a reversed range instead of letting the API collapse it', () => {
+    expect(customRangeProblem('2026-07-05', '2026-07-01')).toBe('Начало периода позже его конца.');
+  });
+
+  it('rejects a range the API would clamp to its last 92 days', () => {
+    expect(customRangeProblem('2026-01-01', '2026-07-01')).toBe(
+      'Период не может быть длиннее 92 дней.',
+    );
+  });
+});
+
+describe('effectiveWindowLabel', () => {
+  it('prints the served window as UTC days', () => {
+    expect(
+      effectiveWindowLabel({ from: '2026-04-01T09:00:00.000Z', to: '2026-07-01T09:00:00.000Z' }),
+    ).toBe('2026-04-01 — 2026-07-01 (UTC)');
+  });
+});
+
+describe('describeStatisticsError', () => {
+  it('explains a missing permission and falls back to the status otherwise', () => {
+    expect(describeStatisticsError(new ApiError('/api/v1/statistics', 403, ''))).toBe(
+      'Недостаточно прав для просмотра статистики.',
+    );
+    expect(describeStatisticsError(new ApiError('/api/v1/statistics', 500, ''))).toBe(
+      'Сервер вернул ошибку (код 500).',
+    );
   });
 });
