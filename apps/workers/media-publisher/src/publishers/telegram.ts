@@ -53,11 +53,11 @@ function failedBeforeSending(err: unknown): boolean {
 }
 
 export interface TelegramPublisherConfig {
-  botToken?: string;
-  chatId?: string;
+  botToken?: string | undefined;
+  chatId?: string | undefined;
   mediaBaseDir: string;
-  fetch?: typeof fetch;
-  readMedia?: (absolutePath: string) => Promise<Uint8Array<ArrayBuffer>>;
+  fetch?: typeof fetch | undefined;
+  readMedia?: ((absolutePath: string) => Promise<Uint8Array<ArrayBuffer>>) | undefined;
 }
 
 /**

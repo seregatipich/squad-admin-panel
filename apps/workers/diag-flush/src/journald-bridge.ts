@@ -7,8 +7,8 @@ import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 export interface JournaldForwarderOpts {
   redis: Pick<Redis, 'xadd'>;
   log: Pick<Logger, 'warn' | 'error' | 'info' | 'debug'>;
-  unitName?: string;
-  since?: string;
+  unitName?: string | undefined;
+  since?: string | undefined;
   spawnFn?: typeof spawn;
 }
 

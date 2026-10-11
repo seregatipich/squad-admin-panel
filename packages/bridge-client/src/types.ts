@@ -30,7 +30,7 @@ export interface BridgeResponse<Result = unknown> {
   id: string;
   ok: boolean;
   result?: Result;
-  error?: { code: BridgeErrorCode; message: string; detail?: unknown };
+  error?: { code: BridgeErrorCode; message: string; detail?: unknown } | undefined;
 }
 
 export interface BridgeStreamFrame<Data = unknown> {

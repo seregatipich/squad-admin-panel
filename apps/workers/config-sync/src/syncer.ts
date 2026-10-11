@@ -45,7 +45,7 @@ export interface SyncResult {
   error?: string;
   /** Legacy best-effort RCON outcome. Correlated outbox delivery confirms RCON
    *  in `delivery.ts`, so this is absent there even after a successful write. */
-  reload?: AdminsCfgReloadOutcome;
+  reload?: AdminsCfgReloadOutcome | undefined;
 }
 
 export function adminsCfgPath(serverId: string): string {

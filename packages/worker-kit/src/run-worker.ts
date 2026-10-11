@@ -149,7 +149,7 @@ export interface TickJob {
    * `'skip'` drops the call silently (default), `{ warn }` drops it and logs
    * the message at `warn` level, `'allow'` lets passes overlap.
    */
-  overlap?: 'skip' | 'allow' | { warn: string };
+  overlap?: 'skip' | 'allow' | { warn: string } | undefined;
   /**
    * What a rejection of the startup pass does: `'fatal'` (default) aborts the
    * worker with exit code 1, `'log'` logs `failureMessage` and carries on.

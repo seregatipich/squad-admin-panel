@@ -7,7 +7,7 @@ export interface GracefulShutdownOptions {
   cleanup: (signal: NodeJS.Signals) => Promise<void> | void;
   onError?: (error: Error) => void;
   exit?: (code: number) => void;
-  signalTarget?: ShutdownSignalTarget;
+  signalTarget?: ShutdownSignalTarget | undefined;
 }
 
 export interface GracefulShutdownController {

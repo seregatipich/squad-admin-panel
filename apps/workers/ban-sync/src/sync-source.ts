@@ -114,10 +114,10 @@ export interface SyncSourceDeps {
     consecutiveFailures: number,
   ) => Promise<number>;
   /** Best-effort invalidation signal for log-ingest's in-memory CBAN-4 cache. */
-  onSyncComplete?: () => Promise<void>;
+  onSyncComplete?: (() => Promise<void>) | undefined;
   diag: Pick<Diag, 'emit'>;
   /** Where a failed best-effort step (event, diag, alert, status write) is reported. */
-  log?: Pick<Logger, 'warn'>;
+  log?: Pick<Logger, 'warn'> | undefined;
 }
 
 /**
