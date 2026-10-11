@@ -179,18 +179,29 @@ describe('SettingsPage — внешний сервер', () => {
     expect(screen.queryByText('RCON-подключение')).not.toBeInTheDocument();
   });
 
-  // Регрессия (#43, находка 324): лимиты ресурсов и CPU affinity сохранялись,
-  // но нигде не применялись к контейнеру, а страница обещала «применяется при
-  // следующем запуске». Поля без эффекта не показываются.
-  it('не показывает поля лимитов ресурсов, которые не применяются к контейнеру', async () => {
+  // Регрессия (#43, находка 324): CPU affinity сохранялась, но нигде не
+  // применялась к контейнеру, а страница обещала «применяется при следующем
+  // запуске». Поля без эффекта не показываются; секция «Ресурсы» содержит
+  // только лимиты, которые попадают в `docker run` (#157).
+  it('показывает только те лимиты ресурсов, которые применяются к контейнеру', async () => {
     stubFetch('container');
     await act(async () => {
       render(<SettingsPage params={Promise.resolve({ id: 'srv-ext' })} />);
     });
     await screen.findByText('Сеть');
-    expect(screen.queryByText('Ресурсы')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Память, жёсткий предел (МБ)')).not.toBeInTheDocument();
+    expect(screen.getByText('Ресурсы')).toBeInTheDocument();
+    expect(screen.getByLabelText('Лимит памяти')).toBeInTheDocument();
+    expect(screen.getByLabelText('Лимит процессов')).toBeInTheDocument();
     expect(screen.queryByLabelText('Привязка к ядрам (CPU affinity)')).not.toBeInTheDocument();
+  });
+
+  it('у внешнего сервера нет секции ресурсов: контейнера нет', async () => {
+    stubFetch('external');
+    await act(async () => {
+      render(<SettingsPage params={Promise.resolve({ id: 'srv-ext' })} />);
+    });
+    await screen.findByText('RCON-подключение');
+    expect(screen.queryByText('Ресурсы')).not.toBeInTheDocument();
   });
 });
 

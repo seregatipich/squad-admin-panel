@@ -145,10 +145,11 @@ If the first-owner claim already happened and the user's role has no `panel_acce
 1. Admin opens `/servers/:id` and clicks "Настройки →" (Settings →) in the header action links.
 2. Browser navigates to `/servers/:id/settings`.
 3. `GET /api/v1/servers/:id` fires; the response populates `serverInfo` (status, display_name, tags) and `settings` (ports, game params, resource limits).
-4. The page renders two sections:
+4. Among others, the page renders these sections:
    - **Сеть** (Network) — `game_port`, `query_port`, `beacon_port`, `rcon_port`. All four inputs are disabled when `isRunning` is true (server status is not `stopped`, `ready`, or `pending`). An amber warning "Остановите сервер для изменения портов" (Stop the server to change ports) appears.
    - **Игра** (Game) — `max_players` (1–100), `tickrate` (10–60).
-   - Resource limits and `cpu_affinity` are not shown: the API stores them but nothing applies them to the container (#43).
+   - **Ресурсы** (Resources, container servers only) — `ResourcesSection`, with its own save button «Сохранить лимиты» that sends `PUT /api/v1/servers/:id/settings` with only the edited limits: `memory_max_mb` («Лимит памяти»), `memory_high_mb` («Мягкий лимит памяти») and `pids_limit` («Лимит процессов»). The inputs keep raw text; an empty field is saved as `null` (no limit), anything else is parsed on save against 256–1 048 576 MiB / 64–32 768 and a soft limit above the hard limit is refused before the request. The limits reach the container on its next start or restart ([resource limits](../../operations/deployment.md#game-server-resource-limits)).
+   - `cpu_affinity`, `cpu_weight`, `niceness` and `io_weight` are not shown: the API stores them but nothing applies them to the container (#43).
 5. Editing any field adds it to a `draft` object; the "Сохранить" (Save) button is disabled until `draft` is non-empty.
 6. On save: `PUT /api/v1/servers/:id/settings` fires with only the changed fields. On success the response replaces the local `settings` state, the draft resets, and a green "Сохранено" (Saved) banner appears for 2 seconds. On error an error banner shows the API message.
 
