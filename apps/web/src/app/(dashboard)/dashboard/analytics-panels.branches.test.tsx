@@ -172,13 +172,13 @@ describe('AnalyticsPanel — branch coverage', () => {
   it('shows the error branch when the request fails', async () => {
     analyticsResponse = { status: 500, body: {} };
     await mount(<AnalyticsPanel servers={SERVERS} />);
-    expect(await screen.findByText('ошибка 500')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
   });
 
   it('offers a retry that re-runs the request after a failure', async () => {
     analyticsResponse = { status: 500, body: {} };
     await mount(<AnalyticsPanel servers={SERVERS} />);
-    await screen.findByText('ошибка 500');
+    await screen.findByText('Сервер вернул ошибку (код 500).');
 
     const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     const before = fetchMock.mock.calls.length;
@@ -241,13 +241,13 @@ describe('VoteAnalyticsPanel — branch coverage', () => {
   it('shows the error branch when the request fails', async () => {
     votesResponse = { status: 503, body: {} };
     await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    expect(await screen.findByText('ошибка 503')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 503).')).toBeInTheDocument();
   });
 
   it('offers a retry that re-runs the request after a failure', async () => {
     votesResponse = { status: 503, body: {} };
     await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    await screen.findByText('ошибка 503');
+    await screen.findByText('Сервер вернул ошибку (код 503).');
 
     const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     const before = fetchMock.mock.calls.length;
@@ -273,5 +273,62 @@ describe('VoteAnalyticsPanel — branch coverage', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock');
+  });
+});
+
+describe('AnalyticsPanel — CSV link follows the data on screen', () => {
+  it('is disabled while the changed server loads and then targets that server', async () => {
+    let releaseSecond: (response: Response) => void = () => {};
+    let analyticsCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) => {
+        if (!String(input).startsWith('/api/v1/analytics/dashboard')) {
+          return Promise.resolve(new Response('nf', { status: 404 }));
+        }
+        analyticsCalls += 1;
+        if (analyticsCalls === 2) {
+          return new Promise<Response>((resolve) => {
+            releaseSecond = resolve;
+          });
+        }
+        return Promise.resolve(new Response(JSON.stringify(ANALYTICS), { status: 200 }));
+      }),
+    );
+    await mount(<AnalyticsPanel servers={SERVERS} />);
+    const firstLink = await screen.findByRole('link', { name: 'CSV' });
+    expect(firstLink.getAttribute('href')).not.toContain('server_id=');
+
+    const serverId = SERVERS[0]?.id ?? '';
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: serverId } });
+    });
+
+    expect(screen.queryByRole('link', { name: 'CSV' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled();
+
+    await act(async () => {
+      releaseSecond(new Response(JSON.stringify(ANALYTICS), { status: 200 }));
+    });
+    const secondLink = await screen.findByRole('link', { name: 'CSV' });
+    expect(secondLink.getAttribute('href')).toContain(`server_id=${serverId}`);
+  });
+
+  it('is disabled after a failed load instead of exporting a window nobody sees', async () => {
+    analyticsResponse = { status: 500, body: {} };
+    await mount(<AnalyticsPanel servers={SERVERS} />);
+    await screen.findByText('Сервер вернул ошибку (код 500).');
+
+    expect(screen.queryByRole('link', { name: 'CSV' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled();
+  });
+
+  it('names a missing permission instead of a bare status', async () => {
+    analyticsResponse = { status: 403, body: { error: 'forbidden' } };
+    await mount(<AnalyticsPanel servers={SERVERS} />);
+
+    expect(
+      await screen.findByText('Недостаточно прав для просмотра аналитики.'),
+    ).toBeInTheDocument();
   });
 });
