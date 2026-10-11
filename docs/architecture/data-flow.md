@@ -69,7 +69,7 @@ POST /servers/:id/install
                                    ──────────────────────▶   ufw_rule add … (×4)
                                    ──────────────────────▶   container_run {image, name, mounts, env, host_network}
                                                        ◀──   {ok, container_id}
-status-reconciler (immediate on onReady, then every 4 s) ──▶  container_inspect
+status-reconciler (immediate on onReady, then every 4 s) ──▶  container_inspect_batch
                                                        ◀──   {state: running}
                                    UPDATE servers SET status='running'
                                    liveBus.publish({type:'server.status', source:'reconciler'})
