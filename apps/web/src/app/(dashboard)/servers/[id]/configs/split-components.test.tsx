@@ -38,6 +38,7 @@ describe('DriftPanel', () => {
         onOpenDiff={vi.fn()}
         onCloseDiff={vi.fn()}
         onResolve={vi.fn()}
+        blockedReason={() => null}
       />,
     );
     expect(container.innerHTML).toBe('');
@@ -54,6 +55,7 @@ describe('DriftPanel', () => {
         onOpenDiff={onOpenDiff}
         onCloseDiff={vi.fn()}
         onResolve={onResolve}
+        blockedReason={() => null}
       />,
     );
     fireEvent.click(screen.getByText('Принять'));
@@ -72,6 +74,7 @@ describe('DriftPanel', () => {
         onOpenDiff={onOpenDiff}
         onCloseDiff={vi.fn()}
         onResolve={onResolve}
+        blockedReason={() => null}
       />,
     );
     expect((screen.getByText('Принять') as HTMLButtonElement).disabled).toBe(true);
