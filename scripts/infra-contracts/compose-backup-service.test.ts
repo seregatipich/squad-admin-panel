@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // raw data directories. No YAML parser is a dependency here, so we assert on the
 // text of the `backup` service block, sliced out of docker/compose.yml.
 
-const composePath = path.resolve(import.meta.dirname, '../../../../docker/compose.yml');
+const composePath = path.resolve(import.meta.dirname, '../../docker/compose.yml');
 const compose = readFileSync(composePath, 'utf8');
 
 function serviceBlock(name: string): string {

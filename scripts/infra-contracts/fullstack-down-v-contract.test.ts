@@ -8,10 +8,7 @@ import { describe, expect, it } from 'vitest';
 // execute here; instead we assert on its source so a regression that guts the
 // destroy→restore→assert sequence or drops the fail-closed guard is caught.
 
-const scriptPath = path.resolve(
-  import.meta.dirname,
-  '../../../../scripts/test-fullstack-down-v.sh',
-);
+const scriptPath = path.resolve(import.meta.dirname, '../../scripts/test-fullstack-down-v.sh');
 const script = readFileSync(scriptPath, 'utf8');
 
 describe('scripts/test-fullstack-down-v.sh (INFRA-8-P1)', () => {
@@ -50,7 +47,7 @@ describe('scripts/test-fullstack-down-v.sh (INFRA-8-P1)', () => {
 });
 
 describe('scripts/restore.sh --snapshot support (INFRA-8-P1)', () => {
-  const restorePath = path.resolve(import.meta.dirname, '../../../../scripts/restore.sh');
+  const restorePath = path.resolve(import.meta.dirname, '../../scripts/restore.sh');
   const restore = readFileSync(restorePath, 'utf8');
 
   it('accepts a --snapshot id and validates it as a restic id or "latest"', () => {
