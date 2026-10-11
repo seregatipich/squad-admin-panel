@@ -340,7 +340,6 @@ function ServerCard({
         title="Перезапустить сервер"
         body={`«${server.display_name}» перезапустится, все игроки будут отключены. Сохранённые данные не пострадают.`}
         confirmLabel="Перезапустить"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={restart}

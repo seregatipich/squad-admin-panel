@@ -315,8 +315,6 @@ export function PanelAccessSection({
           title="Снять роль"
           body={`Роль «${current.name}» будет снята с этого игрока, вместе с доступом, который она давала. Роль можно выдать заново.`}
           confirmLabel="Снять роль"
-          cancelLabel="Отмена"
-          tone="destructive"
           busy={busy}
           onConfirm={async () => {
             await save(null);

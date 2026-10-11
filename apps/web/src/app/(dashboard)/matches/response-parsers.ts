@@ -1,6 +1,7 @@
 import { isArrayOf, isFiniteNumber, isNullableString, isRecord } from '@/lib/json-guards';
+import type { ServerOption } from '@/lib/list-filters';
 import { describeLoadError } from '@/lib/load-error';
-import type { MatchDetail, MatchListItem, MatchListResponse, ServerOption } from './helpers';
+import type { MatchDetail, MatchListItem, MatchListResponse } from './helpers';
 
 /** Shown when an API body does not have the shape the page renders from. */
 export const MALFORMED_RESPONSE_MESSAGE = 'Сервер вернул некорректный ответ.';

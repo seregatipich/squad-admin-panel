@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import {
   Button,
   Card,
@@ -53,14 +54,6 @@ const ModesDoughnut = dynamic(() => import('./StatisticsCharts').then((mod) => m
 function ChartSkeleton() {
   return <div aria-hidden="true" className="h-[220px] animate-pulse rounded-ctl bg-raised" />;
 }
-
-/*
- * Ссылка на выгрузку остаётся обычным `<a download>`, а не `ButtonLink`:
- * `next/link` перехватывает клик и уводит в клиентскую навигацию, из-за чего
- * файл не скачивается. Классы повторяют вторичную кнопку размера `md` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 interface ServerOption {
   id: string;
@@ -281,9 +274,9 @@ export function StatisticsBrowser() {
         actions={
           <>
             {range ? (
-              <a href={csvHref} download className={DOWNLOAD_LINK_CLASS}>
+              <DownloadLink href={csvHref} download>
                 CSV
-              </a>
+              </DownloadLink>
             ) : (
               <Button disabled>CSV</Button>
             )}

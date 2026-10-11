@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
+import { json } from '@/test-support';
 import { CompareOnlineView } from './CompareOnlineView';
 
 const PLAYER_A = 'a1e2c3d4-0000-0000-0000-00000000000a';
@@ -18,10 +18,6 @@ function compareBody(otherId: string, otherName: string) {
     sessions: { a: [], b: [] },
     overlap: { total_seconds: 0, concurrent_count: 0, intervals: [] },
   };
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
 }
 
 afterEach(() => {

@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { AlertDialog, Button, Card, CardBody, CardHeader, InlineBanner } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeKnownError } from '@/lib/api-error-text';
+import { describeLoadError } from '@/lib/load-error';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
@@ -117,11 +118,7 @@ export function WhitelistQuickAction({
         }
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
-        const body = e.jsonBody<{ error?: string }>() ?? {};
-        setMsg({
-          kind: 'err',
-          text: (body.error && WHITELIST_ERROR_TEXT[body.error]) ?? describeHttpStatus(e.status),
-        });
+        setMsg({ kind: 'err', text: describeKnownError(e, WHITELIST_ERROR_TEXT) });
         return;
       }
       invalidateReadCache(playerRolePath(playerId));
@@ -169,8 +166,6 @@ export function WhitelistQuickAction({
           title="Добавить в whitelist"
           body={`Роль «${otherRole.name}» будет заменена ролью whitelist «${settings.whitelist_role_name ?? 'whitelist'}», вместе с доступом, который она давала.`}
           confirmLabel="Заменить роль"
-          cancelLabel="Отмена"
-          tone="destructive"
           busy={busy}
           onConfirm={async () => {
             await toggle();

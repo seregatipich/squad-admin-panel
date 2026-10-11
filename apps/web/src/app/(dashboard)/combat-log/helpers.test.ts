@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  appendPage,
   buildExportApiQuery,
   buildListApiQuery,
   buildQueryString,
@@ -21,7 +20,6 @@ import {
   parseFilters,
   playerHref,
   prependLiveRow,
-  resolveDateRange,
   showsDamageColumn,
   sortRowsByDamage,
 } from './helpers';
@@ -95,44 +93,6 @@ describe('showsDamageColumn', () => {
     expect(showsDamageColumn('damage')).toBe(true);
     expect(showsDamageColumn('kills')).toBe(false);
     expect(showsDamageColumn('teamkills')).toBe(false);
-  });
-});
-
-describe('resolveDateRange', () => {
-  const now = new Date('2026-07-05T12:00:00.000Z');
-
-  it('returns an empty range for the all-time preset', () => {
-    expect(resolveDateRange({ ...defaultFilters(), preset: 'all' }, now)).toEqual({});
-  });
-
-  it('returns a rolling 24h window', () => {
-    const range = resolveDateRange({ ...defaultFilters(), preset: '24h' }, now);
-    expect(range.dateTo?.toISOString()).toBe(now.toISOString());
-    expect(range.dateFrom?.getTime()).toBe(now.getTime() - 24 * 60 * 60 * 1000);
-  });
-
-  it('returns rolling windows for 30/60/90 day presets', () => {
-    const day = 24 * 60 * 60 * 1000;
-    expect(
-      resolveDateRange({ ...defaultFilters(), preset: '30days' }, now).dateFrom?.getTime(),
-    ).toBe(now.getTime() - 30 * day);
-    expect(
-      resolveDateRange({ ...defaultFilters(), preset: '60days' }, now).dateFrom?.getTime(),
-    ).toBe(now.getTime() - 60 * day);
-    expect(
-      resolveDateRange({ ...defaultFilters(), preset: '90days' }, now).dateFrom?.getTime(),
-    ).toBe(now.getTime() - 90 * day);
-  });
-
-  it('parses a custom range from local date inputs', () => {
-    const range = resolveDateRange(
-      { ...defaultFilters(), preset: 'custom', from: '2026-01-01', to: '2026-01-31' },
-      now,
-    );
-    expect(range.dateFrom).toBeInstanceOf(Date);
-    expect(range.dateTo).toBeInstanceOf(Date);
-    expect(range.dateFrom?.getHours()).toBe(0);
-    expect(range.dateTo?.getHours()).toBe(23);
   });
 });
 
@@ -325,14 +285,6 @@ describe('sortRowsByDamage', () => {
     const rows = [makeRow({ id: 1, damage: '10' }), makeRow({ id: 2, damage: '50' })];
     sortRowsByDamage(rows, 'desc');
     expect(rows.map((row) => row.id)).toEqual([1, 2]);
-  });
-});
-
-describe('appendPage', () => {
-  it('appends new rows and drops duplicates by id', () => {
-    const existing = [makeRow({ id: 1 }), makeRow({ id: 2 })];
-    const incoming = [makeRow({ id: 2 }), makeRow({ id: 3 })];
-    expect(appendPage(existing, incoming).map((row) => row.id)).toEqual([1, 2, 3]);
   });
 });
 

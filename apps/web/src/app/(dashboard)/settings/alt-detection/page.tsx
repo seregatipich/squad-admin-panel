@@ -22,8 +22,8 @@ import {
   TextInput,
   Th,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { apiFetch, apiResult, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 import {
   type AltDetectionSettingsForm,
   isValidIpOrCidr,
@@ -52,17 +52,6 @@ const ALT_DETECTION_ERROR_TEXT: Record<string, string> = {
   cidr_already_ignored: 'Этот адрес уже добавлен в исключения.',
   not_found: 'Запись не найдена: возможно, её уже удалили.',
 };
-
-/** Banner text for a failed call: the API's known error code in Russian, else the status. */
-function describeFailure(error: unknown): string {
-  if (error instanceof ApiError) {
-    const code = error.jsonBody<{ error?: unknown }>()?.error;
-    if (typeof code === 'string' && ALT_DETECTION_ERROR_TEXT[code]) {
-      return ALT_DETECTION_ERROR_TEXT[code];
-    }
-  }
-  return describeLoadError(error);
-}
 
 export default function AltDetectionPage() {
   const [settings, setSettings] = useState<AltDetectionSettingsView | null>(null);
@@ -121,7 +110,7 @@ export default function AltDetectionPage() {
       await load();
       setBanner(null);
     } catch (e) {
-      setBanner({ kind: 'err', text: describeFailure(e) });
+      setBanner({ kind: 'err', text: describeKnownError(e, ALT_DETECTION_ERROR_TEXT) });
     } finally {
       setLoading(false);
     }
@@ -150,7 +139,7 @@ export default function AltDetectionPage() {
       await refreshIgnoredIps();
       setBanner({ kind: 'ok', text: 'Исключение добавлено.' });
     } catch (e) {
-      setBanner({ kind: 'err', text: describeFailure(e) });
+      setBanner({ kind: 'err', text: describeKnownError(e, ALT_DETECTION_ERROR_TEXT) });
     } finally {
       setAddingIp(false);
     }
@@ -166,7 +155,7 @@ export default function AltDetectionPage() {
       setBanner({ kind: 'ok', text: 'Исключение удалено.' });
     } catch (e) {
       setPendingDelete(null);
-      setBanner({ kind: 'err', text: describeFailure(e) });
+      setBanner({ kind: 'err', text: describeKnownError(e, ALT_DETECTION_ERROR_TEXT) });
     } finally {
       setDeleting(false);
     }
@@ -201,7 +190,7 @@ export default function AltDetectionPage() {
       setRawFields({});
       setBanner({ kind: 'ok', text: 'Параметры сохранены.' });
     } catch (e) {
-      setBanner({ kind: 'err', text: describeFailure(e) });
+      setBanner({ kind: 'err', text: describeKnownError(e, ALT_DETECTION_ERROR_TEXT) });
     } finally {
       setSavingSettings(false);
     }
@@ -450,8 +439,6 @@ export default function AltDetectionPage() {
           </>
         }
         confirmLabel="Удалить исключение"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={deleting}
         onConfirm={() => {
           if (pendingDelete) void deleteIgnoredIp(pendingDelete);

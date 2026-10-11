@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleName } from '@/components/RoleIcon';
@@ -27,8 +28,9 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { formatDateOrDash } from '@/lib/format';
 import { type MarkTone, type MarkTypeOption, severityTone } from '@/lib/marks';
+import { useCursorList } from '@/lib/use-cursor-list';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 const NO_MARK_TYPES: MarkTypeOption[] = [];
@@ -73,9 +75,7 @@ const MARK_TONE: Record<MarkTone, BadgeTone> = {
   neutral: 'neutral',
 };
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU');
-}
+const suspectId = (suspect: Suspect) => suspect.id;
 
 function buildParams(filters: {
   markTypeIds: Set<number>;
@@ -96,67 +96,30 @@ function buildParams(filters: {
 export function SuspectsBrowser() {
   const markTypesResource = useApiResource<MarkTypeOption[]>('/api/v1/mark-types');
   const markTypes = Array.isArray(markTypesResource.data) ? markTypesResource.data : NO_MARK_TYPES;
-  const [rows, setRows] = useState<Suspect[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const [q, setQ] = useState('');
   const [markTypeIds, setMarkTypeIds] = useState<Set<number>>(new Set());
   const [noActiveBan, setNoActiveBan] = useState(false);
   const [sort, setSort] = useState<SortOption>('last_seen_desc');
 
   const sortId = useId();
-  // Bumped by every first-page load; older responses compare against it and are dropped.
-  const requestGeneration = useRef(0);
-
   const filters = useMemo(
     () => ({ markTypeIds, q, noActiveBan, sort }),
     [markTypeIds, q, noActiveBan, sort],
   );
 
-  const load = useCallback(async () => {
-    requestGeneration.current += 1;
-    const generation = requestGeneration.current;
-    setLoading(true);
-    setError(null);
-    try {
+  const fetchPage = useCallback(
+    (cursor: string | null) => {
       const params = buildParams(filters);
-      const body = await apiFetch<SuspectsResponse>(`/api/v1/suspects?${params.toString()}`);
-      if (generation !== requestGeneration.current) return;
-      setRows(body.items);
-      setNextCursor(body.next_cursor);
-    } catch (e) {
-      if (generation === requestGeneration.current) setError(describeLoadError(e));
-    } finally {
-      if (generation === requestGeneration.current) setLoading(false);
-    }
-  }, [filters]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function loadMore() {
-    if (!nextCursor || busy) return;
-    const generation = requestGeneration.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const params = buildParams(filters);
-      params.set('cursor', nextCursor);
-      const body = await apiFetch<SuspectsResponse>(`/api/v1/suspects?${params.toString()}`);
-      // A filter change while this page was in flight started a newer load.
-      if (generation !== requestGeneration.current) return;
-      setRows((prev) => [...prev, ...body.items]);
-      setNextCursor(body.next_cursor);
-    } catch (e) {
-      if (generation === requestGeneration.current) setError(describeLoadError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+      if (cursor) params.set('cursor', cursor);
+      return apiFetch<SuspectsResponse>(`/api/v1/suspects?${params.toString()}`).then((body) => ({
+        items: body.items,
+        nextCursor: body.next_cursor,
+      }));
+    },
+    [filters],
+  );
+  const list = useCursorList({ fetchPage, getId: suspectId });
+  const { items: rows, loading, error } = list;
 
   function toggleMarkType(id: number) {
     setMarkTypeIds((prev) => {
@@ -182,7 +145,7 @@ export function SuspectsBrowser() {
           title="Не удалось загрузить список"
           description={error}
           action={
-            <Button size="sm" onClick={() => void load()}>
+            <Button size="sm" onClick={list.loadFirstPage}>
               Повторить
             </Button>
           }
@@ -253,7 +216,7 @@ export function SuspectsBrowser() {
           <div className="p-3">
             <SkeletonTable rows={6} cols={4} label="Загрузка списка" />
           </div>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && error ? null : rows.length === 0 ? (
           <EmptyState
             variant={filtersApplied ? 'filtered' : 'initial'}
             title="Подозреваемых не найдено."
@@ -307,7 +270,7 @@ export function SuspectsBrowser() {
                       </span>
                     </Td>
                     <Td className="whitespace-nowrap text-ink-3">
-                      {formatDate(suspect.last_seen_at)}
+                      {formatDateOrDash(suspect.last_seen_at)}
                     </Td>
                     <Td className="whitespace-nowrap">
                       {suspect.has_active_ban ? (
@@ -320,13 +283,12 @@ export function SuspectsBrowser() {
                 ))}
               </TableBody>
             </Table>
-            {nextCursor ? (
-              <div className="flex justify-center border-t border-line p-3">
-                <Button onClick={() => void loadMore()} loading={busy}>
-                  Показать ещё
-                </Button>
-              </div>
-            ) : null}
+            <LoadMoreFooter
+              bordered
+              hasMore={list.nextCursor !== null}
+              loadingMore={list.loadingMore}
+              onLoadMore={list.requestMore}
+            />
           </>
         )}
       </Card>

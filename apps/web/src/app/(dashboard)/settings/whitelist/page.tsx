@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
   Button,
@@ -207,18 +208,7 @@ export default function WhitelistSettingsPage() {
         subtitle="Выберите роль, которая используется для whitelist. Добавление и снятие игрока с whitelist — это выдача/снятие этой роли (та же модель, что и обычные роли панели)."
       />
 
-      {err ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось выполнить запрос"
-          description={err}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
+      {err ? <RequestErrorBanner message={err} onRetry={() => void refresh()} /> : null}
       {notice ? (
         <InlineBanner
           tone="good"

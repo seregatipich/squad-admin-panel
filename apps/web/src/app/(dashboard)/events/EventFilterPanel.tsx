@@ -1,6 +1,8 @@
 'use client';
 import { Button, Card, Checkbox, Select } from '@/components/ui';
-import { DATE_PRESETS, type EventFilters, type ServerOption } from './helpers';
+import { COMMON_DATE_PRESETS } from '@/lib/date-range';
+import { type ServerOption, toggleValue } from '@/lib/list-filters';
+import type { EventFilters } from './helpers';
 
 /**
  * Filter controls of the events journal: event kinds, period, order and, unless the journal is
@@ -23,22 +25,6 @@ export function FilterPanel({
   lockedServerId: string | undefined;
   onChange: (partial: Partial<EventFilters>) => void;
 }) {
-  function toggleKind(value: string) {
-    const active = filters.kinds.includes(value);
-    const nextKinds = active
-      ? filters.kinds.filter((entry) => entry !== value)
-      : [...filters.kinds, value];
-    onChange({ kinds: nextKinds });
-  }
-
-  function toggleServer(id: string) {
-    const active = filters.servers.includes(id);
-    const nextServers = active
-      ? filters.servers.filter((entry) => entry !== id)
-      : [...filters.servers, id];
-    onChange({ servers: nextServers });
-  }
-
   return (
     <Card className="space-y-4">
       <div className="space-y-1.5">
@@ -56,7 +42,7 @@ export function FilterPanel({
               key={option.value}
               label={<span className="truncate">{option.label}</span>}
               checked={filters.kinds.includes(option.value)}
-              onChange={() => toggleKind(option.value)}
+              onChange={() => onChange({ kinds: toggleValue(filters.kinds, option.value) })}
               className="px-1.5"
             />
           ))}
@@ -70,7 +56,7 @@ export function FilterPanel({
           value={filters.preset}
           onChange={(event) => onChange({ preset: event.target.value as EventFilters['preset'] })}
         >
-          {DATE_PRESETS.map((preset) => (
+          {COMMON_DATE_PRESETS.map((preset) => (
             <option key={preset.value} value={preset.value}>
               {preset.label}
             </option>
@@ -128,7 +114,7 @@ export function FilterPanel({
                     </span>
                   }
                   checked={filters.servers.includes(server.id)}
-                  onChange={() => toggleServer(server.id)}
+                  onChange={() => onChange({ servers: toggleValue(filters.servers, server.id) })}
                   className="px-1.5"
                 />
               ))}

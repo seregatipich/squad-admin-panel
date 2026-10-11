@@ -17,8 +17,8 @@ import {
   PageHeader,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { apiFetch, apiSend } from '@/lib/api';
+import { describeKnownError } from '@/lib/api-error-text';
 
 interface GeoipSettings {
   account_id: string | null;
@@ -37,15 +37,6 @@ const GEOIP_ERROR_TEXT: Record<string, string> = {
   forbidden: 'Недостаточно прав.',
   unauthenticated: 'Сессия истекла, войдите заново.',
 };
-
-/** Banner text for a failed call: a known API code in Russian, else the HTTP status. */
-function describeFailure(error: unknown): string {
-  if (error instanceof ApiError) {
-    const code = error.jsonBody<{ error?: unknown }>()?.error;
-    if (typeof code === 'string' && GEOIP_ERROR_TEXT[code]) return GEOIP_ERROR_TEXT[code];
-  }
-  return describeLoadError(error);
-}
 
 export default function GeoipIntegrationPage() {
   const [settings, setSettings] = useState<GeoipSettings | null>(null);
@@ -69,7 +60,7 @@ export default function GeoipIntegrationPage() {
       }
       setErr(null);
     } catch (e) {
-      setErr(describeFailure(e));
+      setErr(describeKnownError(e, GEOIP_ERROR_TEXT));
     }
   }, []);
 
@@ -88,7 +79,7 @@ export default function GeoipIntegrationPage() {
       await reload();
       setBanner({ kind: 'ok', text: 'Сохранено.' });
     } catch (e) {
-      setBanner({ kind: 'err', text: describeFailure(e) });
+      setBanner({ kind: 'err', text: describeKnownError(e, GEOIP_ERROR_TEXT) });
     } finally {
       setSaving(false);
     }
@@ -106,7 +97,7 @@ export default function GeoipIntegrationPage() {
       await reload();
       setBanner({ kind: 'ok', text: 'Ключ удалён.' });
     } catch (e) {
-      setBanner({ kind: 'err', text: describeFailure(e) });
+      setBanner({ kind: 'err', text: describeKnownError(e, GEOIP_ERROR_TEXT) });
     } finally {
       setSaving(false);
       setClearing(false);
@@ -232,8 +223,6 @@ export default function GeoipIntegrationPage() {
         title="Удалить ключ MaxMind"
         body="Ключ будет стёрт, а GeoIP-резолвинг выключен: страна и город по IP определяться перестанут. Чтобы вернуть их, ключ придётся ввести заново."
         confirmLabel="Удалить ключ"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={saving}
         onConfirm={() => void clearKey()}
       />

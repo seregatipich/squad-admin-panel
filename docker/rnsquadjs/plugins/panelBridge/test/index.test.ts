@@ -21,7 +21,9 @@ const redis = vi.hoisted(() => ({
 }));
 
 vi.mock('ioredis', () => ({
-  Redis: vi.fn(() => redis),
+  Redis: vi.fn(function Redis() {
+    return redis;
+  }),
 }));
 
 const SERVER_ID = '019dbaa5-1234-7abc-8def-0123456789ab';

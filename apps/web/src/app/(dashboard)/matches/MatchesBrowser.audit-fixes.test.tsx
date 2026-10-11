@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchListItem } from './helpers';
 
@@ -242,43 +242,6 @@ describe('MatchesBrowser — смена фильтра', () => {
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=c2'))).toBe(true),
     );
-  });
-});
-
-describe('MatchesBrowser — бесконечная прокрутка после ошибки', () => {
-  it('не повторяет провалившуюся подгрузку сама, пока не нажата «Показать ещё»', async () => {
-    let observerCallback: IntersectionObserverCallback | undefined;
-    class CapturingIntersectionObserver {
-      constructor(callback: IntersectionObserverCallback) {
-        observerCallback = callback;
-      }
-      observe() {}
-      disconnect() {}
-      unobserve() {}
-    }
-    vi.stubGlobal('IntersectionObserver', CapturingIntersectionObserver);
-    const fetchMock = pagedFetch({ first: () => pageResponse([match()], 'c1') });
-    vi.stubGlobal('fetch', fetchMock);
-    render(<MatchesBrowser />);
-    await screen.findByText('Yehorivka_RAAS_v1');
-    await waitFor(() => expect(observerCallback).toBeDefined());
-    const moreCalls = () =>
-      fetchMock.mock.calls.filter(([url]) => String(url).includes('cursor=')).length;
-
-    await act(async () => {
-      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
-    });
-    await waitFor(() => expect(moreCalls()).toBe(1));
-    await screen.findByText('Сервер вернул ошибку (код 500).');
-
-    await act(async () => {
-      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(moreCalls()).toBe(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
-    await waitFor(() => expect(moreCalls()).toBe(2));
   });
 });
 

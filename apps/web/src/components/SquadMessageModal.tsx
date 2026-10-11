@@ -202,7 +202,6 @@ export function SquadMessageModal({
         title="Отправить сообщение отряду"
         body={`Отряд «${target.label}» получит: «${trimmed}»`}
         confirmLabel="Отправить сообщение"
-        cancelLabel="Отмена"
         tone="default"
         busy={busy}
         onConfirm={() => void handleSend()}

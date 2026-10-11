@@ -23,7 +23,6 @@ import {
   SCOPE_META,
   scopeMeta,
   teamFlagMeta,
-  toggleValue,
 } from './helpers';
 
 const SERVER_A = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
@@ -186,16 +185,6 @@ describe('hasDateFilter / hasActiveFilters', () => {
     expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false);
     expect(hasActiveFilters(filters({ scopes: ['team'] }))).toBe(true);
     expect(hasActiveFilters(filters({ flaggedOnly: true }))).toBe(true);
-  });
-});
-
-describe('toggleValue', () => {
-  it('adds and removes values immutably', () => {
-    expect(toggleValue(['a'], 'b')).toEqual(['a', 'b']);
-    expect(toggleValue(['a', 'b'], 'a')).toEqual(['b']);
-    const source = ['a'];
-    toggleValue(source, 'b');
-    expect(source).toEqual(['a']);
   });
 });
 

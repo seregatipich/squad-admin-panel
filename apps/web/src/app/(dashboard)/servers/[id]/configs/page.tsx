@@ -689,7 +689,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
           title={dialog.title}
           body={confirmationDiscardsEdits ? `${dialog.body}${UNSAVED_EDITS_WARNING}` : dialog.body}
           confirmLabel={dialog.confirmLabel}
-          cancelLabel="Отмена"
           tone={dialog.tone}
           busy={confirmationBusy(confirmation)}
           onConfirm={runConfirmation}

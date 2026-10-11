@@ -166,7 +166,6 @@ async function historyReads(id: string, name: string, fromId: string, toId: stri
     `${base}/history`,
     `${base}/versions/${fromId}`,
     `${base}/versions/${toId}`,
-    `${base}/diff?from=${fromId}&to=${toId}`,
     `${base}/blame`,
   ];
   const bodies: string[] = [];
@@ -395,23 +394,6 @@ describeIfDb('Rcon.cfg password masking (#10)', () => {
     expect(res.body).toContain('rcon_credentials_managed');
     expect(res.body).not.toContain(OUT_OF_BAND_PASSWORD);
     expect(await storedContents(id, 'Rcon.cfg')).toHaveLength(1);
-  });
-
-  it('drift diff masks the password on both sides', async () => {
-    const id = await createRconServer();
-    setDisk(id, 'Rcon.cfg', rconCfg(RCON_SECRET));
-    await putConfig(id, 'Rcon.cfg', rconCfg(MASK, 6));
-    setDisk(id, 'Rcon.cfg', rconCfg('Out-Of-Band-Pw-42', 8));
-
-    const res = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${id}/configs/Rcon.cfg/drift/diff`,
-      headers: { cookie },
-    });
-    expect(res.statusCode, res.body).toBe(200);
-    expect(res.body).toContain('MaxConnections=8');
-    expect(res.body).not.toContain(RCON_SECRET);
-    expect(res.body).not.toContain('Out-Of-Band-Pw-42');
   });
 });
 

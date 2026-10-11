@@ -30,6 +30,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -135,9 +136,6 @@ function conditionLabel(type: string): string {
 }
 function actionLabel(type: string): string {
   return ACTION_OPTIONS.find((o) => o.value === type)?.label ?? type;
-}
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU');
 }
 
 const EMPTY_FORM = {
@@ -610,7 +608,7 @@ export default function AutomationPage() {
                     return (
                       <TableRow key={run.id}>
                         <Td className="whitespace-nowrap text-xs text-ink-2">
-                          {formatDate(run.fired_at)}
+                          {formatDateOrDash(run.fired_at)}
                         </Td>
                         <Td>{run.rule_name ?? '—'}</Td>
                         <Td>
@@ -648,8 +646,6 @@ export default function AutomationPage() {
             : ''
         }
         confirmLabel="Удалить правило"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={pendingDelete !== null && busyId === pendingDelete.id}
         onConfirm={() => {
           if (pendingDelete) void removeRule(pendingDelete);

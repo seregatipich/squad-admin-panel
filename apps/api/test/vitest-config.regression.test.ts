@@ -35,7 +35,7 @@ const cfg = (
     test?: {
       isolate?: boolean;
       sequence?: { concurrent?: boolean; hooks?: string };
-      poolOptions?: { forks?: { maxForks?: number } };
+      maxWorkers?: number;
       globalSetup?: string[];
       setupFiles?: string[];
     };
@@ -53,11 +53,11 @@ describe('vitest config invariants', () => {
   });
 
   it('worker count is bounded to protect the connection budget', () => {
-    const maxForks = cfg?.poolOptions?.forks?.maxForks;
-    expect(typeof maxForks).toBe('number');
-    expect(maxForks).toBeGreaterThan(0);
+    const maxWorkers = cfg?.maxWorkers;
+    expect(typeof maxWorkers).toBe('number');
+    expect(maxWorkers).toBeGreaterThan(0);
     // Eight pool slots map onto the eight Redis logical DBs 8..15 one-to-one.
-    expect(maxForks).toBeLessThanOrEqual(8);
+    expect(maxWorkers).toBeLessThanOrEqual(8);
   });
 
   it('forwards the local worker override through Turbo without changing cache keys', () => {

@@ -36,7 +36,7 @@ count=${2:-}
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 package_dir="$repo_root/apps/$package"
-reports="$package_dir/.vitest-reports"
+reports="$package_dir/.vitest/blob"
 output=${GITHUB_OUTPUT:-/dev/stdout}
 
 published=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \

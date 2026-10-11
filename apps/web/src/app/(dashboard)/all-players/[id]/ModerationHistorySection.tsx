@@ -349,8 +349,6 @@ export function ModerationHistorySection({
             : ''
         }
         confirmLabel="Открепить доказательство"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={detaching}
         onConfirm={() => (detachTarget ? detach(detachTarget) : undefined)}
       />
@@ -381,7 +379,6 @@ export function ModerationHistorySection({
           </div>
         }
         confirmLabel="Разбанить"
-        cancelLabel="Отмена"
         tone="default"
         busy={unbanBusy}
         onConfirm={() => void submitUnban()}

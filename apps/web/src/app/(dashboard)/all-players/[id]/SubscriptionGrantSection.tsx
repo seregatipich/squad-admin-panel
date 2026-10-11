@@ -21,6 +21,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiResult, describeHttpError } from '@/lib/api';
+import { formatDateOnly } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { useSectionResource } from '@/lib/use-section-resource';
@@ -56,13 +57,6 @@ const STATUS_TONE: Record<SubscriptionStatus, BadgeTone> = {
 
 function isSubscriptionStatus(status: string): status is SubscriptionStatus {
   return Object.hasOwn(STATUS_LABELS, status);
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
 }
 
 /**
@@ -200,7 +194,7 @@ export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
                   </Td>
                   <Td numeric>{row.price_bonuses} бон.</Td>
                   <Td numeric>{row.renews_every_days} дн.</Td>
-                  <Td numeric>{formatDate(row.next_renewal_at)}</Td>
+                  <Td numeric>{formatDateOnly(row.next_renewal_at)}</Td>
                 </TableRow>
               ))}
             </TableBody>

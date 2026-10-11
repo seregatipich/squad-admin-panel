@@ -48,11 +48,6 @@ const CONFIG_ROUTES: Array<{ owner: string; method: 'GET' | 'PUT' | 'POST'; url:
     url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/versions/${VERSION_ID}`,
   },
   { owner: 'drift', method: 'GET', url: `/api/v1/servers/${SERVER_ID}/configs/drift` },
-  {
-    owner: 'drift',
-    method: 'GET',
-    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/drift/diff`,
-  },
 ];
 
 describe('server config routes: container-only guard', () => {

@@ -15,7 +15,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
 import { describeHttpStatus } from '@/lib/load-error';
-import { hasPermission, useMe } from '@/lib/me-context';
+import { useCan } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { AddMemberModal } from './AddMemberModal';
 import { ImportModal } from './ImportModal';
@@ -40,7 +40,6 @@ const NO_ROLES: RoleOption[] = [];
 
 export default function RoleMembersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { me } = useMe();
   const { data: roles = NO_ROLES } = useApiResource<RoleOption[]>('/api/v1/roles');
   const { data, q, setQ, offset, setOffset, err, setErr, selected, load, toggleOne, toggleAll } =
     useRoleMembers(id);
@@ -51,7 +50,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
   const [pendingRemove, setPendingRemove] = useState<Member | null>(null);
   const [pendingBulkRemove, setPendingBulkRemove] = useState(false);
 
-  const canManage = hasPermission(me, 'user:manage_roles');
+  const canManage = useCan('user:manage_roles');
 
   /**
    * Runs a mutating request and reports a failure in the dismissible action
@@ -271,7 +270,6 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
             : ''
         }
         confirmLabel="Снять роль"
-        cancelLabel="Отмена"
         tone="default"
         onConfirm={() => {
           if (pendingRemove) void removeMember(pendingRemove.id);
@@ -284,7 +282,6 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
         title="Снять роль с выбранных"
         body={`Роль потеряют ${selected.size} игроков. Выдать её заново можно в любой момент.`}
         confirmLabel="Снять роль"
-        cancelLabel="Отмена"
         tone="default"
         onConfirm={() => void bulkDelete()}
       />

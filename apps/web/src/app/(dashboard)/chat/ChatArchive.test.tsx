@@ -14,6 +14,7 @@ vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
 
 import type { ChatMessage } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { deferred } from '@/test-support';
 import { ChatArchive } from './ChatArchive';
 
 const MESSAGES_RESPONSE = {
@@ -60,14 +61,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   currentSearchParams = stableSearchParams;
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
 
 describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
   it('hides the «Забанить ник» button without the ban squad permission', async () => {

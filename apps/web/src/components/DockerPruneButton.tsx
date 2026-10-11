@@ -86,7 +86,6 @@ export function DockerPruneButton({ disabled, disabledReason, onCleaned }: Props
           open
           onClose={close}
           title="Очистить docker?"
-          tone="destructive"
           body={
             <>
               <p>

@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    clearMocks: false,
     include: ['test/e2e/**/*.e2e.test.ts'],
     // Real docker run + steamcmd validate + Squad boot easily pushes past
     // the default 10 s limit; give installs up to 15 min and individual
