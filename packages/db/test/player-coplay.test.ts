@@ -167,6 +167,32 @@ describeIfDb('recomputeCoplayWindow', () => {
     ]);
   });
 
+  it('counts the overlap of a closed session that connected days before the window', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-06-28T00:00:00.000Z',
+      disconnectedAt: '2026-07-05T12:00:00.000Z',
+    });
+    await seedSession({
+      playerId: PLAYER_B,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-05T11:00:00.000Z',
+      disconnectedAt: '2026-07-05T13:00:00.000Z',
+    });
+
+    await recomputeCoplayWindow(sql, { fromDay: '2026-07-05', toDay: '2026-07-05', now: NOW });
+
+    expect(await coplayRows()).toEqual([
+      expect.objectContaining({
+        player_a_id: PLAYER_A,
+        player_b_id: PLAYER_B,
+        window_start: '2026-07-05',
+        overlap_seconds: 3600,
+      }),
+    ]);
+  });
+
   it('does not pair players who were on different servers', async () => {
     await seedSession({
       playerId: PLAYER_A,

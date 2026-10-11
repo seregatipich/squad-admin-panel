@@ -50,6 +50,17 @@ describe('escapeDiscordMarkdown', () => {
   it('leaves plain text untouched', () => {
     expect(escapeDiscordMarkdown('JohnDoe 123')).toBe('JohnDoe 123');
   });
+
+  it.each([
+    ['role mention', '<@&123456789012345678>', '\\<\\@&123456789012345678\\>'],
+    ['user mention', '<@!123>', '\\<\\@!123\\>'],
+    ['channel mention', '<#123>', '\\<\\#123\\>'],
+    ['custom emoji', '<:pog:123>', '\\<:pog:123\\>'],
+    ['timestamp', '<t:1700000000:R>', '\\<t:1700000000:R\\>'],
+    ['slash command', '</ban:123>', '\\</ban:123\\>'],
+  ])('escapes the opening bracket of %s syntax', (_label, input, expected) => {
+    expect(escapeDiscordMarkdown(input)).toBe(expected);
+  });
 });
 
 describe('renderDiscordTemplate', () => {

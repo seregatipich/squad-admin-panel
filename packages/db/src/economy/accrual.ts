@@ -1,5 +1,4 @@
 import type postgres from 'postgres';
-import { SESSION_PRUNE_LOOKBACK_SECONDS } from '../session-window.js';
 
 const SECONDS_PER_HOUR = 3600;
 const DAY_SECONDS = 86_400;
@@ -276,7 +275,8 @@ function toTransition(row: SeedingEventRow): SeedingTransitionEvent {
  * for the day. Steps, all in one transaction:
  *  1. read `economy_settings`;
  *  2. derive `seed_seconds` per (player, server) from the day's connected
- *     sessions: for a server that has ever emitted a `server.seeding_started`/
+ *     sessions (every session overlapping the day, however long ago it
+ *     connected — the same rule as {@link recomputeDailyPresence}): for a server that has ever emitted a `server.seeding_started`/
  *     `server.seeding_ended` event (SEED-1, #140), seed time is the
  *     intersection of the player's connected sessions with that server's
  *     reconstructed seeding windows ({@link computeSeedingWindows} /
@@ -350,9 +350,10 @@ export async function accrueDailyBonuses(
       FROM player_sessions
       WHERE COALESCE(mode, 'online') <> 'queue'
         AND connected_at < to_timestamp(${dayEndSec})
-        AND COALESCE(disconnected_at, ${now}::timestamptz) > to_timestamp(${dayStartSec})
-        AND (connected_at >= to_timestamp(${dayStartSec - SESSION_PRUNE_LOOKBACK_SECONDS})
-             OR disconnected_at IS NULL)
+        AND (
+          disconnected_at > to_timestamp(${dayStartSec})
+          OR (disconnected_at IS NULL AND ${now}::timestamptz > to_timestamp(${dayStartSec}))
+        )
     `;
 
     const intervals: SeedSessionInterval[] = sessions.map((s) => ({

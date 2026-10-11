@@ -3,6 +3,8 @@ import {
   fetchSteamBans,
   fetchSteamOwnedGames,
   fetchSteamProfiles,
+  OWNED_GAMES_CACHE_TTL_SECONDS,
+  OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS,
   STEAM_BATCH_SIZE,
 } from '../src/index.js';
 
@@ -238,6 +240,116 @@ describe('fetchSteamOwnedGames cache validation (#1189)', () => {
 
     expect(request).toHaveBeenCalledTimes(1);
     expect(result?.playtimeMinutes).toBe(42);
+  });
+});
+
+describe('fetchSteamOwnedGames cache lifetime', () => {
+  function ownedGamesFetch(payload: unknown) {
+    return vi.fn(async () => ({ ok: true, json: async () => payload }));
+  }
+
+  it('caches a known answer for a day', async () => {
+    const redis = memoryRedis();
+    await fetchSteamOwnedGames(76561198000000210n, {
+      apiKey: 'test-key',
+      redis,
+      fetch: ownedGamesFetch({
+        response: { games: [{ appid: 393380, playtime_forever: 5 }] },
+      }) as unknown as typeof fetch,
+    });
+
+    expect(redis.set).toHaveBeenCalledWith(
+      'steam-owned-games:76561198000000210',
+      expect.any(String),
+      'EX',
+      OWNED_GAMES_CACHE_TTL_SECONDS,
+    );
+  });
+
+  it('caches an unknown answer (private library) only briefly', async () => {
+    const redis = memoryRedis();
+    const result = await fetchSteamOwnedGames(76561198000000211n, {
+      apiKey: 'test-key',
+      redis,
+      fetch: ownedGamesFetch({ response: {} }) as unknown as typeof fetch,
+    });
+
+    expect(result).toEqual({ ownsSquad: null, playtimeMinutes: null });
+    expect(OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS).toBeLessThan(OWNED_GAMES_CACHE_TTL_SECONDS);
+    expect(redis.set).toHaveBeenCalledWith(
+      'steam-owned-games:76561198000000211',
+      expect.any(String),
+      'EX',
+      OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS,
+    );
+  });
+});
+
+describe('bypassCache', () => {
+  const id = '76561198000000300';
+  const cachedBan = {
+    steamId64: id,
+    communityBanned: false,
+    vacBanned: false,
+    vacBanCount: 0,
+    gameBanCount: 0,
+    daysSinceLastBan: null,
+    economyBan: null,
+  };
+
+  it('asks Steam for bans even when a cached ban list exists, and caches the fresh one', async () => {
+    const redis = memoryRedis();
+    redis.store.set(`steam-bans:${id}`, JSON.stringify(cachedBan));
+    const request = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        players: [{ SteamId: id, VACBanned: true, NumberOfVACBans: 1, DaysSinceLastBan: 0 }],
+      }),
+    }));
+
+    const result = await fetchSteamBans([BigInt(id)], {
+      apiKey: 'test-key',
+      redis,
+      fetch: request as unknown as typeof fetch,
+      bypassCache: true,
+    });
+
+    expect(redis.get).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(result?.get(id)?.vacBanned).toBe(true);
+    expect(JSON.parse(redis.store.get(`steam-bans:${id}`) ?? '{}').vacBanned).toBe(true);
+  });
+
+  it('asks Steam for the profile and owned games despite cached copies', async () => {
+    const redis = memoryRedis();
+    redis.store.set(
+      `steam-profile:${id}`,
+      JSON.stringify({ persona: 'Old', avatarUrl: '', visibility: 3, createdAt: null }),
+    );
+    redis.store.set(
+      `steam-owned-games:${id}`,
+      JSON.stringify({ ownsSquad: null, playtimeMinutes: null }),
+    );
+    const request = vi.fn(async (url: URL) => ({
+      ok: true,
+      json: async () =>
+        url.pathname.includes('GetPlayerSummaries')
+          ? { response: { players: [{ steamid: id, personaname: 'New' }] } }
+          : { response: { games: [{ appid: 393380, playtime_forever: 9 }] } },
+    }));
+    const deps = {
+      apiKey: 'test-key',
+      redis,
+      fetch: request as unknown as typeof fetch,
+      bypassCache: true,
+    };
+
+    const profiles = await fetchSteamProfiles([BigInt(id)], deps);
+    const owned = await fetchSteamOwnedGames(BigInt(id), deps);
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(profiles?.get(id)?.persona).toBe('New');
+    expect(owned).toEqual({ ownsSquad: true, playtimeMinutes: 9 });
   });
 });
 

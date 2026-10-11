@@ -260,6 +260,8 @@ async function main() {
               log.warn({ err: err.message, serverId }, 'chat live publish failed'),
             onFlagError: (err) =>
               log.warn({ err: err.message, serverId }, 'chat flag detection failed'),
+            onUnidentifiedSender: () =>
+              log.warn({ serverId }, 'chat sender has no platform id; not archived'),
             playerIds,
           },
           chatFlagDetector,
