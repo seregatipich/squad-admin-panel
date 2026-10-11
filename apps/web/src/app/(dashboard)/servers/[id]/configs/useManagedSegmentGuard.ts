@@ -1,9 +1,10 @@
 'use client';
 import type { OnMount } from '@monaco-editor/react';
-import type * as Monaco from 'monaco-editor';
+import type * as Monaco from 'monaco-editor/editor/editor.api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { managedSegmentLineRange } from './managed-segment';
 
+// Deep import: the package entry's declarations do not resolve (see ConfigEditorView.tsx).
 type EditorInstance = Monaco.editor.IStandaloneCodeEditor;
 type MonacoInstance = typeof Monaco;
 
@@ -41,7 +42,7 @@ export function useManagedSegmentGuard(content: string, isManagedAdmins: boolean
   }, []);
 
   const handleEditorMount = useCallback<OnMount>(
-    (editor, monaco) => {
+    (editor: EditorInstance, monaco: MonacoInstance) => {
       editorRef.current = editor;
       monacoRef.current = monaco;
       editor.onDidChangeModelContent((ev) => {

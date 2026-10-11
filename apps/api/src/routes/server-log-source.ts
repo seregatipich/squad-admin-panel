@@ -50,7 +50,7 @@ export async function generateSshKeyPair(comment: string): Promise<SshKeyPair> {
   const parsed = sshUtils.parseKey(privateKey);
   if (parsed instanceof Error) throw parsed;
   // The typings only describe a single key, but ssh2 can hand back an array.
-  const key: ParsedKey | undefined = Array.isArray(parsed) ? parsed[0] : parsed;
+  const key = Array.isArray(parsed) ? (parsed[0] as ParsedKey | undefined) : parsed;
   if (!key) throw new Error('ssh key generation produced no key');
   const safeComment = comment.replace(/[^\w.@-]+/g, '-');
   return {

@@ -174,7 +174,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       } = { state: 'not_polled' };
       if (rconRaw) {
         try {
-          rcon_status = JSON.parse(rconRaw);
+          rcon_status = JSON.parse(rconRaw) as typeof rcon_status;
         } catch {
           rcon_status = { state: 'not_polled' };
         }

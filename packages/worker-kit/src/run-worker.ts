@@ -234,7 +234,7 @@ const defaultRuntime: WorkerRuntime = {
     return redis;
   },
   createPostgres: (url, options) => postgres(url, options),
-  createDatabase: (sql) => drizzle(sql, { schema }) as DatabaseClient,
+  createDatabase: (sql): DatabaseClient => drizzle(sql, { schema }),
 };
 
 /**

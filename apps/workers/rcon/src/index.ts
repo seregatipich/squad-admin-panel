@@ -172,8 +172,8 @@ async function main() {
     clearTimeout(forceExit);
     process.exit(0);
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', (sig) => void shutdown(sig));
+  process.on('SIGTERM', (sig) => void shutdown(sig));
 
   await reconcile();
   // Passes never overlap: supervisors are stopped and replaced during a pass, so

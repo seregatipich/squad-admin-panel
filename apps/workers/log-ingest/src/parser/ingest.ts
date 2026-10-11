@@ -203,7 +203,7 @@ export class LogIngestor {
         events.push(
           this.build('player.disconnected', ts, {
             eos_id: disc[1] ?? null,
-            steam_id64: disc[2] as string,
+            steam_id64: disc[2],
             reason: null,
           }),
         );

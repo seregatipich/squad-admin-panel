@@ -300,7 +300,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       ws.onmessage = (ev) => {
         if (cancelled || wsRef.current !== ws) return;
         try {
-          const frame = JSON.parse(ev.data) as LogEntry & {
+          const frame = JSON.parse(ev.data as string) as LogEntry & {
             error?: string;
             done?: boolean;
             heartbeat?: boolean;

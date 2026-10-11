@@ -183,7 +183,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'unauthenticated' };
       }
       const pattern = req.body.pattern.trim();
-      const patternType = req.body.pattern_type as ChatFlagPatternType;
+      const patternType = req.body.pattern_type;
       const validation = validateChatFlagPattern(pattern, patternType);
       if (!validation.ok) {
         reply.code(422);

@@ -17,6 +17,8 @@ export function fireAutoPrune(
   actorPlayerId: string | null,
   actorIp: string | null,
 ): void {
+  // Every await below sits inside its own try/catch, so the callback cannot reject.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
   setImmediate(async () => {
     const startedAt = Date.now();
     let reclaimed = 0;

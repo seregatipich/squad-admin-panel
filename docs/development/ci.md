@@ -58,6 +58,10 @@ Workflows stay limited to trusted pushes and explicit dispatches — never `pull
 
 **Every `uses:` line under `.github/workflows/` must be SHA-pinned.** A mutable version tag (e.g. `@v4`) can be repointed to execute arbitrary code; the highest-severity case is `deploy.yml`, whose deploy job writes the stand SSH deploy key to disk (#248). [`scripts/test-workflow-pins.sh`](../../scripts/test-workflow-pins.sh) fails CI when any `uses:` line is not a 40-hex-char commit SHA; run it locally any time with `bash scripts/test-workflow-pins.sh`.
 
+## Type-aware lint
+
+The `lint` job runs `pnpm run lint:types` after `typecheck` (it needs the declaration output that step builds): typescript-eslint with type information over `apps/api`, `apps/web`, `apps/workers/*` and `packages/*`, four packages at a time (`PNPM_WORKSPACE_CONCURRENCY` overrides), zero warnings. It is a step of the existing job rather than a new one because of the concurrent-job cap above, and it raised the job timeout to 30 minutes. It exists because Biome 2.2 reports nothing for floating promises, async callbacks passed to timers, non-exhaustive `switch` statements and `any` leaking from `JSON.parse`, and each of those had produced a real defect. Rules, rationale and the suppression policy: [code-style.md](code-style.md#type-aware-lint-typescript-eslint). A cold run of one package takes one to six minutes depending on its size (`apps/web` is the slowest), which is why the pre-push checklist does not run it: it stays a `ci` check, and `pnpm run lint:types` (or `pnpm --filter <pkg> exec eslint src`) runs it locally.
+
 ## Local pre-check
 
 The lefthook `pre-push` hook runs [`scripts/pre-push-checklist.sh`](../../scripts/pre-push-checklist.sh) automatically before every push **that updates `dev`**; work-branch pushes and the `dev`→`master` promotion skip it (nothing deploys from the former, and the latter promotes a tip the checklist already passed). It is deliberately light — about a minute — because it guards pushes that deploy the stand straight away, while the heavy suite runs in `ci` on promotion. Any failed item blocks the push (bypass in an emergency with `git push --no-verify`).

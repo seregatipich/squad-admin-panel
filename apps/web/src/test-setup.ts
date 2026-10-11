@@ -81,10 +81,10 @@ if (typeof HTMLDialogElement !== 'undefined') {
  * прежде, подменяют `fetch` через `vi.stubGlobal`.
  */
 if ('happyDOM' in globalThis) {
-  globalThis.fetch = ((input: RequestInfo | URL) =>
+  globalThis.fetch = (input: RequestInfo | URL) =>
     Promise.reject(
       new TypeError(
         `fetch не застаблен в этом тесте: ${input instanceof Request ? input.url : String(input)}`,
       ),
-    )) as typeof fetch;
+    );
 }

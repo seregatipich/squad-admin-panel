@@ -78,7 +78,7 @@ async function handleRconChatEntry(
     deps.log.warn({ stream }, 'malformed rcon chat entry dropped');
     return;
   }
-  const redis: ChatRedis = deps.redis as unknown as ChatRedis;
+  const redis: ChatRedis = deps.redis;
   const guard = <T>(label: string, work: Promise<T>) =>
     work.catch((err: Error) =>
       deps.log.error({ err: err.message, serverId }, `rcon chat ${label} failed`),

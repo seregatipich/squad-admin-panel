@@ -5,7 +5,6 @@ import {
   AUTOMATION_CONDITION_TYPES,
   type AutomationActionType,
   type AutomationConditionType,
-  type AutomationMatch,
   type AutomationRuleInput,
   evaluate,
   parseAutomationAction,
@@ -468,7 +467,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const drafts = [] as Array<{ status: string; action_result: Record<string, unknown> | null }>;
-      for (const match of matches as AutomationMatch[]) {
+      for (const match of matches) {
         const draft = await runMatch(deps, match, { dryRun: true });
         drafts.push({ status: draft.status, action_result: draft.actionResult });
       }

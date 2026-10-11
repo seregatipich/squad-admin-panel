@@ -25,7 +25,7 @@ const SOURCE_TO_CODE: Record<LogSource, string> = {
 };
 const CODE_TO_SOURCE: Record<string, LogSource> = Object.fromEntries(
   Object.entries(SOURCE_TO_CODE).map(([k, v]) => [v, k as LogSource]),
-) as Record<string, LogSource>;
+);
 
 const LEVEL_TO_CODE: Record<LogLevel, string> = { debug: 'D', info: 'I', warn: 'W', error: 'E' };
 const CODE_TO_LEVEL: Record<string, LogLevel> = { D: 'debug', I: 'info', W: 'warn', E: 'error' };

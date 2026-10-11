@@ -78,7 +78,7 @@ export function UpdateProgressModal({ open, onOpenChange, wsUrl, title, onDone }
     ws.onopen = () => setStatus('running');
     ws.onmessage = (ev) => {
       try {
-        const frame: unknown = JSON.parse(ev.data);
+        const frame: unknown = JSON.parse(ev.data as string);
         if (!isRecord(frame)) return;
         if (frame.backfill_complete) {
           backfillComplete = true;

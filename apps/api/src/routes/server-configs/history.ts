@@ -1,5 +1,4 @@
 import { configVersions, players } from '@squad/db/schema';
-import type { AllowedConfigFile } from '@squad/shared-config';
 import { createPatch } from 'diff';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -222,7 +221,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         content: maskConfigSecrets(req.params.name, r.content),
         author_player_id: r.author_player_id ?? null,
         author_label: r.author_label,
-        created_at: (r.created_at as Date).toISOString(),
+        created_at: r.created_at.toISOString(),
       }));
       const lines = computeBlame(vs, { timeoutMs: DIFF_TIMEOUT_MS });
       if (!lines) {
@@ -285,7 +284,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       return writeVersion(
         app,
         req.params.id,
-        req.params.name as AllowedConfigFile,
+        req.params.name,
         target.content,
         message,
         req.user?.playerId ?? null,

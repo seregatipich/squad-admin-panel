@@ -118,7 +118,7 @@ function sortSql(sort: SummaryQuery['sort']) {
       return sql`o.tk_30d`;
     case 'total':
       return sql`o.tk_total`;
-    default:
+    case 'tk_7d':
       return sql`o.tk_7d`;
   }
 }

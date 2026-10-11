@@ -50,7 +50,7 @@ function readCsvConfig(parserConfig: Record<string, unknown>): NonNullable<CsvCo
       }
     }
   }
-  return { delimiter, has_header: hasHeader, columns } as NonNullable<CsvConfig['csv']>;
+  return { delimiter, has_header: hasHeader, columns };
 }
 
 /** Splits one CSV line into fields, honoring double-quoted fields with `""`-escaped quotes. */

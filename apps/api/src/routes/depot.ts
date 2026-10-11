@@ -88,7 +88,7 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
       volume: DEPOT_VOLUME_NAME,
       populated,
       build_id: redisBuildId ?? buildId,
-      last_update: lastUpdateRaw ? JSON.parse(lastUpdateRaw) : null,
+      last_update: lastUpdateRaw ? (JSON.parse(lastUpdateRaw) as unknown) : null,
     };
   });
 
@@ -439,13 +439,13 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           }
 
           while (!closed) {
-            const res = (await redis.xread(
+            const res = await redis.xread(
               'BLOCK',
               '5000',
               'STREAMS',
               DEPOT_PROGRESS_STREAM,
               lastId,
-            )) as Array<[string, Array<[string, string[]]>]> | null;
+            );
             if (!res) continue;
             for (const [, entries] of res) {
               for (const [id, kv] of entries) {
