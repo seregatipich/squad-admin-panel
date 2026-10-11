@@ -1,7 +1,7 @@
 import { type DatabaseClient, enqueueAdminsCfgSyncForAllServers } from '@squad/db';
 import { auditLog, players, roles, sessions, vipSubscriptions, vipTiers } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
-import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { LIVE_BUS_CHANNEL } from './system-events.js';
 
@@ -175,6 +175,25 @@ export function createRoleExpiryDeps(
 const SUBSCRIPTION_RENEWAL_GRACE = '1 day';
 
 /**
+ * SQL predicate, over the `players` row of the enclosing query, that holds
+ * while an active VIP subscription is about to renew the player's current
+ * role: it maps to that role and is due no later than
+ * `SUBSCRIPTION_RENEWAL_GRACE` after the role expires (#989). Such a role is
+ * neither expired by the expiry tick nor reminded about by the reminder pass.
+ */
+export function roleRenewedBySubscription(): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM ${vipSubscriptions}
+    INNER JOIN ${vipTiers} ON ${vipTiers.id} = ${vipSubscriptions.tierId}
+    WHERE ${vipSubscriptions.playerId} = ${players.id}
+      AND ${vipSubscriptions.status} = 'active'
+      AND ${vipTiers.roleId} = ${players.roleId}
+      AND ${vipSubscriptions.nextRenewalAt}
+        <= ${players.roleExpiresAt} + ${SUBSCRIPTION_RENEWAL_GRACE}::interval
+  )`;
+}
+
+/**
  * Role assignments whose `role_expires_at` has passed and must be cleared.
  *
  * Excludes the system Owner role, and roles an active VIP subscription is
@@ -206,15 +225,7 @@ export async function findExpiredAssignments(
         isNotNull(players.roleExpiresAt),
         lte(players.roleExpiresAt, now),
         sql`NOT (${roles.name} = 'Owner' AND ${roles.isSystemRole} = true)`,
-        sql`NOT EXISTS (
-          SELECT 1 FROM ${vipSubscriptions}
-          INNER JOIN ${vipTiers} ON ${vipTiers.id} = ${vipSubscriptions.tierId}
-          WHERE ${vipSubscriptions.playerId} = ${players.id}
-            AND ${vipSubscriptions.status} = 'active'
-            AND ${vipTiers.roleId} = ${players.roleId}
-            AND ${vipSubscriptions.nextRenewalAt}
-              <= ${players.roleExpiresAt} + ${SUBSCRIPTION_RENEWAL_GRACE}::interval
-        )`,
+        sql`NOT ${roleRenewedBySubscription()}`,
       ),
     )
     .orderBy(asc(players.roleExpiresAt))

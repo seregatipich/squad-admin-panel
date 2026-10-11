@@ -99,7 +99,8 @@ interface SubscriptionExpiredAlertPayload {
   balance: number | null;
 }
 
-interface SubscriptionAuditEntry extends SystemAuditEntry {
+/** The `player.subscription.expire` audit row written with an expiry. */
+export interface SubscriptionAuditEntry extends SystemAuditEntry {
   actionType: 'player.subscription.expire';
 }
 
@@ -107,10 +108,17 @@ export interface SubscriptionRenewalDeps {
   now?: Date;
   findDueSubscriptions(now: Date): Promise<DueSubscription[]>;
   chargeRenewal(input: ChargeRenewalInput): Promise<ChargeRenewalResult>;
-  /** Resolves `false` when the subscription was no longer active, so nothing changed. */
-  expireSubscription(subscriptionId: string, now: Date): Promise<boolean>;
-  /** Audits an expiry; a renewal's audit row is written inside `chargeRenewal`'s transaction. */
-  writeAuditEntry(entry: SubscriptionAuditEntry): Promise<void>;
+  /**
+   * Flips the subscription to `expired` and appends `audit` in one
+   * transaction, so an expiry is never committed without its audit row (a
+   * later pass would not find the `expired` row to retry it). Resolves `false`
+   * when the subscription was no longer active: nothing changed or was audited.
+   */
+  expireSubscription(
+    subscriptionId: string,
+    now: Date,
+    audit: SubscriptionAuditEntry,
+  ): Promise<boolean>;
   notifySubscriptionExpired(payload: SubscriptionExpiredAlertPayload): Promise<void>;
   diag: Pick<Diag, 'emit'>;
 }
@@ -134,8 +142,10 @@ export interface SubscriptionRenewalResult {
  *
  * One failing subscription never aborts the batch. Every successful renewal
  * writes its Admins.cfg outbox rows and its `player.subscription.renew` audit
- * row in the same transaction as the charge, so a crash can never leave a
- * charged period without its audit entry.
+ * row in the same transaction as the charge, and every expiry its
+ * `player.subscription.expire` audit row in the same transaction as the status
+ * flip, so a crash can never leave either without its audit entry. The
+ * expiry notification runs after that commit and is not retried.
  */
 export async function runSubscriptionRenewalTick(
   deps: SubscriptionRenewalDeps,
@@ -186,9 +196,7 @@ export async function runSubscriptionRenewalTick(
         const reason: RenewalFailureReason = result.status;
         // Cancelled after the charge attempt: the row did not change, so there is
         // no transition to audit and nobody to notify.
-        if (!(await deps.expireSubscription(subscription.id, now))) continue;
-        expired += 1;
-        await deps.writeAuditEntry({
+        const expiredNow = await deps.expireSubscription(subscription.id, now, {
           actor: { kind: 'system', label: 'role-expirer' },
           actorIp: null,
           actionType: 'player.subscription.expire',
@@ -205,6 +213,8 @@ export async function runSubscriptionRenewalTick(
           },
           statusCode: 200,
         });
+        if (!expiredNow) continue;
+        expired += 1;
         await deps.notifySubscriptionExpired({
           event_kind: 'subscription_expired',
           player_id: subscription.playerId,
@@ -259,8 +269,8 @@ export function createSubscriptionRenewalDeps(
   return {
     findDueSubscriptions: (now) => findDueSubscriptions(db, now, batchSize),
     chargeRenewal: (input) => chargeRenewal(db, input),
-    expireSubscription: (subscriptionId, now) => expireSubscription(db, subscriptionId, now),
-    writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    expireSubscription: (subscriptionId, now, audit) =>
+      expireSubscription(db, subscriptionId, now, audit),
     notifySubscriptionExpired: (payload) => notifySubscriptionExpired(db, redis, payload),
   };
 }
@@ -396,17 +406,22 @@ class SubscriptionVanishedError extends Error {
   }
 }
 
-async function expireSubscription(
+export async function expireSubscription(
   db: DatabaseClient,
   subscriptionId: string,
   now: Date,
+  audit: SubscriptionAuditEntry,
 ): Promise<boolean> {
-  const updated = await db
-    .update(vipSubscriptions)
-    .set({ status: 'expired', cancelledAt: now })
-    .where(and(eq(vipSubscriptions.id, subscriptionId), eq(vipSubscriptions.status, 'active')))
-    .returning({ id: vipSubscriptions.id });
-  return updated.length > 0;
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(vipSubscriptions)
+      .set({ status: 'expired', cancelledAt: now })
+      .where(and(eq(vipSubscriptions.id, subscriptionId), eq(vipSubscriptions.status, 'active')))
+      .returning({ id: vipSubscriptions.id });
+    if (updated.length === 0) return false;
+    await writeSystemAuditEntry(tx, audit);
+    return true;
+  });
 }
 
 /**

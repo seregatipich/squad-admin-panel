@@ -16,7 +16,8 @@ before the main tick removes them. Each reminder tick:
 1. Loads the reminder windows from `economy_settings.vip_expiry_windows_days`
    (default `[7, 3, 1]` days).
 2. Finds active grants whose `role_expires_at` falls inside a window and picks
-   the smallest crossed window per grant.
+   the smallest crossed window per grant. A grant an active VIP subscription
+   is about to renew is skipped, with the same rule the expiry tick uses.
 3. Claims a `(player, role, expires_at, window, recipient)` row in
    `expiry_notifications` (`ON CONFLICT DO NOTHING`) so each window fires at
    most once; renewing a grant re-arms the windows because `expires_at` is
@@ -24,10 +25,15 @@ before the main tick removes them. Each reminder tick:
 4. On a successful claim, inserts one broadcast `role_expiring` `alert_events`
    row (rule `Истечение VIP` (VIP expiry), seeded by migration 0092) and publishes the
    matching `alert.triggered` live-bus frame — visible only to admins with
-   `can_assign_roles`.
+   `can_assign_roles`. When the frame cannot be published the claim and its
+   `alert_events` row are deleted again, so the next pass re-sends the
+   reminder.
 5. Records a pending `player` row that worker-log-ingest turns into a one-shot
    in-game `AdminWarn` on the player's next connect (disabled via
    `economy_settings.vip_expiry_warn_in_game`).
+
+One failing grant is reported as `role_expirer.reminder_failed` and never stops
+the grants after it.
 
 A third, hourly job (VIPSUB-5, #171) bills recurring VIP subscriptions. Each
 renewal tick:
@@ -43,8 +49,8 @@ renewal tick:
 4. If the balance cannot cover the price, the tier's role can no longer be
    granted, or the tier now maps to a panel-access or system role (reason
    `role_grants_panel_access` — the same escalation guard as a purchase, #31),
-   charges nothing and flips the row to `expired`, writes a `player.subscription.expire`
-   audit row, records a broadcast `alert_events` row on the seeded
+   charges nothing and flips the row to `expired` together with its
+   `player.subscription.expire` audit row (one transaction), then records a broadcast `alert_events` row on the seeded
    `role_expiring` rule with `event_kind: 'subscription_expired'`, and publishes
    the matching `alert.triggered` live-bus frame. The role itself is **not**
    removed here — the already-paid period runs out first and the main tick

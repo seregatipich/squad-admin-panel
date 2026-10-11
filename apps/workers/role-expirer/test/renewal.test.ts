@@ -42,7 +42,6 @@ function makeDeps(opts: {
         enqueued: 1,
       }),
     expireSubscription: vi.fn().mockResolvedValue(true),
-    writeAuditEntry: vi.fn().mockResolvedValue(undefined),
     notifySubscriptionExpired: vi.fn().mockResolvedValue(undefined),
     diag: { emit: vi.fn().mockResolvedValue(undefined) },
   } satisfies SubscriptionRenewalDeps;
@@ -91,7 +90,7 @@ describe('runSubscriptionRenewalTick', () => {
     expect(deps.chargeRenewal).toHaveBeenCalledWith(
       expect.objectContaining({ playerId: PLAYER_ID, tierId: expect.any(String) }),
     );
-    expect(deps.writeAuditEntry).not.toHaveBeenCalled();
+    expect(deps.expireSubscription).not.toHaveBeenCalled();
   });
 
   it('expires the subscription and notifies the player when the balance is short', async () => {
@@ -101,7 +100,14 @@ describe('runSubscriptionRenewalTick', () => {
     const result = await runSubscriptionRenewalTick(deps);
 
     expect(result).toMatchObject({ renewed: 0, expired: 1 });
-    expect(deps.expireSubscription).toHaveBeenCalledWith(SUB_ID, NOW);
+    expect(deps.expireSubscription).toHaveBeenCalledWith(
+      SUB_ID,
+      NOW,
+      expect.objectContaining({
+        actionType: 'player.subscription.expire',
+        context: expect.objectContaining({ reason: 'insufficient_balance' }),
+      }),
+    );
     expect(deps.notifySubscriptionExpired).toHaveBeenCalledWith(
       expect.objectContaining({
         event_kind: 'subscription_expired',
@@ -113,9 +119,6 @@ describe('runSubscriptionRenewalTick', () => {
         balance: 10,
       }),
     );
-    expect(deps.writeAuditEntry).toHaveBeenCalledWith(
-      expect.objectContaining({ actionType: 'player.subscription.expire' }),
-    );
   });
 
   it('skips the audit row and the alert when the subscription was cancelled before expiry', async () => {
@@ -126,7 +129,6 @@ describe('runSubscriptionRenewalTick', () => {
     const result = await runSubscriptionRenewalTick(deps);
 
     expect(result).toMatchObject({ renewed: 0, expired: 0 });
-    expect(deps.writeAuditEntry).not.toHaveBeenCalled();
     expect(deps.notifySubscriptionExpired).not.toHaveBeenCalled();
   });
 
@@ -172,21 +174,22 @@ describe('runSubscriptionRenewalTick', () => {
     expect(deps.chargeRenewal).toHaveBeenCalledWith(expect.objectContaining({ dueAt: scannedAt }));
   });
 
-  it('does not abort the batch when writeAuditEntry throws for one subscription (#991)', async () => {
+  it('does not abort the batch when the expiry and its audit fail for one subscription (#991)', async () => {
     const charge = vi.fn().mockResolvedValue({ status: 'insufficient_balance', balance: 0 });
     const deps = makeDeps({
       dueSubscriptions: [due(), due({ id: 'sub-2', playerId: 'player-2' })],
       charge,
     });
-    deps.writeAuditEntry = vi
+    deps.expireSubscription = vi
       .fn()
       .mockRejectedValueOnce(new Error('audit_log write failed'))
-      .mockResolvedValue(undefined);
+      .mockResolvedValue(true);
 
     const result = await runSubscriptionRenewalTick(deps);
 
-    // The first subscription's expiry audit threw; the second is still processed.
-    expect(result).toMatchObject({ expired: 2 });
+    // The first subscription's expiry rolled back with its audit; the second is still processed.
+    expect(result).toMatchObject({ expired: 1 });
+    expect(deps.notifySubscriptionExpired).toHaveBeenCalledOnce();
     expect(deps.diag.emit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'role_expirer.renewal_failed' }),
     );
@@ -217,7 +220,6 @@ describe('runSubscriptionRenewalTick', () => {
 
     expect(result).toEqual({ renewed: 0, expired: 0, enqueued: 0 });
     expect(deps.expireSubscription).not.toHaveBeenCalled();
-    expect(deps.writeAuditEntry).not.toHaveBeenCalled();
     expect(deps.notifySubscriptionExpired).not.toHaveBeenCalled();
   });
 
