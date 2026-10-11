@@ -77,6 +77,20 @@ export const combatEvents = pgTable(
     matchOccurredIdx: index('combat_events_match_uuid_occurred_idx')
       .on(table.matchUuid, table.occurredAt.desc())
       .where(sql`match_uuid IS NOT NULL`),
+    // Unfiltered log, newest first (`ORDER BY occurred_at DESC, id DESC`, migration 0144).
+    occurredAtIdIdx: index('combat_events_occurred_at_id_idx').on(
+      table.occurredAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+    // `sort=damage` over events that carry a damage value (migration 0144).
+    damageIdx: index('combat_events_damage_idx')
+      .on(table.damage.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`damage IS NOT NULL`),
+    // Substring search on the weapon filter (`ILIKE '%x%'`, migration 0144).
+    weaponTrgmIdx: index('combat_events_weapon_trgm_idx').using(
+      'gin',
+      sql`${table.weapon} gin_trgm_ops`,
+    ),
     occurredAtBrinIdx: index('combat_events_occurred_at_brin_idx')
       .using('brin', table.occurredAt)
       .with({ pages_per_range: 32 }),
