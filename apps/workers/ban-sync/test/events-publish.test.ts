@@ -4,21 +4,29 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildBansyncEnvelope, persistAndPublish } from '../src/events.js';
 
 function fakeDb(): DatabaseClient {
-  const insertChain = { values: () => ({ onConflictDoNothing: async () => undefined }) };
+  const insertChain = {
+    values: () => ({ onConflictDoNothing: () => ({ returning: async () => [] }) }),
+  };
   return { insert: () => insertChain } as unknown as DatabaseClient;
 }
 
-/** A Redis double whose NX claims behave like the real `SET ... NX`. */
+/**
+ * A Redis double with real key semantics. `del` always fails: the producer-side
+ * dedup must not depend on releasing a claim, because during a Redis blip the
+ * release fails together with the XADD.
+ */
 function fakeRedis(xadd: () => Promise<string>) {
   const keys = new Set<string>();
   return {
     keys,
+    exists: vi.fn(async (key: string) => (keys.has(key) ? 1 : 0)),
     set: vi.fn(async (key: string) => {
-      if (keys.has(key)) return null;
       keys.add(key);
       return 'OK' as const;
     }),
-    del: vi.fn(async (key: string) => (keys.delete(key) ? 1 : 0)),
+    del: vi.fn(async () => {
+      throw new Error('redis down');
+    }),
     xadd: vi.fn(xadd),
   };
 }
@@ -30,8 +38,12 @@ describe('persistAndPublish producer-side dedup', () => {
     consecutive_failures: 1,
     duration_ms: 5,
   });
+  const dedupKey = DEDUP_KEY('worker-ban-sync:v1', envelope.event_id);
 
-  it('releases the publish claim when XADD fails, so a retry publishes the envelope', async () => {
+  // regression: the claim used to be taken with SET NX before the XADD and
+  // released with DEL on failure; when Redis was down the DEL failed too, the
+  // claim survived and every retry of the envelope was skipped for good.
+  it('loses nothing when XADD and the claim release both fail: the retry publishes', async () => {
     const xadd = vi
       .fn<() => Promise<string>>()
       .mockRejectedValueOnce(new Error('redis timeout'))
@@ -41,10 +53,11 @@ describe('persistAndPublish producer-side dedup', () => {
     await expect(persistAndPublish(fakeDb(), redis as never, envelope)).rejects.toThrow(
       'redis timeout',
     );
-    expect(redis.keys.has(DEDUP_KEY('worker-ban-sync:v1', envelope.event_id))).toBe(false);
+    expect(redis.keys.has(dedupKey)).toBe(false);
 
     await persistAndPublish(fakeDb(), redis as never, envelope);
     expect(xadd).toHaveBeenCalledTimes(2);
+    expect(redis.keys.has(dedupKey)).toBe(true);
   });
 
   it('publishes an envelope only once across successful retries', async () => {
@@ -55,5 +68,13 @@ describe('persistAndPublish producer-side dedup', () => {
 
     expect(redis.xadd).toHaveBeenCalledTimes(1);
     expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  it('publishes to events:global', async () => {
+    const redis = fakeRedis(async () => '1-0');
+
+    await persistAndPublish(fakeDb(), redis as never, envelope);
+
+    expect(redis.xadd.mock.calls[0]?.[0]).toBe('events:global');
   });
 });

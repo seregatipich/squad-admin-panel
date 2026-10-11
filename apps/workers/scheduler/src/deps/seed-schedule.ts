@@ -1,7 +1,13 @@
 import type { BridgeClient } from '@squad/bridge-client';
-import { appendAuditEntry, type DatabaseClient, events, notifySeedSubscribers } from '@squad/db';
+import {
+  appendAuditEntry,
+  type DatabaseClient,
+  insertEventEnvelope,
+  notifySeedSubscribers,
+} from '@squad/db';
 import { seedSchedule, serverSettings, servers } from '@squad/db/schema';
-import { type EventEnvelope, STREAM_NAME, seedCallSentPayload } from '@squad/shared-types';
+import { type EventEnvelope, seedCallSentPayload } from '@squad/shared-types';
+import { publishEnvelope } from '@squad/worker-kit';
 import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
@@ -187,26 +193,8 @@ export async function notifyScheduledSeeders(
       correlation_id: null,
       payload,
     };
-    await db.insert(events).values({
-      eventId,
-      serverId: entry.serverId,
-      occurredAt: ts,
-      kind: envelope.type,
-      version: envelope.version,
-      actorKind: 'system',
-      actorId: null,
-      correlationId: null,
-      payload,
-    });
-    await redis.xadd(
-      STREAM_NAME.eventsServer(entry.serverId),
-      'MAXLEN',
-      '~',
-      '10000',
-      '*',
-      'envelope',
-      JSON.stringify(envelope),
-    );
+    await insertEventEnvelope(db, envelope);
+    await publishEnvelope(redis, envelope);
     published = true;
     const notified = await notifySeedSubscribers(db, redis, {
       serverId: entry.serverId,
