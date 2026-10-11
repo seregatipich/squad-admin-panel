@@ -253,6 +253,19 @@ describe('AuditPage — branch coverage', () => {
     await waitFor(() => expect(screen.getByText('alpha.action')).toBeInTheDocument());
   });
 
+  it('does not render the empty-journal state when the first load fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('nope', { status: 503 }))),
+    );
+    render(<AuditPage />);
+
+    expect(await screen.findByText('Не удалось загрузить журнал')).toBeInTheDocument();
+    expect(screen.getByText(/Сервер вернул ошибку \(код 503\)/)).toBeInTheDocument();
+    expect(screen.queryByText('Журнал пуст.')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Журнал загружается')).not.toBeInTheDocument();
+  });
+
   it('expands a row with hashes and collapses it again', async () => {
     render(<AuditPage />);
     const disclosure = await screen.findByRole('button', { name: 'alpha.action' });
