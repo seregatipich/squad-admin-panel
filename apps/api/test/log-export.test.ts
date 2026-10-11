@@ -236,6 +236,30 @@ describe('exportBundle', () => {
     expect(between('===== BRIDGE', 'RCON server')).toContain('bridge up');
     expect(output).not.toContain('rcon unknown server');
   });
+
+  it('puts config-sync worker lines into the workers section', async () => {
+    const ts = '1714838400000';
+    const app = makeFakeApp({
+      xrangeByStream: {
+        'panel:logs': [
+          [
+            [`${ts}-0`, ['s', 'W', 'l', 'I', 'm', 'worker tick']],
+            [`${ts}-1`, ['s', 'C', 'l', 'W', 'm', 'config sync drift']],
+          ],
+          [],
+        ],
+      },
+    });
+
+    const output = await collectGenerator(exportBundle(app as never, []));
+
+    const workers = output.slice(
+      output.indexOf('===== WORKERS'),
+      output.indexOf('===== DEPOT', output.indexOf('===== WORKERS')),
+    );
+    expect(workers).toContain('[config-sync] config sync drift');
+    expect(workers).toContain('worker tick');
+  });
 });
 
 describe('exportBundle filtering', () => {
