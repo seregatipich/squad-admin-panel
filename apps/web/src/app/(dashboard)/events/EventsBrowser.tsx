@@ -1,7 +1,7 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import {
   Badge,
@@ -19,6 +19,7 @@ import { mergeServerOptions, type ServerOption } from '@/lib/list-filters';
 import { mergeById, useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import { EnvelopeModal } from './EnvelopeModal';
 import { FilterPanel } from './EventFilterPanel';
 import { EventList } from './EventList';
@@ -27,7 +28,6 @@ import {
   buildExportApiQuery,
   buildListApiQuery,
   buildQueryString,
-  type EventFilters,
   type EventListItem,
   type EventListResponse,
   type EventsAppendedBatch,
@@ -54,14 +54,6 @@ const NO_SERVERS: ServerOption[] = [];
 
 const eventId = (event: EventListItem) => event.event_id;
 
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `md` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
-
 /**
  * Журнал событий: список конвертов с фильтрами и постраничной подгрузкой.
  *
@@ -75,25 +67,13 @@ const DOWNLOAD_LINK_CLASS =
  *   серверов в фильтрах и включает заголовок раздела.
  */
 export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const fetchedServers =
     useApiResource<ServersResponse>('/api/v1/servers', { enabled: !lockedServerId }).data?.items ??
     NO_SERVERS;
   const [selected, setSelected] = useState<EventListItem | null>(null);
-
-  const navigate = useCallback(
-    (partial: Partial<EventFilters>) => {
-      const nextFilters: EventFilters = { ...filters, ...partial };
-      const qs = buildQueryString(nextFilters);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   // Live-refresh bookkeeping. A new first page cancels the pending refresh of the previous query.
   const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
@@ -344,9 +324,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
                 В выгрузку попадут первые {EXPORT_ROW_LIMIT.toLocaleString('ru-RU')} событий
               </span>
             ) : null}
-            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
-              Экспорт CSV
-            </a>
+            <DownloadLink href={exportHref}>Экспорт CSV</DownloadLink>
           </>
         }
       />

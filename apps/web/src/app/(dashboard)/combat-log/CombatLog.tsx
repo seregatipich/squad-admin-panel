@@ -1,7 +1,7 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import { Button, Card, Checkbox, InlineBanner, SegmentedControl, Toolbar } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -10,6 +10,7 @@ import type { LiveEvent } from '@/lib/live-bus';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { useUrlFilters } from '@/lib/use-url-filters';
 import { FilterPanel } from './CombatFilterPanel';
 import { CombatTable } from './CombatTable';
 import {
@@ -49,14 +50,6 @@ const combatRowId = (row: CombatApiRow) => row.id;
  */
 const LIVE_FLUSH_MS = 1000;
 
-/*
- * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
- * перехватывает клик и уводит в клиентскую навигацию, из-за чего файл не
- * скачивается. Классы повторяют вторичную кнопку размера `md` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
-
 /**
  * Боевой лог: список событий боя с фильтрами и живым дополнением сверху.
  *
@@ -68,10 +61,7 @@ const DOWNLOAD_LINK_CLASS =
  * @param lockedServerId Ограничивает лог одним сервером и убирает его фильтр.
  */
 export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
   /**
    * Live rows prepended via the `combat.event` live-bus subscription, kept in
@@ -104,15 +94,6 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     }
     return map;
   }, [servers]);
-
-  const navigate = useCallback(
-    (partial: Partial<CombatFilters>) => {
-      const next: CombatFilters = { ...filters, ...partial };
-      const qs = buildQueryString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname);
-    },
-    [filters, pathname, router],
-  );
 
   const fetchPage = useCallback(
     async (cursor: string | null) => {
@@ -221,9 +202,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
         }
         actions={
           <>
-            <a href={exportHref} className={DOWNLOAD_LINK_CLASS}>
-              Экспорт CSV
-            </a>
+            <DownloadLink href={exportHref}>Экспорт CSV</DownloadLink>
             <Button className="lg:hidden" onClick={() => setDrawerOpen(true)}>
               Фильтры
             </Button>

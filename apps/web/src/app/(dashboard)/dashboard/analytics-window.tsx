@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { DownloadLink } from '@/components/DownloadLink';
 import { Button, Select, Toolbar } from '@/components/ui';
 import {
   ANALYTICS_WINDOW_PRESETS,
@@ -13,14 +14,6 @@ export interface AnalyticsServerOption {
   id: string;
   display_name: string;
 }
-
-/*
- * Ссылка на выгрузку остаётся обычным `<a download>`, а не `ButtonLink`:
- * `next/link` перехватывает клик и уводит в клиентскую навигацию, из-за чего
- * файл не скачивается. Классы повторяют вторичную кнопку размера `sm` (§6).
- */
-const DOWNLOAD_LINK_CLASS =
-  'inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2';
 
 /**
  * Aggregations over a multi-day window are heavier than the panel's usual
@@ -215,9 +208,9 @@ export function AnalyticsToolbar<T>({
       actions={
         <>
           {state.csvHref && !state.error && !state.loading ? (
-            <a href={state.csvHref} download className={DOWNLOAD_LINK_CLASS}>
+            <DownloadLink href={state.csvHref} size="sm" download>
               CSV
-            </a>
+            </DownloadLink>
           ) : (
             <Button size="sm" disabled>
               CSV
