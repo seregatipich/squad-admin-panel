@@ -4,6 +4,7 @@ import {
   containsDiscordWebhookUrl,
   createDiscordRedactingStream,
   redactDiscordSecrets,
+  redactUrlCredentials,
 } from '../src/discord-redaction.js';
 
 const WEBHOOK_TOKEN = 'aB3d_Ef-9Zk0LmNoPqRsTuVwXyZ1234567890abcdefGHIJKLMNOPqrstuvwx';
@@ -40,6 +41,46 @@ describe('redactDiscordSecrets', () => {
   });
 });
 
+describe('redactUrlCredentials', () => {
+  it('masks the password of a connection string and keeps the rest', () => {
+    expect(redactUrlCredentials('connect ECONNREFUSED postgres://app:S3cr3t@db:5432/app')).toBe(
+      'connect ECONNREFUSED postgres://app:[redacted]@db:5432/app',
+    );
+  });
+
+  it('masks a password after an empty user and an unescaped @ inside it', () => {
+    expect(redactUrlCredentials('redis://:pw@cache:6379')).toBe('redis://:[redacted]@cache:6379');
+    expect(redactUrlCredentials('postgres://u:p@ss@host/db')).toBe(
+      'postgres://u:[redacted]@host/db',
+    );
+  });
+
+  it('masks every URL in the text', () => {
+    const out = redactUrlCredentials('a amqp://u:one@h1 b https://u:two@h2/x');
+    expect(out).not.toMatch(/one|two/);
+    expect(out.match(/\[redacted\]/g)?.length).toBe(2);
+  });
+
+  it('leaves URLs without credentials and ordinary text alone', () => {
+    for (const text of [
+      'https://example.com:8443/path@frag',
+      'http://host:8080',
+      'mail me@example.com about host:port',
+      'nothing secret here',
+    ]) {
+      expect(redactUrlCredentials(text)).toBe(text);
+    }
+  });
+
+  it('does not run past a JSON string boundary', () => {
+    const line = JSON.stringify({ msg: 'postgres://u:pw@h/db', next: 'still here' });
+    expect(JSON.parse(redactUrlCredentials(line))).toEqual({
+      msg: 'postgres://u:[redacted]@h/db',
+      next: 'still here',
+    });
+  });
+});
+
 describe('createDiscordRedactingStream', () => {
   function capture(): { stream: Writable; read: () => string } {
     let buffer = '';
@@ -70,6 +111,15 @@ describe('createDiscordRedactingStream', () => {
     const out = sink.read();
     expect(out).not.toContain(WEBHOOK_TOKEN);
     expect(out).not.toContain(WEBHOOK_URL);
+  });
+
+  it('scrubs a connection-string password quoted in an error message', () => {
+    const sink = capture();
+    sink.stream.write(
+      `${JSON.stringify({ level: 50, err: { message: 'connect ECONNREFUSED postgres://app:S3cr3t@db:5432/app' } })}\n`,
+    );
+    expect(sink.read()).not.toContain('S3cr3t');
+    expect(sink.read()).toContain('postgres://app:[redacted]@db:5432/app');
   });
 
   it('forwards unrelated lines unchanged', () => {

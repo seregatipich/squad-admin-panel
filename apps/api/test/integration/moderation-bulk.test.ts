@@ -296,13 +296,49 @@ describeIfDb('POST /api/v1/moderation-actions/bulk', () => {
     expect(new Set(calls.map(([, opts]) => opts.args?.[0]))).toEqual(new Set(targetEosIds));
   });
 
+  it('works several targets at once, never more than the lane limit, and keeps the response in request order', async () => {
+    await seedScenario(10);
+    const cookie = await loginAsOwner(h);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    vi.mocked(sendRconCommandViaWorker).mockImplementation(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      inFlight -= 1;
+      return okOutcome();
+    });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: {
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: targetIds,
+        reason: 'Concurrent run',
+        ban_length: '1d',
+        confirm_bulk: true,
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as BulkResponse;
+    expect(body.applied).toBe(10);
+    expect(body.results.map((row) => row.player_id)).toEqual(targetIds);
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(4);
+    expect(await ledgerRows(targetIds)).toHaveLength(10);
+  });
+
   it('keeps going after a mid-loop RCON failure and leaves no applied target without a ledger row', async () => {
     const cookie = await loginAsOwner(h);
-    let call = 0;
-    vi.mocked(sendRconCommandViaWorker).mockImplementation(async () => {
-      call += 1;
-      return call === 3 ? rejectedOutcome() : okOutcome();
-    });
+    // Targets run in overlapping lanes, so the failing one is picked by its
+    // EOS id, not by the position of the call.
+    vi.mocked(sendRconCommandViaWorker).mockImplementation(async (_redis, opts) =>
+      opts.args?.[0] === targetEosIds[2] ? rejectedOutcome() : okOutcome(),
+    );
 
     const res = await h.app.inject({
       method: 'POST',
@@ -346,10 +382,8 @@ describeIfDb('POST /api/v1/moderation-actions/bulk', () => {
 
   it('records a thrown per-target error as internal_error and still processes the rest and the summary audit (#70)', async () => {
     const cookie = await loginAsOwner(h);
-    let call = 0;
-    vi.mocked(sendRconCommandViaWorker).mockImplementation(async () => {
-      call += 1;
-      if (call === 2) throw new Error('redis unavailable');
+    vi.mocked(sendRconCommandViaWorker).mockImplementation(async (_redis, opts) => {
+      if (opts.args?.[0] === targetEosIds[1]) throw new Error('redis unavailable');
       return okOutcome();
     });
 

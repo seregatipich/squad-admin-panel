@@ -375,7 +375,7 @@ Email/password + TOTP login was scoped for Phase 0 but never shipped to users. S
   - Bridge-managed sentinel file `/var/lib/squad-panel/.first-owner-claimed`.
   - `pg_advisory_xact_lock(hashtext('first_owner'))` serialises concurrent callbacks.
 - audit_log gains discriminated actor union: `(actor_kind='steam', actor_steam_id64)` or `(actor_kind='system', actor_system_label)`. `actor_token_id` traces actions taken via API tokens (now wired up — see the 2026-04-25 "API tokens for integrations" decision).
-- Sessions are sliding with 6h TTL and 60s touch throttle (Redis `SETNX session-touch:{id}`).
+- Sessions are sliding with 6h TTL and 60s touch throttle (skipped while the session's last activity is inside the window; Redis `SETNX session-touch:{id}` serialises concurrent touches).
 
 ### Rationale
 

@@ -84,18 +84,21 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
           await dedicated.connect();
           // Each progress line is awaited (not fired-and-forgotten): a silently
           // dropped xadd would leave depot:last_update=ok even though a
-          // progress frame never made it to the stream.
-          const streamWrites: Promise<void>[] = [];
+          // progress frame never made it to the stream. The writes form one
+          // chain, so a SteamCMD run of thousands of lines holds one pending
+          // promise instead of one per line, and the lines reach the stream in
+          // the order they were printed.
+          let streamWrites: Promise<void> = Promise.resolve();
           const streamWriteErrors: unknown[] = [];
           const { exit_code: exitCode } = await dedicated.depotUpdate((frame) => {
             const text = typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
-            streamWrites.push(
+            streamWrites = streamWrites.then(() =>
               publishDepotProgressLine(app.redis, frame.stream, text).catch((error: unknown) => {
-                streamWriteErrors.push(error);
+                if (streamWriteErrors.length === 0) streamWriteErrors.push(error);
               }),
             );
           });
-          await Promise.all(streamWrites);
+          await streamWrites;
           if (streamWriteErrors.length > 0) throw streamWriteErrors[0];
           // The bridge reports a failed SteamCMD run as a normal reply.
           if (exitCode !== 0) throw new Error(`steamcmd failed with exit code ${exitCode}`);
