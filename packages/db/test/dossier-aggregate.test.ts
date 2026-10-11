@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
   applyCombatEventToDossier,
   type DossierCombatEvent,
@@ -349,7 +349,23 @@ describeIfDb('reconcileDossierAggregates', () => {
     const repairing = reconcileDossierAggregates(sql, { repair: true }).then((result) => {
       repaired = result.repaired;
     });
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // Positive evidence that the repair is parked behind the ingest's row lock, read from
+    // another connection: a not-granted lock request on the table it wants.
+    const observer = postgres(DATABASE_URL as string, { max: 1, onnotice: () => undefined });
+    try {
+      await vi.waitFor(
+        async () => {
+          const [waiting] = await observer<{ n: number }[]>`
+            SELECT count(*)::int AS n
+            FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+            WHERE NOT l.granted AND c.relname = 'player_weapon_stats'`;
+          expect(waiting?.n).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+    } finally {
+      await observer.end();
+    }
     expect(repaired).toBe(false);
 
     releaseIngest();
