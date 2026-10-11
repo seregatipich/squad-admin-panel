@@ -51,7 +51,7 @@ export function Toolbar({ search, filters, summary, actions, onReset, resetLabel
       {/* Гибкая ячейка остаётся в разметке и без поиска: она и прижимает
           остальные слоты вправо, поэтому список без поиска выглядит так же,
           как список с ним. */}
-      <div className="min-w-0 flex-1">{search}</div>
+      <div className="min-w-[16rem] flex-1">{search}</div>
 
       {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
 
@@ -61,7 +61,7 @@ export function Toolbar({ search, filters, summary, actions, onReset, resetLabel
         </Button>
       )}
 
-      {summary && <div className="text-xs tabular-nums text-ink-3">{summary}</div>}
+      {summary && <div className="text-sm tabular-nums text-ink-3">{summary}</div>}
 
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
