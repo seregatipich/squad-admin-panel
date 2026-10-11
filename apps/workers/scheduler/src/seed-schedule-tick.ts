@@ -1,5 +1,5 @@
 import type { Diag } from '@squad/diag';
-import type { RconOperatorCommandName } from '@squad/shared-types';
+import { errorMessage, type RconOperatorCommandName } from '@squad/shared-types';
 import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
 
 /** One row of the `seed_schedule` table (SEED-3, #142). */
@@ -133,7 +133,7 @@ export async function runSeedScheduleTick(
           try {
             await deps.notifySeeders(entry, notificationOccurrence);
           } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
+            const message = errorMessage(err);
             await deps.diag.emit({
               component: 'worker-scheduler',
               kind: 'seed_schedule.notify_failed',
@@ -177,7 +177,7 @@ export async function runSeedScheduleTick(
             seedScheduleRequestId(entry.id, occurrence, 'layer'),
           );
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
+          const message = errorMessage(err);
           await deps.diag.emit({
             component: 'worker-scheduler',
             kind: 'seed_schedule.rcon_failed',
@@ -200,7 +200,7 @@ export async function runSeedScheduleTick(
               seedScheduleRequestId(entry.id, occurrence, 'broadcast'),
             );
           } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
+            const message = errorMessage(err);
             await deps.diag.emit({
               component: 'worker-scheduler',
               kind: 'seed_schedule.broadcast_failed',
@@ -225,7 +225,7 @@ export async function runSeedScheduleTick(
         });
         executed++;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         await deps.diag.emit({
           component: 'worker-scheduler',
           kind: 'seed_schedule.entry_failed',
@@ -247,7 +247,7 @@ export async function runSeedScheduleTick(
     }
     return { executed, skippedDepotUpdate };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-scheduler',
       kind: 'seed_schedule.run_failed',

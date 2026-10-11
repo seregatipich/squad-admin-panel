@@ -50,8 +50,3 @@ export function isSafeHttpUrl(value: string): boolean {
     return false;
   }
 }
-
-/** {@link httpUrlSchema} restricted to `http:`/`https:`, for URLs rendered as a link. */
-export function httpUrl(maxLength: number) {
-  return httpUrlSchema(maxLength);
-}

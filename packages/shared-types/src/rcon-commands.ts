@@ -92,3 +92,62 @@ export function rconCommandResultKey(requestId: string): string {
 export function rconCommandDoneKey(requestId: string): string {
   return `${RCON_COMMAND_DONE_PREFIX}${requestId}`;
 }
+
+/**
+ * Approximate cap (`MAXLEN ~`) on a per-server command stream: worker-rcon
+ * drains it continuously, so a backlog this deep means the worker is gone and
+ * older commands are no longer worth running.
+ */
+export const RCON_COMMAND_STREAM_MAXLEN = 500;
+
+/** The one Redis method {@link enqueueRconCommand} needs; satisfied by an ioredis client. */
+export interface RconCommandStreamWriter {
+  xadd(key: string, ...args: string[]): Promise<unknown>;
+}
+
+/** An operator command to queue for worker-rcon. */
+export interface EnqueuedRconCommand {
+  command: RconOperatorCommandName;
+  args: readonly string[];
+  /** Panel player the command is attributed to; `null`/omitted for automated callers. */
+  actorPlayerId?: string | null;
+}
+
+/**
+ * Queues an operator command on `serverId`'s worker-rcon command stream,
+ * fire-and-forget: it neither waits for nor reads the result.
+ *
+ * The request is validated against {@link rconCommandRequestSchema} before it
+ * is written, so arguments built from chat text, rule configuration or player
+ * names that exceed {@link RCON_ARG_MAX_LENGTH} / {@link RCON_ARGS_MAX_COUNT}
+ * throw here instead of becoming a stream entry worker-rcon would refuse.
+ *
+ * @param redis - Anything with the ioredis `xadd` signature.
+ * @param serverId - Target server id (selects the stream).
+ * @param input - Command, arguments and optional attributed player.
+ * @param requestId - Idempotency key worker-rcon executes at most once; a random UUID when omitted.
+ * @throws ZodError when the request violates the schema; whatever `xadd` throws.
+ */
+export async function enqueueRconCommand(
+  redis: RconCommandStreamWriter,
+  serverId: string,
+  input: EnqueuedRconCommand,
+  requestId: string = globalThis.crypto.randomUUID(),
+): Promise<void> {
+  const request = rconCommandRequestSchema.parse({
+    request_id: requestId,
+    command: input.command,
+    args: input.args,
+    actor_player_id: input.actorPlayerId ?? null,
+    enqueued_at: new Date().toISOString(),
+  });
+  await redis.xadd(
+    rconCommandStream(serverId),
+    'MAXLEN',
+    '~',
+    String(RCON_COMMAND_STREAM_MAXLEN),
+    '*',
+    'request',
+    JSON.stringify(request),
+  );
+}
