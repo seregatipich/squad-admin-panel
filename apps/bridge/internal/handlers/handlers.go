@@ -1151,13 +1151,23 @@ func (d *Dispatcher) containerLogsFollow(
 		return rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError,
 			fmt.Sprintf("too many concurrent log follows (limit %d)", maxConcurrentLogFollows))
 	}
-	push := func(stream string) func([]byte) {
-		return func(chunk []byte) {
-			raw, _ := json.Marshal(string(chunk))
-			onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
+	// Each pipe is read in fixed-size chunks that can cut a multi-byte
+	// character in half, so every pipe carries its incomplete tail over to the
+	// next chunk and the remainder is flushed once the process has exited.
+	var stdoutCarry, stderrCarry utf8Carry
+	emit := func(stream string, text []byte) {
+		if len(text) == 0 {
+			return
 		}
+		raw, _ := json.Marshal(string(text))
+		onStream(rpc.StreamFrame{ID: req.ID, Stream: stream, Data: raw})
 	}
-	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, push("stdout"), push("stderr"))
+	push := func(stream string, carry *utf8Carry) func([]byte) {
+		return func(chunk []byte) { emit(stream, carry.push(chunk)) }
+	}
+	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, push("stdout", &stdoutCarry), push("stderr", &stderrCarry))
+	emit("stdout", stdoutCarry.flush())
+	emit("stderr", stderrCarry.flush())
 	if err != nil {
 		code := rpc.CodeRuntimeError
 		if isForbidden(err) {
