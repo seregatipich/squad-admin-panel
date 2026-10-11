@@ -215,7 +215,7 @@ Returns `{ ok: true, url }` or `{ ok: false, reason }`, where `reason` is `inval
 
 ### `isPublicUnicastAddress(address: string): boolean`
 
-`true` only for a globally reachable unicast IPv4/IPv6 address. Refuses loopback, RFC 1918, CGNAT (`100.64/10`), link-local (`169.254/16`, `fe80::/10`), unique-local (`fc00::/7`), multicast, documentation/benchmark ranges, `0.0.0.0/8`, `240/4`, scoped IPv6 and malformed input; IPv4-mapped, NAT64 and 6to4 IPv6 addresses are judged by their embedded IPv4 address.
+`true` only for a globally reachable unicast IPv4/IPv6 address. Refuses loopback, RFC 1918, CGNAT (`100.64/10`), link-local (`169.254/16`, `fe80::/10`), unique-local (`fc00::/7`), multicast, documentation/benchmark ranges (`2001:db8::/32`, `3fff::/20`), the IETF protocol assignments `2001::/23` (Teredo, benchmarking `2001:2::/48`, ORCHID), local-use NAT64 `64:ff9b:1::/48`, SRv6 SIDs `5f00::/16`, `0.0.0.0/8`, `240/4`, scoped IPv6 and malformed input; IPv4-mapped, well-known-prefix NAT64 (`64:ff9b::/96`) and 6to4 IPv6 addresses are judged by their embedded IPv4 address.
 
 ## `permissions.ts`
 
