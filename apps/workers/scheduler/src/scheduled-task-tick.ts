@@ -70,8 +70,14 @@ export interface ScheduledTaskTickDeps {
    * no-op for RCON task types.
    */
   sendRconCommand(input: SendRconCommandInput, requestId: string): Promise<void>;
-  /** Restarts a server via the SRV-3 container-restart mechanism. */
-  restartServer(serverId: string): Promise<void>;
+  /**
+   * Restarts a server via the SRV-3 container-restart mechanism. The restart
+   * goes through the host bridge, which does not dedupe, so `requestId` (the
+   * occurrence's {@link scheduledTaskRequestId}) lets the implementation claim
+   * the occurrence first: re-dispatching one whose cursor write failed must not
+   * restart the server a second time.
+   */
+  restartServer(serverId: string, requestId: string): Promise<void>;
   setLastExecutedAt(taskId: string, executedAt: Date): Promise<void>;
   /** Advances a rotating broadcast's cursor after a successful dispatch (MSG-4, #187). */
   advanceRotationIndex(taskId: string, nextIndex: number): Promise<void>;
@@ -128,10 +134,11 @@ export function resolveDueOccurrence(entry: ScheduledTaskEntry, now: Date): Date
 }
 
 /**
- * RCON request id of one scheduled-task occurrence. Deterministic, so a tick
- * that re-dispatches the occurrence (its cursor write failed) reuses the id
- * and worker-rcon drops the duplicate instead of changing the layer or
- * broadcasting twice.
+ * Request id of one scheduled-task occurrence. Deterministic, so a tick that
+ * re-dispatches the occurrence (its cursor write failed) reuses the id:
+ * worker-rcon drops the duplicate RCON command instead of changing the layer
+ * or broadcasting twice, and `restartServer` finds its claim on the id and
+ * skips the second restart.
  */
 export function scheduledTaskRequestId(taskId: string, occurrence: Date): string {
   return `scheduled-task:${taskId}:${occurrence.toISOString()}`;
@@ -141,7 +148,8 @@ export function scheduledTaskRequestId(taskId: string, occurrence: Date): string
  * Dispatches the RCON/restart action for a task. Restart uses the SRV-3
  * container-restart boundary (`deps.restartServer`); the layer and broadcast
  * types enqueue the corresponding operator command on worker-rcon's stream.
- * RCON commands carry {@link scheduledTaskRequestId} for `occurrence`.
+ * Both paths carry {@link scheduledTaskRequestId} for `occurrence` so a
+ * re-dispatch of the same occurrence has no second effect.
  * Throws when a layer/broadcast task is missing its required `params` value —
  * the caller records that as a `failed` run.
  */
@@ -152,7 +160,7 @@ async function dispatchTask(
 ): Promise<{ command: string; broadcast?: { text: string; listLength: number } }> {
   switch (entry.taskType) {
     case 'restart':
-      await deps.restartServer(entry.serverId);
+      await deps.restartServer(entry.serverId, scheduledTaskRequestId(entry.id, occurrence));
       return { command: 'restart' };
     case 'set_next_layer':
     case 'change_layer': {

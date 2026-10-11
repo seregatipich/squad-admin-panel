@@ -9,8 +9,9 @@ import {
   servers,
 } from '@squad/db';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { scheduledRestartClaimKey } from '../src/deps/scheduled-task.js';
 import {
   createScheduledTaskDeps,
   loadEnabledRotationScheduleEntries,
@@ -19,9 +20,28 @@ import {
   pruneScheduledTaskRuns,
   withLayerRotationLock,
 } from '../src/deps.js';
+import { runScheduledTaskTick, type ScheduledTaskEntry } from '../src/scheduled-task-tick.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const db = DATABASE_URL ? createDatabaseClient(DATABASE_URL) : null;
+
+const REQUEST_ID = 'scheduled-task:fixture:2026-07-11T10:00:00.000Z';
+
+/** In-memory stand-in for the Redis calls the scheduled-task deps make (`get`, `set ... NX`, `del`). */
+function fakeClaimRedis() {
+  const store = new Map<string, string>();
+  return {
+    store,
+    get: async (key: string) => store.get(key) ?? null,
+    set: async (key: string, value: string, ..._options: unknown[]) => {
+      if (store.has(key)) return null;
+      store.set(key, value);
+      return 'OK';
+    },
+    del: async (key: string) => (store.delete(key) ? 1 : 0),
+    xadd: async () => '0-1',
+  };
+}
 
 const liveServerId = randomUUID();
 const deletedServerId = randomUUID();
@@ -142,20 +162,22 @@ describeIfDb('scheduler loaders exclude soft-deleted servers (#1001)', () => {
     if (!db) throw new Error('database not configured');
     const deps = createScheduledTaskDeps(
       db,
-      { get: async () => null } as never,
+      fakeClaimRedis() as never,
       { containerStop: async () => undefined, containerStart: async () => undefined } as never,
     );
-    await expect(deps.restartServer(deletedServerId)).rejects.toThrow(/not found or deleted/);
+    await expect(deps.restartServer(deletedServerId, REQUEST_ID)).rejects.toThrow(
+      /not found or deleted/,
+    );
   });
 
   it('restartServer still refuses an external server', async () => {
     if (!db) throw new Error('database not configured');
     const deps = createScheduledTaskDeps(
       db,
-      { get: async () => null } as never,
+      fakeClaimRedis() as never,
       { containerStop: async () => undefined, containerStart: async () => undefined } as never,
     );
-    await expect(deps.restartServer(externalServerId)).rejects.toThrow(/is external/);
+    await expect(deps.restartServer(externalServerId, REQUEST_ID)).rejects.toThrow(/is external/);
   });
 });
 
@@ -180,10 +202,10 @@ describeIfDb('restartServer and run retention (#1002, #1016)', () => {
       },
       containerInspect: async () => ({ state: 'exited', running: false }),
     };
-    const deps = createScheduledTaskDeps(db, { get: async () => null } as never, bridge as never);
+    const deps = createScheduledTaskDeps(db, fakeClaimRedis() as never, bridge as never);
 
     try {
-      await expect(deps.restartServer(racingServerId)).resolves.toBeUndefined();
+      await expect(deps.restartServer(racingServerId, REQUEST_ID)).resolves.toBeUndefined();
       const [row] = await db
         .select({ status: servers.status })
         .from(servers)
@@ -201,13 +223,93 @@ describeIfDb('restartServer and run retention (#1002, #1016)', () => {
       containerStart: async () => undefined,
       containerInspect: async () => ({ state: 'exited', running: false }),
     };
-    const deps = createScheduledTaskDeps(db, { get: async () => null } as never, bridge as never);
-    await deps.restartServer(liveServerId);
+    const deps = createScheduledTaskDeps(db, fakeClaimRedis() as never, bridge as never);
+    await deps.restartServer(liveServerId, REQUEST_ID);
     const row = await db.query.servers.findFirst({
       where: eq(servers.id, liveServerId),
       columns: { status: true },
     });
     expect(row?.status).toBe('starting');
+  });
+
+  it('restartServer restarts once per request id and skips a replay of the same occurrence', async () => {
+    if (!db) throw new Error('database not configured');
+    const bridge = {
+      containerStop: vi.fn(async () => undefined),
+      containerStart: vi.fn(async () => undefined),
+      containerInspect: async () => ({ state: 'exited', running: false }),
+    };
+    const deps = createScheduledTaskDeps(db, fakeClaimRedis() as never, bridge as never);
+
+    await deps.restartServer(liveServerId, REQUEST_ID);
+    await deps.restartServer(liveServerId, REQUEST_ID);
+    expect(bridge.containerStart).toHaveBeenCalledTimes(1);
+
+    await deps.restartServer(liveServerId, `${REQUEST_ID}-next`);
+    expect(bridge.containerStart).toHaveBeenCalledTimes(2);
+  });
+
+  it('restartServer releases its claim when the restart fails so the retry can run', async () => {
+    if (!db) throw new Error('database not configured');
+    const bridge = {
+      containerStop: vi.fn(async () => undefined),
+      containerStart: vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error('bridge down'))
+        .mockResolvedValue(undefined),
+      containerInspect: async () => ({ state: 'exited', running: false }),
+    };
+    const redis = fakeClaimRedis();
+    const deps = createScheduledTaskDeps(db, redis as never, bridge as never);
+
+    await expect(deps.restartServer(liveServerId, REQUEST_ID)).rejects.toThrow('bridge down');
+    expect(redis.store.has(scheduledRestartClaimKey(REQUEST_ID))).toBe(false);
+
+    await deps.restartServer(liveServerId, REQUEST_ID);
+    expect(bridge.containerStart).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not restart a second time when the cursor write failed after the first restart', async () => {
+    if (!db) throw new Error('database not configured');
+    const bridge = {
+      containerStop: vi.fn(async () => undefined),
+      containerStart: vi.fn(async () => undefined),
+      containerInspect: async () => ({ state: 'exited', running: false }),
+    };
+    const realDeps = createScheduledTaskDeps(db, fakeClaimRedis() as never, bridge as never);
+    const entry: ScheduledTaskEntry = {
+      id: randomUUID(),
+      serverId: liveServerId,
+      serverName: 'Deps loader — live',
+      name: 'replay fixture',
+      taskType: 'restart',
+      params: {},
+      scheduledAt: new Date('2026-07-11T10:00:00.000Z'),
+      recurrence: null,
+      lastExecutedAt: null,
+      rotationIndex: 0,
+      createdBy: null,
+      createdAt: new Date('2026-07-01T00:00:00.000Z'),
+    };
+    const deps = {
+      ...realDeps,
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledTasks: async () => [entry],
+      isDepotUpdating: async () => false,
+      setLastExecutedAt: vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error('connection reset'))
+        .mockResolvedValue(undefined),
+      recordRun: async () => undefined,
+      writeAuditEntry: async () => undefined,
+      diag: { emit: async () => undefined },
+    };
+
+    await runScheduledTaskTick(deps);
+    await runScheduledTaskTick(deps);
+
+    expect(deps.setLastExecutedAt).toHaveBeenCalledTimes(2);
+    expect(bridge.containerStart).toHaveBeenCalledTimes(1);
   });
 
   it('pruneScheduledTaskRuns deletes only runs older than the cutoff', async () => {

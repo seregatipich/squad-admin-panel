@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { auditLog, createDatabaseClient, events, servers } from '@squad/db';
 import { serverSettings } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { scheduledSeedCallClaimKey } from '../src/deps/seed-schedule.js';
 import { notifyScheduledSeeders } from '../src/deps.js';
 import type { SeedScheduleEntry } from '../src/seed-schedule-tick.js';
 
@@ -149,11 +150,12 @@ describeIfDb('notifyScheduledSeeders (#1003)', () => {
       hostInfo: vi.fn().mockResolvedValue({ hostname: 'panel.example.com', ip_addresses: [] }),
     };
     const entry = makeEntry();
-    const key = `seed:call:cooldown:${serverId}`;
+    const occurrence = new Date('2026-01-03T00:00:00.000Z');
+    const key = scheduledSeedCallClaimKey(entry.id, occurrence);
 
-    await expect(
-      notifyScheduledSeeders(db, redis, bridge, entry, new Date('2026-01-03T00:00:00.000Z')),
-    ).rejects.toThrow('redis down');
+    await expect(notifyScheduledSeeders(db, redis, bridge, entry, occurrence)).rejects.toThrow(
+      'redis down',
+    );
 
     expect(redis.has(key)).toBe(false);
   });
@@ -174,19 +176,92 @@ describeIfDb('notifyScheduledSeeders (#1003)', () => {
         };
       },
     });
-    const key = `seed:call:cooldown:${serverId}`;
+    const entry = makeEntry();
+    const occurrence = new Date('2026-01-04T00:00:00.000Z');
 
     await expect(
-      notifyScheduledSeeders(
-        auditFailingDb,
-        redis,
-        bridge,
-        makeEntry(),
-        new Date('2026-01-04T00:00:00.000Z'),
-      ),
+      notifyScheduledSeeders(auditFailingDb, redis, bridge, entry, occurrence),
     ).rejects.toThrow('audit down');
 
     expect(redis.xadd).toHaveBeenCalledOnce();
-    expect(redis.has(key)).toBe(true);
+    expect(redis.has(scheduledSeedCallClaimKey(entry.id, occurrence))).toBe(true);
+  });
+
+  describe('claim scope (regression: shared per-server cooldown)', () => {
+    const hostInfo = () =>
+      vi.fn().mockResolvedValue({ hostname: 'panel.example.com', ip_addresses: [] });
+
+    it('notifies every occurrence of an hourly entry, not every other one', async () => {
+      if (!db) throw new Error('database not configured');
+      const redis = makeRedis();
+      const bridge = { hostInfo: hostInfo() };
+      const entry = makeEntry({ recurrence: '0 * * * *' });
+
+      await notifyScheduledSeeders(db, redis, bridge, entry, new Date('2026-02-01T10:00:00.000Z'));
+      await notifyScheduledSeeders(db, redis, bridge, entry, new Date('2026-02-01T11:00:00.000Z'));
+      await notifyScheduledSeeders(db, redis, bridge, entry, new Date('2026-02-01T12:00:00.000Z'));
+
+      expect(redis.xadd).toHaveBeenCalledTimes(3);
+    });
+
+    it('publishes an occurrence once when ticks repeat inside its notification window', async () => {
+      if (!db) throw new Error('database not configured');
+      const redis = makeRedis();
+      const bridge = { hostInfo: hostInfo() };
+      const entry = makeEntry({ recurrence: '0 * * * *' });
+      const occurrence = new Date('2026-02-02T10:00:00.000Z');
+
+      await notifyScheduledSeeders(db, redis, bridge, entry, occurrence);
+      await notifyScheduledSeeders(db, redis, bridge, entry, occurrence);
+      await notifyScheduledSeeders(db, redis, bridge, entry, new Date(occurrence));
+
+      expect(redis.xadd).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not blocked by the API manual per-server cooldown', async () => {
+      if (!db) throw new Error('database not configured');
+      const redis = makeRedis();
+      const bridge = { hostInfo: hostInfo() };
+      await redis.set(`seed:call:cooldown:${serverId}`, 'manual-call');
+
+      await notifyScheduledSeeders(
+        db,
+        redis,
+        bridge,
+        makeEntry(),
+        new Date('2026-02-03T10:00:00.000Z'),
+      );
+
+      expect(redis.xadd).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not set the API manual per-server cooldown, so a manual call stays possible', async () => {
+      if (!db) throw new Error('database not configured');
+      const redis = makeRedis();
+      const bridge = { hostInfo: hostInfo() };
+
+      await notifyScheduledSeeders(
+        db,
+        redis,
+        bridge,
+        makeEntry(),
+        new Date('2026-02-03T11:00:00.000Z'),
+      );
+
+      expect(redis.xadd).toHaveBeenCalledTimes(1);
+      expect(redis.has(`seed:call:cooldown:${serverId}`)).toBe(false);
+    });
+
+    it('lets two entries of one server notify the same instant', async () => {
+      if (!db) throw new Error('database not configured');
+      const redis = makeRedis();
+      const bridge = { hostInfo: hostInfo() };
+      const occurrence = new Date('2026-02-04T10:00:00.000Z');
+
+      await notifyScheduledSeeders(db, redis, bridge, makeEntry(), occurrence);
+      await notifyScheduledSeeders(db, redis, bridge, makeEntry(), occurrence);
+
+      expect(redis.xadd).toHaveBeenCalledTimes(2);
+    });
   });
 });

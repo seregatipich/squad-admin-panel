@@ -77,4 +77,4 @@ The process entry point is [`src/index.ts`](../../../../apps/workers/ban-sync/sr
 
 ## Related HTTP routes (served by the API)
 
-`/api/v1/ban-sources` (list, create, update, delete, `POST /:id/sync`) manages the sources this worker reads, and `/api/v1/external-bans` lists the imported bans. A source's `parser_config` is validated by the API with the same shape the adapters read (see [flows.md](./flows.md)).
+`/api/v1/ban-sources` (list, create, update, delete, `POST /:id/sync`) manages the sources this worker reads, and `/api/v1/external-bans` lists the imported bans. A source's `parser_config` is validated by the API with the same shape the adapters read (see [flows.md](./flows.md)); its boolean `allow_mass_revoke` (default false) is read by the sync, not by an adapter, and opts the source out of the mass-revoke guard.

@@ -12,7 +12,23 @@ import type {
 } from '../seed-schedule-tick.js';
 import { isDepotUpdating, sendRconCommand, writeSystemAuditEntry } from './shared.js';
 
-const SEED_CALL_COOLDOWN_SECONDS = 2 * 60 * 60;
+/**
+ * How long one scheduled occurrence stays marked as notified. Longer than any
+ * notification lead time the schedule UI offers, so repeated ticks inside the
+ * lead-time window publish the call once.
+ */
+const SCHEDULED_SEED_CALL_CLAIM_SECONDS = 2 * 60 * 60;
+
+/**
+ * Redis claim key of one scheduled seed call: per schedule entry and
+ * occurrence, deliberately NOT the per-server `seed:call:cooldown:<serverId>`
+ * key of the API's manual seed-call. Sharing that key made an hourly schedule
+ * notify only every other occurrence and let a scheduled call lock a manual one
+ * out for two hours.
+ */
+export function scheduledSeedCallClaimKey(entryId: string, occurrence: Date): string {
+  return `seed:call:scheduled:${entryId}:${occurrence.toISOString()}`;
+}
 
 /**
  * Loads the seed-schedule entries the tick can still execute: enabled
@@ -104,18 +120,22 @@ async function resolveSeedJoinLink(
 }
 
 /**
- * Publishes the scheduled SEED-4 call once per cooldown window.
+ * Publishes the scheduled SEED-4 call once per schedule entry occurrence.
+ *
+ * Every occurrence is claimed under its own key ({@link scheduledSeedCallClaimKey}),
+ * so ticks repeating inside one notification window publish once while the
+ * next occurrence of a recurring entry always notifies, and the API's manual
+ * per-server cooldown is neither consumed nor checked.
  *
  * Loads the server, its settings, and the join-link host BEFORE claiming the
- * cooldown key (#1003): a deleted/misconfigured server or an unreachable
- * bridge returns early without touching Redis, so the operator's next manual
- * `POST /seed-call` is not blocked by a cooldown that was claimed but never
- * actually notified anyone. Once claimed, an error before the event reaches
- * the server's stream releases the cooldown key again rather than silently
- * burning the 2-hour window with zero notifications sent. An error after that
- * keeps the key: the stream's subscribers are already being notified, and a
- * released key would let the next tick inside the notification window publish
- * the call a second time.
+ * key (#1003): a deleted/misconfigured server or an unreachable bridge returns
+ * early without touching Redis, so the occurrence is retried by the next tick
+ * rather than marked notified when nobody was. Once claimed, an error before
+ * the event reaches the server's stream releases the key again rather than
+ * silently burning the occurrence with zero notifications sent. An error after
+ * that keeps the key: the stream's subscribers are already being notified, and
+ * a released key would let the next tick inside the notification window
+ * publish the call a second time.
  */
 export async function notifyScheduledSeeders(
   db: DatabaseClient,
@@ -135,12 +155,12 @@ export async function notifyScheduledSeeders(
   const joinLink = await resolveSeedJoinLink(bridge, settings.gamePort);
   if (!joinLink) return;
 
-  const key = `seed:call:cooldown:${entry.serverId}`;
+  const key = scheduledSeedCallClaimKey(entry.id, occurrence);
   const claimed = await redis.set(
     key,
     occurrence.toISOString(),
     'EX',
-    SEED_CALL_COOLDOWN_SECONDS,
+    SCHEDULED_SEED_CALL_CLAIM_SECONDS,
     'NX',
   );
   if (!claimed) return;
@@ -206,8 +226,8 @@ export async function notifyScheduledSeeders(
       },
     });
   } catch (err) {
-    // Nothing went out yet — release the cooldown so a manual seed-call or the
-    // next scheduled occurrence isn't blocked for 2 hours over nothing sent.
+    // Nothing went out yet — release the claim so the next tick can retry this
+    // occurrence instead of skipping it for 2 hours over nothing sent.
     if (!published) await redis.del(key).catch(() => undefined);
     throw err;
   }
