@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { servers } from './servers.js';
 
 export const ADMINS_CFG_RELOAD_OUTCOMES = [
@@ -58,6 +58,10 @@ export const adminsCfgSyncOutbox = pgTable(
     index('admins_cfg_sync_outbox_correlation_idx')
       .on(table.correlationId)
       .where(sql`correlation_id IS NOT NULL`),
+    check(
+      'admins_cfg_sync_outbox_reload_outcome_chk',
+      sql`${table.reloadOutcome} IS NULL OR ${table.reloadOutcome} IN (${sql.raw(ADMINS_CFG_RELOAD_OUTCOMES.map((outcome) => `'${outcome}'`).join(','))})`,
+    ),
   ],
 );
 

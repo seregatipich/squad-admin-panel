@@ -904,6 +904,20 @@
       "when": 1791737998265,
       "tag": "0143_drop_name_history_last_seen_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1791738020000,
+      "tag": "0144_partition_defaults_events_player_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1791738035382,
+      "tag": "0145_enum_and_port_checks",
+      "breakpoints": true
     }
   ]
 }

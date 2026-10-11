@@ -4,7 +4,7 @@
 
 | Table | Operation | Notes |
 |---|---|---|
-| `player_stat_periods` | upsert and delete per period | Identity is the constraint `player_stat_periods_identity` on `(player_id, server_id, period_type, period_start)` with `NULLS NOT DISTINCT`. `server_id = NULL` is the per-player rollup row across servers. |
+| `player_stat_periods` | upsert and delete per period | Identity is the constraint `player_stat_periods_identity` on `(player_id, server_id, period_type, period_start)` with `NULLS NOT DISTINCT`. `server_id = NULL` is the per-player rollup row across servers. The table has no primary key on purpose: one would force `server_id` NOT NULL and rewrite the table (see [migrations](../../../operations/migrations.md#typescript-schema-versus-the-database)). |
 | `player_bonus_accruals` | `DELETE` everything, then `INSERT ... SELECT` | One row per player with `accrued_30d` and `computed_at`; both statements run in one transaction. |
 
 ## `player_stat_periods` recompute
