@@ -532,7 +532,7 @@ Source: `apps/bridge/internal/validate/docker.go`.
 | Pattern | Used for |
 |---|---|
 | `^squad-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$` | Running Squad server containers |
-| `^squad-depot-init-[0-9]{14}$` | Transient depot-init containers (timestamp suffix) |
+| `^squad-depot-init-[0-9]{14}(-[a-f0-9]{8})?$` | Transient depot-init containers (timestamp plus random suffix) |
 
 ---
 
