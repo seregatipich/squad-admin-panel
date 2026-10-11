@@ -12,6 +12,7 @@ import {
   SkeletonTable,
 } from '@/components/ui';
 import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { cachedApiGet } from '@/lib/read-cache';
 import { DossierKitsTab } from './DossierKitsTab';
 import { DossierSkillTab } from './DossierSkillTab';
 import { DossierVehiclesTab } from './DossierVehiclesTab';
@@ -108,7 +109,7 @@ export function DossierSection({
   useEffect(() => {
     if (!serverFilter) return;
     let cancelled = false;
-    apiFetch<{ items?: ServerOption[] }>('/api/v1/servers')
+    cachedApiGet<{ items?: ServerOption[] }>('/api/v1/servers')
       .then((body) => {
         if (!cancelled) setServers(body.items ?? []);
       })

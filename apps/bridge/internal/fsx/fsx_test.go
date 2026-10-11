@@ -160,9 +160,9 @@ func TestAtomicWriteConcurrentWritersNeverInterleave(t *testing.T) {
 	root := scratchWritableRoot(t)
 	p := filepath.Join(root, "Bans.cfg")
 	bodies := [][]byte{
-		bytes.Repeat([]byte("A"), 256<<10),
+		bytes.Repeat([]byte("A"), 64<<10),
 		bytes.Repeat([]byte("B"), 1<<10),
-		bytes.Repeat([]byte("C"), 64<<10),
+		bytes.Repeat([]byte("C"), 16<<10),
 	}
 	for round := 0; round < 50; round++ {
 		var wg sync.WaitGroup

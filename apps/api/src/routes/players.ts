@@ -8,13 +8,13 @@ import {
   roles,
 } from '@squad/db/schema';
 import { isAdminsCfgSingleLineText, normalizePlayerName } from '@squad/shared-config';
-import { and, asc, count, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { publishDiscordRoleSync } from '../lib/discord-role-sync.js';
-import { steamId64Equals } from '../lib/player-search.js';
+import { playerSearchMatch } from '../lib/player-search.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
@@ -116,20 +116,8 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const q = req.query.q?.trim();
       const clauses: SQL[] = [];
       if (q) {
-        const exactMatch = q.toLowerCase();
-        const nameMatch = normalizePlayerName(q);
-        const namePattern = `%${escapeLike(nameMatch)}%`;
-        const nameHistoryMatch = sql`EXISTS (
-          SELECT 1 FROM player_name_history h
-          WHERE h.player_id = players.id AND h.name_normalized LIKE ${namePattern}
-        )`;
-        const searchClause = or(
-          sql`canonical_name_normalized LIKE ${namePattern}`,
-          steamId64Equals(players.steamId64, q),
-          sql`eos_id = ${exactMatch}`,
-          nameHistoryMatch,
-        );
-        if (searchClause) clauses.push(searchClause);
+        const namePattern = `%${escapeLike(normalizePlayerName(q))}%`;
+        clauses.push(playerSearchMatch(players.id, q, namePattern, q.toLowerCase()));
       }
       if (req.query.filter === 'new') {
         clauses.push(sql`first_seen_at >= now() - interval '7 days'`);
@@ -189,13 +177,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         FROM players p
         LEFT JOIN clan_members cm ON cm.player_id = p.id
         LEFT JOIN clans c ON c.id = cm.clan_id AND c.deleted_at IS NULL
-        WHERE p.canonical_name_normalized LIKE ${namePattern}
-           OR ${steamId64Equals(sql`p.steam_id64`, q)}
-           OR p.eos_id = ${exactMatch}
-           OR EXISTS (
-             SELECT 1 FROM player_name_history h
-             WHERE h.player_id = p.id AND h.name_normalized LIKE ${namePattern}
-           )
+        WHERE ${playerSearchMatch(sql`p.id`, q, namePattern, exactMatch)}
         ORDER BY p.last_seen_at DESC
         LIMIT 25
       `);

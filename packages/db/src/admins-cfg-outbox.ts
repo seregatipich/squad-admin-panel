@@ -108,6 +108,14 @@ export interface OutboxRelayRedis {
   xadd(key: string, ...args: (string | number)[]): Promise<string | null>;
 }
 
+/**
+ * Approximate length cap of every `events:admins-cfg-sync:<server_id>` stream (`XADD ... MAXLEN ~`).
+ * The consumer deletes each entry once it is applied, so the cap only matters while it is down;
+ * a trimmed event is recovered by the next drift sweep, which regenerates the managed
+ * `Admins.cfg` segment from the database.
+ */
+export const ADMINS_CFG_SYNC_STREAM_MAX_LEN = 10_000;
+
 export interface RelayAdminsCfgSyncOutboxOptions {
   /** Stream key prefix, e.g. `events:admins-cfg-sync:` (server id is appended). */
   streamPrefix: string;
@@ -268,6 +276,9 @@ async function publishRow(
   const streamId = await Promise.race([
     redis.xadd(
       `${streamPrefix}${row.serverId}`,
+      'MAXLEN',
+      '~',
+      ADMINS_CFG_SYNC_STREAM_MAX_LEN,
       '*',
       'event',
       JSON.stringify({ ...row.payload, _outbox_id: row.id }),

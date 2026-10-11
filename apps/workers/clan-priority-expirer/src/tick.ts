@@ -67,16 +67,7 @@ export async function runClanPriorityExpiryTick(
   const now = deps.now ?? new Date();
   try {
     const expired = await deps.findExpiredUnprocessedClans(now);
-    if (expired.length === 0) {
-      await deps.diag.emit({
-        component: 'worker-clan-priority-expirer',
-        kind: 'clan_priority_expirer.run_ok',
-        severity: 'info',
-        message: 'expired 0 clan priority windows',
-        payload: { expiredClans: 0, enqueued: 0 },
-      });
-      return { expiredClans: 0, enqueued: 0 };
-    }
+    if (expired.length === 0) return { expiredClans: 0, enqueued: 0 };
 
     const event: AdminsCfgSyncEvent = {
       reason: 'clan.priority.expire',

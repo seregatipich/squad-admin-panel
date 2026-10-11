@@ -24,8 +24,8 @@ diagnostic event.
 ## Validation
 
 `MEDIA_PUBLISHER_INTERVAL_MS` and `MEDIA_PUBLISHER_BATCH_SIZE` are parsed by
-`integerEnv` in [`src/index.ts`](../../../../apps/workers/media-publisher/src/index.ts)
-when the module loads. An unset or empty value uses the default; any other value
+`integerEnv` from `@squad/worker-kit` (read in
+[`src/index.ts`](../../../../apps/workers/media-publisher/src/index.ts)) when the module loads. An unset or empty value uses the default; any other value
 that is not an integer inside the range logs `<NAME> must be an integer between
 <min> and <max>, got "<value>"` at `fatal` level and exits with code 1.
 
@@ -37,8 +37,8 @@ set by either compose file or `.env.example`.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `YOUTUBE_METADATA_TIMEOUT_MS` | `30000` | Deadline for the token, session-status and session-initiation requests. |
-| `YOUTUBE_UPLOAD_TIMEOUT_MS` | `1800000` | Deadline for the byte upload request. |
+| `YOUTUBE_METADATA_TIMEOUT_MS` | `30000` | Deadline for the token, session-status and session-initiation requests. Positive integer; anything else stops the worker at startup. |
+| `YOUTUBE_UPLOAD_TIMEOUT_MS` | `1800000` | Deadline for the byte upload request. Positive integer; anything else stops the worker at startup. |
 
 ## Hard-coded constants
 

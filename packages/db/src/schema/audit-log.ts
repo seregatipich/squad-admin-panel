@@ -56,17 +56,20 @@ export const auditLog = pgTable(
      */
     hashVersion: smallint('hash_version').notNull().default(1),
   },
-  (table) => ({
-    createdAtIdx: index('audit_log_created_at_idx').on(table.createdAt),
-    actorPlayerIdx: index('audit_log_actor_player_idx').on(table.actorPlayerId, table.createdAt),
-    actionIdx: index('audit_log_action_idx').on(table.actionType, table.createdAt),
-    targetIdx: index('audit_log_target_idx').on(table.targetType, table.targetId),
-    actorKindCheck: check(
+  (table) => [
+    index('audit_log_created_at_idx').on(table.createdAt),
+    // Kept for the `actor_player_id` foreign key: deleting a player checks it, and
+    // without an index that check would scan the whole append-only log. No query
+    // reads it. `audit_log_action_idx` and `audit_log_target_idx` were dropped by
+    // migration 0152: nothing filters on either column, and every audit insert
+    // maintained them inside the global audit advisory-lock section.
+    index('audit_log_actor_player_idx').on(table.actorPlayerId, table.createdAt),
+    check(
       'audit_log_actor_kind',
       sql`(actor_kind = 'steam'  AND actor_player_id IS NOT NULL AND actor_system_label IS NULL)
        OR (actor_kind = 'system' AND actor_player_id IS NULL     AND actor_system_label IS NOT NULL)`,
     ),
-  }),
+  ],
 );
 
 export type AuditLogRow = typeof auditLog.$inferSelect;

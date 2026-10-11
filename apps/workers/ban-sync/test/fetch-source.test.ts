@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type RequestListener, type Server } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type FetchBanListOptions, FetchSourceError, fetchBanList } from '../src/fetch-source.js';
 
@@ -111,7 +111,7 @@ describe('fetchBanList outbound address policy', () => {
     }
   });
 
-  function recordingServer(handler: Parameters<typeof createServer>[0]): {
+  function recordingServer(handler: RequestListener): {
     server: Server;
     hits: string[];
   } {

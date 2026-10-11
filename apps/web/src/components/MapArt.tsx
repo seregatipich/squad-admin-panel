@@ -118,11 +118,10 @@ export function MapArt({
   const roadBend = 96 + (seed(12) % 40);
 
   return (
-    <div
-      className={`relative overflow-hidden ${className}`}
-      role="img"
-      aria-label={map ? `Карта ${map}` : 'Карта неизвестна'}
-    >
+    // Не `role="img"`: дети роли img — презентационные, и подписи карты и статуса,
+    // лежащие поверх рисунка, пропали бы из дерева доступности целиком. Сам
+    // пейзаж декоративен (`aria-hidden` на svg), название карты даёт текст.
+    <div className={`relative overflow-hidden ${className}`}>
       <svg
         aria-hidden="true"
         focusable="false"

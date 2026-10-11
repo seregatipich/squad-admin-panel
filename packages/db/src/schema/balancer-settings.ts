@@ -35,26 +35,20 @@ export const balancerSettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('balancer_settings_singleton', sql`${table.id} = 1`),
-    winStreakRange: check(
-      'balancer_settings_win_streak_threshold_check',
-      sql`${table.winStreakThreshold} >= 1`,
-    ),
-    ticketDiffRange: check(
-      'balancer_settings_ticket_diff_threshold_check',
-      sql`${table.ticketDiffThreshold} >= 0`,
-    ),
-    oneSidedRoundsRange: check(
+  (table) => [
+    check('balancer_settings_singleton', sql`${table.id} = 1`),
+    check('balancer_settings_win_streak_threshold_check', sql`${table.winStreakThreshold} >= 1`),
+    check('balancer_settings_ticket_diff_threshold_check', sql`${table.ticketDiffThreshold} >= 0`),
+    check(
       'balancer_settings_one_sided_rounds_threshold_check',
       sql`${table.oneSidedRoundsThreshold} >= 1`,
     ),
-    quorumRange: check('balancer_settings_quorum_check', sql`${table.quorum} >= 0`),
-    passThresholdRange: check(
+    check('balancer_settings_quorum_check', sql`${table.quorum} >= 0`),
+    check(
       'balancer_settings_pass_threshold_pct_check',
       sql`${table.passThresholdPct} >= 0 AND ${table.passThresholdPct} <= 100`,
     ),
-  }),
+  ],
 );
 
 export type BalancerSettingsRow = typeof balancerSettings.$inferSelect;

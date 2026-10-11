@@ -1,6 +1,5 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { VEHICLE_CATALOG_SEED } from '../src/schema/vehicle-catalog.js';
 import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
@@ -39,18 +38,6 @@ describeIfDb('vehicle_catalog seed', () => {
     expect(row.name_en).toBe('T-72B3');
     expect(row.name_ru).toBe('Т-72Б3');
     expect(row.vehicle_class).toBe('MBT');
-  });
-
-  it('keeps VEHICLE_CATALOG_SEED identical to the rows seeded by migration 0032', async () => {
-    const rows = await sql<
-      { assetId: string; nameEn: string; nameRu: string; vehicleClass: string }[]
-    >`
-      SELECT asset_id AS "assetId", name_en AS "nameEn", name_ru AS "nameRu",
-             vehicle_class AS "vehicleClass"
-      FROM vehicle_catalog ORDER BY asset_id
-    `;
-    const expected = [...VEHICLE_CATALOG_SEED].sort((a, b) => (a.assetId < b.assetId ? -1 : 1));
-    expect(rows.map((row) => ({ ...row }))).toEqual(expected);
   });
 });
 

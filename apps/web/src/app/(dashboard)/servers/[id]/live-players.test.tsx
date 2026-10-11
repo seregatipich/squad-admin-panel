@@ -148,7 +148,7 @@ afterEach(() => {
 describe('LivePlayers', () => {
   it('is a valid React component', () => {
     expect(LivePlayers).toBeDefined();
-    expect(typeof LivePlayers).toBe('function');
+    expect(typeof LivePlayers).toBe('object');
   });
 
   it(
@@ -499,12 +499,14 @@ describe('LivePlayers — колонки команд и порядок в от�
       await screen.findByText('Leader');
       const callsWhileDown = fetchMock.mock.calls.length;
 
+      // LivePlayers is memoized: the mocked bus state is read only when its
+      // props change, so each rerender flips a prop that does not affect loading.
       busState = 'open';
-      view.rerender(<LivePlayers serverId="srv-1" />);
+      view.rerender(<LivePlayers serverId="srv-1" canChat={false} />);
       await waitFor(() => expect(fetchMock.mock.calls.length).toBe(callsWhileDown + 1));
 
       // Повторный рендер без смены состояния шины ничего не перечитывает.
-      view.rerender(<LivePlayers serverId="srv-1" />);
+      view.rerender(<LivePlayers serverId="srv-1" canChat />);
       expect(fetchMock.mock.calls.length).toBe(callsWhileDown + 1);
     },
     TEST_TIMEOUT_MS,

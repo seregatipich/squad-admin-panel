@@ -4,7 +4,7 @@ import { UploadClient } from './UploadClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Загрузка доказательства — Squad Admin Panel',
+  title: 'Загрузка доказательства',
   description: 'Одноразовая ссылка для загрузки видео или скриншота без входа в панель.',
   robots: { index: false, follow: false },
 };

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 vi.mock('ioredis', () => {
   const connection = () => ({
@@ -89,7 +89,9 @@ vi.mock('@squad/shared-config', async (importOriginal) => {
 vi.mock('@squad/diag', () => ({
   createDiag: vi.fn(() => ({ emit: vi.fn().mockResolvedValue(undefined) })),
 }));
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  // worker-kit loads the @squad/db schema, which needs the real `sql`/column builders.
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   and: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
   inArray: vi.fn(() => ({})),
@@ -103,7 +105,7 @@ vi.mock('pino', () => {
   return { default: pinoFn, multistream: vi.fn(() => ({})) };
 });
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   process.env.DATABASE_URL = 'postgres://localhost/test';

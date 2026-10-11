@@ -72,7 +72,7 @@ describe('RconClient', () => {
     let connections = 0;
     const server = createServer((sock) => {
       connections++;
-      sock.on('data', (chunk) => received.push(chunk));
+      sock.on('data', (chunk) => received.push(chunk as Buffer));
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address() as AddressInfo;
@@ -138,7 +138,7 @@ describe('RconClient', () => {
 
         sock.on('error', () => undefined);
         sock.on('data', (chunk) => {
-          const packets = stream.push(chunk);
+          const packets = stream.push(chunk as Buffer);
           for (const packet of packets) {
             if (packet.type === SERVERDATA_AUTH) {
               writePacket(packet.id, '');
@@ -207,7 +207,7 @@ describe('RconClient', () => {
 
         sock.on('error', () => undefined);
         sock.on('data', (chunk) => {
-          for (const packet of stream.push(chunk)) {
+          for (const packet of stream.push(chunk as Buffer)) {
             if (packet.type === SERVERDATA_AUTH) {
               writePacket(packet.id, '');
               writePacket(packet.id, '', SERVERDATA_AUTH_RESPONSE);
@@ -259,7 +259,7 @@ function makeSquadLikeServer(): Promise<{ server: Server; port: number; commands
       };
       sock.on('error', () => undefined);
       sock.on('data', (chunk) => {
-        for (const packet of stream.push(chunk)) {
+        for (const packet of stream.push(chunk as Buffer)) {
           if (packet.type === SERVERDATA_AUTH) {
             write(encodePacket({ id: packet.id, type: SERVERDATA_RESPONSE_VALUE, body: '' }));
             write(encodePacket({ id: packet.id, type: SERVERDATA_AUTH_RESPONSE, body: '' }));

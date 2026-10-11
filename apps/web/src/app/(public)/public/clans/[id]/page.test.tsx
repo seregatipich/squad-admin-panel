@@ -146,7 +146,7 @@ describe('PublicClanPage metadata', () => {
     stubFetch(new Response(JSON.stringify(CLAN)));
 
     await expect(generateMetadata(params('clan-1'))).resolves.toMatchObject({
-      title: 'Альфа — Squad Admin Panel',
+      title: 'Альфа',
       description: 'Играем по вечерам',
     });
   });
@@ -155,7 +155,7 @@ describe('PublicClanPage metadata', () => {
     stubFetch(new Response('{}', { status: 500 }));
 
     await expect(generateMetadata(params('clan-1'))).resolves.toEqual({
-      title: 'Клан — Squad Admin Panel',
+      title: 'Клан',
     });
   });
 });

@@ -38,7 +38,7 @@ describe('verify-bridge framed Unix-socket smoke test', () => {
     const server = net.createServer((socket) => {
       let buffer = Buffer.alloc(0);
       socket.on('error', () => undefined);
-      socket.on('data', (chunk) => {
+      socket.on('data', (chunk: Buffer) => {
         buffer = Buffer.concat([buffer, chunk]);
         if (buffer.length < 4) return;
         const size = buffer.readUInt32BE(0);

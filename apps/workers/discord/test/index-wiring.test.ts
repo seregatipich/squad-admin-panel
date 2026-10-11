@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 /**
  * Boots `src/index.ts` with every loop mocked so the process-level wiring can
@@ -55,7 +55,7 @@ vi.mock('../src/status-channel-loop.js', () => ({
   runStatusChannelLoop: vi.fn(),
 }));
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeEach(() => {
   vi.resetModules();

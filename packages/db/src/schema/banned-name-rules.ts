@@ -25,17 +25,11 @@ export const bannedNameRules = pgTable(
     hitCount: integer('hit_count').notNull().default(0),
     lastHitAt: timestamp('last_hit_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    patternMatchTypeKey: uniqueIndex('banned_name_rules_pattern_match_type_key').on(
-      table.pattern,
-      table.matchType,
-    ),
-    matchTypeCheck: check(
-      'banned_name_rules_match_type_enum',
-      sql`match_type IN ('exact','substring','regex')`,
-    ),
-    actionCheck: check('banned_name_rules_action_enum', sql`action IN ('kick','alert')`),
-  }),
+  (table) => [
+    uniqueIndex('banned_name_rules_pattern_match_type_key').on(table.pattern, table.matchType),
+    check('banned_name_rules_match_type_enum', sql`match_type IN ('exact','substring','regex')`),
+    check('banned_name_rules_action_enum', sql`action IN ('kick','alert')`),
+  ],
 );
 
 export type BannedNameRuleRow = typeof bannedNameRules.$inferSelect;

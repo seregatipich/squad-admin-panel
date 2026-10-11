@@ -95,6 +95,8 @@ beforeAll(async () => {
     bridge: makeFakeBridge(),
   });
   ownerCookie = await loginAsOwner(h);
+  // A payload cached by an earlier run (60 s TTL) would mask this run's seed data.
+  for (const key of await h.redis.keys('statistics:v1:*')) await h.redis.del(key);
 
   const queuePriority = await h.db
     .select({ id: roles.id })
@@ -519,5 +521,38 @@ describeIfDb('GET /api/v1/statistics', () => {
     } finally {
       await h.db.execute(sql.raw(`ALTER DATABASE "${name}" RESET timezone`));
     }
+  });
+
+  it('serves a repeated window from the Redis cache instead of recomputing it', async () => {
+    const serverId = '019e0000-0000-7000-8000-0000000980f7';
+    await h.db
+      .insert(servers)
+      .values({ id: serverId, displayName: 'Cache Server', slug: 'stat-cache' });
+    const url = `?from=${FROM}&to=${TO}&servers=${serverId}`;
+    const days = (res: Awaited<ReturnType<typeof fetchStatistics>>) =>
+      (res.json() as StatisticsBody).population.avg_online;
+
+    const first = days(await fetchStatistics(url));
+    await h.db.insert(serverDailyStats).values({
+      serverId,
+      day: '2026-06-01',
+      avgOnline: 77,
+      onlineSeconds: 0,
+      peakOnline: 80,
+      avgQueue: 0,
+      matches: 1,
+      modes: {},
+      maps: {},
+      newPlayers: 0,
+      chatMessages: 0,
+      teamkills: 0,
+      punishments: 0,
+      avgAdmins: 0,
+      peakAdmins: 0,
+    });
+    expect(days(await fetchStatistics(url))).toEqual(first);
+
+    for (const key of await h.redis.keys(`statistics:v1:*${serverId}`)) await h.redis.del(key);
+    expect(days(await fetchStatistics(url))).not.toEqual(first);
   });
 });

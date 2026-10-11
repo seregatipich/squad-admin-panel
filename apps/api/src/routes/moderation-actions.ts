@@ -51,7 +51,7 @@ const actionBody = z.object({
   server_id: z.guid(),
   action_type: z.enum(['warn', 'kick', 'ban']),
   reason: z.string().trim().min(1).max(300),
-  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').default('0'),
+  ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').default('0'),
   source: z.enum(['player_card', 'live_players']).default('player_card'),
   /**
    * Evidence (MOD-3, #60): ids of existing, non-deleted `media_files` rows to

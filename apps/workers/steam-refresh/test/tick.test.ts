@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   runSteamRefreshTick,
   STEAM_REFRESH_BATCH_SIZE,
+  STEAM_REFRESH_MAX_BATCHES_PER_TICK,
   STEAM_REFRESH_RETRY_MS,
   STEAM_REFRESH_STALE_MS,
   type SteamRefreshCandidate,
@@ -236,5 +237,125 @@ describe('runSteamRefreshTick', () => {
     expect(testDeps.diag.emit).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: 'steam_refresh.run_failed', severity: 'error' }),
     );
+  });
+
+  describe('draining the stale backlog within one tick', () => {
+    /** A pool of stale players served `limit` at a time, like the real ordered query. */
+    function backlog(total: number) {
+      const pending: SteamRefreshCandidate[] = Array.from({ length: total }, (_, index) => ({
+        playerId: `player-${index}`,
+        steamId64: 76561198100000000n + BigInt(index),
+      }));
+      return {
+        findCandidates: vi.fn(async (_staleBefore: Date, limit: number) =>
+          pending.splice(0, limit),
+        ),
+        fetchProfiles: vi.fn(
+          async (ids: readonly bigint[]) =>
+            new Map(ids.map((id) => [String(id), profile(`p${id}`)])),
+        ),
+        fetchBans: vi.fn(
+          async (ids: readonly bigint[]) => new Map(ids.map((id) => [String(id), ban(id)])),
+        ),
+        fetchOwnedGames: vi.fn(async () => owned(60)),
+        remaining: () => pending.length,
+      };
+    }
+
+    it('keeps taking batches until no stale player is left instead of stopping after one', async () => {
+      const source = backlog(STEAM_REFRESH_BATCH_SIZE * 3 + 7);
+      const testDeps = deps({ ...source });
+
+      const result = await runSteamRefreshTick(testDeps);
+
+      expect(result).toEqual({
+        disabled: false,
+        selected: STEAM_REFRESH_BATCH_SIZE * 3 + 7,
+        updated: STEAM_REFRESH_BATCH_SIZE * 3 + 7,
+        failed: 0,
+      });
+      expect(source.remaining()).toBe(0);
+      expect(testDeps.saveSnapshot).toHaveBeenCalledTimes(STEAM_REFRESH_BATCH_SIZE * 3 + 7);
+      expect(testDeps.diag.emit).toHaveBeenCalledTimes(1);
+    });
+
+    it('caps the batches of one tick', async () => {
+      const source = backlog(STEAM_REFRESH_BATCH_SIZE * (STEAM_REFRESH_MAX_BATCHES_PER_TICK + 5));
+      const testDeps = deps({ ...source });
+
+      const result = await runSteamRefreshTick(testDeps);
+
+      expect(result.selected).toBe(STEAM_REFRESH_BATCH_SIZE * STEAM_REFRESH_MAX_BATCHES_PER_TICK);
+      expect(source.remaining()).toBe(STEAM_REFRESH_BATCH_SIZE * 5);
+    });
+
+    it('starts no new batch once the time budget is used', async () => {
+      const source = backlog(STEAM_REFRESH_BATCH_SIZE * 5);
+      let elapsedMs = 0;
+      const testDeps = deps({
+        ...source,
+        tickBudgetMs: 1_000,
+        clock: () => {
+          elapsedMs += 600;
+          return elapsedMs;
+        },
+      });
+
+      const result = await runSteamRefreshTick(testDeps);
+
+      expect(result.selected).toBe(STEAM_REFRESH_BATCH_SIZE * 2);
+    });
+
+    it('stops after a batch that mostly failed, as a Steam outage or rate limit would cause', async () => {
+      const source = backlog(STEAM_REFRESH_BATCH_SIZE * 3);
+      const testDeps = deps({ ...source, fetchOwnedGames: vi.fn(async () => null) });
+
+      const result = await runSteamRefreshTick(testDeps);
+
+      expect(result).toMatchObject({
+        selected: STEAM_REFRESH_BATCH_SIZE,
+        updated: 0,
+        failed: STEAM_REFRESH_BATCH_SIZE,
+      });
+      expect(source.remaining()).toBe(STEAM_REFRESH_BATCH_SIZE * 2);
+      expect(testDeps.diag.emit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: 'steam_refresh.run_partial' }),
+      );
+    });
+
+    it('keeps going when a few players of a batch fail', async () => {
+      const source = backlog(STEAM_REFRESH_BATCH_SIZE * 2);
+      let calls = 0;
+      const testDeps = deps({
+        ...source,
+        fetchOwnedGames: vi.fn(async () => (calls++ % 10 === 0 ? null : owned(60))),
+      });
+
+      const result = await runSteamRefreshTick(testDeps);
+
+      expect(result.selected).toBe(STEAM_REFRESH_BATCH_SIZE * 2);
+      expect(result.failed).toBe(STEAM_REFRESH_BATCH_SIZE * 2 * 0.1);
+    });
+
+    it('fails the tick on a shared request failure in a later batch and keeps the earlier batches', async () => {
+      const source = backlog(STEAM_REFRESH_BATCH_SIZE * 2);
+      const fetchProfiles = vi
+        .fn<(ids: readonly bigint[]) => Promise<Map<string, SteamProfile> | null>>(
+          source.fetchProfiles,
+        )
+        .mockImplementationOnce(source.fetchProfiles)
+        .mockResolvedValueOnce(null);
+      const testDeps = deps({ ...source, fetchProfiles });
+
+      await expect(runSteamRefreshTick(testDeps)).rejects.toThrow('Steam batch request failed');
+
+      expect(testDeps.saveSnapshot).toHaveBeenCalledTimes(STEAM_REFRESH_BATCH_SIZE);
+      expect(testDeps.diag.emit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: 'steam_refresh.run_failed',
+          payload: { selected: STEAM_REFRESH_BATCH_SIZE * 2, error: 'Steam batch request failed' },
+        }),
+      );
+    });
   });
 });

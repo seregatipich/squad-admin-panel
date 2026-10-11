@@ -123,6 +123,6 @@ describe('PublicStatsPage', () => {
 
   it('is rendered per request and titled for the public portal', () => {
     expect(dynamic).toBe('force-dynamic');
-    expect(metadata.title).toBe('Статистика — Squad Admin Panel');
+    expect(metadata.title).toBe('Статистика');
   });
 });

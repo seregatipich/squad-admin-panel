@@ -191,7 +191,7 @@ async function requestFollowingRedirects(
     let response: Response;
     try {
       response = await undiciFetch(current, {
-        headers: sendAuth ? { Authorization: authHeader } : undefined,
+        ...(sendAuth ? { headers: { Authorization: authHeader } } : {}),
         signal: ctx.signal,
         redirect: 'manual',
         dispatcher: ctx.dispatcher,

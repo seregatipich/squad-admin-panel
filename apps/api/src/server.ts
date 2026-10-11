@@ -1,5 +1,4 @@
 import cookie from '@fastify/cookie';
-import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -15,10 +14,12 @@ import { loadEncryptionKey } from './lib/crypto.js';
 import diagPlugin from './lib/diag.js';
 import {
   buildLogger,
+  logQuietRouteFailure,
   quietPollingRouteLogs,
   shouldDisableSensitiveAuthRequestLogging,
 } from './lib/logger.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from './lib/media-storage.js';
+import { addOpenApiDefaults } from './lib/openapi-defaults.js';
 import auditPlugin from './plugins/audit.js';
 import authPlugin from './plugins/auth.js';
 import bridgePlugin from './plugins/bridge.js';
@@ -38,6 +39,7 @@ import orphanSweepPlugin from './plugins/orphan-sweep.js';
 import { registerRateLimits } from './plugins/rate-limit.js';
 import redisPlugin from './plugins/redis.js';
 import requestContextPlugin, { genRequestId } from './plugins/request-context.js';
+import securityHeadersPlugin from './plugins/security-headers.js';
 import sessionPrunePlugin from './plugins/session-prune.js';
 import statusReconcilerPlugin from './plugins/status-reconciler.js';
 import websocketPlugin from './plugins/websocket.js';
@@ -57,13 +59,16 @@ export async function buildServer(config: AppConfig) {
 
   // Before any plugin or route is registered, so every polled route sees it.
   app.addHook('onRoute', quietPollingRouteLogs);
+  // Before `swagger`, which reads each route's schema when its own hook fires.
+  app.addHook('onRoute', addOpenApiDefaults);
+  app.addHook('onResponse', logQuietRouteFailure);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
   app.decorate('encryptionKey', loadEncryptionKey(config.APP_ENCRYPTION_KEY));
   app.decorate('config', config);
 
-  await app.register(helmet, { global: true });
+  await app.register(securityHeadersPlugin);
   // Global onSend: every reply, including the rate limiter's and the auth
   // hook's early 401/403/429 answers, carries the cache policy.
   await app.register(cacheControlPlugin);

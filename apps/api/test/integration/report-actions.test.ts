@@ -12,6 +12,11 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import {
+  AUDIT_CHAIN_COLUMNS_SQL,
+  type AuditChainRow,
+  verifyAuditChain,
+} from '../../src/lib/audit-chain.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
 import { createSession } from '../../src/lib/sessions.js';
@@ -732,6 +737,68 @@ describeIfDb('POST /api/v1/reports/bulk-resolve', () => {
       (e) => e.type === 'report.updated' && [idA1, idA2, idA3].includes(e.data.report.id),
     );
     expect(updatedEvents).toHaveLength(2);
+  });
+
+  it('writes the per-report audit rows with one INSERT and keeps the hash chain intact', async () => {
+    const ids = [
+      await insertReport({ status: 'pending' }),
+      await insertReport({ status: 'pending' }),
+      await insertReport({ status: 'in_review' }),
+    ];
+    // Count the audit_log INSERT statements the request's transaction issues.
+    let auditInserts = 0;
+    const realTransaction = h.db.transaction.bind(h.db);
+    const transactionSpy = vi.spyOn(h.db, 'transaction').mockImplementation(((
+      callback: (tx: Parameters<Parameters<typeof realTransaction>[0]>[0]) => Promise<unknown>,
+      config?: Parameters<typeof realTransaction>[1],
+    ) =>
+      realTransaction(
+        (tx) =>
+          callback(
+            new Proxy(tx, {
+              get(target, prop) {
+                const value = Reflect.get(target, prop, target);
+                if (typeof value !== 'function') return value;
+                if (prop !== 'insert') return value.bind(target);
+                return (table: unknown) => {
+                  if (table === auditLog) auditInserts += 1;
+                  return value.call(target, table);
+                };
+              },
+            }),
+          ),
+        config,
+      )) as unknown as typeof h.db.transaction);
+    try {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/reports/bulk-resolve',
+        headers: { cookie: await loginAsSteam(HANDLER_STEAM), 'content-type': 'application/json' },
+        payload: JSON.stringify({
+          target_player_id: targetId,
+          report_ids: ids,
+          status: 'resolved',
+          resolution_note: 'One statement',
+        }),
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      transactionSpy.mockRestore();
+    }
+
+    // The batched per-report rows and the request's own summary row.
+    expect(auditInserts).toBe(2);
+    const perReport = await h.db
+      .select({ targetId: auditLog.targetId, id: auditLog.id })
+      .from(auditLog)
+      .where(and(eq(auditLog.actionType, 'report.update'), inArray(auditLog.targetId, ids)))
+      .orderBy(auditLog.id);
+    expect(perReport.map((row) => row.targetId).sort()).toEqual([...ids].sort());
+
+    const chain = (await h.db.execute(
+      sql.raw(`SELECT ${AUDIT_CHAIN_COLUMNS_SQL} FROM audit_log ORDER BY audit_log.id ASC`),
+    )) as unknown as AuditChainRow[];
+    expect(verifyAuditChain(chain)).toMatchObject({ ok: true, checked: chain.length });
   });
 
   it('with report_ids closes only the listed reports of the target, in_review ones included', async () => {

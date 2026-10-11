@@ -27,13 +27,10 @@ export const clanGuardSettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('clan_guard_settings_singleton', sql`${table.id} = 1`),
-    gracePeriodNonneg: check(
-      'clan_guard_settings_grace_period_nonneg',
-      sql`${table.gracePeriodSeconds} >= 0`,
-    ),
-  }),
+  (table) => [
+    check('clan_guard_settings_singleton', sql`${table.id} = 1`),
+    check('clan_guard_settings_grace_period_nonneg', sql`${table.gracePeriodSeconds} >= 0`),
+  ],
 );
 
 export type ClanGuardSettingsRow = typeof clanGuardSettings.$inferSelect;

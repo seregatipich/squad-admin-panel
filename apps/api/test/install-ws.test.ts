@@ -121,6 +121,32 @@ describe('server install WebSocket progress stream', () => {
     expect(received.at(-1)).toEqual({ done: true, final: 'error' });
   });
 
+  it('drops a viewer that stops reading instead of buffering the install output', async () => {
+    const stalledId = '019dbac8-ceb0-77ab-859b-bfa9a282ee2e';
+    const received: unknown[] = [];
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/servers/${stalledId}/install/ws`);
+    ws.on('message', (raw) => received.push(JSON.parse(raw.toString())));
+    await new Promise<void>((resolve) => ws.on('open', () => resolve()));
+    const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
+
+    // The viewer reads nothing while the install streams far more than the
+    // kernel socket buffers hold.
+    ws.pause();
+    const chunk = 'x'.repeat(512 * 1024);
+    for (let index = 0; index < 80; index++) {
+      app.installProgress.publish(stalledId, {
+        ts: '2026-04-23T00:00:00.000Z',
+        step: 'depot',
+        message: chunk,
+        stream: 'stdout',
+      });
+    }
+    ws.resume();
+
+    expect(await closed).toBe(1006);
+    expect(received.length).toBeLessThan(80);
+  });
+
   it('rejects malformed id with invalid_id and closes', async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/servers/not-a-uuid/install/ws`);
     const frames: unknown[] = [];

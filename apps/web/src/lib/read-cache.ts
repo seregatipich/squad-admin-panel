@@ -9,7 +9,7 @@ import { apiFetch } from './api';
  *
  * 1. Дедуплицирует одновременные запросы к одному URL — один `fetch`
  *    обслуживает всех подписчиков.
- * 2. Повторное открытие карточки в течение `ttlMs` отдаёт готовый ответ
+ * 2. Повторное открытие карточки в течение 30 с (`CACHE_TTL_MS`) отдаёт готовый ответ
  *    мгновенно вместо повторного ожидания сети.
  *
  * Ошибки не кэшируются: упавший запрос удаляется из карты, следующий вызов
@@ -18,7 +18,7 @@ import { apiFetch } from './api';
  * него (в `finally`): чтение, стартовавшее посреди мутации, иначе закэшировало
  * бы состояние «до» на весь TTL.
  */
-const DEFAULT_TTL_MS = 30_000;
+const CACHE_TTL_MS = 30_000;
 
 interface CacheEntry {
   /** Момент, после которого запись считается протухшей. */
@@ -31,10 +31,9 @@ const cache = new Map<string, CacheEntry>();
 /**
  * `apiFetch` с дедупликацией и TTL: параллельные вызовы с тем же `path`
  * разделяют один запрос, повторные — получают ответ из памяти, пока не вышло
- * `ttlMs`. `ttlMs: 0` — только дедупликация одновременных запросов, без
- * кэширования результата (для данных, которые должны быть максимально свежими).
+ * `ttlMs` (по умолчанию `CACHE_TTL_MS`).
  */
-export function cachedApiGet<T>(path: string, ttlMs = DEFAULT_TTL_MS): Promise<T> {
+export function cachedApiGet<T>(path: string, ttlMs: number = CACHE_TTL_MS): Promise<T> {
   const now = Date.now();
   const hit = cache.get(path);
   if (hit && hit.expiresAt > now) return hit.promise as Promise<T>;

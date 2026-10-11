@@ -351,6 +351,86 @@ describeIfDb('GET /api/v1/leaderboards', () => {
     expect(paged).toEqual(tiedIdsAscending);
   });
 
+  async function seedTiedBoard(periodStart: string, namePrefix: string, steamSuffixBase: number) {
+    const tied = await h.db
+      .insert(players)
+      .values(
+        [1, 2, 3, 4].map((n) => ({
+          steamId64: testSteamId(steamSuffixBase + n),
+          canonicalName: `${namePrefix}${n}`,
+          canonicalNameNormalized: `${namePrefix}${n}`.toLowerCase(),
+        })),
+      )
+      .returning({ id: players.id, name: players.canonicalName });
+    await h.db.insert(playerStatPeriods).values(
+      tied.map((p) => ({
+        playerId: p.id,
+        serverId: null,
+        periodType: 'day',
+        periodStart,
+        kills: 7,
+      })),
+    );
+    const keys = await h.redis.keys(`leaderboard:kills:day:${periodStart}:*`);
+    if (keys.length > 0) await h.redis.del(...keys);
+    return tied.sort((left, right) => (left.id < right.id ? -1 : 1));
+  }
+
+  it('orders ascending as the exact mirror of descending, ties included', async () => {
+    const tiedAscendingIds = (await seedTiedBoard('2026-06-16', 'MirrorTie', 830030)).map(
+      (p) => p.id,
+    );
+    const query = 'metric=kills&period=day&period_start=2026-06-16';
+    const desc = (await fetchLeaderboard(`?${query}&order=desc`)).json() as LeaderboardBody;
+    const asc = (await fetchLeaderboard(`?${query}&order=asc`)).json() as LeaderboardBody;
+    expect(desc.rows.map((r) => r.player_id)).toEqual(tiedAscendingIds);
+    expect(asc.rows.map((r) => r.player_id)).toEqual([...tiedAscendingIds].reverse());
+    expect(asc.rows.map((r) => r.rank)).toEqual([1, 2, 3, 4]);
+
+    const ascSecondPage = (
+      await fetchLeaderboard(`?${query}&order=asc&per_page=2&page=2`)
+    ).json() as LeaderboardBody;
+    expect(ascSecondPage.rows.map((r) => [r.player_id, r.rank])).toEqual([
+      [tiedAscendingIds[1], 3],
+      [tiedAscendingIds[0], 4],
+    ]);
+  });
+
+  it('numbers a searched page by board position when metric values tie', async () => {
+    const tied = await seedTiedBoard('2026-06-17', 'SearchTie', 830040);
+    const query = 'metric=kills&period=day&period_start=2026-06-17&search=searchtie';
+
+    const secondPage = (
+      await fetchLeaderboard(`?${query}&per_page=2&page=2`)
+    ).json() as LeaderboardBody;
+    expect(secondPage.total_rows).toBe(4);
+    expect(secondPage.rows.map((r) => [r.player_id, r.rank])).toEqual([
+      [tied[2]?.id, 3],
+      [tied[3]?.id, 4],
+    ]);
+
+    const single = tied[2];
+    const exact = (
+      await fetchLeaderboard(`?${query}${single?.name.slice(-1)}`)
+    ).json() as LeaderboardBody;
+    expect(exact.rows.map((r) => [r.player_id, r.rank])).toEqual([[single?.id, 3]]);
+  });
+
+  it('serves a cache hit as the stored string, byte for byte, with a JSON content type', async () => {
+    const url = '?metric=online&period=alltime&limit=7&offset=0';
+    const miss = await fetchLeaderboard(url);
+    expect(miss.headers['content-type']).toMatch(/^application\/json/);
+    const [cacheKey] = await h.redis.keys('leaderboard:online:alltime:1970-01-01:all:desc::7:0:*');
+    if (!cacheKey) throw new Error('the miss did not write the cache');
+
+    const stored = JSON.stringify(miss.json(), null, 2);
+    await h.redis.set(cacheKey, stored, 'EX', 60);
+    const hit = await fetchLeaderboard(url);
+    expect(hit.headers['x-cache']).toBe('hit');
+    expect(hit.headers['content-type']).toMatch(/^application\/json/);
+    expect(hit.body).toBe(stored);
+  });
+
   it('defaults to descending order and flips to ascending on request', async () => {
     const desc = await fetchLeaderboard('?metric=online&period=alltime');
     const asc = await fetchLeaderboard('?metric=online&period=alltime&order=asc');

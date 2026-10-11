@@ -6,13 +6,12 @@
 |---|---:|---|---|---|---|
 | `DATABASE_URL` | yes | — | all | Postgres connection string used by `postgres(url, { max: 2 })`. | yes |
 | `REDIS_URL` | yes | — | all | ioredis connection string (fatal exit on miss, like `DATABASE_URL`; there is no loopback default). In compose set to `redis://:${REDIS_PASSWORD}@redis:6379`. | yes |
-| `DIAG_FLUSH_BATCH_SIZE` | no | `100` | all | `COUNT` argument passed to `XREADGROUP`. Higher = larger INSERTs, lower latency tolerance. | no |
+| `DIAG_FLUSH_BATCH_SIZE` | no | `100` | all | `COUNT` argument passed to `XREADGROUP`. Higher = larger INSERTs, lower latency tolerance. Must be a positive integer; anything else stops the worker at startup. | no |
 | `DIAG_JOURNALD_FORWARD` | no | `true` | all | Set to `false` to disable the journald-bridge subprocess entirely (e.g. local dev where `panel-host-bridge` isn't running). | no |
 | `DIAG_JOURNALD_UNIT` | no | `panel-host-bridge` | all | Systemd unit the journald forwarder tails. The bridge daemon's unit name. | no |
 | `DIAG_JOURNALD_SINCE` | no | `30s ago` | all | `--since` window for the initial `journalctl -f` invocation. Larger windows replay more history on restart. | no |
 | `LOG_LEVEL` | no | `info` | all | Pino log level (`trace`, `debug`, `info`, `warn`, `error`, `fatal`). Set to `debug` to log every parsed row. | no |
 | `HOSTNAME` | no | unset | all | Read by `startHeartbeat` and included in the heartbeat payload. Docker sets it automatically. | no |
-| `VITEST` | no | unset | tests only | If set to `'true'` the module exports `flushBatch` without auto-running `main()`. | no |
 
 ## Hard-coded constants
 

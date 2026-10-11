@@ -4,7 +4,7 @@
 
 ### `players`
 
-Upserted on every `ListPlayers` poll via `persist.ts:upsertPlayers`, one transaction per player. The row is found by `eos_id` or `steam_id64` (the eos match wins); a player whose transaction fails is logged (`player upsert failed`) and the rest of the poll continues. A new row is inserted with `ON CONFLICT DO NOTHING` and, if log-ingest created it first, the worker re-reads and updates that row.
+Upserted on every `ListPlayers` poll via `persist.ts:upsertPlayers`. The whole roster is read with one query (`eos_id` or `steam_id64`, the eos match wins). A known player whose name is unchanged and whose identity needs no repair is **not written** until its `last_seen_at` is older than `PLAYER_LAST_SEEN_REFRESH_MS` (5 minutes); a changed name or a stale `last_seen_at` is written for all such players together, in one transaction: one `UPDATE players ... FROM (VALUES ...)` and one multi-row `player_name_history` upsert, a fixed handful of statements whatever the roster size (an unchanged 80-player roster used to cost 400 statements per poll, 80 transactions of five). A "last seen" or last-seen ordering of a player who is online right now can therefore lag by up to five minutes; a player who leaves is stamped by log-ingest's disconnect handler. New players and players whose identity needs repair (a missing `eos_id`/`steam_id64` link, a split identity) are written one by one, each in its own transaction; a player whose transaction fails is logged (`player upsert failed`) and the rest of the poll continues, and a failed batch falls back to the same per-player path. A new row is inserted with `ON CONFLICT DO NOTHING` and, if log-ingest created it first, the worker re-reads and updates that row. `upsertPlayers` returns the resolved `players.id` per `eos_id`, which the kit-time and session steps of the same poll reuse instead of looking the roster up again.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -14,20 +14,20 @@ Upserted on every `ListPlayers` poll via `persist.ts:upsertPlayers`, one transac
 | `steam_eos_conflict` | `boolean` | Set when the eos row and the steam row are different `players` rows (split identity, #967); audit `player.eos_steam_conflict` is written once, when the flag is raised |
 | `canonical_name` | `text` | Latest name seen |
 | `canonical_name_normalized` | `text` | `normalizePlayerName` (`@squad/shared-config`): lowercase + strip leading clan tags and non-letter chars |
-| `last_seen_at` | `timestamptz` | Updated on every upsert |
-| `updated_at` | `timestamptz` | Updated on every upsert |
+| `last_seen_at` | `timestamptz` | Updated when the name changes or the value is older than 5 minutes |
+| `updated_at` | `timestamptz` | Updated together with `last_seen_at` |
 
 ### `player_name_history`
 
-Upserted alongside `players`. Unique on `(player_id, name_normalized)`, so a name change inserts a new row while repeat logins under the same normalized name update the existing one.
+Upserted alongside `players`. Unique on `(player_id, name_normalized)`, so a name change inserts a new row while the same normalized name keeps updating the existing one.
 
 | Column | Type | Notes |
 |---|---|---|
 | `player_id` | `uuid` FK → `players.id` | |
 | `name` | `text` | Raw name (UTF-8 preserved) |
 | `name_normalized` | `text` | `normalizePlayerName`: lowercase + strip leading clan tags and non-letter chars |
-| `last_seen_at` | `timestamptz` | Updated on conflict |
-| `observation_count` | `int` | Incremented on conflict |
+| `last_seen_at` | `timestamptz` | Updated when the name changes, and refreshed at most every 5 minutes while it stays |
+| `observation_count` | `int` | Incremented when the name comes into use again (a change, or a return to an earlier name), not on every poll |
 
 ### `player_sessions`
 

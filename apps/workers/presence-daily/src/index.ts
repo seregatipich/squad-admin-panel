@@ -1,6 +1,7 @@
 import {
   accrueDailyBonuses,
   daysInWindow,
+  pruneCoplayOutsideWindow,
   recentCoplayWindow,
   recentPresenceWindow,
   recomputeCoplayForAllSessions,
@@ -149,6 +150,14 @@ export async function runPresenceDailyTick(deps: PresenceTickDeps): Promise<void
       message: `coplay recompute failed: ${message}`,
       payload: { ...coplayWindow },
     });
+  }
+
+  // Buckets older than the read window are never read again (COPLAY_WINDOW_DAYS).
+  try {
+    const pruned = await pruneCoplayOutsideWindow(sql, now);
+    if (pruned > 0) log.info({ pruned }, 'coplay retention prune ok');
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, 'coplay prune failed');
   }
 
   await runEconomyAccrual({ sql, diag, now });

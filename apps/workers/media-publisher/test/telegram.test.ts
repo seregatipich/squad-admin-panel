@@ -305,6 +305,39 @@ describe('createTelegramPublisher — secret hygiene', () => {
     });
   });
 
+  it('does not throw on an accepted upload whose body is a JSON null', async () => {
+    const publisher = makePublisher(async () => new Response('null', { status: 200 }));
+
+    await expect(publisher(makeJob())).resolves.toMatchObject({
+      ok: false,
+      retryable: false,
+      error: 'telegram_missing_message_id',
+    });
+  });
+
+  it('does not accept a message id of the wrong type', async () => {
+    const publisher = makePublisher(async () =>
+      jsonResponse(200, { ok: true, result: { message_id: '42' } }),
+    );
+
+    await expect(publisher(makeJob())).resolves.toMatchObject({
+      ok: false,
+      retryable: false,
+      error: 'telegram_missing_message_id',
+    });
+  });
+
+  it('ignores a retry_after hint of the wrong type', async () => {
+    const publisher = makePublisher(async () =>
+      jsonResponse(429, { ok: false, parameters: { retry_after: '30' } }),
+    );
+
+    const outcome = await publisher(makeJob());
+
+    expect(outcome).toMatchObject({ ok: false, retryable: true, error: 'telegram_rate_limited' });
+    expect(outcome).not.toHaveProperty('retryAfterMs');
+  });
+
   it('bounds the request with an abort signal and does not retry a timeout', async () => {
     let signal: AbortSignal | null | undefined;
     const publisher = makePublisher(async (_input, init) => {

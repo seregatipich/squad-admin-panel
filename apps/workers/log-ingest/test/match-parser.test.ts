@@ -16,7 +16,7 @@ describe('parseNewGame', () => {
     const info = parseNewGame(
       'Bringing World /Game/Maps/Harju/Gameplay_Layers/Harju_RAAS_v1 up for play (max tick rate 50) at 2026.07.05',
     );
-    expect(info).toEqual({ dlc: 'Game', mapClassname: 'Harju', layer: 'Harju_RAAS_v1' });
+    expect(info).toEqual({ layer: 'Harju_RAAS_v1' });
   });
 
   it('handles a DLC-prefixed layer without a nested layer folder', () => {

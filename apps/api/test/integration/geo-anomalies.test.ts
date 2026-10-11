@@ -5,9 +5,9 @@ import {
   players,
   roles,
 } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
@@ -166,6 +166,12 @@ beforeAll(async () => {
   noIpsCookie = await loginAsSteam(NO_IPS_STEAM, 'geo-noips');
 }, 60_000);
 
+// The feed is cached for two minutes; every test seeds its own data and must
+// start from a cold cache.
+beforeEach(async () => {
+  for (const key of await h.redis.keys('geo-anomalies:feed:*')) await h.redis.del(key);
+});
+
 afterAll(async () => {
   invalidateAllPermissionCaches();
   await h.cleanup();
@@ -289,6 +295,8 @@ describeIfDb('GET /api/v1/geo-anomalies feed', () => {
   it('loads every candidate history in a constant number of queries', async () => {
     const cookie = await loginAsOwner(h);
     const countQueries = async () => {
+      // Each measurement is a cold computation, not a cache hit.
+      for (const key of await h.redis.keys('geo-anomalies:feed:*')) await h.redis.del(key);
       const selectSpy = vi.spyOn(h.app.db, 'select');
       const executeSpy = vi.spyOn(h.app.db, 'execute');
       try {
@@ -352,6 +360,23 @@ describeIfDb('GET /api/v1/geo-anomalies feed', () => {
     }
     const anomaly = body.items.find((item) => item.player_id === anomalyPlayerId);
     expect(anomaly?.distinct_country_count).toBe(4);
+  });
+});
+
+describeIfDb('GET /api/v1/geo-anomalies feed cache', () => {
+  it('serves a repeated feed request from Redis, not from player_ip_history', async () => {
+    const cookie = await loginAsOwner(h);
+    const get = () =>
+      h.app.inject({ method: 'GET', url: '/api/v1/geo-anomalies?limit=7', headers: { cookie } });
+    const first = (await get()).json();
+    expect(await h.redis.keys('geo-anomalies:feed:v1:7:*')).toHaveLength(1);
+
+    await h.db.execute(sql`ALTER TABLE player_ip_history RENAME TO player_ip_history_hidden`);
+    try {
+      expect((await get()).json()).toEqual(first);
+    } finally {
+      await h.db.execute(sql`ALTER TABLE player_ip_history_hidden RENAME TO player_ip_history`);
+    }
   });
 });
 

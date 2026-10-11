@@ -45,8 +45,8 @@ function linkConflict(err: unknown): 'already_linked_self' | 'already_linked_oth
 
 const playerIdParams = z.object({ playerId: z.guid() });
 const callbackQuery = z.object({
-  code: z.string().min(1).optional(),
-  state: z.string().min(1).optional(),
+  code: z.string().min(1).max(512).optional(),
+  state: z.string().min(1).max(256).optional(),
 });
 
 const linkResponse = z.object({

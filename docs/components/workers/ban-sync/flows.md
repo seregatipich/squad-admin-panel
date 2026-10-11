@@ -37,7 +37,7 @@ Outcome-deciding stages, in one `try`:
 
 `skipped` in the report is the adapter's skipped count plus `plan.skippedDuplicateKeys`.
 
-After a success, best-effort steps run (a failure is logged at `warn` as `ban-sync side effect failed` with `{ step, sourceId }` and never changes the outcome, #856): update the source row to `ok` (`status_ok`; the merge is already committed, so a failed write must not grow the failure streak), `INCR external-bans:version`, persist and publish `bansync.completed`, emit `ban_sync.completed`.
+After a success, best-effort steps run (a failure is logged at `warn` as `ban-sync side effect failed` with `{ step, sourceId }` and never changes the outcome, #856): update the source row to `ok` (`status_ok`; the merge is already committed, so a failed write must not grow the failure streak), then, only when the merge added, updated or revoked at least one ban, `INCR external-bans:version` (which makes log-ingest rebuild its external-ban cache) and persist and publish `bansync.completed`; a sync that changed nothing does neither. `ban_sync.completed` is emitted either way.
 
 After any failure in stages 1 to 6, `recordFailure` runs the best-effort steps: write the error status and increment `consecutive_failures`, persist and publish `bansync.failed`, emit `ban_sync.failed`, and, when the new failure count is exactly 3, raise the alert. `syncSource` never throws; it returns a `SyncReport` (`ok`, counts, `durationMs`, `bytes`, `error`).
 

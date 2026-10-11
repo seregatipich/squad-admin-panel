@@ -1,5 +1,5 @@
 import { type DatabaseClient, matches, matchPlayers, playerSessions, players } from '@squad/db';
-import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { MatchCommand } from '../parser/match.js';
 import { applyMatchCombatStats, loadMatchCombatStats } from './combat.js';
 
@@ -209,7 +209,7 @@ async function loadTeamSquadByPlayer(
     .map((entry) => entry.eos_id)
     .filter((value): value is string => value !== null);
 
-  const conditions = [];
+  const conditions: SQL[] = [];
   if (steamIds.length > 0) conditions.push(inArray(players.steamId64, steamIds));
   if (eosIds.length > 0) conditions.push(inArray(players.eosId, eosIds));
   if (conditions.length === 0) return result;

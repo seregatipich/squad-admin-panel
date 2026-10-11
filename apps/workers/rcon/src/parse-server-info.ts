@@ -16,13 +16,9 @@ export interface SquadServerInfo {
   map_name: string | null;
   next_layer: string | null;
   game_mode: string | null;
-  game_version: string | null;
   player_count: number | null;
   max_players: number | null;
   public_queue: number | null;
-  reserved_queue: number | null;
-  team_one: string | null;
-  team_two: string | null;
   tickrate: number | null;
   /**
    * `LICENSEDSERVER_b`: the server runs under an Offworld server licence, which
@@ -70,13 +66,9 @@ export function parseServerInfo(raw: string): SquadServerInfo | null {
     map_name: asString(d.MapName_s) ?? asString(d.CurrentMap_s),
     next_layer: asString(d.NextLayer_s) ?? asString(d.NextMap_s),
     game_mode: asString(d.GameMode_s),
-    game_version: asString(d.GameVersion_s),
     player_count: asNumber(d.PlayerCount_I) ?? asNumber(d.PlayerCount),
     max_players: asNumber(d.MaxPlayers) ?? asNumber(d.MaxPlayers_I),
     public_queue: asNumber(d.PublicQueue_I),
-    reserved_queue: asNumber(d.ReservedQueue_I),
-    team_one: asString(d.TeamOne_s),
-    team_two: asString(d.TeamTwo_s),
     tickrate: asNumber(d.ServerTickRate) ?? asNumber(d.Tickrate),
     licensed_server: asBoolean(d.LICENSEDSERVER_b),
     password_protected: asBoolean(d.Password_b),

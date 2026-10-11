@@ -50,6 +50,41 @@ describe('touchSession', () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
+  it('skips the throttle lock round trip while the last activity is inside the window', async () => {
+    const redis = fakeRedis();
+    const update = vi.fn();
+    const now = new Date('2026-04-25T12:00:00Z');
+    const did = await touchSession({
+      sessionId: 'sid1',
+      redis,
+      now,
+      lastActivityAt: new Date(now.getTime() - 59_000),
+      ttlSeconds: 21600,
+      throttleSeconds: 60,
+      updateDb: update,
+    });
+    expect(did).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('touches once the last activity is older than the window', async () => {
+    const redis = fakeRedis();
+    const update = vi.fn();
+    const now = new Date('2026-04-25T12:00:00Z');
+    const did = await touchSession({
+      sessionId: 'sid1',
+      redis,
+      now,
+      lastActivityAt: new Date(now.getTime() - 60_000),
+      ttlSeconds: 21600,
+      throttleSeconds: 60,
+      updateDb: update,
+    });
+    expect(did).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it('different sessions are independent', async () => {
     const redis = fakeRedis();
     const update = vi.fn();

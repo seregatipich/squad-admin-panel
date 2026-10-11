@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
+import { warnIfPrivilegedRole } from './role-check.js';
 import * as schema from './schema/index.js';
 
 export type DatabaseClient = ReturnType<typeof createDatabaseClient>;
@@ -147,6 +148,12 @@ function resolvePoolMax(): number {
 export interface DatabaseClientOptions {
   /** Session timeouts of every pooled connection; defaults to {@link WORKER_SESSION_TIMEOUTS}. */
   timeouts?: SessionTimeouts;
+  /**
+   * Receives the warning logged once per process when the connection runs as a
+   * superuser or as the owner of `audit_log`/`config_versions` (see
+   * {@link warnIfPrivilegedRole}); defaults to `console.warn`.
+   */
+  warn?: (message: string) => void;
 }
 
 /**
@@ -154,7 +161,8 @@ export interface DatabaseClientOptions {
  *
  * @param url - PostgreSQL connection URL.
  * @param options - See {@link DatabaseClientOptions}.
- * @returns The Drizzle client; its postgres.js pool is `$client`.
+ * @returns The Drizzle client; its postgres.js pool is `$client`. Starting it
+ *   also runs the non-blocking privileged-role check of {@link warnIfPrivilegedRole}.
  */
 export function createDatabaseClient(url: string, options: DatabaseClientOptions = {}) {
   const sql = postgres(url, {
@@ -164,6 +172,7 @@ export function createDatabaseClient(url: string, options: DatabaseClientOptions
     prepare: false,
     connection: sessionTimeoutParameters(options.timeouts ?? WORKER_SESSION_TIMEOUTS),
   });
+  void warnIfPrivilegedRole(sql, options.warn ?? ((message) => console.warn(message)));
   return drizzle(sql, { schema });
 }
 

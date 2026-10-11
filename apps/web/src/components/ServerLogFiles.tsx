@@ -115,7 +115,7 @@ export function ServerLogFiles({
           description="Сервер ещё не записал ни одного файла журнала."
         />
       ) : (
-        <Table>
+        <Table ariaLabel="Файлы журналов сервера">
           <TableHead>
             <tr>
               <Th>Файл</Th>

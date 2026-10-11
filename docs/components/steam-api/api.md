@@ -106,7 +106,7 @@ One id per call. Returns a fresh or cached `SteamOwnedGames`, or `null` on failu
 | Condition | `fetchSteamProfiles` / `fetchSteamBans` | `fetchSteamOwnedGames` |
 |---|---|---|
 | `apiKey` is empty | `null`, no Redis/network call | `null`, no Redis/network call |
-| HTTP status not 2xx, network error, timeout, non-JSON body | That batch is skipped and flagged as failed | `null` |
+| HTTP status not 2xx, network error, timeout, non-JSON body, a body whose shape is wrong (JSON `null`, `players`/`games` not a list) | That batch is skipped and flagged as failed (nothing is cached) | `null` |
 | Some batches fail, others (or the cache) yield entries | The map of recovered entries is returned (partial result) | n/a |
 | Failures and nothing recovered at all | `null` | n/a |
 | Every id served from cache | Map returned, no request issued | Cached value returned, no request issued |
