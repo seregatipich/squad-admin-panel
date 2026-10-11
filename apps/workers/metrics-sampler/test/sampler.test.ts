@@ -120,6 +120,27 @@ describe('runSampler', () => {
     expect(checkRedisMemory).toHaveBeenCalledTimes(3);
   });
 
+  it('logs a failing Redis memory check and keeps ticking', async () => {
+    const checkRedisMemory = vi.fn(async () => {
+      throw new Error('redis memory probe failed');
+    });
+    const warn = vi.fn();
+    const stop = runSampler({
+      bridge: { hostMetrics: vi.fn(async () => ({})) } as never,
+      redis: makeRedis() as never,
+      log: { info: () => {}, warn, debug: () => {}, error: () => {} } as never,
+      intervalMs: 100,
+      checkRedisMemory,
+    });
+    await vi.advanceTimersByTimeAsync(505);
+    stop();
+    expect(checkRedisMemory).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      { err: 'redis memory probe failed' },
+      'redis memory check failed: redis memory probe failed',
+    );
+  });
+
   it('continues sampling after a bridge error', async () => {
     const redis = makeRedis();
     let calls = 0;
