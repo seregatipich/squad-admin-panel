@@ -86,6 +86,10 @@ export const combatEvents = pgTable(
     damageIdx: index('combat_events_damage_idx')
       .on(table.damage.desc().nullsFirst(), table.id.desc().nullsFirst())
       .where(sql`damage IS NOT NULL`),
+    // The same ordering within one server (`serverId` filter, migration 0146).
+    serverDamageIdx: index('combat_events_server_damage_idx')
+      .on(table.serverId, table.damage.desc().nullsFirst(), table.id.desc().nullsFirst())
+      .where(sql`damage IS NOT NULL`),
     // Substring search on the weapon filter (`ILIKE '%x%'`, migration 0144).
     weaponTrgmIdx: index('combat_events_weapon_trgm_idx').using(
       'gin',

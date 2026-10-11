@@ -257,9 +257,9 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
   function keysetPredicate(order: OrderDir, cursor: Cursor): SQL {
     const stamp = cursor.occurredAt.toISOString();
     if (order === 'desc') {
-      return sql`(${events.occurredAt} < ${stamp}::timestamptz OR (${events.occurredAt} = ${stamp}::timestamptz AND ${events.eventId} < ${cursor.eventId}::uuid))`;
+      return sql`(${events.occurredAt}, ${events.eventId}) < (${stamp}::timestamptz, ${cursor.eventId}::uuid)`;
     }
-    return sql`(${events.occurredAt} > ${stamp}::timestamptz OR (${events.occurredAt} = ${stamp}::timestamptz AND ${events.eventId} > ${cursor.eventId}::uuid))`;
+    return sql`(${events.occurredAt}, ${events.eventId}) > (${stamp}::timestamptz, ${cursor.eventId}::uuid)`;
   }
 
   fast.get(
@@ -360,7 +360,7 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       const clauses: SQL[] = [...baseClauses];
       if (cursor) {
         clauses.push(
-          sql`(${events.occurredAt} < ${cursor.occurredAtText}::timestamptz OR (${events.occurredAt} = ${cursor.occurredAtText}::timestamptz AND ${events.eventId} < ${cursor.eventId}::uuid))`,
+          sql`(${events.occurredAt}, ${events.eventId}) < (${cursor.occurredAtText}::timestamptz, ${cursor.eventId}::uuid)`,
         );
       }
       const rows = await app.db

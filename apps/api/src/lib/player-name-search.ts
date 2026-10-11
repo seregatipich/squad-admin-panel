@@ -20,7 +20,12 @@ function escapeLike(input: string): string {
  * The matching ids stay in a subquery instead of being loaded into Node and
  * bound one parameter per id: a short query on a large database used to
  * exceed Postgres' 65 535 bind-parameter limit and answer 500 (audit
- * #117/#118/#138). The substring `LIKE` is served by the `gin_trgm_ops`
+ * #117/#118/#138). The subquery is an `= ANY(ARRAY(...))`, evaluated once
+ * into an array the filtered table's player index probes, rather than an
+ * `IN (subquery)` semi-join: for a name shared by thousands of players the
+ * planner picked a nested loop over the whole feed (1.4 s vs 0.16 s for a
+ * 1 100-player match on 2M combat rows, 6.5 s on a 5M-row event journal),
+ * and for a rare name both forms take the same few milliseconds. The substring `LIKE` is served by the `gin_trgm_ops`
  * indexes on both columns (migration `0126_player_search_and_report_indexes`) for
  * queries of three or more characters.
  *
@@ -38,11 +43,11 @@ export function playerNameMatch(column: AnyPgColumn, query: string): SQL | null 
   const historyPlayerId = asText
     ? sql`${playerNameHistory.playerId}::text`
     : sql`${playerNameHistory.playerId}`;
-  return sql`${column} IN (
+  return sql`${column} = ANY(ARRAY(
     SELECT ${playerId} FROM ${players}
     WHERE ${players.canonicalNameNormalized} LIKE ${pattern}
     UNION
     SELECT ${historyPlayerId} FROM ${playerNameHistory}
     WHERE ${playerNameHistory.nameNormalized} LIKE ${pattern}
-  )`;
+  ))`;
 }
