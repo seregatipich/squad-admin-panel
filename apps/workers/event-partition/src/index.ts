@@ -214,28 +214,6 @@ export async function ensureDefaultBackedMonthlyPartitions(
   }
 }
 
-/**
- * How long a `processed_events` idempotency claim is kept: the `events`
- * retention window. Past it the event itself has been dropped with its
- * partition, so the claim guards nothing — and within it a replayed envelope
- * is still rejected by the `events (event_id, occurred_at)` key as well.
- */
-export const PROCESSED_EVENTS_RETENTION_MONTHS = EVENTS_RETENTION_MONTHS;
-
-/**
- * Deletes `processed_events` claims older than
- * {@link PROCESSED_EVENTS_RETENTION_MONTHS} (UTC month boundary, matching the
- * `events` partition cutoff). Served by `processed_events_processed_at_idx`.
- */
-export async function pruneProcessedEvents(sql: postgres.Sql): Promise<void> {
-  const now = new Date();
-  const cutoff = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - PROCESSED_EVENTS_RETENTION_MONTHS, 1),
-  );
-  const deleted = await sql`DELETE FROM processed_events WHERE processed_at < ${cutoff}`;
-  if (deleted.count > 0) log.info({ count: deleted.count }, 'pruned processed_events');
-}
-
 /** Age past which a `scheduled_task_runs` history row is deleted. */
 export const SCHEDULED_TASK_RUNS_RETENTION_DAYS = 90;
 /**
@@ -289,7 +267,6 @@ export async function runPartitionTick(deps: PartitionTickDeps): Promise<void> {
     ...DEFAULT_BACKED_MONTHLY_TABLES.map((table) =>
       ensureDefaultBackedMonthlyPartitions(sql, table),
     ),
-    pruneProcessedEvents(sql),
     pruneScheduledTaskRuns(sql),
     pruneJournalTables(sql).then((pruned) => log.info({ pruned }, 'journal retention applied')),
   ]);
