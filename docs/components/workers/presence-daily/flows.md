@@ -14,7 +14,7 @@ A startup tick that rejects aborts the worker with exit code 1 (the runner's def
 
 `runPresenceDailyTick` runs four independent steps in this order. A failure in one step is logged, reported through its own `*.run_failed` event, and the next step still runs.
 
-1. **Presence.** `recentPresenceWindow(now)` gives yesterday..today (UTC). `recomputeDailyPresence` deletes that window from `player_daily_presence`, rebuilds it from `player_sessions` and refreshes `players.total_time_played_seconds`. Events: `presence_daily.run_ok` or `presence_daily.run_failed`.
+1. **Presence.** `recentPresenceWindow(now)` gives yesterday..today (UTC). `recomputeDailyPresence` rebuilds that window from `player_sessions` and reconciles it with `player_daily_presence` (an unchanged row, such as the settled yesterday, is not rewritten; a changed one is updated in place; a row the sessions no longer produce is deleted), then refreshes `players.total_time_played_seconds`. Events: `presence_daily.run_ok` or `presence_daily.run_failed`.
 2. **Server daily stats.** `recomputeServerDailyStats` over the same window. Events: `server_daily_stats.run_ok` or `server_daily_stats.run_failed`.
 3. **Co-play.** `recentCoplayWindow(now)` (also yesterday..today) feeds `recomputeCoplayWindow`. Events: `coplay.run_ok` or `coplay.run_failed`.
 4. **Economy accrual.** `runEconomyAccrual` iterates `daysInWindow(fromDay, toDay)` in ascending order (yesterday first). Each day is its own `try`: a failure is logged as `economy accrual failed`, emitted as `economy_accrual.run_failed` with the `day`, and the remaining days still run. `economy_accrual.run_ok` is emitted only when no day failed.
