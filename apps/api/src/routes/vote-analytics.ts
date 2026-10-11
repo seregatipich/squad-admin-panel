@@ -283,7 +283,11 @@ const voteAnalyticsRoutes: FastifyPluginAsync = async (app) => {
       const playerId = req.params.playerId;
       const windowStart = new Date(Date.now() - SERIAL_SKIPPER_WINDOW_DAYS * DAY_MS).toISOString();
 
-      const rows = (await app.db.execute(sql`
+      const rows = await app.db.execute<{
+        initiated: number;
+        participated: number;
+        recent_skips: number;
+      }>(sql`
         SELECT
           (SELECT count(*)::int FROM game_votes gv WHERE gv.initiator_player_id = ${playerId}::uuid)
             AS initiated,
@@ -294,7 +298,7 @@ const voteAnalyticsRoutes: FastifyPluginAsync = async (app) => {
                AND gv.vote_type = 'map_skip'
                AND gv.started_at >= ${windowStart}::timestamptz)
             AS recent_skips
-      `)) as unknown as Array<{ initiated: number; participated: number; recent_skips: number }>;
+      `);
 
       const row = rows[0];
       const recentSkips = Number(row?.recent_skips ?? 0);

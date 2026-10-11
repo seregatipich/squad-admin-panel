@@ -183,7 +183,7 @@ async function primetimeHistogram(
   windowStart: string,
   windowEnd: string,
 ): Promise<number[]> {
-  const rows = (await db.execute(sql`
+  const rows = await db.execute<{ hour: number; seconds: string | number }>(sql`
     SELECT (slice.bucket % 24)::int AS hour,
            SUM(FLOOR(LEAST(s.hi, (slice.bucket + 1) * 3600) - GREATEST(s.lo, slice.bucket * 3600)))::bigint AS seconds
     FROM (
@@ -200,7 +200,7 @@ async function primetimeHistogram(
     ) AS slice(bucket)
     WHERE s.hi > s.lo
     GROUP BY 1
-  `)) as unknown as Array<{ hour: number; seconds: string | number }>;
+  `);
   const histogram = new Array<number>(24).fill(0);
   for (const row of rows) histogram[row.hour] = Number(row.seconds);
   return histogram;

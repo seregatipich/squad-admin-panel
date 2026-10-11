@@ -23,7 +23,7 @@ const rosterQuery = z.object({
 
 const rosterExportQuery = z.object({ format: z.literal('csv').default('csv') });
 
-interface RosterRow {
+type RosterRow = {
   player_id: string;
   member_role: string;
   has_priority: boolean;
@@ -34,7 +34,7 @@ interface RosterRow {
   last_seen_at: string | null;
   online_60d: number;
   reserve_from_role: boolean;
-}
+};
 
 /** Paginated clan roster and its CSV export. */
 const clanRosterRoutes: FastifyPluginAsync = async (app) => {
@@ -81,7 +81,7 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
       }[sort];
       const direction = order === 'asc' ? sql`ASC` : sql`DESC`;
 
-      const rows = (await app.db.execute(sql`
+      const rows = await app.db.execute<RosterRow>(sql`
         SELECT cm.player_id, cm.member_role, cm.has_priority,
                cm.joined_at::text AS joined_at,
                p.canonical_name, p.steam_id64::text AS steam_id64, p.eos_id,
@@ -105,21 +105,21 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
         WHERE ${whereSql}
         ORDER BY ${sortColumn} ${direction} NULLS LAST, cm.joined_at ASC
         LIMIT ${limit} OFFSET ${offset}
-      `)) as unknown as RosterRow[];
+      `);
 
-      const countRows = (await app.db.execute(sql`
+      const countRows = await app.db.execute<{ total: number }>(sql`
         SELECT COUNT(*)::int AS total
         FROM clan_members cm
         JOIN players p ON p.id = cm.player_id
         WHERE ${whereSql}
-      `)) as unknown as Array<{ total: number }>;
+      `);
       const total = countRows[0]?.total ?? 0;
 
-      const priorityCountRows = (await app.db.execute(sql`
+      const priorityCountRows = await app.db.execute<{ priority_count: number }>(sql`
         SELECT COUNT(*)::int AS priority_count
         FROM clan_members cm
         WHERE cm.clan_id = ${clan.id} AND cm.has_priority
-      `)) as unknown as Array<{ priority_count: number }>;
+      `);
       const priorityCount = priorityCountRows[0]?.priority_count ?? 0;
 
       // The viewer's own manage level, computed server-side the same way the

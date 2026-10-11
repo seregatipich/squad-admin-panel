@@ -196,12 +196,12 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
 
   /** Sum of the planner's row estimates over every `events` partition. */
   async function estimatedEventCount(): Promise<number> {
-    const rows = (await app.db.execute(sql`
+    const rows = await app.db.execute<{ estimate: string | number }>(sql`
       SELECT coalesce(sum(c.reltuples) FILTER (WHERE c.reltuples > 0), 0)::bigint AS estimate
       FROM pg_inherits i
       JOIN pg_class c ON c.oid = i.inhrelid
       WHERE i.inhparent = 'events'::regclass
-    `)) as unknown as Array<{ estimate: string | number }>;
+    `);
     return Number(rows[0]?.estimate ?? 0);
   }
 
