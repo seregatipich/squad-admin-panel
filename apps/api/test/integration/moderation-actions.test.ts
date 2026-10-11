@@ -2,6 +2,7 @@ import {
   mediaFiles,
   mediaLinks,
   moderationActions,
+  playerApiTokens,
   players,
   roleSquadPermissions,
   roles,
@@ -11,6 +12,7 @@ import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mintApiToken } from '../../src/lib/api-tokens.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -746,6 +748,50 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       .from(moderationActions)
       .where(eq(moderationActions.id, action.id));
     expect(reverted?.revertedAt).not.toBeNull();
+  });
+
+  // #157: the route declares `mod:unban`, so an API token needs that scope
+  // (not just a ban-capable owner) before the handler runs.
+  it('refuses a token without the mod:unban scope through the route permission', async () => {
+    const targetId = await seedPlayer(testSteamId(977129), 'ScopeTarget');
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '0' },
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+    const minted = mintApiToken();
+    await h.db.insert(playerApiTokens).values({
+      id: minted.id,
+      playerId: actorId,
+      name: 'revert-scope-test',
+      tokenHash: minted.tokenHash,
+      scopes: ['player:view', 'mod:ban_temp', 'mod:ban_perm'],
+    });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${action.id}/revert`,
+      headers: {
+        authorization: `Bearer ${minted.plaintext}`,
+        'content-type': 'application/json',
+      },
+      payload: JSON.stringify({ reason: 'appeal accepted' }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:unban'] });
+    const [row] = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(eq(moderationActions.id, action.id));
+    expect(row?.revertedAt).toBeNull();
   });
 });
 
