@@ -30,6 +30,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 
 interface AlertRule {
@@ -115,10 +116,6 @@ function typeLabel(type: string): string {
     READONLY_TYPE_LABELS[type] ??
     type
   );
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU');
 }
 
 /** Russian text for the machine codes the alert-rules API answers with. */
@@ -556,7 +553,7 @@ export default function AlertsPage() {
                     return (
                       <TableRow key={event.id}>
                         <Td className="whitespace-nowrap text-xs text-ink-2">
-                          {formatDate(event.triggered_at)}
+                          {formatDateOrDash(event.triggered_at)}
                         </Td>
                         <Td>
                           {event.rule_name ?? '—'}

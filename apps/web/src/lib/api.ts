@@ -83,14 +83,18 @@ export class ApiError extends Error {
     }
   }
 
+  /** The API's machine `error` code from a JSON body; `undefined` when there is none. */
+  errorCode(): string | undefined {
+    const code = this.jsonBody<{ error?: unknown } | null>()?.error;
+    return typeof code === 'string' ? code : undefined;
+  }
+
   /**
    * What a page appends to its own failure caption: the API's `error` code
    * from a JSON body, else the HTTP status.
    */
   codeOrStatus(): string | number {
-    const body = this.jsonBody<{ error?: unknown } | null>();
-    const code = body?.error;
-    return typeof code === 'string' ? code : this.status;
+    return this.errorCode() ?? this.status;
   }
 }
 

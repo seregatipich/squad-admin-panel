@@ -14,7 +14,6 @@ import {
   Skeleton,
   TextInput,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -93,7 +92,6 @@ export function EvidenceSection({
   /** Bump to reload the list; `0` (the default) never triggers a reload. */
   refreshKey?: number;
 }) {
-  const locale = useIntlLocale();
   const [items, setItems] = useState<EvidenceItem[] | null>(null);
   const [canManageMedia, setCanManageMedia] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -200,7 +198,7 @@ export function EvidenceSection({
                 />
                 <p>
                   Ссылка показывается один раз, работает один раз и истекает{' '}
-                  <DateTime value={mintedLink.expires_at} locale={locale} />.
+                  <DateTime value={mintedLink.expires_at} />.
                 </p>
               </div>
             }
@@ -231,11 +229,7 @@ export function EvidenceSection({
               <li key={link.id} className="rounded-ctl border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[13px] text-ink">{evidenceLabel(media)}</span>
-                  <DateTime
-                    value={link.created_at}
-                    locale={locale}
-                    className="text-xs text-ink-3"
-                  />
+                  <DateTime value={link.created_at} className="text-xs text-ink-3" />
                 </div>
                 {media.upload_token_id ? (
                   <span className="mt-1 inline-block">

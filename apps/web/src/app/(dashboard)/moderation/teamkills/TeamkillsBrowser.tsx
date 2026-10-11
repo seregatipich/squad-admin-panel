@@ -24,6 +24,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -32,7 +33,6 @@ import {
   buildTeamkillSummaryApiQuery,
   formatModerationSummary,
   formatTeamkillCount,
-  formatTeamkillDate,
   parseTeamkillFilters,
   TEAMKILL_SUMMARY_LIMIT,
   type TeamkillFilters,
@@ -117,7 +117,7 @@ export function TeamkillsBrowser() {
     <PageContainer>
       <PageHeader
         title="Тимкиллы"
-        meta={<span>Обновлено: {formatTeamkillDate(data?.generated_at ?? null)}</span>}
+        meta={<span>Обновлено: {formatDateTimeRu(data?.generated_at ?? null)}</span>}
         actions={
           <ButtonLink href="/combat-log?facet=teamkills" size="md">
             Боевой лог
@@ -288,7 +288,7 @@ function TeamkillTable({
                 {formatTeamkillCount(row.victim_of_tk_total)}
               </Td>
               <Td className="whitespace-nowrap text-xs text-ink-2">
-                {formatTeamkillDate(row.last_tk_at)}
+                {formatDateTimeRu(row.last_tk_at)}
               </Td>
               <Td
                 className={`whitespace-nowrap text-xs ${

@@ -18,17 +18,11 @@ import {
   Textarea,
 } from '@/components/ui';
 import { apiFetch, apiResult } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import type { IssueComment, IssueLabel, IssueState, IssueView } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import {
-  appendComment,
-  authorLabel,
-  BODY_MAX,
-  describeIssueError,
-  formatDateTime,
-  STATE_LABELS,
-} from '../helpers';
+import { appendComment, authorLabel, BODY_MAX, describeIssueError, STATE_LABELS } from '../helpers';
 import { type PickedPlayer, PlayerSearchSelect } from '../PlayerSearchSelect';
 import { IssueLinksBlock } from './IssueLinksBlock';
 import { canAttachLink, type IssueLinkView } from './issue-links';
@@ -208,8 +202,8 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
                 'не назначен'
               )}
             </span>
-            <span>Создан: {formatDateTime(issue.created_at)}</span>
-            <span>Обновлён: {formatDateTime(issue.updated_at)}</span>
+            <span>Создан: {formatDateOrDash(issue.created_at, '')}</span>
+            <span>Обновлён: {formatDateOrDash(issue.updated_at, '')}</span>
           </>
         }
       />
@@ -374,7 +368,7 @@ function CommentFeed({
                 >
                   {authorLabel(comment.author, comment.author_player_id)}
                 </Link>
-                <span className="text-ink-3">{formatDateTime(comment.created_at)}</span>
+                <span className="text-ink-3">{formatDateOrDash(comment.created_at, '')}</span>
               </div>
               <p className="whitespace-pre-wrap break-words text-[13px] text-ink-2">
                 {comment.body}

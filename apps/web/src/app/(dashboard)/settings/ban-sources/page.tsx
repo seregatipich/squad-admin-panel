@@ -24,6 +24,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { PublicationSection } from './PublicationSection';
 
@@ -85,11 +86,6 @@ function trustLabel(level: string): string {
 
 function formatLabel(format: string): string {
   return FORMAT_OPTIONS.find((option) => option.value === format)?.label ?? format;
-}
-
-function formatDate(iso: string | null): string {
-  if (!iso) return 'никогда';
-  return new Date(iso).toLocaleString('ru-RU');
 }
 
 const EMPTY_FORM = {
@@ -514,7 +510,7 @@ export default function BanSourcesPage() {
                     />
                     <SourceStat
                       label="Последняя синхронизация"
-                      value={formatDate(source.last_sync_at)}
+                      value={formatDateOrDash(source.last_sync_at, 'никогда')}
                     />
                     <SourceStat
                       label="Состояние"

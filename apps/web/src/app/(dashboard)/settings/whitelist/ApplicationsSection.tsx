@@ -17,6 +17,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiFetch, apiResult } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 
 interface ApplicationSettings {
@@ -94,19 +95,6 @@ function parseDefaultDays(raw: string): number | null | undefined {
   if (!/^\d+$/.test(trimmed)) return undefined;
   const days = Number.parseInt(trimmed, 10);
   return days >= 1 ? days : undefined;
-}
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 /**
@@ -396,7 +384,7 @@ export function ApplicationsSection({
                       </Badge>
                     )}
                   </span>
-                  <span className="text-xs text-ink-3">{formatDate(app.created_at)}</span>
+                  <span className="text-xs text-ink-3">{formatDateTimeRu(app.created_at)}</span>
                 </div>
                 <div className="text-xs text-ink-3">
                   {app.player_name ? `Игрок: ${app.player_name}` : 'Игрок не найден в базе'}
@@ -408,7 +396,7 @@ export function ApplicationsSection({
                 {app.status !== 'pending' ? (
                   <div className="text-xs text-ink-3">
                     {app.status === 'approved'
-                      ? `Одобрено${app.granted_role_name ? ` (${app.granted_role_name})` : ''}, ${app.granted_until ? `до ${formatDate(app.granted_until)}` : 'бессрочно'}`
+                      ? `Одобрено${app.granted_role_name ? ` (${app.granted_role_name})` : ''}, ${app.granted_until ? `до ${formatDateTimeRu(app.granted_until)}` : 'бессрочно'}`
                       : 'Отклонено'}
                     {app.reviewer_name ? ` · ${app.reviewer_name}` : ''}
                     {app.review_note ? ` · «${app.review_note}»` : ''}

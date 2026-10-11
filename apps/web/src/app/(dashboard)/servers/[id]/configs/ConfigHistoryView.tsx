@@ -12,7 +12,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import type { Version } from './config-model';
 import { MonacoDiff } from './monaco';
 
@@ -29,7 +28,6 @@ export function HistoryView(props: {
   /** `false` прячет «Восстановить»: API отвечает 400 на restore этого файла. */
   canRestore: boolean;
 }) {
-  const locale = useIntlLocale();
   if (props.diffFrom) {
     return (
       <div>
@@ -91,7 +89,7 @@ export function HistoryView(props: {
         {props.versions.map((v) => (
           <TableRow key={v.id}>
             <Td className="whitespace-nowrap tabular-nums">
-              <DateTime value={v.created_at} locale={locale} />
+              <DateTime value={v.created_at} />
             </Td>
             <Td>{v.author_email ?? <span className="text-ink-3">—</span>}</Td>
             <Td>{v.message ?? <span className="text-ink-3">без сообщения</span>}</Td>

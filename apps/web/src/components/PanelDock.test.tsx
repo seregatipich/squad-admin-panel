@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
 import { NAV_GROUPS } from '@/lib/nav';
 import { PanelDock } from './PanelDock';
 import { TopNav } from './TopNav';
@@ -31,10 +30,10 @@ describe('PanelDock', () => {
   // reader's landmark list.
   it('gives the dock a landmark name distinct from the top navigation', () => {
     render(
-      <LocaleProvider>
+      <>
         <TopNav permissions={[]} displayName="Alice" groups={NAV_GROUPS} />
         <PanelDock permissions={[]} />
-      </LocaleProvider>,
+      </>,
     );
 
     expect(screen.getAllByRole('navigation', { name: 'Основная навигация' })).toHaveLength(1);
@@ -44,11 +43,7 @@ describe('PanelDock', () => {
   // Below the `lg` breakpoint the visible «Поиск по панели» text is display:none,
   // which would leave the icon-only button without a name.
   it('names the search button without relying on its responsive text', () => {
-    render(
-      <LocaleProvider>
-        <TopNav permissions={[]} displayName="Alice" groups={NAV_GROUPS} />
-      </LocaleProvider>,
-    );
+    render(<TopNav permissions={[]} displayName="Alice" groups={NAV_GROUPS} />);
 
     expect(screen.getByRole('button', { name: 'Поиск по панели' })).toHaveAttribute(
       'aria-label',

@@ -23,6 +23,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -30,7 +31,6 @@ import { AccountIdentity } from './AccountIdentity';
 import {
   type AccountNames,
   describeDevice,
-  formatDate,
   formatPermissionCount,
   formatRelative,
 } from './helpers';
@@ -281,9 +281,9 @@ export default function AccountSettings() {
                   <TableRow key={s.id} interactive>
                     <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
                     <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
-                    <Td className="text-xs text-ink-3">{formatDate(s.last_activity_at)}</Td>
+                    <Td className="text-xs text-ink-3">{formatDateOrDash(s.last_activity_at)}</Td>
                     <Td className="text-xs text-ink-3">
-                      {formatDate(s.expires_at)}{' '}
+                      {formatDateOrDash(s.expires_at)}{' '}
                       <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
                     </Td>
                     <Td align="right">
