@@ -147,9 +147,22 @@ describe('BonusLeaderboardPage', () => {
       view.rerender(<BonusLeaderboardPage />);
     });
 
-    expect(await screen.findByText('HTTP 500')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'BonusRich' })).not.toBeInTheDocument();
     vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as never);
+  });
+
+  it('explains a missing permission instead of showing a bare HTTP status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })),
+    );
+    await renderPage();
+
+    expect(
+      await screen.findByText('Недостаточно прав для просмотра лидербордов.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP/)).not.toBeInTheDocument();
   });
 
   it('reports a malformed body as an error instead of an empty leaderboard', async () => {
