@@ -83,7 +83,9 @@ vi.mock('@squad/shared-config', async (importOriginal) => {
 vi.mock('@squad/diag', () => ({
   createDiag: vi.fn(() => ({ emit: vi.fn().mockResolvedValue(undefined) })),
 }));
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  // worker-kit loads the @squad/db schema, which needs the real `sql`/column builders.
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   and: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
   inArray: vi.fn(() => ({})),
