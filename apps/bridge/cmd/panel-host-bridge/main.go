@@ -364,7 +364,7 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 		}
 	}
 	writeResp := func(resp rpc.Response) {
-		payload, err := encodeResponse(resp)
+		payload, err := encodeResponse(resp, rpc.MaxFrame)
 		if err != nil {
 			log.Warn("response replaced by an error response", "id", resp.ID, "err", err)
 		}
@@ -484,17 +484,17 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 }
 
 // encodeResponse marshals resp for the wire. When resp cannot be encoded, or
-// its encoding exceeds rpc.MaxFrame, it returns a compact error Response for
-// the same id instead, together with the reason, so the caller always gets an
-// answer rather than waiting for its RPC timeout.
-func encodeResponse(resp rpc.Response) ([]byte, error) {
+// its encoding exceeds limit (rpc.MaxFrame in production), it returns a
+// compact error Response for the same id instead, together with the reason, so
+// the caller always gets an answer rather than waiting for its RPC timeout.
+func encodeResponse(resp rpc.Response, limit int) ([]byte, error) {
 	payload, err := json.Marshal(resp)
 	if err != nil {
 		fallback, _ := json.Marshal(rpc.NewErrorResponse(resp.ID, rpc.CodeInternal, "encode response: "+err.Error()))
 		return fallback, fmt.Errorf("encode response: %w", err)
 	}
-	if len(payload) > rpc.MaxFrame {
-		msg := fmt.Sprintf("response of %d bytes exceeds the %d-byte frame limit", len(payload), rpc.MaxFrame)
+	if len(payload) > limit {
+		msg := fmt.Sprintf("response of %d bytes exceeds the %d-byte frame limit", len(payload), limit)
 		fallback, _ := json.Marshal(rpc.NewErrorResponse(resp.ID, rpc.CodeRuntimeError, msg))
 		return fallback, fmt.Errorf("%w: %s", rpc.ErrFrameTooLarge, msg)
 	}

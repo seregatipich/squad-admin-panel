@@ -27,17 +27,11 @@ export const coplaySettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('coplay_settings_singleton', sql`${table.id} = 1`),
-    minSharedNonneg: check(
-      'coplay_settings_min_shared_nonneg',
-      sql`${table.minSharedSessions} >= 0`,
-    ),
-    minOverlapNonneg: check(
-      'coplay_settings_min_overlap_nonneg',
-      sql`${table.minOverlapSeconds} >= 0`,
-    ),
-  }),
+  (table) => [
+    check('coplay_settings_singleton', sql`${table.id} = 1`),
+    check('coplay_settings_min_shared_nonneg', sql`${table.minSharedSessions} >= 0`),
+    check('coplay_settings_min_overlap_nonneg', sql`${table.minOverlapSeconds} >= 0`),
+  ],
 );
 
 export type CoplaySettingsRow = typeof coplaySettings.$inferSelect;

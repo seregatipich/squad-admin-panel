@@ -5,7 +5,7 @@ import {
   type DatabaseClient,
   players,
 } from '@squad/db';
-import { eq, or } from 'drizzle-orm';
+import { eq, or, type SQL } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { ChatFlagDetector } from './flag-rules.js';
 
@@ -164,7 +164,7 @@ export async function resolvePlayerId(
 ): Promise<string | null> {
   const cached = cache?.lookup(chat);
   if (cached) return cached;
-  const filters = [];
+  const filters: SQL[] = [];
   if (chat.eosId) filters.push(eq(players.eosId, chat.eosId));
   if (chat.steamId64) filters.push(eq(players.steamId64, BigInt(chat.steamId64)));
   if (filters.length === 0) return null;

@@ -316,6 +316,45 @@ describeIfDb('GET /api/v1/analytics/dashboard', () => {
     expect(body.summary.total_online_hours).toBeCloseTo(9999 / 3600, 2);
   });
 
+  it('serves a repeated window from the Redis cache instead of recomputing it', async () => {
+    const window = 'from=2026-07-01T00:00:00.000Z&to=2026-07-02T00:00:00.000Z';
+    const keys = async () => h.redis.keys(`analytics-dashboard:v1:${SERVER_B}:2026-07-01*`);
+    for (const key of await keys()) await h.redis.del(key);
+
+    const first = (
+      await fetchDashboard(`?server_id=${SERVER_B}&${window}`)
+    ).json() as DashboardBody;
+    expect(first.summary.total_matches).toBe(0);
+    expect(await keys()).toHaveLength(1);
+
+    await h.db.insert(matches).values({
+      serverId: SERVER_B,
+      map: 'Yehorivka',
+      layer: 'Yehorivka_AAS_v1',
+      winner: 'team1',
+      startedAt: new Date('2026-07-01T08:00:00Z'),
+      durationSeconds: 1000,
+    });
+    const cached = (
+      await fetchDashboard(`?server_id=${SERVER_B}&${window}`)
+    ).json() as DashboardBody;
+    expect(cached.summary.total_matches).toBe(0);
+
+    for (const key of await keys()) await h.redis.del(key);
+    const fresh = (
+      await fetchDashboard(`?server_id=${SERVER_B}&${window}`)
+    ).json() as DashboardBody;
+    expect(fresh.summary.total_matches).toBe(1);
+  });
+
+  it('gives a dashboard request without from/to one cache entry per minute, not per call', async () => {
+    const keysFor = async () => h.redis.keys(`analytics-dashboard:v1:${SERVER_A}:*`);
+    for (const key of await keysFor()) await h.redis.del(key);
+    await fetchDashboard(`?server_id=${SERVER_A}`);
+    await fetchDashboard(`?server_id=${SERVER_A}`);
+    expect(await keysFor()).toHaveLength(1);
+  });
+
   it('exports CSV with a stable long-format shape', async () => {
     const res = await fetchDashboard(`?from=${WINDOW_FROM}&to=${WINDOW_TO}&format=csv`);
     expect(res.statusCode).toBe(200);

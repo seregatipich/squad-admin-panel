@@ -15,7 +15,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../../form-numbers';
 import { serverErrorMessage } from '../../../server-errors';
 
@@ -117,7 +117,7 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
   // Pre-check of the rights the wizard needs, so it is not started only to
   // fail halfway (config:edit is a separate right from server:install). A
   // failed /me read does not block the form: the API enforces rights anyway.
-  const { data: me } = useApiResource<{ permissions: string[] }>('/api/v1/me');
+  const { me } = useMe();
   const missingPermissions = useMemo(
     () =>
       me && Array.isArray(me.permissions)
@@ -162,7 +162,7 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
     };
   }, [id]);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
       await restoreFromArchive();

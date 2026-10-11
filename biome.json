@@ -53,6 +53,7 @@
       },
       "suspicious": {
         "noExplicitAny": "error",
+        "noEvolvingTypes": "error",
         "noConsole": "off",
         "noUnknownAtRules": "off"
       },
@@ -73,7 +74,7 @@
       "linter": {
         "rules": {
           "style": { "noNonNullAssertion": "off" },
-          "suspicious": { "noTemplateCurlyInString": "off" }
+          "suspicious": { "noTemplateCurlyInString": "off", "noEvolvingTypes": "off" }
         }
       }
     }

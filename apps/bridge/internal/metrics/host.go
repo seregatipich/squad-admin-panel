@@ -50,27 +50,43 @@ type HostMetrics struct {
 	SampledAt        time.Time `json:"sampled_at"`
 }
 
-// Info returns HostInfo populated from /etc/os-release and runtime info.
-func Info() (HostInfo, error) {
+var (
+	staticInfoOnce sync.Once
+	staticInfo     HostInfo
+	// dockerVersionFn is readDockerVersion; tests count its calls.
+	dockerVersionFn = readDockerVersion
+)
+
+// loadStaticInfo reads the host facts that do not change while the bridge
+// runs: hostname, OS release, kernel, CPU model and count, total RAM and the
+// docker client version (a `docker --version` fork).
+func loadStaticInfo() HostInfo {
 	hn, _ := os.Hostname()
 	h := HostInfo{
-		Hostname:    hn,
-		Arch:        runtime.GOARCH,
-		CPUCores:    runtime.NumCPU(),
-		IPAddresses: []string{},
+		Hostname: hn,
+		Arch:     runtime.GOARCH,
+		CPUCores: runtime.NumCPU(),
 	}
-	osName, osVer := readOSRelease()
-	h.OSName = osName
-	h.OSVersion = osVer
+	h.OSName, h.OSVersion = readOSRelease()
 	h.Kernel = readKernelVersion()
 	h.CPUModel = readCPUModel()
 	if mem, err := readMemTotal(); err == nil {
 		h.RAMTotalBytes = mem
 	}
+	h.DockerVersion = dockerVersionFn()
+	return h
+}
+
+// Info returns HostInfo. The static facts (see loadStaticInfo) are read once,
+// on the first call; every call refreshes only what can change: the uptime and
+// the IP addresses. A docker upgrade shows up after the next bridge restart.
+func Info() (HostInfo, error) {
+	staticInfoOnce.Do(func() { staticInfo = loadStaticInfo() })
+	h := staticInfo
+	h.IPAddresses = []string{}
 	if up, err := readUptime(); err == nil {
 		h.UptimeSeconds = up
 	}
-	h.DockerVersion = readDockerVersion()
 	if ips := readIPAddresses(); ips != nil {
 		h.IPAddresses = ips
 	}
@@ -82,8 +98,12 @@ func Info() (HostInfo, error) {
 // sampling path: capturing two samples back-to-back inside one RPC call would
 // make dt effectively microseconds and every rate 0.
 type MetricsCache struct {
-	mu        sync.Mutex
-	last      *sample
+	mu   sync.Mutex
+	last *sample
+	// rates is the CPU and network part of the latest delta that was
+	// computed; a call that comes too soon after `last` answers with it
+	// instead of zeros.
+	rates     HostMetrics
 	capture   func() *sample
 	now       func() time.Time
 	threshold time.Duration
@@ -103,9 +123,13 @@ func NewMetricsCache(capture func() *sample, now func() time.Time, threshold tim
 	return &MetricsCache{capture: capture, now: now, threshold: threshold}
 }
 
-// Sample returns a HostMetrics computed against the previously cached
-// sample. First call (and any call within `threshold` of the previous)
-// returns zero deltas.
+// Sample returns a HostMetrics whose CPU and network rates are computed
+// against the cached baseline sample. The baseline only advances when a delta
+// is computed: a call within `threshold` of it (two pollers sharing the cache,
+// the 15 s sampler and a dashboard) must not move it, or the next caller
+// would measure its rate over the few milliseconds in between and the
+// sampler would record a zero sample. Such a call answers with the latest
+// computed rates. The very first call has no baseline and returns zeros.
 func (c *MetricsCache) Sample(mountpoint string) HostMetrics {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -113,19 +137,23 @@ func (c *MetricsCache) Sample(mountpoint string) HostMetrics {
 	cur := c.capture()
 	m := HostMetrics{SampledAt: c.now().UTC()}
 
-	if c.last != nil {
+	switch {
+	case c.last == nil, cur.sampledAt.Before(c.last.sampledAt):
+		// No baseline yet, or the clock stepped back and the old one is useless.
+		c.last = cur
+	case cur.sampledAt.Sub(c.last.sampledAt) >= c.threshold:
 		dt := cur.sampledAt.Sub(c.last.sampledAt)
-		if dt >= c.threshold {
-			m.CPUPercent = cpuPercent(c.last, cur)
-			secs := dt.Seconds()
-			if secs > 0 {
-				rx, tx := netDelta(c.last.net, cur.net)
-				m.NetRxBytesPerSec = float64(rx) / secs
-				m.NetTxBytesPerSec = float64(tx) / secs
-			}
+		c.rates = HostMetrics{CPUPercent: cpuPercent(c.last, cur)}
+		if secs := dt.Seconds(); secs > 0 {
+			rx, tx := netDelta(c.last.net, cur.net)
+			c.rates.NetRxBytesPerSec = float64(rx) / secs
+			c.rates.NetTxBytesPerSec = float64(tx) / secs
 		}
+		c.last = cur
 	}
-	c.last = cur
+	m.CPUPercent = c.rates.CPUPercent
+	m.NetRxBytesPerSec = c.rates.NetRxBytesPerSec
+	m.NetTxBytesPerSec = c.rates.NetTxBytesPerSec
 
 	if mem, err := readMemUsed(); err == nil {
 		m.RAMUsedBytes = mem.used

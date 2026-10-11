@@ -129,6 +129,10 @@ TEST_REDIS_URL=<isolated-redis>/15 \
 pnpm test:scripts
 ```
 
+The TypeScript files under `scripts/` (the tests included) have their own `scripts/tsconfig.json`,
+checked with `pnpm typecheck:scripts` (`tsc --noEmit`, strict like the packages); run it after
+editing them, because `pnpm typecheck` only covers the Turbo workspaces.
+
 ### Repository contract tests
 
 `scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API shards behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so the CI `scripts` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
@@ -224,11 +228,17 @@ The worker packages add `apps/workers/_test-shared/redis-per-worker.ts`, which g
 
 ### Vitest 5 settings the suites depend on
 
-The workspace runs Vitest 5. Three settings in the `vitest.config.ts` files keep the suites behaving as they did before the upgrade:
+The workspace runs Vitest 5 (`@squad/shared-config` is the one exception, see below). Three settings in the `vitest.config.ts` files keep the suites behaving as they did before the upgrade:
 
 - **Worker count.** Each config reads `VITEST_MAX_FORKS` and passes it as the top-level `maxWorkers` option (Vitest 4 removed `poolOptions.forks.maxForks`/`minForks`; the API config still caps it at 8). `VITEST_POOL_ID` is the slot number in `1..maxWorkers`; the per-slot database clones and Redis databases are keyed on it.
 - **`clearMocks: false`.** Vitest 5 defaults `clearMocks` to `true`, which clears every mock's calls before each test. The suites record calls outside test bodies, so each config sets it back to `false` (the worker packages through `workerTestBase`).
 - **Run artifacts.** Blob reports and the json/junit reporter output live under `.vitest/` (ignored by the repository); `ci-test-shard.sh` writes shard blobs to `.vitest/blob/` and `vitest --merge-reports` reads that directory by default.
+
+#### `@squad/shared-config` stays on Vitest 4
+
+Every workspace package runs Vitest 5 except `@squad/shared-config`, which pins `vitest` and `@vitest/coverage-v8` to `4.1.11` (the `V4` dist-tag) in its own `devDependencies`, next to its own `@fast-check/vitest` so the property tests resolve the same Vitest as the runner. It is the only package with Stryker mutation tests (`pnpm turbo run test:mutation --filter=@squad/shared-config`), and `@stryker-mutator/vitest-runner` 9.6.1 and 10.0.0 kill no mutant on Vitest 5: its per-test filter does not match Vitest 5's `suite > test` names and per-test coverage is misattributed ([stryker-js#6210](https://github.com/stryker-mutator/stryker-js/issues/6210), [#6240](https://github.com/stryker-mutator/stryker-js/issues/6240), fix proposed in [#6214](https://github.com/stryker-mutator/stryker-js/pull/6214); tracked here as [#159](https://github.com/seregatipich/squad-admin-panel/issues/159)). On 4.1.11 the mutation run scores 75.78 % (break threshold 70). The package's unit tests and its 100 % coverage thresholds run on 4.1.11 as well, with the same config options as the Vitest 5 packages.
+
+When a Stryker release that supports Vitest 5 ships: bump `@stryker-mutator/core` and `@stryker-mutator/vitest-runner`, set `vitest` and `@vitest/coverage-v8` in `packages/shared-config/package.json` back to `^5.0.3`, drop its own `@fast-check/vitest` entry, run `pnpm install`, and confirm `pnpm turbo run test:mutation --filter=@squad/shared-config` scores above the threshold (a score of 0 with "Ran 0.00 tests per mutant" means the runner still matches no tests).
 
 ### Harness lifetime
 
@@ -305,10 +315,11 @@ Treat as part of the test suite. The pre-commit hook runs Biome on the staged fi
 ```bash
 pnpm exec biome check .                                 # lint + format
 pnpm turbo run typecheck                                # TS strict + `go build` on the bridge
+pnpm typecheck:scripts                                  # TS strict over scripts/*.ts (scripts/tsconfig.json); not part of turbo or ci yet
 cd apps/bridge && GOOS=linux GOARCH=amd64 go vet ./...  # also enforced by pre-commit
 ```
 
-Where a package has a `tsconfig.test.json` (`@squad/api`, `@squad/bridge-client`, `@squad/chat-ingest`, `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/steam-api`), `typecheck` is one incremental `tsc -p tsconfig.test.json` over `src` and `test`, not a pass over `src` followed by one over everything. It keeps `declaration: true`, so declaration-emit errors in `src` still fail it; the `rootDir`/composite checks of `tsconfig.json` still run in `build`. The build info is written to `.cache/typecheck.tsbuildinfo` (git-ignored) and is a Turbo output of the task.
+Where a package has a `tsconfig.test.json` (`@squad/api`, `@squad/bridge-client`, `@squad/chat-ingest`, `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/steam-api`), `typecheck` is one incremental `tsc -p tsconfig.test.json` over `src` and `test`, not a pass over `src` followed by one over everything. Every worker has a `tsconfig.test.json` too (a one-line `extends` of `apps/workers/tsconfig.test.base.json`, which covers `src`, `test`, `*.config.ts`, `_test-shared` and the `packages/db` template helper) and its `typecheck` script runs `tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json`, so worker test code is type-checked under the same strict flags as `src`. It keeps `declaration: true`, so declaration-emit errors in `src` still fail it; the `rootDir`/composite checks of `tsconfig.json` still run in `build`. The build info is written to `.cache/typecheck.tsbuildinfo` (git-ignored) and is a Turbo output of the task.
 
 ### Turbo caching of builds and tests
 

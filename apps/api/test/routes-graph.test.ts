@@ -56,7 +56,8 @@ vi.mock('@squad/shared-config', () => ({
   resolveRconHost: vi.fn(),
 }));
 
-vi.mock('@squad/shared-types', () => ({
+vi.mock('@squad/shared-types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/shared-types')>()),
   serverCreateInput: { parse: vi.fn() },
 }));
 

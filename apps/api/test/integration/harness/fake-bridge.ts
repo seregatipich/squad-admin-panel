@@ -61,6 +61,10 @@ export interface FakeBridge {
     oom_killed?: boolean;
     error?: string;
   }>;
+  /** Defaults to one `containerInspect` per name; a rejection fails the whole batch, as on the real bridge. */
+  containerInspectBatch: (p: {
+    names: string[];
+  }) => Promise<{ containers: Array<Awaited<ReturnType<FakeBridge['containerInspect']>>> }>;
   containerStats: (p: { name: string }) => Promise<{
     name: string;
     found: boolean;
@@ -71,6 +75,10 @@ export interface FakeBridge {
     pids: number;
     sampled_at: string;
   }>;
+  /** Defaults to one `containerStats` per name; a rejection fails the whole batch, as on the real bridge. */
+  containerStatsBatch: (p: {
+    names: string[];
+  }) => Promise<{ stats: Array<Awaited<ReturnType<FakeBridge['containerStats']>>> }>;
   containerRun: (
     p: Record<string, unknown>,
   ) => Promise<{ container_id: string; status?: 'started' }>;
@@ -140,7 +148,7 @@ export type FakeBridgeOverrides = Partial<FakeBridge>;
 
 export function makeFakeBridge(overrides: FakeBridgeOverrides = {}): FakeBridge {
   const files = new Map<string, Buffer>();
-  const base: FakeBridge = {
+  const base: Omit<FakeBridge, 'containerInspectBatch' | 'containerStatsBatch'> = {
     files,
     async connect() {},
     async close() {},
@@ -240,5 +248,19 @@ export function makeFakeBridge(overrides: FakeBridgeOverrides = {}): FakeBridge 
       cache_age_seconds: 0,
     }),
   };
-  return { ...base, ...overrides, files };
+  return {
+    ...base,
+    // Resolved through `this` at call time so a test that swaps `containerInspect`
+    // or `containerStats` on the bridge object it holds also steers the batched calls.
+    async containerInspectBatch(this: FakeBridge, { names }) {
+      return {
+        containers: await Promise.all(names.map((name) => this.containerInspect({ name }))),
+      };
+    },
+    async containerStatsBatch(this: FakeBridge, { names }) {
+      return { stats: await Promise.all(names.map((name) => this.containerStats({ name }))) };
+    },
+    ...overrides,
+    files,
+  };
 }

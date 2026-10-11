@@ -1,6 +1,8 @@
 import { type DatabaseClient, matches } from '@squad/db';
+import { lenientOptional, parseJson } from '@squad/shared-types';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
+import { z } from 'zod';
 import {
   deriveGameMode,
   deriveIsSeed,
@@ -12,6 +14,8 @@ import {
 export const DEFAULT_SEED_ONLINE_THRESHOLD = 20;
 
 const rconStatusKey = (serverId: string) => `rcon:status:${serverId}`;
+
+const rconStatusSchema = z.object({ player_count: lenientOptional(z.number()) });
 
 export interface MatchRedis {
   get(key: string): Promise<string | null>;
@@ -153,7 +157,7 @@ export async function closeServerDown(
  * @param params.endedAt - the end recorded for them (the new match's start, the earliest proof they ended)
  * @returns how many stale matches were closed
  */
-export async function closeStaleMatches(
+async function closeStaleMatches(
   db: DatabaseClient,
   params: { serverId: string; before: string; endedAt: string },
 ): Promise<{ closed: number }> {
@@ -179,8 +183,8 @@ export async function closeStaleMatches(
 function parseOnlineCount(statusValue: string | null): number | null {
   if (!statusValue) return null;
   try {
-    const doc = JSON.parse(statusValue) as Record<string, unknown>;
-    return typeof doc.player_count === 'number' ? doc.player_count : null;
+    const status = parseJson(rconStatusSchema, statusValue, 'rcon status snapshot');
+    return status.player_count ?? null;
   } catch {
     return null;
   }

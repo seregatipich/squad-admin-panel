@@ -104,6 +104,29 @@ describe('sendRconCommandViaWorker', () => {
     });
   });
 
+  it('backs the result poll off instead of reading Redis every 100 ms for the whole wait', async () => {
+    vi.useFakeTimers();
+    try {
+      const redis = makeRedis({ state: 'connected' });
+
+      const pending = sendRconCommandViaWorker(redis, {
+        serverId: 'srv-1',
+        command: 'AdminEndMatch',
+        requestId: 'req-1',
+        timeoutMs: 4_000,
+      });
+      await vi.advanceTimersByTimeAsync(4_500);
+      const result = await pending;
+
+      expect(result).toMatchObject({ attempted: true, ok: false, reason: 'timeout' });
+      // One status read plus the polls: a fixed 100 ms cadence made ~40.
+      expect(redis.get.mock.calls.length).toBeLessThanOrEqual(22);
+      expect(redis.get.mock.calls.length).toBeGreaterThan(10);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns worker_rejected when the worker result payload is malformed', async () => {
     const redis = makeRedis({ state: 'connected' }, null);
     redis.get.mockImplementation((key: string) => {

@@ -36,7 +36,7 @@ API tests that import the package: `apps/api/test/steam-bans.test.ts`, `steam-pr
 
 ## Dependencies
 
-`ioredis` is listed under `dependencies` in [`package.json`](../../../packages/steam-api/package.json) but the source only does `import type Redis from 'ioredis'`, so the package never imports ioredis at runtime. There are no workspace dependencies.
+`ioredis` is listed under `dependencies` in [`package.json`](../../../packages/steam-api/package.json) but the source only does `import type Redis from 'ioredis'`, so the package never imports ioredis at runtime. The one workspace dependency is `@squad/shared-types`, for `parseResponseJson` / `parseJson` / `lenientOptional`; with `zod` it validates every Steam response and cache entry against a schema instead of casting it.
 
 ## See also
 

@@ -4,7 +4,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
   Pie,
   PieChart,
@@ -88,14 +87,11 @@ export function StackedSeriesChart({
 /** Doughnut of the game-mode split across the whole window. */
 export function ModesDoughnut({ modes }: { modes: Array<{ mode: string; matches: number }> }) {
   const ids = modes.map((entry) => entry.mode);
+  const slices = modes.map((entry) => ({ ...entry, fill: serverColor(entry.mode, ids) }));
   return (
     <ResponsiveContainer width="100%" height={220}>
       <PieChart>
-        <Pie data={modes} dataKey="matches" nameKey="mode" innerRadius={48} outerRadius={80}>
-          {modes.map((entry) => (
-            <Cell key={entry.mode} fill={serverColor(entry.mode, ids)} />
-          ))}
-        </Pie>
+        <Pie data={slices} dataKey="matches" nameKey="mode" innerRadius={48} outerRadius={80} />
         <Legend wrapperStyle={{ fontSize: 11 }} />
         <Tooltip contentStyle={TOOLTIP_STYLE} />
       </PieChart>

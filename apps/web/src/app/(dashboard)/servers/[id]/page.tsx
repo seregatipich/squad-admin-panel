@@ -1,9 +1,7 @@
 'use client';
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useMemo } from 'react';
 import { AdminsCfgDriftBanner } from '@/components/AdminsCfgDriftBanner';
 import { BroadcastComposer } from '@/components/BroadcastComposer';
-import { LogConsole, type LogEntry } from '@/components/LogConsole';
-import { ServerLogFiles } from '@/components/ServerLogFiles';
 import {
   Button,
   Card,
@@ -16,11 +14,12 @@ import {
   StatusDot,
   type StatusState,
 } from '@/components/ui';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { nextBackoffMs } from '@/lib/ws-backoff';
 import { type A2sStatus, a2sView } from './a2s-view';
 import { ChatPanel } from './ChatPanel';
+import { ContainerLogPanel } from './ContainerLogPanel';
 import { LivePlayers } from './live-players';
 import { MapWidget } from './map-widget';
 
@@ -96,6 +95,9 @@ interface ServerResponse {
 
 const POLL_INTERVAL_MS = 3000;
 
+/** Stable stand-in for the permissions before `/me` answers, so memoized children keep their props. */
+const NO_PERMISSIONS: readonly string[] = [];
+
 /**
  * Состояние контейнера словами и тоном. Английские `running`/`stopped` в
  * русском интерфейсе не остаются: тон дублируется подписью (§5), а незнакомое
@@ -154,33 +156,19 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
     intervalMs: POLL_INTERVAL_MS,
     pauseWhenHidden: true,
   });
-  // Permission fetch is best-effort; chat UI simply stays hidden without it.
-  const { data: me } = useApiResource<{
-    squad_permissions?: string[];
-    permissions?: string[];
-    combat_view?: boolean;
-  }>('/api/v1/me');
+  const { me } = useMe();
+  const panelPermissions = me?.permissions ?? NO_PERMISSIONS;
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canChangeMap = me?.squad_permissions?.includes('changemap') ?? false;
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
   // Лента чата читается через `GET /api/v1/chat/messages` и WS, обе требуют `events:view`.
-  const canViewChat = me?.permissions?.includes('events:view') ?? false;
-  const canDownloadLogs = me?.permissions?.includes('server:download_logs') ?? false;
-  const canSyncAdminsCfg = me?.permissions?.includes('admin_group:edit') ?? false;
+  const canViewChat = hasPermission(me, 'events:view');
+  const canDownloadLogs = hasPermission(me, 'server:download_logs');
+  const canSyncAdminsCfg = hasPermission(me, 'admin_group:edit');
   const modPermissions = useMemo(
-    () => (me?.permissions ?? []).filter((key) => key.startsWith('mod:')),
-    [me],
+    () => panelPermissions.filter((key) => key.startsWith('mod:')),
+    [panelPermissions],
   );
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [logsLive, setLogsLive] = useState(false);
-  const [logsError, setLogsError] = useState<{
-    code: number | null;
-    reason: string | null;
-    retryInMs: number | null;
-  } | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectNowRef = useRef<(() => void) | null>(null);
-
   const onLiveStatus = useCallback(
     (event: { data: { server_id: string; status: string } }) => {
       if (event.data.server_id !== id) return;
@@ -212,175 +200,6 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   // В потоке те же строки, что в SquadGame.log, вместе с IP игроков, поэтому
   // API пускает к нему только с server:download_logs (#1239).
   const logsEnabled = containerLogsExist && canDownloadLogs;
-
-  useEffect(() => {
-    if (!logsEnabled) {
-      setLogsLive(false);
-      setLogsError(null);
-      reconnectNowRef.current = null;
-      return;
-    }
-    let cancelled = false;
-    let attempts = 0;
-    let backoffTimer: ReturnType<typeof setTimeout> | null = null;
-    const MAX_AUTO_ATTEMPTS = 5;
-
-    function clearBackoff() {
-      if (backoffTimer != null) {
-        clearTimeout(backoffTimer);
-        backoffTimer = null;
-      }
-    }
-
-    function scheduleReconnect() {
-      if (cancelled) return;
-      if (attempts >= MAX_AUTO_ATTEMPTS) {
-        setLogsError((prev) => (prev ? { ...prev, retryInMs: null } : prev));
-        return;
-      }
-      const delay = nextBackoffMs(attempts);
-      attempts++;
-      clearBackoff();
-      backoffTimer = setTimeout(() => {
-        backoffTimer = null;
-        open();
-      }, delay);
-    }
-
-    function reconnectNow() {
-      if (cancelled) return;
-      clearBackoff();
-      attempts = 0;
-      const ws = wsRef.current;
-      // CLOSING falls through deliberately: a socket mid-close still has its
-      // own onclose pending, and letting `open()` replace `wsRef.current`
-      // right now would orphan that old socket — its onclose would still
-      // fire, see `wsRef.current !== ws` below, and no longer re-schedule a
-      // reconnect for it, but only because every handler checks identity
-      // first (#632).
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
-        return;
-      }
-      open();
-    }
-
-    function open() {
-      if (cancelled) return;
-      // Never leave the previous socket's handlers live once a new one
-      // takes over `wsRef.current`: without this a CLOSING socket's onclose
-      // would still fire after a replacement is already connected, scheduling
-      // a spurious extra reconnect and leaving two sockets appending frames
-      // (#632).
-      const previous = wsRef.current;
-      if (previous) {
-        previous.onopen = null;
-        previous.onmessage = null;
-        previous.onclose = null;
-        previous.onerror = null;
-        previous.close();
-      }
-      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(
-        `${proto}://${window.location.host}/api/v1/servers/${id}/logs/ws?lines=200`,
-      );
-      wsRef.current = ws;
-      ws.onopen = () => {
-        if (cancelled || wsRef.current !== ws) return;
-        attempts = 0;
-        clearBackoff();
-        setLogsLive(true);
-        setLogsError(null);
-        // The server always backfills the last 200 lines on connect
-        // (#631) — starting from an empty buffer keeps a reconnect (backoff,
-        // visibilitychange, `online`, or a manual retry) from re-appending
-        // up to 200 lines the operator already saw, out of order with
-        // whatever arrived since.
-        setLogs([]);
-      };
-      ws.onmessage = (ev) => {
-        if (cancelled || wsRef.current !== ws) return;
-        try {
-          const frame = JSON.parse(ev.data) as LogEntry & {
-            error?: string;
-            done?: boolean;
-            heartbeat?: boolean;
-          };
-          if (frame.heartbeat) return;
-          if (frame.error) {
-            setLogs((prev) => {
-              const next = [
-                ...prev,
-                {
-                  ts: new Date().toISOString(),
-                  stream: 'stderr' as const,
-                  message: `[log-stream] ${frame.error}`,
-                },
-              ];
-              return next.length > 2000 ? next.slice(-2000) : next;
-            });
-            return;
-          }
-          if (frame.done) return;
-          setLogs((prev) => {
-            const next = [...prev, frame];
-            return next.length > 2000 ? next.slice(-2000) : next;
-          });
-        } catch {
-          // ignore malformed frame
-        }
-      };
-      ws.onclose = (ev) => {
-        if (cancelled || wsRef.current !== ws) return;
-        setLogsLive(false);
-        const willRetry = attempts < MAX_AUTO_ATTEMPTS;
-        const nextDelay = willRetry ? nextBackoffMs(attempts) : null;
-        const code = typeof ev.code === 'number' ? ev.code : null;
-        const reason =
-          (ev.reason && ev.reason.length > 0 ? ev.reason : null) ??
-          (ev.wasClean === false ? 'abnormal_closure' : null);
-        setLogsError((prev) => {
-          if (
-            prev &&
-            prev.code === code &&
-            prev.reason === reason &&
-            prev.retryInMs === nextDelay
-          ) {
-            return prev;
-          }
-          return { code, reason, retryInMs: nextDelay };
-        });
-        scheduleReconnect();
-      };
-      ws.onerror = () => {
-        if (cancelled || wsRef.current !== ws) return;
-        setLogsLive(false);
-      };
-    }
-
-    reconnectNowRef.current = reconnectNow;
-
-    const onVisibility = () => {
-      if (document.visibilityState !== 'visible') return;
-      const ws = wsRef.current;
-      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
-        reconnectNow();
-      }
-    };
-    const onOnline = () => reconnectNow();
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('online', onOnline);
-
-    open();
-
-    return () => {
-      cancelled = true;
-      clearBackoff();
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('online', onOnline);
-      reconnectNowRef.current = null;
-      wsRef.current?.close();
-    };
-  }, [id, logsEnabled]);
 
   if (err && !data) {
     return (
@@ -484,7 +303,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
         serverId={server.id}
         canChat={canChat}
         modPermissions={modPermissions}
-        panelPermissions={me?.permissions ?? []}
+        panelPermissions={panelPermissions}
         canViewCombat={me?.combat_view === true}
       />
 
@@ -550,35 +369,14 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       </GroupedList>
 
       {external ? null : (
-        <>
-          <LogConsole
-            lines={logs}
-            height="32rem"
-            title="Лог контейнера (docker logs)"
-            live={logsLive}
-            errorBanner={
-              logsError && logsEnabled
-                ? {
-                    code: logsError.code,
-                    reason: logsError.reason,
-                    retryInMs: logsError.retryInMs,
-                    onRetry: () => reconnectNowRef.current?.(),
-                  }
-                : null
-            }
-            emptyText={
-              containerLogsExist && !canDownloadLogs
-                ? 'Лог контейнера доступен только с правом на логи сервера.'
-                : !logsEnabled
-                  ? `Сервер в состоянии «${statusView.label}» — контейнер ещё не создан. Запустите установку, чтобы журнал появился.`
-                  : server.status === 'running' || server.status === 'starting'
-                    ? 'Подключение к логу контейнера…'
-                    : 'Сервер остановлен — здесь будут последние 200 строк после запуска.'
-            }
-          />
-
-          <ServerLogFiles serverId={id} canDownload={canDownloadLogs} />
-        </>
+        <ContainerLogPanel
+          serverId={id}
+          logsEnabled={logsEnabled}
+          containerLogsExist={containerLogsExist}
+          canDownloadLogs={canDownloadLogs}
+          serverStatus={server.status}
+          statusLabel={statusView.label}
+        />
       )}
     </PageContainer>
   );

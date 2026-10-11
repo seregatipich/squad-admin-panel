@@ -19,7 +19,7 @@ Each tick logs `clan-priority-expirer tick` at `info` with `{ expiredClans, enqu
 
 1. **Mark empty clans.** One `UPDATE clans SET priority_expiry_processed = true` for clans that are not deleted, have `priority_expires_at <= now`, are not processed, and have no `clan_members` row with `has_priority`. Nothing is audited or synced for them: there is nothing to remove from Admins.cfg.
 2. **Find candidates.** `SELECT id, name, priority_expires_at` for clans that match the selection predicate and do have a `has_priority` member, ordered by `priority_expires_at` ascending.
-3. If there are none, emit `clan_priority_expirer.run_ok` (`expired 0 clan priority windows`) and return `{ expiredClans: 0, enqueued: 0 }`.
+3. If there are none, return `{ expiredClans: 0, enqueued: 0 }` without emitting a diag event.
 4. Build the sync event: `reason: 'clan.priority.expire'`, `actor_player_id: null`, `enqueued_at` and `request_id: clan-priority-expirer:<now ISO>`.
 5. **Expire in one transaction** (`expireClans`):
    1. `UPDATE clans SET priority_expiry_processed = true WHERE id IN (candidates) AND priority_expiry_processed = false AND priority_expires_at <= now AND deleted_at IS NULL RETURNING id`. The conditions are re-checked so a clan extended by `PATCH /api/v1/clans/:id/expire` after step 2 (which resets the flag and moves the deadline) is left untouched (#865).

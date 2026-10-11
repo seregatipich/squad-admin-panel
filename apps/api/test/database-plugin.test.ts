@@ -1,11 +1,33 @@
 import { sql } from 'drizzle-orm';
 import Fastify from 'fastify';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import type { AppConfig } from '../src/config.js';
 import databasePlugin from '../src/plugins/database.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+
+// First in the file on purpose: the warning is logged once per process and role, so a
+// plugin registered earlier (with logging off) would use it up.
+describeIfDb('database plugin privileged role warning', () => {
+  it('logs a warning through the app logger when the API connects as a superuser or table owner', async () => {
+    const lines: string[] = [];
+    const app = Fastify({
+      logger: { level: 'warn', stream: { write: (line: string) => lines.push(line) } },
+    });
+    await app.register(databasePlugin, {
+      config: { DATABASE_URL: databaseUrl } as AppConfig,
+    });
+    await app.ready();
+    try {
+      await vi.waitFor(() => expect(lines.join('')).toContain('Least-privilege database role'), {
+        timeout: 15_000,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+});
 
 describeIfDb('database plugin', () => {
   it('closes its Postgres pool when the app closes (#71)', async () => {

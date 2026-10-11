@@ -63,7 +63,7 @@ export interface AlltimeRecomputeState {
 export interface LeaderboardTickDeps {
   sql: postgres.Sql;
   diag: Diag;
-  invalidateCache?: () => Promise<number>;
+  invalidateCache?: (() => Promise<number>) | undefined;
   now?: Date;
   /**
    * Throttles the `alltime` period to one rebuild per hour (#1108): it scans

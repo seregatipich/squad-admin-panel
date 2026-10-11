@@ -328,6 +328,19 @@ describe('redisSinkStream', () => {
     expect(JSON.stringify(args)).not.toMatch(/hunter2|Bearer abc|k-1|t-1|sid=1|SeCrEt/);
   });
 
+  it('masks a connection-string password inside a message before it reaches Redis', async () => {
+    const r = fakeRedis();
+    const stream = redisSinkStream({ redis: r as never, defaultSource: 'api' });
+    stream.write(
+      `${JSON.stringify({ level: 50, msg: 'connect failed postgres://app:S3cr3t@db:5432/app', note: 'redis://:Pw9@cache' })}\n`,
+    );
+    stream.end();
+    await new Promise<void>((resolve) => stream.on('finish', resolve));
+    const args = JSON.stringify(defined(r.calls[0]).args);
+    expect(args).not.toMatch(/S3cr3t|Pw9/);
+    expect(args).toContain('postgres://app:[redacted]@db:5432/app');
+  });
+
   it('end() with empty buffer does not call writeLine', async () => {
     const r = fakeRedis();
     const stream = redisSinkStream({ redis: r as never, defaultSource: 'api' });

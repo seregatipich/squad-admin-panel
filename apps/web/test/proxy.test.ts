@@ -203,6 +203,23 @@ describe('config.matcher', () => {
     }
   });
 
+  it('skips the static files from public/, which are no pages', () => {
+    for (const path of [
+      '/kits/medic.png',
+      '/monaco/vs/loader.js',
+      '/monaco/vs/editor/editor.main.js',
+      '/theme-init.js',
+    ]) {
+      expect(pattern.test(path)).toBe(false);
+    }
+  });
+
+  it('still covers pages whose names merely start like a static folder', () => {
+    for (const path of ['/kitsune', '/monaco-settings', '/theme-init']) {
+      expect(pattern.test(path)).toBe(true);
+    }
+  });
+
   it('skips router prefetches, which render no document', () => {
     expect(entry?.missing).toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'next-router-prefetch' })]),

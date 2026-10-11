@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const barProps: Array<Record<string, unknown>> = [];
+const pieProps: Array<Record<string, unknown>> = [];
 
 // recharts needs a real layout to render; the charts under test only own the
 // prop wiring (stack ids, colours, drill-down handler), so the primitives are
@@ -25,8 +26,10 @@ vi.mock('recharts', () => ({
   PieChart: ({ children }: { children: ReactNode }) => (
     <div data-testid="pie-chart">{children}</div>
   ),
-  Pie: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Cell: () => <div data-testid="cell" />,
+  Pie: (props: Record<string, unknown>) => {
+    pieProps.push(props);
+    return <div data-testid="pie" />;
+  },
 }));
 
 import type { StatisticsSeries } from './helpers';
@@ -52,6 +55,7 @@ const SERIES: StatisticsSeries = {
 afterEach(() => {
   cleanup();
   barProps.length = 0;
+  pieProps.length = 0;
 });
 
 describe('StackedSeriesChart', () => {
@@ -130,8 +134,8 @@ describe('StackedSeriesChart', () => {
 });
 
 describe('ModesDoughnut', () => {
-  it('renders one coloured cell per game mode', () => {
-    const { getAllByTestId } = render(
+  it('gives every game mode its own slice colour', () => {
+    render(
       <ModesDoughnut
         modes={[
           { mode: 'AAS', matches: 8 },
@@ -139,12 +143,17 @@ describe('ModesDoughnut', () => {
         ]}
       />,
     );
-    expect(getAllByTestId('cell')).toHaveLength(2);
+    const slices = pieProps[0]?.data as Array<{ mode: string; matches: number; fill: string }>;
+    expect(slices.map(({ mode, matches }) => ({ mode, matches }))).toEqual([
+      { mode: 'AAS', matches: 8 },
+      { mode: 'RAAS', matches: 5 },
+    ]);
+    expect(new Set(slices.map((slice) => slice.fill)).size).toBe(2);
   });
 
-  it('renders without cells when there is no mode data', () => {
-    const { queryAllByTestId, getByTestId } = render(<ModesDoughnut modes={[]} />);
+  it('renders without slices when there is no mode data', () => {
+    const { getByTestId } = render(<ModesDoughnut modes={[]} />);
     expect(getByTestId('pie-chart')).toBeInTheDocument();
-    expect(queryAllByTestId('cell')).toHaveLength(0);
+    expect(pieProps[0]?.data).toEqual([]);
   });
 });

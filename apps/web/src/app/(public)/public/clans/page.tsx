@@ -4,7 +4,7 @@ import { Card, CardGrid, EmptyState, PageContainer, PageHeader } from '@/compone
 import { getPublicClans } from './clan-data';
 
 export const metadata: Metadata = {
-  title: 'Публичные кланы — Squad Admin Panel',
+  title: 'Публичные кланы',
   description: 'Каталог кланов, открытых для просмотра без входа в панель.',
 };
 

@@ -11,8 +11,8 @@ import {
   startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
+import { createWorkerRedis, integerEnv, requiredEnv } from '@squad/worker-kit';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import Redis from 'ioredis';
 import pino from 'pino';
 import postgres from 'postgres';
 import {
@@ -33,6 +33,7 @@ import { runRotationScheduleTick } from './rotation-schedule-tick.js';
 import { runScheduledTaskTick } from './scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from './season-finalize-tick.js';
 import { runSeedScheduleTick } from './seed-schedule-tick.js';
+import { createSubTickRunner } from './sub-ticks.js';
 import { startTickLoop } from './tick-loop.js';
 
 const log = pino({
@@ -48,22 +49,6 @@ const SLOW_TICK_REPORT_MS = 5 * 60_000;
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    log.fatal(`${name} is required`);
-    process.exit(1);
-  }
-  return value;
-}
-
-function rotationProfileApplyHour(): number {
-  const value = Number(process.env.ROTATION_PROFILE_APPLY_HOUR);
-  return Number.isInteger(value) && value >= 0 && value <= 23
-    ? value
-    : DEFAULT_ROTATION_PROFILE_APPLY_HOUR;
-}
-
 /**
  * `@squad/worker-scheduler`: hosts the seed schedule, one-off rotation
  * schedule, weekly rotation profile, scheduled task, map vote and season
@@ -71,19 +56,18 @@ function rotationProfileApplyHour(): number {
  * the host bridge to replace only the managed LayerRotation.cfg segment.
  */
 async function main() {
-  const sql = postgres(requiredEnv('DATABASE_URL'), {
+  const sql = postgres(requiredEnv('DATABASE_URL', log), {
     max: 4,
     prepare: false,
     connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
   });
   const db = drizzle(sql, { schema }) as DatabaseClient;
-  const redis = new Redis(requiredEnv('REDIS_URL'), {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
+  const redis = createWorkerRedis(requiredEnv('REDIS_URL', log), {
+    // Fails a command during a Redis blip instead of hanging a sub-tick. The scheduler
+    // issues no blocking reads.
+    commandTimeout: 5_000,
+    log,
   });
-  redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-  redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
 
   const diag: Diag = createDiag({ redis, log });
   const bridge = new BridgeClient({
@@ -107,7 +91,11 @@ async function main() {
   const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);
   const mapVoteDeps = createMapVoteDeps(db, redis);
   const seasonFinalizeDeps = createSeasonFinalizeDeps(db, redis);
-  const profileApplyHour = rotationProfileApplyHour();
+  const profileApplyHour = integerEnv(
+    'ROTATION_PROFILE_APPLY_HOUR',
+    DEFAULT_ROTATION_PROFILE_APPLY_HOUR,
+    { min: 0, max: 23 },
+  );
 
   let lastRunPruneAt = 0;
 
@@ -119,9 +107,16 @@ async function main() {
     await pruneScheduledTaskRuns(db, new Date(nowMs - RUN_RETENTION_MS));
   }
 
+  const runSubTicks = createSubTickRunner({
+    failed: (name, err) => log.error({ err: err.message, tick: name }, 'scheduler tick failed'),
+    skipped: (name) =>
+      log.warn({ tick: name }, 'scheduler tick skipped: its previous run is still going'),
+  });
+
   /**
-   * Runs every scheduler tick concurrently. A tick that throws is logged under
-   * its own name and does not hide the others' results or stall the heartbeat.
+   * Runs every scheduler tick concurrently. A tick that throws or outruns its
+   * deadline is logged under its own name and does not hide the others' results
+   * or stall the heartbeat; see `createSubTickRunner`.
    */
   async function tick(): Promise<void> {
     const ticks = {
@@ -137,18 +132,7 @@ async function main() {
       mapVote: () => runMapVoteTick({ ...mapVoteDeps, diag }),
       seasonFinalize: () => runSeasonFinalizeTick({ ...seasonFinalizeDeps, diag }),
     };
-    const names = Object.keys(ticks) as (keyof typeof ticks)[];
-    const settled = await Promise.allSettled(names.map((name) => ticks[name]()));
-    const results: Record<string, unknown> = {};
-    settled.forEach((outcome, index) => {
-      const name = names[index] as string;
-      if (outcome.status === 'fulfilled') {
-        results[name] = outcome.value;
-        return;
-      }
-      const err = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-      log.error({ err, tick: name }, 'scheduler tick failed');
-    });
+    const results = await runSubTicks(ticks);
     lastTickAt = new Date().toISOString();
     tickProgress.markProgress();
     log.info({ results }, 'scheduler tick');

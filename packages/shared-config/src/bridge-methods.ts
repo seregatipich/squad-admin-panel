@@ -14,7 +14,9 @@ export const BRIDGE_METHODS = [
   'container_stop',
   'container_rm',
   'container_inspect',
+  'container_inspect_batch',
   'container_stats',
+  'container_stats_batch',
   'container_logs_follow',
   'depot_update',
   'docker_prune',
@@ -30,14 +32,65 @@ export const BRIDGE_METHODS = [
 
 export type BridgeMethod = (typeof BRIDGE_METHODS)[number];
 
-export const BRIDGE_STREAMING_METHODS: readonly BridgeMethod[] = [
-  'container_logs_follow',
-  'depot_update',
-  'docker_prune',
-  'backup_run',
-  'backup_restore',
-  'file_read_stream',
-];
+/** How the client treats one RPC; see {@link BRIDGE_METHOD_POLICY}. */
+export interface BridgeMethodPolicy {
+  /** Call timeout in ms; `Infinity` for none. Omitted: the client's default timeout. */
+  timeoutMs?: number;
+  /** Safe to repeat: retried once on a transport failure (never for a streaming call). */
+  retry: boolean;
+  /**
+   * The call has side effects on the host, so a timeout is ambiguous: it may
+   * still have taken effect. Its timeout error says "outcome unknown".
+   */
+  outcomeUnknown: boolean;
+  /** Interleaves stdout/stderr/event frames with the final response; the multiplexer must serialize it. */
+  streaming: boolean;
+}
+
+const REPEATABLE = { retry: true, outcomeUnknown: false, streaming: false } as const;
+const SIDE_EFFECT = { retry: false, outcomeUnknown: true, streaming: false } as const;
+const STREAM = { retry: false, outcomeUnknown: false, streaming: true } as const;
+
+/**
+ * Per-method client policy in one place. The record is keyed by
+ * {@link BridgeMethod}, so adding a method to {@link BRIDGE_METHODS} without a
+ * policy fails the type check.
+ */
+export const BRIDGE_METHOD_POLICY: Record<BridgeMethod, BridgeMethodPolicy> = {
+  ping: { ...REPEATABLE },
+  host_info: { ...REPEATABLE },
+  host_metrics: { ...REPEATABLE },
+  file_read: { ...REPEATABLE },
+  file_atomic_write: { ...REPEATABLE },
+  directory_delete: { ...REPEATABLE, timeoutMs: 60_000 },
+  list_panel_dirs: { ...REPEATABLE },
+  list_squad_containers: { ...REPEATABLE },
+  ufw_rule: { ...REPEATABLE },
+  container_run: { ...SIDE_EFFECT, timeoutMs: 60_000 },
+  container_run_rnsquadjs: { ...SIDE_EFFECT, timeoutMs: 60_000 },
+  container_start: { ...SIDE_EFFECT, timeoutMs: 30_000 },
+  container_stop: { ...SIDE_EFFECT, timeoutMs: 120_000 },
+  container_rm: { ...SIDE_EFFECT, timeoutMs: 30_000 },
+  container_inspect: { ...REPEATABLE, timeoutMs: 10_000 },
+  container_inspect_batch: { ...REPEATABLE, timeoutMs: 15_000 },
+  container_stats: { ...REPEATABLE, timeoutMs: 10_000 },
+  container_stats_batch: { ...REPEATABLE, timeoutMs: 30_000 },
+  container_logs_follow: { ...STREAM, timeoutMs: Number.POSITIVE_INFINITY },
+  depot_update: { ...STREAM, outcomeUnknown: true, timeoutMs: 3_600_000 },
+  docker_prune: { ...STREAM, outcomeUnknown: true, timeoutMs: 600_000 },
+  backup_snapshots: { ...REPEATABLE, timeoutMs: 60_000 },
+  backup_run: { ...STREAM, outcomeUnknown: true, timeoutMs: 3_600_000 },
+  backup_restore: { ...STREAM, outcomeUnknown: true, timeoutMs: 3_600_000 },
+  panel_disk_usage: { retry: false, outcomeUnknown: false, streaming: false, timeoutMs: 30_000 },
+  squad_log_retention_sweep: { ...SIDE_EFFECT, timeoutMs: 60_000 },
+  squad_log_list: { ...REPEATABLE },
+  file_read_stream: { ...STREAM, timeoutMs: 600_000 },
+  host_agent_restart: { ...SIDE_EFFECT, timeoutMs: 5_000 },
+};
+
+export const BRIDGE_STREAMING_METHODS: readonly BridgeMethod[] = BRIDGE_METHODS.filter(
+  (method) => BRIDGE_METHOD_POLICY[method].streaming,
+);
 
 export const BRIDGE_SOCKET_DEFAULT = '/run/panel-host-bridge/bridge.sock';
 export const BRIDGE_MAX_FRAME_BYTES = 16 * 1024 * 1024;

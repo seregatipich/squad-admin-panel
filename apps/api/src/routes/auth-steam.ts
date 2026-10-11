@@ -45,10 +45,10 @@ function allowedReturnPath(value: unknown): string | undefined {
  */
 const callbackQuery = z
   .object({
-    n: z.string().optional(),
-    'openid.return_to': z.string().optional(),
+    n: z.string().max(128).optional(),
+    'openid.return_to': z.string().max(2048).optional(),
   })
-  .catchall(z.string());
+  .catchall(z.string().max(2048));
 
 const steamRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -107,6 +107,12 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
       const expectedReturnPrefix = `${app.config.PANEL_PUBLIC_URL.replace(/\/+$/, '')}/api/v1/auth/steam/callback`;
       const returnTo = q['openid.return_to'];
       if (!returnTo || !returnTo.startsWith(expectedReturnPrefix)) {
+        return reply.code(400).send({ error: 'return_to_mismatch' });
+      }
+      // `openid.return_to` is covered by Steam's signature, `n` is not: bind
+      // the signed value to the nonce this browser started the login with.
+      const signedNonces = new URL(returnTo).searchParams.getAll('n');
+      if (signedNonces.length !== 1 || signedNonces[0] !== queryNonce) {
         return reply.code(400).send({ error: 'return_to_mismatch' });
       }
 

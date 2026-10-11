@@ -1,5 +1,5 @@
 import { HOST_METRICS_STREAM, packHostMetrics } from '@squad/shared-config';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
 const sample = {
@@ -110,5 +110,72 @@ describe('GET /api/v1/host/metrics/history', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json() as { ts: number[]; v: number[][] };
     expect(body.v).toHaveLength(1);
+  });
+});
+
+describe('GET /api/v1/host/metrics/history cache', () => {
+  const history = async (seconds: number) => {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/host/metrics/history?seconds=${seconds}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json() as { ts: number[]; v: number[][] };
+  };
+  const addSample = (cpu: number) =>
+    h.redis.xadd(
+      HOST_METRICS_STREAM,
+      '*',
+      'v',
+      JSON.stringify(packHostMetrics({ ...sample, cpu_percent: cpu })),
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('parses the stream once while no new sample has landed', async () => {
+    await addSample(10);
+    const xrange = vi.spyOn(h.redis, 'xrange');
+
+    const first = await history(7_200);
+    const second = await history(7_200);
+
+    expect(second).toEqual(first);
+    expect(first.v).toHaveLength(1);
+    expect(xrange).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves a new sample as soon as it lands', async () => {
+    await addSample(10);
+    await history(7_201);
+    await addSample(20);
+
+    expect((await history(7_201)).v).toHaveLength(2);
+  });
+
+  it('keeps one cached window per requested range', async () => {
+    await addSample(10);
+    const xrange = vi.spyOn(h.redis, 'xrange');
+
+    await history(7_202);
+    await history(7_203);
+    await history(7_202);
+
+    expect(xrange).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-reads once the cached window is older than 15 s', async () => {
+    await addSample(10);
+    const xrange = vi.spyOn(h.redis, 'xrange');
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    await history(7_204);
+    vi.setSystemTime(Date.now() + 16_000);
+    await history(7_204);
+
+    expect(xrange).toHaveBeenCalledTimes(2);
   });
 });

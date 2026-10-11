@@ -7,10 +7,11 @@ import {
   redisSinkStream,
   startHeartbeat,
 } from '@squad/shared-config';
+import { createWorkerRedis, redisReconnectDelayMs, requiredEnv } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import Redis from 'ioredis';
 import pino, { multistream } from 'pino';
-import { sweepServerConfigDrift } from './config-drift.js';
+import { duplicateForBlockingRead } from './blocking-redis.js';
 import {
   ADMINS_CFG_SYNC_GROUP,
   acknowledgeAndDeleteAdminsCfgEntry,
@@ -21,20 +22,8 @@ import { syncServerAdminsCfg } from './syncer.js';
 
 const ADMINS_CFG_SYNC_STREAM_PREFIX = 'events:admins-cfg-sync:';
 
-const requiredEnv = (name: string): string => {
-  const v = process.env[name];
-  if (!v) {
-    console.error(`fatal: ${name} is required`);
-    process.exit(1);
-  }
-  return v;
-};
-
 const SERVERS_REFRESH_MS = 30_000;
 const DRIFT_INTERVAL_MS = positiveIntEnv('ADMINS_CFG_DRIFT_INTERVAL_MS', 5 * 60_000);
-// CFG-2 (#64): generic per-file drift sweep over the non-managed config files
-// (separate cadence from the Admins.cfg managed-segment sweep above).
-const CONFIG_DRIFT_INTERVAL_MS = positiveIntEnv('CONFIG_DRIFT_INTERVAL_MS', 5 * 60_000);
 const STREAM_BLOCK_MS = 5_000;
 // Pending-message claim cadence + minimum-idle window. A message that has
 // been delivered to *some* consumer but not XACK'd within `RECLAIM_MIN_IDLE_MS`
@@ -74,13 +63,10 @@ async function ensureGroup(redis: Redis, serverId: string): Promise<void> {
 async function main() {
   const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
   const redisUrl = requiredEnv('REDIS_URL');
-  const redis = new Redis(redisUrl, {
-    maxRetriesPerRequest: null,
-    // Fails a command during a Redis blip instead of hanging the tick. No
-    // blocking reads on this client.
+  const redis = createWorkerRedis(redisUrl, {
+    // Fails a command during a Redis blip instead of hanging the tick. The
+    // blocking stream read runs on `streamRedis` below, which outlives this timeout.
     commandTimeout: 5_000,
-    enableReadyCheck: true,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
   });
   const log = pino(
     { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-config-sync' } },
@@ -91,12 +77,16 @@ async function main() {
   );
   redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
   redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
+  const streamRedis = duplicateForBlockingRead(redis, STREAM_BLOCK_MS);
+  streamRedis.on('error', (err: Error) =>
+    log.warn({ err: err.message }, 'stream read redis error (will retry)'),
+  );
   const relayRedis = new Redis(redisUrl, {
     enableOfflineQueue: false,
     enableReadyCheck: true,
     maxRetriesPerRequest: 1,
     commandTimeout: RELAY_XADD_TIMEOUT_MS,
-    retryStrategy: (times: number) => Math.min(2000, 200 * 2 ** Math.min(times, 6)),
+    retryStrategy: (times: number) => redisReconnectDelayMs(times),
   });
   relayRedis.on('error', (err: Error) =>
     log.warn({ err: err.message }, 'outbox relay redis error (will retry)'),
@@ -196,7 +186,7 @@ async function main() {
     }
     let result: Array<[string, Array<[string, string[]]>]> | null = null;
     try {
-      result = (await redis.xreadgroup(
+      result = (await streamRedis.xreadgroup(
         'GROUP',
         ADMINS_CFG_SYNC_GROUP,
         CONSUMER_NAME,
@@ -389,30 +379,11 @@ async function main() {
     }
   }
 
-  async function configDriftSweep(): Promise<void> {
-    for (const serverId of activeServerIds) {
-      if (stopped) return;
-      try {
-        const status = await sweepServerConfigDrift(ctx, serverId);
-        const drifted = Object.entries(status.files)
-          .filter(([, f]) => f.state === 'drift')
-          .map(([name]) => name);
-        if (drifted.length > 0) {
-          log.warn({ serverId, files: drifted }, 'config files drifted — awaiting resolution');
-        }
-      } catch (err) {
-        log.error({ serverId, err: (err as Error).message }, 'config drift sweep failed');
-      }
-    }
-  }
-
   const guardedReclaim = skipWhileRunning(reclaimPendingMessages);
   const guardedDriftSweep = skipWhileRunning(driftSweep);
-  const guardedConfigDriftSweep = skipWhileRunning(configDriftSweep);
 
   let refreshTimer: NodeJS.Timeout | null = null;
   let driftTimer: NodeJS.Timeout | null = null;
-  let configDriftTimer: NodeJS.Timeout | null = null;
   let reclaimTimer: NodeJS.Timeout | null = null;
   let relayTimer: NodeJS.Timeout | null = null;
   let stopHeartbeat = () => {};
@@ -445,12 +416,12 @@ async function main() {
       stopHeartbeat();
       if (refreshTimer) clearInterval(refreshTimer);
       if (driftTimer) clearInterval(driftTimer);
-      if (configDriftTimer) clearInterval(configDriftTimer);
       if (reclaimTimer) clearInterval(reclaimTimer);
       if (relayTimer) clearInterval(relayTimer);
       await waitForInFlightWork();
       await bridge.close().catch(() => undefined);
       await relayRedis.quit().catch(() => undefined);
+      await streamRedis.quit().catch(() => undefined);
       await redis.quit().catch(() => undefined);
     },
     onError: (err) => log.error({ err: err.message }, 'shutdown failed'),
@@ -499,11 +470,6 @@ async function main() {
       log.error({ err: (err as Error).message }, 'drift sweep failed'),
     );
   }, DRIFT_INTERVAL_MS);
-  configDriftTimer = setInterval(() => {
-    guardedConfigDriftSweep().catch((err) =>
-      log.error({ err: (err as Error).message }, 'config drift sweep failed'),
-    );
-  }, CONFIG_DRIFT_INTERVAL_MS);
   reclaimTimer = setInterval(() => {
     guardedReclaim().catch((err) =>
       log.error({ err: (err as Error).message }, 'reclaim sweep failed'),

@@ -136,29 +136,3 @@ export function parseCandidateResponse(json: unknown): CandidateResponse | null 
   if (!Array.isArray(value.candidates) || typeof value.total !== 'number') return null;
   return { candidates: value.candidates as AltCandidate[], total: value.total };
 }
-
-/**
- * Builds the POST /players/:id/links request body for confirming/rejecting
- * a candidate. It carries no evidence: the API snapshots the ALT-1 signals
- * for the pair itself at decision time, so the stored evidence cannot be
- * whatever a browser chose to send (#461).
- */
-export function buildLinkPayload(
-  otherPlayerId: string,
-  linkType: PlayerLinkType,
-  status: PlayerLinkStatus,
-  note: string,
-): {
-  other_player_id: string;
-  link_type: PlayerLinkType;
-  status: PlayerLinkStatus;
-  note?: string;
-} {
-  const trimmedNote = note.trim();
-  return {
-    other_player_id: otherPlayerId,
-    link_type: linkType,
-    status,
-    ...(trimmedNote ? { note: trimmedNote } : {}),
-  };
-}

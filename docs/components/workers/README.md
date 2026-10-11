@@ -61,8 +61,13 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
   would SIGKILL mid side effect). `scripts/infra-contracts/compose-stop-grace.test.ts` enforces it.
   Importing a worker's entry file from a test does not start it.
 
-`positiveIntEnv(name, fallback)` and `guardAgainstOverlap(tick, onSkip?)` are exported for workers
-that run their own loops. Worker `tsconfig.json` files extend
+`positiveIntEnv(name, fallback)`, `integerEnv(name, fallback, { min, max })` (both fail fast on a
+malformed value), `requiredEnv(name, log?)` (exits 1 when unset), `createWorkerRedis(url, { commandTimeout, log? })`
+(the shared ioredis options; its reconnect delay is exponential from 400 ms to 2 s with half of each
+step randomised so workers do not reconnect in lockstep) and `guardAgainstOverlap(tick, onSkip?)`
+are exported for workers that run their own loops, and so is `BoundedChain(maxDepth, onDrop)`: a
+serialized promise chain that drops (and reports) new work past `maxDepth` instead of growing
+without bound (worker-rcon's per-server chat queue). Worker `tsconfig.json` files extend
 [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json), and the plain
 worker `vitest.config.ts` files spread
 [`_test-shared/vitest.base.ts`](../../../apps/workers/_test-shared/vitest.base.ts).
@@ -78,7 +83,7 @@ timeout):
 
 | Client | `commandTimeout` | Reason |
 | --- | --- | --- |
-| `runWorker` default client, `metrics-sampler`, `config-sync` main | 5 s | No blocking reads; same as the API. |
+| `runWorker` default client, `metrics-sampler`, `scheduler`, `config-sync` main | 5 s | No blocking reads; same as the API. `config-sync` reads its streams with `XREADGROUP ... BLOCK 5000` on a `duplicate()` (`duplicateForBlockingRead`) whose timeout is the block window plus 10 s: ioredis applies `commandTimeout` client-side, so the same read on the 5 s client timed out on every idle pass. |
 | `automation`, `diag-flush`, `rcon`, `log-ingest`, `ban-sync`, `discord` main client and the connections they `duplicate()` | 15 s | These issue `XREADGROUP ... BLOCK` (at most 5 s). The timeout must stay above the longest block window, and `duplicate()` inherits it; raise it first if a block window grows. |
 | `config-sync` outbox relay client | 5 s (`ADMINS_CFG_RELAY_XADD_TIMEOUT_MS`) | Already set before this change. |
 
@@ -91,7 +96,10 @@ heartbeat, sends `SIGTERM` twice and requires a clean exit with code `0`.
 Workers that read the domain event streams as a consumer group (worker-discord, worker-automation)
 share `parseStreamEnvelope`, `ensureConsumerGroup`, `discoverEventStreams` and `LIVE_SERVER_STREAM`
 from the same package (`src/event-streams.ts`); the sidecar's `:shadow` stream is excluded in
-exactly one place.
+exactly one place. Their reclaim sweep (worker-log-ingest, worker-automation and both worker-discord
+loops) is `reclaimPendingEntries` from `src/stream-reclaim.ts`: it follows the `XAUTOCLAIM` cursor to
+the end and moves an entry whose handler keeps failing to the capped `events:dlq` stream after 10
+deliveries (see [data flow](../../architecture/data-flow.md#reclaim-and-retries)).
 
 ## Implemented workers
 

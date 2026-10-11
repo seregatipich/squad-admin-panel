@@ -66,6 +66,19 @@ describe('ServersPage', () => {
     expect(typeof ServersPage).toBe('function');
   });
 
+  // WCAG 2.5.3: the map link's name must contain its visible text, not replace it.
+  it('names each card link after the server and keeps its visible text in the name', async () => {
+    mockServersFetch();
+    await renderPage();
+    await screen.findByText('EU Main');
+
+    const link = screen.getAllByRole('link', { name: /^Сервер EU Main: / })[0] as HTMLElement;
+    expect(link).toHaveAttribute('href', '/servers/srv-1');
+    expect(link).not.toHaveAttribute('aria-label');
+    expect(link).toHaveAccessibleName(/Карта не выбрана/);
+    expect(link).toHaveAccessibleName(/работает/i);
+  });
+
   it('tag filter narrows the server list', async () => {
     mockServersFetch();
     await renderPage();

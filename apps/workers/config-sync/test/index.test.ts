@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 const SERVER_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
@@ -44,10 +44,14 @@ const redisMock = vi.hoisted(() => ({
 vi.mock('ioredis', () => ({
   default: vi.fn(function Redis() {
     return {
+      duplicate: vi.fn(() => ({
+        on: vi.fn(),
+        quit: vi.fn().mockReturnValue(Promise.resolve('OK')),
+        xreadgroup: redisMock.xreadgroup,
+      })),
       on: vi.fn(),
       quit: vi.fn().mockReturnValue(Promise.resolve('OK')),
       xgroup: redisMock.xgroup,
-      xreadgroup: redisMock.xreadgroup,
       xautoclaim: vi.fn().mockResolvedValue(['0-0', [], []]),
       xack: vi.fn().mockResolvedValue(1),
       eval: vi.fn().mockResolvedValue([1, 1]),
@@ -72,10 +76,6 @@ vi.mock('@squad/shared-config', async (importOriginal) => {
     ...actual,
     redisSinkStream: vi.fn(() => ({ write: vi.fn() })),
     startHeartbeat: vi.fn(() => vi.fn()),
-    // Consumed by src/config-drift.ts (CFG-2 #64); the sweep itself only runs on
-    // its interval (default 5 min), so it never fires within this test's window.
-    ALLOWED_CONFIG_FILES: ['Admins.cfg', 'LayerRotation.cfg', 'License.cfg', 'Server.cfg'],
-    PANEL_CONFIGS_ROOT: '/var/lib/squad-panel/configs',
   };
 });
 
@@ -102,7 +102,7 @@ vi.mock('../src/syncer.js', () => ({
   ),
 }));
 
-let exitSpy: ReturnType<typeof vi.spyOn>;
+let exitSpy: MockInstance<typeof process.exit>;
 
 beforeAll(() => {
   relayOutboxMock.mockResolvedValueOnce({ relayed: 0 }).mockImplementation(

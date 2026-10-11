@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, lte, ne, or, type SQL, sql } from 'drizzle
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { boundedCount } from '../lib/bounded-count.js';
 import { canViewPlayerIds } from '../lib/ip-visibility.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
@@ -10,6 +11,8 @@ import { escapeLike } from '../lib/sql-like.js';
 
 const LIMIT_MAX = 300;
 const LIMIT_DEFAULT = 100;
+/** Longest `/chat/messages/count` may run before it answers `count: null`. */
+const COUNT_TIMEOUT_MS = 1_500;
 /** A SteamID64 is always 17 digits, so it always fits Postgres int8 (#119). */
 const STEAM_ID_RE = /^\d{17}$/;
 /** Largest value of Postgres `bigint`; a cursor id past it would 500 in SQL. */
@@ -24,13 +27,13 @@ const listQuery = z.object({
   scope: z.union([scopeEnum, z.array(scopeEnum)]).optional(),
   playerId: z.guid().optional(),
   playerQuery: z.string().trim().min(1).max(128).optional(),
-  text: z.string().min(1).optional(),
+  text: z.string().min(1).max(500).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   flaggedOnly: boolFlag.optional(),
   source: sourceEnum.optional(),
   limit: z.coerce.number().int().min(1).max(LIMIT_MAX).default(LIMIT_DEFAULT),
-  cursor: z.string().min(1).optional(),
+  cursor: z.string().min(1).max(512).optional(),
 });
 
 const countQuery = listQuery.pick({
@@ -181,7 +184,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         const cursorSentAt = cursor.sentAt.toISOString();
         const cursorId = cursor.id.toString();
         clauses.push(
-          sql`(${chatMessages.sentAt} < ${cursorSentAt}::timestamptz OR (${chatMessages.sentAt} = ${cursorSentAt}::timestamptz AND ${chatMessages.id} < ${cursorId}::bigint))`,
+          sql`(${chatMessages.sentAt}, ${chatMessages.id}) < (${cursorSentAt}::timestamptz, ${cursorId}::bigint)`,
         );
       }
 
@@ -237,11 +240,17 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
 
       const where = buildFilters(req.query, canViewPlayerIds(req));
 
-      const countRows = await app.db
-        .select({ total: sql<number>`count(*)::int` })
-        .from(chatMessages)
-        .where(where);
-      return { count: countRows[0]?.total ?? 0 };
+      // The archive is the largest append-only table and a filter such as a
+      // one- or two-character text (no trigram can serve it) counts most of
+      // it; past the timeout the count is unknown (`null`).
+      const count = await boundedCount(app.db, COUNT_TIMEOUT_MS, async (tx) => {
+        const countRows = await tx
+          .select({ total: sql<number>`count(*)::int` })
+          .from(chatMessages)
+          .where(where);
+        return countRows[0]?.total ?? 0;
+      });
+      return { count };
     },
   );
 };

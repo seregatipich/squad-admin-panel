@@ -193,11 +193,6 @@ export class AuditChainVerifier {
    */
   constructor(private readonly options: { anchor?: AuditChainAnchor } = {}) {}
 
-  /** Whether a break was found; further rows are ignored once it is. */
-  get isBroken(): boolean {
-    return this.broken !== null;
-  }
-
   /**
    * Verifies the next rows of the chain.
    *

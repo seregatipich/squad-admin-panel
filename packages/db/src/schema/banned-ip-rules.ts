@@ -35,10 +35,10 @@ export const bannedIpRules = pgTable(
     hitCount: integer('hit_count').notNull().default(0),
     lastHitAt: timestamp('last_hit_at', { withTimezone: true, mode: 'date' }),
   },
-  (table) => ({
-    patternKey: uniqueIndex('banned_ip_rules_pattern_key').on(table.pattern),
-    activeIdx: index('banned_ip_rules_active_idx').on(table.isActive).where(sql`is_active`),
-  }),
+  (table) => [
+    uniqueIndex('banned_ip_rules_pattern_key').on(table.pattern),
+    index('banned_ip_rules_active_idx').on(table.isActive).where(sql`is_active`),
+  ],
 );
 
 export type BannedIpRuleRow = typeof bannedIpRules.$inferSelect;

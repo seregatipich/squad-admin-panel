@@ -1,6 +1,7 @@
-import { BAN_SYNC_MANUAL_STREAM } from '@squad/shared-types';
+import { BAN_SYNC_MANUAL_STREAM, parseJson } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
+import { z } from 'zod';
 import type { SyncReport } from './sync-source.js';
 import { type DueSource, syncExclusively } from './tick.js';
 
@@ -15,12 +16,15 @@ export const MANUAL_GROUP = 'ban-sync';
 const RECLAIM_MIN_IDLE_MS = 60_000;
 const RECLAIM_BATCH_SIZE = 20;
 
-interface ManualJob {
-  source_id?: string;
-  actor_player_id?: string | null;
-  request_id?: string;
-  enqueued_at?: string;
-}
+/** A job without a usable `source_id` is malformed and acked without a sync. */
+const manualJobSchema = z.object({
+  source_id: z.string().min(1),
+  actor_player_id: z.string().nullable().optional(),
+  request_id: z.string().optional(),
+  enqueued_at: z.string().optional(),
+});
+
+type ManualJob = z.infer<typeof manualJobSchema>;
 
 export interface ManualQueueDeps {
   /** Connection used for XGROUP, XAUTOCLAIM and XACK. */
@@ -51,7 +55,7 @@ function parseJob(fields: string[]): ManualJob | null {
   const raw = idx >= 0 ? fields[idx + 1] : undefined;
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as ManualJob;
+    return parseJson(manualJobSchema, raw, 'bansync:manual job');
   } catch {
     return null;
   }
@@ -59,7 +63,7 @@ function parseJob(fields: string[]): ManualJob | null {
 
 async function runJob(deps: ManualQueueDeps, entryId: string, fields: string[]): Promise<void> {
   const job = parseJob(fields);
-  if (!job?.source_id) {
+  if (!job) {
     deps.log.warn({ entryId }, 'malformed bansync:manual job; acked without a sync');
     return;
   }

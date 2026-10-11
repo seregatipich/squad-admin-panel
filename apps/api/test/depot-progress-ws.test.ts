@@ -204,6 +204,24 @@ describe('GET /api/v1/depot/progress/ws', () => {
     expect(last).toEqual({ done: true, final: 'error', error: 'disk full' });
   });
 
+  it.each([
+    ['not JSON', 'finished ok'],
+    ['a JSON null', 'null'],
+    ['a record with an unknown status', JSON.stringify({ status: 'weird' })],
+  ])('stays open with no synthesized frame when depot:last_update is %s', async (_name, raw) => {
+    await redis.set('depot:last_update', raw);
+
+    const { ws, frames } = connect();
+    await new Promise<void>((resolve) => ws.on('open', () => resolve()));
+    await waitFor(() =>
+      frames.some((f) => (f as { backfill_complete?: boolean }).backfill_complete === true),
+    );
+    await wsRoundTrip(ws);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+    expect(frames.some((f) => (f as { done?: boolean }).done)).toBe(false);
+    ws.close();
+  });
+
   it('stays open with no synthesized frame when nothing has ever run', async () => {
     const { ws, frames } = connect();
     await new Promise<void>((resolve) => ws.on('open', () => resolve()));
