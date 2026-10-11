@@ -151,22 +151,14 @@ describe('NAV_GROUPS', () => {
     expect(audit?.items.map((item) => item.label)).toEqual(['Журнал действий', 'Логи']);
   });
 
-  it('gives every dropdown hint a hintKey that matches the Russian source (drift guard)', () => {
-    for (const item of flattenNavItems(NAV_GROUPS)) {
-      if (item.hint) {
-        expect(item.hintKey, `hint for ${item.label}`).toBeDefined();
-        if (item.hintKey) expect(ru[item.hintKey], item.label).toBe(item.hint);
-      }
-    }
-  });
-
-  it('keeps the Russian dictionary in sync with the legacy `label` (drift guard)', () => {
+  it('reads every label and hint from the Russian dictionary through its key', () => {
     for (const group of NAV_GROUPS) {
-      if (group.label && group.labelKey) expect(ru[group.labelKey]).toBe(group.label);
+      if (group.labelKey) expect(group.label).toBe(ru[group.labelKey]);
       for (const item of group.items) {
-        if (item.labelKey) expect(ru[item.labelKey], item.label).toBe(item.label);
-        for (const child of item.children ?? []) {
-          if (child.labelKey) expect(ru[child.labelKey], child.label).toBe(child.label);
+        for (const entry of [item, ...(item.children ?? [])]) {
+          expect(entry.labelKey, `labelKey of ${entry.label}`).toBeDefined();
+          if (entry.labelKey) expect(entry.label).toBe(ru[entry.labelKey]);
+          if (entry.hintKey) expect(entry.hint).toBe(ru[entry.hintKey]);
         }
       }
     }
