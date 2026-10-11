@@ -1,5 +1,16 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { a2sStatus, serverPatch, serverSettingsUpdate } from '../src/server-settings.js';
+import {
+  a2sStatus,
+  SERVER_MEMORY_MB_MAX,
+  SERVER_MEMORY_MB_MIN,
+  SERVER_PIDS_LIMIT_MAX,
+  SERVER_PIDS_LIMIT_MIN,
+  serverPatch,
+  serverSettingsUpdate,
+} from '../src/server-settings.js';
 
 describe('serverSettingsUpdate port uniqueness', () => {
   it('accepts distinct optional ports', () => {
@@ -47,8 +58,6 @@ describe('serverSettingsUpdate launch/resource knobs (#53)', () => {
     ['cpu_affinity', '0-3'],
     ['cpu_weight', 100],
     ['niceness', 5],
-    ['memory_high_mb', 4096],
-    ['memory_max_mb', 8192],
     ['io_weight', 100],
   ])('rejects the never-applied knob %s', (key, value) => {
     expect(serverSettingsUpdate.safeParse({ [key]: value }).success).toBe(false);
@@ -65,6 +74,74 @@ describe('serverSettingsUpdate launch/resource knobs (#53)', () => {
         memory_max_mb: null,
         io_weight: null,
       }).success,
+    ).toBe(true);
+  });
+});
+
+describe('resource limit bounds against the bridge (#157)', () => {
+  it('match the bounds validate/server.go enforces', () => {
+    const goSource = readFileSync(
+      path.resolve(
+        path.dirname(fileURLToPath(import.meta.url)),
+        '../../../apps/bridge/internal/validate/server.go',
+      ),
+      'utf8',
+    );
+    const goInt = (name: string) =>
+      Number(new RegExp(`\\b${name}\\s*=\\s*(\\d+)`).exec(goSource)?.[1]);
+    expect(goInt('MinServerMemoryMB')).toBe(SERVER_MEMORY_MB_MIN);
+    expect(goInt('MaxServerMemoryMB')).toBe(SERVER_MEMORY_MB_MAX);
+    expect(goInt('MinServerPids')).toBe(SERVER_PIDS_LIMIT_MIN);
+    expect(goInt('MaxServerPids')).toBe(SERVER_PIDS_LIMIT_MAX);
+  });
+});
+
+describe('serverSettingsUpdate resource limits (#157)', () => {
+  it('accepts limits inside the bounds and null (unlimited)', () => {
+    expect(
+      serverSettingsUpdate.safeParse({
+        memory_max_mb: SERVER_MEMORY_MB_MAX,
+        memory_high_mb: SERVER_MEMORY_MB_MIN,
+        pids_limit: SERVER_PIDS_LIMIT_MIN,
+      }).success,
+    ).toBe(true);
+    expect(
+      serverSettingsUpdate.safeParse({
+        memory_max_mb: null,
+        memory_high_mb: null,
+        pids_limit: null,
+      }).success,
+    ).toBe(true);
+    expect(serverSettingsUpdate.safeParse({ pids_limit: SERVER_PIDS_LIMIT_MAX }).success).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['memory_max_mb', SERVER_MEMORY_MB_MIN - 1],
+    ['memory_max_mb', SERVER_MEMORY_MB_MAX + 1],
+    ['memory_max_mb', 1024.5],
+    ['memory_max_mb', '8192'],
+    ['memory_high_mb', 0],
+    ['memory_high_mb', -1],
+    ['pids_limit', SERVER_PIDS_LIMIT_MIN - 1],
+    ['pids_limit', SERVER_PIDS_LIMIT_MAX + 1],
+    ['pids_limit', 0],
+  ])('rejects %s = %s', (key, value) => {
+    expect(serverSettingsUpdate.safeParse({ [key]: value }).success).toBe(false);
+  });
+
+  it('rejects a soft limit above the hard limit sent together', () => {
+    const result = serverSettingsUpdate.safeParse({ memory_high_mb: 8192, memory_max_mb: 4096 });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues).toContainEqual(
+        expect.objectContaining({ path: ['memory_high_mb'] }),
+      );
+    }
+    expect(
+      serverSettingsUpdate.safeParse({ memory_high_mb: 4096, memory_max_mb: 4096 }).success,
     ).toBe(true);
   });
 });

@@ -1,5 +1,17 @@
 import { z } from 'zod';
 
+/**
+ * Bounds of the optional container resource limits, in lockstep with the
+ * bridge's `validate.MinServerMemoryMB` .. `validate.MaxServerPids`
+ * (apps/bridge/internal/validate/server.go). The floors keep a limit from
+ * killing the game server at boot; the ceilings keep a typo from standing in
+ * for "unlimited" (which is `null`).
+ */
+export const SERVER_MEMORY_MB_MIN = 256;
+export const SERVER_MEMORY_MB_MAX = 1_048_576;
+export const SERVER_PIDS_LIMIT_MIN = 64;
+export const SERVER_PIDS_LIMIT_MAX = 32_768;
+
 export const serverSettingsUpdate = z
   .strictObject({
     game_port: z.number().int().min(1024).max(65_535).optional(),
@@ -10,16 +22,38 @@ export const serverSettingsUpdate = z
     tickrate: z.number().int().min(10).max(60).optional(),
     // Bare IP literal only: it becomes the RCONIP=/MULTIHOME= launch args (#53).
     multihome: z.union([z.ipv4(), z.ipv6()]).nullable().optional(),
-    // Launch-arg and cgroup knobs: the container is never started with them,
-    // so only their "unset" value is accepted (and ignored) — a real limit is
-    // rejected rather than stored as if it were in force (#53).
+    // Launch-arg and cgroup knobs the container is never started with: only
+    // their "unset" value is accepted (and ignored) — a real value is rejected
+    // rather than stored as if it were in force (#53).
     extra_args: z.literal('').optional(),
     cpu_affinity: z.null().optional(),
     cpu_weight: z.null().optional(),
     niceness: z.null().optional(),
-    memory_high_mb: z.null().optional(),
-    memory_max_mb: z.null().optional(),
     io_weight: z.null().optional(),
+    // Container resource limits, applied by `docker run` on the next (re)start
+    // (#157). `null` = unlimited. `memory_max_mb` is the hard limit
+    // (`--memory`), `memory_high_mb` the soft one (`--memory-reservation`).
+    memory_high_mb: z
+      .number()
+      .int()
+      .min(SERVER_MEMORY_MB_MIN)
+      .max(SERVER_MEMORY_MB_MAX)
+      .nullable()
+      .optional(),
+    memory_max_mb: z
+      .number()
+      .int()
+      .min(SERVER_MEMORY_MB_MIN)
+      .max(SERVER_MEMORY_MB_MAX)
+      .nullable()
+      .optional(),
+    pids_limit: z
+      .number()
+      .int()
+      .min(SERVER_PIDS_LIMIT_MIN)
+      .max(SERVER_PIDS_LIMIT_MAX)
+      .nullable()
+      .optional(),
     // AUTO-4 (#75): per-server toggle for panel-owned in-game chat commands and
     // the `!rules` reply text. `rules_text` is capped to worker-rcon's
     // single-message limit since it is answered with one `AdminWarn`.
@@ -38,6 +72,11 @@ export const serverSettingsUpdate = z
       return new Set(ports).size === ports.length;
     },
     { message: 'Ports must be unique' },
+  )
+  .refine(
+    (d) =>
+      d.memory_high_mb == null || d.memory_max_mb == null || d.memory_high_mb <= d.memory_max_mb,
+    { message: 'memory_high_mb must not exceed memory_max_mb', path: ['memory_high_mb'] },
   );
 export type ServerSettingsUpdate = z.infer<typeof serverSettingsUpdate>;
 
@@ -159,6 +198,11 @@ export const serverSettingsView = z.object({
   rules_text: z.string().nullable(),
   // Defaults to false so a response from a release that predates the column still parses.
   archive_logs_to_backup: z.boolean().default(false),
+  // Resource limits in MiB / process count; null = unlimited. Default to null
+  // so a response from a release that predates the limits still parses.
+  memory_high_mb: z.number().nullable().default(null),
+  memory_max_mb: z.number().nullable().default(null),
+  pids_limit: z.number().nullable().default(null),
 });
 export type ServerSettingsView = z.infer<typeof serverSettingsView>;
 
