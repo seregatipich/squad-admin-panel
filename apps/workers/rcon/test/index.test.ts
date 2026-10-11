@@ -38,7 +38,10 @@ vi.mock('@squad/shared-config', async (importOriginal) => ({
 vi.mock('@squad/diag', () => ({
   createDiag: vi.fn(() => ({ emit: vi.fn().mockResolvedValue(undefined) })),
 }));
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  // The real module stays underneath: `@squad/worker-kit` pulls in the real
+  // `@squad/db` schema, which calls `sql` while it loads.
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   and: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
   inArray: vi.fn(() => ({})),
