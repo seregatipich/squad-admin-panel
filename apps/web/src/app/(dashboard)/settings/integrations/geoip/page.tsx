@@ -18,6 +18,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 interface GeoipSettings {
   account_id: string | null;
@@ -31,13 +32,19 @@ interface GeoipSettings {
 
 type Banner = { kind: 'ok' | 'err'; text: string } | null;
 
-/** Banner text for a failed call: the HTTP status plus the API's `error` code. */
+/** Russian text for the machine codes the GeoIP settings API answers with. */
+const GEOIP_ERROR_TEXT: Record<string, string> = {
+  forbidden: 'Недостаточно прав.',
+  unauthenticated: 'Сессия истекла, войдите заново.',
+};
+
+/** Banner text for a failed call: a known API code in Russian, else the HTTP status. */
 function describeFailure(error: unknown): string {
   if (error instanceof ApiError) {
-    const body = error.jsonBody<Record<string, unknown>>() ?? {};
-    return `HTTP ${error.status}: ${body.error ?? 'unknown'}`;
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && GEOIP_ERROR_TEXT[code]) return GEOIP_ERROR_TEXT[code];
   }
-  return (error as Error).message;
+  return describeLoadError(error);
 }
 
 export default function GeoipIntegrationPage() {
@@ -50,12 +57,16 @@ export default function GeoipIntegrationPage() {
   const [err, setErr] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
 
-  const reload = useCallback(async () => {
+  // `keepForm` re-reads the status without touching the inputs, so a retry
+  // never overwrites what the operator typed.
+  const reload = useCallback(async ({ keepForm = false }: { keepForm?: boolean } = {}) => {
     try {
       const data = await apiFetch<GeoipSettings>('/api/v1/integrations/geoip');
       setSettings(data);
-      setAccountId(data.account_id ?? '');
-      setEnabled(data.enabled);
+      if (!keepForm) {
+        setAccountId(data.account_id ?? '');
+        setEnabled(data.enabled);
+      }
       setErr(null);
     } catch (e) {
       setErr(describeFailure(e));
@@ -123,7 +134,7 @@ export default function GeoipIntegrationPage() {
           title="Не удалось загрузить настройки GeoIP"
           description={err}
           action={
-            <Button size="sm" onClick={() => void reload()}>
+            <Button size="sm" onClick={() => void reload({ keepForm: settings !== null })}>
               Повторить
             </Button>
           }

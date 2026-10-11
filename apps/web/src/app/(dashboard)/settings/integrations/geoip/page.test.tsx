@@ -167,4 +167,49 @@ describe('GeoipIntegrationPage', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    'keeps the typed Account ID when Повторить re-reads the status after a failed reload',
+    async () => {
+      let reads = 0;
+      const fn = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          return Promise.resolve(new Response(JSON.stringify(settings()), { status: 200 }));
+        }
+        reads += 1;
+        if (reads === 2) return Promise.resolve(new Response('{}', { status: 500 }));
+        return Promise.resolve(new Response(JSON.stringify(settings()), { status: 200 }));
+      });
+      vi.stubGlobal('fetch', fn);
+      render(<GeoipIntegrationPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Сохранить' }));
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      fireEvent.change(screen.getByLabelText('Account ID'), { target: { value: '999' } });
+      fireEvent.click(retry);
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull());
+      expect(screen.getByLabelText('Account ID')).toHaveValue('999');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text, not the raw status and code, when saving fails',
+    async () => {
+      const fn = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'PUT'
+          ? Promise.resolve(new Response(JSON.stringify({ error: 'db_down' }), { status: 500 }))
+          : Promise.resolve(new Response(JSON.stringify(settings()), { status: 200 })),
+      );
+      vi.stubGlobal('fetch', fn);
+      render(<GeoipIntegrationPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Сохранить' }));
+
+      expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 500|db_down/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
