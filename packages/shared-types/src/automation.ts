@@ -31,8 +31,9 @@ export const automationActionTypeSchema = z.enum(AUTOMATION_ACTION_TYPES);
 /**
  * Outcome recorded for a single rule evaluation/firing. `matched`/`no_match`
  * are dry-run test outcomes; `executed`/`failed`/`skipped` are real firings.
- * Kept in lockstep with the `automation_runs.status` check constraint in
- * `packages/db/src/schema/automation-rules.ts`.
+ * `packages/db/test/automation-constants.test.ts` fails when this list differs from the one the
+ * `automation_runs.status` check constraint is built from
+ * (`packages/db/src/schema/automation-rules.ts`).
  */
 export const AUTOMATION_RUN_STATUSES = [
   'matched',

@@ -4,7 +4,9 @@
  * without rendering.
  */
 
-export type AppealStatus = 'pending' | 'in_review' | 'approved' | 'rejected';
+import { APPEAL_TRANSITIONS, type AppealStatus } from '@squad/shared-types';
+
+export type { AppealStatus };
 
 export const PAGE_SIZE = 20;
 export const NOTE_MAX = 2000;
@@ -28,17 +30,6 @@ export const STATUS_FILTERS: Array<{ value: '' | AppealStatus; label: string }> 
   { value: 'approved', label: 'Одобренные' },
   { value: 'rejected', label: 'Отклонённые' },
 ];
-
-/**
- * The panel's copy of the API transition table (`appeals.ts`). Terminal
- * statuses map to an empty list, which is what hides the decision controls.
- */
-const TRANSITIONS: Record<AppealStatus, AppealStatus[]> = {
-  pending: ['in_review', 'approved', 'rejected'],
-  in_review: ['approved', 'rejected'],
-  approved: [],
-  rejected: [],
-};
 
 function isAppealStatus(value: string | null): value is AppealStatus {
   return (
@@ -97,12 +88,12 @@ export function formatDateTime(iso: string | null): string {
 
 /** True once an appeal has been decided and can no longer change status. */
 export function isTerminal(status: AppealStatus): boolean {
-  return TRANSITIONS[status].length === 0;
+  return APPEAL_TRANSITIONS[status].length === 0;
 }
 
 /** The statuses an appeal in `status` may still move to. */
-export function allowedTransitions(status: AppealStatus): AppealStatus[] {
-  return TRANSITIONS[status];
+export function allowedTransitions(status: AppealStatus): readonly AppealStatus[] {
+  return APPEAL_TRANSITIONS[status];
 }
 
 /** Human-readable queue number, e.g. `#12`. */
