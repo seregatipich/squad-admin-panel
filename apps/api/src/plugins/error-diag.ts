@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
+import { redactSensitiveUrl } from '../lib/logger.js';
 
 const STACK_TRUNCATE_LIMIT = 2000;
 const REASON_TRUNCATE_LIMIT = 2000;
@@ -67,12 +68,12 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
             component: 'api',
             kind: 'http.5xx',
             severity: 'error',
-            message: `${req.method} ${req.url} → ${err.message}`,
+            message: `${req.method} ${redactSensitiveUrl(req.url)} → ${err.message}`,
             requestId: req.id,
             actorPlayerId: req.user?.playerId,
             payload: {
               method: req.method,
-              url: req.url,
+              url: redactSensitiveUrl(req.url),
               status,
               err: err.message,
               stack: err.stack?.slice(0, STACK_TRUNCATE_LIMIT),

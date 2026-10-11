@@ -86,7 +86,7 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
     const fixture = rebuildFixture();
     const result = run('/bin/bash', [fixture.script], {
       env: fixture.env,
-      input: 'rebuild\n',
+      input: 'rebuild\n\n',
     });
     assert.equal(result.status, 0, result.stderr);
     for (const subdirectory of [
@@ -94,8 +94,6 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
       'redis',
       'caddy-data',
       'caddy-config',
-      'backup-repo',
-      'backup-dump',
       'depot',
       'media',
     ]) {
@@ -123,6 +121,56 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
     // container name.
     assert.ok(logLines(fixture.log).some((line) => line === 'docker|compose|ps|-q|api'));
     assert.ok(logLines(fixture.log).some((line) => line === 'docker|compose|ps|-q|migrator'));
+  });
+
+  it('keeps the restic repository and dump staging by default', () => {
+    const fixture = rebuildFixture();
+    const result = run('/bin/bash', [fixture.script], {
+      env: fixture.env,
+      input: 'rebuild\n\n',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /backup-repo\/ and backup-dump\//);
+    for (const subdirectory of ['backup-repo', 'backup-dump']) {
+      assert.equal(
+        readFileSync(path.join(fixture.root, 'data', subdirectory, 'sentinel'), 'utf8'),
+        subdirectory,
+      );
+    }
+  });
+
+  it('keeps the backups when the second prompt gets end-of-input instead of an answer', () => {
+    const fixture = rebuildFixture();
+    const result = run('/bin/bash', [fixture.script], {
+      env: fixture.env,
+      input: 'rebuild\n',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(existsSync(path.join(fixture.root, 'data/backup-repo/sentinel')), true);
+  });
+
+  it('keeps the backups when the second prompt is answered with anything but delete-backups', () => {
+    const fixture = rebuildFixture();
+    const result = run('/bin/bash', [fixture.script], {
+      env: fixture.env,
+      input: 'rebuild\nyes\n',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(existsSync(path.join(fixture.root, 'data/backup-repo/sentinel')), true);
+    assert.equal(existsSync(path.join(fixture.root, 'data/backup-dump/sentinel')), true);
+  });
+
+  it('wipes the restic repository and dump staging only after the explicit delete-backups answer', () => {
+    const fixture = rebuildFixture();
+    const result = run('/bin/bash', [fixture.script], {
+      env: fixture.env,
+      input: 'rebuild\ndelete-backups\n',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    for (const subdirectory of ['backup-repo', 'backup-dump']) {
+      assert.equal(existsSync(path.join(fixture.root, 'data', subdirectory)), true);
+      assert.equal(existsSync(path.join(fixture.root, 'data', subdirectory, 'sentinel')), false);
+    }
   });
 
   it('re-binds squad-depot to data/depot and recreates every bind-mounted data directory', () => {
