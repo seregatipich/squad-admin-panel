@@ -25,13 +25,13 @@ export const banlistPublicationSettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('banlist_publication_settings_singleton', sql`${table.id} = 1`),
-    publishScopeValid: check(
+  (table) => [
+    check('banlist_publication_settings_singleton', sql`${table.id} = 1`),
+    check(
       'banlist_publication_settings_scope_valid',
       sql`${table.publishScope} IN ('all_active', 'permanent_only')`,
     ),
-  }),
+  ],
 );
 
 export type BanlistPublicationSettingsRow = typeof banlistPublicationSettings.$inferSelect;

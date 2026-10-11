@@ -20,17 +20,11 @@ export const seedSubscriptions = pgTable(
     channel: text('channel').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    primaryKey: primaryKey({ columns: [table.playerId, table.serverId, table.channel] }),
-    serverChannelIdx: index('seed_subscriptions_server_channel_idx').on(
-      table.serverId,
-      table.channel,
-    ),
-    channelChk: check(
-      'seed_subscriptions_channel_chk',
-      sql`${table.channel} IN ('email','webpush')`,
-    ),
-  }),
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.serverId, table.channel] }),
+    index('seed_subscriptions_server_channel_idx').on(table.serverId, table.channel),
+    check('seed_subscriptions_channel_chk', sql`${table.channel} IN ('email','webpush')`),
+  ],
 );
 
 export type SeedSubscriptionRow = typeof seedSubscriptions.$inferSelect;

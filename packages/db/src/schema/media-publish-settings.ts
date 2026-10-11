@@ -27,9 +27,7 @@ export const mediaPublishSettings = pgTable(
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    singleton: check('media_publish_settings_singleton', sql`${table.id} = 1`),
-  }),
+  (table) => [check('media_publish_settings_singleton', sql`${table.id} = 1`)],
 );
 
 export type MediaPublishSettingsRow = typeof mediaPublishSettings.$inferSelect;

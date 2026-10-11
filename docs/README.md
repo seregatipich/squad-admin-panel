@@ -11,7 +11,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [System overview](architecture/system-overview.md) — privilege zones, components, bird's-eye view
 - [Data flow](architecture/data-flow.md) — install flow, event pipeline, RCON loop
 - [RBAC](architecture/rbac.md) — permission keys, system roles, enforcement
-- [Security](architecture/security.md) — threat model, secrets, attack surface
+- [Security](architecture/security.md) — threat model, secrets, attack surface, dependency scans, SBOM ([reporting policy](../.github/SECURITY.md))
 - [Decisions](architecture/decisions.md) — meaningful architectural choices
 
 ### Components

@@ -45,16 +45,10 @@ export const chatCommandInvocations = pgTable(
     responseSource: text('response_source').$type<ChatCommandResponseSource>(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    serverCreatedIdx: index('chat_command_invocations_server_created_idx').on(
-      table.serverId,
-      table.createdAt,
-    ),
-    commandCheck: check(
-      'chat_command_invocations_command_check',
-      sql`command IN ('stats','rules','report')`,
-    ),
-  }),
+  (table) => [
+    index('chat_command_invocations_server_created_idx').on(table.serverId, table.createdAt),
+    check('chat_command_invocations_command_check', sql`command IN ('stats','rules','report')`),
+  ],
 );
 
 export type ChatCommandInvocationRow = typeof chatCommandInvocations.$inferSelect;

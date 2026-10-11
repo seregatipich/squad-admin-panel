@@ -19,14 +19,14 @@ export const playerDailyPresence = pgTable(
     seedSeconds: integer('seed_seconds').notNull().default(0),
     sessionCount: integer('session_count').notNull().default(0),
   },
-  (table) => ({
-    pk: primaryKey({ columns: [table.playerId, table.day, table.serverId] }),
-    dayIdx: index('player_daily_presence_day_idx').on(table.day),
-    secondsChk: check(
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.day, table.serverId] }),
+    index('player_daily_presence_day_idx').on(table.day),
+    check(
       'player_daily_presence_seconds_chk',
       sql`online_seconds >= 0 AND boost_seconds >= 0 AND queue_seconds >= 0 AND seed_seconds >= 0 AND session_count >= 0`,
     ),
-  }),
+  ],
 );
 
 export type PlayerDailyPresenceRow = typeof playerDailyPresence.$inferSelect;

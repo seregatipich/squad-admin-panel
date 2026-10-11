@@ -39,25 +39,16 @@ export const moderationActions = pgTable(
     revertedAt: timestamp('reverted_at', { withTimezone: true, mode: 'date' }),
     revertedBy: uuid('reverted_by').references(() => players.id, { onDelete: 'set null' }),
   },
-  (table) => ({
-    playerCreatedIdx: index('moderation_actions_player_created_idx').on(
-      table.playerId,
-      table.createdAt,
-    ),
-    actionTypeIdx: index('moderation_actions_action_type_idx').on(
-      table.actionType,
-      table.createdAt,
-    ),
-    serverCreatedIdx: index('moderation_actions_server_created_idx').on(
-      table.serverId,
-      table.createdAt,
-    ),
-    reportIdx: index('moderation_actions_report_idx').on(table.reportId),
-    authorPresentCheck: check(
+  (table) => [
+    index('moderation_actions_player_created_idx').on(table.playerId, table.createdAt),
+    index('moderation_actions_action_type_idx').on(table.actionType, table.createdAt),
+    index('moderation_actions_server_created_idx').on(table.serverId, table.createdAt),
+    index('moderation_actions_report_idx').on(table.reportId),
+    check(
       'moderation_actions_author_present',
       sql`author_player_id IS NOT NULL OR author_system_label IS NOT NULL`,
     ),
-  }),
+  ],
 );
 
 export type ModerationActionRow = typeof moderationActions.$inferSelect;

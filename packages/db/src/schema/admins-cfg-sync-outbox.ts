@@ -50,15 +50,15 @@ export const adminsCfgSyncOutbox = pgTable(
     /** Normalized reload result populated by the worker. */
     reloadOutcome: text('reload_outcome'),
   },
-  (table) => ({
+  (table) => [
     // Partial index the relay scans: pending rows only, oldest first (FIFO).
-    pendingIdx: index('admins_cfg_sync_outbox_pending_idx')
+    index('admins_cfg_sync_outbox_pending_idx')
       .on(table.createdAt)
       .where(sql`relayed_at IS NULL`),
-    correlationIdx: index('admins_cfg_sync_outbox_correlation_idx')
+    index('admins_cfg_sync_outbox_correlation_idx')
       .on(table.correlationId)
       .where(sql`correlation_id IS NOT NULL`),
-  }),
+  ],
 );
 
 export type AdminsCfgSyncOutboxRow = typeof adminsCfgSyncOutbox.$inferSelect;

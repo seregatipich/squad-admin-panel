@@ -44,25 +44,17 @@ export const vipTiers = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
-  (table) => ({
-    nameKey: uniqueIndex('vip_tiers_name_key').on(table.name),
-    roleIdIdx: index('vip_tiers_role_id_idx').on(table.roleId),
-    purchasableIdx: index('vip_tiers_purchasable_idx')
-      .on(table.isActive)
-      .where(sql`price_bonuses IS NOT NULL`),
-    defaultDaysPositiveChk: check(
-      'vip_tiers_default_days_positive',
-      sql`default_days IS NULL OR default_days > 0`,
-    ),
-    priceBonusesNonnegChk: check(
-      'vip_tiers_price_bonuses_nonneg_chk',
-      sql`price_bonuses IS NULL OR price_bonuses >= 0`,
-    ),
-    priceRequiresDaysChk: check(
+  (table) => [
+    uniqueIndex('vip_tiers_name_key').on(table.name),
+    index('vip_tiers_role_id_idx').on(table.roleId),
+    index('vip_tiers_purchasable_idx').on(table.isActive).where(sql`price_bonuses IS NOT NULL`),
+    check('vip_tiers_default_days_positive', sql`default_days IS NULL OR default_days > 0`),
+    check('vip_tiers_price_bonuses_nonneg_chk', sql`price_bonuses IS NULL OR price_bonuses >= 0`),
+    check(
       'vip_tiers_price_requires_days_chk',
       sql`price_bonuses IS NULL OR default_days IS NOT NULL`,
     ),
-  }),
+  ],
 );
 
 export type VipTierRow = typeof vipTiers.$inferSelect;

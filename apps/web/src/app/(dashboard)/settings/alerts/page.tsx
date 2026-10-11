@@ -247,7 +247,7 @@ export default function AlertsPage() {
     }));
   }
 
-  async function createRule(event: React.FormEvent) {
+  async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.name.trim()) {
       setError('Укажите имя правила.');
