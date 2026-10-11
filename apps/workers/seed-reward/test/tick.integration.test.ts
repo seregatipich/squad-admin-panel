@@ -15,7 +15,7 @@ import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { createSeedRewardDeps, runSeedRewardTick } from '../src/tick.js';
+import { createSeedRewardDeps, runSeedRewardTick, SEED_REWARD_ROLE_COMMENT } from '../src/tick.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const NOW = new Date(Date.parse('2026-07-14T00:00:00.000Z') + randomInt(0, 24 * 60 * 60 * 1000));
@@ -31,6 +31,12 @@ const REWARD_ROLE_ID = uuidv7();
 const MANUAL_ROLE_ID = uuidv7();
 const MANUAL_PLAYER_ID = uuidv7();
 const MANUAL_PLAYER_STEAM_ID = 76561198914300000n + BigInt(randomInt(1, 1_000_000));
+const HANDMADE_REWARD_PLAYER_ID = uuidv7();
+const HANDMADE_REWARD_STEAM_ID = 76561198914500000n + BigInt(randomInt(1, 1_000_000));
+const EXPIRING_REWARD_PLAYER_ID = uuidv7();
+const EXPIRING_REWARD_STEAM_ID = 76561198914600000n + BigInt(randomInt(1, 1_000_000));
+const LEGACY_REWARD_PLAYER_ID = uuidv7();
+const LEGACY_REWARD_STEAM_ID = 76561198914700000n + BigInt(randomInt(1, 1_000_000));
 const IDLE_PLAYER_ID = uuidv7();
 const IDLE_PLAYER_STEAM_ID = 76561198914400000n + BigInt(randomInt(1, 1_000_000));
 const SERVER_ID = uuidv7();
@@ -105,6 +111,9 @@ afterAll(async () => {
   await db.delete(players).where(eq(players.steamId64, PLAYER_STEAM_ID));
   await db.delete(players).where(eq(players.steamId64, MANUAL_PLAYER_STEAM_ID));
   await db.delete(players).where(eq(players.steamId64, IDLE_PLAYER_STEAM_ID));
+  await db.delete(players).where(eq(players.steamId64, HANDMADE_REWARD_STEAM_ID));
+  await db.delete(players).where(eq(players.steamId64, EXPIRING_REWARD_STEAM_ID));
+  await db.delete(players).where(eq(players.steamId64, LEGACY_REWARD_STEAM_ID));
   // OWNER_PLAYER_STEAM_ID is intentionally never deleted: this suite runs
   // against the shared DATABASE_URL used by test:cov's concurrent packages,
   // so whether it is the last remaining Owner at cleanup time depends on
@@ -219,10 +228,11 @@ describeIfDb('seed reward worker integration', () => {
       grantChanges.filter((row) => row.targetId === PLAYER_ID).map((row) => row.actionType),
     ).toEqual(['seed.reward_granted']);
     const [afterGrant] = await db
-      .select({ roleId: players.roleId })
+      .select({ roleId: players.roleId, roleComment: players.roleComment })
       .from(players)
       .where(eq(players.steamId64, PLAYER_STEAM_ID));
     expect(afterGrant?.roleId).toBe(REWARD_ROLE_ID);
+    expect(afterGrant?.roleComment).toBe(SEED_REWARD_ROLE_COMMENT);
     expect(firstRedis.del).toHaveBeenCalledWith(`session:${SESSION_ID}`);
     expect(revokedFor(firstRedis.publish)).toContainEqual({
       playerId: PLAYER_ID,
@@ -391,6 +401,91 @@ describeIfDb('seed reward worker integration', () => {
       roleExpiresAt: manualExpiry,
       roleComment: 'назначен вручную',
     });
+  });
+
+  it('keeps the reward role itself when staff assigned it by hand with a comment or an expiry', async () => {
+    if (!db) throw new Error('database not configured');
+    const manualExpiry = new Date('2026-12-31T00:00:00.000Z');
+    await db.insert(players).values([
+      {
+        id: HANDMADE_REWARD_PLAYER_ID,
+        steamId64: HANDMADE_REWARD_STEAM_ID,
+        canonicalName: 'Награда вручную',
+        canonicalNameNormalized: 'награда вручную',
+        roleId: REWARD_ROLE_ID,
+        roleComment: 'выдано за помощь серверу',
+      },
+      {
+        id: EXPIRING_REWARD_PLAYER_ID,
+        steamId64: EXPIRING_REWARD_STEAM_ID,
+        canonicalName: 'Награда на срок',
+        canonicalNameNormalized: 'награда на срок',
+        roleId: REWARD_ROLE_ID,
+        roleExpiresAt: manualExpiry,
+      },
+    ]);
+
+    const watermark = await auditWatermark();
+    const { redis } = makeRedis();
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+
+    await runSeedRewardTick({ ...createSeedRewardDeps(db, redis), now: NOW, diag });
+
+    const touched = (await seedRewardAuditSince(watermark)).map((row) => row.targetId);
+    expect(touched).not.toContain(HANDMADE_REWARD_PLAYER_ID);
+    expect(touched).not.toContain(EXPIRING_REWARD_PLAYER_ID);
+    const rows = await db
+      .select({
+        id: players.id,
+        roleId: players.roleId,
+        roleExpiresAt: players.roleExpiresAt,
+        roleComment: players.roleComment,
+      })
+      .from(players)
+      .where(inArray(players.id, [HANDMADE_REWARD_PLAYER_ID, EXPIRING_REWARD_PLAYER_ID]));
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          id: HANDMADE_REWARD_PLAYER_ID,
+          roleId: REWARD_ROLE_ID,
+          roleExpiresAt: null,
+          roleComment: 'выдано за помощь серверу',
+        },
+        {
+          id: EXPIRING_REWARD_PLAYER_ID,
+          roleId: REWARD_ROLE_ID,
+          roleExpiresAt: manualExpiry,
+          roleComment: null,
+        },
+      ]),
+    );
+  });
+
+  it('still revokes a reward granted before the marker existed (no comment, no expiry)', async () => {
+    if (!db) throw new Error('database not configured');
+    await db.insert(players).values({
+      id: LEGACY_REWARD_PLAYER_ID,
+      steamId64: LEGACY_REWARD_STEAM_ID,
+      canonicalName: 'Старая награда',
+      canonicalNameNormalized: 'старая награда',
+      roleId: REWARD_ROLE_ID,
+    });
+
+    const watermark = await auditWatermark();
+    const { redis } = makeRedis();
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+
+    await runSeedRewardTick({ ...createSeedRewardDeps(db, redis), now: NOW, diag });
+
+    const changes = await seedRewardAuditSince(watermark);
+    expect(changes.filter((row) => row.targetId === LEGACY_REWARD_PLAYER_ID)).toEqual([
+      { actionType: 'seed.reward_revoked', targetId: LEGACY_REWARD_PLAYER_ID },
+    ]);
+    const [afterTick] = await db
+      .select({ roleId: players.roleId })
+      .from(players)
+      .where(eq(players.id, LEGACY_REWARD_PLAYER_ID));
+    expect(afterTick?.roleId).toBeNull();
   });
 
   it('grants nothing while the monthly threshold is zero', async () => {
