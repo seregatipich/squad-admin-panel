@@ -4,6 +4,7 @@ import {
   canReceiveLiveEvent,
   LIVE_EVENT_REQUIRED_PERMISSION,
   type LiveViewer,
+  redactLiveEventForViewer,
 } from '../../src/lib/live-event-access.js';
 import { LIVE_EVENT_AUDIENCE, type LiveEvent } from '../../src/plugins/live-bus.js';
 
@@ -164,5 +165,44 @@ describe('canReceiveLiveEvent', () => {
         expect(canReceiveLiveEvent(event, viewer([], { canAssignRoles: true }))).toBe(true);
       },
     );
+  });
+});
+
+describe('redactLiveEventForViewer', () => {
+  const STEAM = '76561198012345678';
+  const EOS = '0123456789abcdef0123456789abcdef';
+  const chat = frame('chat.message', {
+    id: 'c1',
+    player_name: 'Alpha',
+    steam_id64: STEAM,
+    eos_id: EOS,
+    message: 'hello',
+  });
+
+  it('nulls the speaker ids of a chat line without player:view, keeping the rest', () => {
+    const out = redactLiveEventForViewer(chat, viewer(['events:view']));
+    expect(out).toEqual({
+      ...chat,
+      data: { id: 'c1', player_name: 'Alpha', steam_id64: null, eos_id: null, message: 'hello' },
+    });
+  });
+
+  it('does not mutate the shared (buffered) frame', () => {
+    redactLiveEventForViewer(chat, viewer(['events:view']));
+    expect((chat.data as { steam_id64: string }).steam_id64).toBe(STEAM);
+  });
+
+  it('keeps the ids for a viewer holding player:view', () => {
+    expect(redactLiveEventForViewer(chat, viewer(['events:view', 'player:view']))).toBe(chat);
+  });
+
+  it('redacts for a connection without a permission set', () => {
+    const out = redactLiveEventForViewer(chat, { playerId: null, permissions: null });
+    expect((out.data as { steam_id64: string | null }).steam_id64).toBeNull();
+  });
+
+  it('leaves every other event type untouched', () => {
+    const vote = frame('vote.ended', { steam_id64: STEAM });
+    expect(redactLiveEventForViewer(vote, viewer(['events:view']))).toBe(vote);
   });
 });

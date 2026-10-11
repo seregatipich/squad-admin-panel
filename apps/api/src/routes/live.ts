@@ -1,7 +1,11 @@
 import { playerApiTokens } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
-import { canReceiveLiveEvent, type LiveViewer } from '../lib/live-event-access.js';
+import {
+  canReceiveLiveEvent,
+  type LiveViewer,
+  redactLiveEventForViewer,
+} from '../lib/live-event-access.js';
 import { loadUserPermissions, narrowToTokenScopes, type PermissionContext } from '../lib/rbac.js';
 import { ServerRingBuffer } from '../lib/server-ring-buffer.js';
 import { resolveSession } from '../lib/sessions.js';
@@ -138,6 +142,8 @@ type Revalidation =
  * `server:view` (notes, reports, marks, issues, appeals, chat, votes, alerts,
  * external-ban matches) reaches only a socket holding that permission, and
  * combat, own-session and own-upload frames keep their narrower audiences.
+ * A `chat.message` also has its `steam_id64`/`eos_id` nulled for a socket
+ * without `player:view` (`redactLiveEventForViewer`), live or replayed.
  *
  * Delivery is per socket (#69): `broadcast` types in {@link EVENT_DELIVERY}
  * reach every connection, `opt_in` types (and unmodelled worker types) only a
@@ -314,7 +320,7 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
           return;
         }
         if (!isBroadcast(event.type) && !subscribedEvents.has(event.type)) return;
-        safeSend(event);
+        safeSend(redactLiveEventForViewer(event, viewer));
       });
 
       const subscribeEvents = (events: string[]): void => {
@@ -325,7 +331,9 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
           if (type === 'chat.message') replay = chatBuffer.tail();
           else if (type === 'combat.event') replay = combatBuffer.tail();
           for (const buffered of replay) {
-            if (canReceiveLiveEvent(buffered, viewer)) safeSend(buffered);
+            if (canReceiveLiveEvent(buffered, viewer)) {
+              safeSend(redactLiveEventForViewer(buffered, viewer));
+            }
           }
         }
         safeSend({ type: 'subscribed', events: [...subscribedEvents] });

@@ -613,6 +613,24 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
     );
   });
 
+  it('never carries a Steam or EOS id in a row, whatever the caller holds (#157)', async () => {
+    for (const scopes of [['events:view'], ['events:view', 'player:view']]) {
+      const authorization = await tokenHeader(scopes);
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/v1/chat/messages?limit=300',
+        headers: { authorization },
+      });
+      expect(res.statusCode).toBe(200);
+      for (const item of (res.json() as ListBody).items) {
+        expect(Object.keys(item.player).sort()).toEqual(['id', 'nickname']);
+      }
+      expect(res.body).not.toContain(P1_STEAM);
+      expect(res.body).not.toContain(P3_STEAM);
+      expect(res.body).not.toContain(P2_EOS);
+    }
+  });
+
   it('serves direct rows to a caller who also holds player:view', async () => {
     const authorization = await tokenHeader(['events:view', 'player:view']);
     const res = await h.app.inject({

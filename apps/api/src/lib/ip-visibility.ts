@@ -92,6 +92,25 @@ export function redactEventPayload(
 }
 
 /**
+ * Returns a flat record (a `chat.message` live frame's data) with its
+ * top-level `steam_id64`/`eos_id` fields nulled unless the caller holds
+ * `player:view`. Unlike {@link redactEventPayload} it leaves free text alone, so
+ * the chat line and nickname the REST archive returns are not rewritten.
+ *
+ * @param row - The record to filter; never mutated.
+ * @param playerIds - Whether the caller may see player ids ({@link EventVisibility.playerIds}).
+ * @returns `row` itself when nothing is withheld, else a copy.
+ */
+export function redactPlayerIdFields<T extends object>(row: T, playerIds: boolean): T {
+  if (playerIds) return row;
+  const out = { ...row } as Record<string, unknown>;
+  for (const key of PLAYER_ID_KEYS) {
+    if (key in out) out[key] = null;
+  }
+  return out as T;
+}
+
+/**
  * The id of an event's actor as the caller may see it: a `player` actor's id
  * is the player's EOS id (squad history), so it is withheld without
  * `playerIds`. Panel-user (`user`) actor ids are panel player uuids and stay.
