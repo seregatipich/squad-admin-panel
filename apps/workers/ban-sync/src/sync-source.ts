@@ -2,7 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { externalBanSources, externalBans } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
 import { decryptString, deserializeBlob, loadEncryptionKey } from '@squad/shared-config';
-import { EXTERNAL_BAN_CACHE_VERSION_KEY } from '@squad/shared-types';
+import { EXTERNAL_BAN_CACHE_VERSION_KEY, errorMessage } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
@@ -133,10 +133,7 @@ async function bestEffort(
   try {
     await effect();
   } catch (err) {
-    deps.log?.warn(
-      { err: err instanceof Error ? err.message : String(err), step, sourceId },
-      'ban-sync side effect failed',
-    );
+    deps.log?.warn({ err: errorMessage(err), step, sourceId }, 'ban-sync side effect failed');
   }
 }
 
@@ -238,7 +235,7 @@ async function recordFailure(
   failedAt: Date,
   err: unknown,
 ): Promise<SyncReport> {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   const consecutiveFailures = source.consecutiveFailures + 1;
   const durationMs = failedAt.getTime() - startedAt.getTime();
 

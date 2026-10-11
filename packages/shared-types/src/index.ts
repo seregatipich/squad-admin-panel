@@ -6,6 +6,7 @@ export * from './automation-engine.js';
 export * from './balancer.js';
 export * from './cron5.js';
 export * from './economy.js';
+export * from './error-message.js';
 export * from './events.js';
 export * from './external-bans.js';
 export * from './ip.js';

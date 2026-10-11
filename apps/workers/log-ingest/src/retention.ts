@@ -1,5 +1,6 @@
 import type { BridgeClient, SquadLogRetentionSweepResult } from '@squad/bridge-client';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import type { Logger } from 'pino';
 
 export const LOG_RETENTION_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -88,8 +89,4 @@ function retentionCounterFields(result: SquadLogRetentionSweepResult) {
     archived_bytes: result.archived_bytes,
     error_count: result.error_count,
   };
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

@@ -5,6 +5,7 @@ import {
 } from '@squad/db';
 import { players, roles, sessions, vipSubscriptions, vipTiers } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import { and, asc, eq, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { LIVE_BUS_CHANNEL } from './system-events.js';
@@ -108,9 +109,9 @@ export async function runRoleExpiryTick(deps: RoleExpiryTickDeps): Promise<RoleE
           component: 'worker-role-expirer',
           kind: 'role_expirer.session_notify_failed',
           severity: 'warn',
-          message: `session revoke notification failed for player ${assignment.playerId}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          message: `session revoke notification failed for player ${assignment.playerId}: ${errorMessage(
+            err,
+          )}`,
           payload: { player_id: assignment.playerId },
         });
       }
@@ -126,7 +127,7 @@ export async function runRoleExpiryTick(deps: RoleExpiryTickDeps): Promise<RoleE
 
     return { expired: cleared.length, enqueued };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     await deps.diag.emit({
       component: 'worker-role-expirer',
       kind: 'role_expirer.run_failed',
