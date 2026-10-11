@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertDialog,
   Badge,
@@ -29,8 +29,10 @@ import {
   Th,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiResult, apiSend } from '@/lib/api';
+import { ApiError, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 interface AlertRule {
   id: string;
@@ -52,10 +54,6 @@ interface AlertEvent {
   payload: Record<string, unknown>;
   severity: string;
   delivered: boolean;
-}
-
-interface Me {
-  permissions: string[];
 }
 
 const TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string; hint: string }> = [
@@ -193,50 +191,25 @@ function buildConfig(form: typeof EMPTY_FORM): Record<string, unknown> {
 }
 
 export default function AlertsPage() {
-  const [rules, setRules] = useState<AlertRule[] | null>(null);
-  const [events, setEvents] = useState<AlertEvent[] | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
+  // A failed leg shows the retry banner and falls back to what was already
+  // loaded (or an empty list on the first load) instead of a permanent
+  // skeleton (#670).
+  const rulesRead = useApiResource<AlertRule[]>('/api/v1/alert-rules');
+  const eventsRead = useApiResource<AlertEvent[]>('/api/v1/alerts');
+  const { me, loading: meLoading } = useMe();
+  const rules = rulesRead.data ?? [];
+  const events = eventsRead.data ?? [];
+  const loadFailed = rulesRead.error !== null || eventsRead.error !== null;
+  const loading = rulesRead.loading || eventsRead.loading || meLoading;
   const [error, setError] = useState<string | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AlertRule | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [rulesRes, eventsRes, meRes] = await Promise.all([
-        apiResult<AlertRule[]>('/api/v1/alert-rules'),
-        apiResult<AlertEvent[]>('/api/v1/alerts'),
-        apiResult<Me>('/api/v1/me'),
-      ]);
-      // A failed leg falls back to whatever was already loaded (or an empty
-      // list on the very first load) instead of leaving its state null
-      // forever — otherwise `loading` below never clears and the retry
-      // banner sits behind a permanent skeleton (#670).
-      if (rulesRes.ok) setRules(rulesRes.data);
-      else setRules((prev) => prev ?? []);
-      if (eventsRes.ok) setEvents(eventsRes.data);
-      else setEvents((prev) => prev ?? []);
-      if (meRes.ok) setMe(meRes.data);
-      else setMe((prev) => prev ?? { permissions: [] });
-      setLoadFailed(!rulesRes.ok || !eventsRes.ok || !meRes.ok);
-    } catch {
-      // Network-level failure (offline, DNS, aborted): still surface the
-      // retry banner instead of leaving the page an unhandled rejection
-      // with no error UI at all.
-      setRules((prev) => prev ?? []);
-      setEvents((prev) => prev ?? []);
-      setMe((prev) => prev ?? { permissions: [] });
-      setLoadFailed(true);
-    }
-  }, []);
+  const refresh = () => Promise.all([rulesRead.refresh(), eventsRead.refresh()]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const canManage = me?.permissions.includes('role:edit') ?? false;
+  const canManage = hasPermission(me, 'role:edit');
 
   function toggleChannel(channel: string) {
     setForm((prev) => ({
@@ -316,7 +289,6 @@ export default function AlertsPage() {
     }
   }
 
-  const loading = !rules || !events || !me;
   const selectedType = TYPE_OPTIONS.find((option) => option.value === form.type);
 
   return (

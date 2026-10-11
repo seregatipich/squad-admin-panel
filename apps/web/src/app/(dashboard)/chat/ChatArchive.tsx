@@ -29,6 +29,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -121,8 +122,7 @@ export function ChatArchive() {
 
   // BANNAME-3 — derives the «Забанить ник» button's visibility the same way
   // servers/[id]/page.tsx does: from the squad `ban` permission on /api/v1/me.
-  const meResource = useApiResource<{ squad_permissions?: string[] }>('/api/v1/me');
-  const canBan = meResource.data?.squad_permissions?.includes('ban') ?? false;
+  const canBan = useMe().me?.squad_permissions?.includes('ban') ?? false;
 
   const serverNames = useMemo(() => {
     const map = new Map<string, string>();
