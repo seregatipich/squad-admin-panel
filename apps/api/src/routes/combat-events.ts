@@ -184,7 +184,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
       JOIN pg_class c ON c.oid = i.inhrelid
       WHERE i.inhparent = 'combat_events'::regclass
     `);
-    const first = (rows as unknown as { est: string }[])[0];
+    const first = rows[0];
     return first ? Number(first.est) : 0;
   }
 

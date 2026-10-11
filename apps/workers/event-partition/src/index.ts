@@ -29,14 +29,14 @@ export async function ensureDiagPartitions(sql: postgres.Sql): Promise<void> {
 
   const cutoff = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10).replace(/-/g, '');
   const cutoffName = `diagnostic_events_${cutoff}`;
-  const stale = (await sql`
+  const stale = await sql<{ partname: string }[]>`
     SELECT p.relname AS partname
     FROM pg_inherits
     JOIN pg_class p  ON p.oid = inhrelid
     JOIN pg_class pp ON pp.oid = inhparent
     WHERE pp.relname = 'diagnostic_events'
       AND p.relname < ${cutoffName}
-  `) as unknown as { partname: string }[];
+  `;
   for (const { partname } of stale) {
     await sql.unsafe(`DROP TABLE IF EXISTS ${partname};`);
     log.info({ partname }, 'dropped stale diag partition');
@@ -78,14 +78,14 @@ export async function ensureMonthlyPartitions(sql: postgres.Sql): Promise<void> 
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - EVENTS_RETENTION_MONTHS, 1),
   );
   const cutoffName = monthPartitionName(cutoff);
-  const stale = (await sql`
+  const stale = await sql<{ partname: string }[]>`
     SELECT p.relname AS partname
     FROM pg_inherits
     JOIN pg_class p  ON p.oid = inhrelid
     JOIN pg_class pp ON pp.oid = inhparent
     WHERE pp.relname = 'events'
       AND p.relname < ${cutoffName}
-  `) as unknown as { partname: string }[];
+  `;
   for (const { partname } of stale) {
     await sql.unsafe(`DROP TABLE IF EXISTS ${partname};`);
     log.info({ partname }, 'dropped stale events partition');

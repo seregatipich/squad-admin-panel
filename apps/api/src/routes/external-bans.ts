@@ -78,14 +78,14 @@ interface RegistryBanJson {
   revoked_at: string | null;
 }
 
-interface RegistryRow {
+type RegistryRow = {
   steam_id64: string | null;
   eos_id: string | null;
   bans: RegistryBanJson[];
   player_id: string | null;
   panel_nickname: string | null;
   total_count: string | number;
-}
+};
 
 /**
  * External-ban aggregation and enforcement surface over `external_bans`.
@@ -416,7 +416,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         )
       `;
 
-      const rows = (await app.db.execute(sql`
+      const rows = await app.db.execute<RegistryRow>(sql`
         ${registry},
         page AS (
           SELECT g.*, count(*) OVER () AS total_count
@@ -451,16 +451,16 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           LIMIT 1
         ) p ON true
         ORDER BY pg.last_imported_at DESC
-      `)) as unknown as RegistryRow[];
+      `);
 
       // count(*) OVER () only exists on returned rows; a page past the end has
       // none, so the total then needs its own count.
       let total = Number(rows[0]?.total_count ?? 0);
       if (rows.length === 0 && offset > 0) {
-        const [counted] = (await app.db.execute(sql`
+        const [counted] = await app.db.execute<{ total: number }>(sql`
           ${registry}
           SELECT count(*)::int AS total FROM grouped
-        `)) as unknown as Array<{ total: number }>;
+        `);
         total = Number(counted?.total ?? 0);
       }
 

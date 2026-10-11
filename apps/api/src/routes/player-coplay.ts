@@ -19,21 +19,21 @@ const coplayQuery = z.object({
   include: z.literal('by_server').optional(),
 });
 
-interface TotalsRow {
+type TotalsRow = {
   partner_id: string;
   partner_name: string | null;
   overlap_seconds: string | number;
   shared_session_count: string | number;
-}
+};
 
-interface ServerRow {
+type ServerRow = {
   partner_id: string;
   server_id: string;
   server_name: string | null;
   server_slug: string | null;
   overlap_seconds: string | number;
   shared_session_count: string | number;
-}
+};
 
 /**
  * Co-play graph routes (ALT-3). Serves the "часто играет с" list for a player:
@@ -79,7 +79,7 @@ const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
         .toISOString()
         .slice(0, 10);
 
-      const totals = (await app.db.execute(sql`
+      const totals = await app.db.execute<TotalsRow>(sql`
         WITH windowed AS (
           SELECT
             CASE WHEN pc.player_a_id = ${playerId} THEN pc.player_b_id ELSE pc.player_a_id END
@@ -102,7 +102,7 @@ const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
            AND SUM(w.overlap_seconds) >= ${minOverlap}
         ORDER BY SUM(w.overlap_seconds) DESC, w.partner_id
         LIMIT ${limit}
-      `)) as unknown as TotalsRow[];
+      `);
 
       const topPartnerIds = totals.map((row) => row.partner_id);
       const withServers = include === 'by_server';
@@ -112,7 +112,7 @@ const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
       // the long tail that the response would drop anyway.
       const perServer =
         withServers && topPartnerIds.length
-          ? ((await app.db.execute(sql`
+          ? await app.db.execute<ServerRow>(sql`
             WITH windowed AS (
               SELECT
                 CASE WHEN pc.player_a_id = ${playerId} THEN pc.player_b_id ELSE pc.player_a_id END
@@ -140,7 +140,7 @@ const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
             LEFT JOIN servers s ON s.id = w.server_id
             GROUP BY w.partner_id, w.server_id, s.display_name, s.slug
             ORDER BY SUM(w.overlap_seconds) DESC
-          `)) as unknown as ServerRow[])
+          `)
           : [];
 
       const byPartner = new Map<

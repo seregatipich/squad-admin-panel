@@ -37,17 +37,17 @@ export async function loadModerationBanStates(
   const states = new Map<string, ModerationBanState>();
   if (playerIds.length === 0) return states;
 
-  const rows = (await db.execute(sql`
+  const rows = await db.execute<{
+    player_id: string;
+    ban_length: string | null;
+    created_at: Date | string;
+  }>(sql`
     SELECT player_id, context ->> 'ban_length' AS ban_length, created_at
     FROM moderation_actions
     WHERE player_id = ANY(${uuidArrayParam(playerIds)})
       AND action_type = 'ban'
       AND reverted_at IS NULL
-  `)) as unknown as Array<{
-    player_id: string;
-    ban_length: string | null;
-    created_at: Date | string;
-  }>;
+  `);
 
   for (const row of rows) {
     const expiresAt = parseBanLengthToExpiry(row.ban_length, new Date(row.created_at));

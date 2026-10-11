@@ -357,7 +357,7 @@ async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<Cac
     WHERE p.id = ${playerId}
     LIMIT 1
   `);
-  const row = (rows as unknown as AuthContextRow[])[0];
+  const row = rows[0];
   const player: AuthPlayer | null = row
     ? {
         id: row.player_id,
