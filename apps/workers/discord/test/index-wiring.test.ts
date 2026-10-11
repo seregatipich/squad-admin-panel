@@ -30,7 +30,9 @@ function makeFakeRedis(label: string): FakeRedis {
 }
 
 vi.mock('ioredis', () => ({
-  default: vi.fn(() => makeFakeRedis('main')),
+  default: vi.fn(function Redis() {
+    return makeFakeRedis('main');
+  }),
 }));
 vi.mock('@squad/db', () => ({ createDatabaseClient: vi.fn(() => ({})) }));
 vi.mock('@squad/shared-config', async (importOriginal) => ({
