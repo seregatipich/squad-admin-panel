@@ -71,6 +71,11 @@ export abstract class ServerPoller {
   // connection. PRESENCE: open player_sessions are closed at this instant when
   // the connection drops, so the unobserved gap is not credited as play time.
   protected lastSuccessfulPollAt: Date | null = null;
+  // Epoch ms of the last moment the refresh loop of the *current* connection
+  // made progress: the connection coming up, or a roster refresh, server-info
+  // refresh or full poll running to its end (a failed RCON exchange included —
+  // the call returned, the loop is alive). Feeds the worker heartbeat gate.
+  private lastProgressAt: number | null = null;
   protected readonly publisher: StatusPublisher;
   protected readonly seeding: SeedingTracker;
   protected readonly squadHistory: SquadHistory;
@@ -95,6 +100,25 @@ export abstract class ServerPoller {
   /** The seed-layer lookup of {@link SeedingTracker}, reachable on the server object for `supervisor-layer-seed.test.ts`. */
   resolveLayerIsSeed(layerName: string | null): Promise<boolean | null> {
     return this.seeding.resolveLayerIsSeed(layerName);
+  }
+
+  /** Records that the refresh loop of this connection is alive right now. */
+  protected noteProgress(): void {
+    this.lastProgressAt = Date.now();
+  }
+
+  /**
+   * How long the refresh loop has been silent, for the worker heartbeat gate.
+   *
+   * @param now - Epoch ms to measure against; defaults to the current time.
+   * @returns Milliseconds since the connection came up or a refresh last ran to
+   *   its end, or `null` while no RCON client is attached. A server that is down
+   *   or redialling has no loop to be stuck, so it reports `null` and never
+   *   counts against the worker.
+   */
+  loopSilenceMs(now: number = Date.now()): number | null {
+    if (!this.client || this.lastProgressAt === null) return null;
+    return now - this.lastProgressAt;
   }
 
   protected clearTimers(): void {
@@ -219,6 +243,7 @@ export abstract class ServerPoller {
         'roster refresh failed',
       );
     } finally {
+      this.noteProgress();
       this.pollInFlight = false;
       this.resumeDeferredPoll();
     }
@@ -269,6 +294,7 @@ export abstract class ServerPoller {
         'server info refresh failed',
       );
     } finally {
+      this.noteProgress();
       this.pollInFlight = false;
       this.resumeDeferredPoll();
     }
@@ -465,6 +491,7 @@ export abstract class ServerPoller {
     } finally {
       // The A2S probe below needs no RCON client, so the roster refresh may
       // resume as soon as the RCON part of the tick is done.
+      this.noteProgress();
       this.pollInFlight = false;
     }
 
