@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchDetail } from '../helpers';
@@ -257,8 +257,10 @@ describe('MatchCard', () => {
         render(<MatchCard matchId={matchId} />);
         await screen.findByText('FullTimer');
 
-        liveHandlers.get('server.events.appended')?.({
-          data: { server_id: 'srv-1', kinds: ['match.ended'] },
+        await act(async () => {
+          liveHandlers.get('server.events.appended')?.({
+            data: { server_id: 'srv-1', kinds: ['match.ended'] },
+          });
         });
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
