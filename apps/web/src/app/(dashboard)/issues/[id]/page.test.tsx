@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -116,5 +116,127 @@ describe('IssueTicketPage', () => {
 
     await screen.findByText('Заголовок тикета');
     expect(screen.queryByRole('button', { name: 'Закрыть' })).not.toBeInTheDocument();
+  });
+});
+
+describe('IssueTicketPage — состояние загрузки и ошибки', () => {
+  it('shows a Russian message for issue_not_found instead of the raw code', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/me')) {
+          return Promise.resolve(new Response('null', { status: 200 }));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'issue_not_found' }), { status: 404 }),
+        );
+      }),
+    );
+
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <IssueTicketPage params={Promise.resolve({ id: VALID_ID })} />
+        </Suspense>,
+      );
+    });
+
+    expect(await screen.findByText('Тикет не найден — возможно, он удалён.')).toBeInTheDocument();
+    expect(screen.queryByText(/issue_not_found/)).not.toBeInTheDocument();
+  });
+
+  it('hides the link attach controls from a viewer who is neither author nor manager', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetch(
+        { player_id: 'someone-else', permissions: [], can_manage_issues: false },
+        issueDetail(),
+      ),
+    );
+
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <IssueTicketPage params={Promise.resolve({ id: VALID_ID })} />
+        </Suspense>,
+      );
+    });
+
+    await screen.findByText('Заголовок тикета');
+    await screen.findByText('Связанных объектов нет');
+    expect(screen.queryByPlaceholderText('Связать с игроком')).not.toBeInTheDocument();
+  });
+
+  it('keeps the newest reload when an older one resolves last', async () => {
+    const links = [
+      { id: 'l1', label: 'Первая', created_by: 'author-1' },
+      { id: 'l2', label: 'Вторая', created_by: 'author-1' },
+    ].map((l) => ({
+      ...l,
+      issue_id: VALID_ID,
+      entity_type: 'player',
+      entity_id: l.id,
+      ref: `/all-players/${l.id}`,
+      exists: true,
+      created_at: '2026-07-01T00:00:00.000Z',
+    }));
+    let releaseStale: (response: Response) => void = () => {};
+    let issueReads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/me')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ player_id: 'author-1', permissions: [], can_manage_issues: false }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.startsWith('/api/v1/servers')) {
+          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+        }
+        if (init?.method === 'DELETE') return Promise.resolve(new Response('{}', { status: 200 }));
+        issueReads += 1;
+        if (issueReads === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify(issueDetail({ links })), { status: 200 }),
+          );
+        }
+        if (issueReads === 2) {
+          return new Promise<Response>((resolve) => {
+            releaseStale = resolve;
+          });
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify(issueDetail({ title: 'Свежий заголовок' })), { status: 200 }),
+        );
+      }),
+    );
+
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <IssueTicketPage params={Promise.resolve({ id: VALID_ID })} />
+        </Suspense>,
+      );
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить связь: Первая' }));
+    await waitFor(() => expect(issueReads).toBe(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить связь: Вторая' }));
+    await screen.findByText('Свежий заголовок');
+
+    await act(async () => {
+      releaseStale(
+        new Response(JSON.stringify(issueDetail({ title: 'Устаревший заголовок' })), {
+          status: 200,
+        }),
+      );
+    });
+
+    expect(screen.getByText('Свежий заголовок')).toBeInTheDocument();
+    expect(screen.queryByText('Устаревший заголовок')).not.toBeInTheDocument();
   });
 });
