@@ -351,6 +351,46 @@ describe('RconSupervisor roster refresh', () => {
     }
   }, 5000);
 
+  it('emits rcon.players_polled with the player count only, not the roster', async () => {
+    const { server, port, responses } = await makePollingRconServer();
+    responses.ListPlayers = [
+      '----- Active Players -----',
+      'ID: 0 | Online IDs: EOS: 00000000000000000000000000000000 steam: 76561198000000001 | Name: P0 | Team ID: 1 | Squad ID: 1 | Is Leader: True | Role: Rifleman',
+      'ID: 1 | Online IDs: EOS: 00000000000000000000000000000001 steam: 76561198000000002 | Name: P1 | Team ID: 2 | Squad ID: N/A | Is Leader: False | Role: Medic',
+      '----- Recently Disconnected Players [Max of 15] -----',
+    ].join('\n');
+    const redis = makeRedis() as unknown as { xadd: ReturnType<typeof vi.fn> };
+    const supervisor = new RconSupervisor({
+      db: makeDb(),
+      redis: redis as never,
+      log: makeLogger(),
+      pollIntervalMs: 25,
+    });
+    const polledEnvelopes = () =>
+      redis.xadd.mock.calls
+        .filter(([stream]) => stream === 'events:server:srv-polled')
+        .map((call) => JSON.parse(String(call[6])) as { type: string; payload: object })
+        .filter((envelope) => envelope.type === 'rcon.players_polled');
+
+    try {
+      await supervisor.reconcile([
+        { ...target, serverId: 'srv-polled', port, queryPort: port + 1000 },
+      ]);
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline && polledEnvelopes().length === 0) await sleep(25);
+
+      const [envelope] = polledEnvelopes();
+      expect(envelope?.payload).toEqual({
+        player_count: 2,
+        polled_at: expect.any(String),
+        latency_ms: expect.any(Number),
+      });
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+  }, 5000);
+
   it('stops the refresh with the supervisor', async () => {
     const { server, port } = await makePollingRconServer();
     const redis = makeRedis() as unknown as {
