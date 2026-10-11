@@ -185,7 +185,7 @@ export default function BannedNamesPage() {
     <PageContainer>
       <PageHeader
         title="Забаненные ники"
-        subtitle="Чёрный список ников: правила проверяются при подключении игрока. Тип матчинга — точное совпадение, вхождение подстроки или регулярное выражение (регистр игнорируется для точного совпадения и вхождения)."
+        subtitle="Чёрный список ников: правила проверяются при подключении игрока. Тип — точное совпадение, вхождение подстроки или регулярное выражение; регистр у точного совпадения и вхождения не учитывается."
       />
 
       {msg?.kind === 'ok' ? (
@@ -224,7 +224,7 @@ export default function BannedNamesPage() {
         }
         filters={
           <>
-            <label htmlFor={typeFilterId} className="text-xs text-ink-3">
+            <label htmlFor={typeFilterId} className="text-sm text-ink-3">
               Тип
             </label>
             <Select
@@ -242,7 +242,7 @@ export default function BannedNamesPage() {
                 </option>
               ))}
             </Select>
-            <label htmlFor={activeFilterId} className="text-xs text-ink-3">
+            <label htmlFor={activeFilterId} className="text-sm text-ink-3">
               Статус
             </label>
             <Select
@@ -307,7 +307,7 @@ export default function BannedNamesPage() {
                 const highlighted = highlightedRuleId === rule.id;
                 return (
                   <TableRow key={rule.id} selected={highlighted}>
-                    <Td className="break-all font-mono text-xs">
+                    <Td className="break-all font-mono text-sm font-medium text-ink">
                       {rule.pattern}
                       {/* Подсветка строки, на которую привела ссылка, дублируется
                           словами: цвет один смысла не несёт (§5). */}
@@ -317,7 +317,9 @@ export default function BannedNamesPage() {
                     <Td className="text-ink-2">{ACTION_LABELS[rule.action]}</Td>
                     <Td className="text-ink-2">{rule.reason ?? '—'}</Td>
                     <Td className="text-ink-2">{rule.author_name ?? '—'}</Td>
-                    <Td className="whitespace-nowrap text-ink-3">{formatDate(rule.created_at)}</Td>
+                    <Td className="whitespace-nowrap text-sm text-ink-3">
+                      {formatDate(rule.created_at)}
+                    </Td>
                     <Td numeric className="text-ink-2">
                       {rule.hit_count}
                     </Td>
