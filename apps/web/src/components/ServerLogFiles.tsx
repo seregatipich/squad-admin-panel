@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import {
   Badge,
   Button,
@@ -17,7 +16,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { describeHttpError } from '@/lib/api';
+import { useApiResource } from '@/lib/use-polled-resource';
 
 interface LogFile {
   name: string;
@@ -56,34 +56,10 @@ export function ServerLogFiles({
   serverId: string;
   canDownload: boolean;
 }) {
-  const [files, setFiles] = useState<LogFile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  /** Счётчик повторов: «Повторить» перезапускает тот же эффект загрузки. */
-  const [attempt, setAttempt] = useState(0);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` не читается телом эффекта — он и есть кнопка «Повторить»: смена счётчика перезапускает загрузку
-  useEffect(() => {
-    if (!canDownload) return;
-    let cancelled = false;
-    setLoading(true);
-    void (async () => {
-      try {
-        const body = await apiFetch<{ files: LogFile[] }>(`/api/v1/servers/${serverId}/logs/files`);
-        if (!cancelled) {
-          setFiles(body.files);
-          setError(null);
-        }
-      } catch (e) {
-        if (!cancelled) setError(describeHttpError(e));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [serverId, canDownload, attempt]);
+  const { data, loading, error, refresh } = useApiResource<{ files: LogFile[] }>(
+    canDownload ? `/api/v1/servers/${serverId}/logs/files` : null,
+  );
+  const files = data?.files ?? [];
 
   if (!canDownload) return null;
 
@@ -95,12 +71,8 @@ export function ServerLogFiles({
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить список файлов"
-            description={error}
-            action={
-              <Button onClick={() => setAttempt((n) => n + 1)} loading={loading}>
-                Повторить
-              </Button>
-            }
+            description={describeHttpError(error)}
+            action={<Button onClick={() => void refresh()}>Повторить</Button>}
           />
         </div>
       ) : loading ? (

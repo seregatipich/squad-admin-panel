@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Badge,
   Card,
@@ -13,8 +13,9 @@ import {
   InlineBanner,
   Select,
 } from '@/components/ui';
-import { type ApiResult, apiFetch, apiResult } from '@/lib/api';
+import { type ApiResult, apiResult } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { type PickedPlayer, PlayerSearchSelect } from '../PlayerSearchSelect';
 import {
   canRemoveLink,
@@ -25,6 +26,8 @@ import {
   linkErrorMessage,
   sortLinks,
 } from './issue-links';
+
+const NO_SERVERS: ServerOption[] = [];
 
 interface ServerOption {
   id: string;
@@ -57,23 +60,12 @@ export function IssueLinksBlock({
   canAttach: boolean;
   onChanged: () => void;
 }) {
-  const [servers, setServers] = useState<ServerOption[]>([]);
+  const servers =
+    useApiResource<{ items: ServerOption[] }>('/api/v1/servers').data?.items ?? NO_SERVERS;
   const [entityType, setEntityType] = useState<IssueLinkEntityType>('player');
   const [serverPick, setServerPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<{ items: ServerOption[] }>('/api/v1/servers')
-      .then((body) => {
-        if (!cancelled) setServers(body.items);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function mutate(request: () => Promise<ApiResult<void>>) {
     if (busy) return;

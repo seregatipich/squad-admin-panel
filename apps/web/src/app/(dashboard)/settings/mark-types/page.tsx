@@ -31,6 +31,7 @@ import {
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import {
   isSameOrder,
   isValidSlug,
@@ -41,7 +42,13 @@ import {
   sortByOrder,
 } from './helpers';
 
-const MARK_TYPES_WITH_INACTIVE = '/api/v1/mark-types?include_inactive=true';
+const NO_TYPES: MarkType[] = [];
+
+function fetchTypes(signal?: AbortSignal): Promise<MarkType[]> {
+  return apiFetch<MarkType[]>('/api/v1/mark-types?include_inactive=true', { signal }).then(
+    sortByOrder,
+  );
+}
 
 interface DraftForm {
   slug: string;
@@ -65,11 +72,15 @@ const SEVERITY_OPTIONS = Array.from(
 );
 
 export default function MarkTypesPage() {
-  const [types, setTypes] = useState<MarkType[]>([]);
+  // Mutations and live `mark_type.changed` events re-read through `loadTypes`;
+  // the first read (and its retry) goes through the resource.
+  const typesRead = usePolledResource('mark-types', fetchTypes);
+  const { setData: setTypes } = typesRead;
+  const types = typesRead.data ?? NO_TYPES;
+  const loading = typesRead.loading;
   const { me } = useMe();
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{
+  const [actionMsg, setMsg] = useState<{
     kind: 'ok' | 'err' | 'invalid';
     text: string;
     retryable?: boolean;
@@ -88,24 +99,8 @@ export default function MarkTypesPage() {
   const canEdit = hasPermission(me, 'role:edit');
 
   const loadTypes = useCallback(async () => {
-    setTypes(sortByOrder(await apiFetch<MarkType[]>(MARK_TYPES_WITH_INACTIVE)));
-  }, []);
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      await loadTypes();
-      setMsg(null);
-    } catch (e) {
-      setMsg({ kind: 'err', text: requestFailureText(e), retryable: true });
-    } finally {
-      setLoading(false);
-    }
-  }, [loadTypes]);
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    setTypes(await fetchTypes());
+  }, [setTypes]);
 
   useEffect(() => {
     const bus = getLiveBus();
@@ -116,6 +111,10 @@ export default function MarkTypesPage() {
       );
     });
   }, [loadTypes]);
+
+  const msg: typeof actionMsg = typesRead.error
+    ? { kind: 'err', text: requestFailureText(typesRead.error), retryable: true }
+    : actionMsg;
 
   /**
    * Re-reads the list after a successful mutation. The mutation already
@@ -313,7 +312,7 @@ export default function MarkTypesPage() {
           description={msg.text}
           action={
             msg.retryable ? (
-              <Button size="sm" onClick={() => void loadAll()}>
+              <Button size="sm" onClick={() => void typesRead.refresh()}>
                 Повторить
               </Button>
             ) : undefined

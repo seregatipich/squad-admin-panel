@@ -1,10 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, DateTime, InlineBanner, Skeleton, StatusBadge } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import { CHART_FRAME, CHART_GRID, CHART_SURFACE } from '@/lib/chart-tokens';
 import { describeLoadError } from '@/lib/load-error';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { countryCodeLabel } from './geo';
 
 interface CountrySwitch {
@@ -124,30 +123,9 @@ function WorldMap({ points }: { points: GeoPoint[] }) {
 }
 
 export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<GeoAnomalies | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    apiFetch<GeoAnomalies>(`/api/v1/players/${playerId}/geo-anomalies`)
-      .then((body) => {
-        if (!cancelled) setData(body);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeLoadError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
+  const { data, loading, error, refresh } = useApiResource<GeoAnomalies>(
+    `/api/v1/players/${playerId}/geo-anomalies`,
+  );
 
   if (loading) return <Skeleton variant="block" label="Загрузка гео-аномалий" />;
   if (error) {
@@ -155,9 +133,9 @@ export function GeoAnomaliesSection({ playerId }: { playerId: string }) {
       <InlineBanner
         tone="crit"
         title="Не удалось загрузить гео-аномалии"
-        description={error}
+        description={describeLoadError(error)}
         action={
-          <Button size="sm" onClick={() => load()}>
+          <Button size="sm" onClick={() => void refresh()}>
             Повторить
           </Button>
         }

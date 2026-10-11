@@ -13,7 +13,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { computeHostHealth, type HealthLevel } from '@/lib/host-health';
-import { useMe } from '@/lib/me-context';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { AnalyticsPanel } from './analytics-panel';
 import { buildConnectionRows, ConnectionsHealth } from './ConnectionsHealth';
@@ -61,11 +61,10 @@ export default function DashboardPage() {
   // Panel permissions gate the controls and panels whose API route would answer
   // 403; until `/api/v1/me` answers they stay hidden.
   const { me } = useMe();
-  const permissions = me?.permissions ?? [];
-  const canManageHost = permissions.includes('host:manage');
-  const canRestartServers = permissions.includes('server:restart');
-  const canViewServerAnalytics = permissions.includes('server:view');
-  const canViewVoteAnalytics = permissions.includes('events:view');
+  const canManageHost = hasPermission(me, 'host:manage');
+  const canRestartServers = hasPermission(me, 'server:restart');
+  const canViewServerAnalytics = hasPermission(me, 'server:view');
+  const canViewVoteAnalytics = hasPermission(me, 'events:view');
   // Auxiliary: a transient error keeps the last breakdown.
   const { data: diskBreakdown = null, setData: setDiskBreakdown } = useApiResource<DiskBreakdown>(
     '/api/v1/host/disk-usage',

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -11,8 +10,7 @@ import {
   CardHeader,
   InlineBanner,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { useSectionResource } from '@/lib/use-section-resource';
 
 interface LinkedIssue {
   id: string;
@@ -48,39 +46,13 @@ const STATE_TONE: Record<LinkedIssue['state'], BadgeTone> = {
  * linked ticket, keeping the card free of empty boxes.
  */
 export function IssueLinksSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<LinkedIssuesResponse | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setHidden(false);
-    setError(null);
-    apiResult<LinkedIssuesResponse>(`/api/v1/players/${playerId}/issues`)
-      .then((res) => {
-        if (res.ok) return res.data;
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return null;
-        }
-        throw res.error;
-      })
-      .then((body) => {
-        if (!cancelled && body) setData(body);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeLoadError(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
+  const { data, hidden, errorMessage, refresh } = useSectionResource<LinkedIssuesResponse>(
+    `/api/v1/players/${playerId}/issues`,
+  );
 
   if (hidden) return null;
 
-  if (error) {
+  if (errorMessage) {
     return (
       <Card padding="none" as="section">
         <CardHeader title="Связанные тикеты" />
@@ -88,9 +60,9 @@ export function IssueLinksSection({ playerId }: { playerId: string }) {
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить связанные тикеты"
-            description={error}
+            description={errorMessage}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

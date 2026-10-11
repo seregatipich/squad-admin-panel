@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button, formatAbsolute, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { cachedApiGet } from '@/lib/read-cache';
+import { useCachedResource } from '@/lib/use-polled-resource';
 
 /**
  * Вкладки карточки игрока: каждая лениво грузит свой узкий список (чат,
@@ -22,30 +22,11 @@ function usePanelData<T>(
   path: string | null,
   pick: (body: unknown) => T,
   reloadToken = 0,
-) {
-  const [state, setState] = useState<PanelState<T>>({ status: 'loading' });
-  // pick пересоздаётся на каждый рендер — держать его в deps эффекта значило бы
-  // перезапрашивать вкладку бесконечно. Свежий вызов идёт через ref.
-  const pickRef = useRef(pick);
-  pickRef.current = pick;
-  useEffect(() => {
-    if (!playerId || !path) return;
-    // Токен нужен только как повод перезапустить эффект.
-    void reloadToken;
-    let cancelled = false;
-    setState({ status: 'loading' });
-    cachedApiGet<unknown>(path)
-      .then((body) => {
-        if (!cancelled) setState({ status: 'ok', data: pickRef.current(body) });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ status: 'error' });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId, path, reloadToken]);
-  return state;
+): PanelState<T> {
+  const { data, error } = useCachedResource<unknown>(playerId ? path : null, { reloadToken });
+  if (error) return { status: 'error' };
+  if (data === undefined) return { status: 'loading' };
+  return { status: 'ok', data: pick(data) };
 }
 
 function PanelBody<T extends readonly unknown[]>({

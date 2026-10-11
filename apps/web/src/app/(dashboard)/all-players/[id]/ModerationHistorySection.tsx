@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertDialog,
   Badge,
@@ -19,6 +19,7 @@ import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { moderationActionLabel, moderationActionTone } from '@/lib/moderation-actions';
 import { invalidateReadCache } from '@/lib/read-cache';
+import { useSectionResource } from '@/lib/use-section-resource';
 import {
   authorLabel,
   canDetachEvidence,
@@ -33,6 +34,19 @@ import {
 
 interface ModerationHistoryResponse {
   actions: ModerationHistoryAction[];
+}
+
+/** The rows on screen and whether the API holds more beyond the last page loaded. */
+interface ModerationHistoryPage {
+  actions: ModerationHistoryAction[];
+  hasMore: boolean;
+}
+
+function toPage(body: ModerationHistoryResponse): ModerationHistoryPage {
+  return {
+    actions: body.actions.slice(0, MODERATION_HISTORY_PAGE_SIZE),
+    hasMore: body.actions.length > MODERATION_HISTORY_PAGE_SIZE,
+  };
 }
 
 interface DetachTarget {
@@ -100,13 +114,20 @@ export function ModerationHistorySection({
   /** Called after an evidence link was detached on the server. */
   onEvidenceDetached?: () => void;
 }) {
-  const [actions, setActions] = useState<ModerationHistoryAction[] | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const {
+    data,
+    loading,
+    hidden,
+    errorMessage: error,
+    refresh,
+    setData,
+  } = useSectionResource<ModerationHistoryPage>(moderationActionsUrl(playerId, null), {
+    parse: (body) => toPage(body as ModerationHistoryResponse),
+  });
+  const actions = data?.actions;
+  const hasMore = data?.hasMore ?? false;
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [detachError, setDetachError] = useState<string | null>(null);
   const [detachTarget, setDetachTarget] = useState<DetachTarget | null>(null);
   const [detaching, setDetaching] = useState(false);
@@ -114,38 +135,6 @@ export function ModerationHistorySection({
   const [unbanReason, setUnbanReason] = useState('');
   const [unbanBusy, setUnbanBusy] = useState(false);
   const [unbanError, setUnbanError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    apiResult<ModerationHistoryResponse>(moderationActionsUrl(playerId, null))
-      .then((res) => {
-        if (res.ok) return res.data;
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return null;
-        }
-        throw res.error;
-      })
-      .then((body) => {
-        if (cancelled || !body) return;
-        setActions(body.actions.slice(0, MODERATION_HISTORY_PAGE_SIZE));
-        setHasMore(body.actions.length > MODERATION_HISTORY_PAGE_SIZE);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
 
   async function loadMore() {
     const cursor = actions?.at(-1)?.id;
@@ -156,12 +145,17 @@ export function ModerationHistorySection({
       const body = await apiFetch<ModerationHistoryResponse>(
         moderationActionsUrl(playerId, cursor),
       );
-      const page = body.actions.slice(0, MODERATION_HISTORY_PAGE_SIZE);
-      setActions((current) => {
-        const known = new Set((current ?? []).map((row) => row.id));
-        return [...(current ?? []), ...page.filter((row) => !known.has(row.id))];
+      const page = toPage(body);
+      setData((current) => {
+        const known = new Set((current?.actions ?? []).map((row) => row.id));
+        return {
+          actions: [
+            ...(current?.actions ?? []),
+            ...page.actions.filter((row) => !known.has(row.id)),
+          ],
+          hasMore: page.hasMore,
+        };
       });
-      setHasMore(body.actions.length > MODERATION_HISTORY_PAGE_SIZE);
     } catch (err) {
       setLoadMoreError(describeLoadError(err));
     } finally {
@@ -185,14 +179,16 @@ export function ModerationHistorySection({
         }
         throw res.error;
       }
-      setActions((current) =>
-        current === null
-          ? current
-          : current.map((action) => {
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            actions: current.actions.map((action) => {
               if (action.id !== actionId) return action;
               const evidence = action.evidence.filter((item) => item.id !== mediaId);
               return { ...action, evidence, evidence_count: evidence.length };
             }),
+          },
       );
       invalidateReadCache(`/api/v1/players/${playerId}`);
       onEvidenceDetached?.();
@@ -223,7 +219,7 @@ export function ModerationHistorySection({
       invalidateReadCache(`/api/v1/players/${playerId}`);
       setUnbanTarget(null);
       setUnbanReason('');
-      load();
+      void refresh();
     } catch (err) {
       setUnbanError(describeLoadError(err));
     } finally {
@@ -248,7 +244,7 @@ export function ModerationHistorySection({
             title="Не удалось загрузить историю модерации"
             description={error}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

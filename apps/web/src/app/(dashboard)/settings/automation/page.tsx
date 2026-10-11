@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertDialog,
   Badge,
@@ -33,6 +33,7 @@ import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { sampleFor as sampleForCondition } from './helpers';
 
 interface AutomationRule {
@@ -198,34 +199,20 @@ function sampleFor(rule: AutomationRule): Record<string, unknown> {
 }
 
 export default function AutomationPage() {
-  const [rules, setRules] = useState<AutomationRule[] | null>(null);
-  const [runs, setRuns] = useState<AutomationRun[] | null>(null);
+  const rulesRead = useApiResource<AutomationRule[]>('/api/v1/automation-rules');
+  const runsRead = useApiResource<AutomationRun[]>('/api/v1/automation-runs');
   const { me } = useMe();
+  const rules = rulesRead.data;
+  const runs = runsRead.data;
+  const loadFailed = rulesRead.error !== null || runsRead.error !== null;
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState<Form>({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AutomationRule | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [rulesRes, runsRes] = await Promise.all([
-        apiResult<AutomationRule[]>('/api/v1/automation-rules'),
-        apiResult<AutomationRun[]>('/api/v1/automation-runs'),
-      ]);
-      if (rulesRes.ok) setRules(rulesRes.data);
-      if (runsRes.ok) setRuns(runsRes.data);
-      setLoadFailed(!rulesRes.ok || !runsRes.ok);
-    } catch {
-      setLoadFailed(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = () => Promise.all([rulesRead.refresh(), runsRead.refresh()]);
 
   const canManage = hasPermission(me, 'trigger:edit');
 
