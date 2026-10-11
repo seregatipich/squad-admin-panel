@@ -75,6 +75,29 @@ describe('ExternalBanLocalBanModal', () => {
     expect(call).toBeGreaterThan(1);
   });
 
+  it('explains that the record is already banned on the chosen server', async () => {
+    stubFetch((url) => {
+      if (url === '/api/v1/servers') return new Response(JSON.stringify(SERVERS), { status: 200 });
+      return new Response(JSON.stringify({ error: 'already_banned_locally' }), { status: 409 });
+    });
+    render(
+      <ExternalBanLocalBanModal
+        playerId="player-1"
+        target={TARGET}
+        onClose={() => {}}
+        onBanned={() => {}}
+      />,
+    );
+
+    const select = (await screen.findByRole('combobox', { name: 'Сервер' })) as HTMLSelectElement;
+    await userEvent.selectOptions(select, 'srv-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Забанить' }));
+
+    expect(
+      await screen.findByText('На этом сервере локальный бан по этой записи уже действует.'),
+    ).toBeInTheDocument();
+  });
+
   it('shows the field-level message for a 400 validation error instead of "Bad Request" (#443)', async () => {
     stubFetch((url) => {
       if (url === '/api/v1/servers') return new Response(JSON.stringify(SERVERS), { status: 200 });

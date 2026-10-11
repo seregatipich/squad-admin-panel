@@ -296,8 +296,22 @@ describe('MediaPublishControl — queueing', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }));
       fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
 
-      await screen.findByText(/Не удалось поставить в очередь/);
+      await screen.findByText(/Это направление уже в очереди или опубликовано/);
       expect(screen.getByRole('button', { name: 'Отправить' })).not.toBeDisabled();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'falls back to a generic caption for an unknown queue error',
+    async () => {
+      stubFetch(500, { error: 'boom' });
+      renderControl();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+      await screen.findByText('Не удалось поставить в очередь. Попробуйте ещё раз.');
     },
     TEST_TIMEOUT_MS,
   );
@@ -398,6 +412,60 @@ describe('MediaPublishControl — a failed publication can be retried, not stuck
 
       // Once removed, the destination is free again and the publish action returns.
       await screen.findByRole('button', { name: 'Опубликовать' });
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('MediaPublishControl — retrying a failed destination', () => {
+  it(
+    'offers and pre-selects the failed destination and replaces its row instead of duplicating it',
+    async () => {
+      const failed = publication({
+        id: 'pub-tg',
+        destination: 'telegram',
+        status: 'failed',
+        error: 'telegram_rate_limited',
+      });
+      const fetchImpl = vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ items: [{ ...failed, status: 'queued', error: null }] }), {
+          status: 201,
+        }),
+      );
+      vi.stubGlobal('fetch', fetchImpl);
+      renderControl({ publications: [failed] });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }));
+      expect(screen.getByRole('checkbox', { name: 'Telegram' })).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+      await screen.findByText('в очереди');
+      const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+      expect(JSON.parse(String(init.body)).destinations).toContain('telegram');
+      expect(screen.getAllByText('Telegram')).toHaveLength(1);
+      expect(screen.queryByText('ошибка')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('MediaPublishControl — removing a publication', () => {
+  // Regression: the error from «Убрать» was stored in the picking-only banner,
+  // so a refused removal showed nothing.
+  it(
+    'shows the refusal outside the destination picker',
+    async () => {
+      stubFetch(409, { error: 'publication_in_progress' });
+      renderControl({
+        publications: [publication({ destination: 'youtube', status: 'failed' })],
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Убрать' }));
+
+      expect(
+        await screen.findByText(/Публикация сейчас загружается: убрать её нельзя/),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Отправить' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

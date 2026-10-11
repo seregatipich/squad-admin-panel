@@ -22,6 +22,13 @@ const idParam = z.object({ id: z.guid() });
 
 const REINDEX_DAYS_MAX = 365;
 
+/**
+ * Largest raw `pattern` the body schema accepts. Above this the request is a
+ * plain 400; between `CHAT_FLAG_PATTERN_MAX` and this the domain validator
+ * answers with a descriptive 422.
+ */
+const PATTERN_INPUT_MAX = 1024;
+
 const listQuery = z.object({
   search: z.string().trim().max(256).optional(),
   pattern_type: patternTypeSchema.optional(),
@@ -29,7 +36,7 @@ const listQuery = z.object({
 });
 
 const createBody = z.object({
-  pattern: z.string(),
+  pattern: z.string().max(PATTERN_INPUT_MAX),
   pattern_type: patternTypeSchema.default('word'),
   locale: localeSchema.default('all'),
   enabled: z.boolean().default(true),
@@ -37,7 +44,7 @@ const createBody = z.object({
 
 const updateBody = z
   .object({
-    pattern: z.string().optional(),
+    pattern: z.string().max(PATTERN_INPUT_MAX).optional(),
     pattern_type: patternTypeSchema.optional(),
     locale: localeSchema.optional(),
     enabled: z.boolean().optional(),

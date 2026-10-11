@@ -277,6 +277,15 @@ describe('POST /api/v1/banned-names — three match types + audit', () => {
     expect(statusCode).toBe(422);
   });
 
+  it('rejects a pattern beyond the 1024-character input cap with 400', async () => {
+    const cookie = await loginAsOwner(h);
+    const { statusCode } = await createRule(cookie, {
+      pattern: 'a'.repeat(1025),
+      match_type: 'substring',
+    });
+    expect(statusCode).toBe(400);
+  });
+
   it('rejects duplicate (pattern, match_type) with 409', async () => {
     const cookie = await loginAsOwner(h);
     const first = await createRule(cookie, { pattern: 'dupe', match_type: 'exact' });
