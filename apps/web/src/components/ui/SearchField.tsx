@@ -6,9 +6,9 @@ import { CloseIcon } from './icons';
 
 /** Поле ввода 32px из §6 дизайн-системы; поля справа — под кнопку очистки. */
 const FIELD_BASE =
-  'h-8 w-full rounded-ctl border border-line bg-bg px-2.5 text-xs text-ink transition-colors duration-150 hover:border-line-2 focus:border-accent focus:outline-none';
+  'h-10 w-full rounded-ctl border border-line bg-bg px-3 text-sm text-ink transition-colors duration-150 placeholder:text-ink-3 hover:border-line-2 focus:border-accent focus:outline-none';
 const FIELD = `${FIELD_BASE} pr-10`;
-const FIELD_WITH_CLEAR = `${FIELD_BASE} pr-8`;
+const FIELD_WITH_CLEAR = `${FIELD_BASE} pr-10`;
 
 export type SearchFieldProps = {
   /** Запрос, применённый к списку прямо сейчас. */
@@ -171,7 +171,7 @@ export function SearchField({
           icon={<CloseIcon className="size-3.5" />}
           label={clearLabel}
           onClick={clear}
-          className="absolute right-0.5 top-0.5"
+          className="absolute right-1 top-1"
         />
       )}
     </div>
