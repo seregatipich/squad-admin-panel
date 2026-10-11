@@ -75,6 +75,7 @@ function TicketBadge({
 export function MatchTable({
   items,
   loading,
+  failed,
   filters,
   filtersApplied,
   now,
@@ -84,6 +85,8 @@ export function MatchTable({
 }: {
   items: MatchListItem[];
   loading: boolean;
+  /** The list request failed: an empty list then means "unknown", not "no matches". */
+  failed: boolean;
   filters: MatchFilters;
   filtersApplied: boolean;
   now: Date;
@@ -101,6 +104,7 @@ export function MatchTable({
       </div>
     );
   }
+  if (!loading && items.length === 0 && failed) return null;
   if (!loading && items.length === 0) {
     return (
       <EmptyState

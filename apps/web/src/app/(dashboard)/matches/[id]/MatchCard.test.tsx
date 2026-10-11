@@ -236,4 +236,106 @@ describe('MatchCard', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  describe('live refresh of an open card', () => {
+    const matchId = '018f1e3a-6f3e-7c3e-9a3e-1234567890ab';
+    const openMatch = () => matchDetail({ ended_at: null, duration_seconds: null });
+
+    it(
+      'keeps the card on screen while the refresh is in flight',
+      async () => {
+        let calls = 0;
+        const fetchMock = vi.fn(() => {
+          calls += 1;
+          if (calls === 1) {
+            return Promise.resolve(new Response(JSON.stringify(openMatch()), { status: 200 }));
+          }
+          return new Promise<Response>(() => {});
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        render(<MatchCard matchId={matchId} />);
+        await screen.findByText('FullTimer');
+
+        liveHandlers.get('server.events.appended')?.({
+          data: { server_id: 'srv-1', kinds: ['match.ended'] },
+        });
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+        expect(screen.getByText('FullTimer')).toBeInTheDocument();
+        expect(screen.queryByText('Загрузка матча')).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      'keeps the last good card when the refresh fails',
+      async () => {
+        let calls = 0;
+        const fetchMock = vi.fn(() => {
+          calls += 1;
+          if (calls === 1) {
+            return Promise.resolve(new Response(JSON.stringify(openMatch()), { status: 200 }));
+          }
+          return Promise.resolve(new Response(null, { status: 500 }));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        render(<MatchCard matchId={matchId} />);
+        await screen.findByText('FullTimer');
+
+        liveHandlers.get('server.events.appended')?.({
+          data: { server_id: 'srv-1', kinds: ['match.ended'] },
+        });
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(screen.getByText('FullTimer')).toBeInTheDocument();
+        expect(screen.queryByText('Не удалось открыть матч')).not.toBeInTheDocument();
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      'shows the new state once the refresh answers',
+      async () => {
+        let calls = 0;
+        const fetchMock = vi.fn(() => {
+          calls += 1;
+          const body =
+            calls === 1
+              ? openMatch()
+              : matchDetail({ ended_at: '2026-05-21T11:00:00.000Z', duration_seconds: 3600 });
+          return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        render(<MatchCard matchId={matchId} />);
+        await screen.findByText('Идёт');
+
+        liveHandlers.get('server.events.appended')?.({
+          data: { server_id: 'srv-1', kinds: ['match.ended'] },
+        });
+        await vi.waitFor(() => expect(screen.queryByText('Идёт')).not.toBeInTheDocument());
+      },
+      TEST_TIMEOUT_MS,
+    );
+  });
+
+  it(
+    'reports an initial load failure in Russian with a retry',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(new Response(null, { status: 500 }))),
+      );
+
+      render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
+
+      expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+      expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
