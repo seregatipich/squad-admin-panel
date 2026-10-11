@@ -285,6 +285,9 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
               chat_commands_enabled: settingsRow.chatCommandsEnabled,
               rules_text: settingsRow.rulesText,
               archive_logs_to_backup: settingsRow.archiveLogsToBackup,
+              memory_high_mb: settingsRow.memoryHighMb,
+              memory_max_mb: settingsRow.memoryMaxMb,
+              pids_limit: settingsRow.pidsLimit,
             }
           : null,
         rcon_status,

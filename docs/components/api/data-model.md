@@ -23,7 +23,8 @@ Used by `POST /api/v1/servers`. Source: `packages/shared-types/src/api.ts`.
 | `max_players` | integer | no | 1–100, default 100 |
 | `tickrate` | integer | no | 10–120, default 50 |
 | `extra_args` | `""` | no | only the unset value; anything else → 400 (#53) |
-| `launch_args_override`, `cpu_affinity`, `cpu_weight`, `niceness`, `memory_high_mb`, `memory_max_mb`, `io_weight` | `null` | no | only `null`; a value → 400 — the container is never started with these (#53) |
+| `launch_args_override`, `cpu_affinity`, `cpu_weight`, `niceness`, `io_weight` | `null` | no | only `null`; a value → 400 — the container is never started with these (#53) |
+| `memory_high_mb`, `memory_max_mb` | `null` | no | only `null` at creation; set the limits afterwards with `PUT /servers/:id/settings` (#157) |
 
 ### `createRole` body
 

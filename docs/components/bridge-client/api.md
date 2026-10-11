@@ -178,6 +178,9 @@ Spawns a new Squad server container. Timeout: 60 s.
 | `saved_host` | `string` | host path for Saved bind-mount |
 | `depot_volume` | `string` | named volume for the SteamCMD depot |
 | `ulimit_nofile` | `number` | optional open-file ulimit |
+| `memory_mb` | `number \| null` | optional hard memory limit in MiB (`--memory`, swap capped to the same value), 256–1 048 576; omitted/`null` = unlimited (#157) |
+| `memory_reservation_mb` | `number \| null` | optional soft memory limit in MiB (`--memory-reservation`), at most `memory_mb`, same range; omitted/`null` = none (#157) |
+| `pids_limit` | `number \| null` | optional cap on the container's processes and threads (`--pids-limit`), 64–32 768; omitted/`null` = unlimited (#157) |
 
 Returns `{ container_id: string; status: 'started' }`.
 

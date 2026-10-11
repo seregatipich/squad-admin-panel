@@ -101,8 +101,20 @@ type ContainerRunSpec struct {
 	SavedHost    string
 	DepotVolume  string
 	UlimitNofile int
+	// MemoryMB is the hard memory limit in MiB (`--memory`, swap disabled so
+	// the limit is the real ceiling). MemoryReservationMB is the soft limit
+	// (`--memory-reservation`) the kernel reclaims towards under host memory
+	// pressure. PidsLimit caps the container's processes and threads
+	// (`--pids-limit`). Zero leaves the respective limit unset (unlimited),
+	// which keeps the behaviour of callers that predate these fields.
+	MemoryMB            int
+	MemoryReservationMB int
+	PidsLimit           int
 }
 
+// Run starts the squad-server container for spec.ServerID and returns its
+// container id. Every field is validated against the bridge allowlists before
+// a docker argument is built.
 func (d *DockerRunner) Run(ctx context.Context, spec ContainerRunSpec) (string, error) {
 	if err := validate.ServerUUID(spec.ServerID); err != nil {
 		return "", err
@@ -137,6 +149,19 @@ func (d *DockerRunner) Run(ctx context.Context, spec ContainerRunSpec) (string, 
 		if err := validate.ServerPort(port.value); err != nil {
 			return "", fmt.Errorf("%s port: %w", port.name, err)
 		}
+	}
+	if err := validate.ServerMemoryMB("memory limit", spec.MemoryMB); err != nil {
+		return "", err
+	}
+	if err := validate.ServerMemoryMB("memory reservation", spec.MemoryReservationMB); err != nil {
+		return "", err
+	}
+	if spec.MemoryMB != 0 && spec.MemoryReservationMB > spec.MemoryMB {
+		return "", fmt.Errorf("%w: %w: memory reservation %d MiB exceeds memory limit %d MiB",
+			validate.ErrForbidden, validate.ErrInvalidArgs, spec.MemoryReservationMB, spec.MemoryMB)
+	}
+	if err := validate.ServerPidsLimit(spec.PidsLimit); err != nil {
+		return "", err
 	}
 	if spec.UlimitNofile <= 0 {
 		spec.UlimitNofile = 65536
@@ -181,6 +206,22 @@ func (d *DockerRunner) Run(ctx context.Context, spec ContainerRunSpec) (string, 
 		"--security-opt", "no-new-privileges",
 	}
 	args = append(args, containerLogRotationArgs...)
+	// Limits are validated integers formatted here, never caller text. The
+	// swap limit equals the memory limit: without it docker lets the container
+	// swap up to twice the limit, which turns an out-of-memory kill into host
+	// swap thrash.
+	if spec.MemoryMB != 0 {
+		args = append(args,
+			"--memory", fmt.Sprintf("%dm", spec.MemoryMB),
+			"--memory-swap", fmt.Sprintf("%dm", spec.MemoryMB),
+		)
+	}
+	if spec.MemoryReservationMB != 0 {
+		args = append(args, "--memory-reservation", fmt.Sprintf("%dm", spec.MemoryReservationMB))
+	}
+	if spec.PidsLimit != 0 {
+		args = append(args, "--pids-limit", strconv.Itoa(spec.PidsLimit))
+	}
 	args = append(args,
 		"-v", spec.DepotVolume+":/squad:ro",
 		"-v", configsHost+":/squad/SquadGame/ServerConfig:rw",

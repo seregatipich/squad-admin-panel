@@ -317,6 +317,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
             niceness: archiveSettings.niceness,
             memoryHighMb: archiveSettings.memoryHighMb,
             memoryMaxMb: archiveSettings.memoryMaxMb,
+            pidsLimit: archiveSettings.pidsLimit,
             ioWeight: archiveSettings.ioWeight,
           });
           const rconPassword = randomBytes(24).toString('base64url');

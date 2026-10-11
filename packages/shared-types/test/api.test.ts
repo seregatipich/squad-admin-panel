@@ -372,6 +372,23 @@ describe('server settings page response schemas (#86 finding 656)', () => {
     expect(parsed.server).not.toHaveProperty('secret');
   });
 
+  it('defaults the resource limits to unlimited and keeps the ones the API sends', () => {
+    const legacy = serverSettingsView.parse(settings);
+    expect(legacy.memory_high_mb).toBeNull();
+    expect(legacy.memory_max_mb).toBeNull();
+    expect(legacy.pids_limit).toBeNull();
+
+    const limited = serverSettingsView.parse({
+      ...settings,
+      memory_high_mb: 6144,
+      memory_max_mb: 8192,
+      pids_limit: 2048,
+    });
+    expect([limited.memory_high_mb, limited.memory_max_mb, limited.pids_limit]).toEqual([
+      6144, 8192, 2048,
+    ]);
+  });
+
   it('accepts null settings but rejects a missing server or a mistyped port', () => {
     expect(
       serverDetailResponse.safeParse({ server: { status: 's', display_name: 'A' }, settings: null })

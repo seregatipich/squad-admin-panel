@@ -56,3 +56,31 @@ func TestServerPort(t *testing.T) {
 		}
 	}
 }
+
+func TestServerMemoryMB(t *testing.T) {
+	for _, good := range []int{0, MinServerMemoryMB, 8192, MaxServerMemoryMB} {
+		if err := ServerMemoryMB("memory", good); err != nil {
+			t.Errorf("memory %d should be allowed: %v", good, err)
+		}
+	}
+	for _, bad := range []int{-1, 1, MinServerMemoryMB - 1, MaxServerMemoryMB + 1} {
+		err := ServerMemoryMB("memory", bad)
+		if !errors.Is(err, ErrForbidden) || !errors.Is(err, ErrInvalidArgs) {
+			t.Errorf("memory %d should be forbidden and invalid, got %v", bad, err)
+		}
+	}
+}
+
+func TestServerPidsLimit(t *testing.T) {
+	for _, good := range []int{0, MinServerPids, 4096, MaxServerPids} {
+		if err := ServerPidsLimit(good); err != nil {
+			t.Errorf("pids %d should be allowed: %v", good, err)
+		}
+	}
+	for _, bad := range []int{-1, 1, MinServerPids - 1, MaxServerPids + 1} {
+		err := ServerPidsLimit(bad)
+		if !errors.Is(err, ErrForbidden) || !errors.Is(err, ErrInvalidArgs) {
+			t.Errorf("pids %d should be forbidden and invalid, got %v", bad, err)
+		}
+	}
+}
