@@ -38,7 +38,6 @@ apps/workers/ban-sync/
     manual-queue.ts   - runManualQueueLoop(): XREADGROUP consumer for bansync:manual
     events.ts         - bansync.* envelopes, persistAndPublish()
     alerts.ts         - raiseBanSyncFailureAlert()
-    crypto.ts         - AES-256-GCM decryption of auth_header_encrypted
   test/               - 13 files, see testing.md
   vitest.config.ts
 ```

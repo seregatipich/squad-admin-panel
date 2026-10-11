@@ -85,9 +85,7 @@ const COMMAND_PATTERN = /^!(?<name>stats|rules|report)\b\s*(?<args>.*)$/i;
 
 /**
  * Enqueues an operator RCON command onto worker-rcon's per-server command
- * stream. Mirrors `apps/workers/scheduler/src/deps.ts`'s `sendRconCommand`
- * (the API-side helper in `apps/api/src/lib/rcon-worker-command.ts` cannot be
- * imported from a worker package).
+ * stream, fire-and-forget (see `enqueueRconCommand` in `@squad/shared-types`).
  */
 export async function sendRconCommand(
   redis: RconEnqueue,

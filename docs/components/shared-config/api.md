@@ -54,6 +54,19 @@ configFileClass('Server.cfg');      // 'requires_restart'
 
 ---
 
+## `encryption.ts`
+
+Decryption half of the AES-256-GCM secret envelope the API writes (`apps/api/src/lib/crypto.ts` `encrypt()` + `serialize()`) into `*_encrypted` `bytea` columns. The API and every worker that reads such a column use these functions. Node-only (`node:crypto`): exported from the package index for services, not for the web bundle.
+
+| Export | Description |
+|---|---|
+| `EncryptedBlob` | `{ v: 1, kv, iv, tag, ct }`, the base64 fields of one encryption. |
+| `loadEncryptionKey(base64)` | Decodes `APP_ENCRYPTION_KEY`; throws unless it is exactly 32 bytes. |
+| `deserializeBlob(buf)` | Parses the column value; throws `invalid encrypted blob: ...` for non-JSON bytes, a non-object, a version other than 1, a non-integer `kv` or a field that is not canonical base64. |
+| `decryptString(key, blob)` | Returns the UTF-8 plaintext; throws on an unsupported version, an IV that is not 12 bytes, a tag that is not 16 bytes, or a failed authentication (wrong key, tampered data). |
+
+---
+
 ## `heartbeat.ts`
 
 ### Constants
@@ -94,8 +107,6 @@ stop();
 | `redis` | `HeartbeatRedis` | required | Minimal Redis interface: `set(key, value, 'EX', ttl)` |
 | `name` | `string` | required | Worker name (e.g. `worker-rcon`) |
 | `intervalMs` | `number` | `HEARTBEAT_INTERVAL_MS` | Publish frequency |
-| `ttlSeconds` | `number` | `HEARTBEAT_TTL_SECONDS` | Redis key TTL |
-| `version` | `string` | undefined | Binary version published in the heartbeat |
 | `onError` | `(err: Error) => void` | undefined | Called on Redis set failure |
 | `statusFn` | `() => string \| undefined` | undefined | Returns a short ad-hoc status string |
 | `shouldPublish` | `() => boolean` | always publish | Evaluated before every beat; a beat is skipped while it returns `false`, so a worker whose loop is stuck lets the key age out |
@@ -106,7 +117,7 @@ A heartbeat timer runs independently of the work loop. A worker marks progress e
 
 | Export | Description |
 |---|---|
-| `createProgressGate({ staleAfterMs, now? })` | Returns `{ markProgress(), isStale(), shouldPublish() }`. Starts fresh, goes stale after `staleAfterMs` without `markProgress()` and becomes fresh again on the next call. |
+| `createProgressGate({ staleAfterMs })` | Returns `{ markProgress(), shouldPublish() }`. Starts fresh, goes stale after `staleAfterMs` without `markProgress()` and becomes fresh again on the next call. |
 | `tickStaleAfterMs(intervalMs, allowanceMs = DEFAULT_ITERATION_ALLOWANCE_MS)` | `intervalMs × 3 + allowanceMs` (the allowance defaults to 10 min, the worker statement timeout). |
 | `allProgressing(gates)` | A single `shouldPublish` that is `true` only while every gate is fresh, for workers with several loops (`log-ingest`: reconcile + two stream consumers; `discord`: notify + role sync). The array is read on every beat, so gates added later count. |
 

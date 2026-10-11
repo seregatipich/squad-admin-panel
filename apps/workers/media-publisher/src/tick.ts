@@ -166,6 +166,127 @@ function sessionPatch(outcome: { uploadSessionUrl?: string | null }): {
     : { uploadSessionUrl: outcome.uploadSessionUrl };
 }
 
+type PublishedOutcome = Extract<PublishOutcome, { ok: true }>;
+type FailedOutcome = Extract<PublishOutcome, { ok: false }>;
+
+/** Records a permanent failure: the job leaves the queue in `failed`. */
+async function failPermanently(
+  deps: MediaPublisherTickDeps,
+  job: MediaPublicationJob,
+  error: string,
+  attempts: number,
+  result: MediaPublisherTickResult,
+): Promise<void> {
+  await deps.markFailed(job.id, error, attempts);
+  result.failed += 1;
+  await deps.diag.emit({
+    component: 'worker-media-publisher',
+    kind: 'media_publish.failed',
+    severity: 'error',
+    message: `publication to ${job.destination} failed permanently`,
+    payload: { publication_id: job.id, destination: job.destination, error, attempts },
+  });
+}
+
+/** Records a successful publication and releases the local file when the setting asks for it. */
+async function recordPublished(
+  deps: MediaPublisherTickDeps,
+  job: MediaPublicationJob,
+  outcome: PublishedOutcome,
+  now: Date,
+  result: MediaPublisherTickResult,
+): Promise<void> {
+  await deps.markPublished(
+    job.id,
+    { externalId: outcome.externalId, externalUrl: outcome.externalUrl },
+    now,
+  );
+  result.published += 1;
+  if (await deps.releaseIfEnabled(job, outcome.externalUrl)) result.released += 1;
+  await deps.diag.emit({
+    component: 'worker-media-publisher',
+    kind: 'media_publish.published',
+    severity: 'info',
+    message: `published media ${job.mediaId} to ${job.destination}`,
+    payload: {
+      publication_id: job.id,
+      media_id: job.mediaId,
+      destination: job.destination,
+      external_id: outcome.externalId,
+    },
+  });
+}
+
+/**
+ * Quota is a wall, not a fault: hold the attempt counter and wait out the
+ * window. The row stays `queued`, which is what the UI shows as retrying.
+ */
+async function waitOutQuota(
+  deps: MediaPublisherTickDeps,
+  job: MediaPublicationJob,
+  outcome: FailedOutcome,
+  now: Date,
+  result: MediaPublisherTickResult,
+): Promise<void> {
+  const nextAttemptAt = new Date(
+    now.getTime() + (outcome.retryAfterMs ?? computeBackoffMs(job.attempts + 1)),
+  );
+  await deps.markRetry(job.id, {
+    attempts: job.attempts,
+    error: outcome.error,
+    nextAttemptAt,
+    ...sessionPatch(outcome),
+  });
+  result.retried += 1;
+  await deps.diag.emit({
+    component: 'worker-media-publisher',
+    kind: 'media_publish.retry',
+    severity: 'warn',
+    message: `${job.destination} quota reached; deferring publication`,
+    payload: {
+      publication_id: job.id,
+      destination: job.destination,
+      error: outcome.error,
+      next_attempt_at: nextAttemptAt.toISOString(),
+      quota: true,
+    },
+  });
+}
+
+/** Schedules another attempt after a retryable failure, backing off from the attempt count. */
+async function scheduleRetry(
+  deps: MediaPublisherTickDeps,
+  job: MediaPublicationJob,
+  outcome: FailedOutcome,
+  attempts: number,
+  now: Date,
+  result: MediaPublisherTickResult,
+): Promise<void> {
+  const nextAttemptAt = new Date(
+    now.getTime() + (outcome.retryAfterMs ?? computeBackoffMs(attempts)),
+  );
+  await deps.markRetry(job.id, {
+    attempts,
+    error: outcome.error,
+    nextAttemptAt,
+    ...sessionPatch(outcome),
+  });
+  result.retried += 1;
+  await deps.diag.emit({
+    component: 'worker-media-publisher',
+    kind: 'media_publish.retry',
+    severity: 'warn',
+    message: `publication to ${job.destination} will be retried`,
+    payload: {
+      publication_id: job.id,
+      destination: job.destination,
+      error: outcome.error,
+      attempts,
+      next_attempt_at: nextAttemptAt.toISOString(),
+    },
+  });
+}
+
 /** Publishes one claimed job and records its outcome, tallying it into `result`. */
 async function processJob(
   deps: MediaPublisherTickDeps,
@@ -176,20 +297,7 @@ async function processJob(
   if (job.interrupted && job.attempts >= MEDIA_PUBLISH_MAX_ATTEMPTS) {
     // An upload that keeps dying with the worker (a file that OOMs it, say)
     // must end in 'failed' rather than be reclaimed forever.
-    await deps.markFailed(job.id, MEDIA_PUBLISH_INTERRUPTED_ERROR, job.attempts);
-    result.failed += 1;
-    await deps.diag.emit({
-      component: 'worker-media-publisher',
-      kind: 'media_publish.failed',
-      severity: 'error',
-      message: `publication to ${job.destination} failed permanently`,
-      payload: {
-        publication_id: job.id,
-        destination: job.destination,
-        error: MEDIA_PUBLISH_INTERRUPTED_ERROR,
-        attempts: job.attempts,
-      },
-    });
+    await failPermanently(deps, job, MEDIA_PUBLISH_INTERRUPTED_ERROR, job.attempts, result);
     return;
   }
 
@@ -216,97 +324,18 @@ async function processJob(
   }
 
   if (outcome.ok) {
-    await deps.markPublished(
-      job.id,
-      { externalId: outcome.externalId, externalUrl: outcome.externalUrl },
-      now,
-    );
-    result.published += 1;
-    if (await deps.releaseIfEnabled(job, outcome.externalUrl)) result.released += 1;
-    await deps.diag.emit({
-      component: 'worker-media-publisher',
-      kind: 'media_publish.published',
-      severity: 'info',
-      message: `published media ${job.mediaId} to ${job.destination}`,
-      payload: {
-        publication_id: job.id,
-        media_id: job.mediaId,
-        destination: job.destination,
-        external_id: outcome.externalId,
-      },
-    });
+    await recordPublished(deps, job, outcome, now, result);
     return;
   }
-
   if (outcome.quota) {
-    // Quota is a wall, not a fault: hold the attempt counter and wait out the
-    // window. The row stays `queued`, which is what the UI shows as retrying.
-    const nextAttemptAt = new Date(
-      now.getTime() + (outcome.retryAfterMs ?? computeBackoffMs(job.attempts + 1)),
-    );
-    await deps.markRetry(job.id, {
-      attempts: job.attempts,
-      error: outcome.error,
-      nextAttemptAt,
-      ...sessionPatch(outcome),
-    });
-    result.retried += 1;
-    await deps.diag.emit({
-      component: 'worker-media-publisher',
-      kind: 'media_publish.retry',
-      severity: 'warn',
-      message: `${job.destination} quota reached; deferring publication`,
-      payload: {
-        publication_id: job.id,
-        destination: job.destination,
-        error: outcome.error,
-        next_attempt_at: nextAttemptAt.toISOString(),
-        quota: true,
-      },
-    });
+    await waitOutQuota(deps, job, outcome, now, result);
     return;
   }
 
   const attempts = job.attempts + 1;
   if (!outcome.retryable || attempts >= MEDIA_PUBLISH_MAX_ATTEMPTS) {
-    await deps.markFailed(job.id, outcome.error, attempts);
-    result.failed += 1;
-    await deps.diag.emit({
-      component: 'worker-media-publisher',
-      kind: 'media_publish.failed',
-      severity: 'error',
-      message: `publication to ${job.destination} failed permanently`,
-      payload: {
-        publication_id: job.id,
-        destination: job.destination,
-        error: outcome.error,
-        attempts,
-      },
-    });
+    await failPermanently(deps, job, outcome.error, attempts, result);
     return;
   }
-
-  const nextAttemptAt = new Date(
-    now.getTime() + (outcome.retryAfterMs ?? computeBackoffMs(attempts)),
-  );
-  await deps.markRetry(job.id, {
-    attempts,
-    error: outcome.error,
-    nextAttemptAt,
-    ...sessionPatch(outcome),
-  });
-  result.retried += 1;
-  await deps.diag.emit({
-    component: 'worker-media-publisher',
-    kind: 'media_publish.retry',
-    severity: 'warn',
-    message: `publication to ${job.destination} will be retried`,
-    payload: {
-      publication_id: job.id,
-      destination: job.destination,
-      error: outcome.error,
-      attempts,
-      next_attempt_at: nextAttemptAt.toISOString(),
-    },
-  });
+  await scheduleRetry(deps, job, outcome, attempts, now, result);
 }
