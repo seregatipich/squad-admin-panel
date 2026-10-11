@@ -6,11 +6,6 @@ export interface ServerOption {
   display_name: string;
 }
 
-/** The subset of `/api/v1/me` both clan pages need to gate the "manage clans" UI. */
-export interface MeResponse {
-  can_manage_clans: boolean;
-}
-
 export interface PriorityBadge {
   label: string;
   tone: BadgeTone;

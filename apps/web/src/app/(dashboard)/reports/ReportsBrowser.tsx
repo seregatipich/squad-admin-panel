@@ -18,8 +18,8 @@ import {
 import { apiFetch } from '@/lib/api';
 import type { ReportListItem, ReportLiveView, ReportStatus } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
 import {
   buildApiQuery,
   buildQueryString,
@@ -61,8 +61,7 @@ export function ReportsBrowser() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { data: me } = useApiResource<{ can_handle_reports?: boolean }>('/api/v1/me');
-  const canHandle = me?.can_handle_reports ?? false;
+  const canHandle = useMe().me?.can_handle_reports ?? false;
   const [view, setView] = useState<'queue' | 'analytics'>('queue');
   const loadRequestId = useRef(0);
   const reportsRef = useRef(reports);
