@@ -102,16 +102,14 @@ export function LogConsole({
     if (!stickToBottomRef.current) return;
     const el = scrollerRef.current;
     if (!el) return;
-    programmaticScrollRef.current = true;
-    el.scrollTop = el.scrollHeight;
+    if (scrollToBottom(el)) programmaticScrollRef.current = true;
   }, [lines]);
 
   const jumpToLatest = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
     stickToBottomRef.current = true;
-    programmaticScrollRef.current = true;
-    el.scrollTop = el.scrollHeight;
+    if (scrollToBottom(el)) programmaticScrollRef.current = true;
     setAtBottom(true);
   }, []);
 
@@ -190,6 +188,18 @@ export function LogConsole({
       ) : null}
     </div>
   );
+}
+
+/**
+ * Scrolls `el` to its end and reports whether the position actually moved.
+ * The browser fires a `scroll` event only for a move, so the caller may arm its
+ * "programmatic scroll" flag only then — an armed flag with no event coming
+ * would swallow the operator's next real scroll.
+ */
+function scrollToBottom(el: HTMLElement): boolean {
+  const before = el.scrollTop;
+  el.scrollTop = el.scrollHeight;
+  return el.scrollTop !== before;
 }
 
 function formatTime(ts: string): string {

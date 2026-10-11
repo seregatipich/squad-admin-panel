@@ -142,6 +142,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canViewIps = me?.permissions.includes('player:view_ips') ?? false;
   const canUnban = me?.permissions.includes('mod:unban') ?? false;
+  const canSetFlags = me?.permissions.includes('player:set_flags') ?? false;
   const canAccessPanel = me?.permissions.includes('player:view') ?? false;
   const canManageEconomy = me?.can_manage_economy ?? false;
   const canViewServers = me?.permissions.includes('server:view') ?? false;
@@ -212,7 +213,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
 
       <NickBanSection nick={player.canonical_name} refreshKey={nickBanRefreshKey} />
 
-      <PlayerMarks playerId={playerId} />
+      <PlayerMarks playerId={playerId} canEdit={canSetFlags} />
 
       <WhitelistQuickAction
         playerId={playerId}
