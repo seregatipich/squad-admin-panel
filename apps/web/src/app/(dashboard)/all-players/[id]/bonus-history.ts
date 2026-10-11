@@ -214,6 +214,9 @@ const PURCHASE_ERROR_TEXT: Record<string, string> = {
   already_subscribed: 'У игрока уже есть активная VIP-подписка.',
   subscription_not_found: 'Подписка не найдена — обновите список.',
   forbidden: 'Недостаточно прав: нужны can_manage_economy и can_assign_roles.',
+  role_exceeds_actor_permissions: 'Роль привилегии шире ваших прав — выдать её нельзя.',
+  cannot_change_own_role: 'Нельзя выдавать привилегию самому себе.',
+  target_outranks_actor: 'У игрока права выше ваших — менять его роль нельзя.',
 };
 
 /**
