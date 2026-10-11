@@ -8,7 +8,7 @@ import {
   hashApiToken,
   looksLikeApiToken,
 } from '../lib/api-tokens.js';
-import { loadAuthContext, narrowToTokenScopes } from '../lib/rbac.js';
+import { loadAuthContext, narrowToTokenScopes, toSnakeCase } from '../lib/rbac.js';
 import { refreshSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
 
 export const SESSION_COOKIE = '__Host-sid';
@@ -177,11 +177,6 @@ export default fp(async (app) => {
     }
   });
 });
-
-/** `canManageClans` → `can_manage_clans`: the spelling of role flags in the API. */
-function toSnakeCase(flag: string): string {
-  return flag.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-}
 
 async function touchApiTokenLastUsed(app: FastifyInstance, tokenId: string): Promise<void> {
   const lockKey = `api-token-touch:${tokenId}`;
