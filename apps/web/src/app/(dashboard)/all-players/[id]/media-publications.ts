@@ -5,6 +5,8 @@
  * unit tests, per this app's coverage split.
  */
 
+import type { ApiError } from '@/lib/api';
+
 export type MediaPublicationDestination = 'youtube' | 'telegram';
 type MediaPublicationStatus = 'queued' | 'uploading' | 'published' | 'failed';
 
@@ -84,6 +86,24 @@ export function occupiedDestinations(
   publications: readonly MediaPublication[],
 ): Set<MediaPublicationDestination> {
   return new Set(publications.filter((p) => p.status !== 'failed').map((p) => p.destination));
+}
+
+const REQUEST_ERROR_LABELS: Record<string, string> = {
+  already_queued: 'Это направление уже в очереди или опубликовано. Статусы обновлены.',
+  publication_in_progress: 'Публикация сейчас загружается: убрать её нельзя, дождитесь результата.',
+  publication_not_found: 'Публикация не найдена: возможно, её уже убрали.',
+  destination_unsupported_for_kind: 'Выбранное направление не принимает этот тип файла.',
+  not_a_stored_file: 'У записи нет локального файла для выгрузки.',
+  media_not_found: 'Файл не найден: возможно, он удалён.',
+};
+
+/**
+ * Russian caption for a rejected publish or remove request: the API's error
+ * code when it is a known one, else `fallback` (the caller's generic text).
+ */
+export function publicationRequestErrorLabel(error: ApiError, fallback: string): string {
+  const code = error.jsonBody<{ error?: unknown }>()?.error;
+  return (typeof code === 'string' ? REQUEST_ERROR_LABELS[code] : undefined) ?? fallback;
 }
 
 /**
