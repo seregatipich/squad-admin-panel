@@ -39,6 +39,9 @@ const discordUrl = z
   .max(2048)
   .refine((value) => new URL(value).protocol === 'https:', 'discord_url must use https');
 
+/** Longest dot-path or column name accepted in a source's `parser_config`. */
+const PARSER_PATH_MAX = 256;
+
 const FIELD_PATH_KEYS = [
   'steam_id64',
   'eos_id',
@@ -52,11 +55,18 @@ const FIELD_PATH_KEYS = [
 /** Flags every recognised `parser_config.fields` entry whose dot-path is not a string. */
 function requireStringFieldPaths(fields: Record<string, unknown>, ctx: z.RefinementCtx): void {
   for (const key of FIELD_PATH_KEYS) {
-    if (fields[key] !== undefined && typeof fields[key] !== 'string') {
+    const path = fields[key];
+    if (path !== undefined && typeof path !== 'string') {
       ctx.addIssue({
         code: 'custom',
         path: [key],
         message: 'must be a dot-path string',
+      });
+    } else if (typeof path === 'string' && path.length > PARSER_PATH_MAX) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `dot-path must be at most ${PARSER_PATH_MAX} characters`,
       });
     }
   }
@@ -70,13 +80,18 @@ function requireStringFieldPaths(fields: Record<string, unknown>, ctx: z.Refinem
  * with configs already stored.
  */
 const parserConfig = z.looseObject({
-  list_path: z.string().optional(),
+  list_path: z.string().max(PARSER_PATH_MAX).optional(),
   fields: z.object({}).catchall(z.unknown()).superRefine(requireStringFieldPaths).optional(),
   csv: z
     .looseObject({
       delimiter: z.string().length(1).optional(),
       has_header: z.boolean().optional(),
-      columns: z.record(z.string(), z.union([z.number(), z.string()])).optional(),
+      columns: z
+        .record(
+          z.string().max(PARSER_PATH_MAX),
+          z.union([z.number(), z.string().max(PARSER_PATH_MAX)]),
+        )
+        .optional(),
     })
     .optional(),
 });

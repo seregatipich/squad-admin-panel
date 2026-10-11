@@ -138,6 +138,9 @@ export function ReportPlayerSection({
   }
 
   function closeWithoutSending() {
+    // The header cross stays active while a send is in flight; closing then
+    // would delete the evidence the report being created references.
+    if (submitting) return;
     discardMedia(attached.map((item) => item.id));
     setAttached([]);
     setModalOpen(false);
@@ -153,11 +156,16 @@ export function ReportPlayerSection({
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch('/api/v1/media', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
+      let res: Response;
+      try {
+        res = await fetch('/api/v1/media', {
+          method: 'POST',
+          credentials: 'include',
+          body: formData,
+        });
+      } catch {
+        throw new Error('Не удалось связаться с сервером');
+      }
       if (!res.ok) {
         const errBody = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(mapUploadError(res.status, errBody.error));

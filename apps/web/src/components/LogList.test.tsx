@@ -42,6 +42,7 @@ function stubFetch() {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -225,5 +226,96 @@ describe('LogList', () => {
       fractionalSecondDigits: 3,
     });
     expect(screen.getByText(expected)).toBeInTheDocument();
+  });
+
+  it('exports with the filters that are active in the list', async () => {
+    stubFetch();
+    render(<LogList servers={SERVERS} canExport={true} />);
+    await screen.findByText('запрос обработан');
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Минимальный уровень' }), {
+      target: { value: 'warn' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Сервер' }), {
+      target: { value: 'srv-1' },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'rcon' }));
+
+    await waitFor(() => {
+      const href = screen.getByRole('link', { name: 'Экспорт' }).getAttribute('href') ?? '';
+      const url = new URL(href, 'http://x');
+      expect(url.pathname).toBe('/api/v1/logs/export');
+      expect(url.searchParams.get('lvl')).toBe('warn');
+      expect(url.searchParams.get('srv')).toBe('srv-1');
+      expect(url.searchParams.get('src')).not.toContain('R');
+      expect(url.searchParams.has('limit')).toBe(false);
+    });
+  });
+
+  // Regression: a poll slower than the 1 s tick used to overlap the next one,
+  // and both prepended the same rows.
+  it('does not start another poll while the previous one is still in flight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const pollUrls: string[] = [];
+    const fetchMock = vi.fn((url: string) => {
+      if (!url.includes('after=')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ entries: ENTRIES, newest_scanned_id: '5-0' })),
+        );
+      }
+      pollUrls.push(url);
+      return new Promise<Response>(() => undefined);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LogList servers={SERVERS} canExport={true} />);
+    await vi.waitFor(() => expect(screen.getByText('запрос обработан')).toBeInTheDocument());
+
+    await vi.advanceTimersByTimeAsync(4000);
+
+    expect(pollUrls).toHaveLength(1);
+  });
+
+  // Regression: a poll that answered after a filter change prepended the old
+  // filter's rows to the new list.
+  it('drops a poll response that arrives after the filter changed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const stale = {
+      id: 'stale-1',
+      ts: Date.parse('2026-07-23T10:00:02.000Z'),
+      source: 'api',
+      level: 'info',
+      msg: 'запись прошлого фильтра',
+    };
+    const heldPolls: Array<(response: Response) => void> = [];
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes('after=')) {
+        return new Promise<Response>((resolve) => {
+          heldPolls.push(resolve);
+        });
+      }
+      const filtered = url.includes('lvl=error');
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ entries: filtered ? [] : ENTRIES, newest_scanned_id: '5-0' }),
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LogList servers={SERVERS} canExport={true} />);
+    await vi.waitFor(() => expect(screen.getByText('запрос обработан')).toBeInTheDocument());
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('after='))).toBe(true),
+    );
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Минимальный уровень' }), {
+      target: { value: 'error' },
+    });
+    await vi.waitFor(() => expect(screen.getByText('Ничего не нашлось')).toBeInTheDocument());
+    // The first held poll belongs to the filter that was just replaced.
+    heldPolls[0]?.(new Response(JSON.stringify({ entries: [stale], newest_scanned_id: '6-0' })));
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(screen.queryByText('запись прошлого фильтра')).not.toBeInTheDocument();
   });
 });
