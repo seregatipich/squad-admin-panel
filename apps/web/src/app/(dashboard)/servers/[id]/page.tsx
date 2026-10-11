@@ -155,9 +155,11 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
     pauseWhenHidden: true,
   });
   // Permission fetch is best-effort; chat UI simply stays hidden without it.
-  const { data: me } = useApiResource<{ squad_permissions?: string[]; permissions?: string[] }>(
-    '/api/v1/me',
-  );
+  const { data: me } = useApiResource<{
+    squad_permissions?: string[];
+    permissions?: string[];
+    combat_view?: boolean;
+  }>('/api/v1/me');
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canChangeMap = me?.squad_permissions?.includes('changemap') ?? false;
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
@@ -483,6 +485,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
         canChat={canChat}
         modPermissions={modPermissions}
         panelPermissions={me?.permissions ?? []}
+        canViewCombat={me?.combat_view === true}
       />
 
       {/* 2. Карта — управление матчем, который сейчас идёт. */}
