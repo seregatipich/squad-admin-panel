@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { redisSinkStream } from '../src/log-stream-sink.js';
+import { LOG_SINK_MAX_PENDING_CHARS, redisSinkStream } from '../src/log-stream-sink.js';
 import { defined } from './helpers/defined.js';
 
 interface XaddCall {
@@ -218,6 +218,57 @@ describe('redisSinkStream', () => {
     stream.write(`${JSON.stringify({ level: 30, msg: 'x' })}\n`);
     stream.end();
     await new Promise<void>((resolve) => stream.on('finish', resolve));
+  });
+
+  it('drops an unterminated line past the pending-size cap, through to its newline', async () => {
+    const r = fakeRedis();
+    const stream = redisSinkStream({ redis: r as never, defaultSource: 'api' });
+    stream.write(`{"level":30,"msg":"${'x'.repeat(LOG_SINK_MAX_PENDING_CHARS + 1)}`);
+    stream.write('x'.repeat(1024));
+    stream.write(`"}\n${JSON.stringify({ level: 30, msg: 'good' })}\n`);
+    stream.end();
+    await new Promise<void>((resolve) => stream.on('finish', resolve));
+    expect(r.calls).toHaveLength(1);
+    expect(defined(r.calls[0]).args.flat()).toContain('good');
+  });
+
+  it('ignores a line that parses to a JSON scalar instead of an object', async () => {
+    const r = fakeRedis();
+    const stream = redisSinkStream({ redis: r as never, defaultSource: 'api' });
+    stream.write('1\n"text"\nnull\n[1]\n');
+    stream.end();
+    await new Promise<void>((resolve) => stream.on('finish', resolve));
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it('redacts secret-looking context keys at any depth and masks Discord webhook tokens', async () => {
+    const r = fakeRedis();
+    const stream = redisSinkStream({ redis: r as never, defaultSource: 'rcon' });
+    stream.write(
+      `${JSON.stringify({
+        level: 50,
+        msg: 'connect failed',
+        rcon_password: 'hunter2',
+        authorization: 'Bearer abc',
+        nested: { apiKey: 'k-1', session_token: 't-1', cacheKey: 'players:1' },
+        list: [{ cookie: 'sid=1' }, { key: 'raw' }],
+        webhook: 'https://discord.com/api/webhooks/123/SeCrEt-ToKeN',
+        attempt: 3,
+      })}\n`,
+    );
+    stream.end();
+    await new Promise<void>((resolve) => stream.on('finish', resolve));
+    const args = defined(r.calls[0]).args;
+    const ctx = JSON.parse(String(args[args.indexOf('c') + 1]));
+    expect(ctx).toEqual({
+      rcon_password: '[redacted]',
+      authorization: '[redacted]',
+      nested: { apiKey: '[redacted]', session_token: '[redacted]', cacheKey: 'players:1' },
+      list: [{ cookie: '[redacted]' }, { key: '[redacted]' }],
+      webhook: 'https://discord.com/api/webhooks/123/****',
+      attempt: 3,
+    });
+    expect(JSON.stringify(args)).not.toMatch(/hunter2|Bearer abc|k-1|t-1|sid=1|SeCrEt/);
   });
 
   it('end() with empty buffer does not call writeLine', async () => {

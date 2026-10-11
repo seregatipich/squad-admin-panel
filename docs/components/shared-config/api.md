@@ -175,6 +175,10 @@ const logger = pino({ level: 'info' }, pino.multistream([{ stream: sink }]));
 
 The sink strips pino-http metadata keys (`req`, `res`, `responseTime`, `reqId`, `name`, `pid`, `hostname`, `time`, `v`, `service`) from the `ctx` field to avoid leaking PII or verbose HTTP objects.
 
+The stream is readable from the web UI, so the sink also redacts on its own (the workers' pino instances have no `redact` paths): the value of any `ctx` key, at any depth, whose name contains `password`, `passwd`, `passphrase`, `secret`, `token`, `authorization`, `cookie` or `credential`, ends in `apiKey`/`privateKey`/`encryptionKey`/`licenseKey`/`accessKey`/`sessionKey`/`signingKey`/`secretKey` (case, `_` and `-` ignored), or is exactly `key`, becomes `[redacted]`; Discord webhook tokens anywhere in the line are masked with `redactDiscordSecrets`. A line that is not a JSON object is dropped.
+
+An unterminated line is held until its newline only up to `LOG_SINK_MAX_PENDING_CHARS` (1 MiB); past that the partial line and the rest of it up to the next newline are dropped, so a writer that never sends a newline cannot grow the buffer without bound.
+
 On `redis.xadd` failure the error is written to `process.stderr` once per sink instance (latch prevents log storms).
 
 ---
