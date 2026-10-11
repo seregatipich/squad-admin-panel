@@ -19,6 +19,15 @@ const WORKER_OK_MS = 2 * HEARTBEAT_INTERVAL_MS;
 
 const WORKER_STALE_MS = HEARTBEAT_TTL_SECONDS * 1_000;
 
+/**
+ * Russian status for the `error` code of `GET /api/v1/host/bridge-status`.
+ * The API sends a stable code, never the raw socket error; an unknown code
+ * reads as a plain «отключён» rather than leaking through verbatim.
+ */
+function bridgeErrorText(code: string | undefined): string {
+  return code === 'bridge_unreachable' ? 'недоступен' : 'отключён';
+}
+
 interface ConnectionRow {
   key: string;
   group: 'core' | 'workers';
@@ -75,7 +84,7 @@ export function buildConnectionRows(
     key: 'bridge',
     group: 'core',
     name: 'panel-host-bridge',
-    status: bridge?.connected ? 'подключён' : (bridge?.error ?? 'отключён'),
+    status: bridge?.connected ? 'подключён' : bridgeErrorText(bridge?.error),
     detail: bridge?.connected
       ? `RTT ${bridge.round_trip_ms ?? '?'} мс${bridge.version ? ` · v${bridge.version}` : ''}`
       : undefined,
