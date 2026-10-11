@@ -238,4 +238,80 @@ describe('ReportPlayerSection', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  // Regression: the header cross stays active while a send is in flight and
+  // discarded the evidence the report being created points at.
+  it(
+    'keeps the attachments when the modal is closed while the report is being sent',
+    async () => {
+      let finishSend: (response: Response) => void = () => undefined;
+      const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/api/v1/servers')) return Promise.resolve(json(SERVERS));
+        if (url.endsWith('/api/v1/media/link')) {
+          return Promise.resolve(
+            json(
+              { id: 'media-4', original_filename: 'x', external_url: 'https://e.x/4', title: null },
+              201,
+            ),
+          );
+        }
+        if (url.endsWith('/api/v1/reports') && init?.method === 'POST') {
+          return new Promise<Response>((resolve) => {
+            finishSend = resolve;
+          });
+        }
+        return Promise.reject(new Error(`unexpected fetch: ${url}`));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      render(<ReportPlayerSection playerId="player-1" canViewServers />);
+      await openModal();
+
+      fireEvent.change(screen.getByLabelText(/^сервер$/i), { target: { value: 'srv-1' } });
+      fireEvent.change(screen.getByPlaceholderText('Опишите нарушение…'), {
+        target: { value: 'Тимкилл' },
+      });
+      fireEvent.change(screen.getByLabelText('Ссылка на доказательство'), {
+        target: { value: 'https://e.x/4' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+      await screen.findByText('https://e.x/4');
+      fireEvent.click(screen.getByRole('button', { name: /отправить жалобу/i }));
+      await waitFor(() => expect(finishSend).not.toBe(undefined));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+
+      finishSend(json({ id: 'report-4' }, 201));
+      expect(await screen.findByText('Жалоба отправлена')).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'says in Russian that the server is unreachable when the file upload cannot be sent',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith('/api/v1/servers')) return Promise.resolve(json(SERVERS));
+          if (url.endsWith('/api/v1/media') && init?.method === 'POST') {
+            return Promise.reject(new TypeError('Failed to fetch'));
+          }
+          return Promise.reject(new Error(`unexpected fetch: ${url}`));
+        }),
+      );
+      render(<ReportPlayerSection playerId="player-1" canViewServers />);
+      await openModal();
+
+      const file = new File(['x'], 'clip.mp4', { type: 'video/mp4' });
+      fireEvent.change(screen.getByLabelText('Файл доказательства'), { target: { files: [file] } });
+
+      expect(await screen.findByText('Не удалось связаться с сервером')).toBeInTheDocument();
+      expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
