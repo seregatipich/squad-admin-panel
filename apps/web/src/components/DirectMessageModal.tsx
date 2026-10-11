@@ -12,8 +12,9 @@ import {
   Select,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { ApiError, apiSend } from '@/lib/api';
 import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on
@@ -64,8 +65,6 @@ export function DirectMessageModal({
   target: DirectMessageTarget | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [servers, setServers] = useState<ServerOption[]>([]);
   const [selectedServerId, setSelectedServerId] = useState('');
   const [message, setMessage] = useState('');
   const [logToCard, setLogToCard] = useState(false);
@@ -81,6 +80,14 @@ export function DirectMessageModal({
   // `target`: родители (живой состав с секундным тикером) передают новый
   // объект на каждом рендере, и сброс по ссылке стирал бы ввод каждую секунду.
   const targetKey = target ? `${target.serverId ?? ''}:${target.playerId}` : null;
+  // Both reads are best-effort: without the template list the free-text input
+  // still works, without the server list the select stays empty and send disabled.
+  const templates =
+    useApiResource<MessageTemplate[]>(targetKey === null ? null : '/api/v1/message-templates')
+      .data ?? [];
+  const servers =
+    useApiResource<{ items?: ServerOption[] }>(needsServerPick ? '/api/v1/servers' : null).data
+      ?.items ?? [];
 
   useEffect(() => {
     if (targetKey === null) return;
@@ -89,35 +96,7 @@ export function DirectMessageModal({
     setSelectedServerId('');
     setFeedback(null);
     setConfirming(false);
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await apiFetch<MessageTemplate[]>('/api/v1/message-templates');
-        if (!cancelled) setTemplates(list);
-      } catch {
-        // Template list is best-effort — the free-text input still works.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
   }, [targetKey]);
-
-  useEffect(() => {
-    if (!needsServerPick) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const body = await apiFetch<{ items?: ServerOption[] }>('/api/v1/servers');
-        if (body.items && !cancelled) setServers(body.items);
-      } catch {
-        // Without the list the select stays empty and send stays disabled.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [needsServerPick]);
 
   if (!target) return null;
 
