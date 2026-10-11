@@ -29,8 +29,9 @@ declare module 'fastify' {
  * `server` needs only the connection's baseline `server:view`, `combat` also
  * needs combat:view. `satisfies` makes the map list every LiveEvent type and
  * nothing else, so it is also the allow-list of types accepted from Redis.
- * `routes/live.ts` applies further per-type filters on top (session,
- * role-expiry and media frames).
+ * `canReceiveLiveEvent` (`lib/live-event-access.ts`) applies the further
+ * per-type filters on top: the permission the matching REST route requires,
+ * and the own-session, own-upload and per-kind alert audiences.
  */
 export const LIVE_EVENT_AUDIENCE = {
   'server.status': 'server',

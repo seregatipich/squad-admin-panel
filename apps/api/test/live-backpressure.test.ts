@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
@@ -44,20 +44,40 @@ function chat(id: number, messageBytes: number): LiveEvent {
   };
 }
 
-beforeAll(async () => {
-  app = Fastify({ logger: false });
-  app.setValidatorCompiler(validatorCompiler);
-  app.setSerializerCompiler(serializerCompiler);
+/**
+ * A live route behind a stand-in auth hook: chat frames reach only a socket
+ * holding `events:view`, the permission GET /api/v1/chat/messages requires.
+ */
+async function buildLiveApp(
+  maxBufferedBytes?: number,
+): Promise<{ app: ReturnType<typeof Fastify>; port: number }> {
+  const instance = Fastify({ logger: false });
+  instance.setValidatorCompiler(validatorCompiler);
+  instance.setSerializerCompiler(serializerCompiler);
   // biome-ignore lint/suspicious/noExplicitAny: test fixture
-  (app as any).decorate('redis', { xadd: async () => '0-0' });
-  await app.register(await import('@fastify/websocket').then((m) => m.default));
-  await app.register(diagPlugin);
-  await app.register(liveBusPlugin);
-  await app.register(liveRoutes, { maxBufferedBytes: MAX_BUFFERED_BYTES });
-  await app.listen({ port: 0, host: '127.0.0.1' });
-  const addr = app.server.address();
+  (instance as any).decorate('redis', { xadd: async () => '0-0' });
+  instance.addHook('onRequest', async (req: FastifyRequest) => {
+    req.user = {
+      playerId: 'chat-viewer',
+      permissions: {
+        permissions: new Set(['server:view', 'events:view']),
+        combatView: false,
+        canAssignRoles: false,
+      },
+    } as unknown as typeof req.user;
+  });
+  await instance.register(await import('@fastify/websocket').then((m) => m.default));
+  await instance.register(diagPlugin);
+  await instance.register(liveBusPlugin);
+  await instance.register(liveRoutes, { maxBufferedBytes });
+  await instance.listen({ port: 0, host: '127.0.0.1' });
+  const addr = instance.server.address();
   if (!addr || typeof addr === 'string') throw new Error('no port');
-  port = addr.port;
+  return { app: instance, port: addr.port };
+}
+
+beforeAll(async () => {
+  ({ app, port } = await buildLiveApp(MAX_BUFFERED_BYTES));
 });
 
 afterAll(async () => {
@@ -99,6 +119,39 @@ describe('/api/v1/ws/live backpressure', () => {
     (ws as unknown as { _socket: { pause(): void } })._socket.pause();
     for (let index = 0; index < 1_000; index++) {
       app.liveBus.publish(chat(index, 32 * 1024));
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    (ws as unknown as { _socket: { resume(): void } })._socket.resume();
+    const code = await closed;
+    expect(code).toBe(1006);
+  }, 20_000);
+});
+
+describe('/api/v1/ws/live backpressure at the default buffer limit', () => {
+  let defaultApp: ReturnType<typeof Fastify>;
+  let defaultPort: number;
+
+  beforeAll(async () => {
+    ({ app: defaultApp, port: defaultPort } = await buildLiveApp());
+  });
+
+  afterAll(async () => {
+    await defaultApp.close();
+  });
+
+  // #1340 regression: a second, equal byte cap in the route used to return
+  // before the stall check ran, so past the default limit frames were dropped
+  // silently and the socket stayed open with a stale, gapped stream.
+  it('terminates a stalled client instead of silently dropping its frames', async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${defaultPort}/api/v1/ws/live`);
+    await new Promise<void>((resolve) => ws.on('open', () => resolve()));
+    await subscribeToChat(ws);
+    const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
+
+    (ws as unknown as { _socket: { pause(): void } })._socket.pause();
+    for (let index = 0; index < 1_000; index++) {
+      defaultApp.liveBus.publish(chat(index, 32 * 1024));
       await new Promise((resolve) => setImmediate(resolve));
     }
 
