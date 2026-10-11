@@ -310,7 +310,7 @@ describe('NewServerPage — повтор установки', () => {
     close() {}
   }
 
-  function installCalls(fetchMock: ReturnType<typeof vi.fn>) {
+  function installCalls(fetchMock: { mock: { calls: unknown[][] } }) {
     return fetchMock.mock.calls.filter((call) => call[0] === '/api/v1/servers/srv-failed/install')
       .length;
   }
@@ -319,7 +319,9 @@ describe('NewServerPage — повтор установки', () => {
     FakeSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams('retry=srv-failed') as never);
-    const fetchMock = vi.fn(async () => Promise.resolve(new Response('{}', { status: 202 })));
+    const fetchMock = vi.fn(async (_url: string) =>
+      Promise.resolve(new Response('{}', { status: 202 })),
+    );
     vi.stubGlobal('fetch', fetchMock);
     render(<NewServerPage />);
 
@@ -335,7 +337,7 @@ describe('NewServerPage — повтор установки', () => {
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams('retry=srv-failed') as never);
     let attempt = 0;
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (_url: string) => {
       attempt += 1;
       return Promise.resolve(
         attempt === 1
