@@ -119,7 +119,7 @@ function atomCharsOverlap(a: AtomChars, b: AtomChars): boolean {
 /** Characters matched by the escape `\<letter>` inside or outside a class. */
 function escapeChars(letter: string): AtomChars {
   if (letter === 'd') return DIGIT_CHARS;
-  // `\w`, `\s`, `\p{…}`, `\x41`, `а`, `\cA`… — conservatively "any".
+  // `\w`, `\s`, `\p{…}`, `\x41`, `\u0430`, `\cA`… — conservatively "any".
   if (/[A-Za-z0-9]/.test(letter)) return 'any';
   return new Set([letter.toLowerCase()]);
 }
