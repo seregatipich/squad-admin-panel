@@ -1,6 +1,7 @@
 import { type DatabaseClient, events, playerNameHistory, playerReports, players } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
-import { type EventEnvelope, playerReportPayload, STREAM_NAME } from '@squad/shared-types';
+import { type EventEnvelope, playerReportPayload } from '@squad/shared-types';
+import { publishEnvelope } from '@squad/worker-kit';
 import { and, desc, eq, gte, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import type { ParsedReport } from '../parser/report.js';
@@ -190,15 +191,7 @@ async function writeEvent(
 
 async function publishEvent(redis: ReportPublisher | null, envelope: EventEnvelope): Promise<void> {
   if (!redis) return;
-  await redis.xadd(
-    envelope.server_id ? STREAM_NAME.eventsServer(envelope.server_id) : STREAM_NAME.eventsGlobal(),
-    'MAXLEN',
-    '~',
-    '10000',
-    '*',
-    'envelope',
-    JSON.stringify(envelope),
-  );
+  await publishEnvelope(redis, envelope);
 }
 
 export async function handleReport(

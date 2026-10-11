@@ -5,11 +5,11 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
-import { appendWorkerAudit, appendWorkerAuditInSavepoint } from '../src/audit.js';
+import { appendWorkerAuditInSavepoint } from '../src/audit.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-describeIfDb('appendWorkerAudit', () => {
+describeIfDb('appendWorkerAuditInSavepoint', () => {
   let isolated: Awaited<ReturnType<typeof createIsolatedPackageTestDatabase>>;
   let db: ReturnType<typeof createDatabaseClient>;
 
@@ -35,8 +35,14 @@ describeIfDb('appendWorkerAudit', () => {
       context: { groups_count: 2 },
     };
 
-    await appendWorkerAudit(db, entry);
-    await appendWorkerAudit(db, { ...entry, before: { segment_hash: 'def' }, after: null });
+    await db.transaction(async (tx) => {
+      await appendWorkerAuditInSavepoint(tx, entry);
+      await appendWorkerAuditInSavepoint(tx, {
+        ...entry,
+        before: { segment_hash: 'def' },
+        after: null,
+      });
+    });
 
     const rows = await db
       .select()

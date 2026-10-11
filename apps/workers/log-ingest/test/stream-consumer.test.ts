@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import { runStreamConsumer, scanStreams } from '../src/stream-consumer.js';
 
 const REDIS_URL = process.env.REDIS_URL;
@@ -24,14 +25,6 @@ function streamKey(name: string): string {
   const key = `test:stream-consumer:${RUN}:${name}`;
   keysToDelete.push(key);
   return key;
-}
-
-async function waitFor(probe: () => boolean | Promise<boolean>, ms = 6000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await probe())) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(20);
-  }
 }
 
 beforeAll(async () => {
@@ -238,6 +231,7 @@ describeIfDbAndRedis('runStreamConsumer', () => {
     await redis.xadd(stream, '*', 'k', 'reborn');
     await waitFor(() => seen.includes('reborn'), 8000);
     await consumer.stop();
+    expect(seen).toEqual(['reborn']);
   }, 12_000);
 });
 

@@ -1,6 +1,6 @@
 # Testing
 
-The non-negotiable rule: **every piece of functionality must be exercisable by a single test suite, end-to-end, against real infrastructure.** Fakes belong inside unit tests; the critical path (install a server, boot Squad, auth RCON, edit a config, stop, delete) is validated against a live panel stack with real Docker, Postgres, Redis, and the real Go bridge. If a change cannot be covered by a test that drives the system the way a human would, the change is not done.
+The target: **every piece of functionality is exercisable end-to-end against real infrastructure.** Fakes belong inside unit tests; the critical path (install a server, boot Squad, auth RCON, edit a config, stop, delete) has live-stack tests against real Docker, Postgres, Redis and the real Go bridge. What actually gates a change is the unit and integration tiers: they run on every push and in `ci` on `master`. The live-stack (e2e) tier is a manual, post-deploy check that no workflow runs (see Tier 3).
 
 ## Three tiers + property-based
 
@@ -145,7 +145,9 @@ A change under `docker/` is therefore checked by the `scripts` job, not by the A
 
 ### Tier 3 — end-to-end (e2e)
 
-Drives the **live panel** over HTTPS, uses the **real host bridge** RPC surface, creates an actual Docker container, boots Squad, verifies RCON AUTH succeeds with a real `ShowServerInfo` JSON response, edits configs, gracefully stops. This is the suite the project bets correctness on. Excluded from `pnpm turbo run test`.
+Drives the **live panel** over HTTPS, uses the **real host bridge** RPC surface, creates an actual Docker container, boots Squad, verifies RCON AUTH succeeds with a real `ShowServerInfo` JSON response, edits configs, gracefully stops. Excluded from `pnpm turbo run test`.
+
+**This tier is a manual, post-deploy check; no workflow runs it.** Neither `ci` nor `deploy` calls `test:e2e` (the 11 files under `apps/api/test/e2e/`, about 65 tests, need a live panel with Docker, the real bridge and an Owner session cookie, which GitHub-hosted runners do not have). Without `PANEL_TEST_COOKIE` (and `PANEL_TEST_URL`) the `describe.skipIf` guards skip the files silently, so a green `pnpm --filter @squad/api test:e2e` on a machine without the variables proves nothing: check that the output reports executed tests, not only skipped ones. Run it by hand against the development stand after a deploy that touches the install/start/stop flow, the bridge RPC surface or config writes, and record the result in the task's completion evidence.
 
 Locations:
 
@@ -207,7 +209,7 @@ Web page tests are behavioural: every `page.tsx` has a `page.test.tsx` next to i
 
 ## Definition of "fixed"
 
-If you claim a bug is fixed or a feature is shipped, the corresponding test is in the right tier and passes on your machine. "Works on my manual retry" is not fixed. `pnpm turbo run test` green AND `pnpm --filter @squad/api test:e2e` green is fixed.
+If you claim a bug is fixed or a feature is shipped, the corresponding test is in the right tier and passes on your machine, and `ci` is green on the promoted `master` tip. "Works on my manual retry" is not fixed. For a change to the install/start/stop flow, the bridge RPC surface or config writes, also run the e2e tier by hand against the stand (see Tier 3) and report what it executed.
 
 ## Adding tests
 
@@ -215,6 +217,11 @@ If you claim a bug is fixed or a feature is shipped, the corresponding test is i
 - A new bridge RPC method → unit (Go) for the validator + e2e case in `bridge-rpc.e2e.test.ts` covering success AND forbidden paths.
 - A change to the install/start/stop flow → an updated `install-lifecycle.e2e.test.ts`.
 - A new event type → a unit test for the producer + a consumer test that exercises idempotency.
+- A new permissioned route → nothing to register: the permission matrix (`apps/api/test/security/permission-matrix.*`) is built from the real route table and probes it automatically (403 without the permission, a pass-through status with it). A route whose handler adds its own 403 on top of `config.permissions` goes into `HANDLER_FORBIDDEN_ROUTES` in `permission-matrix.shared.ts`.
+- A new `sql.raw(...)` or `.unsafe(...)` call in `apps/api/src` or `packages/db/src` → review that its argument cannot carry request data, then add it with the reason to `REVIEWED_SITES` in `apps/api/test/security/sql-raw-allowlist.test.ts`; otherwise bind a parameter.
+- Audit assertions in integration tests: `assertAuditRow` takes a `targetId` or a `since` mark from `auditLogMark(h.db)` taken before the request, never the action alone, so a row left by an earlier test cannot satisfy it.
+- Seeding players, servers and roles in API tests: `apps/api/test/helpers/seed.ts` (`seedPlayer`, `seedServer`, `seedRole`) instead of a local copy.
+- Waiting in tests: poll an observable condition (`vi.waitFor`, or `waitFor` from `apps/workers/_test-shared/wait-for.ts` in worker tests) or use fake timers; a fixed `sleep` is not synchronisation. An absence proof ("nothing was published") is made after a later marker the code produces (another poll), not after a guessed delay.
 
 ## Test isolation
 

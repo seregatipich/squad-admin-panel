@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
 import {
   type AutomationRuleInput,
   type AutomationTriggerInput,
   evaluate,
-} from '../src/rules/engine.js';
+} from '@squad/shared-types';
+import { describe, expect, it } from 'vitest';
 
 const SERVER_A = '00000000-0000-0000-0000-0000000000aa';
 const SERVER_B = '00000000-0000-0000-0000-0000000000bb';

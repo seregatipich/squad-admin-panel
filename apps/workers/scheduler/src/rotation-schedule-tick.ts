@@ -1,5 +1,5 @@
 import type { Diag } from '@squad/diag';
-import type { RconOperatorCommandName } from '@squad/shared-types';
+import { errorMessage, type RconOperatorCommandName } from '@squad/shared-types';
 
 /** One enabled row from `rotation_schedule` (ROT-4, #147). */
 export interface RotationScheduleEntry {
@@ -168,7 +168,7 @@ export async function runRotationScheduleTick(
             component: 'worker-scheduler',
             kind: 'rotation_schedule.rcon_failed',
             severity: 'error',
-            message: `rotation_schedule ${entry.id} rcon enqueue failed: ${String(error)}`,
+            message: `rotation_schedule ${entry.id} rcon enqueue failed: ${errorMessage(error)}`,
             payload: { entry_id: entry.id, server_id: entry.serverId },
           });
           continue;
@@ -194,8 +194,8 @@ export async function runRotationScheduleTick(
           component: 'worker-scheduler',
           kind: 'rotation_schedule.entry_failed',
           severity: 'error',
-          message: `rotation_schedule ${entry.id} failed: ${String(error)}`,
-          payload: { entry_id: entry.id, server_id: entry.serverId, err: String(error) },
+          message: `rotation_schedule ${entry.id} failed: ${errorMessage(error)}`,
+          payload: { entry_id: entry.id, server_id: entry.serverId, err: errorMessage(error) },
         });
       }
     }
@@ -215,8 +215,8 @@ export async function runRotationScheduleTick(
       component: 'worker-scheduler',
       kind: 'rotation_schedule.run_failed',
       severity: 'error',
-      message: `rotation schedule tick failed: ${String(error)}`,
-      payload: { err: String(error) },
+      message: `rotation schedule tick failed: ${errorMessage(error)}`,
+      payload: { err: errorMessage(error) },
     });
     throw error;
   }

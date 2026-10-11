@@ -20,7 +20,7 @@ import {
 } from '../../../workers/role-expirer/src/tick.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
-import { waitForAuditRows } from '../helpers/audit-since.js';
+import { auditLogMark, waitForAuditRows } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -426,6 +426,7 @@ describeIfDb('panel application settings', () => {
     });
     expect(getRes.statusCode).toBe(200);
 
+    const since = await auditLogMark(h.db);
     const putRes = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/whitelist/applications/settings',
@@ -437,6 +438,8 @@ describeIfDb('panel application settings', () => {
     await assertAuditRow(h, {
       action: 'whitelist.application.settings.update',
       resource: 'panel_meta',
+      statusCode: 200,
+      since,
     });
 
     // restore the shared portal state for later tests
