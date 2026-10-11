@@ -55,10 +55,11 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
       try {
         const inspect = await app.bridge.containerInspect({ name }).catch(() => null);
         if (inspect?.running) {
+          // Not on a server soft-deleted during the inspect: `servers_deleted_not_live_chk`.
           await app.db
             .update(servers)
             .set({ status: 'running', updatedAt: new Date() })
-            .where(eq(servers.id, s.id));
+            .where(and(eq(servers.id, s.id), isNull(servers.deletedAt)));
           await req.diag.emit({
             component: 'api',
             kind: 'server.start.done',
@@ -206,10 +207,11 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
             // failed stop that left it up must not be reported as a restart.
             const after = await app.bridge.containerInspect({ name }).catch(() => null);
             if (after?.running !== false) {
+              // Not on a server soft-deleted meanwhile: `servers_deleted_not_live_chk`.
               await app.db
                 .update(servers)
                 .set({ status: 'running', updatedAt: new Date() })
-                .where(eq(servers.id, s.id));
+                .where(and(eq(servers.id, s.id), isNull(servers.deletedAt)));
               await req.diag.emit({
                 component: 'api',
                 kind: 'server.restart.failed',
