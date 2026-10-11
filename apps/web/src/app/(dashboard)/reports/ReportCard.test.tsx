@@ -38,15 +38,25 @@ function makeReport(id: string, overrides: Partial<ReportListItem> = {}): Report
 
 type Route = (init?: RequestInit) => Response | Promise<Response>;
 
-/** Answers by `METHOD path`; an unrouted request fails the test loudly. */
+const ME_KEY = 'GET /api/v1/me';
+
+/**
+ * Answers by `METHOD path`; an unrouted request fails the test loudly. The
+ * operator profile every card reads for its Squad permissions is answered with
+ * kick and ban unless a test routes it, and is kept out of the returned calls.
+ */
 function stubApi(routes: Record<string, Route>) {
   const calls: Array<{ key: string; init?: RequestInit }> = [];
+  const allRoutes: Record<string, Route> = {
+    [ME_KEY]: () => json({ squad_permissions: ['kick', 'ban'] }),
+    ...routes,
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${String(input)}`;
-      calls.push({ key, init });
-      const route = routes[key];
+      if (key !== ME_KEY || ME_KEY in routes) calls.push({ key, init });
+      const route = allRoutes[key];
       if (!route) return Promise.reject(new Error(`unexpected fetch: ${key}`));
       return Promise.resolve(route(init));
     }),
@@ -79,7 +89,7 @@ describe('ReportCard', () => {
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ template: 'resolved' });
   });
 
-  it('says the reporter is offline on a 409 and shows the API code on other failures', async () => {
+  it('says the reporter is offline on a 409 and describes other failures in Russian', async () => {
     stubApi({ 'POST /api/v1/reports/r1/notify-reporter': () => json({ error: 'x' }, 409) });
     render(<ReportCard report={makeReport('r1')} canHandle onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Уведомить репортёра' }));
@@ -91,10 +101,10 @@ describe('ReportCard', () => {
     });
     render(<ReportCard report={makeReport('r1')} canHandle onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Уведомить репортёра' }));
-    expect(await screen.findByText('HTTP 502: rcon_unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер игры сейчас недоступен.')).toBeInTheDocument();
   });
 
-  it('loads linked actions once when the list is opened and treats a failure as empty', async () => {
+  it('loads linked actions once when the list is opened', async () => {
     const calls = stubApi({
       'GET /api/v1/reports/r1/actions': () =>
         json({
@@ -121,11 +131,23 @@ describe('ReportCard', () => {
     fireEvent.click(toggle);
     fireEvent.click(toggle);
     expect(calls).toHaveLength(1);
+  });
 
-    cleanup();
-    stubApi({ 'GET /api/v1/reports/r2/actions': () => json({ error: 'boom' }, 500) });
+  it('shows a retryable error instead of an empty list when linked actions fail to load', async () => {
+    let attempt = 0;
+    stubApi({
+      'GET /api/v1/reports/r2/actions': () => {
+        attempt += 1;
+        return attempt === 1 ? json({ error: 'boom' }, 500) : json({ actions: [] });
+      },
+    });
     render(<ReportCard report={makeReport('r2')} canHandle onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Связанные действия' }));
+
+    expect(await screen.findByText('Не удалось загрузить связанные действия')).toBeInTheDocument();
+    expect(screen.queryByText('Связанных действий пока нет.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Связанных действий пока нет.')).toBeInTheDocument();
   });
 
@@ -151,7 +173,7 @@ describe('ReportCard', () => {
     expect(screen.queryByText('Действие не выполнено')).not.toBeInTheDocument();
   });
 
-  it('keeps the action modal open and shows the API code when the action is refused', async () => {
+  it('keeps the action modal open and explains in Russian when the action is refused', async () => {
     stubApi({
       'POST /api/v1/reports/r1/actions': () => json({ error: 'forbidden' }, 403),
     });
@@ -162,7 +184,7 @@ describe('ReportCard', () => {
     if (!submit) throw new Error('kick submit button not found');
     fireEvent.click(submit);
 
-    expect(await screen.findByText('HTTP 403: forbidden')).toBeInTheDocument();
+    expect(await screen.findByText('Недостаточно прав для этого действия.')).toBeInTheDocument();
     expect(screen.getByText('Действие не выполнено')).toBeInTheDocument();
   });
 
@@ -189,7 +211,10 @@ describe('ReportCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ status: 'resolved' });
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      status: 'resolved',
+      expected_status: 'pending',
+    });
   });
 
   it('closes the editor without a request when nothing changed', async () => {
@@ -205,7 +230,7 @@ describe('ReportCard', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('shows the API code in the editor when saving fails', async () => {
+  it('explains in Russian in the editor when saving fails', async () => {
     const onSaved = vi.fn();
     stubApi({ 'PATCH /api/v1/reports/r1': () => json({ error: 'forbidden' }, 403) });
     render(<ReportCard report={makeReport('r1')} canHandle onSaved={onSaved} />);
@@ -214,8 +239,45 @@ describe('ReportCard', () => {
     fireEvent.change(screen.getByLabelText('Статус жалобы'), { target: { value: 'rejected' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
-    expect(await screen.findByText('HTTP 403: forbidden')).toBeInTheDocument();
+    expect(await screen.findByText('Недостаточно прав для этого действия.')).toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('keeps a live change from another handler instead of reverting it on save', async () => {
+    const onSaved = vi.fn();
+    const calls = stubApi({ 'PATCH /api/v1/reports/r1': () => json({ ok: true }) });
+    const { rerender } = render(
+      <ReportCard report={makeReport('r1')} canHandle onSaved={onSaved} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Обработать' }));
+    fireEvent.change(screen.getByLabelText('Заметка обработчика'), { target: { value: 'моя' } });
+    rerender(
+      <ReportCard
+        report={makeReport('r1', { status: 'resolved', resolution_note: 'чужая' })}
+        canHandle
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(screen.getByLabelText('Статус жалобы')).toHaveValue('resolved');
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ resolution_note: 'моя' });
+  });
+
+  it('disables the moderation actions the operator has no Squad permission for', async () => {
+    stubApi({ [ME_KEY]: () => json({ squad_permissions: ['kick'] }) });
+    render(<ReportCard report={makeReport('r1')} canHandle onSaved={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Забанить' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Забанить' })).toHaveAttribute(
+      'title',
+      'Нужно право Squad «ban»',
+    );
+    expect(screen.getByRole('button', { name: 'Кикнуть' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Предупредить' })).toBeEnabled();
   });
 
   it('shows no handling controls without the handle permission', () => {
@@ -261,12 +323,23 @@ describe('ReportGroupBlock', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
       target_player_id: TARGET_ID,
+      report_ids: ['r1', 'r2'],
       status: 'resolved',
       resolution_note: 'дубликаты',
     });
   });
 
-  it('shows the API code when the group cannot be closed', async () => {
+  it('titles the group with the count and plural of its reports and confirms that count', () => {
+    render(<ReportGroupBlock group={group} canHandle onSaved={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: '2 жалобы на игрока Target' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Закрыть группу' })[0] as HTMLElement);
+    expect(
+      screen.getByText(/Будут помечены решёнными 2 жалобы на игрока Target/),
+    ).toBeInTheDocument();
+  });
+
+  it('explains in Russian when the group cannot be closed', async () => {
     const onSaved = vi.fn();
     stubApi({ 'POST /api/v1/reports/bulk-resolve': () => json({ error: 'forbidden' }, 403) });
     render(<ReportGroupBlock group={group} canHandle onSaved={onSaved} />);
@@ -279,7 +352,7 @@ describe('ReportGroupBlock', () => {
       screen.getAllByRole('button', { name: 'Закрыть группу' }).at(-1) as HTMLElement,
     );
 
-    expect(await screen.findByText('HTTP 403: forbidden')).toBeInTheDocument();
+    expect(await screen.findByText('Недостаточно прав для этого действия.')).toBeInTheDocument();
     expect(screen.getByText('Группа не закрыта')).toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
   });
