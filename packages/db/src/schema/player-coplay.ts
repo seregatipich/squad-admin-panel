@@ -46,6 +46,9 @@ export const playerCoplay = pgTable(
     }),
     index('player_coplay_player_a_idx').on(table.playerAId, table.windowStart),
     index('player_coplay_player_b_idx').on(table.playerBId, table.windowStart),
+    // The hourly rebuild deletes a window by day and the retention prune deletes
+    // everything older than the read window; neither fits a pair-first key (0148).
+    index('player_coplay_window_start_idx').on(table.windowStart),
     check('player_coplay_order_chk', sql`player_a_id < player_b_id`),
     check('player_coplay_nonneg_chk', sql`overlap_seconds >= 0 AND shared_session_count >= 0`),
   ],

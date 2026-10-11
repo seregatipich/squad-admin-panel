@@ -597,7 +597,7 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
 });
 
 describe('EventsBrowser — счётчик событий', () => {
-  function countFetch(count: { total: number; estimated?: boolean }) {
+  function countFetch(count: { total: number | null; estimated?: boolean }) {
     return vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.startsWith('/api/v1/events/count')) {
@@ -611,6 +611,13 @@ describe('EventsBrowser — счётчик событий', () => {
     vi.stubGlobal('fetch', countFetch({ total: 42, estimated: false }));
     render(<EventsBrowser />);
     expect(await screen.findByText('Всего: 42')).toBeInTheDocument();
+  });
+
+  it('показывает «…», когда API не уложился в лимит времени подсчёта (total: null)', async () => {
+    vi.stubGlobal('fetch', countFetch({ total: null, estimated: false }));
+    render(<EventsBrowser />);
+    expect(await screen.findByText('Всего: …')).toBeInTheDocument();
+    expect(screen.queryByText('Всего: 0')).not.toBeInTheDocument();
   });
 
   it('помечает оценку планировщика знаком «≈»', async () => {

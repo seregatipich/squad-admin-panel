@@ -9,29 +9,29 @@ import {
   seasons,
 } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
-import { and, asc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { calendarDaySchema } from '../lib/calendar-day.js';
 import { panelGuard } from '../lib/panel-guard.js';
-import { steamId64Equals } from '../lib/player-search.js';
+import { playerSearchMatch } from '../lib/player-search.js';
 import { containsPattern } from '../lib/sql-like.js';
 
-const METRIC_COLUMNS = {
-  online: playerStatPeriods.onlineSeconds,
-  seeding: playerStatPeriods.seedingSeconds,
-  kills: playerStatPeriods.kills,
-  deaths: playerStatPeriods.deaths,
-  teamkills: playerStatPeriods.teamkills,
-  revives: playerStatPeriods.revives,
-  kd: playerStatPeriods.kdRatio,
-  matches: playerStatPeriods.matchesPlayed,
-  bonus: playerStatPeriods.bonusPoints,
-  boost: playerStatPeriods.boostSeconds,
+const METRIC_FIELDS = {
+  online: 'onlineSeconds',
+  seeding: 'seedingSeconds',
+  kills: 'kills',
+  deaths: 'deaths',
+  teamkills: 'teamkills',
+  revives: 'revives',
+  kd: 'kdRatio',
+  matches: 'matchesPlayed',
+  bonus: 'bonusPoints',
+  boost: 'boostSeconds',
 } as const;
 
-type Metric = keyof typeof METRIC_COLUMNS;
+type Metric = keyof typeof METRIC_FIELDS;
 
 const ECONOMY_METRICS = new Set<Metric>(['bonus', 'boost']);
 // DOSSIER-4 (#191): combat columns are materialised from match_players by the
@@ -40,6 +40,7 @@ const COMBAT_STATS_AVAILABLE = true;
 const CACHE_PREFIX = 'leaderboard:';
 const CACHE_TTL_SECONDS = 60;
 const MAX_LIMIT = 200;
+const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const SEARCH_RATE_LIMIT_PER_MINUTE = 60;
 // Kept outside `leaderboard:` so the workers' cache invalidation never resets it.
 const SEARCH_RATE_LIMIT_PREFIX = 'ratelimit:leaderboard-search:';
@@ -125,18 +126,7 @@ function serializeSeason(row: SeasonRow): SeasonMeta {
  */
 function buildSearchFilter(search: string): SQL {
   const namePattern = containsPattern(normalizePlayerName(search));
-  const nameHistoryMatch = sql`EXISTS (
-    SELECT 1 FROM player_name_history h
-    WHERE h.player_id = ${players.id} AND h.name_normalized LIKE ${namePattern}
-  )`;
-  const filter = or(
-    sql`${players.canonicalNameNormalized} LIKE ${namePattern}`,
-    steamId64Equals(players.steamId64, search.trim()),
-    sql`${players.eosId} = ${search}`,
-    nameHistoryMatch,
-  );
-  if (!filter) throw new Error('failed to build search filter');
-  return filter;
+  return playerSearchMatch(players.id, search.trim(), namePattern, search);
 }
 
 const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
@@ -253,24 +243,65 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       const cached = await app.redis.get(cacheKey).catch(() => null);
       if (cached) {
         reply.header('x-cache', 'hit');
-        return reply.send(JSON.parse(cached));
+        reply.type(JSON_CONTENT_TYPE);
+        return reply.send(cached);
       }
 
-      const metricColumn = METRIC_COLUMNS[metric];
-      // Ranks are numbered over the whole board before the search filter
-      // applies, so a searched player keeps their real place (#176). The
-      // window's ordering matches the page ordering below.
-      const ranked = app.db
-        .select({
-          playerId: playerStatPeriods.playerId,
-          rank: sql<number>`row_number() OVER (ORDER BY ${metricColumn} ${
-            order === 'asc' ? sql`ASC` : sql`DESC`
-          }, ${playerStatPeriods.playerId} ASC)`.as('rank'),
-        })
+      const metricColumn = playerStatPeriods[METRIC_FIELDS[metric]];
+      // The board is walked in index order (`player_stat_periods_<metric>_idx`:
+      // period_type, period_start, server_id, metric DESC, player_id), so the
+      // page costs `offset + limit` index entries instead of a sort of the
+      // whole board. `server_id` leads the ORDER BY because Postgres does not
+      // treat `server_id IS NULL` as a constant for index ordering; for a
+      // single server it is constant and for the rollup always NULL, so it
+      // never changes the order. Ascending is the exact mirror of descending
+      // (ties by player_id flip too), which is what lets one index serve both.
+      // NULLS LAST / NULLS FIRST spell out the order the indexes were built in
+      // (Drizzle's `.desc()` is DESC NULLS LAST) so Postgres can use them; the
+      // metric columns are NOT NULL, so the spelling never changes a row's place.
+      const boardOrder =
+        order === 'asc'
+          ? [
+              desc(playerStatPeriods.serverId),
+              sql`${metricColumn} ASC NULLS FIRST`,
+              desc(playerStatPeriods.playerId),
+            ]
+          : [
+              asc(playerStatPeriods.serverId),
+              sql`${metricColumn} DESC NULLS LAST`,
+              asc(playerStatPeriods.playerId),
+            ];
+
+      // The page is chosen from the stat rows alone (index-only: player_id plus
+      // the ordering columns), and only the returned rows are read in full and
+      // joined to players. A search needs players for its filter, so there the
+      // page selection joins players as well.
+      let pageSelection = app.db
+        .select({ playerId: playerStatPeriods.playerId, metricValue: metricColumn })
         .from(playerStatPeriods)
-        .innerJoin(players, eq(players.id, playerStatPeriods.playerId))
-        .where(boardClause)
-        .as('ranked');
+        .$dynamic();
+      let boardCount = app.db
+        .select({ total: sql<number>`COUNT(*)::int` })
+        .from(playerStatPeriods)
+        .$dynamic();
+      if (searchFilter) {
+        pageSelection = pageSelection.innerJoin(
+          players,
+          eq(players.id, playerStatPeriods.playerId),
+        );
+        boardCount = boardCount.innerJoin(players, eq(players.id, playerStatPeriods.playerId));
+      }
+      const page = pageSelection
+        .where(whereClause)
+        .orderBy(...boardOrder)
+        .limit(limit)
+        .offset(offset)
+        .as('page');
+      const pageOrder =
+        order === 'asc'
+          ? [asc(metricColumn), desc(playerStatPeriods.playerId)]
+          : [desc(metricColumn), asc(playerStatPeriods.playerId)];
+
       let rows: Array<{
         rank: number;
         playerId: string;
@@ -291,39 +322,67 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       }>;
       let total: number;
       try {
-        rows = await app.db
-          .select({
-            rank: ranked.rank,
-            playerId: playerStatPeriods.playerId,
-            currentName: players.canonicalName,
-            steamId64: players.steamId64,
-            eosId: players.eosId,
-            metricValue: metricColumn,
-            onlineSeconds: playerStatPeriods.onlineSeconds,
-            seedingSeconds: playerStatPeriods.seedingSeconds,
-            kills: playerStatPeriods.kills,
-            deaths: playerStatPeriods.deaths,
-            revives: playerStatPeriods.revives,
-            teamkills: playerStatPeriods.teamkills,
-            kdRatio: playerStatPeriods.kdRatio,
-            matchesPlayed: playerStatPeriods.matchesPlayed,
-            boostSeconds: playerStatPeriods.boostSeconds,
-            bonusPoints: playerStatPeriods.bonusPoints,
-          })
-          .from(playerStatPeriods)
-          .innerJoin(players, eq(players.id, playerStatPeriods.playerId))
-          .innerJoin(ranked, eq(ranked.playerId, playerStatPeriods.playerId))
-          .where(whereClause)
-          .orderBy(asc(ranked.rank))
-          .limit(limit)
-          .offset(offset);
-
-        const [countRow] = await app.db
-          .select({ total: sql<number>`COUNT(*)::int` })
-          .from(playerStatPeriods)
-          .innerJoin(players, eq(players.id, playerStatPeriods.playerId))
-          .where(whereClause);
+        const [pageRows, [countRow]] = await Promise.all([
+          app.db
+            .select({
+              playerId: playerStatPeriods.playerId,
+              currentName: players.canonicalName,
+              steamId64: players.steamId64,
+              eosId: players.eosId,
+              metricValue: metricColumn,
+              onlineSeconds: playerStatPeriods.onlineSeconds,
+              seedingSeconds: playerStatPeriods.seedingSeconds,
+              kills: playerStatPeriods.kills,
+              deaths: playerStatPeriods.deaths,
+              revives: playerStatPeriods.revives,
+              teamkills: playerStatPeriods.teamkills,
+              kdRatio: playerStatPeriods.kdRatio,
+              matchesPlayed: playerStatPeriods.matchesPlayed,
+              boostSeconds: playerStatPeriods.boostSeconds,
+              bonusPoints: playerStatPeriods.bonusPoints,
+            })
+            .from(page)
+            .innerJoin(
+              playerStatPeriods,
+              and(eq(playerStatPeriods.playerId, page.playerId), boardClause),
+            )
+            .innerJoin(players, eq(players.id, playerStatPeriods.playerId))
+            .orderBy(...pageOrder),
+          boardCount.where(whereClause),
+        ]);
         total = countRow?.total ?? 0;
+
+        // Without a search the page is a slice of the board, so a row's rank is
+        // its position. A searched row keeps its place on the whole board
+        // (#176): numbered by one window over the stat rows alone, which walks
+        // the same index and needs no sort.
+        let ranks: Map<string, number> | null = null;
+        if (searchFilter && pageRows.length > 0) {
+          const ranked = app.db
+            .select({
+              playerId: playerStatPeriods.playerId,
+              rank: sql<number>`row_number() OVER (ORDER BY ${sql.join(boardOrder, sql`, `)})`.as(
+                'rank',
+              ),
+            })
+            .from(playerStatPeriods)
+            .where(boardClause)
+            .as('ranked');
+          const rankRows = await app.db
+            .select({ playerId: ranked.playerId, rank: ranked.rank })
+            .from(ranked)
+            .where(
+              inArray(
+                ranked.playerId,
+                pageRows.map((row) => row.playerId),
+              ),
+            );
+          ranks = new Map(rankRows.map((row) => [row.playerId, Number(row.rank)]));
+        }
+        rows = pageRows.map((row, index) => ({
+          ...row,
+          rank: ranks ? (ranks.get(row.playerId) ?? 0) : offset + index + 1,
+        }));
       } catch (err) {
         req.log.error({ err, metric, period, periodStart }, 'leaderboard query failed');
         reply.code(500);
@@ -369,11 +428,11 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
         })),
       };
 
-      await app.redis
-        .set(cacheKey, JSON.stringify(payload), 'EX', CACHE_TTL_SECONDS)
-        .catch(() => {});
+      const body = JSON.stringify(payload);
+      await app.redis.set(cacheKey, body, 'EX', CACHE_TTL_SECONDS).catch(() => {});
       reply.header('x-cache', 'miss');
-      return reply.send(payload);
+      reply.type(JSON_CONTENT_TYPE);
+      return reply.send(body);
     },
   );
 };

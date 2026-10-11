@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { boundedCount } from '../lib/bounded-count.js';
 import { csvCell } from '../lib/csv.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { escapeLike } from '../lib/sql-like.js';
@@ -202,18 +203,13 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
    */
   async function approxTotal(query: FilterQuery, where: SQL | undefined): Promise<number | null> {
     if (!hasActiveFilters(query)) return estimateTotal();
-    try {
-      return await app.db.transaction(async (tx) => {
-        await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${COUNT_TIMEOUT_MS}`));
-        const rows = await tx
-          .select({ total: sql<number>`count(*)::int` })
-          .from(combatEvents)
-          .where(where);
-        return rows[0]?.total ?? 0;
-      });
-    } catch {
-      return null;
-    }
+    return boundedCount(app.db, COUNT_TIMEOUT_MS, async (tx) => {
+      const rows = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(combatEvents)
+        .where(where);
+      return rows[0]?.total ?? 0;
+    });
   }
 
   fast.get(
@@ -240,10 +236,13 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
             return { error: 'invalid_cursor' };
           }
           const cursorId = cursor.id.toString();
+          // A row comparison, not `damage < x OR (damage = x AND id < y)`: only
+          // the row form is an index condition on (damage, id), so a deep page
+          // seeks into the index instead of filtering the whole damage board.
           pageClauses.push(
             query.dir === 'desc'
-              ? sql`(${combatEvents.damage} < ${cursor.damage}::numeric OR (${combatEvents.damage} = ${cursor.damage}::numeric AND ${combatEvents.id} < ${cursorId}::bigint))`
-              : sql`(${combatEvents.damage} > ${cursor.damage}::numeric OR (${combatEvents.damage} = ${cursor.damage}::numeric AND ${combatEvents.id} > ${cursorId}::bigint))`,
+              ? sql`(${combatEvents.damage}, ${combatEvents.id}) < (${cursor.damage}::numeric, ${cursorId}::bigint)`
+              : sql`(${combatEvents.damage}, ${combatEvents.id}) > (${cursor.damage}::numeric, ${cursorId}::bigint)`,
           );
         } else {
           const cursor = decodeCursor(query.cursor);
@@ -254,7 +253,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           const cursorAt = cursor.occurredAt.toISOString();
           const cursorId = cursor.id.toString();
           pageClauses.push(
-            sql`(${combatEvents.occurredAt} < ${cursorAt}::timestamptz OR (${combatEvents.occurredAt} = ${cursorAt}::timestamptz AND ${combatEvents.id} < ${cursorId}::bigint))`,
+            sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
           );
         }
       }
@@ -362,7 +361,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
         const cursorAt = cursor.occurredAt.toISOString();
         const cursorId = cursor.id.toString();
         pageClauses.push(
-          sql`(${combatEvents.occurredAt} < ${cursorAt}::timestamptz OR (${combatEvents.occurredAt} = ${cursorAt}::timestamptz AND ${combatEvents.id} < ${cursorId}::bigint))`,
+          sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
         );
       }
       const where = pageClauses.length > 0 ? and(...pageClauses) : undefined;

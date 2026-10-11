@@ -48,6 +48,8 @@ export const chatCommandInvocations = pgTable(
   (table) => [
     index('chat_command_invocations_server_created_idx').on(table.serverId, table.createdAt),
     check('chat_command_invocations_command_check', sql`command IN ('stats','rules','report')`),
+    // Retention prune by age, across servers (worker-event-partition, migration 0151).
+    index('chat_command_invocations_created_at_idx').on(table.createdAt),
     check(
       'chat_command_invocations_response_source_chk',
       sql`${table.responseSource} IS NULL OR ${table.responseSource} IN (${sql.raw(CHAT_COMMAND_RESPONSE_SOURCES.map((source) => `'${source}'`).join(','))})`,

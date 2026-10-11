@@ -44,65 +44,79 @@ export const playerStatPeriods = pgTable(
     unique('player_stat_periods_identity')
       .on(table.playerId, table.serverId, table.periodType, table.periodStart)
       .nullsNotDistinct(),
+    // One board-ordering index per leaderboard metric. The trailing `player_id`
+    // is the leaderboard tie-break, so `ORDER BY server_id, <metric> DESC,
+    // player_id LIMIT n` (the page query in routes/leaderboards.ts) is an index
+    // walk with no sort, forward for `desc` and backward for `asc`.
     index('player_stat_periods_online_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.onlineSeconds.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_seeding_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.seedingSeconds.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_kills_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.kills.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_deaths_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.deaths.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_teamkills_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.teamkills.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_revives_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.revives.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_kd_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.kdRatio.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_matches_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.matchesPlayed.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_boost_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.boostSeconds.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_bonus_idx').on(
       table.periodType,
       table.periodStart,
       table.serverId,
       table.bonusPoints.desc(),
+      table.playerId,
     ),
     index('player_stat_periods_player_idx').on(
       table.playerId,

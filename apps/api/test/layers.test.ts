@@ -247,4 +247,29 @@ describeIfDb('layers API (ROT-1)', () => {
     const names = body.rows.map((row) => row.name);
     expect(names).toEqual([NAMES.seed]);
   });
+
+  it('revalidates with an ETag: an unchanged catalog answers 304, a changed one a new tag', async () => {
+    const url = `/api/v1/layers?map=${encodeURIComponent('TestMap_Alpha')}`;
+    const first = await h.app.inject({ method: 'GET', url, headers: { cookie: ownerCookie } });
+    expect(first.statusCode).toBe(200);
+    const etag = first.headers.etag as string;
+    expect(etag).toMatch(/^"[0-9a-f]{64}"$/);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+
+    const revalidated = await h.app.inject({
+      method: 'GET',
+      url,
+      headers: { cookie: ownerCookie, 'if-none-match': etag },
+    });
+    expect(revalidated.statusCode).toBe(304);
+    expect(revalidated.body).toBe('');
+
+    const other = await h.app.inject({
+      method: 'GET',
+      url: `${url}&gamemode=Seed`,
+      headers: { cookie: ownerCookie, 'if-none-match': etag },
+    });
+    expect(other.statusCode).toBe(200);
+    expect(other.headers.etag).not.toBe(etag);
+  });
 });
