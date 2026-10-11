@@ -1,21 +1,24 @@
-import { auditLog, automationRules, automationRuns, type DatabaseClient, players } from '@squad/db';
+import {
+  appendAuditEntry,
+  automationRules,
+  automationRuns,
+  type DatabaseClient,
+  players,
+} from '@squad/db';
 import type {
   AutomationAuditDraft,
   AutomationMatch,
   AutomationRuleInput,
   AutomationRunDraft,
   NotifyDispatch,
-  RconDispatch,
   RconOperatorCommandName,
   RunMatchDeps,
 } from '@squad/shared-types';
-import { rconCommandRequestSchema, rconCommandStream } from '@squad/shared-types';
+import { enqueueRconCommand } from '@squad/shared-types';
 import { eq, type SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
-import { v7 as uuidv7 } from 'uuid';
 
-const RCON_STREAM_MAXLEN = 500;
 const STEAM_ID64_PATTERN = /^\d{17}$/;
 
 /** Loads the enabled automation rules the worker evaluates against events. */
@@ -46,35 +49,6 @@ export function automationRconRequestId(eventId: string, ruleId: string): string
   return `automation:${eventId}:${ruleId}`;
 }
 
-/**
- * Enqueues an operator RCON command onto worker-rcon's per-server command
- * stream under `requestId`. Mirrors `apps/workers/scheduler/src/deps/shared.ts`'s
- * `sendRconCommand` (the API-side helper cannot be imported from a worker
- * package).
- */
-async function sendRconCommand(
-  redis: Pick<Redis, 'xadd'>,
-  dispatch: RconDispatch,
-  requestId: string,
-): Promise<void> {
-  const request = rconCommandRequestSchema.parse({
-    request_id: requestId,
-    command: dispatch.command as RconOperatorCommandName,
-    args: dispatch.args,
-    actor_player_id: null,
-    enqueued_at: new Date().toISOString(),
-  });
-  await redis.xadd(
-    rconCommandStream(dispatch.serverId),
-    'MAXLEN',
-    '~',
-    String(RCON_STREAM_MAXLEN),
-    '*',
-    'request',
-    JSON.stringify(request),
-  );
-}
-
 /** Appends one firing-history row to `automation_runs`. */
 async function recordAutomationRun(db: DatabaseClient, draft: AutomationRunDraft): Promise<void> {
   await db.insert(automationRuns).values({
@@ -92,25 +66,17 @@ async function writeAutomationAuditEntry(
   db: DatabaseClient,
   draft: AutomationAuditDraft,
 ): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: 'system',
-    actorPlayerId: null,
-    actorTokenId: null,
-    actorSystemLabel: 'automation-worker',
-    actorIp: null,
+  await appendAuditEntry(db, {
+    actor: { kind: 'system', label: 'automation-worker' },
     actionType: draft.dryRun ? 'automation_rule.dry_run' : 'automation_rule.fire',
     targetType: 'automation_rule',
     targetId: draft.ruleId,
-    beforeSnapshot: null,
-    afterSnapshot: null,
     context: {
       serverId: draft.serverId,
       status: draft.status,
       actionType: draft.actionType,
       intent: draft.intent,
     },
-    statusCode: null,
-    rowHash: Buffer.from([]),
   });
 }
 
@@ -162,7 +128,7 @@ export async function resolvePlayerFlags(
  * which would need extracting into a shared package — out of scope for #72).
  *
  * @param rconRequestId request id for the RCON command this firing enqueues
- *   (see {@link automationRconRequestId}); a fresh uuidv7 when omitted.
+ *   (see {@link automationRconRequestId}); a random one when omitted.
  */
 export function createRunMatchDeps(
   db: DatabaseClient,
@@ -171,7 +137,13 @@ export function createRunMatchDeps(
   rconRequestId?: string,
 ): RunMatchDeps {
   return {
-    enqueueRcon: (dispatch) => sendRconCommand(redis, dispatch, rconRequestId ?? uuidv7()),
+    enqueueRcon: (dispatch) =>
+      enqueueRconCommand(
+        redis,
+        dispatch.serverId,
+        { command: dispatch.command as RconOperatorCommandName, args: dispatch.args },
+        rconRequestId,
+      ),
     notifyAdmin: async (match: AutomationMatch, dispatch: NotifyDispatch) => {
       log.warn(
         { ruleId: match.ruleId, ruleName: match.ruleName, channels: dispatch.channels },

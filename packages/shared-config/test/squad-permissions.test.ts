@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DANGEROUS_SQUAD_PERMISSIONS,
-  isDangerousSquadPermission,
   isSquadPermissionKey,
   SQUAD_PERMISSION_KEYS,
   SQUAD_PERMISSIONS,
@@ -24,11 +23,6 @@ describe('SQUAD_PERMISSIONS catalogue', () => {
   it('isSquadPermissionKey accepts known keys and rejects unknown', () => {
     expect(isSquadPermissionKey('kick')).toBe(true);
     expect(isSquadPermissionKey('totally-fake')).toBe(false);
-  });
-
-  it('isDangerousSquadPermission mirrors the dangerous flag', () => {
-    expect(isDangerousSquadPermission('kick')).toBe(true);
-    expect(isDangerousSquadPermission('reserve')).toBe(false);
   });
 
   it('every entry has a non-empty label and description', () => {

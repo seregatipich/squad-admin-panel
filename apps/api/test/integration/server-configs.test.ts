@@ -1022,10 +1022,10 @@ describe('schema guardrails for config editor', () => {
     const cookie = await login();
     const id = await createServer(cookie);
     const s = await h.db.query.servers.findFirst({ where: eq(servers.id, id) });
-    expect(s).toBeDefined();
+    expect(s).toMatchObject({ id, deletedAt: null });
     const settings = await h.db.query.serverSettings.findFirst({
       where: eq(serverSettings.serverId, id),
     });
-    expect(settings).toBeDefined();
+    expect(settings).toMatchObject({ serverId: id });
   });
 });

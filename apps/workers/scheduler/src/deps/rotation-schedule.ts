@@ -1,9 +1,9 @@
-import type { DatabaseClient } from '@squad/db';
+import { appendAuditEntry, type DatabaseClient } from '@squad/db';
 import { rotationSchedule, servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { RotationScheduleEntry, RotationScheduleTickDeps } from '../rotation-schedule-tick.js';
-import { isDepotUpdating, sendRconCommand, writeSystemAuditEntry } from './shared.js';
+import { isDepotUpdating, sendRconCommand } from './shared.js';
 
 /**
  * Loads the enabled one-off rotation changes that have not run yet, excluding soft-deleted servers. Executed
@@ -57,7 +57,7 @@ export function createRotationScheduleDeps(
     sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     setLastExecutedAt: (entryId, executedAt) =>
       setRotationScheduleLastExecutedAt(db, entryId, executedAt),
-    writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    writeAuditEntry: (entry) => appendAuditEntry(db, entry),
     auditedDepotSkips: new Set<string>(),
   };
 }

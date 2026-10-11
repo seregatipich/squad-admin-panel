@@ -132,7 +132,7 @@ describe('MatchAssembler', () => {
     expect(commands).toEqual([
       { kind: 'open', serverId: SERVER_ID, startedAt: START, layer: 'Harju_RAAS_v1' },
     ]);
-    expect(asm.hasOpenMatch()).toBe(true);
+    expect(asm.onServerDown('server_crashed', END)).toHaveLength(1);
   });
 
   it('closes a played round with both factions, tickets and winner', () => {
@@ -167,7 +167,7 @@ describe('MatchAssembler', () => {
         winner: 'team1',
       },
     ]);
-    expect(asm.hasOpenMatch()).toBe(false);
+    expect(asm.onServerDown('server_crashed', END)).toEqual([]);
   });
 
   it('closes the open match as server_crashed on a server-down signal, winner null', () => {
@@ -184,7 +184,7 @@ describe('MatchAssembler', () => {
         endReason: 'server_crashed',
       },
     ]);
-    expect(asm.hasOpenMatch()).toBe(false);
+    expect(asm.onServerDown('server_crashed', END)).toEqual([]);
   });
 
   it('emits no command on server-down when no match is open', () => {

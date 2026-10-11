@@ -163,6 +163,63 @@ describe('fetchSteamProfiles', () => {
   });
 });
 
+describe('fetchSteamProfiles cache validation', () => {
+  const id = 76561198000000002n;
+  const deps = (redis: ReturnType<typeof memoryRedis>, request: ReturnType<typeof vi.fn>) => ({
+    apiKey: 'test-key',
+    redis,
+    fetch: request as unknown as typeof fetch,
+  });
+
+  it('serves a cached profile whose optional fields are malformed with their empty values', async () => {
+    const redis = memoryRedis();
+    redis.store.set(
+      `steam-profile:${id}`,
+      JSON.stringify({ persona: 'Cached', avatarUrl: 7, visibility: 'public', createdAt: 12 }),
+    );
+    const request = vi.fn();
+
+    const result = await fetchSteamProfiles([id], deps(redis, request));
+
+    expect(result?.get(String(id))).toEqual({
+      persona: 'Cached',
+      avatarUrl: '',
+      visibility: null,
+      createdAt: 12,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['not JSON', '{broken'],
+    ['not an object', '5'],
+    ['null', 'null'],
+  ])('refetches a cached profile that is %s', async (_name, cached) => {
+    const redis = memoryRedis();
+    redis.store.set(`steam-profile:${id}`, cached);
+    const request = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        response: {
+          players: [
+            {
+              steamid: String(id),
+              personaname: 'Fresh',
+              avatarfull: '',
+              communityvisibilitystate: 3,
+            },
+          ],
+        },
+      }),
+    }));
+
+    const result = await fetchSteamProfiles([id], deps(redis, request));
+
+    expect(request).toHaveBeenCalledOnce();
+    expect(result?.get(String(id))?.persona).toBe('Fresh');
+  });
+});
+
 describe('fetchSteamBans cache validation (#1189)', () => {
   it('treats a malformed cached ban entry as cold and re-fetches it', async () => {
     const redis = memoryRedis();

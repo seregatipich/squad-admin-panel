@@ -142,7 +142,7 @@ describe('VoteAssembler', () => {
     expect(alpha?.choice).toBe('yes');
     expect(record!.startedAt).toBe('2026-04-23T11:30:20.000Z');
     expect(record!.endedAt).toBe('2026-04-23T11:31:00.000Z');
-    expect(assembler.hasOpenVote()).toBe(false);
+    expect(assembler.onServerDown('2026-04-23T11:31:30.000Z')).toHaveLength(0);
   });
 
   it('closes an open vote as cancelled on server-down without a dangling vote', () => {
@@ -166,7 +166,6 @@ describe('VoteAssembler', () => {
     expect(commands[0]!.result).toBe('cancelled');
     expect(commands[0]!.votesCollected).toBe(1);
     expect(commands[0]!.ballots).toHaveLength(1);
-    expect(assembler.hasOpenVote()).toBe(false);
     expect(assembler.onServerDown('2026-04-23T11:31:00.000Z')).toHaveLength(0);
   });
 
@@ -193,7 +192,7 @@ describe('VoteAssembler', () => {
     expect(commands).toHaveLength(1);
     expect(commands[0]!.result).toBe('cancelled');
     expect(commands[0]!.voteType).toBe('map_skip');
-    expect(assembler.hasOpenVote()).toBe(true);
+    expect(assembler.onServerDown('2026-04-23T11:36:00.000Z')).toHaveLength(1);
   });
 });
 

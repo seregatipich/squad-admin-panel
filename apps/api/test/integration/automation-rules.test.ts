@@ -14,6 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -404,9 +405,14 @@ describeIfDb('automation-rules dry-run (never executes the action)', () => {
 
 describeIfDb('automation-rules mutations and runs are audited', () => {
   it('writes create / update / delete / dry_run audit rows', async () => {
+    const since = await auditLogMark(h.db);
     const { body } = await createRule(editorCookie);
     const id = body.id as string;
-    await assertAuditRow(h, { action: 'automation_rule.create', resource: 'automation_rule' });
+    await assertAuditRow(h, {
+      action: 'automation_rule.create',
+      resource: 'automation_rule',
+      since,
+    });
 
     await h.app.inject({
       method: 'PUT',

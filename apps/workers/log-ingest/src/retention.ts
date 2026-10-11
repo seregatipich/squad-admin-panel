@@ -1,5 +1,6 @@
 import type { BridgeClient, SquadLogRetentionSweepResult } from '@squad/bridge-client';
 import type { Diag } from '@squad/diag';
+import { errorMessage } from '@squad/shared-types';
 import type { Logger } from 'pino';
 
 export const LOG_RETENTION_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -31,30 +32,26 @@ export async function runLogRetentionSweep({
     const fields = retentionCounterFields(result);
     const severity = result.error_count > 0 ? 'warn' : 'info';
     log[severity](fields, 'log retention sweep completed');
-    await diag
-      .emit({
-        component: 'worker-log-ingest',
-        kind: 'log.retention.sweep',
-        severity,
-        message: `log retention sweep completed: deleted=${result.deleted_count}, archived=${result.archived_count}, bytes=${result.deleted_bytes}, errors=${result.error_count}`,
-        payload: {
-          ...fields,
-          errors: result.errors,
-        },
-      })
-      .catch(() => undefined);
+    await diag.emit({
+      component: 'worker-log-ingest',
+      kind: 'log.retention.sweep',
+      severity,
+      message: `log retention sweep completed: deleted=${result.deleted_count}, archived=${result.archived_count}, bytes=${result.deleted_bytes}, errors=${result.error_count}`,
+      payload: {
+        ...fields,
+        errors: result.errors,
+      },
+    });
   } catch (err) {
     const message = errorMessage(err);
     log.error({ err: message }, 'log retention sweep failed');
-    await diag
-      .emit({
-        component: 'worker-log-ingest',
-        kind: 'log.retention.sweep_failed',
-        severity: 'error',
-        message: `log retention sweep failed: ${message}`,
-        payload: { error: message },
-      })
-      .catch(() => undefined);
+    await diag.emit({
+      component: 'worker-log-ingest',
+      kind: 'log.retention.sweep_failed',
+      severity: 'error',
+      message: `log retention sweep failed: ${message}`,
+      payload: { error: message },
+    });
   }
 }
 
@@ -92,8 +89,4 @@ function retentionCounterFields(result: SquadLogRetentionSweepResult) {
     archived_bytes: result.archived_bytes,
     error_count: result.error_count,
   };
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

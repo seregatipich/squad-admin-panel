@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { auditLog, discordIntegration, discordWebhooks, players, roles } from '@squad/db/schema';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gt } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { decryptString, deserialize, encrypt, serialize } from '../../src/lib/crypto.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark, waitForAuditRows } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -239,15 +240,18 @@ describeIfDb('Discord integration — masking + at-rest encryption', () => {
 describeIfDb('Discord integration — audit trail without cleartext secrets', () => {
   it('records integration.discord.update with masked before/after', async () => {
     const cookie = await loginAsOwner(h);
-    await h.app.inject({
+    const since = await auditLogMark(h.db);
+    const put = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/integrations/discord',
       headers: { cookie, 'content-type': 'application/json' },
       payload: JSON.stringify({ enabled: false, bot_token: `${BOT_TOKEN}-rotated` }),
     });
+    expect(put.statusCode, put.body).toBe(200);
     const entry = await assertAuditRow(h, {
       action: 'integration.discord.update',
       resource: 'discord_integration',
+      since,
     });
     const serialized = JSON.stringify(entry.beforeSnapshot) + JSON.stringify(entry.afterSnapshot);
     expect(serialized).not.toContain(BOT_TOKEN);
@@ -300,25 +304,10 @@ describeIfDb('Discord integration — audit trail without cleartext secrets', ()
   });
 });
 
-/** Polls for an audit row of `action` that ended with `statusCode` (the hook writes after the response). */
-async function waitForAuditStatus(action: string, statusCode: number) {
-  const deadline = Date.now() + 2_000;
-  while (Date.now() < deadline) {
-    const [row] = await h.db
-      .select()
-      .from(auditLog)
-      .where(and(eq(auditLog.actionType, action), eq(auditLog.statusCode, statusCode)))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(1);
-    if (row) return row;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return null;
-}
-
 describeIfDb('Discord integration — refused and failed mutations are audited too', () => {
   it('records a 403 attempt to change the bot token by a user without integration:manage', async () => {
     const cookie = await loginAsSteam(MODERATOR_STEAM);
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/integrations/discord',
@@ -326,14 +315,21 @@ describeIfDb('Discord integration — refused and failed mutations are audited t
       payload: JSON.stringify({ bot_token: 'stolen-token-attempt' }),
     });
     expect(res.statusCode).toBe(403);
-    const row = await waitForAuditStatus('integration.discord.update', 403);
-    expect(row, 'expected an audit row for the refused PUT').not.toBeNull();
+    const [row] = await waitForAuditRows(
+      h.db,
+      and(
+        eq(auditLog.actionType, 'integration.discord.update'),
+        eq(auditLog.statusCode, 403),
+        gt(auditLog.id, since),
+      ),
+    );
     expect(JSON.stringify([row?.beforeSnapshot, row?.afterSnapshot, row?.context])).not.toContain(
       'stolen-token-attempt',
     );
   });
 
   it('records a 404 webhook update against an unknown id', async () => {
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/integrations/discord/webhooks/00000000-0000-0000-0000-000000000def',
@@ -341,7 +337,14 @@ describeIfDb('Discord integration — refused and failed mutations are audited t
       payload: JSON.stringify({ enabled: false }),
     });
     expect(res.statusCode).toBe(404);
-    const row = await waitForAuditStatus('integration.discord.webhook.update', 404);
+    const [row] = await waitForAuditRows(
+      h.db,
+      and(
+        eq(auditLog.actionType, 'integration.discord.webhook.update'),
+        eq(auditLog.statusCode, 404),
+        gt(auditLog.id, since),
+      ),
+    );
     expect(row?.targetId).toBe('00000000-0000-0000-0000-000000000def');
   });
 });

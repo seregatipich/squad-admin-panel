@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseListSquads, parseListSquadsDetailed } from '../src/parse-list-squads.js';
+import { parseListSquadsDetailed } from '../src/parse-list-squads.js';
+
+const parseListSquads = (raw: string) => parseListSquadsDetailed(raw).squads;
 
 describe('ListSquads parser', () => {
   it('returns an empty list for empty or malformed output', () => {
