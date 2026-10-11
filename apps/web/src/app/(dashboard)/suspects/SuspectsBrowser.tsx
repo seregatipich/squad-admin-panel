@@ -27,6 +27,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { type MarkTone, type MarkTypeOption, severityTone } from '@/lib/marks';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -72,10 +73,6 @@ const MARK_TONE: Record<MarkTone, BadgeTone> = {
   amber: 'warn',
   neutral: 'neutral',
 };
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU');
-}
 
 function buildParams(filters: {
   markTypeIds: Set<number>;
@@ -307,7 +304,7 @@ export function SuspectsBrowser() {
                       </span>
                     </Td>
                     <Td className="whitespace-nowrap text-ink-3">
-                      {formatDate(suspect.last_seen_at)}
+                      {formatDateOrDash(suspect.last_seen_at)}
                     </Td>
                     <Td className="whitespace-nowrap">
                       {suspect.has_active_ban ? (

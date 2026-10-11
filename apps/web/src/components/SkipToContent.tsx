@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 
 /** `id` of the `<main>` element a layout hands to {@link SkipToContent}. */
 export const MAIN_CONTENT_ID = 'main-content';
@@ -14,8 +14,6 @@ export const MAIN_CONTENT_ID = 'main-content';
  * прокрутит к якорю, но следующий Tab начнётся снова с верха страницы.
  */
 export function SkipToContent() {
-  const t = useTranslator();
-
   return (
     <a
       href={`#${MAIN_CONTENT_ID}`}

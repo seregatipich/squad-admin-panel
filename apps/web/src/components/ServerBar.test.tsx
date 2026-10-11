@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
 
 const mockUsePathname = vi.fn(() => '/dashboard');
 vi.mock('next/navigation', () => ({
@@ -50,11 +49,7 @@ function advance(ms: number) {
 }
 
 function renderBar() {
-  return render(
-    <LocaleProvider>
-      <ServerBar />
-    </LocaleProvider>,
-  );
+  return render(<ServerBar />);
 }
 
 afterEach(() => {

@@ -38,6 +38,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import {
   COEFFICIENT_FIELDS,
@@ -46,7 +47,6 @@ import {
   emptyTierForm,
   formatTierDuration,
   formatTierPrice,
-  formatUpdatedAt,
   SEED_THRESHOLD_MAX,
   SEED_THRESHOLD_MIN,
   settingsToForm,
@@ -447,7 +447,7 @@ export default function EconomySettingsPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-ink-3">
-              Последнее изменение: {formatUpdatedAt(settings.updated_at)}
+              Последнее изменение: {formatDateOrDash(settings.updated_at, 'ещё не сохранялись')}
             </span>
             {canManage ? (
               <Button variant="primary" onClick={save} loading={saving}>

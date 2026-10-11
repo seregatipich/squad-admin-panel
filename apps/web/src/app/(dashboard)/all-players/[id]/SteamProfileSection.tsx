@@ -10,7 +10,6 @@ import {
   GroupedRow,
   InlineBanner,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 
@@ -73,7 +72,6 @@ export function SteamProfileSection({
   steamId64: string | null;
   snapshot: SteamSnapshot;
 }) {
-  const locale = useIntlLocale();
   const [current, setCurrent] = useState<SteamSnapshot>(snapshot);
   const [seenSnapshot, setSeenSnapshot] = useState<SteamSnapshot>(snapshot);
   const [loading, setLoading] = useState(false);
@@ -174,7 +172,7 @@ export function SteamProfileSection({
           control={
             <span data-testid="steam-checked-at">
               {current.steam_checked_at ? (
-                <DateTime value={current.steam_checked_at} locale={locale} />
+                <DateTime value={current.steam_checked_at} />
               ) : (
                 'не проверялся'
               )}

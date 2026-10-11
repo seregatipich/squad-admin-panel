@@ -22,6 +22,7 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 
 const POLL_MS = 30_000;
@@ -50,11 +51,6 @@ const CREATE_ERROR_MESSAGES: Record<string, string> = {
   invalid_scopes:
     'Среди выбранных скоупов есть недоступные вам. Обновите страницу и выберите заново.',
 };
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString('ru-RU');
-}
 
 export default function TokensPage() {
   const [me, setMe] = useState<Me | null>(null);
@@ -324,8 +320,8 @@ export default function TokensPage() {
                       </div>
                     )}
                   </Td>
-                  <Td className="text-xs text-ink-3">{formatDate(t.created_at)}</Td>
-                  <Td className="text-xs text-ink-3">{formatDate(t.last_used_at)}</Td>
+                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.created_at)}</Td>
+                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.last_used_at)}</Td>
                   <Td>
                     {t.revoked_at ? (
                       <Badge tone="crit" size="sm">

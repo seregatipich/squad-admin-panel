@@ -18,8 +18,9 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
-import { type ClanGuardSettings, formatUpdatedAt, validateGracePeriod } from './helpers';
+import { type ClanGuardSettings, validateGracePeriod } from './helpers';
 
 interface Me {
   can_manage_clans: boolean;
@@ -148,7 +149,9 @@ export default function ClanGuardSettingsPage() {
         </Card>
       ) : (
         <>
-          <GroupedList footnote={`Последнее изменение: ${formatUpdatedAt(settings.updated_at)}`}>
+          <GroupedList
+            footnote={`Последнее изменение: ${formatDateOrDash(settings.updated_at, 'ещё не сохранялись')}`}
+          >
             <GroupedRow
               label="Механизм защиты клан-тегов"
               description="Глобальный выключатель. Изменение вступает в силу только после нажатия «Сохранить»."

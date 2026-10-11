@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/ui/icons';
-import { useTranslator } from '@/i18n/LocaleProvider';
+import { t } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
 
@@ -28,7 +28,6 @@ const HTTP_PROBE_INTERVAL_MS = 30_000;
 const FAIL_THRESHOLD = 2;
 
 export function ConnectionBanner() {
-  const t = useTranslator();
   const [hydrated, setHydrated] = useState(false);
   const [reachable, setReachable] = useState(true);
   const [dismissed, setDismissed] = useState(false);

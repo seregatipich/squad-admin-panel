@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
 
 // Isolate the banner from the live-bus WebSocket machinery.
 let busState: 'open' | 'closed' = 'closed';
@@ -43,20 +42,12 @@ async function driveToUnreachable(): Promise<void> {
 
 describe('ConnectionBanner', () => {
   it('is hidden until the panel is confirmed unreachable', () => {
-    render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    render(<ConnectionBanner />);
     expect(screen.queryByTestId('connection-banner')).not.toBeInTheDocument();
   });
 
   it('shows the unavailable toast in Russian', async () => {
-    render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    render(<ConnectionBanner />);
     await driveToUnreachable();
     expect(screen.getByText('Панель временно недоступна.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
@@ -70,11 +61,7 @@ describe('ConnectionBanner', () => {
     );
     const location = { href: '' };
     vi.stubGlobal('location', location);
-    render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    render(<ConnectionBanner />);
     await driveToUnreachable();
 
     expect(location.href).toBe('/login');
@@ -90,11 +77,7 @@ describe('ConnectionBanner', () => {
         }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const { unmount } = render(
-      <LocaleProvider>
-        <ConnectionBanner />
-      </LocaleProvider>,
-    );
+    const { unmount } = render(<ConnectionBanner />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS);
     });
@@ -111,11 +94,7 @@ describe('ConnectionBanner', () => {
 
   describe('probe economy', () => {
     function renderBanner() {
-      return render(
-        <LocaleProvider>
-          <ConnectionBanner />
-        </LocaleProvider>,
-      );
+      return render(<ConnectionBanner />);
     }
 
     it('does not probe while the live-bus socket is open', async () => {

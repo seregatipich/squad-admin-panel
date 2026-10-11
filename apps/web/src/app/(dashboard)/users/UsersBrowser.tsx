@@ -30,7 +30,6 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { ApiError, apiFetch, apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { buildRoleAssignPayload, formatRoleExpiryLabel } from '@/lib/role-expiry';
@@ -98,7 +97,6 @@ function describeRoleError(code: string | undefined, status: number): string {
 }
 
 export function UsersBrowser() {
-  const locale = useIntlLocale();
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -376,7 +374,7 @@ export function UsersBrowser() {
                     ) : null}
                   </Td>
                   <Td className="text-xs text-ink-3">
-                    <DateTime value={u.last_seen_at} locale={locale} />
+                    <DateTime value={u.last_seen_at} />
                   </Td>
                   {canManage ? (
                     <Td align="right">

@@ -15,7 +15,6 @@ import RosterPanel from './RosterPanel';
 import { RosterRow } from './RosterRow';
 import {
   deriveCapabilities,
-  formatMemberDate,
   formatOnlineDuration,
   memberRoleLabel,
   priorityErrorMessage,
@@ -47,12 +46,6 @@ describe('RosterPanel helpers', () => {
     expect(formatOnlineDuration(1800)).toBe('30 мин');
     expect(formatOnlineDuration(0)).toBe('—');
     expect(formatOnlineDuration(-5)).toBe('—');
-  });
-
-  it('formats member dates and handles null', () => {
-    expect(formatMemberDate(null)).toBe('—');
-    expect(formatMemberDate('not-a-date')).toBe('—');
-    expect(formatMemberDate('2026-07-01T12:00:00.000Z')).not.toBe('—');
   });
 
   it('labels roles in Russian', () => {

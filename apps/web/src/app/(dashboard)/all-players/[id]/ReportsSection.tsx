@@ -14,13 +14,9 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
-import {
-  excerpt,
-  formatReportDate,
-  REPORT_STATUS_LABELS,
-  type ReportSummaryStatus,
-} from './reports-summary';
+import { excerpt, REPORT_STATUS_LABELS, type ReportSummaryStatus } from './reports-summary';
 
 const PAGE_SIZE = 10;
 
@@ -132,7 +128,7 @@ export function ReportsSection({ playerId }: { playerId: string }) {
                   <Badge size="sm" tone={STATUS_TONE[report.status]}>
                     {REPORT_STATUS_LABELS[report.status]}
                   </Badge>
-                  <span className="text-xs text-ink-3">{formatReportDate(report.created_at)}</span>
+                  <span className="text-xs text-ink-3">{formatDateTimeRu(report.created_at)}</span>
                 </div>
                 <p className="mt-1 text-ink-2">{excerpt(report.body)}</p>
               </li>

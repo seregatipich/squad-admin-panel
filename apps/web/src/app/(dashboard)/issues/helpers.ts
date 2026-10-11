@@ -118,12 +118,6 @@ export function appendComment(list: IssueComment[], incoming: IssueComment): Iss
   return [...list, incoming];
 }
 
-export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('ru-RU');
-}
-
 /** Russian text for the `error` codes the issues API returns. */
 const ISSUE_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла, войдите заново.',
