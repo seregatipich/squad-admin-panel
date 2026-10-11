@@ -149,11 +149,41 @@ describe('resolvePlayerId name fallback (#1057)', () => {
     ).toHaveBeenCalledTimes(1);
   });
 
-  it('still falls back to the name for a sender without any id', async () => {
+  it('never attributes a sender without any id by name, even when a player wears it', async () => {
     const { db, select } = knownSenderDb();
-    const nameOnly = chat({ eosId: null, steamId64: null });
-    expect(await resolvePlayerId(db, nameOnly)).toBe(PLAYER_ID);
-    expect(select).toHaveBeenCalledTimes(1);
+    const forged = chat({ eosId: null, steamId64: null, playerName: '[XX] PanelAlpha' });
+    expect(await resolvePlayerId(db, forged)).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleChat with a sender that carries no id', () => {
+  it('publishes the line live, archives nothing and reports the unidentified sender', async () => {
+    const { db, values } = knownSenderDb();
+    const publish = vi.fn().mockResolvedValue(1);
+    const onUnidentifiedSender = vi.fn();
+
+    const frame = await handleChat(
+      db,
+      { publish },
+      {
+        serverId: SERVER_ID,
+        chat: chat({ eosId: null, steamId64: null, playerName: '[XX] PanelAlpha' }),
+        onUnidentifiedSender,
+      },
+    );
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(frame.data.player_id).toBeNull();
+    expect(values).not.toHaveBeenCalled();
+    expect(onUnidentifiedSender).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a sender that has ids', async () => {
+    const { db } = knownSenderDb();
+    const onUnidentifiedSender = vi.fn();
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chat(), onUnidentifiedSender });
+    expect(onUnidentifiedSender).not.toHaveBeenCalled();
   });
 });
 
@@ -187,7 +217,7 @@ describe('resolvePlayerId with a PlayerIdCache', () => {
     expect(select).toHaveBeenCalledTimes(1);
   });
 
-  it('does not cache misses or name-only matches', async () => {
+  it('does not cache misses', async () => {
     const cache = new PlayerIdCache();
     const unknown = unknownSenderDb();
     expect(await resolvePlayerId(unknown, chat(), cache)).toBeNull();
@@ -196,12 +226,6 @@ describe('resolvePlayerId with a PlayerIdCache', () => {
     expect(
       (unknown as unknown as { select: ReturnType<typeof vi.fn> }).select,
     ).toHaveBeenCalledTimes(2);
-
-    const { db, select } = knownSenderDb();
-    const nameOnly = chat({ eosId: null, steamId64: null });
-    await resolvePlayerId(db, nameOnly, cache);
-    await resolvePlayerId(db, nameOnly, cache);
-    expect(select).toHaveBeenCalledTimes(2);
   });
 
   it('expires entries after the TTL and evicts the oldest entry past the size cap', () => {

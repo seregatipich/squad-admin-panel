@@ -99,6 +99,7 @@ handleChat(
     onArchiveError?: (err: Error) => void;
     onFlagError?: (err: Error) => void;
     onPublishError?: (err: Error) => void;
+    onUnidentifiedSender?: () => void;
     playerIds?: PlayerIdCache;
   },
   detector?: ChatFlagDetector | null,
@@ -116,6 +117,7 @@ Error behaviour:
 | Archive insert rejects | `onArchiveError` is called; the already-built frame is still returned |
 | `resolvePlayerId` rejects (identity query fails) | **Propagates.** Nothing is published or archived and `handleChat` rejects; callers must catch (both consumers attach a `.catch` and log) |
 | Sender unknown | Frame is published with `player_id: null`; nothing is archived |
+| Sender carries neither an EOS nor a Steam id | `onUnidentifiedSender` is called; the frame is published with `player_id: null` and nothing is archived |
 
 If a callback (`onArchiveError`, `onFlagError`, `onPublishError`) is not supplied, the error is silently dropped.
 
@@ -129,7 +131,7 @@ resolvePlayerId(db: DatabaseClient, chat: ChatInput, cache?: PlayerIdCache): Pro
 
 1. A fresh `cache.lookup(chat)` hit is returned without any query.
 2. If the sender has `eosId` and/or `steamId64`: one `SELECT ... LIMIT 1` on `players` with `eos_id = ?` OR `steam_id64 = ?`. A hit is cached (when a cache was given) and returned; **no hit returns `null` without falling back to the name**.
-3. A sender with no ids: normalise `playerName` with `normalizePlayerName`; an empty result returns `null`. Otherwise look up `players.canonical_name_normalized`, then `player_name_history.name_normalized` (most recent `last_seen_at` first). Name matches are never cached.
+3. A sender with no ids returns `null` without a query: a display name is not an identity, so it is never matched by name.
 
 ### `PlayerIdCache`
 

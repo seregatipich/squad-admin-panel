@@ -3,11 +3,9 @@ import {
   type ChatSource,
   chatMessages,
   type DatabaseClient,
-  playerNameHistory,
   players,
 } from '@squad/db';
-import { normalizePlayerName } from '@squad/shared-config';
-import { desc, eq, or } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { ChatFlagDetector } from './flag-rules.js';
 
@@ -150,9 +148,10 @@ function cacheKeys(chat: Pick<ChatInput, 'eosId' | 'steamId64'>): string[] {
 }
 
 /**
- * Resolves a chat sender to `players.id`: by EOS/Steam id when the sender has
- * one, otherwise by current canonical name, then by name history. A sender whose
- * ids match no player is unknown, never matched by name.
+ * Resolves a chat sender to `players.id` by EOS/Steam id. A display name is
+ * never an identity: anyone can wear `[XX] Victim`, and the clan tag is
+ * stripped before names are compared, so a sender without ids (legacy log
+ * formats) or whose ids match no player yet is unknown.
  *
  * @param cache - Optional {@link PlayerIdCache}; an id-based hit is served from
  *   and stored in it, so a repeat sender costs no queries.
@@ -168,37 +167,15 @@ export async function resolvePlayerId(
   const filters = [];
   if (chat.eosId) filters.push(eq(players.eosId, chat.eosId));
   if (chat.steamId64) filters.push(eq(players.steamId64, BigInt(chat.steamId64)));
-  if (filters.length > 0) {
-    const rows = await db
-      .select({ id: players.id })
-      .from(players)
-      .where(filters.length === 1 ? filters[0] : or(...filters))
-      .limit(1);
-    if (rows[0]) {
-      cache?.remember(chat, rows[0].id);
-      return rows[0].id;
-    }
-    // The sender carries platform ids that match nobody (the roster poll has not
-    // created the player yet). A display name is not an identity: matching it
-    // would file the line under whoever else wears the same normalized name.
-    return null;
-  }
-
-  const normalized = normalizePlayerName(chat.playerName);
-  if (!normalized) return null;
-  const direct = await db
+  if (filters.length === 0) return null;
+  const rows = await db
     .select({ id: players.id })
     .from(players)
-    .where(eq(players.canonicalNameNormalized, normalized))
+    .where(filters.length === 1 ? filters[0] : or(...filters))
     .limit(1);
-  if (direct[0]) return direct[0].id;
-  const historical = await db
-    .select({ id: playerNameHistory.playerId })
-    .from(playerNameHistory)
-    .where(eq(playerNameHistory.nameNormalized, normalized))
-    .orderBy(desc(playerNameHistory.lastSeenAt))
-    .limit(1);
-  return historical[0]?.id ?? null;
+  if (!rows[0]) return null;
+  cache?.remember(chat, rows[0].id);
+  return rows[0].id;
 }
 
 export function buildChatFrame(
@@ -230,9 +207,10 @@ export function buildChatFrame(
  *
  * The frame is published whatever happens (a failed publish is reported and
  * does not stop the archive write); the archive row is written only
- * when the sender resolves to a known player, because `chat_messages.player_id`
- * is required. A sender the panel has never seen (no roster poll yet, no name
- * history) therefore shows up live but is not archived.
+ * when the sender's platform ids resolve to a known player, because
+ * `chat_messages.player_id` is required. A sender the panel has never seen (no
+ * roster poll yet) or a line without ids therefore shows up live but is not
+ * archived; the latter is reported through `onUnidentifiedSender`.
  *
  * A failed insert never breaks the live feed — the frame is already published
  * by then — but it is reported through `onArchiveError` instead of vanishing:
@@ -248,6 +226,9 @@ export function buildChatFrame(
  *   still archived, so a Redis outage never costs the durable record.
  * @param onFlagError - Called when the flag detector fails; the line is then
  *   archived unflagged rather than dropped, so moderation degrades visibly.
+ * @param onUnidentifiedSender - Called for a line that carries neither an EOS
+ *   nor a Steam id: it cannot be attributed (a name is not an identity), so it
+ *   is shown live but never archived.
  * @param playerIds - Optional worker-local sender cache for identity lookups.
  * @param detector - Optional profanity/flag matcher (CHATLOG-5).
  * @returns The frame that was published, so callers can reuse it.
@@ -262,6 +243,7 @@ export async function handleChat(
     onArchiveError,
     onFlagError,
     onPublishError,
+    onUnidentifiedSender,
     playerIds,
   }: {
     serverId: string;
@@ -270,10 +252,12 @@ export async function handleChat(
     onArchiveError?: (err: Error) => void;
     onFlagError?: (err: Error) => void;
     onPublishError?: (err: Error) => void;
+    onUnidentifiedSender?: () => void;
     playerIds?: PlayerIdCache;
   },
   detector?: ChatFlagDetector | null,
 ): Promise<ChatMessageFrame> {
+  if (!chat.eosId && !chat.steamId64) onUnidentifiedSender?.();
   const playerId = await resolvePlayerId(db, chat, playerIds);
   const frame = buildChatFrame(playerId, serverId, chat, source);
   if (redis) {
