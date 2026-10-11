@@ -1,6 +1,5 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
   ButtonLink,
@@ -13,14 +12,8 @@ import {
   StatTile,
   StatusBadge,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
-import {
-  type PlayerVoteStats,
-  parsePlayerVoteStats,
-  serialSkipperLabel,
-  voteStatsUrl,
-} from './votes';
+import { useSectionResource } from '@/lib/use-section-resource';
+import { parsePlayerVoteStats, serialSkipperLabel, voteStatsUrl } from './votes';
 
 /**
  * «Голосования» player-card section: votes initiated / taken part in and the
@@ -29,48 +22,10 @@ import {
  */
 
 export function VotesSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<PlayerVoteStats | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    apiResult<unknown>(voteStatsUrl(playerId), { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) {
-          if (res.error.status === 401 || res.error.status === 403) {
-            if (!cancelled) setHidden(true);
-            return null;
-          }
-          throw res.error;
-        }
-        const body = parsePlayerVoteStats(res.data);
-        if (!body) throw new Error('Некорректный ответ сервера');
-        return body;
-      })
-      .then((body) => {
-        if (!cancelled && body) setData(body);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(describeLoadError(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
+  const { data, loading, hidden, errorMessage, refresh } = useSectionResource(
+    voteStatsUrl(playerId),
+    { parse: parsePlayerVoteStats },
+  );
 
   if (hidden) return null;
 
@@ -90,13 +45,13 @@ export function VotesSection({ playerId }: { playerId: string }) {
         }
       />
       <CardBody className="space-y-3">
-        {error ? (
+        {errorMessage ? (
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить голосования"
-            description={error}
+            description={errorMessage}
             action={
-              <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

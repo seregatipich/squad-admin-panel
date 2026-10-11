@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
 import {
   Badge,
   Button,
@@ -15,8 +14,7 @@ import {
   Skeleton,
   StatTile,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { useSectionResource } from '@/lib/use-section-resource';
 import {
   buildCombatLogTeamkillHref,
   buildPlayerTeamkillApiPath,
@@ -25,7 +23,6 @@ import {
   formatTeamkillDate,
   parseTeamkillPlayerResponse,
   type TeamkillPlayerEvent,
-  type TeamkillPlayerResponse,
 } from '../../moderation/teamkills/helpers';
 
 /**
@@ -34,48 +31,10 @@ import {
  * the load effect, whose cleanup aborts the previous request (#451).
  */
 export function PlayerTeamkillsSection({ playerId }: { playerId: string }) {
-  const [data, setData] = useState<TeamkillPlayerResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    apiResult<unknown>(buildPlayerTeamkillApiPath(playerId), { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) {
-          if (res.error.status === 401 || res.error.status === 403) {
-            setHidden(true);
-            return null;
-          }
-          throw res.error;
-        }
-        const body = parseTeamkillPlayerResponse(res.data);
-        if (!body) throw new Error('Некорректный ответ сервера');
-        return body;
-      })
-      .then((body) => {
-        if (!cancelled && body) setData(body);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [playerId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount is a re-run trigger
-  useEffect(() => load(), [load, retryCount]);
+  const { data, loading, hidden, errorMessage, refresh } = useSectionResource(
+    buildPlayerTeamkillApiPath(playerId),
+    { parse: parseTeamkillPlayerResponse },
+  );
 
   if (hidden) return null;
 
@@ -94,13 +53,13 @@ export function PlayerTeamkillsSection({ playerId }: { playerId: string }) {
         }
       />
       <CardBody className="space-y-4">
-        {error ? (
+        {errorMessage ? (
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить тимкиллы"
-            description={error}
+            description={errorMessage}
             action={
-              <Button size="sm" onClick={() => setRetryCount((count) => count + 1)}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

@@ -1,6 +1,5 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -13,8 +12,7 @@ import {
   InlineBanner,
   Skeleton,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
+import { useSectionResource } from '@/lib/use-section-resource';
 import {
   excerpt,
   formatReportDate,
@@ -51,46 +49,11 @@ interface ReportListResponse {
  * without panel access, matching the other player-card sections.
  */
 export function ReportsSection({ playerId }: { playerId: string }) {
-  const [items, setItems] = useState<ReportSummaryItem[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    apiResult<ReportListResponse>(
-      `/api/v1/reports?target_player_id=${playerId}&page_size=${PAGE_SIZE}`,
-    )
-      .then((res) => {
-        if (res.ok) return res.data;
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return null;
-        }
-        throw res.error;
-      })
-      .then((body) => {
-        if (!cancelled && body) {
-          setItems(body.items);
-          setTotal(body.total);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
+  const { data, loading, hidden, errorMessage, refresh } = useSectionResource<ReportListResponse>(
+    `/api/v1/reports?target_player_id=${playerId}&page_size=${PAGE_SIZE}`,
+  );
+  const items = data?.items;
+  const total = data?.total ?? 0;
 
   if (hidden) return null;
 
@@ -106,13 +69,13 @@ export function ReportsSection({ playerId }: { playerId: string }) {
         }
       />
       <CardBody>
-        {error ? (
+        {errorMessage ? (
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить жалобы"
-            description={error}
+            description={errorMessage}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }

@@ -26,6 +26,12 @@ export interface PolledResourceOptions {
    * still fetches, and a successful fetch re-arms the poll.
    */
   stopPolling?: (error: unknown) => boolean;
+  /**
+   * A change of this value after mount refetches like `refresh()` (the page
+   * reloads a section after a change made elsewhere). The mount value and a
+   * `key` change do not count.
+   */
+  reloadToken?: unknown;
 }
 
 export interface PolledResource<T> {
@@ -104,6 +110,7 @@ export function usePolledResource<T>(
     // A falsy interval means no timer (see the effect below), i.e. one-shot.
     pauseWhenHidden = Boolean(intervalMs),
     stopPolling,
+    reloadToken,
   } = options;
   const active = enabled && key !== null;
 
@@ -197,6 +204,13 @@ export function usePolledResource<T>(
     },
     [active, run],
   );
+
+  const seenReloadToken = useRef(reloadToken);
+  useEffect(() => {
+    if (Object.is(seenReloadToken.current, reloadToken)) return;
+    seenReloadToken.current = reloadToken;
+    void refresh();
+  }, [reloadToken, refresh]);
 
   const setData = useCallback(
     (next: SetStateAction<T | undefined>) => {
