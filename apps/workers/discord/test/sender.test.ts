@@ -414,14 +414,14 @@ describe('deliverEnvelope', () => {
     const fetchImpl = vi.fn(
       async () => new Response(null, { status: 429, headers: { 'retry-after': '50' } }),
     );
-    const sleep = vi.fn(async () => undefined);
+    const sleep = vi.fn(async (_ms: number) => undefined);
 
     const result = await deliverEnvelope(makeDeps({ db, fetchImpl, sleep }), envelope());
 
     expect(result).toEqual({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 1 });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledOnce();
-    const slept = sleep.mock.calls.reduce((total, [ms]) => total + Number(ms), 0);
+    const slept = sleep.mock.calls.reduce((total, [ms]) => total + ms, 0);
     expect(slept).toBeLessThanOrEqual(MAX_TOTAL_RETRY_WAIT_MS);
   });
 });
