@@ -1,6 +1,8 @@
 'use client';
 import { Button, Card, Checkbox, Select } from '@/components/ui';
-import { DATE_PRESETS, type EventFilters, type ServerOption } from './helpers';
+import { COMMON_DATE_PRESETS } from '@/lib/date-range';
+import type { ServerOption } from '@/lib/list-filters';
+import type { EventFilters } from './helpers';
 
 /**
  * Filter controls of the events journal: event kinds, period, order and, unless the journal is
@@ -70,7 +72,7 @@ export function FilterPanel({
           value={filters.preset}
           onChange={(event) => onChange({ preset: event.target.value as EventFilters['preset'] })}
         >
-          {DATE_PRESETS.map((preset) => (
+          {COMMON_DATE_PRESETS.map((preset) => (
             <option key={preset.value} value={preset.value}>
               {preset.label}
             </option>

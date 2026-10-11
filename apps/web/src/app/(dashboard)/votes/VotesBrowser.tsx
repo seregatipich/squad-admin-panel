@@ -2,19 +2,23 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  FilterDrawer,
+  LoadMoreFooter,
+  PeriodFields,
+  ServerFilter,
+} from '@/components/ListControls';
 import {
   Badge,
   type BadgeTone,
   Button,
   Card,
-  Checkbox,
   ChevronDownIcon,
   ChevronUpIcon,
   EmptyState,
   FieldRow,
   InlineBanner,
-  Modal,
   PageContainer,
   PageHeader,
   SearchField,
@@ -22,29 +26,28 @@ import {
   Select,
   Skeleton,
   StatusDot,
-  TextInput,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { COMMON_DATE_PRESETS } from '@/lib/date-range';
+import { mergeServerOptions, type ServerOption } from '@/lib/list-filters';
 import { describeLoadError } from '@/lib/load-error';
+import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
 import {
-  appendVotePage,
   buildCountApiQuery,
   buildListApiQuery,
   buildQueryString,
-  DATE_PRESETS,
   formatDateTime,
   formatDuration,
   INITIATOR_QUERY_MAX_LENGTH,
   mapChain,
-  mergeVotePage,
   PAGE_LIMIT,
   parseFilters,
   RESULT_OPTIONS,
   type ResultTone,
   resultLabel,
   resultTone,
-  type ServerOption,
   serverOptionsFromVotes,
   shortServerName,
   VOTE_TYPE_OPTIONS,
@@ -57,8 +60,12 @@ import {
 } from './helpers';
 
 interface ServersResponse {
-  items: Array<{ id: string; display_name: string | null; slug: string | null }>;
+  items: ServerOption[];
 }
+
+const NO_SERVERS: ServerOption[] = [];
+
+const voteId = (vote: VoteListItem) => vote.id;
 
 /**
  * Исход голосования красит бейдж. Цвет здесь только ускоряет просмотр: сам
@@ -81,27 +88,28 @@ export function VotesBrowser() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
-
-  const [items, setItems] = useState<VoteListItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
-  const [fetchedServers, setFetchedServers] = useState<ServerOption[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  /**
-   * Номер последнего запроса первой страницы: «Повторить» ходит тем же путём,
-   * что и обычная загрузка, а ответ на отменённый запрос не попадает в список.
-   */
-  const listRequestRef = useRef(0);
-  /** Same idea for the count: only the latest request may write `total`. */
-  const totalRequestRef = useRef(0);
-  // Set on a failed `loadMore`; the IntersectionObserver skips auto-retrying
-  // while it's set, otherwise the observer recreated by the busy-state toggle
-  // would fire again at once on a still-visible sentinel and loop forever.
-  // Cleared by a new first page or the visible «Показать ещё» button.
-  const loadMoreFailedRef = useRef(false);
+
+  const fetchPage = useCallback(
+    (cursor: string | null) =>
+      apiFetch<VoteListResponse>(
+        `/api/v1/votes?${buildListApiQuery(filters, { cursor, limit: PAGE_LIMIT })}`,
+      ).then((data) => ({ items: data.items, nextCursor: data.next_cursor })),
+    [filters],
+  );
+  const list = useCursorList({ fetchPage, getId: voteId });
+  const { items, loading, error, refreshHead } = list;
+
+  // The key is the filters, not the URL: the URL embeds `now`, which a live
+  // refresh must be able to advance.
+  const count = usePolledResource<{ total: number }>(
+    `votes-count:${buildQueryString(filters)}`,
+    (signal) => apiFetch(`/api/v1/votes/count?${buildCountApiQuery(filters)}`, { signal }),
+  );
+  const total = count.data?.total ?? null;
+  const refreshCount = count.refresh;
+  const fetchedServers =
+    useApiResource<ServersResponse>('/api/v1/servers').data?.items ?? NO_SERVERS;
 
   const navigate = useCallback(
     (partial: Partial<VoteFilters>) => {
@@ -112,149 +120,16 @@ export function VotesBrowser() {
     [filters, pathname, router],
   );
 
-  const loadFirstPage = useCallback(() => {
-    listRequestRef.current += 1;
-    const requestId = listRequestRef.current;
-    const current = () => listRequestRef.current === requestId;
-    loadMoreFailedRef.current = false;
-    setLoading(true);
-    setError(null);
-    // Reset synchronously, not only once the response lands (#750): a
-    // filter change with the sentinel already visible would otherwise still
-    // fire loadMore with the previous filters' cursor, and the previous
-    // filters' rows would sit on screen with no loading indicator while the
-    // new page is in flight.
-    setNextCursor(null);
-    setItems([]);
-    // A stale in-flight loadMore no longer clears this itself.
-    setLoadingMore(false);
-    apiFetch<VoteListResponse>(`/api/v1/votes?${buildListApiQuery(filters, { limit: PAGE_LIMIT })}`)
-      .then((data) => {
-        if (!current()) return;
-        setItems(data.items);
-        setNextCursor(data.next_cursor);
-      })
-      .catch((err: unknown) => {
-        if (current()) setError(describeLoadError(err));
-      })
-      .finally(() => {
-        if (current()) setLoading(false);
-      });
-  }, [filters]);
+  const onVoteEnded = useCallback(() => {
+    void refreshCount();
+    if (filters.order === 'desc') refreshHead();
+  }, [filters.order, refreshCount, refreshHead]);
+  useLiveSubscription('vote.ended', onVoteEnded);
 
-  useEffect(() => {
-    loadFirstPage();
-    return () => {
-      listRequestRef.current += 1;
-    };
-  }, [loadFirstPage]);
-
-  const loadTotal = useCallback(() => {
-    totalRequestRef.current += 1;
-    const requestId = totalRequestRef.current;
-    apiFetch<{ total: number }>(`/api/v1/votes/count?${buildCountApiQuery(filters)}`)
-      .then((data) => {
-        // A slower, older count must not overwrite a newer one (a live
-        // refresh racing the filter change's own count, or two refreshes).
-        if (totalRequestRef.current === requestId) setTotal(data.total);
-      })
-      .catch(() => {});
-  }, [filters]);
-
-  useEffect(() => {
-    setTotal(null);
-    loadTotal();
-    return () => {
-      totalRequestRef.current += 1;
-    };
-  }, [loadTotal]);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<ServersResponse>('/api/v1/servers')
-      .then((data) => {
-        if (cancelled) return;
-        setFetchedServers(
-          data.items.map((entry) => ({
-            id: entry.id,
-            display_name: entry.display_name,
-            slug: entry.slug,
-          })),
-        );
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
-    // Captured before the request goes out: if loadFirstPage bumps this
-    // (a filter change, or the effect's own cleanup on unmount) while this
-    // fetch is in flight, its response is for a cursor/filters pairing that
-    // no longer applies and must not be appended or override nextCursor
-    // (#750).
-    const requestId = listRequestRef.current;
-    const current = () => listRequestRef.current === requestId;
-    setLoadingMore(true);
-    try {
-      const data = await apiFetch<VoteListResponse>(
-        `/api/v1/votes?${buildListApiQuery(filters, { cursor: nextCursor, limit: PAGE_LIMIT })}`,
-      );
-      if (!current()) return;
-      setItems((prev) => appendVotePage(prev, data.items));
-      setNextCursor(data.next_cursor);
-      setError(null);
-      loadMoreFailedRef.current = false;
-    } catch (err) {
-      if (!current()) return;
-      setError(describeLoadError(err));
-      loadMoreFailedRef.current = true;
-    } finally {
-      if (current()) setLoadingMore(false);
-    }
-  }, [filters, nextCursor, loadingMore]);
-
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !nextCursor) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (loadMoreFailedRef.current) return;
-      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [loadMore, nextCursor]);
-
-  const refreshHead = useCallback(() => {
-    loadTotal();
-    if (filters.order !== 'desc') return;
-    // Same staleness guard as loadMore (#750): a `vote.ended` push can land
-    // while a filter change's own first-page load is in flight, and this
-    // request was built from the filters in effect when it fired.
-    const requestId = listRequestRef.current;
-    const current = () => listRequestRef.current === requestId;
-    apiFetch<VoteListResponse>(`/api/v1/votes?${buildListApiQuery(filters, { limit: PAGE_LIMIT })}`)
-      .then((data) => {
-        if (!current()) return;
-        setItems((prev) => mergeVotePage(data.items, prev));
-      })
-      .catch(() => {});
-  }, [filters, loadTotal]);
-  useLiveSubscription('vote.ended', refreshHead);
-
-  const serverOptions = useMemo(() => {
-    const merged = new Map<string, ServerOption>();
-    for (const option of fetchedServers) merged.set(option.id, option);
-    for (const option of serverOptionsFromVotes(items)) {
-      if (!merged.has(option.id)) merged.set(option.id, option);
-    }
-    return Array.from(merged.values()).sort((left, right) =>
-      (left.display_name ?? left.slug ?? '').localeCompare(right.display_name ?? right.slug ?? ''),
-    );
-  }, [fetchedServers, items]);
+  const serverOptions = useMemo(
+    () => mergeServerOptions(fetchedServers, serverOptionsFromVotes(items)),
+    [fetchedServers, items],
+  );
 
   const filtersApplied =
     filters.initiatorQuery.trim() !== '' ||
@@ -281,7 +156,7 @@ export function VotesBrowser() {
           title="Не удалось загрузить голосования"
           description={error}
           action={
-            <Button size="sm" onClick={loadFirstPage}>
+            <Button size="sm" onClick={list.retry}>
               Повторить
             </Button>
           }
@@ -303,40 +178,20 @@ export function VotesBrowser() {
             filtersApplied={filtersApplied}
           />
 
-          <div ref={sentinelRef} />
+          <div ref={list.sentinelRef} />
 
-          {nextCursor ? (
-            <div className="flex justify-center">
-              <Button
-                onClick={() => {
-                  loadMoreFailedRef.current = false;
-                  void loadMore();
-                }}
-                loading={loadingMore}
-              >
-                Показать ещё
-              </Button>
-            </div>
-          ) : !loading && items.length > 0 ? (
-            <p className="py-2 text-center text-xs text-ink-3">Больше голосований нет</p>
-          ) : null}
+          <LoadMoreFooter
+            hasMore={list.nextCursor !== null}
+            loadingMore={list.loadingMore}
+            onLoadMore={list.requestMore}
+            endLabel={!loading && items.length > 0 ? 'Больше голосований нет' : undefined}
+          />
         </div>
       </div>
 
-      <Modal
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="Фильтры"
-        closeLabel="Закрыть фильтры"
-        size="sm"
-        footer={
-          <Button variant="primary" onClick={() => setDrawerOpen(false)}>
-            Готово
-          </Button>
-        }
-      >
+      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         <FilterPanel filters={filters} servers={serverOptions} onChange={navigate} />
-      </Modal>
+      </FilterDrawer>
     </PageContainer>
   );
 }
@@ -350,14 +205,6 @@ function FilterPanel({
   servers: ServerOption[];
   onChange: (partial: Partial<VoteFilters>) => void;
 }) {
-  function toggleServer(id: string) {
-    const active = filters.servers.includes(id);
-    const nextServers = active
-      ? filters.servers.filter((entry) => entry !== id)
-      : [...filters.servers, id];
-    onChange({ servers: nextServers });
-  }
-
   return (
     <div className="space-y-4">
       <FieldRow label="Инициатор">
@@ -402,37 +249,7 @@ function FilterPanel({
         </Select>
       </FieldRow>
 
-      <FieldRow label="Период">
-        <Select
-          value={filters.preset}
-          onChange={(event) => onChange({ preset: event.target.value as VoteFilters['preset'] })}
-        >
-          {DATE_PRESETS.map((preset) => (
-            <option key={preset.value} value={preset.value}>
-              {preset.label}
-            </option>
-          ))}
-        </Select>
-      </FieldRow>
-
-      {filters.preset === 'custom' ? (
-        <div className="flex flex-col gap-2">
-          <FieldRow label="С">
-            <TextInput
-              type="date"
-              value={filters.from}
-              onChange={(event) => onChange({ from: event.target.value })}
-            />
-          </FieldRow>
-          <FieldRow label="По">
-            <TextInput
-              type="date"
-              value={filters.to}
-              onChange={(event) => onChange({ to: event.target.value })}
-            />
-          </FieldRow>
-        </div>
-      ) : null}
+      <PeriodFields presets={COMMON_DATE_PRESETS} filters={filters} onChange={onChange} />
 
       <div className="space-y-1">
         <p className="text-xs font-medium text-ink-2">Сортировка</p>
@@ -445,23 +262,11 @@ function FilterPanel({
         />
       </div>
 
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-ink-2">Серверы</p>
-        {servers.length === 0 ? (
-          <p className="text-xs text-ink-3">Нет доступных серверов</p>
-        ) : (
-          <div className="max-h-48 space-y-1 overflow-y-auto rounded-ctl border border-line p-2">
-            {servers.map((server) => (
-              <Checkbox
-                key={server.id}
-                label={server.display_name ?? server.slug ?? server.id.slice(0, 8)}
-                checked={filters.servers.includes(server.id)}
-                onChange={() => toggleServer(server.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+      <ServerFilter
+        servers={servers}
+        selected={filters.servers}
+        onChange={(ids) => onChange({ servers: ids })}
+      />
     </div>
   );
 }

@@ -1,15 +1,18 @@
+import { COMMON_DATE_PRESETS, type CommonDatePreset } from '@/lib/date-range';
 import {
-  COMMON_DATE_PRESETS,
-  type DateRange,
-  resolveDateRange as resolveDateRangeShared,
-} from '@/lib/date-range';
-
-export type { DateRange };
+  GUID_RE,
+  type ParamsLike,
+  type PeriodFilters,
+  parsePeriod,
+  type ServerOption,
+  setDateRangeParams,
+  setPeriodParams,
+  splitCsv,
+} from '@/lib/list-filters';
 
 export const PAGE_LIMIT = 50;
 
 type OrderDir = 'asc' | 'desc';
-export type DatePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'all' | 'custom';
 export type VoteType = 'map_skip' | 'map_change' | 'admin';
 export type VoteResult = 'passed' | 'failed' | 'cancelled';
 export type ResultTone = 'passed' | 'failed' | 'cancelled' | 'pending';
@@ -51,24 +54,13 @@ export interface VoteListResponse {
   limit: number;
 }
 
-export interface ServerOption {
-  id: string;
-  display_name: string | null;
-  slug: string | null;
-}
-
-export interface VoteFilters {
+export interface VoteFilters extends PeriodFilters<CommonDatePreset> {
   servers: string[];
   voteType: '' | VoteType;
   result: '' | VoteResult;
   initiatorQuery: string;
-  preset: DatePreset;
-  from: string;
-  to: string;
   order: OrderDir;
 }
-
-export const DATE_PRESETS: Array<{ value: DatePreset; label: string }> = COMMON_DATE_PRESETS;
 
 export const VOTE_TYPE_OPTIONS: Array<{ value: VoteType; label: string }> = [
   { value: 'map_skip', label: 'Скип карты' },
@@ -82,26 +74,8 @@ export const RESULT_OPTIONS: Array<{ value: VoteResult; label: string }> = [
   { value: 'cancelled', label: 'Отменено' },
 ];
 
-const PRESET_VALUES = new Set<DatePreset>([
-  'today',
-  'yesterday',
-  'week',
-  'month',
-  '30days',
-  'all',
-  'custom',
-]);
-
 const VOTE_TYPE_VALUES = new Set<VoteType>(['map_skip', 'map_change', 'admin']);
 const RESULT_VALUES = new Set<VoteResult>(['passed', 'failed', 'cancelled']);
-
-interface ParamsLike {
-  get(key: string): string | null;
-}
-
-function isPreset(value: string | null): value is DatePreset {
-  return value !== null && PRESET_VALUES.has(value as DatePreset);
-}
 
 function isVoteType(value: string | null): value is VoteType {
   return value !== null && VOTE_TYPE_VALUES.has(value as VoteType);
@@ -124,25 +98,16 @@ export function defaultFilters(): VoteFilters {
   };
 }
 
-/** The API validates `serverId` as a uuid and answers 400 for the whole list otherwise. */
-const SERVER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** API limit for `initiatorQuery` (apps/api/src/routes/votes.ts). */
 export const INITIATOR_QUERY_MAX_LENGTH = 128;
 
 export function parseFilters(params: ParamsLike): VoteFilters {
-  const servers = (params.get('servers') ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => SERVER_ID_RE.test(entry));
   return {
-    servers,
+    servers: splitCsv(params.get('servers')).filter((id) => GUID_RE.test(id)),
     voteType: isVoteType(params.get('type')) ? (params.get('type') as VoteType) : '',
     result: isResult(params.get('result')) ? (params.get('result') as VoteResult) : '',
     initiatorQuery: (params.get('q')?.trim() ?? '').slice(0, INITIATOR_QUERY_MAX_LENGTH),
-    preset: isPreset(params.get('preset')) ? (params.get('preset') as DatePreset) : 'all',
-    from: params.get('from')?.trim() ?? '',
-    to: params.get('to')?.trim() ?? '',
+    ...parsePeriod(params, COMMON_DATE_PRESETS),
     order: params.get('order') === 'asc' ? 'asc' : 'desc',
   };
 }
@@ -153,17 +118,9 @@ export function buildQueryString(filters: VoteFilters): string {
   if (filters.voteType) params.set('type', filters.voteType);
   if (filters.result) params.set('result', filters.result);
   if (filters.initiatorQuery) params.set('q', filters.initiatorQuery);
-  if (filters.preset !== 'all') params.set('preset', filters.preset);
-  if (filters.preset === 'custom') {
-    if (filters.from) params.set('from', filters.from);
-    if (filters.to) params.set('to', filters.to);
-  }
+  setPeriodParams(params, filters);
   if (filters.order !== 'desc') params.set('order', filters.order);
   return params.toString();
-}
-
-export function resolveDateRange(filters: VoteFilters, now: Date = new Date()): DateRange {
-  return resolveDateRangeShared(filters, now);
 }
 
 function appendFilterParams(params: URLSearchParams, filters: VoteFilters, now: Date): void {
@@ -171,9 +128,7 @@ function appendFilterParams(params: URLSearchParams, filters: VoteFilters, now: 
   if (filters.voteType) params.set('voteType', filters.voteType);
   if (filters.result) params.set('result', filters.result);
   if (filters.initiatorQuery) params.set('initiatorQuery', filters.initiatorQuery);
-  const range = resolveDateRange(filters, now);
-  if (range.dateFrom) params.set('dateFrom', range.dateFrom.toISOString());
-  if (range.dateTo) params.set('dateTo', range.dateTo.toISOString());
+  setDateRangeParams(params, filters, now);
 }
 
 export function buildListApiQuery(
@@ -265,16 +220,4 @@ export function mapChain(
   return [vote.map_current, vote.map_next, vote.map_target].filter((entry): entry is string =>
     Boolean(entry),
   );
-}
-
-export function mergeVotePage(fresh: VoteListItem[], existing: VoteListItem[]): VoteListItem[] {
-  const freshIds = new Set(fresh.map((vote) => vote.id));
-  const tail = existing.filter((vote) => !freshIds.has(vote.id));
-  return [...fresh, ...tail];
-}
-
-export function appendVotePage(existing: VoteListItem[], incoming: VoteListItem[]): VoteListItem[] {
-  const existingIds = new Set(existing.map((vote) => vote.id));
-  const additions = incoming.filter((vote) => !existingIds.has(vote.id));
-  return [...existing, ...additions];
 }
