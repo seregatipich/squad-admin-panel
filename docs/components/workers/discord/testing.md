@@ -6,7 +6,7 @@
 REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-discord test
 ```
 
-The package is part of the root `pnpm test:cov` filter list, so these tests run
+The package is picked up by the root `pnpm test:cov` from the workspace, so these tests run
 in CI.
 
 ## Test files

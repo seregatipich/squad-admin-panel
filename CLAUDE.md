@@ -75,7 +75,7 @@ When an orchestrator integrates many parallel work branches serially, a task age
 - Everything runs on GitHub-hosted VMs (`runs-on: ubuntu-24.04`), including the deploy; never a self-hosted runner and never `runs-on: group:`.
 - Workflows run only on trusted pushes and explicit dispatches — never `pull_request`.
 - Every `uses:` line under `.github/workflows/` must be pinned to a 40-hex commit SHA.
-- Adding a workspace package with a vitest `test` script? Add it to the `test:cov` filter list or it never runs in CI (`bash scripts/test-cov-complete.sh`). The Go bridge has its own `go` job.
+- A workspace package whose `test` script runs vitest is picked up by `test:cov` and the CI shards automatically (`scripts/vitest-packages.mjs`); nothing to register. The Go bridge has its own `go` job.
 
 ## Dev stand and promotion
 
