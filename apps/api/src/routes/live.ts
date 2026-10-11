@@ -13,8 +13,6 @@ const PING_INTERVAL_MS = 10_000;
 const PONG_TIMEOUT_MS = 30_000;
 /** Matches the `loadUserPermissions` cache TTL, so a re-check never reads older data than a request would. */
 const DEFAULT_REVALIDATE_INTERVAL_MS = 30_000;
-/** #1340: caps the ws send buffer before frames are silently dropped for a slow client. */
-const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 const CHAT_BUFFER_PER_SERVER = 100;
 const COMBAT_BUFFER_PER_SERVER = 100;
 /**
@@ -194,14 +192,14 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
         .catch(() => undefined);
 
       // Every bus event reaches every socket, so it is encoded once for all
-      // of them; a socket that stops reading is dropped instead of buffering
-      // the stream in memory (#1297).
+      // of them. A socket that stops reading (#1297), or a slow client that
+      // still answers pings (#1340), is terminated once its send buffer passes
+      // `maxBufferedBytes` instead of buffering the stream in memory. Frames
+      // are never dropped from a socket that stays open: the browser sees the
+      // abnormal close, reconnects and re-subscribes, so it cannot keep
+      // showing a stream with silent gaps (a missed `session.revoked`, note…).
       const safeSend = (payload: object): void => {
         if (closed) return;
-        // #1340: a slow client that still answers pings otherwise lets the
-        // fanned-out event stream pile up in the ws library's send buffer
-        // without limit.
-        if ((socket.bufferedAmount ?? 0) > MAX_BUFFERED_BYTES) return;
         try {
           if (!sendUnlessStalled(socket, serialiseOnce(payload), maxBufferedBytes)) {
             closed = true;
