@@ -53,6 +53,30 @@ describe('planVipGrant', () => {
     expect(plan).toEqual({ status: 'role_conflict' });
   });
 
+  it('rejects with role_conflict for a different permanent role', () => {
+    const plan = planVipGrant(state({ roleId: OTHER_ROLE, roleExpiresAt: null }), tier(), NOW);
+
+    expect(plan).toEqual({ status: 'role_conflict' });
+  });
+
+  it.each([
+    ['expired an hour ago', new Date(NOW.getTime() - 3_600_000)],
+    ['expiring exactly now', NOW],
+  ])(
+    'grants a different tier over a timed role %s that role-expirer has not cleared yet',
+    (_label, roleExpiresAt) => {
+      const plan = planVipGrant(state({ roleId: OTHER_ROLE, roleExpiresAt }), tier(), NOW);
+
+      expect(plan).toEqual({
+        status: 'ok',
+        price: 100,
+        nextBalance: 400,
+        roleId: VIP_ROLE,
+        roleExpiresAt: new Date(NOW.getTime() + 30 * DAY_MS),
+      });
+    },
+  );
+
   it('rejects with role_permanent when the player holds the tier role with no expiry', () => {
     const plan = planVipGrant(state({ roleId: VIP_ROLE, roleExpiresAt: null }), tier(), NOW);
 

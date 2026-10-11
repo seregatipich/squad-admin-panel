@@ -19,6 +19,18 @@ describe('isValidBanLength', () => {
     expect(isValidBanLength(' 3d ')).toBe(true);
   });
 
+  it('keeps a bare zero (any number of digits) as the permanent spelling', () => {
+    expect(isValidBanLength('0')).toBe(true);
+    expect(isValidBanLength('00')).toBe(true);
+  });
+
+  it.each(['0h', '0d', '0m', '00w', '0M', '0y', '0s', ' 0h '])(
+    'rejects the zero amount with a unit %j a cleared custom field produces',
+    (value) => {
+      expect(isValidBanLength(value)).toBe(false);
+    },
+  );
+
   it('rejects empty, non-numeric or malformed values', () => {
     expect(isValidBanLength('')).toBe(false);
     expect(isValidBanLength('x')).toBe(false);

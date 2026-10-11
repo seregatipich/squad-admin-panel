@@ -65,6 +65,13 @@ describe('PERMISSIONS registry', () => {
     }
   });
 
+  // DELETE /me/tokens/:id is ownership-only and no admin route revokes other
+  // players' tokens, so the key must not look like it grants anything.
+  it('marks api_token:revoke as unimplemented', () => {
+    const def = PERMISSIONS.find((p) => p.key === 'api_token:revoke') as PermissionDef | undefined;
+    expect(def?.unimplemented).toBe(true);
+  });
+
   it('marks every mod:* key as implemented', () => {
     const byKey = new Map<string, PermissionDef>(PERMISSIONS.map((p) => [p.key, p]));
 
