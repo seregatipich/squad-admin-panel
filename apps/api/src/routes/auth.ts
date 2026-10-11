@@ -19,6 +19,32 @@ import { HOST_COOKIE_ATTRIBUTES, SESSION_COOKIE } from '../plugins/auth.js';
  */
 const NAME_HISTORY_LIMIT = 50;
 
+/**
+ * `GET /api/v1/me`: the caller's identity and the capabilities the web shell
+ * gates pages and controls on. Role flags with no catalogue key are exposed
+ * one by one, since `permissions` cannot carry them.
+ */
+const meResponse = z.object({
+  player_id: z.string(),
+  steam_id64: z.string().nullable(),
+  canonical_name: z.string(),
+  avatar_url: z.string().nullable(),
+  permissions: z.array(z.string()).describe('Effective panel permission keys.'),
+  squad_permissions: z.array(z.string()).describe('Live-Squad permissions of the role.'),
+  can_manage_ban_sources: z.boolean(),
+  can_manage_clans: z.boolean(),
+  can_manage_issues: z.boolean(),
+  can_manage_economy: z.boolean(),
+  can_handle_reports: z.boolean(),
+  can_manage_media: z
+    .boolean()
+    .describe('Role flag `can_manage_media`: may change media publishing settings.'),
+  combat_view: z
+    .boolean()
+    .describe('Role flag `combat_view`: may read combat events, teamkills and vehicle stats.'),
+  economy_enabled: z.boolean(),
+});
+
 const authRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -50,28 +76,37 @@ const authRoutes: FastifyPluginAsync = async (app) => {
   // reads this route on every render, including the `(me)` self-service layout.
   // The response is entirely self-scoped and its capability set is frozen for
   // this batch — a self-service player simply sees their (empty) permissions.
-  fast.get('/api/v1/me', { config: { audit: false, selfService: true } }, async (req) => {
-    const user = requestUser(req);
-    // ECON-5 (#165): the web nav hides economy-gated pages on this flag.
-    const [economyRow] = await app.db
-      .select({ enabled: economySettings.economyEnabled })
-      .from(economySettings)
-      .limit(1);
-    return {
-      player_id: user.playerId,
-      steam_id64: user.steamId64 ? String(user.steamId64) : null,
-      canonical_name: user.canonicalName,
-      avatar_url: user.avatarUrl,
-      permissions: Array.from(user.permissions.permissions),
-      squad_permissions: Array.from(user.permissions.squadPermissions),
-      can_manage_ban_sources: user.permissions.canManageBanSources,
-      can_manage_clans: user.permissions.canManageClans,
-      can_manage_issues: user.permissions.canManageIssues,
-      can_manage_economy: user.permissions.canManageEconomy,
-      can_handle_reports: user.permissions.canHandleReports,
-      economy_enabled: economyRow?.enabled ?? false,
-    };
-  });
+  fast.get(
+    '/api/v1/me',
+    { schema: { response: { 200: meResponse } }, config: { audit: false, selfService: true } },
+    async (req) => {
+      const user = requestUser(req);
+      // ECON-5 (#165): the web nav hides economy-gated pages on this flag.
+      const [economyRow] = await app.db
+        .select({ enabled: economySettings.economyEnabled })
+        .from(economySettings)
+        .limit(1);
+      return {
+        player_id: user.playerId,
+        steam_id64: user.steamId64 ? String(user.steamId64) : null,
+        canonical_name: user.canonicalName,
+        avatar_url: user.avatarUrl,
+        permissions: Array.from(user.permissions.permissions),
+        squad_permissions: Array.from(user.permissions.squadPermissions),
+        can_manage_ban_sources: user.permissions.canManageBanSources,
+        can_manage_clans: user.permissions.canManageClans,
+        can_manage_issues: user.permissions.canManageIssues,
+        can_manage_economy: user.permissions.canManageEconomy,
+        can_handle_reports: user.permissions.canHandleReports,
+        // The media settings switch is disabled up front without it (#157).
+        can_manage_media: user.permissions.canManageMedia,
+        // Combat routes gate on this role flag, not a catalogue key; the player
+        // card skips its combat tabs (and their requests) without it (#157).
+        combat_view: user.permissions.combatView,
+        economy_enabled: economyRow?.enabled ?? false,
+      };
+    },
+  );
 
   /**
    * Ники игрока: текущий игровой, ник из Steam и история смен.
