@@ -327,6 +327,8 @@ Returned in `items[]` by `GET /api/v1/audit`. Source: `auditEntry` schema in `pa
 
 `actor_kind` values: `user`, `system`, `external`.
 
+`actor_ip` is `null` unless the caller also holds `player:view_ips`, the permission that gates every other IP read (`apps/api/src/lib/ip-visibility.ts`). `GET /api/v1/audit/verify-chain` still hashes the stored value server-side.
+
 `id` is a `bigserial`; it must be serialized as a string to avoid BigInt truncation.
 
 ### API token item
