@@ -361,6 +361,14 @@ describe('GET /api/v1/servers/:id', () => {
   });
 });
 
+/**
+ * Records the container id a finished install writes: start and restart refuse a
+ * `pending` or `failed` server that has none (`server_not_installed`).
+ */
+async function markInstalled(id: string): Promise<void> {
+  await h.db.update(servers).set({ containerId: 'installed-container' }).where(eq(servers.id, id));
+}
+
 describe('POST /api/v1/servers/:id/start', () => {
   it('calls container_run via the bridge and flips status to starting', async () => {
     let ran = false;
@@ -378,6 +386,7 @@ describe('POST /api/v1/servers/:id/start', () => {
         payload: createBody,
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
 
     const resp = await h.app.inject({
       method: 'POST',
@@ -404,6 +413,7 @@ describe('POST /api/v1/servers/:id/start', () => {
         payload: createBody,
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
     const resp = await h.app.inject({
       method: 'POST',
       url: `/api/v1/servers/${id}/start`,
@@ -423,6 +433,7 @@ describe('POST /api/v1/servers/:id/start', () => {
         payload: { ...createBody, slug: 'start-deleted-race' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
     const runningContainer = inspectReturning({ running: true, state: 'running' });
     // The operator deletes the server while the start route inspects its container.
     h.bridge.containerInspect = async (args) => {
@@ -455,6 +466,7 @@ describe('POST /api/v1/servers/:id/start', () => {
         payload: { ...createBody, slug: 'start-relaunch-sidecar' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
 
     const resp = await h.app.inject({
       method: 'POST',
@@ -488,6 +500,7 @@ describe('POST /api/v1/servers/:id/start', () => {
         payload: { ...createBody, slug: 'start-depot-race' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
     const [before] = await h.db.select().from(servers).where(eq(servers.id, id));
 
     const resp = await h.app.inject({
@@ -517,6 +530,7 @@ describe('POST /api/v1/servers/:id/start', () => {
         payload: { ...createBody, slug: 'start-relaunch-reject' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
 
     const resp = await h.app.inject({
       method: 'POST',
@@ -655,6 +669,7 @@ describe('POST /api/v1/servers/:id/stop', () => {
         payload: { ...createBody, slug: 'eager-start-test' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
     void id;
     const resp = await h.app.inject({
       method: 'POST',
@@ -800,6 +815,7 @@ describe('POST /api/v1/servers/:id/restart', () => {
         payload: createBody,
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
     const resp = await h.app.inject({
       method: 'POST',
       url: `/api/v1/servers/${id}/restart`,
@@ -822,6 +838,7 @@ describe('POST /api/v1/servers/:id/restart', () => {
         payload: { ...createBody, slug: 'restart-relaunch-sidecar' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
 
     const resp = await h.app.inject({
       method: 'POST',
@@ -843,6 +860,7 @@ describe('POST /api/v1/servers/:id/restart', () => {
         payload: { ...createBody, slug: 'restart-relaunch-reject' },
       })
     ).json<{ id: string }>();
+    await markInstalled(id);
 
     const resp = await h.app.inject({
       method: 'POST',
@@ -865,7 +883,9 @@ describe('POST /api/v1/servers/:id/restart — container state', () => {
       headers: { cookie },
       payload: { ...createBody, slug },
     });
-    return resp.json<{ id: string }>().id;
+    const { id } = resp.json<{ id: string }>();
+    await markInstalled(id);
+    return id;
   }
 
   it('recreates a missing container with container_run instead of failing', async () => {
