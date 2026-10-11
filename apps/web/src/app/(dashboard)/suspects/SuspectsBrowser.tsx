@@ -170,10 +170,11 @@ export function SuspectsBrowser() {
   const filtersApplied = q.trim() !== '' || markTypeIds.size > 0 || noActiveBan;
 
   return (
-    <PageContainer width="wide">
+    <PageContainer>
       <PageHeader
         title="Метки"
         subtitle="Игроки с активными метками (читерство, гриферство и т.п.): быстрый доступ к подозрительным игрокам для проверки и модерации."
+        meta={loading ? null : <span>Показано: {rows.length}</span>}
       />
 
       {error ? (
@@ -207,7 +208,7 @@ export function SuspectsBrowser() {
                 checked={noActiveBan}
                 onChange={(e) => setNoActiveBan(e.target.checked)}
               />
-              <label htmlFor={sortId} className="text-xs text-ink-3">
+              <label htmlFor={sortId} className="text-sm text-ink-3">
                 Сортировка
               </label>
               <Select
@@ -233,13 +234,13 @@ export function SuspectsBrowser() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleMarkType(type.id)}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-ctl border px-2.5 text-2xs font-medium transition-colors duration-150 ${
+                  className={`inline-flex h-9 items-center gap-2 rounded-ctl border px-3 text-sm font-medium transition-colors duration-150 ${
                     active
                       ? 'border-accent bg-accent-dim text-ink'
                       : 'border-line bg-raised text-ink-2 hover:text-ink'
                   }`}
                 >
-                  <MarkTypeIcon icon={type.icon} className="size-3.5" />
+                  <MarkTypeIcon icon={type.icon} className="size-4" />
                   <span>{type.label_ru}</span>
                 </button>
               );
@@ -280,12 +281,12 @@ export function SuspectsBrowser() {
                     <Td className="whitespace-nowrap">
                       <Link
                         href={`/all-players/${suspect.id}`}
-                        className="text-accent no-underline hover:brightness-110"
+                        className="text-[15px] font-semibold text-ink no-underline hover:text-accent"
                       >
                         {suspect.canonical_name}
                       </Link>
                       {suspect.role ? (
-                        <span className="ml-2 inline-flex items-center gap-1.5 text-xs">
+                        <span className="ml-2 inline-flex items-center gap-1.5 text-sm">
                           <RoleColorDot color={suspect.role.color} size="sm" />
                           <RoleName name={suspect.role.name} color={suspect.role.color} />
                         </span>
@@ -296,7 +297,7 @@ export function SuspectsBrowser() {
                         {suspect.marks.map((mark) => (
                           <Badge
                             key={mark.mark_type_id}
-                            size="sm"
+                            size="md"
                             tone={MARK_TONE[severityTone(mark.severity)]}
                             title={mark.label_ru}
                           >
@@ -306,7 +307,7 @@ export function SuspectsBrowser() {
                         ))}
                       </span>
                     </Td>
-                    <Td className="whitespace-nowrap text-ink-3">
+                    <Td className="whitespace-nowrap text-sm text-ink-3">
                       {formatDate(suspect.last_seen_at)}
                     </Td>
                     <Td className="whitespace-nowrap">
