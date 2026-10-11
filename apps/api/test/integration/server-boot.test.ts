@@ -9,6 +9,7 @@ import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/descr
 import type { AppConfig } from '../../src/config.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { buildServer } from '../../src/server.js';
+import { testSteamId } from '../helpers/snapshot-restore.js';
 import { ensureWorkerDatabase, hostRedisUrl } from './isolated-db.js';
 
 /**
@@ -21,7 +22,7 @@ import { ensureWorkerDatabase, hostRedisUrl } from './isolated-db.js';
  * for real.
  */
 
-const OWNER_STEAM_ID64 = '76561198999000101';
+const OWNER_STEAM_ID64 = testSteamId(189600);
 const PRE_AUTH_LIMIT = 3000;
 
 let app: FastifyInstance;
@@ -50,7 +51,7 @@ describeIfDbAndRedis('production buildServer', () => {
       HOST_ORPHAN_SWEEP_INTERVAL_MS: 5 * 60_000,
       HOST_DOCKER_PRUNE_INTERVAL_MS: 24 * 60 * 60_000,
     } as AppConfig;
-    app = await buildServer(config);
+    app = (await buildServer(config)) as unknown as FastifyInstance;
     await app.ready();
 
     const [ownerRole] = await app.db

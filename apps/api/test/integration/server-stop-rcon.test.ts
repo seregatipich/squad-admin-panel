@@ -95,7 +95,7 @@ describeIfDb('POST /api/v1/servers/:id/stop through worker-rcon', () => {
     };
     vi.mocked(sendRconCommandViaWorker).mockReset();
     // Only the 15 s grace period is shortened; every other timer keeps its delay.
-    const realSetTimeout = globalThis.setTimeout;
+    const realSetTimeout = globalThis.setTimeout as unknown as (...args: unknown[]) => unknown;
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
       handler: () => void,
       delay?: number,
