@@ -1,4 +1,5 @@
 import { type DatabaseClient, matches, matchPlayers, playerSessions, players } from '@squad/db';
+import { rconRosterKey, rconSquadsKey } from '@squad/shared-types';
 import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { MatchCommand } from '../parser/match.js';
 import { applyMatchCombatStats, loadMatchCombatStats } from './combat.js';
@@ -159,7 +160,7 @@ async function readRosterSnapshot(
   serverId: string,
 ): Promise<[string | null, string | null]> {
   try {
-    const [roster, squads] = await redis.mget(`rcon:roster:${serverId}`, `rcon:squads:${serverId}`);
+    const [roster, squads] = await redis.mget(rconRosterKey(serverId), rconSquadsKey(serverId));
     return [roster ?? null, squads ?? null];
   } catch {
     // Team and squad decorate the roster; Redis being down must not cost the

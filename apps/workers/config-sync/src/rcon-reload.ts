@@ -1,7 +1,9 @@
 import {
   enqueueRconCommand,
+  parseRconStatusCache,
   rconCommandResultKey,
   rconCommandResultSchema,
+  rconStatusKey,
 } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
@@ -54,16 +56,9 @@ export async function requestAdminsCfgReload(
   log: Logger,
 ): Promise<AdminsCfgReloadOutcome> {
   try {
-    const raw = await redis.get(`rcon:status:${serverId}`);
-    if (!raw) return 'skipped_rcon_disconnected';
-    let state: unknown;
-    try {
-      state = (JSON.parse(raw) as { state?: unknown }).state;
-    } catch {
-      // Malformed status payload — treat as "not connected", don't enqueue.
-      return 'skipped_rcon_disconnected';
-    }
-    if (state !== 'connected') return 'skipped_rcon_disconnected';
+    // A missing or malformed status reads as "not connected": don't enqueue.
+    const status = parseRconStatusCache(await redis.get(rconStatusKey(serverId)));
+    if (status?.state !== 'connected') return 'skipped_rcon_disconnected';
 
     await enqueueRconCommand(redis, serverId, { command: 'AdminReloadServerConfig', args: [] });
     return 'enqueued';
