@@ -1,4 +1,4 @@
-import { chown, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -256,7 +256,11 @@ describe('writeSidecarConfig', () => {
           mkdir: (p, opts) => mkdir(redirect(p), opts),
           writeFile: (p, data, opts) => writeFile(redirect(p), data, opts),
           rename: (from, to) => rename(redirect(from), redirect(to)),
-          chown: (p, uid, gid) => chown(redirect(p), uid, gid),
+          // Whether the process may hand the file to the sidecar group depends on the
+          // account it runs as (a CI runner is a member of gid 1001, a developer is
+          // not), so the refusal is injected to keep the expectation deterministic.
+          chown: () =>
+            Promise.reject(Object.assign(new Error('operation not permitted'), { code: 'EPERM' })),
         };
         const app = makeApp({ creds: { serverId: SERVER_ID, rconPort: 21114 } });
 
