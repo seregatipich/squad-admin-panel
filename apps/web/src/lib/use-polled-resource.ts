@@ -1,6 +1,6 @@
 import { type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, describeHttpError } from './api';
-import { isDeepEqual } from './deep-equal';
+import { isDeepEqual, shareEqualParts } from './deep-equal';
 
 export interface PolledResourceOptions {
   /** Poll period in milliseconds. Omitted: the resource is fetched once per key. */
@@ -31,7 +31,8 @@ export interface PolledResourceOptions {
 export interface PolledResource<T> {
   /**
    * Latest successful result; it survives a failed refetch and resets when `key` changes.
-   * A refetch that returns the same JSON keeps this exact object and renders nothing.
+   * A refetch that returns the same JSON keeps this exact object and renders nothing;
+   * one that changes part of it keeps the identity of the parts that stayed equal.
    */
   data: T | undefined;
   /** Error of the latest fetch, `null` once a later fetch succeeds. */
@@ -144,9 +145,11 @@ export function usePolledResource<T>(
       ) {
         return;
       }
+      // Parts of the answer that equal what is on screen keep their identity,
+      // so memoized rows skip the entries a poll did not change.
       setState((prev) => ({
         key,
-        data: prev.key === key && isDeepEqual(prev.data, value) ? prev.data : value,
+        data: prev.key === key ? shareEqualParts(prev.data, value) : value,
         error: null,
         settled: true,
       }));

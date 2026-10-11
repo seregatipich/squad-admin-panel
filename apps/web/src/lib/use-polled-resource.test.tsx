@@ -638,4 +638,34 @@ describe('usePolledResource: unchanged answers', () => {
     });
     expect(result.current.data).toEqual({ status: 'running' });
   });
+
+  it('keeps the identity of unchanged entries when a poll changes only part of the answer', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({
+        items: [
+          { id: 'a', n: 1 },
+          { id: 'b', n: 1 },
+        ],
+      })
+      .mockResolvedValue({
+        items: [
+          { id: 'c', n: 1 },
+          { id: 'a', n: 1 },
+          { id: 'b', n: 2 },
+        ],
+      });
+    const { result } = renderHook(() => usePolledResource('k', fetcher, { intervalMs: 1000 }));
+    await flush();
+    const first = result.current.data as { items: { id: string }[] };
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const second = result.current.data as { items: { id: string; n: number }[] };
+    expect(second.items.map((item) => item.id)).toEqual(['c', 'a', 'b']);
+    expect(second.items[1]).toBe(first.items[0]);
+    expect(second.items[2]).not.toBe(first.items[1]);
+  });
 });
