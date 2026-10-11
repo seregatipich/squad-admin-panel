@@ -23,12 +23,6 @@ const clearMarkBody = z
 const listQuery = z.object({ include_cleared: z.enum(['true', 'false']).optional() });
 const markTypesQuery = z.object({ include_inactive: z.enum(['true', 'false']).optional() });
 
-/**
- * Detects Postgres `23505` (unique violation). Drizzle wraps driver errors in a
- * `DrizzleQueryError`, so the SQLSTATE lives on `cause`, not on the thrown
- * error itself — the chain has to be walked.
- */
-
 function serializeMark(row: PlayerMarkRow) {
   return {
     id: row.id,

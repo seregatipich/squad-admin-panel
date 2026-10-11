@@ -35,12 +35,6 @@ const mediaIdParams = z.object({ id: z.guid() });
 const playerIdParams = z.object({ playerId: z.guid() });
 const moderationActionIdParams = z.object({ id: z.guid() });
 
-/**
- * Detects Postgres `23505` (unique violation). Drizzle wraps driver errors in a
- * `DrizzleQueryError`, so the SQLSTATE lives on `cause`, not on the thrown
- * error itself — the chain has to be walked.
- */
-
 function serializeMediaLink(row: typeof mediaLinks.$inferSelect): MediaLinkResponse {
   return {
     id: row.id,

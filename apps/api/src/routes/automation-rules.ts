@@ -132,8 +132,8 @@ function toRuleInput(row: AutomationRuleRow): AutomationRuleInput {
 
 /**
  * Live-Squad rights an RCON command needs when a panel operator sends it by
- * hand (mirrors `requireChangemap`, `server-messaging.ts` and
- * `server-seeding.ts`). Squad rights have no catalogue key, so they are
+ * hand (mirrors `config.squadPermissions` on the map and
+ * messaging routes). Squad rights have no catalogue key, so they are
  * reported as `squad:<key>` in a 403's `required` list.
  */
 const RCON_COMMAND_REQUIREMENTS: Record<

@@ -327,10 +327,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
         await loadWarningContext(app, req.params.id),
         row.scheduledAt,
       );
-      // #316: writeAuditEntry used to run before reply.code(201), so audit_log
-      // recorded statusCode 200 for a route that actually replied 201 —
-      // reply.code() must be called first for statusCode to reflect what the
-      // client received.
+      // reply.code() first, so audit_log records the 201 the client receives.
       reply.code(201);
       req.auditSnapshots = {
         targetId: row.id,

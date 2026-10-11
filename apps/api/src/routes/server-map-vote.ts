@@ -268,10 +268,8 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
       const { serverId } = req.params;
       const { candidates, confirm_deprecated } = req.body;
 
-      // #305: unlike PUT /settings and POST /restore, this route used to skip
-      // checking the server exists — an unknown UUID hit the
-      // map_vote_candidates.server_id FK and 500ed, and a soft-deleted
-      // server's pool was silently rewritten/versioned.
+      // An unknown UUID would hit the map_vote_candidates.server_id FK (500), and a
+      // soft-deleted server's pool would be rewritten.
       const existingSettings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, serverId),
       });

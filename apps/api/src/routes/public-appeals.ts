@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import { type FixedWindowVerdict, hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 
 const STEAM_ID64_RE = /^\d{17}$/;
@@ -37,9 +38,6 @@ const DAY_SECONDS = 86_400;
 function hashTrackingToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
-
-/** Postgres unique_violation — the partial open-appeal unique index tripped. */
-const PG_UNIQUE_VIOLATION = '23505';
 
 const submitBody = z.object({
   /** Optional echo of the account being appealed; must match the Steam login. */
@@ -178,13 +176,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         if (!inserted) throw new Error('ban_appeals insert returned no row');
         created = { id: inserted.id, number: Number(inserted.number), status: inserted.status };
       } catch (err) {
-        // drizzle wraps the driver error; the PG code may sit on the error or
-        // its `.cause` depending on the failure path.
-        const code =
-          (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
-        if (code === PG_UNIQUE_VIOLATION) {
-          return reply.code(409).send({ error: 'appeal_already_open' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'appeal_already_open' });
         throw err;
       }
 

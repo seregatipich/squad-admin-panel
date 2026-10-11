@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { AuditTransaction } from '../lib/audit.js';
 import { idParam } from '../lib/id-param.js';
 import { isNarrowEnoughToIgnore, isValidIpOrCidr } from '../lib/ip-cidr.js';
+import { isUniqueViolation } from '../lib/pg-errors.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
 
@@ -242,10 +243,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
           return row;
         });
       } catch (err) {
-        if (
-          (err as { code?: string }).code === '23505' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23505'
-        ) {
+        if (isUniqueViolation(err)) {
           return reply.code(409).send({ error: 'cidr_already_ignored' });
         }
         throw err;

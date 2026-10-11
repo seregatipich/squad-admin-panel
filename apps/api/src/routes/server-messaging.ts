@@ -143,12 +143,9 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         }),
       );
 
-      // #303: this used to always answer 200 {ok:true} even when every
-      // recipient failed (e.g. worker_not_connected), unlike /broadcast and
-      // /players/:id/message, which answer 502 on a full failure. An empty
-      // squad is not a delivery failure, so it stays ok:true. The status is
-      // set before the audit write so audit_log records what was actually
-      // sent to the client (see #316: statusCode must reflect reply.code()).
+      // A full failure answers 502 like /broadcast and /players/:id/message; an
+      // empty squad is not a delivery failure. The status is set before the audit
+      // write so audit_log records what the client received.
       const delivered = recipients.some((r) => r.ok);
       const fullyFailed = recipients.length > 0 && !delivered;
       if (fullyFailed) reply.code(502);
