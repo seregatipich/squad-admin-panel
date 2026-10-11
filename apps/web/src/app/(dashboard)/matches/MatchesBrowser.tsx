@@ -3,11 +3,12 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, InlineBanner, Modal, PageContainer, PageHeader } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { announcesMatchBoundary } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   appendMatchPage,
+  arrivedByHistoryTraversal,
   buildCountApiQuery,
   buildExportUrl,
   buildListApiQuery,
@@ -29,7 +30,12 @@ import {
 } from './helpers';
 import { MatchFilterPanel } from './MatchFilterPanel';
 import { MatchTable } from './MatchTable';
-import { parseMatchCount, parseMatchListResponse, parseServerOptions } from './response-parsers';
+import {
+  describeMatchError,
+  parseMatchCount,
+  parseMatchListResponse,
+  parseServerOptions,
+} from './response-parsers';
 
 /*
  * Ссылка на выгрузку остаётся обычным `<a>`, а не `ButtonLink`: `next/link`
@@ -54,6 +60,8 @@ export function MatchesBrowser() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The viewer lacks `events:view`, which every matches endpoint requires: retrying cannot help. */
+  const [forbidden, setForbidden] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
   const [fetchedServers, setFetchedServers] = useState<ServerOption[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -64,13 +72,25 @@ export function MatchesBrowser() {
    * не имеет права попасть в состояние поверх актуального.
    */
   const listRequestRef = useRef(0);
+  // Set on a failed `loadMore`; the IntersectionObserver skips auto-retrying
+  // while it's set, otherwise the observer recreated by the busy-state toggle
+  // would fire again at once on a still-visible sentinel and loop forever.
+  // Cleared by a new first page or the visible «Показать ещё» button.
+  const loadMoreFailedRef = useRef(false);
   const scrollRestoreRef = useRef<MatchListScrollSnapshot | null>(null);
   const scrollRestoreFrameRef = useRef<number | null>(null);
   const scrollRestoreLoadAttemptsRef = useRef(0);
   const restoredScrollHrefRef = useRef<string | null>(null);
 
   useEffect(() => {
-    scrollRestoreRef.current = readMatchListScroll(window.sessionStorage, currentListHref);
+    // The snapshot only serves a Back/Forward return from a match card; on any
+    // other visit it is stale and is dropped.
+    if (arrivedByHistoryTraversal()) {
+      scrollRestoreRef.current = readMatchListScroll(window.sessionStorage, currentListHref);
+    } else {
+      scrollRestoreRef.current = null;
+      clearMatchListScroll(window.sessionStorage, currentListHref);
+    }
     restoredScrollHrefRef.current = null;
     scrollRestoreLoadAttemptsRef.current = 0;
   }, [currentListHref]);
@@ -97,13 +117,20 @@ export function MatchesBrowser() {
     listRequestRef.current += 1;
     const requestId = listRequestRef.current;
     const current = () => listRequestRef.current === requestId;
+    loadMoreFailedRef.current = false;
     setLoading(true);
     setError(null);
+    setForbidden(false);
     // Invalidates any loadMore/refreshHead started under the previous
     // filters/sort immediately, instead of waiting for this request to
     // resolve: their stale cursor or off-filter rows must never reach the
-    // list this new first page is about to replace (MATCHES-582).
+    // list this new first page is about to replace (MATCHES-582). The busy
+    // state is reset here too, since a superseded loadMore no longer clears
+    // it, and the previous query's rows must not stay on screen as if they
+    // answered the new one.
     setNextCursor(null);
+    setItems([]);
+    setLoadingMore(false);
     apiFetch<unknown>(`/api/v1/matches?${buildListApiQuery(filters, { limit: PAGE_LIMIT })}`)
       .then(parseMatchListResponse)
       .then((data) => {
@@ -112,7 +139,9 @@ export function MatchesBrowser() {
         setNextCursor(data.next_cursor);
       })
       .catch((err: unknown) => {
-        if (current()) setError(describeHttpError(err));
+        if (!current()) return;
+        if (err instanceof ApiError && err.status === 403) setForbidden(true);
+        else setError(describeMatchError(err));
       })
       .finally(() => {
         if (current()) setLoading(false);
@@ -182,9 +211,12 @@ export function MatchesBrowser() {
       if (listRequestRef.current !== requestId) return;
       setItems((prev) => appendMatchPage(prev, data.items));
       setNextCursor(data.next_cursor);
+      setError(null);
+      loadMoreFailedRef.current = false;
     } catch (err) {
       if (listRequestRef.current !== requestId) return;
-      setError(describeHttpError(err));
+      setError(describeMatchError(err));
+      loadMoreFailedRef.current = true;
     } finally {
       if (listRequestRef.current === requestId) setLoadingMore(false);
     }
@@ -195,6 +227,7 @@ export function MatchesBrowser() {
     const node = sentinelRef.current;
     if (!node || !nextCursor) return;
     const observer = new IntersectionObserver((entries) => {
+      if (loadMoreFailedRef.current) return;
       if (entries.some((entry) => entry.isIntersecting)) void loadMore();
     });
     observer.observe(node);
@@ -316,6 +349,14 @@ export function MatchesBrowser() {
         }
       />
 
+      {forbidden ? (
+        <InlineBanner
+          tone="warn"
+          title="Недостаточно прав для просмотра матчей"
+          description="Список матчей открывается по праву «Просмотр событий» (events:view). Запросите его у администратора панели."
+        />
+      ) : null}
+
       {error ? (
         <InlineBanner
           tone="crit"
@@ -341,6 +382,7 @@ export function MatchesBrowser() {
             <MatchTable
               items={items}
               loading={loading}
+              failed={error !== null || forbidden}
               filters={filters}
               filtersApplied={filtersApplied}
               now={now}
@@ -354,7 +396,13 @@ export function MatchesBrowser() {
 
           {nextCursor ? (
             <div className="flex justify-center">
-              <Button onClick={() => void loadMore()} loading={loadingMore}>
+              <Button
+                onClick={() => {
+                  loadMoreFailedRef.current = false;
+                  void loadMore();
+                }}
+                loading={loadingMore}
+              >
                 Показать ещё
               </Button>
             </div>

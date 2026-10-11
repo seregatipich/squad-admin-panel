@@ -19,6 +19,13 @@ export function MatchFilterPanel({
     setLayerDraft(filters.layer);
   }, [filters.layer]);
 
+  // A blur without edits must not navigate: it would refetch the list (and
+  // drop the loaded pages) for an unchanged filter.
+  function commitLayer() {
+    const layer = layerDraft.trim();
+    if (layer !== filters.layer) onChange({ layer });
+  }
+
   function toggleServer(id: string) {
     const active = filters.servers.includes(id);
     const nextServers = active
@@ -32,15 +39,15 @@ export function MatchFilterPanel({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onChange({ layer: layerDraft.trim() });
+          commitLayer();
         }}
       >
-        <FieldRow label="Layer">
+        <FieldRow label="Слой">
           <TextInput
             type="search"
             value={layerDraft}
             onChange={(event) => setLayerDraft(event.target.value)}
-            onBlur={() => onChange({ layer: layerDraft.trim() })}
+            onBlur={commitLayer}
             placeholder="Напр. Yehorivka"
           />
         </FieldRow>
@@ -97,7 +104,7 @@ export function MatchFilterPanel({
       </div>
 
       <Checkbox
-        label="Скрывать seeding"
+        label="Скрывать сидинг"
         checked={filters.hideSeeding}
         onChange={(event) => onChange({ hideSeeding: event.target.checked })}
       />

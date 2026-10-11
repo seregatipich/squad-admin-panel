@@ -28,7 +28,7 @@ import {
   TableRow,
   Td,
 } from '@/components/ui';
-import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
   buildMatchCombatLogHref,
@@ -53,7 +53,7 @@ import {
   teamPillTone,
   winnerLabel,
 } from '../helpers';
-import { parseMatchDetail } from '../response-parsers';
+import { describeMatchError, MATCH_NOT_FOUND_MESSAGE, parseMatchDetail } from '../response-parsers';
 
 /**
  * Исход команды красит значение плитки. Цвет здесь только ускоряет просмотр:
@@ -110,38 +110,53 @@ export function MatchCard({
   const requestRef = useRef(0);
   const listHref = safeMatchBackHref(backHref);
 
-  const load = useCallback(() => {
-    requestRef.current += 1;
-    const requestId = requestRef.current;
-    const current = () => requestRef.current === requestId;
-    setLoading(true);
-    setError(null);
-    // Route params are decoded by Next.js before this ever runs — a route
-    // segment can smuggle an encoded slash, so a raw `matchId` must never
-    // reach a fetch path (it could then address an unrelated same-origin API
-    // route). The API rejects anything but a UUID here anyway (`idParam` in
-    // apps/api/src/routes/matches.ts), so an invalid id is refused up front.
-    if (!UUID_RE.test(matchId)) {
-      setError('Некорректный идентификатор матча');
-      setLoading(false);
-      return;
-    }
-    apiFetch<unknown>(`/api/v1/matches/${encodeURIComponent(matchId)}`)
-      .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 404) throw new Error('Матч не найден');
-        throw err;
-      })
-      .then(parseMatchDetail)
-      .then((data) => {
-        if (current()) setMatch(data);
-      })
-      .catch((err: unknown) => {
-        if (current()) setError(describeHttpError(err));
-      })
-      .finally(() => {
-        if (current()) setLoading(false);
-      });
-  }, [matchId]);
+  /**
+   * Fetches the match. A `background` load (a live refresh of an open card)
+   * keeps the card on screen while it runs and keeps the last good data if it
+   * fails: swapping the card for a skeleton or an error would lose the roster
+   * sort and scroll position for a refresh the operator did not ask for.
+   */
+  const load = useCallback(
+    (options?: { background?: boolean }) => {
+      const background = options?.background === true;
+      // A background load must not cancel a foreground one still in flight, but
+      // a foreground load started after it supersedes its answer.
+      if (!background) requestRef.current += 1;
+      const requestId = requestRef.current;
+      const current = () => requestRef.current === requestId;
+      if (!background) {
+        setLoading(true);
+        setError(null);
+      }
+      // Route params are decoded by Next.js before this ever runs — a route
+      // segment can smuggle an encoded slash, so a raw `matchId` must never
+      // reach a fetch path (it could then address an unrelated same-origin API
+      // route). The API rejects anything but a UUID here anyway (`idParam` in
+      // apps/api/src/routes/matches.ts), so an invalid id is refused up front.
+      if (!UUID_RE.test(matchId)) {
+        setError('Некорректный идентификатор матча');
+        setLoading(false);
+        return;
+      }
+      apiFetch<unknown>(`/api/v1/matches/${encodeURIComponent(matchId)}`)
+        .catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 404)
+            throw new Error(MATCH_NOT_FOUND_MESSAGE);
+          throw err;
+        })
+        .then(parseMatchDetail)
+        .then((data) => {
+          if (current()) setMatch(data);
+        })
+        .catch((err: unknown) => {
+          if (current() && !background) setError(describeMatchError(err));
+        })
+        .finally(() => {
+          if (current() && !background) setLoading(false);
+        });
+    },
+    [matchId],
+  );
 
   useEffect(() => {
     load();
@@ -166,7 +181,7 @@ export function MatchCard({
     (event: { data: { server_id: string | null; kinds?: string[] } }) => {
       if (!event.data.kinds?.includes('match.ended')) return;
       if (serverId === undefined || event.data.server_id !== serverId) return;
-      load();
+      load({ background: true });
     },
     [load, serverId],
   );
@@ -191,7 +206,7 @@ export function MatchCard({
           title="Не удалось открыть матч"
           description={error ?? 'Матч не найден'}
           action={
-            <Button size="sm" onClick={load}>
+            <Button size="sm" onClick={() => load()}>
               Повторить
             </Button>
           }
@@ -219,7 +234,7 @@ export function MatchCard({
             <span>{match.server_name ?? match.server_slug ?? '—'}</span>
             {match.is_seed ? (
               <Badge tone="warn" size="sm">
-                Seeding
+                Сидинг
               </Badge>
             ) : null}
             {interrupted ? (
