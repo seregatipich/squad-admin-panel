@@ -92,6 +92,13 @@ describeIfDb('finalizeSeason atomicity (#1021)', () => {
     const logged = await db.select().from(auditLog).where(eq(auditLog.targetId, seasonId));
     expect(logged).toHaveLength(1);
   });
+  it('appends no second audit row when an overlapping pass finalizes the same season again', async () => {
+    if (!db) throw new Error('database not configured');
+    await finalizeSeason(db, seasonId, { ...audit, context: { name: 'overlap' } });
+
+    const logged = await db.select().from(auditLog).where(eq(auditLog.targetId, seasonId));
+    expect(logged).toHaveLength(1);
+  });
 });
 
 describeIfDb('recomputeSeasonSlice (#1110)', () => {

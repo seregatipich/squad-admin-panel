@@ -1,10 +1,35 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FetchSourceError } from '../src/fetch-source.js';
+import type { ExistingBanRow } from '../src/merge.js';
 import {
   ALERT_CONSECUTIVE_FAILURE_THRESHOLD,
+  MASS_REVOKE_MIN_ROWS,
   type SyncSourceDeps,
   syncSource,
 } from '../src/sync-source.js';
+
+/** Active ban rows whose SteamIDs follow `76561198000000001` upwards. */
+function activeBans(count: number): ExistingBanRow[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `ban-${index + 1}`,
+    steamId64: String(76561198000000001n + BigInt(index)),
+    eosId: null,
+    nickname: null,
+    reason: null,
+    adminName: null,
+    issuedAt: null,
+    expiresAt: null,
+    raw: { line: `Banned:${String(76561198000000001n + BigInt(index))}:0` },
+    revokedAt: null,
+  }));
+}
+
+/** A Bans.cfg body listing the first `count` SteamIDs of {@link activeBans}. */
+function bansCfg(count: number): string {
+  return activeBans(count)
+    .map((row) => `Banned:${row.steamId64}:0`)
+    .join('\n');
+}
 
 function makeSource(overrides: Partial<Parameters<typeof syncSource>[1]> = {}) {
   return {
@@ -163,5 +188,134 @@ describe('syncSource', () => {
 
     expect(report).toMatchObject({ ok: false, error: 'ECONNRESET' });
     expect(deps.raiseFailureAlert).toHaveBeenCalledOnce();
+  });
+
+  describe('mass-revoke guard', () => {
+    function listing(text: string) {
+      return vi.fn().mockResolvedValue({ text, bytes: text.length, durationMs: 5 });
+    }
+
+    it('refuses an empty list while the source has active bans and counts it as a failure', async () => {
+      const deps = makeDeps({
+        fetchBanList: listing(''),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(3)),
+      });
+
+      const report = await syncSource(
+        deps,
+        makeSource({ consecutiveFailures: ALERT_CONSECUTIVE_FAILURE_THRESHOLD - 1 }),
+      );
+
+      expect(report.ok).toBe(false);
+      expect(report.error).toMatch(/returned no bans while 3 are active/);
+      expect(deps.applyMergePlan).not.toHaveBeenCalled();
+      expect(deps.updateSourceOk).not.toHaveBeenCalled();
+      expect(deps.updateSourceError).toHaveBeenCalledWith(
+        'source-1',
+        expect.objectContaining({ consecutiveFailures: ALERT_CONSECUTIVE_FAILURE_THRESHOLD }),
+      );
+      expect(deps.raiseFailureAlert).toHaveBeenCalledOnce();
+    });
+
+    it('refuses a body whose every row was skipped (e.g. an HTML maintenance page)', async () => {
+      const deps = makeDeps({
+        fetchBanList: listing('<html><body>Down for maintenance</body></html>'),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(3)),
+      });
+
+      const report = await syncSource(deps, makeSource());
+
+      expect(report.ok).toBe(false);
+      expect(report.error).toMatch(/none of the 1 rows parsed/);
+      expect(deps.applyMergePlan).not.toHaveBeenCalled();
+    });
+
+    it('refuses a sync that would revoke more than half of the active bans', async () => {
+      const active = MASS_REVOKE_MIN_ROWS * 2;
+      const kept = MASS_REVOKE_MIN_ROWS - 1;
+      const deps = makeDeps({
+        fetchBanList: listing(bansCfg(kept)),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(active)),
+      });
+
+      const report = await syncSource(deps, makeSource());
+
+      expect(report.ok).toBe(false);
+      expect(report.error).toMatch(
+        new RegExp(`would revoke ${active - kept} of ${active} active bans`),
+      );
+      expect(deps.applyMergePlan).not.toHaveBeenCalled();
+    });
+
+    it('applies a revoke of exactly half of the active bans', async () => {
+      const active = MASS_REVOKE_MIN_ROWS * 2;
+      const deps = makeDeps({
+        fetchBanList: listing(bansCfg(active / 2)),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(active)),
+      });
+
+      const report = await syncSource(deps, makeSource());
+
+      expect(report.ok).toBe(true);
+      expect(deps.applyMergePlan).toHaveBeenCalledWith(
+        'source-1',
+        expect.objectContaining({ toRevokeIds: expect.any(Array) }),
+      );
+      const plan = vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1];
+      expect(plan?.toRevokeIds).toHaveLength(active / 2);
+    });
+
+    it('applies a small source losing most of its bans below the mass-revoke floor', async () => {
+      const deps = makeDeps({
+        fetchBanList: listing(bansCfg(1)),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(4)),
+      });
+
+      const report = await syncSource(deps, makeSource());
+
+      expect(report.ok).toBe(true);
+      expect(vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1].toRevokeIds).toEqual([
+        'ban-2',
+        'ban-3',
+        'ban-4',
+      ]);
+    });
+
+    it('applies an empty list when the source has no active bans', async () => {
+      const deps = makeDeps({
+        fetchBanList: listing(''),
+        loadExistingBans: vi.fn().mockResolvedValue([]),
+        applyMergePlan: vi.fn().mockResolvedValue({ added: 0, updated: 0, revoked: 0 }),
+      });
+
+      const report = await syncSource(deps, makeSource());
+
+      expect(report.ok).toBe(true);
+      expect(deps.applyMergePlan).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('keeps a merged sync successful when marking the source ok fails', async () => {
+    const warn = vi.fn();
+    const deps = makeDeps({
+      updateSourceOk: vi.fn().mockRejectedValue(new Error('db blip')),
+      log: { warn },
+    });
+
+    const report = await syncSource(
+      deps,
+      makeSource({ consecutiveFailures: ALERT_CONSECUTIVE_FAILURE_THRESHOLD - 1 }),
+    );
+
+    expect(report.ok).toBe(true);
+    expect(deps.updateSourceError).not.toHaveBeenCalled();
+    expect(deps.raiseFailureAlert).not.toHaveBeenCalled();
+    expect(deps.persistAndPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'bansync.completed' }),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'status_ok', err: 'db blip' }),
+      'ban-sync side effect failed',
+    );
   });
 });

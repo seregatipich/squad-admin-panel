@@ -36,13 +36,29 @@ export async function loadEnabledAutomationRules(
 }
 
 /**
- * Enqueues an operator RCON command onto worker-rcon's per-server command
- * stream. Mirrors `apps/workers/scheduler/src/deps.ts`'s `sendRconCommand`
- * (the API-side helper cannot be imported from a worker package).
+ * RCON request id of one rule's action fired by one event. Deterministic, so
+ * when the event is redelivered after its firing (the dispatch loop's dedup
+ * write or XACK failed) the re-sent command reuses the id and worker-rcon,
+ * which runs a request id at most once, drops it instead of kicking or warning
+ * the player twice.
  */
-async function sendRconCommand(redis: Pick<Redis, 'xadd'>, dispatch: RconDispatch): Promise<void> {
+export function automationRconRequestId(eventId: string, ruleId: string): string {
+  return `automation:${eventId}:${ruleId}`;
+}
+
+/**
+ * Enqueues an operator RCON command onto worker-rcon's per-server command
+ * stream under `requestId`. Mirrors `apps/workers/scheduler/src/deps/shared.ts`'s
+ * `sendRconCommand` (the API-side helper cannot be imported from a worker
+ * package).
+ */
+async function sendRconCommand(
+  redis: Pick<Redis, 'xadd'>,
+  dispatch: RconDispatch,
+  requestId: string,
+): Promise<void> {
   const request = rconCommandRequestSchema.parse({
-    request_id: uuidv7(),
+    request_id: requestId,
     command: dispatch.command as RconOperatorCommandName,
     args: dispatch.args,
     actor_player_id: null,
@@ -144,14 +160,18 @@ export async function resolvePlayerFlags(
  * history and audit log) plus a warn-level worker log line; external
  * email/web-push delivery is intentionally not wired here (see the AUTO-3 sink,
  * which would need extracting into a shared package — out of scope for #72).
+ *
+ * @param rconRequestId request id for the RCON command this firing enqueues
+ *   (see {@link automationRconRequestId}); a fresh uuidv7 when omitted.
  */
 export function createRunMatchDeps(
   db: DatabaseClient,
   redis: Pick<Redis, 'xadd'>,
   log: Pick<Logger, 'warn'>,
+  rconRequestId?: string,
 ): RunMatchDeps {
   return {
-    enqueueRcon: (dispatch) => sendRconCommand(redis, dispatch),
+    enqueueRcon: (dispatch) => sendRconCommand(redis, dispatch, rconRequestId ?? uuidv7()),
     notifyAdmin: async (match: AutomationMatch, dispatch: NotifyDispatch) => {
       log.warn(
         { ruleId: match.ruleId, ruleName: match.ruleName, channels: dispatch.channels },

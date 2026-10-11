@@ -5,6 +5,7 @@ import {
   runScheduledTaskTick,
   type ScheduledTaskEntry,
   type ScheduledTaskTickDeps,
+  scheduledTaskRequestId,
 } from '../src/scheduled-task-tick.js';
 
 function makeEntry(overrides: Partial<ScheduledTaskEntry> = {}): ScheduledTaskEntry {
@@ -132,11 +133,10 @@ describe('runScheduledTaskTick', () => {
 
     await runScheduledTaskTick(deps);
 
-    expect(deps.sendRconCommand).toHaveBeenCalledWith({
-      serverId: entry.serverId,
-      command: 'AdminSetNextLayer',
-      args: ['Narva RAAS v1'],
-    });
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      { serverId: entry.serverId, command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+      `scheduled-task:${entry.id}:2026-07-11T10:00:00.000Z`,
+    );
     expect(deps.restartServer).not.toHaveBeenCalled();
   });
 
@@ -149,11 +149,14 @@ describe('runScheduledTaskTick', () => {
 
     await runScheduledTaskTick(deps);
 
-    expect(deps.sendRconCommand).toHaveBeenCalledWith({
-      serverId: entry.serverId,
-      command: 'AdminChangeLayer',
-      args: ['Yehorivka RAAS v1'],
-    });
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      {
+        serverId: entry.serverId,
+        command: 'AdminChangeLayer',
+        args: ['Yehorivka RAAS v1'],
+      },
+      expect.any(String),
+    );
   });
 
   it('enqueues AdminBroadcast for a due broadcast task', async () => {
@@ -168,11 +171,14 @@ describe('runScheduledTaskTick', () => {
 
     await runScheduledTaskTick(deps);
 
-    expect(deps.sendRconCommand).toHaveBeenCalledWith({
-      serverId: entry.serverId,
-      command: 'AdminBroadcast',
-      args: ['Server restarting soon'],
-    });
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      {
+        serverId: entry.serverId,
+        command: 'AdminBroadcast',
+        args: ['Server restarting soon'],
+      },
+      expect.any(String),
+    );
   });
 
   it('leaves a not-yet-due task untouched', async () => {
@@ -346,15 +352,22 @@ describe('runScheduledTaskTick', () => {
     const d0 = await tickAt(0);
     expect(d0.sendRconCommand).toHaveBeenCalledWith(
       expect.objectContaining({ command: 'AdminBroadcast', args: ['first'] }),
+      expect.any(String),
     );
     expect(d0.advanceRotationIndex).toHaveBeenCalledWith(expect.any(String), 1);
 
     const d1 = await tickAt(1);
-    expect(d1.sendRconCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['second'] }));
+    expect(d1.sendRconCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ['second'] }),
+      expect.any(String),
+    );
     expect(d1.advanceRotationIndex).toHaveBeenCalledWith(expect.any(String), 2);
 
     const d2 = await tickAt(2);
-    expect(d2.sendRconCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['third'] }));
+    expect(d2.sendRconCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ['third'] }),
+      expect.any(String),
+    );
     expect(d2.advanceRotationIndex).toHaveBeenCalledWith(expect.any(String), 0);
   });
 
@@ -374,6 +387,7 @@ describe('runScheduledTaskTick', () => {
 
     expect(deps.sendRconCommand).toHaveBeenCalledWith(
       expect.objectContaining({ args: ['Welcome to Bravo! Rules: Bravo'] }),
+      expect.any(String),
     );
   });
 
@@ -392,6 +406,7 @@ describe('runScheduledTaskTick', () => {
 
     expect(deps.sendRconCommand).toHaveBeenCalledWith(
       expect.objectContaining({ command: 'AdminBroadcast', args: ['only one'] }),
+      expect.any(String),
     );
     expect(deps.advanceRotationIndex).not.toHaveBeenCalled();
   });
@@ -517,7 +532,10 @@ describe('runScheduledTaskTick', () => {
     const result = await runScheduledTaskTick(deps);
 
     expect(result).toEqual({ executed: 1, skippedDepotUpdate: 0, failed: 0 });
-    expect(deps.sendRconCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['one'] }));
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ['one'] }),
+      expect.any(String),
+    );
     expect(deps.setLastExecutedAt).toHaveBeenCalled();
     expect(deps.advanceRotationIndex).toHaveBeenCalledWith(expect.any(String), 1);
     expect(deps.recordRun).toHaveBeenCalledWith(
@@ -589,5 +607,26 @@ describe('runScheduledTaskTick failure isolation and retry limits (#1015, #1016)
       );
     }
     expect(setLast).toHaveBeenCalledWith(entry.id, entry.scheduledAt);
+  });
+
+  it('re-dispatches an occurrence whose cursor write failed under the same request id', async () => {
+    const entry = makeEntry({ taskType: 'change_layer', params: { layer: 'Narva RAAS v1' } });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
+      setLastExecutedAt: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('connection reset'))
+        .mockResolvedValue(undefined),
+    });
+
+    await runScheduledTaskTick(deps);
+    await runScheduledTaskTick(deps);
+
+    const requestId = scheduledTaskRequestId(entry.id, new Date('2026-07-11T10:00:00.000Z'));
+    expect(vi.mocked(deps.sendRconCommand).mock.calls.map(([, id]) => id)).toEqual([
+      requestId,
+      requestId,
+    ]);
   });
 });

@@ -133,7 +133,7 @@ describe('runNotifyLoop', () => {
   });
 
   it('delivers then SETs the dedup key then XACKs, in that order', async () => {
-    deliverEnvelopeMock.mockResolvedValue({ sent: 1, failed: 0, rateLimited: 0 });
+    deliverEnvelopeMock.mockResolvedValue({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
     const redis = fakeRedis();
     const redisFull = runOneBatch(redis, [['1-0', ['envelope', ENVELOPE_JSON]]]);
 
@@ -213,7 +213,7 @@ describe('runNotifyLoop', () => {
   });
 
   it('reclaims and delivers an entry orphaned by a crashed consumer (no-loss after a kill mid-send)', async () => {
-    deliverEnvelopeMock.mockResolvedValue({ sent: 1, failed: 0, rateLimited: 0 });
+    deliverEnvelopeMock.mockResolvedValue({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
     const redis = fakeRedis();
     let stop = false;
     const redisFull = {
@@ -248,7 +248,7 @@ describe('runNotifyLoop', () => {
   });
 
   it('leaves the entry pending and sets no dedup key when a webhook delivery failed (#879)', async () => {
-    deliverEnvelopeMock.mockResolvedValue({ sent: 0, failed: 1, rateLimited: 0 });
+    deliverEnvelopeMock.mockResolvedValue({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 0 });
     const redis = fakeRedis();
     const redisFull = runOneBatch(redis, [['1-0', ['envelope', ENVELOPE_JSON]]]);
 
@@ -275,7 +275,7 @@ describe('runNotifyLoop', () => {
   });
 
   it('acks a still-failing entry once it has used up every delivery attempt (#879)', async () => {
-    deliverEnvelopeMock.mockResolvedValue({ sent: 0, failed: 1, rateLimited: 0 });
+    deliverEnvelopeMock.mockResolvedValue({ sent: 0, failed: 1, unconfirmed: 0, rateLimited: 0 });
     const redis = fakeRedis();
     const eventId = '11111111-1111-1111-1111-111111111111';
     redis.dedup.set(
@@ -309,7 +309,7 @@ describe('runNotifyLoop', () => {
       await ledger?.markDelivered('wh-1');
       expect(await ledger?.isDelivered('wh-1')).toBe(true);
       expect(await ledger?.isDelivered('wh-2')).toBe(false);
-      return { sent: 1, failed: 1, rateLimited: 0 };
+      return { sent: 1, failed: 1, unconfirmed: 0, rateLimited: 0 };
     });
     const redis = fakeRedis();
     const redisFull = runOneBatch(redis, [['1-0', ['envelope', ENVELOPE_JSON]]]);

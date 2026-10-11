@@ -413,6 +413,37 @@ describe('POST /api/v1/servers/:id/start', () => {
     expect(resp.json()).toEqual({ status: 'running', note: 'already running' });
   });
 
+  it('does not mark a server soft-deleted during the inspect round-trip as running', async () => {
+    const cookie = await login();
+    const { id } = (
+      await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/servers',
+        headers: { cookie },
+        payload: { ...createBody, slug: 'start-deleted-race' },
+      })
+    ).json<{ id: string }>();
+    const runningContainer = inspectReturning({ running: true, state: 'running' });
+    // The operator deletes the server while the start route inspects its container.
+    h.bridge.containerInspect = async (args) => {
+      await h.db
+        .update(servers)
+        .set({ status: 'stopped', deletedAt: new Date() })
+        .where(eq(servers.id, id));
+      return runningContainer(args);
+    };
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/start`,
+      headers: { cookie },
+    });
+
+    expect(resp.statusCode).toBe(200);
+    const [row] = await h.db.select().from(servers).where(eq(servers.id, id));
+    expect(row?.status).toBe('stopped');
+  });
+
   it('relaunches the rnsquadjs sidecar after the squad container starts', async () => {
     h.bridge.containerInspect = inspectReturning({ state: 'not_found' });
     const cookie = await login();

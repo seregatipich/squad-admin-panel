@@ -25,6 +25,28 @@ const BASE_BACKOFF_MS = 500;
  * as a failed delivery and the consumer's retry takes it from there.
  */
 export const MAX_RETRY_AFTER_MS = 60_000;
+/**
+ * Longest a single webhook POST may spend sleeping across all of its retries
+ * (rate-limit waits and backoff together). Delivery is sequential, so one
+ * webhook that keeps answering 429 with a long `Retry-After` must not hold up
+ * every other delivery for minutes; past the budget it counts as failed and the
+ * consumer's retry takes it from there.
+ */
+export const MAX_TOTAL_RETRY_WAIT_MS = 60_000;
+/**
+ * Error codes (on the error or its `cause`, as undici reports them) of a
+ * connection that failed before any request byte was sent. Only these are
+ * safe to retry: Discord webhooks have no idempotency key, so retrying a POST
+ * that may already have been accepted would post the embed twice.
+ */
+const PRE_SEND_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
 /** Default per-request timeout for one webhook POST (headers and body). */
 const DEFAULT_WEBHOOK_TIMEOUT_MS = 10_000;
 
@@ -59,6 +81,13 @@ export interface DeliveryResult {
   sent: number;
   /** Webhooks that never got the embed after exhausting all retries. */
   failed: number;
+  /**
+   * Webhooks whose POST may or may not have reached Discord (timed out, or the
+   * connection broke after the request was sent). They are not re-posted —
+   * that could duplicate the embed — and are recorded in the ledger as
+   * delivered.
+   */
+  unconfirmed: number;
   /** Webhooks that hit at least one 429 while being delivered (whether or not they eventually succeeded). */
   rateLimited: number;
 }
@@ -66,6 +95,21 @@ export interface DeliveryResult {
 function backoffMs(attempt: number): number {
   return BASE_BACKOFF_MS * 2 ** (attempt - 1);
 }
+
+/** True when `err` is a connection failure that happened before the request was sent. */
+function failedBeforeSend(err: unknown): boolean {
+  const code = (value: unknown): unknown =>
+    value && typeof value === 'object' ? (value as { code?: unknown }).code : undefined;
+  const ownCode = code(err);
+  const causeCode = code(
+    err && typeof err === 'object' ? (err as { cause?: unknown }).cause : null,
+  );
+  return [ownCode, causeCode].some(
+    (candidate) => typeof candidate === 'string' && PRE_SEND_ERROR_CODES.has(candidate),
+  );
+}
+
+type PostOutcome = 'sent' | 'failed' | 'unconfirmed';
 
 interface WebhookPayload {
   content?: string;
@@ -87,19 +131,37 @@ function buildPayload(embed: DiscordEmbedTemplate, mentionEveryone: boolean): We
  * Discord's advertised retry delay and are retried without counting against
  * `MAX_SEND_ATTEMPTS` (capped separately by `MAX_RATE_LIMIT_RETRIES` so a
  * webhook stuck in a 429 loop still eventually gives up); an advertised delay
- * above `MAX_RETRY_AFTER_MS` gives up at once instead of sleeping. Any other
- * non-2xx status, a network error or a request exceeding the per-request
- * timeout counts as a normal attempt with exponential backoff. Never throws —
- * callers get `{ok:false}` instead.
+ * above `MAX_RETRY_AFTER_MS` gives up at once instead of sleeping, and so does
+ * a wait that would take the POST past `MAX_TOTAL_RETRY_WAIT_MS` of sleeping
+ * in total. A 5xx response and a connection that failed before the request
+ * was sent count as normal attempts with exponential backoff. A timeout or a
+ * connection that broke after the request was sent is `unconfirmed` and never
+ * retried: Discord may have accepted the POST, and a webhook has no
+ * idempotency key. Never throws.
  */
 async function postWebhook(
   deps: SenderDeps,
   url: string,
   payload: WebhookPayload,
-): Promise<{ ok: boolean; rateLimited: boolean }> {
+): Promise<{ outcome: PostOutcome; rateLimited: boolean }> {
   let attempt = 0;
   let rateLimitRetries = 0;
   let rateLimited = false;
+  let waitedMs = 0;
+
+  /** Sleeps `ms` unless that would exceed the POST's total wait budget; returns false then. */
+  const waitWithinBudget = async (ms: number): Promise<boolean> => {
+    if (waitedMs + ms > MAX_TOTAL_RETRY_WAIT_MS) {
+      deps.log.error(
+        { waitedMs, nextWaitMs: ms },
+        'discord webhook post exceeded its retry wait budget; giving up',
+      );
+      return false;
+    }
+    waitedMs += ms;
+    await deps.sleep(ms);
+    return true;
+  };
 
   for (;;) {
     let res: Response;
@@ -111,15 +173,22 @@ async function postWebhook(
         signal: AbortSignal.timeout(deps.requestTimeoutMs ?? DEFAULT_WEBHOOK_TIMEOUT_MS),
       });
     } catch (err) {
+      if (!failedBeforeSend(err)) {
+        deps.log.warn(
+          { err: (err as Error).message },
+          'discord webhook post unconfirmed (timed out or broke after sending); not retried',
+        );
+        return { outcome: 'unconfirmed', rateLimited };
+      }
       attempt++;
       if (attempt >= MAX_SEND_ATTEMPTS) {
         deps.log.error(
           { err: (err as Error).message },
           'discord webhook post failed (network, giving up)',
         );
-        return { ok: false, rateLimited };
+        return { outcome: 'failed', rateLimited };
       }
-      await deps.sleep(backoffMs(attempt));
+      if (!(await waitWithinBudget(backoffMs(attempt)))) return { outcome: 'failed', rateLimited };
       continue;
     }
 
@@ -128,33 +197,33 @@ async function postWebhook(
       rateLimitRetries++;
       if (rateLimitRetries > MAX_RATE_LIMIT_RETRIES) {
         deps.log.error('discord webhook post gave up after repeated 429 rate limiting');
-        return { ok: false, rateLimited };
+        return { outcome: 'failed', rateLimited };
       }
       const waitMs = await readRetryAfterMs(res);
       if (waitMs > MAX_RETRY_AFTER_MS) {
         deps.log.error({ waitMs }, 'discord webhook rate limit wait exceeds the cap; giving up');
-        return { ok: false, rateLimited };
+        return { outcome: 'failed', rateLimited };
       }
-      await deps.sleep(waitMs);
+      if (!(await waitWithinBudget(waitMs))) return { outcome: 'failed', rateLimited };
       continue;
     }
 
-    if (res.ok) return { ok: true, rateLimited };
+    if (res.ok) return { outcome: 'sent', rateLimited };
 
     if (res.status >= 400 && res.status < 500) {
       deps.log.error(
         { status: res.status },
         'discord webhook post rejected (permanent, not retried)',
       );
-      return { ok: false, rateLimited };
+      return { outcome: 'failed', rateLimited };
     }
 
     attempt++;
     if (attempt >= MAX_SEND_ATTEMPTS) {
       deps.log.error({ status: res.status }, 'discord webhook post failed (status, giving up)');
-      return { ok: false, rateLimited };
+      return { outcome: 'failed', rateLimited };
     }
-    await deps.sleep(backoffMs(attempt));
+    if (!(await waitWithinBudget(backoffMs(attempt)))) return { outcome: 'failed', rateLimited };
   }
 }
 
@@ -198,15 +267,17 @@ async function resolveTemplate(
  * lookup itself failed").
  *
  * With a `ledger`, webhooks it already marks delivered are skipped (counted
- * in neither `sent` nor `failed`) and every successful POST is recorded, so a
- * retry after a partial failure re-posts only to the webhooks that failed.
+ * in none of the counters) and every successful or unconfirmed POST is
+ * recorded, so a retry after a partial failure re-posts only to the webhooks
+ * that failed. An unconfirmed POST only counts in `unconfirmed`, so it does
+ * not make the consumer retry the entry.
  */
 export async function deliverEnvelope(
   deps: SenderDeps,
   envelope: EventEnvelope,
   ledger?: WebhookDeliveryLedger,
 ): Promise<DeliveryResult> {
-  const result: DeliveryResult = { sent: 0, failed: 0, rateLimited: 0 };
+  const result: DeliveryResult = { sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 };
   const discordType = mapEventToDiscordType(envelope.type);
   if (!discordType) return result;
 
@@ -251,14 +322,15 @@ export async function deliverEnvelope(
         deps.encryptionKey,
         deserialize(Buffer.from(row.webhookUrlEncrypted)),
       );
-      const outcome = await postWebhook(deps, url, buildPayload(embed, row.mentionEveryone));
-      if (outcome.rateLimited) result.rateLimited++;
-      if (outcome.ok) {
-        result.sent++;
-        await ledger?.markDelivered(row.id);
-      } else {
+      const post = await postWebhook(deps, url, buildPayload(embed, row.mentionEveryone));
+      if (post.rateLimited) result.rateLimited++;
+      if (post.outcome === 'failed') {
         result.failed++;
+        continue;
       }
+      if (post.outcome === 'sent') result.sent++;
+      else result.unconfirmed++;
+      await ledger?.markDelivered(row.id);
     } catch (err) {
       result.failed++;
       deps.log.error(

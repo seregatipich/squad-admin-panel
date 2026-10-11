@@ -134,4 +134,34 @@ describe('runRotationProfileTick', () => {
     });
     expect(failing.fileRead).toHaveBeenCalledTimes(2);
   });
+
+  it('reads and writes LayerRotation.cfg inside the per-file config lock', async () => {
+    const profile = makeProfile({ id: '019f7800-0000-7000-8000-000000000077' });
+    const events: string[] = [];
+    const deps = makeDeps({
+      loadProfiles: vi.fn().mockResolvedValue([profile]),
+      bridge: {
+        fileRead: vi.fn(async () => {
+          events.push('read');
+          return { content: 'ManualLine\r\n' };
+        }),
+        fileAtomicWrite: vi.fn(async () => {
+          events.push('write');
+          return { status: 'written' as const };
+        }),
+      } as unknown as RotationProfileTickDeps['bridge'],
+      withLayerRotationLock: async <T>(serverId: string, work: () => Promise<T>) => {
+        events.push(`lock:${serverId}`);
+        const result = await work();
+        events.push('unlock');
+        return result;
+      },
+      setLastAppliedAt: vi.fn(async () => {
+        events.push('cursor');
+      }),
+    });
+
+    await expect(runRotationProfileTick(deps)).resolves.toEqual({ applied: 1, skipped: 0 });
+    expect(events).toEqual([`lock:${SERVER_ID}`, 'read', 'write', 'unlock', 'cursor']);
+  });
 });
