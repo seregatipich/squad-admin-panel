@@ -118,6 +118,9 @@ vi.mock('next/dynamic', () => ({
 
 import ConfigsPage from './page';
 
+/** Права редактора конфигов: без них «Изменить», сброс и восстановление заблокированы. */
+const WRITE_PERMISSIONS = ['config:edit', 'config:rollback'];
+
 const MANAGED_ROTATION_CONTENT = [
   '// operator header',
   '//SQUAD-PANEL BEGIN — не редактировать вручную',
@@ -237,7 +240,9 @@ function installFetch(opts: {
       }
       if (url.endsWith('/api/v1/me')) {
         return Promise.resolve(
-          new Response(JSON.stringify({ permissions: opts.permissions ?? [] }), { status: 200 }),
+          new Response(JSON.stringify({ permissions: opts.permissions ?? WRITE_PERMISSIONS }), {
+            status: 200,
+          }),
         );
       }
       if (method === 'POST' && url.endsWith('/restart')) {
@@ -340,7 +345,7 @@ function installTwoFiles(): FetchCall[] {
       const method = (init?.method ?? 'GET').toUpperCase();
       calls.push({ method, url, body: init?.body as string | undefined });
       if (url.endsWith('/configs/drift')) return json({ items: [] });
-      if (url.endsWith('/api/v1/me')) return json({ permissions: [] });
+      if (url.endsWith('/api/v1/me')) return json({ permissions: WRITE_PERMISSIONS });
       if (url.endsWith('/configs')) {
         return json({
           items: Object.entries(BODIES).map(([name, body]) => ({
@@ -447,6 +452,7 @@ describe('ConfigsPage — Admins.cfg managed segment', () => {
       fileName: 'Admins.cfg',
       content: MANAGED_ADMINS_CONTENT,
       behavior: 'hot_reload',
+      permissions: [...WRITE_PERMISSIONS, 'user:manage_roles'],
     });
     await renderPage();
     await openFile('Admins.cfg');
@@ -1260,7 +1266,7 @@ describe('ConfigsPage — состояние файла и защита прав
         const method = (init?.method ?? 'GET').toUpperCase();
         calls.push({ method, url, body: init?.body as string | undefined });
         if (url.endsWith('/configs/drift')) return json({ items: [] });
-        if (url.endsWith('/api/v1/me')) return json({ permissions: [] });
+        if (url.endsWith('/api/v1/me')) return json({ permissions: WRITE_PERMISSIONS });
         if (url.includes('/history')) return json({ items: [VERSION] });
         if (method === 'POST') return json({ ok: true });
         if (url.includes('/versions/')) return json({ content: 'старое\n' });
@@ -1339,5 +1345,457 @@ describe('ConfigsPage — состояние файла и защита прав
       screen.getByRole('tab', { name: 'История' }).click();
     });
     expect(screen.queryByRole('button', { name: 'Восстановить' })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Стенд с изменяемым «диском»: тест правит `disk` между запросами, как это
+ * делает чужая запись, а `onPut`/`onPost` решают, чем ответить на изменение.
+ */
+interface ScriptedDisk {
+  /** `null` — файл есть в списке, но читается с 404. */
+  [name: string]: { content: string; sha256: string } | null;
+}
+
+const VERSION_FIXTURE: VersionFixture = {
+  id: 'ver-0001',
+  sha256: 'abcdef0123456789',
+  author_user_id: 'u1',
+  author_email: 'admin@example.com',
+  message: 'правка',
+  size: 42,
+  created_at: '2026-07-26T10:00:00.000Z',
+};
+
+function installScriptedFetch(opts: {
+  disk: ScriptedDisk;
+  permissions?: string[];
+  onPut?: (name: string, body: Record<string, unknown>) => Response | Promise<Response>;
+  onPost?: (url: string) => Response | Promise<Response>;
+  drift?: DriftItemFixture[];
+  meStatus?: number;
+}): FetchCall[] {
+  const calls: FetchCall[] = [];
+  const json = (payload: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(payload), { status }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      calls.push({ method, url, body: init?.body as string | undefined });
+      if (url.endsWith('/configs/drift')) return json({ items: opts.drift ?? [] });
+      if (url.endsWith('/api/v1/me')) {
+        if (opts.meStatus) return json({ error: 'boom' }, opts.meStatus);
+        return json({ permissions: opts.permissions ?? WRITE_PERMISSIONS });
+      }
+      if (url.includes('/history')) return json({ items: [VERSION_FIXTURE] });
+      if (method === 'POST') {
+        return opts.onPost ? opts.onPost(url) : json({ ok: true, unchanged: false });
+      }
+      if (url.endsWith('/configs')) {
+        return json({
+          items: Object.entries(opts.disk).map(([name, file]) => ({
+            name,
+            size: file?.content.length ?? 0,
+            sha256: file?.sha256 ?? null,
+            behavior: 'hot_reload',
+            exists: file !== null,
+          })),
+        });
+      }
+      const name = Object.keys(opts.disk).find((candidate) =>
+        url.endsWith(`/configs/${candidate}`),
+      );
+      if (!name) return Promise.resolve(new Response('not found', { status: 404 }));
+      if (method === 'PUT') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return opts.onPut ? opts.onPut(name, body) : json({ unchanged: false, sha256: 'saved' });
+      }
+      const file = opts.disk[name];
+      if (!file) return json({ error: 'file_not_found' }, 404);
+      return json({ name, ...file, behavior: 'hot_reload' });
+    }),
+  );
+  return calls;
+}
+
+function putBodies(calls: FetchCall[]): Array<Record<string, unknown>> {
+  return calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(c.body ?? '{}'));
+}
+
+describe('ConfigsPage — конфликт сохранения (stale_base)', () => {
+  const STALE = { error: 'stale_base', current_sha256: 'disk-sha' };
+
+  async function editAndSave(text: string) {
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.(text);
+    });
+    await clickButton('Сохранить');
+  }
+
+  /** Диск, на котором первое сохранение упирается в чужую правку. */
+  function conflictingDisk(): { disk: ScriptedDisk; calls: () => FetchCall[] } {
+    const disk: ScriptedDisk = { 'Server.cfg': { content: 'my base\n', sha256: 'base-sha' } };
+    let attempt = 0;
+    let recorded: FetchCall[] = [];
+    recorded = installScriptedFetch({
+      disk,
+      onPut: () => {
+        attempt += 1;
+        if (attempt === 1) {
+          disk['Server.cfg'] = { content: 'someone else\n', sha256: 'disk-sha' };
+          return Promise.resolve(new Response(JSON.stringify(STALE), { status: 409 }));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ unchanged: false, sha256: 'saved' }), { status: 200 }),
+        );
+      },
+    });
+    return { disk, calls: () => recorded };
+  }
+
+  it('оставляет правки оператора и старую основу, а версию с диска предлагает отдельно', async () => {
+    const { calls } = conflictingDisk();
+    await renderPage();
+    await editAndSave('my edit\n');
+
+    const banner = await screen.findByTestId('external-change-banner');
+    expect(banner).toHaveTextContent('Сохранение отклонено');
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'my edit\n');
+    expect(screen.getByText('изменено')).toBeInTheDocument();
+    expect(screen.queryByText('Запрос к серверу не прошёл')).not.toBeInTheDocument();
+
+    // Повторное сохранение идёт от прежней основы, а не от sha чужой правки.
+    await clickButton('Сохранить');
+    expect(putBodies(calls()).map((b) => b.base_sha256)).toEqual(['base-sha', 'base-sha']);
+  });
+
+  it('«Загрузить версию с диска» при правках спрашивает подтверждение и подставляет диск', async () => {
+    conflictingDisk();
+    await renderPage();
+    await editAndSave('my edit\n');
+    await screen.findByTestId('external-change-banner');
+
+    await clickButton('Загрузить версию с диска');
+    expect(screen.getByText('Загрузить версию с диска?')).toBeInTheDocument();
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'my edit\n');
+
+    await confirmDialog('Заменить мои правки версией с диска');
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'someone else\n');
+    expect(screen.queryByText('изменено')).not.toBeInTheDocument();
+  });
+
+  it('«Перезаписать своими правками» меняет основу только после подтверждения; правки остаются', async () => {
+    const { calls } = conflictingDisk();
+    await renderPage();
+    await editAndSave('my edit\n');
+    await screen.findByTestId('external-change-banner');
+
+    await clickButton('Перезаписать своими правками');
+    await cancelDialog();
+    expect(screen.getByTestId('external-change-banner')).toBeInTheDocument();
+
+    await clickButton('Перезаписать своими правками');
+    await confirmDialog('Перезаписать осознанно');
+    expect(screen.queryByTestId('external-change-banner')).not.toBeInTheDocument();
+    expect(screen.getByText('изменено')).toBeInTheDocument();
+
+    await clickButton('Сохранить');
+    expect(putBodies(calls()).map((b) => b.base_sha256)).toEqual(['base-sha', 'disk-sha']);
+    expect(putBodies(calls())[1]?.content).toBe('my edit\n');
+  });
+});
+
+describe('ConfigsPage — сохранение и закрытие страницы', () => {
+  it('запирает редактор на время запроса и не считает набранное за это время сохранённым', async () => {
+    let finishPut!: (r: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finishPut = resolve;
+    });
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'base-sha' } },
+      onPut: () => pending,
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('saved text\n');
+    });
+    const saveButton = await screen.findByRole('button', { name: 'Сохранить' });
+    await act(async () => {
+      saveButton.click();
+    });
+
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
+
+    // Нажатие, успевшее пройти до блокировки редактора.
+    await act(async () => {
+      editorCapture.onChange?.('saved text\nand more\n');
+    });
+    await act(async () => {
+      finishPut(
+        new Response(JSON.stringify({ unchanged: false, sha256: 'saved' }), { status: 200 }),
+      );
+    });
+
+    expect(screen.getByText('изменено')).toBeInTheDocument();
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'false');
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute(
+      'data-value',
+      'saved text\nand more\n',
+    );
+  });
+
+  it('просит подтверждения при закрытии вкладки, пока есть несохранённые правки', async () => {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'base-sha' } } });
+    await renderPage();
+    await openFile('Server.cfg');
+
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('edited\n');
+    });
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+
+    await clickButton('Отмена');
+    const discarded = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(discarded);
+    expect(discarded.defaultPrevented).toBe(false);
+  });
+});
+
+describe('ConfigsPage — файл, который не удалось прочитать', () => {
+  it('не показывает и не даёт править текст прежнего файла под именем нового', async () => {
+    installScriptedFetch({
+      disk: {
+        'Server.cfg': { content: 'server text\n', sha256: 'a' },
+        'MOTD.cfg': null,
+      },
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'server text\n');
+
+    await act(async () => {
+      screen.getByText('MOTD.cfg').click();
+    });
+    await act(async () => {});
+
+    expect(screen.queryByTestId('monaco-stub')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
+    expect(screen.getByText('Не удалось открыть файл')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Файла нет на диске.');
+  });
+});
+
+describe('ConfigsPage — сообщения об успехе и устаревшие ответы', () => {
+  it('сохраняет сообщение «сброшен к депо-дефолту» после перечитывания файла', async () => {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } } });
+    await renderPage();
+    await openFile('Server.cfg');
+    await clickButton('Сброс к дефолту');
+    await confirmDialog('Сбросить к дефолту');
+    await act(async () => {});
+
+    expect(screen.getByText('Server.cfg: сброшен к депо-дефолту')).toBeInTheDocument();
+  });
+
+  it('сохраняет сообщение «Восстановлено» после перечитывания файла', async () => {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } } });
+    await renderPage();
+    await openFile('Server.cfg');
+    await act(async () => {
+      screen.getByRole('tab', { name: 'История' }).click();
+    });
+    await clickButton('Восстановить');
+    await confirmDialog('Восстановить как новую версию');
+    await act(async () => {});
+
+    expect(screen.getByText('Восстановлено как новая версия')).toBeInTheDocument();
+  });
+
+  it('сохраняет сообщение о принятии дрейфа после перечитывания файла', async () => {
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
+      drift: [
+        {
+          name: 'Server.cfg',
+          state: 'drift',
+          disk_sha256: 'a',
+          version_sha256: 'b',
+          tip_version_id: 'v1',
+        },
+      ],
+    });
+    await renderPage();
+    // Имя файла есть и в баннере дрейфа, и в списке: нужна запись списка.
+    const matches = await screen.findAllByText('Server.cfg');
+    await act(async () => {
+      matches.at(-1)?.click();
+    });
+    await screen.findByTestId('monaco-stub');
+    await clickButton('Принять');
+    await confirmDialog('Принять правку с диска');
+    await act(async () => {});
+
+    expect(
+      screen.getByText('Server.cfg: правка с диска принята как новая версия'),
+    ).toBeInTheDocument();
+  });
+
+  it('не открывает заново файл A поверх B, если восстановление A закончилось позже переключения', async () => {
+    let finishRestore!: (r: Response) => void;
+    const restoreDone = new Promise<Response>((resolve) => {
+      finishRestore = resolve;
+    });
+    const calls = installScriptedFetch({
+      disk: {
+        'Server.cfg': { content: 'server text\n', sha256: 'a' },
+        'MOTD.cfg': { content: 'motd text\n', sha256: 'b' },
+      },
+      onPost: () => restoreDone,
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await act(async () => {
+      screen.getByRole('tab', { name: 'История' }).click();
+    });
+    await clickButton('Восстановить');
+    await clickButton('Восстановить как новую версию');
+
+    await act(async () => {
+      screen.getByText('MOTD.cfg').click();
+    });
+    await act(async () => {});
+    const serverReadsBefore = calls.filter(
+      (c) => c.method === 'GET' && c.url.endsWith('/configs/Server.cfg'),
+    ).length;
+
+    await act(async () => {
+      finishRestore(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    });
+    await act(async () => {});
+
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'motd text\n');
+    expect(
+      calls.filter((c) => c.method === 'GET' && c.url.endsWith('/configs/Server.cfg')).length,
+    ).toBe(serverReadsBefore);
+  });
+});
+
+describe('ConfigsPage — тексты ошибок', () => {
+  it('переводит 403 на запись в понятное сообщение вместо сырого JSON', async () => {
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
+      onPut: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: 'forbidden', required_permission: 'config:edit' }), {
+            status: 403,
+          }),
+        ),
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('edited\n');
+    });
+    await clickButton('Сохранить');
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Недостаточно прав: нужно право config:edit.');
+    expect(alert).not.toHaveTextContent('HTTP 403');
+  });
+});
+
+describe('ConfigsPage — права на запись', () => {
+  it('блокирует «Изменить» и «Сброс к дефолту» и объясняет причину, если нет config:edit', async () => {
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
+      permissions: ['config:view'],
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await act(async () => {});
+
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Сброс к дефолту' })).toBeDisabled();
+    expect(screen.getByText(/нужно право config:edit/)).toBeInTheDocument();
+  });
+
+  it('прячет «Восстановить» без config:rollback и называет нужное право', async () => {
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
+      permissions: ['config:edit'],
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await act(async () => {});
+    await act(async () => {
+      screen.getByRole('tab', { name: 'История' }).click();
+    });
+
+    expect(screen.queryByRole('button', { name: 'Восстановить' })).not.toBeInTheDocument();
+    expect(screen.getByText(/нужно право config:rollback/)).toBeInTheDocument();
+  });
+
+  it('для Admins.cfg требует ещё и user:manage_roles', async () => {
+    installScriptedFetch({
+      disk: { 'Admins.cfg': { content: 'Group=A:b\n', sha256: 'a' } },
+      permissions: ['config:edit'],
+    });
+    await renderPage();
+    await openFile('Admins.cfg');
+    await act(async () => {});
+
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeDisabled();
+    expect(screen.getByText(/нужно право user:manage_roles/)).toBeInTheDocument();
+  });
+
+  it('оставляет правку доступной, если права не удалось прочитать: решает API', async () => {
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
+      meStatus: 500,
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await act(async () => {});
+
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeEnabled();
+  });
+});
+
+describe('ConfigsPage — подсветка managed-сегмента после возврата в редактор', () => {
+  it('накладывает декорации заново, когда редактор перемонтируется после вкладки «История»', async () => {
+    installFetch({
+      fileName: 'Admins.cfg',
+      content: MANAGED_ADMINS_CONTENT,
+      behavior: 'hot_reload',
+    });
+    await renderPage();
+    await openFile('Admins.cfg');
+    expect(editorCapture.decorations).toHaveLength(1);
+
+    await act(async () => {
+      screen.getByRole('tab', { name: 'История' }).click();
+    });
+    // Новый экземпляр Monaco приходит без декораций прежнего.
+    editorCapture.decorations = [];
+    await act(async () => {
+      screen.getByRole('tab', { name: 'Редактор' }).click();
+    });
+    await act(async () => {});
+
+    expect(editorCapture.decorations).toHaveLength(1);
+    expect(editorCapture.decorations[0]?.options.className).toBe('squad-managed-segment');
   });
 });

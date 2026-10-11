@@ -16,14 +16,14 @@ import {
   sha256,
   userMessage,
 } from '../../lib/server-configs/common.js';
-import { writeVersion } from '../../lib/server-configs/write.js';
+import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
 
 const bodySchema = z.object({
   content: z.string().max(1024 * 1024),
   message: userMessage.optional(),
   // Optional lost-update guard (#608): the sha256 the editor's content was
   // last loaded from. When present, the write is rejected with 409 if the
-  // file on disk no longer matches it.
+  // file on disk no longer matches it; the check runs inside the write lock.
   base_sha256: z
     .string()
     .regex(/^[0-9a-f]{64}$/)
@@ -150,30 +150,22 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
       }
       const forbidden = fileWriteForbidden(req, reply, req.params.name);
       if (forbidden) return forbidden;
-      if (req.body.base_sha256) {
-        let diskSha256: string | null = null;
-        try {
-          const onDisk = await app.bridge.fileRead({
-            path: configPath(req.params.id, req.params.name),
-          });
-          diskSha256 = hex(sha256(onDisk.content));
-        } catch {
-          diskSha256 = null;
-        }
-        if (diskSha256 !== req.body.base_sha256) {
-          reply.code(409);
-          return { error: 'stale_base', current_sha256: diskSha256 };
-        }
+      try {
+        return await writeVersion(
+          app,
+          req.params.id,
+          req.params.name,
+          req.body.content,
+          req.body.message ?? null,
+          req.user?.playerId ?? null,
+          req.ip ?? null,
+          { baseSha256: req.body.base_sha256 },
+        );
+      } catch (err) {
+        if (!(err instanceof ConfigStaleBaseError)) throw err;
+        reply.code(409);
+        return { error: 'stale_base', current_sha256: err.currentSha256 };
       }
-      return writeVersion(
-        app,
-        req.params.id,
-        req.params.name,
-        req.body.content,
-        req.body.message ?? null,
-        req.user?.playerId ?? null,
-        req.ip ?? null,
-      );
     },
   );
 };

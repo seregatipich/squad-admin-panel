@@ -1,12 +1,15 @@
 'use client';
 import { type RefObject, useEffect } from 'react';
-import { apiFetch } from '@/lib/api';
+import { API_TIMEOUT_MS, apiFetch } from '@/lib/api';
 import { isHardFailure, POLL_MS } from './config-model';
 
 /**
  * Polls the open file while the tab is visible and reports when its content on
  * disk no longer matches the version the editor was loaded from. A hard
- * failure of the route stops the poll; any other error is transient.
+ * failure of the route stops the poll; any other error is transient. A tick
+ * is skipped while the previous request is still in flight, and every request
+ * is bounded by {@link API_TIMEOUT_MS} on top of the effect's own abort signal,
+ * so a hung API cannot pile up requests.
  *
  * @param serverId Server owning the file.
  * @param selected Name of the open file; the poll is idle while it is `null`.
@@ -26,15 +29,17 @@ export function useExternalChangeWatch(
     if (!selected) return;
     const lifetime = new AbortController();
     let stopped = false;
+    let inFlight = false;
     async function poll() {
       if (typeof document !== 'undefined' && document.hidden) return;
-      if (stopped) return;
+      if (stopped || inFlight) return;
       const target = selectedRef.current;
       if (!target || document.visibilityState !== 'visible') return;
+      inFlight = true;
       try {
         const j = await apiFetch<{ content: string; sha256: string | null }>(
           `/api/v1/servers/${serverId}/configs/${target}`,
-          { signal: lifetime.signal },
+          { signal: lifetime.signal, timeoutMs: API_TIMEOUT_MS },
         );
         if (selectedRef.current !== target) return;
         if (j.sha256 && serverShaRef.current && j.sha256 !== serverShaRef.current) {
@@ -43,6 +48,8 @@ export function useExternalChangeWatch(
       } catch (e) {
         if (isHardFailure(e)) stopped = true;
         // other errors are transient during polling
+      } finally {
+        inFlight = false;
       }
     }
     const t = setInterval(poll, POLL_MS);
