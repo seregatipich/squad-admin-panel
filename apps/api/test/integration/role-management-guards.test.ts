@@ -307,7 +307,12 @@ describeIfDb('role management guards (#41)', () => {
         method: 'POST',
         url: '/api/v1/roles',
         headers: { cookie },
-        payload: { name: 'GuardSneaky', color: 'red', can_manage_integrations: true },
+        payload: {
+          name: 'GuardSneaky',
+          color: 'red',
+          panel_access: true,
+          can_manage_integrations: true,
+        },
       });
       expect(res.statusCode).toBe(403);
       const rows = await h.db.select().from(roles).where(eq(roles.name, 'GuardSneaky'));

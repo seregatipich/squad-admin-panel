@@ -153,6 +153,27 @@ describe('SubscriptionGrantSection', () => {
   );
 
   it(
+    'explains a role-hierarchy refusal of the tier role in Russian',
+    async () => {
+      stubApi([
+        {
+          match: '/subscriptions',
+          method: 'POST',
+          status: 403,
+          body: { error: 'role_exceeds_actor_permissions', missing: ['squad:ban'] },
+        },
+      ]);
+      render(<SubscriptionGrantSection playerId="player-1" />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Выдать подписку' }));
+
+      await screen.findByText('Роль привилегии шире ваших прав — выдать её нельзя.');
+      expect(screen.queryByText('Недостаточно прав для выдачи подписки.')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     // Regression (#460): the raw machine code used to be shown verbatim.
     'translates the API error code of a rejected grant into Russian',
     async () => {
