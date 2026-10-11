@@ -27,7 +27,8 @@ import {
   Th,
   TrashIcon,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import {
   CATEGORY_LABELS,
   LOCALE_LABELS,
@@ -62,6 +63,23 @@ const EMPTY_DRAFT: DraftForm = {
 
 /** Upper bound of `sort_order` accepted by the API (`z.number().int().min(0).max(100000)`). */
 const SORT_ORDER_MAX = 100_000;
+
+/** Russian text for the machine codes the message-templates API answers with. */
+const TEMPLATE_ERROR_TEXT: Record<string, string> = {
+  template_not_found: 'Шаблон не найден — возможно, его уже удалили.',
+  insert_failed: 'Шаблон не удалось сохранить.',
+  forbidden: 'Недостаточно прав.',
+  unauthenticated: 'Сессия истекла, войдите заново.',
+};
+
+/** Russian text for a failed template call: a known API code, else the HTTP status. */
+function describeTemplateError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.jsonBody<{ error?: unknown }>()?.error;
+    if (typeof code === 'string' && TEMPLATE_ERROR_TEXT[code]) return TEMPLATE_ERROR_TEXT[code];
+  }
+  return describeLoadError(error);
+}
 
 export default function MessageTemplatesPage() {
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -99,7 +117,7 @@ export default function MessageTemplatesPage() {
         setMe(freshMe);
         setTemplates(freshTemplates);
       } catch (e) {
-        if (!signal.aborted) setMsg({ kind: 'err', text: describeHttpError(e) });
+        if (!signal.aborted) setMsg({ kind: 'err', text: describeTemplateError(e) });
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -161,32 +179,38 @@ export default function MessageTemplatesPage() {
         editingId ? `/api/v1/message-templates/${editingId}` : '/api/v1/message-templates',
         { method: editingId ? 'PATCH' : 'POST', json: payload },
       );
+    } catch (e) {
+      setMsg({ kind: 'err', text: describeTemplateError(e) });
+      setBusy(false);
+      return;
+    }
+    // The write is committed: clear the form before the reload, so a failed
+    // reload cannot leave the filled draft behind to be submitted twice.
+    resetDraft();
+    try {
       await loadTemplates();
-      resetDraft();
       setMsg({ kind: 'ok', text: editingId ? 'Шаблон обновлён.' : 'Шаблон создан.' });
     } catch (e) {
-      if (e instanceof ApiError) {
-        const body = e.jsonBody<Record<string, unknown>>() ?? {};
-        setMsg({ kind: 'err', text: `HTTP ${e.status}: ${body.error ?? 'ошибка'}` });
-        return;
-      }
-      setMsg({ kind: 'err', text: (e as Error).message });
+      setMsg({
+        kind: 'err',
+        text: `${editingId ? 'Шаблон обновлён' : 'Шаблон создан'}, но список не обновился: ${describeLoadError(e)}`,
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  async function toggleEnabled(template: MessageTemplate) {
+  async function setTemplateEnabled(template: MessageTemplate, isEnabled: boolean) {
     setBusy(true);
     setMsg(null);
     try {
       await apiSend(`/api/v1/message-templates/${template.id}`, {
         method: 'PATCH',
-        json: { is_enabled: !template.is_enabled },
+        json: { is_enabled: isEnabled },
       });
       await loadTemplates();
     } catch (e) {
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeTemplateError(e) });
     } finally {
       setBusy(false);
     }
@@ -201,7 +225,7 @@ export default function MessageTemplatesPage() {
       await loadTemplates();
       setMsg({ kind: 'ok', text: 'Шаблон удалён.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: describeHttpError(e) });
+      setMsg({ kind: 'err', text: describeTemplateError(e) });
     } finally {
       setBusy(false);
       setPendingDelete(null);
@@ -382,7 +406,7 @@ export default function MessageTemplatesPage() {
                               label={`Включить шаблон ${template.title}`}
                               checked={template.is_enabled}
                               disabled={busy}
-                              onChange={() => void toggleEnabled(template)}
+                              onChange={(next) => void setTemplateEnabled(template, next)}
                             />
                             <Button size="sm" disabled={busy} onClick={() => startEdit(template)}>
                               Изменить
