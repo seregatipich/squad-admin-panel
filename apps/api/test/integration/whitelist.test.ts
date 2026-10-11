@@ -12,6 +12,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -158,6 +159,7 @@ describeIfDb('GET/PUT /api/v1/whitelist/settings', () => {
   });
 
   it('sets the whitelist role and writes an audit row', async () => {
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/whitelist/settings',
@@ -176,7 +178,12 @@ describeIfDb('GET/PUT /api/v1/whitelist/settings', () => {
       .limit(1);
     expect(row?.whitelistRoleId).toBe(whitelistRoleId);
 
-    await assertAuditRow(h, { action: 'whitelist.settings.update', resource: 'panel_meta' });
+    await assertAuditRow(h, {
+      action: 'whitelist.settings.update',
+      resource: 'panel_meta',
+      statusCode: 200,
+      since,
+    });
   });
 });
 

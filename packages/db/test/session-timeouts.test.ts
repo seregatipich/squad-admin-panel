@@ -97,8 +97,15 @@ describeIfDb('createDatabaseClient session timeouts', () => {
     await withClient(tiny({ statementTimeoutMs: 200 }), async (db) => {
       await db.transaction(async (tx) => {
         await tx.execute(sql`SET LOCAL statement_timeout = 0`);
+        // 400 ms exceeds the 200 ms session budget, so this only completes under the raised one.
         await tx.execute(sql`SELECT pg_sleep(0.4)`);
+        const [inside] = (await tx.execute(
+          sql`SELECT current_setting('statement_timeout') AS statement`,
+        )) as unknown as Array<{ statement: string }>;
+        expect(inside?.statement).toBe('0');
       });
+      // SET LOCAL ends with the transaction: the session budget is back.
+      expect(await settings(db)).toMatchObject({ statement: '200ms' });
     });
   });
 

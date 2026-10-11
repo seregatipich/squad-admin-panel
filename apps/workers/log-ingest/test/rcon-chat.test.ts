@@ -23,6 +23,7 @@ import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import { invalidateAutomationChatRules } from '../src/automation/chat.js';
 import { claimChatLine } from '../src/chat/dedupe.js';
 import { runRconChatConsumer } from '../src/chat/rcon-chat.js';
@@ -85,14 +86,6 @@ async function feed(serverId: string, chat: RconChatEntry): Promise<void> {
 async function requests(serverId: string): Promise<{ command: string; args: string[] }[]> {
   const rows = (await redis.xrange(rconCommandStream(serverId), '-', '+')) as [string, string[]][];
   return rows.map(([, fields]) => JSON.parse(fields[fields.indexOf('request') + 1] as string));
-}
-
-async function waitFor(probe: () => Promise<boolean>, ms = 6000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await probe())) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(25);
-  }
 }
 
 async function clearCooldowns(): Promise<void> {

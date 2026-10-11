@@ -41,8 +41,6 @@ apps/workers/automation/
     rules/
       runtime.ts  — AUTO-1: map an envelope → trigger input, evaluate rules, fire matches (time_of_day cooldown, player_count edge latch)
       deps.ts     — AUTO-1: load rules, resolve player flags, enqueue RCON, record run + audit
-      engine.ts   — re-exports the pure evaluate() from @squad/shared-types
-      actions.ts  — re-exports the pure runMatch() from @squad/shared-types
 ```
 
 The pure engine (`evaluate`) and action executor (`runMatch`, with the dry-run guard) live in `@squad/shared-types` (`automation-engine.ts`/`automation-actions.ts`, alongside `cron5.ts`) so the worker and the dry-run API route share one implementation.
