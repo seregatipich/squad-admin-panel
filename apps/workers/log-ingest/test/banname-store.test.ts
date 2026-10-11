@@ -28,6 +28,7 @@ const RENAME_RULE_ID = uuidv7();
 function makeRedis() {
   const store = new Map<string, string>();
   const redis = {
+    exists: vi.fn(async (key: string) => (store.has(key) ? 1 : 0)),
     set: vi.fn(async (key: string, value: string) => {
       if (store.has(key)) return null;
       store.set(key, String(value));

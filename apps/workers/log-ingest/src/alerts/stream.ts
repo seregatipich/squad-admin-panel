@@ -56,8 +56,9 @@ function readEnvelope(fields: string[]): EventEnvelope | null {
 /**
  * Evaluates the alert rules against one event read from an event stream.
  * Events outside {@link STREAM_ALERT_KINDS} are skipped. A database or Redis
- * failure rejects, so the entry stays pending and is retried; the per-event
- * claim in `handleAlertEvent` makes the retry safe.
+ * failure rejects, so the entry stays pending and is retried: the dedup key in
+ * `handleAlertEvent` is only set after the alerts were stored, so the retry
+ * evaluates the event again, and a delivered entry is not raised twice.
  *
  * @param deps - database, Redis, the rule cache and the delivery transports
  * @param fields - the raw entry fields
