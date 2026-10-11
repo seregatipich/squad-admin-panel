@@ -6,15 +6,19 @@ import { UpdateProgressModal } from '@/components/UpdateProgressModal';
 import {
   AlertDialog,
   Button,
+  ButtonLink,
   ChevronDownIcon,
   GroupedList,
   IconButton,
   InlineBanner,
   Menu,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { lifecycleConfirmBody } from '../../lifecycle-confirm';
+import { describeServerApiError } from '../../server-errors';
+import { useServerPermissions } from '../../use-server-permissions';
 
 interface ServerSnapshot {
   display_name: string;
@@ -22,6 +26,22 @@ interface ServerSnapshot {
   /** `external` — размещён вне панели: жизненным циклом управляет его хост. */
   runtime?: string;
 }
+
+/** Ответ `GET /api/v1/servers/:id`: только поля, которые нужны кнопкам. */
+interface ServerDetail {
+  server: ServerSnapshot;
+  a2s_status?: { players?: number } | null;
+  rcon_status?: { player_count?: number } | null;
+}
+
+type Lifecycle = 'start' | 'stop' | 'restart' | 'delete';
+
+const ACTION_LABEL: Record<Lifecycle, string> = {
+  start: 'Старт',
+  stop: 'Стоп',
+  restart: 'Рестарт',
+  delete: 'Удаление',
+};
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -44,6 +64,8 @@ export function ServerControls({ serverId }: { serverId: string }) {
   const [forceStopOpen, setForceStopOpen] = useState(false);
   const [dangerMenuOpen, setDangerMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'stop' | 'restart' | null>(null);
+  const { can } = useServerPermissions();
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateRunning, setUpdateRunning] = useState(false);
 
@@ -53,7 +75,7 @@ export function ServerControls({ serverId }: { serverId: string }) {
   // (#641). The hook also never lets a tick overlap a request still in flight:
   // the route is expensive (containerInspect + docker stats via the privileged
   // bridge) and must not pile up behind a slow response.
-  const snapshot = useApiResource<{ server: ServerSnapshot }>(`/api/v1/servers/${serverId}`, {
+  const snapshot = useApiResource<ServerDetail>(`/api/v1/servers/${serverId}`, {
     intervalMs: POLL_INTERVAL_MS,
     pauseWhenHidden: true,
   });
@@ -65,7 +87,7 @@ export function ServerControls({ serverId }: { serverId: string }) {
     (event: { data: { server_id: string; status: string } }) => {
       if (event.data.server_id !== serverId) return;
       setSnapshot((prev) =>
-        prev ? { server: { ...prev.server, status: event.data.status } } : prev,
+        prev ? { ...prev, server: { ...prev.server, status: event.data.status } } : prev,
       );
     },
     [serverId, setSnapshot],
@@ -75,11 +97,17 @@ export function ServerControls({ serverId }: { serverId: string }) {
   if (!server) return null;
 
   const external = server.runtime === 'external';
-  const canStart =
-    server.status === 'stopped' || server.status === 'ready' || server.status === 'failed';
+  // A pending or failed server has no container: the install has to be
+  // (re)run before it can start, so the Start button gives way to a retry link.
+  const needsInstall = server.status === 'pending' || server.status === 'failed';
+  const canStart = server.status === 'stopped' || server.status === 'ready';
   const canStop = server.status === 'running' || server.status === 'starting';
+  const onlinePlayers =
+    server.status === 'running'
+      ? (snapshot.data?.a2s_status?.players ?? snapshot.data?.rcon_status?.player_count ?? null)
+      : null;
 
-  async function action(name: 'start' | 'stop' | 'restart' | 'delete') {
+  async function action(name: Lifecycle) {
     setActing(name);
     try {
       const method = name === 'delete' ? 'DELETE' : 'POST';
@@ -88,7 +116,7 @@ export function ServerControls({ serverId }: { serverId: string }) {
         { method, json: method === 'POST' ? {} : undefined, discardBody: true },
       );
       if (!r.ok) {
-        setErr(`${name} failed: HTTP ${r.error.status} ${r.error.responseText}`);
+        setErr(`Не удалось выполнить «${ACTION_LABEL[name]}»: ${describeServerApiError(r.error)}`);
       } else {
         setErr(null);
         if (name === 'delete') {
@@ -99,7 +127,7 @@ export function ServerControls({ serverId }: { serverId: string }) {
       }
       await refresh();
     } catch (e) {
-      setErr(`${name} failed: ${describeHttpError(e)}`);
+      setErr(`Не удалось выполнить «${ACTION_LABEL[name]}»: ${describeServerApiError(e)}`);
     } finally {
       setActing(null);
     }
@@ -121,21 +149,23 @@ export function ServerControls({ serverId }: { serverId: string }) {
         // The depot is one volume shared by every server on the host, so the
         // API refuses while any other server is live (#20).
         if (body?.error === 'servers_running') {
-          throw new Error(
+          setErr(
             `Обновление меняет общий depot всех серверов хоста. Сначала остановите запущенные серверы: ${body.server_ids?.length ?? 0}.`,
           );
+          return;
         }
         if (body?.error === 'depot_update_in_progress') {
           setUpdateRunning(true);
           setUpdateModalOpen(true);
           return;
         }
-        throw new Error(`HTTP ${r.error.status}`);
+        setErr(describeServerApiError(r.error));
+        return;
       }
       setUpdateRunning(true);
       setUpdateModalOpen(true);
     } catch (e) {
-      setErr(describeHttpError(e));
+      setErr(describeServerApiError(e));
     } finally {
       setActing(null);
     }
@@ -157,37 +187,50 @@ export function ServerControls({ serverId }: { serverId: string }) {
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           {external ? null : (
             <div className="mr-auto flex flex-wrap items-center gap-2">
-              <Button
-                variant="primary"
-                onClick={() => action('start')}
-                disabled={!canStart || !!acting}
-                loading={acting === 'start'}
-              >
-                Старт
-              </Button>
-              <div className="flex items-center gap-1">
+              {needsInstall ? (
+                can('server:install') ? (
+                  <ButtonLink href={`/servers/new?retry=${serverId}`} variant="primary">
+                    {server.status === 'failed' ? 'Повторить установку' : 'Установить'}
+                  </ButtonLink>
+                ) : null
+              ) : can('server:start') ? (
                 <Button
-                  onClick={() => action('stop')}
-                  disabled={!canStop || !!acting}
-                  loading={acting === 'stop'}
+                  variant="primary"
+                  onClick={() => action('start')}
+                  disabled={!canStart || !!acting}
+                  loading={acting === 'start'}
                 >
-                  Стоп
+                  Старт
                 </Button>
-                <IconButton
-                  icon={<ChevronDownIcon />}
-                  label="Принудительная остановка"
+              ) : null}
+              {can('server:stop') ? (
+                <div className="flex items-center gap-1">
+                  <Button
+                    onClick={() => setConfirmAction('stop')}
+                    disabled={!canStop || !!acting}
+                    loading={acting === 'stop'}
+                  >
+                    Стоп
+                  </Button>
+                  <IconButton
+                    icon={<ChevronDownIcon />}
+                    label="Принудительная остановка"
+                    disabled={!canStop || !!acting}
+                    onClick={() => setForceStopOpen(true)}
+                  />
+                </div>
+              ) : null}
+              {can('server:restart') ? (
+                <Button
+                  onClick={() => setConfirmAction('restart')}
                   disabled={!canStop || !!acting}
-                  onClick={() => setForceStopOpen(true)}
-                />
-              </div>
-              <Button
-                onClick={() => action('restart')}
-                disabled={!canStop || !!acting}
-                loading={acting === 'restart'}
-              >
-                Рестарт
-              </Button>
-              {server.status === 'stopped' || server.status === 'ready' || updateRunning ? (
+                  loading={acting === 'restart'}
+                >
+                  Рестарт
+                </Button>
+              ) : null}
+              {can('server:update') &&
+              (server.status === 'stopped' || server.status === 'ready' || updateRunning) ? (
                 <Button onClick={() => void startUpdate()} disabled={acting !== null}>
                   {acting === 'update'
                     ? 'Запуск обновления...'
@@ -198,24 +241,26 @@ export function ServerControls({ serverId }: { serverId: string }) {
               ) : null}
             </div>
           )}
-          <div className="ml-auto">
-            <Menu
-              trigger={{ label: 'Опасная зона' }}
-              open={dangerMenuOpen}
-              onOpenChange={setDangerMenuOpen}
-              align="end"
-              items={[
-                {
-                  kind: 'action',
-                  label: 'Удалить сервер',
-                  hint: external ? 'Сервер будет убран из панели' : 'Файлы на диске будут стёрты',
-                  tone: 'destructive',
-                  disabled: !!acting,
-                  onSelect: () => setDeleteOpen(true),
-                },
-              ]}
-            />
-          </div>
+          {can('server:delete') ? (
+            <div className="ml-auto">
+              <Menu
+                trigger={{ label: 'Опасная зона' }}
+                open={dangerMenuOpen}
+                onOpenChange={setDangerMenuOpen}
+                align="end"
+                items={[
+                  {
+                    kind: 'action',
+                    label: 'Удалить сервер',
+                    hint: external ? 'Сервер будет убран из панели' : 'Файлы на диске будут стёрты',
+                    tone: 'destructive',
+                    disabled: !!acting,
+                    onSelect: () => setDeleteOpen(true),
+                  },
+                ]}
+              />
+            </div>
+          ) : null}
         </div>
       </GroupedList>
 
@@ -239,12 +284,29 @@ export function ServerControls({ serverId }: { serverId: string }) {
             method: 'POST',
             discardBody: true,
           });
-          // The dialog shows this message, so carry the API's error code.
-          if (!r.ok) {
-            const body = r.error.jsonBody<{ error?: string }>();
-            throw new Error(body?.error ?? `HTTP ${r.error.status}`);
-          }
+          // The dialog shows this message, so it must already be Russian.
+          if (!r.ok) throw new Error(describeServerApiError(r.error));
           void refresh();
+        }}
+      />
+
+      <AlertDialog
+        open={confirmAction !== null}
+        onClose={() => setConfirmAction(null)}
+        title={confirmAction === 'restart' ? 'Перезапустить сервер' : 'Остановить сервер'}
+        body={
+          confirmAction
+            ? lifecycleConfirmBody(server.display_name, confirmAction, onlinePlayers)
+            : ''
+        }
+        confirmLabel={confirmAction === 'restart' ? 'Перезапустить' : 'Остановить'}
+        cancelLabel="Отмена"
+        tone="destructive"
+        onConfirm={() => {
+          if (!confirmAction) return;
+          const next = confirmAction;
+          setConfirmAction(null);
+          void action(next);
         }}
       />
 

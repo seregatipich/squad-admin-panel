@@ -30,6 +30,18 @@ const MIN_BROADCAST_INTERVAL_MINUTES = 5;
 const BROADCAST_MESSAGE_MAX = 300;
 const MAX_ROTATION_MESSAGES = 10;
 const MAX_FANOUT_SERVERS = 50;
+/**
+ * How far in the past a one-off `scheduled_at` may be before it is refused
+ * with `schedule_in_past`: absorbs clock skew and the time a form spends open,
+ * while a genuinely past instant (which the scheduler would run at the next
+ * tick, as if the operator had asked for "now") is rejected.
+ */
+const PAST_SCHEDULE_TOLERANCE_MS = 60_000;
+
+/** True when a one-off instant is already past (beyond the skew tolerance). */
+function isInPast(scheduledAt: string): boolean {
+  return new Date(scheduledAt).getTime() < Date.now() - PAST_SCHEDULE_TOLERANCE_MS;
+}
 
 const taskTypeSchema = z.enum(SCHEDULED_TASK_TYPES);
 const paramsSchema = z.object({
@@ -325,6 +337,10 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         reply.code(400);
         return { error: 'missing_schedule' };
       }
+      if (scheduledAt !== null && recurrence === null && isInPast(scheduledAt)) {
+        reply.code(400);
+        return { error: 'schedule_in_past' };
+      }
       if (recurrence !== null && !isValidCron5(recurrence)) {
         reply.code(400);
         return { error: 'invalid_recurrence', recurrence };
@@ -456,6 +472,10 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       if (nextScheduledAt === null && nextRecurrence === null) {
         reply.code(400);
         return { error: 'missing_schedule' };
+      }
+      if (req.body.scheduled_at && nextRecurrence === null && isInPast(req.body.scheduled_at)) {
+        reply.code(400);
+        return { error: 'schedule_in_past' };
       }
       if (
         req.body.recurrence !== undefined &&
