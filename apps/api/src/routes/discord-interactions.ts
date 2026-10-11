@@ -105,6 +105,8 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
       config: {
         audit: { action: 'discord.interaction', resource: 'discord_command' },
         public: true,
+        // Counted before the signature check, so it also bounds a flood of forged requests.
+        rateLimit: { max: 120, timeWindow: '1 minute' },
       },
     },
     async (req, reply) => {

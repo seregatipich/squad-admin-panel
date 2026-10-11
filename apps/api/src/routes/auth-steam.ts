@@ -45,10 +45,10 @@ function allowedReturnPath(value: unknown): string | undefined {
  */
 const callbackQuery = z
   .object({
-    n: z.string().optional(),
-    'openid.return_to': z.string().optional(),
+    n: z.string().max(128).optional(),
+    'openid.return_to': z.string().max(2048).optional(),
   })
-  .catchall(z.string());
+  .catchall(z.string().max(2048));
 
 const steamRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

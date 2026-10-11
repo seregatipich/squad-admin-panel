@@ -22,7 +22,7 @@ const localBanParams = z.object({
 const localBanBody = z.object({
   server_id: z.guid(),
   reason: z.string().trim().min(1).max(300),
-  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').default('0'),
+  ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').default('0'),
 });
 
 const registryQuery = z.object({
