@@ -57,6 +57,8 @@ export const TABS = [
  */
 export type Confirmation =
   | { kind: 'switch-file'; name: string }
+  | { kind: 'load-disk-version' }
+  | { kind: 'overwrite-disk-version' }
   | { kind: 'restore'; versionId: string }
   | { kind: 'restart' }
   | { kind: 'drift'; name: string; action: 'accept' | 'revert' }
@@ -82,6 +84,20 @@ export function confirmationText(c: Confirmation): {
         body: 'В открытом файле есть несохранённые правки. Если открыть другой файл, они пропадут — на диске и в истории останется прежнее содержимое.',
         confirmLabel: 'Открыть без сохранения',
         tone: 'default',
+      };
+    case 'load-disk-version':
+      return {
+        title: 'Загрузить версию с диска?',
+        body: 'Версия с диска заменит содержимое редактора, ваши несохранённые правки пропадут.',
+        confirmLabel: 'Заменить мои правки версией с диска',
+        tone: 'destructive',
+      };
+    case 'overwrite-disk-version':
+      return {
+        title: 'Перезаписать версию на диске своими правками?',
+        body: 'Изменения, появившиеся на диске после открытия файла, будут затёрты следующим сохранением. Панель их в историю не заносила, восстановить будет нечем.',
+        confirmLabel: 'Перезаписать осознанно',
+        tone: 'destructive',
       };
     case 'restore':
       return {
@@ -119,4 +135,92 @@ export function confirmationText(c: Confirmation): {
         tone: 'default',
       };
   }
+}
+
+/**
+ * Права, которых запись в файл требует сверх `config:edit` / `config:rollback`.
+ * Зеркало `FILE_WRITE_PERMISSION` из `apps/api/src/lib/server-configs/common.ts`:
+ * сервер проверяет их сам, здесь они нужны только чтобы не предлагать оператору
+ * действие, которое закончится ответом 403.
+ */
+const FILE_WRITE_PERMISSION: Record<string, string> = {
+  'Bans.cfg': 'mod:ban_perm',
+  'RemoteBanListHosts.cfg': 'mod:ban_perm',
+  'Admins.cfg': 'user:manage_roles',
+  'RemoteAdminListHosts.cfg': 'user:manage_roles',
+};
+
+/**
+ * Почему оператору нельзя менять файл, или `null`, когда можно.
+ *
+ * @param permissions Права из `/api/v1/me`; `undefined`, пока ответ не получен
+ *   или не удался: тогда действие не запрещается, решение остаётся за API.
+ * @param name Имя файла.
+ * @param action `edit` — правка, сброс к дефолту, принятие дрейфа (`config:edit`);
+ *   `rollback` — восстановление версии и откат дрейфа (`config:rollback`).
+ */
+export function writeBlockedReason(
+  permissions: readonly string[] | undefined,
+  name: string,
+  action: 'edit' | 'rollback',
+): string | null {
+  if (!permissions) return null;
+  const required = [action === 'edit' ? 'config:edit' : 'config:rollback'];
+  const filePermission = FILE_WRITE_PERMISSION[name];
+  if (filePermission) required.push(filePermission);
+  const missing = required.find((key) => !permissions.includes(key));
+  return missing ? `Недостаточно прав: для этого действия нужно право ${missing}.` : null;
+}
+
+const CONFIG_ERROR_TEXT: Record<string, string> = {
+  stale_base: 'Файл изменился на диске с момента открытия.',
+  rcon_credentials_managed:
+    'Password и Port в Rcon.cfg задаёт панель, менять их вручную нельзя: иначе панель потеряет доступ к RCON.',
+  rcon_password_unavailable:
+    'Пароль RCON в панели неизвестен, поэтому замаскированную строку Password= не из чего восстановить.',
+  panel_managed_file: 'Файл управляется панелью и не принимает правок.',
+  managed_file: 'Файл управляется панелью отдельным механизмом.',
+  file_not_in_allowlist: 'Этот файл нельзя менять через панель.',
+  file_not_found: 'Файла нет на диске.',
+  version_not_found: 'Такой версии нет в истории.',
+  depot_default_unavailable: 'Шаблон файла из поставки недоступен.',
+  no_drift: 'Файл на диске уже совпадает с версией панели.',
+  diff_too_large: 'Версии слишком велики для сравнения.',
+  external_server: 'У внешнего сервера нет конфигурации под управлением панели.',
+  not_found: 'Сервер не найден.',
+};
+
+/**
+ * Русский текст для полосы ошибки вместо сырого `HTTP 403: {...}`.
+ *
+ * Код ошибки берётся из JSON-тела ответа API; когда он неизвестен, остаётся
+ * текст по статусу. Не-HTTP ошибка (сеть, таймаут) показывает собственное
+ * сообщение.
+ */
+export function describeConfigError(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  const body = error.jsonBody<{
+    error?: unknown;
+    code?: unknown;
+    required_permission?: unknown;
+  }>();
+  const code = typeof body?.error === 'string' ? body.error : null;
+  if (code === 'forbidden' || (!code && error.status === 403)) {
+    const required = body?.required_permission;
+    return typeof required === 'string'
+      ? `Недостаточно прав: нужно право ${required}.`
+      : 'Недостаточно прав для этого действия.';
+  }
+  if (code && CONFIG_ERROR_TEXT[code]) return CONFIG_ERROR_TEXT[code];
+  if (error.status === 401) return 'Сессия истекла, войдите заново.';
+  if (error.status === 413) {
+    return 'Файл слишком большой: сервер принимает тело запроса не больше 1 МиБ.';
+  }
+  if (body?.code === 'FST_ERR_VALIDATION') {
+    return 'Запрос отклонён проверкой данных: файл не длиннее 1 048 576 символов, комментарий не длиннее 500.';
+  }
+  if (error.status >= 500) return `Ошибка сервера (HTTP ${error.status}). Повторите позже.`;
+  return `HTTP ${error.status}`;
 }

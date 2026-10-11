@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, describeHttpError } from '@/lib/api';
-import { isHardFailure } from './config-model';
+import { apiFetch } from '@/lib/api';
+import { describeConfigError, isHardFailure } from './config-model';
 import type { FileItem } from './FileList';
 
 /**
@@ -28,7 +28,7 @@ export function useConfigFiles(serverId: string, onError: (message: string) => v
       setFiles(j.items);
     } catch (e) {
       if (isHardFailure(e)) filesStoppedRef.current = true;
-      onError(describeHttpError(e));
+      onError(describeConfigError(e));
     }
   }, [serverId, onError]);
 

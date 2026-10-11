@@ -619,6 +619,62 @@ describe('PUT /api/v1/servers/:id/configs/:name', () => {
     expect(versions).toHaveLength(0);
   });
 
+  it('lets only one of two concurrent PUTs holding the same base_sha256 through', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const path = `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Server.cfg`;
+    seedFakeConfig(id, 'Server.cfg', 'original content');
+    const baseSha = (
+      await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/servers/${id}/configs/Server.cfg`,
+        headers: { cookie },
+      })
+    ).json<{ sha256: string }>().sha256;
+
+    // Holds the first two reads of the file until both writers have looked at
+    // it (or a short grace period passes). With the base check outside the
+    // write lock both PUTs read the original bytes and both pass; with the
+    // check inside the lock the second writer cannot read until the first has
+    // written, so the grace period expires and it reads the first writer's
+    // bytes.
+    const originalRead = h.bridge.fileRead;
+    let readers = 0;
+    let releaseReaders!: () => void;
+    const bothRead = new Promise<void>((resolve) => {
+      releaseReaders = resolve;
+    });
+    h.bridge.fileRead = vi.fn(async (params) => {
+      const content = await originalRead(params);
+      if (params.path === path && readers < 2) {
+        readers += 1;
+        if (readers === 2) releaseReaders();
+        await Promise.race([bothRead, new Promise((resolve) => setTimeout(resolve, 300))]);
+      }
+      return content;
+    });
+
+    const put = (content: string) =>
+      h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/servers/${id}/configs/Server.cfg`,
+        headers: { cookie },
+        payload: { content, base_sha256: baseSha },
+      });
+    const [first, second] = await Promise.all([put('writer one'), put('writer two')]);
+
+    expect([first.statusCode, second.statusCode].sort()).toEqual([200, 409]);
+    const loser = first.statusCode === 409 ? first : second;
+    const winnerContent = first.statusCode === 200 ? 'writer one' : 'writer two';
+    expect(loser.json<{ error: string }>().error).toBe('stale_base');
+    expect(h.bridge.files.get(path)?.toString()).toBe(winnerContent);
+    const versions = await h.db
+      .select()
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Server.cfg')));
+    expect(versions).toHaveLength(1);
+  });
+
   it('accepts a PUT whose base_sha256 still matches the file on disk', async () => {
     const cookie = await login();
     const id = await createServer(cookie);

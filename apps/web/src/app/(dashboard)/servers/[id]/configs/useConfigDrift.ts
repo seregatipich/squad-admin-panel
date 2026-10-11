@@ -1,8 +1,8 @@
 'use client';
 import { type RefObject, useCallback, useMemo, useState } from 'react';
-import { apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { isHardFailure, POLL_MS } from './config-model';
+import { describeConfigError, isHardFailure, POLL_MS } from './config-model';
 import type { DriftDiff, DriftItem } from './DriftPanel';
 
 /**
@@ -16,7 +16,8 @@ import type { DriftDiff, DriftItem } from './DriftPanel';
  *   file reloads it.
  * @param onError Receives the text of a failed request; `null` clears it.
  * @param onMessage Receives the confirmation text of a resolution; `null` clears it.
- * @param reloadFile Reloads the open file after its drift was resolved.
+ * @param reloadFile Reloads the open file after its drift was resolved; it clears
+ *   the page's message, so the confirmation is reported once it has finished.
  * @returns The drifted items, the open diff, the busy file name and the actions.
  */
 export function useConfigDrift(
@@ -55,7 +56,7 @@ export function useConfigDrift(
         ).content;
         setDriftDiff({ name: item.name, tip, disk });
       } catch (e) {
-        onError(describeHttpError(e));
+        onError(describeConfigError(e));
       }
     },
     [serverId, onError],
@@ -73,16 +74,17 @@ export function useConfigDrift(
           method: 'POST',
           json: {},
         });
+        setDriftDiff(null);
+        await refreshDrift();
+        if (selectedRef.current === name) await reloadFile(name);
+        // After the reload: reloading the file clears the page's message.
         onMessage(
           action === 'accept'
             ? `${name}: правка с диска принята как новая версия`
             : `${name}: файл восстановлен из версии панели`,
         );
-        setDriftDiff(null);
-        await refreshDrift();
-        if (selectedRef.current === name) await reloadFile(name);
       } catch (e) {
-        onError(describeHttpError(e, true));
+        onError(describeConfigError(e));
       } finally {
         setDriftBusy(null);
       }
