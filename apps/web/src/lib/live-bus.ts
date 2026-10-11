@@ -1,224 +1,9 @@
+import type { IssueLiveView as IssueView, LiveEvent, ReportLiveView } from '@squad/shared-types';
 import { apiResult } from './api';
 import { isRecord } from './json-guards';
 import { jitteredBackoffMs } from './ws-backoff';
 
-export type LiveEvent =
-  | {
-      type: 'server.status';
-      ts: string;
-      data: {
-        server_id: string;
-        status: string;
-        source:
-          | 'reconciler'
-          | 'install'
-          | 'delete'
-          | 'stop'
-          | 'start'
-          | 'restart'
-          | 'force_stop'
-          | 'crash_detected'
-          | 'crash_loop'
-          | 'external';
-      };
-    }
-  | {
-      type: 'server.deleted';
-      ts: string;
-      data: { server_id: string; deleted_at: string; by: string | null };
-    }
-  | {
-      type: 'server.restored';
-      ts: string;
-      data: { old_server_id: string; new_server_id: string };
-    }
-  | {
-      type: 'rcon.status';
-      ts: string;
-      data: { server_id: string; state: string; player_count?: number };
-    }
-  | {
-      /**
-       * New rows in `events`; the list refetches over REST (no row data here).
-       * Match boundaries arrive this way too — as the `match.started` /
-       * `match.ended` kinds — see {@link announcesMatchBoundary}.
-       */
-      type: 'server.events.appended';
-      ts: string;
-      data: { server_id: string | null; kinds: string[] };
-    }
-  | {
-      type: 'rcon.roster';
-      ts: string;
-      data: { server_id: string; player_count: number; polled_at: string };
-    }
-  | {
-      type: 'server.seeding';
-      ts: string;
-      data: {
-        server_id: string;
-        state: 'seeding' | 'live';
-        current_players: number;
-        live_at: number;
-        progress_pct: number;
-        started_at: string | null;
-        layer: string | null;
-      };
-    }
-  | {
-      type: 'bridge.connection';
-      ts: string;
-      data: { state: 'up' | 'down'; down_for_s: number };
-    }
-  | {
-      type: 'note.created';
-      ts: string;
-      data: { player_id: string; note: PlayerNote };
-    }
-  | {
-      type: 'note.updated';
-      ts: string;
-      data: { player_id: string; note: PlayerNote };
-    }
-  | {
-      type: 'note.deleted';
-      ts: string;
-      data: { player_id: string; note_id: string };
-    }
-  | {
-      type: 'mark_type.changed';
-      ts: string;
-      data: { action: 'created' | 'updated' | 'reordered' };
-    }
-  | {
-      type: 'session.revoked';
-      ts: string;
-      data: { player_id: string; session_id: string };
-    }
-  | {
-      type: 'issue.created';
-      ts: string;
-      data: { issue: IssueView };
-    }
-  | {
-      type: 'issue.updated';
-      ts: string;
-      data: { issue: IssueView };
-    }
-  | {
-      type: 'issue.comment.created';
-      ts: string;
-      data: { issue_id: string; comment: IssueComment };
-    }
-  | {
-      type: 'mark.changed';
-      ts: string;
-      data: { player_id: string; action: 'set' | 'cleared'; mark: LivePlayerMark };
-    }
-  | {
-      type: 'chat.message';
-      ts: string;
-      data: ChatMessage;
-    }
-  | {
-      type: 'combat.event';
-      ts: string;
-      data: {
-        server_id: string;
-        match_id: string | null;
-        kind: 'combat_damage' | 'combat_wound' | 'combat_death' | 'combat_revive';
-        attacker_player_id: string | null;
-        victim_player_id: string | null;
-        weapon: string | null;
-        damage: number | null;
-        is_teamkill: boolean;
-        is_suicide: boolean;
-        occurred_at: string;
-      };
-    }
-  | {
-      type: 'combat.vehicle';
-      ts: string;
-      data: {
-        server_id: string;
-        match_id: string | null;
-        kind: 'vehicle_destroyed' | 'vehicle_damage';
-        attacker_player_id: string | null;
-        victim_vehicle: string;
-        attacker_vehicle: string | null;
-        weapon: string | null;
-        damage: number | null;
-        occurred_at: string;
-      };
-    }
-  | {
-      type: 'vote.ended';
-      ts: string;
-      data: VoteEndedData;
-    }
-  | {
-      type: 'report.created';
-      ts: string;
-      data: { report: ReportLiveView };
-    }
-  | {
-      type: 'report.updated';
-      ts: string;
-      data: { report: ReportLiveView };
-    }
-  | {
-      type: 'appeal.created';
-      ts: string;
-      data: { appeal_id: string; number: number; status: string };
-    }
-  | {
-      type: 'appeal.updated';
-      ts: string;
-      data: { appeal_id: string; number: number; status: string };
-    }
-  | {
-      type: 'server.map.changed';
-      ts: string;
-      data: { server_id: string; action: string; layer: string | null };
-    }
-  | {
-      type: 'externalban.matched';
-      ts: string;
-      data: {
-        server_id: string;
-        player_id: string | null;
-        source_id: string;
-        external_ban_id: string;
-        steam_id64: string;
-        eos_id: string | null;
-        name: string;
-        source_name: string;
-        reason: string | null;
-        action: 'none' | 'alert' | 'kick';
-        kick_enqueued?: boolean;
-      };
-    }
-  | {
-      /**
-       * A file arrived through a one-time delegated-upload link (VIDEO-3,
-       * #159). The API delivers this frame only to the admin who minted the
-       * link, so any socket that receives it is the intended recipient.
-       */
-      type: 'media.uploaded';
-      ts: string;
-      data: {
-        player_id: string | null;
-        media_id: string;
-        token_id: string;
-        target_entity_type: 'player' | 'moderation_action' | 'match' | 'issue' | null;
-        target_entity_id: string | null;
-      };
-    }
-  | {
-      type: 'alert.triggered';
-      ts: string;
-      data: Record<string, unknown>;
-    };
+export type { LiveEvent } from '@squad/shared-types';
 
 /** Event kinds log-ingest stores when a match starts or ends. */
 const MATCH_BOUNDARY_KINDS: readonly string[] = ['match.started', 'match.ended'];
@@ -240,24 +25,9 @@ export function announcesMatchBoundary(
   return batch.kinds.some((kind) => MATCH_BOUNDARY_KINDS.includes(kind));
 }
 
-export type ReportStatus = 'pending' | 'in_review' | 'resolved' | 'rejected';
-
 /** Reduced shape published over the live-bus WS for `report.created`/`report.updated`. */
-export interface ReportLiveView {
-  id: string;
-  server_id: string;
-  reporter_player_id: string | null;
-  target_player_id: string | null;
-  target_raw: string | null;
-  body: string;
-  source: 'ingame' | 'ui';
-  status: ReportStatus;
-  handler_player_id: string | null;
-  resolution_note: string | null;
-  created_at: string;
-  claimed_at: string | null;
-  resolved_at: string | null;
-}
+export type { ReportLiveView } from '@squad/shared-types';
+export type ReportStatus = ReportLiveView['status'];
 
 /** A media file (MOD-3/VIDEO-1) attached to a report as evidence (REPORT-4). */
 export interface ReportEvidenceItem {
@@ -290,105 +60,16 @@ export interface ReportListItem extends ReportLiveView {
   target_report_count_90d?: number;
 }
 
-interface VoteEndedData {
-  vote_id: string;
-  server_id: string;
-  vote_type: string;
-  initiator_player_id: string | null;
-  map_current: string | null;
-  map_next: string | null;
-  map_target: string | null;
-  votes_collected: number;
-  votes_required: number;
-  result: string | null;
-  started_at: string;
-  ended_at: string;
-}
+export type {
+  ChatChannel,
+  ChatMessageLiveView as ChatMessage,
+  IssueCommentLiveView as IssueComment,
+  IssueLabelRef as IssueLabel,
+  IssueLiveView as IssueView,
+  PlayerNoteLiveView as PlayerNote,
+} from '@squad/shared-types';
 
-export type ChatChannel = 'ChatAll' | 'ChatTeam' | 'ChatSquad' | 'ChatAdmin';
-
-export interface ChatMessage {
-  id: string;
-  server_id: string;
-  ts: string;
-  channel: ChatChannel;
-  player_id: string | null;
-  player_name: string;
-  steam_id64: string | null;
-  eos_id: string | null;
-  message: string;
-  /** Which pipeline carried the line — same values the archive row's `source` uses. */
-  source: 'log' | 'rcon' | 'panel';
-}
-
-export interface PlayerNote {
-  id: string;
-  player_id: string;
-  author: { id: string; name: string; role_color: string | null };
-  body: string;
-  created_at: string;
-  updated_at: string | null;
-  edited: boolean;
-}
-
-export type IssueState = 'open' | 'in_progress' | 'closed';
-
-interface IssuePlayerRef {
-  id: string;
-  name: string;
-}
-
-export interface IssueLabel {
-  id: string;
-  name: string;
-  color: string;
-}
-
-export interface IssueView {
-  id: string;
-  number: number;
-  title: string;
-  body: string;
-  state: IssueState;
-  author_player_id: string;
-  assignee_player_id: string | null;
-  author: IssuePlayerRef | null;
-  assignee: IssuePlayerRef | null;
-  labels: IssueLabel[];
-  created_at: string;
-  updated_at: string;
-  closed_at: string | null;
-}
-
-export interface IssueComment {
-  id: string;
-  issue_id: string;
-  author_player_id: string;
-  author: IssuePlayerRef | null;
-  body: string;
-  created_at: string;
-}
-
-interface LivePlayerMark {
-  player_id: string;
-  mark_type_id: number;
-  comment: string | null;
-  created_by: string;
-  created_by_name: string | null;
-  cleared_by: string | null;
-  cleared_by_name: string | null;
-  cleared_at: string | null;
-  clear_reason: string | null;
-  active: boolean;
-  mark_type: {
-    id: number;
-    slug: string;
-    label_en: string;
-    label_ru: string;
-    icon: string;
-    severity: number;
-  };
-}
+export type IssueState = IssueView['state'];
 
 type LiveBusState = 'connecting' | 'open' | 'closed';
 

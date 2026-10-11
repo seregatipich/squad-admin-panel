@@ -3,6 +3,22 @@ import { z } from 'zod';
 /** Lifecycle statuses of a ban appeal, as returned by `GET /api/v1/appeals`. */
 export const appealStatusSchema = z.enum(['pending', 'in_review', 'approved', 'rejected']);
 
+/** A ban appeal's lifecycle status. */
+export type AppealStatus = z.infer<typeof appealStatusSchema>;
+
+/**
+ * The status graph, expressed once for the API and the panel. Terminal statuses map to an empty
+ * list, which is what separates `409 appeal_already_decided` (nothing may follow) from
+ * `400 invalid_transition` (this particular hop is not allowed), and what hides the decision
+ * controls in the panel.
+ */
+export const APPEAL_TRANSITIONS: Readonly<Record<AppealStatus, readonly AppealStatus[]>> = {
+  pending: ['in_review', 'approved', 'rejected'],
+  in_review: ['approved', 'rejected'],
+  approved: [],
+  rejected: [],
+};
+
 /** One appeal row of the moderation queue (`GET /api/v1/appeals`). */
 export const appealItemSchema = z.object({
   id: z.string(),

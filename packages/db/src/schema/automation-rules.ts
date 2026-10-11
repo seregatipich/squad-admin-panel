@@ -95,7 +95,7 @@ export const automationRuns = pgTable(
   (table) => ({
     statusChk: check(
       'automation_runs_status_chk',
-      sql`${table.status} IN ('matched','no_match','executed','failed','skipped')`,
+      sql`${table.status} IN (${sql.raw(AUTOMATION_RUN_STATUSES.map((status) => `'${status}'`).join(','))})`,
     ),
     ruleFiredIdx: index('automation_runs_rule_fired_idx').on(table.ruleId, table.firedAt.desc()),
     firedIdx: index('automation_runs_fired_idx').on(table.firedAt.desc()),
