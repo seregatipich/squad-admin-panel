@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { EventEnvelope, PluginHandler } from '@squad/shared-types';
+import type { EventEnvelope } from '@squad/shared-types';
 import { ensureConsumerGroup } from '@squad/worker-kit';
 import Redis from 'ioredis';
 import pino from 'pino';
 import { afterEach, expect, it } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { runDispatchLoop } from '../src/dispatch.js';
-import { PluginRegistry } from '../src/registry.js';
 
 // Derive the endpoint instead of hardcoding it: the self-hosted CI runner maps
 // redis to a dynamic host port, so `127.0.0.1:6379` is ECONNREFUSED there and
@@ -20,11 +19,11 @@ const TEST_REDIS_URL = `${(
 ).replace(/\/\d+$/, '')}/${TEST_REDIS_DB}`;
 
 /**
- * Real Redis, real registry, real dispatch loop — this suite exercises the
- * wiring end to end, not mocks: XADD onto the shared event stream, run
- * `runDispatchLoop`, and observe what test plugins actually received.
+ * Real Redis, real dispatch loop — this suite exercises the wiring end to end,
+ * not mocks: XADD onto an event stream, run `runDispatchLoop`, and observe
+ * which envelopes reach the `onEnvelope` hook.
  */
-describeIfRedis('automation plugin dispatch (integration)', () => {
+describeIfRedis('automation dispatch loop (integration)', () => {
   let redis: Redis | null = null;
   let stop: (() => void) | null = null;
   let loop: Promise<void> | null = null;
@@ -47,10 +46,9 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
   });
 
   function startLoop(
-    registry: PluginRegistry,
     group: string,
     streamName: string,
-    pluginTimeoutMs?: number,
+    onEnvelope: (envelope: EventEnvelope) => Promise<void>,
     discoverStreams: () => Promise<string[]> = async () => [streamName],
     streamRefreshMs?: number,
   ) {
@@ -60,12 +58,11 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     };
     loop = runDispatchLoop({
       redis: redis as Redis,
-      registry,
       log: pino({ level: 'silent' }),
       group,
       consumer: `test-consumer-${randomUUID()}`,
       blockMs: 200,
-      pluginTimeoutMs,
+      onEnvelope,
       shouldStop: () => stopped,
       // Pin discovery to this test's own stream so a concurrent process
       // XADDing to the shared `events:global` stream (e.g. another
@@ -89,16 +86,14 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     };
   }
 
-  function subscribedHandler(id: string, kinds: string[], onEvent: PluginHandler['onEvent']) {
+  /** Collects every envelope the loop hands to its hook. */
+  function collector() {
+    const received: EventEnvelope[] = [];
     return {
-      manifest: {
-        id,
-        name: id,
-        version: '1.0.0',
-        subscribedEventKinds: kinds,
-        requestedPermissions: ['events:read', 'events:payload'],
+      received,
+      onEnvelope: async (envelope: EventEnvelope) => {
+        received.push(envelope);
       },
-      handler: { onEvent },
     };
   }
 
@@ -110,7 +105,7 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     }
   }
 
-  it('delivers the exact envelope pushed onto the stream to a subscribed plugin', async () => {
+  it('delivers the exact envelope pushed onto the stream to the hook', async () => {
     redis = new Redis(TEST_REDIS_URL, { maxRetriesPerRequest: null });
     const group = `test-group-${randomUUID()}`;
     // Each test gets its own stream: `events:global` is shared with every
@@ -122,14 +117,8 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     // loop's own (idempotent) group creation can't race against the XADD
     // below.
     await ensureConsumerGroup(redis, stream, group);
-    const received: EventEnvelope[] = [];
-    const registry = new PluginRegistry();
-    registry.register(
-      subscribedHandler('receiver-plugin', ['player.connected'], (envelope) => {
-        received.push(envelope);
-      }),
-    );
-    startLoop(registry, group, stream);
+    const { received, onEnvelope } = collector();
+    startLoop(group, stream, onEnvelope);
 
     const envelope = makeEnvelope();
     await redis.xadd(stream, '*', 'envelope', JSON.stringify(envelope));
@@ -145,14 +134,8 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     const group = `test-group-${randomUUID()}`;
     stream = `events:test:${randomUUID()}`;
     await redis.xadd(stream, '*', 'envelope', JSON.stringify(makeEnvelope()));
-    const received: EventEnvelope[] = [];
-    const registry = new PluginRegistry();
-    registry.register(
-      subscribedHandler('receiver-plugin', ['player.connected'], (event) => {
-        received.push(event);
-      }),
-    );
-    startLoop(registry, group, stream);
+    const { received, onEnvelope } = collector();
+    startLoop(group, stream, onEnvelope);
     await sleep(600);
 
     const live = makeEnvelope();
@@ -163,69 +146,6 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     expect(received).toEqual([live]);
   });
 
-  it('a plugin not subscribed to the kind never receives it, while a subscribed one does', async () => {
-    redis = new Redis(TEST_REDIS_URL, { maxRetriesPerRequest: null });
-    const group = `test-group-${randomUUID()}`;
-    stream = `events:test:${randomUUID()}`;
-    await ensureConsumerGroup(redis, stream, group);
-    const registry = new PluginRegistry();
-    const subscribedReceived: EventEnvelope[] = [];
-    const unsubscribedReceived: EventEnvelope[] = [];
-    registry.register(
-      subscribedHandler('subscribed-plugin', ['player.connected'], (envelope) => {
-        subscribedReceived.push(envelope);
-      }),
-    );
-    registry.register(
-      subscribedHandler('unsubscribed-plugin', ['player.disconnected'], (envelope) => {
-        unsubscribedReceived.push(envelope);
-      }),
-    );
-    startLoop(registry, group, stream);
-
-    const envelope = makeEnvelope({ type: 'player.connected' });
-    await redis.xadd(stream, '*', 'envelope', JSON.stringify(envelope));
-
-    await pollUntil(() => subscribedReceived.length === 1);
-    await sleep(300);
-    expect(unsubscribedReceived).toHaveLength(0);
-  });
-
-  it('a throwing plugin and a hanging plugin are isolated: neither crashes the loop nor blocks a third subscriber', async () => {
-    redis = new Redis(TEST_REDIS_URL, { maxRetriesPerRequest: null });
-    const group = `test-group-${randomUUID()}`;
-    stream = `events:test:${randomUUID()}`;
-    await ensureConsumerGroup(redis, stream, group);
-    const registry = new PluginRegistry();
-    const survivorReceived: EventEnvelope[] = [];
-    registry.register(
-      subscribedHandler('throwing-plugin', ['player.connected'], () => {
-        throw new Error('plugin exploded');
-      }),
-    );
-    registry.register(
-      subscribedHandler('hanging-plugin', ['player.connected'], () => sleep(60_000)),
-    );
-    registry.register(
-      subscribedHandler('survivor-plugin', ['player.connected'], (envelope) => {
-        survivorReceived.push(envelope);
-      }),
-    );
-    startLoop(registry, group, stream, 200);
-
-    const envelope = makeEnvelope();
-    await redis.xadd(stream, '*', 'envelope', JSON.stringify(envelope));
-
-    await pollUntil(() => survivorReceived.length === 1);
-    expect(survivorReceived[0]).toEqual(envelope);
-
-    // The loop must still be alive and able to process a second event after
-    // the throwing/hanging plugins ran.
-    const secondEnvelope = makeEnvelope();
-    await redis.xadd(stream, '*', 'envelope', JSON.stringify(secondEnvelope));
-    await pollUntil(() => survivorReceived.length === 2);
-    expect(survivorReceived[1]).toEqual(secondEnvelope);
-  }, 15_000);
   // #60 finding 1291: groups were created at '$' after SCAN found a stream, so
   // the XADD that created a new server's stream (and anything before the next
   // poll) was never delivered.
@@ -236,18 +156,11 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     stream = `events:test:${randomUUID()}`;
     extraStreams = [anchor];
     let streamExists = false;
-    const received: EventEnvelope[] = [];
-    const registry = new PluginRegistry();
-    registry.register(
-      subscribedHandler('receiver-plugin', ['player.connected'], (envelope) => {
-        received.push(envelope);
-      }),
-    );
+    const { received, onEnvelope } = collector();
     startLoop(
-      registry,
       group,
       stream,
-      undefined,
+      onEnvelope,
       async () => (streamExists ? [anchor, stream as string] : [anchor]),
       100,
     );
@@ -266,14 +179,8 @@ describeIfRedis('automation plugin dispatch (integration)', () => {
     const group = `test-group-${randomUUID()}`;
     stream = `events:test:${randomUUID()}`;
     await ensureConsumerGroup(redis, stream, group);
-    const received: EventEnvelope[] = [];
-    const registry = new PluginRegistry();
-    registry.register(
-      subscribedHandler('receiver-plugin', ['player.connected'], (envelope) => {
-        received.push(envelope);
-      }),
-    );
-    startLoop(registry, group, stream);
+    const { received, onEnvelope } = collector();
+    startLoop(group, stream, onEnvelope);
     const before = makeEnvelope();
     await redis.xadd(stream, '*', 'envelope', JSON.stringify(before));
     await pollUntil(() => received.length === 1);

@@ -123,7 +123,7 @@ Every directory under `apps/workers/` (except `_test-shared`) has a row here, 19
 | [worker-diag-flush](./worker-diag-flush/README.md) | Reads `diag:queue` Redis Stream via `XREADGROUP`, batches inserts into `diagnostic_events` Postgres table | [`apps/workers/diag-flush/`](../../../apps/workers/diag-flush/) |
 | [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube daily-quota deferral | [`apps/workers/media-publisher/`](../../../apps/workers/media-publisher/) |
 | [discord](./discord/README.md) | Three loops: relays Squad server events to Discord webhooks (DISCORD-2), syncs panel roles to a Discord guild (DISCORD-5), and renames a live status channel plus registers read-only slash commands (DISCORD-6) | [`apps/workers/discord/`](../../../apps/workers/discord/) |
-| [automation](./automation/README.md) | Event-hook plugin host (INT-4) and the AUTO-1 trigger-rule engine: evaluates `automation_rules` against events and executes the matching action | [`apps/workers/automation/`](../../../apps/workers/automation/) |
+| [automation](./automation/README.md) | AUTO-1 trigger-rule engine: evaluates `automation_rules` against events and executes the matching action | [`apps/workers/automation/`](../../../apps/workers/automation/) |
 | [scheduler](./scheduler/README.md) | Rotation calendar (ROT-4), scheduled tasks (AUTO-2), map auto-selection (GAME-1) and season finalisation (LEAD-7), ticking every 30 s by default | [`apps/workers/scheduler/`](../../../apps/workers/scheduler/) |
 
 ## Stubs and placeholders
