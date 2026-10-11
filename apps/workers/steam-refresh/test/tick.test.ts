@@ -340,7 +340,9 @@ describe('runSteamRefreshTick', () => {
     it('fails the tick on a shared request failure in a later batch and keeps the earlier batches', async () => {
       const source = backlog(STEAM_REFRESH_BATCH_SIZE * 2);
       const fetchProfiles = vi
-        .fn(source.fetchProfiles)
+        .fn<(ids: readonly bigint[]) => Promise<Map<string, SteamProfile> | null>>(
+          source.fetchProfiles,
+        )
         .mockImplementationOnce(source.fetchProfiles)
         .mockResolvedValueOnce(null);
       const testDeps = deps({ ...source, fetchProfiles });

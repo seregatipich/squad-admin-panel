@@ -31,15 +31,15 @@ const cache = new Map<string, CacheEntry>();
 /**
  * `apiFetch` с дедупликацией и TTL: параллельные вызовы с тем же `path`
  * разделяют один запрос, повторные — получают ответ из памяти, пока не вышло
- * `CACHE_TTL_MS`.
+ * `ttlMs` (по умолчанию `CACHE_TTL_MS`).
  */
-export function cachedApiGet<T>(path: string): Promise<T> {
+export function cachedApiGet<T>(path: string, ttlMs: number = CACHE_TTL_MS): Promise<T> {
   const now = Date.now();
   const hit = cache.get(path);
   if (hit && hit.expiresAt > now) return hit.promise as Promise<T>;
 
   const promise = apiFetch<T>(path);
-  cache.set(path, { expiresAt: now + CACHE_TTL_MS, promise });
+  cache.set(path, { expiresAt: now + ttlMs, promise });
   // Неудачу не держим в кэше — иначе повторные попытки видели бы старый reject.
   promise.catch(() => {
     if (cache.get(path)?.promise === promise) cache.delete(path);

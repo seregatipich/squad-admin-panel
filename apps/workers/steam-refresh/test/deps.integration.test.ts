@@ -36,7 +36,7 @@ const STALE = testPlayer(76561198920001003n, new Date(STALE_BEFORE.getTime() - D
 const FRESH = testPlayer(76561198920001004n, new Date(STALE_BEFORE.getTime() + DAY_MS));
 const NO_STEAM_ID = testPlayer(null, null);
 const ALL = [NEVER_CHECKED, OLDEST, STALE, FRESH, NO_STEAM_ID];
-const MINE = new Set(ALL.map((row) => row.id));
+const MINE = new Set<string>(ALL.map((row) => row.id));
 
 beforeAll(async () => {
   await db.insert(players).values(ALL);
