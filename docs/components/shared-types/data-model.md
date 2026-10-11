@@ -59,20 +59,12 @@ Validated with `eventEnvelope` (Zod, `z.strictObject`).
   ip: '203.0.113.5'
 }
 
-// rcon.players_polled
+// rcon.players_polled (count only; entries written before player_count existed
+// carry `players: [{ steam_id64, eos_id, name, team_id, squad_id, is_leader?, role? }]` instead)
 {
-  players: [
-    {
-      steam_id64: '76561198000000000',
-      eos_id: 'a1b2c3...32hex',
-      name: 'Player One',
-      team_id: 1,
-      squad_id: 2,
-      is_leader: true,
-      role: 'Rifleman'
-    }
-  ],
-  polled_at: '2026-04-25T12:34:56.789Z'
+  player_count: 80,
+  polled_at: '2026-04-25T12:34:56.789Z',
+  latency_ms: 45
 }
 ```
 

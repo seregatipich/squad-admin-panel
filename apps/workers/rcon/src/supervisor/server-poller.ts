@@ -424,18 +424,10 @@ export abstract class ServerPoller {
         'poll listplayers',
       );
       if (playersOk) {
+        // Count only: the full roster here made the event stream ~170 MB per
+        // busy server, and no consumer reads it (the roster lives in `rcon:roster`).
         await this.events.emitEvent('rcon.players_polled', {
-          players: players
-            .filter((p) => p.steam_id64 !== null)
-            .map((p) => ({
-              steam_id64: p.steam_id64,
-              eos_id: p.eos_id,
-              name: p.name,
-              team_id: p.team_id,
-              squad_id: p.squad_id,
-              is_leader: p.is_leader ?? false,
-              role: p.role ?? undefined,
-            })),
+          player_count: players.length,
           polled_at: polledAt,
           latency_ms: Date.now() - start,
         });
