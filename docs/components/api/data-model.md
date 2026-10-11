@@ -31,10 +31,12 @@ Used by `POST /api/v1/roles`. Source: `apps/api/src/routes/roles.ts`.
 
 | Field | Type | Required | Constraints |
 |---|---|---|---|
-| `name` | string | yes | 1–64 characters, unique |
-| `color` | RoleColor | yes | one of 16 valid color names |
+| `name` | string | yes | 1–64 characters, unique, safe as an `Admins.cfg` group name |
+| `color` | RoleColor | yes | one of 16 palette names or `#RRGGBB` |
 | `description` | string | no | max 256 characters |
-| `permissions` | string[] | yes | subset of `PERMISSIONS` keys, max length = `PERMISSIONS.length` |
+| `squad_permissions` | string[] | no (default `[]`) | live-Squad permission keys, deduplicated |
+| `panel_access` | boolean | no (default `false`) | |
+| `can_view_ips`, `can_assign_roles`, `can_edit_roles`, `can_manage_issues`, `can_manage_ban_sources`, `can_manage_integrations`, `can_manage_clans`, `can_manage_economy`, `can_manage_media`, `can_handle_reports`, `can_manage_infrastructure` | boolean | no (default `false`) | each needs `panel_access` (400 otherwise); each must already be held by the caller (privilege ceiling) |
 
 ### `updateRole` body
 
@@ -45,7 +47,9 @@ Used by `PUT /api/v1/roles/:id`. All fields optional.
 | `name` | string | 1–64 characters |
 | `color` | RoleColor | valid color |
 | `description` | string \| null | max 256 characters |
-| `permissions` | string[] | valid permission keys |
+| `squad_permissions` | string[] | replaces the role's whole live-Squad list |
+| `panel_access` and every flag of `createRole` | boolean | same rules, judged on the merged (stored + requested) state |
+| `expected_etag` | string | the `etag` the client loaded; when the role changed since, the update is refused with `409 { error: 'role_changed', role }` carrying the current role. Omit it for last-writer-wins. |
 
 ### `createApiToken` body
 
@@ -163,12 +167,27 @@ Returned in the array by `GET /api/v1/roles` and as a single object by `GET /api
   "color": "sky",
   "description": "Can kick and ban players.",
   "is_system_role": false,
-  "permissions": ["player:view", "player:kick", "player:ban"],
-  "assigned_users_count": 5
+  "panel_access": true,
+  "can_view_ips": false,
+  "can_assign_roles": false,
+  "can_edit_roles": false,
+  "can_manage_issues": false,
+  "can_manage_ban_sources": false,
+  "can_manage_integrations": false,
+  "can_manage_clans": false,
+  "can_manage_economy": false,
+  "can_manage_media": false,
+  "can_handle_reports": true,
+  "can_manage_infrastructure": false,
+  "squad_permissions": ["ban", "kick"],
+  "assigned_users_count": 5,
+  "etag": "c1Xq0n2v6mVhQ3lB8p9aZw"
 }
 ```
 
 `is_system_role: true` with `name: "Owner"` identifies the protected system role that cannot be edited or deleted.
+
+`etag` fingerprints everything an edit can change — name, colour, description, every flag column (including `combat_view`), the explicit `role_permissions` keys and the squad permissions (`apps/api/src/lib/role-etag.ts`). The `roles` table has no `updated_at`, so this hash is what `expected_etag` is compared against; the check runs under a row lock inside the update transaction. `GET /api/v1/roles/:id` and a successful `PUT` also send it as the `ETag` header.
 
 ### User item
 

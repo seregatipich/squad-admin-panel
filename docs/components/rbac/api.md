@@ -54,17 +54,23 @@ List all roles, sorted `is_system_role DESC, name ASC`.
     "color": "red",
     "is_system_role": true,
     "description": null,
-    "permissions": ["server:view", "server:start", "...all keys..."],
-    "assigned_users_count": 1
+    "panel_access": true,
+    "can_manage_media": true,
+    "...": "every other role flag",
+    "squad_permissions": ["ban", "kick", "...all keys..."],
+    "assigned_users_count": 1,
+    "etag": "c1Xq0n2v6mVhQ3lB8p9aZw"
   }
 ]
 ```
+
+The full field list, and what `etag` covers, is in the [role item](../api/data-model.md#role-item).
 
 ---
 
 ### `GET /api/v1/roles/:id`
 
-Single role detail.
+Single role detail. The role's `etag` is also sent as the `ETag` header.
 
 **Permission required:** `role:view`
 
@@ -86,10 +92,7 @@ Create a new role.
 
 | Field | Type | Constraint |
 |---|---|---|
-| `name` | string | 1..100 chars, unique across all roles. |
-| `color` | string | One of the 16 allowed color slugs (see `ROLE_COLORS`). |
-| `description` | string? | Optional. |
-| `permissions` | string[] | Each must be a `PermissionKey`. |
+See [`createRole` body](../api/data-model.md#createrole-body): `name`, `color`, `description`, `squad_permissions` and the role flags (`panel_access`, `can_view_ips`, …, `can_manage_media`, `can_manage_infrastructure`).
 
 **Response 201** — full role object (same shape as `GET /api/v1/roles/:id`).
 
@@ -106,13 +109,13 @@ Create a new role.
 
 ### `PUT /api/v1/roles/:id`
 
-Update role name, color, description, or permissions. All fields are optional; omitting a field leaves it unchanged.
+Update role name, color, description, flags or squad permissions. All fields are optional; omitting a field leaves it unchanged, while `squad_permissions` replaces the whole list.
 
 **Permission required:** `role:edit`
 
-**Request body** — same fields as POST, all optional.
+**Request body** — same fields as POST, all optional, plus `expected_etag` (#157): the `etag` the client loaded. When the role changed since, nothing is written and the request answers `409 role_changed` with the current role, so two editors cannot silently overwrite each other. The comparison runs under a row lock in the update transaction. Without `expected_etag` the update is last-writer-wins, as before.
 
-**Response 200** — updated role object.
+**Response 200** — updated role object, its new `etag` also in the `ETag` header.
 
 **Errors**
 
@@ -121,6 +124,7 @@ Update role name, color, description, or permissions. All fields are optional; o
 | 400 | `{error: "owner_role_immutable"}` | Target role has `is_system_role = true AND name = 'Owner'`. |
 | 404 | `{error: "role_not_found"}` | |
 | 409 | `{error: "role_name_taken"}` | Rename conflicts with an existing role. |
+| 409 | `{error: "role_changed", role}` | `expected_etag` no longer matches; `role` is the current role (`null` if it was deleted). |
 
 Side-effect: calls `invalidatePermissionCacheForRole(roleId)` which immediately clears the in-process permission cache entry of every player carrying this role. The 30 s TTL is a fallback only, and it is the only thing that refreshes other processes (the cache is per API process).
 
