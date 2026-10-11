@@ -29,6 +29,8 @@ interface Props {
  *
  * @param label Доступное имя поля; по умолчанию «Теги».
  * @param maxTagLength Максимальная длина тега; поле не даёт ввести больше.
+ * Тег, который не принят (дубликат, превышен предел `maxTags`), не пропадает
+ * молча: под полем появляется подсказка с причиной.
  */
 export function TagInput({
   tags,
@@ -38,58 +40,84 @@ export function TagInput({
   label = 'Теги',
 }: Props) {
   const [input, setInput] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
   const inputId = useId();
+  const hintId = useId();
 
   function addTag(value: string) {
     const trimmed = value.trim().toLowerCase();
-    if (!trimmed || trimmed.length > maxTagLength) return;
-    if (tags.includes(trimmed) || tags.length >= maxTags) return;
+    if (!trimmed) return;
+    if (trimmed.length > maxTagLength) {
+      setHint(`Тег длиннее ${maxTagLength} символов`);
+      return;
+    }
+    if (tags.includes(trimmed)) {
+      setHint(`Тег «${trimmed}» уже добавлен`);
+      return;
+    }
+    if (tags.length >= maxTags) {
+      setHint(`Достигнут предел: не больше ${maxTags} тегов`);
+      return;
+    }
     onChange([...tags, trimmed]);
     setInput('');
+    setHint(null);
   }
 
   function removeTag(tag: string) {
+    setHint(null);
     onChange(tags.filter((t) => t !== tag));
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-ctl border border-line bg-raised px-2 py-1 focus-within:border-accent">
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="inline-flex items-center gap-0.5 rounded-sm border border-line-2 bg-raised py-0.5 pl-2 pr-0.5 text-2xs text-ink"
-        >
-          {tag}
-          <IconButton
-            icon={<CloseIcon className="size-3" />}
-            label={`Удалить тег ${tag}`}
-            tone="destructive"
-            onClick={() => removeTag(tag)}
-            className="rounded-sm"
-          />
-        </span>
-      ))}
-      <label htmlFor={inputId} className="sr-only">
-        {label}
-      </label>
-      <input
-        id={inputId}
-        value={input}
-        maxLength={maxTagLength}
-        onChange={(e) => setInput(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            addTag(input);
-          }
-          if (e.key === 'Backspace' && input === '' && tags.length > 0) {
-            const lastTag = tags[tags.length - 1];
-            if (lastTag) removeTag(lastTag);
-          }
-        }}
-        placeholder={tags.length === 0 ? 'Введите тег и нажмите Enter' : ''}
-        className="h-7 min-w-[80px] flex-1 border-none bg-transparent text-xs text-ink outline-none placeholder:text-ink-3"
-      />
+    <div>
+      <div className="flex flex-wrap items-center gap-1 rounded-ctl border border-line bg-raised px-2 py-1 focus-within:border-accent">
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-0.5 rounded-sm border border-line-2 bg-raised py-0.5 pl-2 pr-0.5 text-2xs text-ink"
+          >
+            {tag}
+            <IconButton
+              icon={<CloseIcon className="size-3" />}
+              label={`Удалить тег ${tag}`}
+              tone="destructive"
+              onClick={() => removeTag(tag)}
+              className="rounded-sm"
+            />
+          </span>
+        ))}
+        <label htmlFor={inputId} className="sr-only">
+          {label}
+        </label>
+        <input
+          id={inputId}
+          value={input}
+          maxLength={maxTagLength}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setHint(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addTag(input);
+            }
+            if (e.key === 'Backspace' && input === '' && tags.length > 0) {
+              const lastTag = tags[tags.length - 1];
+              if (lastTag) removeTag(lastTag);
+            }
+          }}
+          placeholder={tags.length === 0 ? 'Введите тег и нажмите Enter' : ''}
+          aria-describedby={hint ? hintId : undefined}
+          className="h-7 min-w-[80px] flex-1 border-none bg-transparent text-xs text-ink outline-none placeholder:text-ink-3"
+        />
+      </div>
+      {hint ? (
+        <output id={hintId} className="mt-1 block text-2xs text-warn">
+          {hint}
+        </output>
+      ) : null}
     </div>
   );
 }
