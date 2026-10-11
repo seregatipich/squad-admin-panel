@@ -776,7 +776,8 @@ here nor in `player_vehicle_stats.kills`, on the incremental path and in the
 reconcile/rebuild SQL alike (`attacker_player_id IS DISTINCT FROM victim_player_id`).
 Rows aggregated before that rule may still include suicides as kills; a full
 `reconcileDossierAggregates(sql)` reports them and `{ repair: true }` rebuilds
-from the retained events.
+from the retained events (`retainedOnly: true` limits both to the players whose
+whole history is retained; see [dossier-repair.md](../../operations/dossier-repair.md)).
 
 ### `player_vehicle_stats`
 

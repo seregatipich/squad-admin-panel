@@ -397,6 +397,29 @@ describeIfDb('POST /api/v1/reports/:id/actions', () => {
     expect(rows[0]).toMatchObject({ actionType: 'ban', playerId: targetId });
   });
 
+  // A cleared custom-duration field serialises to `0h`, which AdminBan reads
+  // as permanent; only the bare `0` (or no ban_length) may mean "permanent".
+  it('rejects a zero ban length with a unit instead of issuing a permanent ban', async () => {
+    await h.redis.set(`rcon:roster:${serverId}`, storedRoster(serverId, []));
+    vi.mocked(sendRconCommandViaWorker).mockClear();
+    const reportId = await insertReport();
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/reports/${reportId}/actions`,
+      headers: { cookie: await loginAsSteam(HANDLER_STEAM), 'content-type': 'application/json' },
+      payload: JSON.stringify({ action_type: 'ban', reason: 'Cheating', ban_length: '0h' }),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    const rows = await h.db
+      .select({ id: moderationActions.id })
+      .from(moderationActions)
+      .where(eq(moderationActions.reportId, reportId));
+    expect(rows).toHaveLength(0);
+  });
+
   it('keeps the applied ban recorded when the event-stream XADD fails afterwards (#66)', async () => {
     await h.redis.set(`rcon:roster:${serverId}`, storedRoster(serverId, []));
     vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());

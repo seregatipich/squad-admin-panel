@@ -1,5 +1,5 @@
 import { playerReports, players } from '@squad/db/schema';
-import { BAN_LENGTH_PATTERN } from '@squad/shared-config';
+import { isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -24,7 +24,7 @@ const idParam = z.object({ id: z.guid() });
 const actionBody = z.object({
   action_type: z.enum(['warn', 'kick', 'ban']),
   reason: z.string().trim().min(1).max(REASON_MAX),
-  ban_length: z.string().trim().regex(BAN_LENGTH_PATTERN, 'invalid ban_length').optional(),
+  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').optional(),
   also_player_ids: z.array(z.guid()).max(20).default([]),
 });
 

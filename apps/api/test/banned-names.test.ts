@@ -568,6 +568,25 @@ describe('GET /api/v1/banned-names/check — BANNAME-3 nick badge check', () => 
     expect(body.rule.id).toBe(exactRule.body.id);
   });
 
+  it('does not let a slow-but-accepted regex rule hide the rules after it', async () => {
+    const cookie = await loginAsOwner(h);
+    const slowPattern = `${'a?'.repeat(15)}${'a'.repeat(15)}b`;
+    const slow = await createRule(cookie, { pattern: slowPattern, match_type: 'regex' });
+    expect(slow.statusCode).toBeLessThan(300);
+    const fast = await createRule(cookie, { pattern: '!$', match_type: 'regex' });
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/banned-names/check?nick=${'a'.repeat(63)}!`,
+      headers: { cookie },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { matched: boolean; rule: { id: string } };
+    expect(body.matched).toBe(true);
+    expect(body.rule.id).toBe(fast.body.id);
+  });
+
   it('ignores an inactive rule', async () => {
     const cookie = await loginAsOwner(h);
     await createRule(cookie, { pattern: 'Deactivated', match_type: 'exact', is_active: false });

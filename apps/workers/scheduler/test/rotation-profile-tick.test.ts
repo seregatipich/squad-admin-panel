@@ -150,9 +150,12 @@ describe('runRotationProfileTick', () => {
           return { status: 'written' as const };
         }),
       } as unknown as RotationProfileTickDeps['bridge'],
-      withLayerRotationLock: async <T>(serverId: string, work: () => Promise<T>) => {
+      withLayerRotationLock: async <T>(
+        serverId: string,
+        work: (recordVersion: (content: string, message: string) => Promise<void>) => Promise<T>,
+      ) => {
         events.push(`lock:${serverId}`);
-        const result = await work();
+        const result = await work(async () => {});
         events.push('unlock');
         return result;
       },
@@ -163,5 +166,65 @@ describe('runRotationProfileTick', () => {
 
     await expect(runRotationProfileTick(deps)).resolves.toEqual({ applied: 1, skipped: 0 });
     expect(events).toEqual([`lock:${SERVER_ID}`, 'read', 'write', 'unlock', 'cursor']);
+  });
+
+  it('records a config version for the new content before writing it to disk', async () => {
+    const profile = makeProfile({ id: '019f7800-0000-7000-8000-000000000078' });
+    const events: string[] = [];
+    const recordVersion = vi.fn(async () => {
+      events.push('record');
+    });
+    const deps = makeDeps({
+      loadProfiles: vi.fn().mockResolvedValue([profile]),
+      bridge: {
+        fileRead: vi.fn().mockResolvedValue({ content: 'ManualLine\r\n' }),
+        fileAtomicWrite: vi.fn(async () => {
+          events.push('write');
+          return { status: 'written' as const };
+        }),
+      } as unknown as RotationProfileTickDeps['bridge'],
+      withLayerRotationLock: (_serverId, work) => work(recordVersion),
+    });
+
+    await runRotationProfileTick(deps);
+
+    const written = vi.mocked(deps.bridge.fileAtomicWrite).mock.calls[0]?.[0].content;
+    expect(recordVersion).toHaveBeenCalledExactlyOnceWith(written, 'Профиль ротации «Понедельник»');
+    expect(events).toEqual(['record', 'write']);
+  });
+
+  it('records nothing and writes nothing when the file already holds the profile', async () => {
+    const profile = makeProfile({ id: '019f7800-0000-7000-8000-000000000079' });
+    const applied =
+      '//SQUAD-PANEL BEGIN — не редактировать вручную\r\n' +
+      'Yehorivka RAAS v11\r\nGorodok RAAS v1\r\n//SQUAD-PANEL END\r\n\r\nManualLine\r\n';
+    const recordVersion = vi.fn().mockResolvedValue(undefined);
+    const deps = makeDeps({
+      loadProfiles: vi.fn().mockResolvedValue([profile]),
+      bridge: {
+        fileRead: vi.fn().mockResolvedValue({ content: applied }),
+        fileAtomicWrite: vi.fn(),
+      } as unknown as RotationProfileTickDeps['bridge'],
+      withLayerRotationLock: (_serverId, work) => work(recordVersion),
+    });
+
+    await expect(runRotationProfileTick(deps)).resolves.toEqual({ applied: 1, skipped: 0 });
+    expect(recordVersion).not.toHaveBeenCalled();
+    expect(deps.bridge.fileAtomicWrite).not.toHaveBeenCalled();
+  });
+
+  it('does not write to disk when recording the version fails', async () => {
+    const profile = makeProfile({ id: '019f7800-0000-7000-8000-00000000007a' });
+    const deps = makeDeps({
+      loadProfiles: vi.fn().mockResolvedValue([profile]),
+      withLayerRotationLock: (_serverId, work) =>
+        work(async () => {
+          throw new Error('history insert failed');
+        }),
+    });
+
+    await expect(runRotationProfileTick(deps)).resolves.toEqual({ applied: 0, skipped: 1 });
+    expect(deps.bridge.fileAtomicWrite).not.toHaveBeenCalled();
+    expect(deps.setLastAppliedAt).not.toHaveBeenCalled();
   });
 });
