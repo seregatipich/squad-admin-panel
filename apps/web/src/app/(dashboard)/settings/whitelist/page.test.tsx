@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WhitelistSettingsPage from './page';
 
@@ -11,6 +11,9 @@ function mockFetch(
     settingsNetworkError?: boolean;
     meStatus?: number;
     rolesStatus?: number;
+    /** Answers a PUT of the whitelist role with this status. */
+    putSettingsStatus?: number;
+    roles?: unknown[];
     importReply?: { status: number; body: unknown };
   } = {},
 ) {
@@ -37,6 +40,9 @@ function mockFetch(
         new Response(JSON.stringify(opts.importReply.body), { status: opts.importReply.status }),
       );
     }
+    if (url.endsWith('/api/v1/whitelist/settings') && init?.method === 'PUT') {
+      return Promise.resolve(new Response('{}', { status: opts.putSettingsStatus ?? 200 }));
+    }
     if (url.endsWith('/api/v1/whitelist/settings')) {
       return Promise.resolve(
         new Response(
@@ -53,7 +59,7 @@ function mockFetch(
           new Response(JSON.stringify({ error: 'forbidden' }), { status: opts.rolesStatus }),
         );
       }
-      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify(opts.roles ?? []), { status: 200 }));
     }
     if (url.endsWith('/api/v1/me')) {
       if (opts.meStatus && opts.meStatus !== 200) {
@@ -195,6 +201,37 @@ describe('WhitelistSettingsPage', () => {
       expect(
         await screen.findByText('Ошибка импорта: Сервер вернул ошибку (код 400).'),
       ).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the picked whitelist role when Повторить reloads the page data',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          permissions: ['whitelist:view', 'whitelist:edit', 'user:manage_roles'],
+          putSettingsStatus: 500,
+          roles: [
+            { id: 'role-vip', name: 'VIP', color: '#fff', is_system_role: false },
+            { id: 'role-guest', name: 'Guest', color: '#000', is_system_role: false },
+          ],
+        }),
+      );
+      render(<WhitelistSettingsPage />);
+      await screen.findByRole('option', { name: 'Guest' });
+
+      fireEvent.change(screen.getByLabelText('Роль для whitelist'), {
+        target: { value: 'role-guest' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByLabelText('Роль для whitelist')).toHaveValue('role-guest');
     },
     TEST_TIMEOUT_MS,
   );
