@@ -36,7 +36,13 @@
     },
     "typecheck": {
       "dependsOn": ["^build"],
-      "outputs": []
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/db/test/helpers/**",
+        "$TURBO_ROOT$/apps/workers/_test-shared/**",
+        "$TURBO_ROOT$/apps/workers/tsconfig.test.base.json"
+      ]
     },
     "lint": {
       "outputs": []
