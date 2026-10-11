@@ -54,6 +54,7 @@ export function LivePlayers({
   canChat = false,
   modPermissions = [],
   panelPermissions = [],
+  canViewCombat = false,
 }: {
   serverId: string;
   /** Shows the per-squad "message" button. Hidden without the 'chat' squad permission. */
@@ -69,6 +70,8 @@ export function LivePlayers({
    * card reads `player:set_flags` (marks editor) and `events:view` (chat tab).
    */
   panelPermissions?: readonly string[];
+  /** The `combat_view` role flag from `GET /api/v1/me`: the player card's combat tabs. */
+  canViewCombat?: boolean;
 }) {
   // Никакого опроса по таймеру: список ведёт шина. worker-rcon публикует
   // `rcon.roster` сразу после каждого обновления состава, и строка появляется
@@ -352,6 +355,7 @@ export function LivePlayers({
         canChat={canChat}
         abilities={abilities}
         panelPermissions={panelPermissions}
+        canViewCombat={canViewCombat}
         onClose={() => setCardPlayer(null)}
         onQuickAction={(request) => {
           setCardPlayer(null);
