@@ -92,6 +92,11 @@ const TRUST_TONE: Record<string, BadgeTone> = {
   low: 'warn',
 };
 
+/** Бан для строки-превью: активный, иначе первый в списке. */
+function previewBan(row: RegistryRow): RegistryBan | undefined {
+  return row.bans.find((ban) => ban.is_active) ?? row.bans[0];
+}
+
 /** Тон статуса бана. Смысл всё равно несёт подпись из {@link banStatusBadge} (§5). */
 function banStatusTone(ban: BanStatusLike): BadgeTone {
   if (!ban.is_active) return 'neutral';
@@ -166,10 +171,11 @@ export function ExternalBansBrowser() {
     : {};
 
   return (
-    <PageContainer width="wide">
+    <PageContainer>
       <PageHeader
         title="Внешние баны"
-        subtitle="Агрегированный реестр банов из подключённых внешних источников."
+        subtitle="Агрегированный реестр банов из подключённых внешних источников: причина и источник видны сразу, полная история — по кнопке."
+        meta={loading ? null : <span>всего: {total}</span>}
       />
 
       {error ? (
@@ -251,18 +257,20 @@ export function ExternalBansBrowser() {
                     {row.player_id ? (
                       <Link
                         href={`/all-players/${row.player_id}`}
-                        className="font-medium text-accent no-underline hover:brightness-110"
+                        className="text-[15px] font-semibold text-ink no-underline hover:text-accent"
                       >
                         {identityLabel(row)}
                       </Link>
                     ) : (
-                      <span className="font-medium text-ink">{identityLabel(row)}</span>
+                      <span className="text-[15px] font-semibold text-ink">
+                        {identityLabel(row)}
+                      </span>
                     )}
                     {row.active_source_count > 0 ? (
                       <Badge tone="crit">Активен в {row.active_source_count}</Badge>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-2 text-xs text-ink-3">
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-ink-3">
                     {row.steam_id64 ? <span className="font-mono">{row.steam_id64}</span> : null}
                     {row.eos_id ? <span className="font-mono">{row.eos_id}</span> : null}
                     <Button
@@ -275,12 +283,19 @@ export function ExternalBansBrowser() {
                   </div>
                 </div>
 
+                {!expanded && previewBan(row) ? (
+                  <p className="truncate text-sm text-ink-2">
+                    <span className="text-ink-3">{previewBan(row)?.source_name}:</span>{' '}
+                    {previewBan(row)?.reason ?? 'причина не указана'}
+                  </p>
+                ) : null}
+
                 {expanded ? (
                   <ul className="divide-y divide-line rounded-ctl border border-line">
                     {row.bans.map((ban) => {
                       const status = banStatusBadge(ban);
                       return (
-                        <li key={ban.id} className="p-2 text-xs">
+                        <li key={ban.id} className="p-3 text-sm">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                               <span className="text-ink-2">{ban.source_name}</span>
