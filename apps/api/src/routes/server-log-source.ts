@@ -10,7 +10,7 @@ import {
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import ssh2 from 'ssh2';
+import ssh2, { type ParsedKey } from 'ssh2';
 import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
@@ -49,7 +49,8 @@ export async function generateSshKeyPair(comment: string): Promise<SshKeyPair> {
   });
   const parsed = sshUtils.parseKey(privateKey);
   if (parsed instanceof Error) throw parsed;
-  const key = Array.isArray(parsed) ? parsed[0] : parsed;
+  // The typings only describe a single key, but ssh2 can hand back an array.
+  const key: ParsedKey | undefined = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!key) throw new Error('ssh key generation produced no key');
   const safeComment = comment.replace(/[^\w.@-]+/g, '-');
   return {

@@ -160,8 +160,8 @@ function emptyClanStatsPayload(clanId: string, fromDay: string, toDay: string): 
     totals: { online_seconds: 0, boost_seconds: 0, primary_server: null },
     primetime: {
       total_seconds: 0,
-      histogram: new Array(24).fill(0),
-      rolling_average: new Array(24).fill(0),
+      histogram: new Array<number>(24).fill(0),
+      rolling_average: new Array<number>(24).fill(0),
       range: null,
     },
     combat: { kills: 0, deaths: 0, revives: 0, kd: 0, top: [] },

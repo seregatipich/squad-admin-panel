@@ -14,6 +14,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { type ApiError, apiResult } from '@/lib/api';
+import { isRecord } from '@/lib/json-guards';
 import { type ParsedNumber, parseWholeNumber } from '../form-numbers';
 import { describeServerApiError, serverErrorMessage } from '../server-errors';
 import { nameToSlug, sanitizeSlug } from './_slug';
@@ -23,6 +24,19 @@ interface ProgressLine {
   step: string;
   stream?: 'stdout' | 'stderr';
   message: string;
+}
+
+/** A non-empty `step`/`message`/`ts` frame, as `/install/ws` sends for each progress line. */
+function isProgressLine(value: unknown): value is ProgressLine {
+  return (
+    isRecord(value) &&
+    typeof value.step === 'string' &&
+    value.step !== '' &&
+    typeof value.message === 'string' &&
+    value.message !== '' &&
+    typeof value.ts === 'string' &&
+    value.ts !== ''
+  );
 }
 
 interface CreateResponse {
@@ -214,7 +228,8 @@ export default function NewServerWizard() {
     ws.onmessage = (ev) => {
       if (wsRef.current !== ws) return;
       try {
-        const frame = JSON.parse(ev.data);
+        const frame: unknown = JSON.parse(ev.data);
+        if (!isRecord(frame)) return;
         if (frame.done) {
           done = true;
           setStep(frame.final === 'done' ? 'done' : 'error');
@@ -228,8 +243,8 @@ export default function NewServerWizard() {
           ws.close();
           return;
         }
-        if (frame.step && frame.message && frame.ts) {
-          setLines((prev) => [...prev, frame as ProgressLine]);
+        if (isProgressLine(frame)) {
+          setLines((prev) => [...prev, frame]);
         }
       } catch {
         // ignore bad frame
