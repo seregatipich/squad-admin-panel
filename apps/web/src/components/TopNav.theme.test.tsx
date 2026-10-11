@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocaleProvider } from '@/i18n/LocaleProvider';
 import { NAV_GROUPS } from '@/lib/nav';
 
 const customizerEvaluated = vi.hoisted(() => vi.fn());
@@ -36,11 +35,7 @@ afterEach(cleanup);
 
 describe('TopNav theme button', () => {
   it('shows an inert button first and swaps in the customizer once its chunk has loaded', async () => {
-    render(
-      <LocaleProvider>
-        <TopNav permissions={['server:view']} displayName="Alice" groups={NAV_GROUPS} />
-      </LocaleProvider>,
-    );
+    render(<TopNav permissions={['server:view']} displayName="Alice" groups={NAV_GROUPS} />);
 
     expect(customizerEvaluated).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Оформление панели' })).toBeDisabled();

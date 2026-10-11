@@ -16,13 +16,13 @@ import {
   StatTile,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import {
   buildCombatLogTeamkillHref,
   buildPlayerTeamkillApiPath,
   formatLastModeration,
   formatTeamkillCount,
-  formatTeamkillDate,
   parseTeamkillPlayerResponse,
   type TeamkillPlayerEvent,
   type TeamkillPlayerResponse,
@@ -170,7 +170,7 @@ function RecentEvent({ event, playerId }: { event: TeamkillPlayerEvent; playerId
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-ink-3">
-          <span>{formatTeamkillDate(event.occurred_at)}</span>
+          <span>{formatDateTimeRu(event.occurred_at)}</span>
           <span className="font-mono">{event.weapon ?? '—'}</span>
           {event.match_id ? <span className="font-mono">Матч {event.match_id}</span> : null}
         </div>

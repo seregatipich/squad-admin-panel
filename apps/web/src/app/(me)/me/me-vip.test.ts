@@ -5,7 +5,6 @@ import {
   daysUntil,
   errorMessage,
   formatAmount,
-  formatDateTime,
   type MeSubscription,
   mergeBonusPage,
   subscriptionStatusLabel,
@@ -37,22 +36,6 @@ describe('formatAmount', () => {
 
   it('treats zero as a credit', () => {
     expect(formatAmount(0)).toBe('+0');
-  });
-});
-
-describe('formatDateTime', () => {
-  it('renders a dd.mm.yyyy hh:mm stamp', () => {
-    const value = new Date(2026, 6, 27, 9, 5).toISOString();
-    expect(formatDateTime(value)).toBe('27.07.2026 09:05');
-  });
-
-  it('renders a dash for a missing value', () => {
-    expect(formatDateTime(null)).toBe('—');
-    expect(formatDateTime(undefined)).toBe('—');
-  });
-
-  it('renders a dash instead of throwing on an unparseable value', () => {
-    expect(formatDateTime('not-a-date')).toBe('—');
   });
 });
 

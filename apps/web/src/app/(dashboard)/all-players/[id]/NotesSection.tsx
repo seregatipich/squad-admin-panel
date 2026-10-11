@@ -413,8 +413,6 @@ function NoteItem({
         title="Удалить заметку"
         body="Заметка исчезнет у всех, кто видит карточку игрока. Отменить удаление нельзя."
         confirmLabel="Удалить заметку"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={busy}
         onConfirm={remove}
       />

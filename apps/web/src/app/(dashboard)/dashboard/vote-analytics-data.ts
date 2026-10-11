@@ -1,10 +1,4 @@
-import {
-  ANALYTICS_WINDOW_PRESETS,
-  analyticsWindowRange,
-  buildAnalyticsWindowQuery,
-  formatTrendDay,
-  maxOrOne,
-} from '@/lib/analytics-window';
+import { ANALYTICS_WINDOW_PRESETS, formatTrendDay, maxOrOne } from '@/lib/analytics-window';
 
 export type { VoteAnalytics } from '@squad/shared-types';
 
@@ -43,6 +37,3 @@ export function hourScale(byHour: Array<{ count: number }>): number {
 }
 
 export { formatTrendDay };
-
-export const buildVotesQuery = buildAnalyticsWindowQuery;
-export const voteWindowRange = analyticsWindowRange;

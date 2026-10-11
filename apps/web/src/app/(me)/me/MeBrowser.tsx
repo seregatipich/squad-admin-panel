@@ -23,6 +23,7 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import {
   activeSubscription,
@@ -30,7 +31,6 @@ import {
   daysUntil,
   errorMessage,
   formatAmount,
-  formatDateTime,
   type MeBalance,
   type MeBonusPage,
   type MeBonusTransaction,
@@ -196,7 +196,7 @@ export function MeBrowser({ displayName }: { displayName: string }) {
             value={balance?.balance ?? 0}
             hint={
               balance?.role_expires_at
-                ? `VIP активен до ${formatDateTime(balance.role_expires_at)} (осталось ${vipDaysLeft} дн.)`
+                ? `VIP активен до ${formatDateTimeRu(balance.role_expires_at)} (осталось ${vipDaysLeft} дн.)`
                 : 'VIP сейчас не активен.'
             }
           />
@@ -211,7 +211,7 @@ export function MeBrowser({ displayName }: { displayName: string }) {
                     {current.renews_every_days} дн.
                   </p>
                   <p className="text-xs text-ink-3">
-                    Следующее списание: {formatDateTime(current.next_renewal_at)}
+                    Следующее списание: {formatDateTimeRu(current.next_renewal_at)}
                   </p>
                   <Button
                     variant="secondary"
@@ -230,7 +230,7 @@ export function MeBrowser({ displayName }: { displayName: string }) {
                   {subscriptions.map((row) => (
                     <li key={row.id}>
                       {row.tier_name ?? row.tier_id} — {subscriptionStatusLabel(row.status)} (с{' '}
-                      {formatDateTime(row.created_at)})
+                      {formatDateTimeRu(row.created_at)})
                     </li>
                   ))}
                 </ul>
@@ -294,7 +294,7 @@ export function MeBrowser({ displayName }: { displayName: string }) {
                 <TableBody>
                   {history.map((row) => (
                     <TableRow key={row.id}>
-                      <Td>{formatDateTime(row.created_at)}</Td>
+                      <Td>{formatDateTimeRu(row.created_at)}</Td>
                       <Td>{bonusTypeLabel(row.type)}</Td>
                       {/* Знак «+»/«−» уже несёт смысл сам по себе: цвет здесь
                           дублирует его, а не заменяет (§5). */}
@@ -323,7 +323,7 @@ export function MeBrowser({ displayName }: { displayName: string }) {
         title="Отменить подписку?"
         body={
           cancelTarget
-            ? `Списания за «${cancelTarget.tier_name ?? 'тариф'}» прекратятся. Оплаченный период сохранится — VIP будет действовать до ${formatDateTime(cancelTarget.next_renewal_at)}.`
+            ? `Списания за «${cancelTarget.tier_name ?? 'тариф'}» прекратятся. Оплаченный период сохранится — VIP будет действовать до ${formatDateTimeRu(cancelTarget.next_renewal_at)}.`
             : ''
         }
         confirmLabel="Отменить подписку"

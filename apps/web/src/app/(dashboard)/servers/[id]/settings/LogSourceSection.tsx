@@ -261,8 +261,6 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
         confirmLabel={
           logSourceConfirm === 'remove' ? 'Удалить источник' : 'Перевыпустить и сбросить доступ'
         }
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={logSourceBusy}
         onConfirm={async () => {
           const action = logSourceConfirm;

@@ -32,6 +32,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import type { IssueLabel, IssueState, IssueView } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { backToFirstPage, useUrlFilters } from '@/lib/use-url-filters';
@@ -41,7 +42,6 @@ import {
   buildApiQuery,
   buildQueryString,
   describeIssueError,
-  formatDateTime,
   issueMatchesFilters,
   PER_PAGE,
   parseFilters,
@@ -389,7 +389,7 @@ export function IssuesBrowser() {
                     />
                   </Td>
                   <Td className="whitespace-nowrap text-xs text-ink-2">
-                    {formatDateTime(issue.updated_at)}
+                    {formatDateOrDash(issue.updated_at, '')}
                   </Td>
                 </TableRow>
               ))}

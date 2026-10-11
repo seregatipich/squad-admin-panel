@@ -23,14 +23,15 @@ import {
   Th,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
+import { useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { AccountIdentity } from './AccountIdentity';
 import {
   type AccountNames,
   describeDevice,
-  formatDate,
   formatPermissionCount,
   formatRelative,
 } from './helpers';
@@ -38,12 +39,6 @@ import {
 type SessionRevokedEvent = Extract<LiveEvent, { type: 'session.revoked' }>;
 
 const POLL_MS = 30_000;
-
-interface Me {
-  player_id: string;
-  steam_id64: string | null;
-  permissions: string[];
-}
 
 interface ActiveSession {
   id: string;
@@ -58,7 +53,7 @@ interface ActiveSession {
 type PendingRevoke = { kind: 'one'; id: string } | { kind: 'all' };
 
 export default function AccountSettings() {
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [names, setNames] = useState<AccountNames | null>(null);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
@@ -84,16 +79,11 @@ export default function AccountSettings() {
   }, []);
   useLiveSubscription('session.revoked', onSessionRevoked);
 
-  // Права и история ников не меняются в пределах визита: опрашивать их
-  // повторно незачем, они загружаются один раз при монтировании (#426).
+  // История ников не меняется в пределах визита: опрашивать её повторно
+  // незачем, она загружается один раз при монтировании (#426).
   const loadProfile = useCallback(async () => {
     try {
-      const [loadedMe, loadedNames] = await Promise.all([
-        apiFetch<Me>('/api/v1/me'),
-        apiFetch<AccountNames>('/api/v1/me/names'),
-      ]);
-      setMe(loadedMe);
-      setNames(loadedNames);
+      setNames(await apiFetch<AccountNames>('/api/v1/me/names'));
       // Снимается только сообщение об ошибке от ЭТОГО же запроса: удачный
       // опрос профиля не должен стирать ошибку сессий (и наоборот), а
       // подтверждение «Сессия завершена» опрос вообще не имеет права стереть.
@@ -281,9 +271,9 @@ export default function AccountSettings() {
                   <TableRow key={s.id} interactive>
                     <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
                     <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
-                    <Td className="text-xs text-ink-3">{formatDate(s.last_activity_at)}</Td>
+                    <Td className="text-xs text-ink-3">{formatDateOrDash(s.last_activity_at)}</Td>
                     <Td className="text-xs text-ink-3">
-                      {formatDate(s.expires_at)}{' '}
+                      {formatDateOrDash(s.expires_at)}{' '}
                       <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
                     </Td>
                     <Td align="right">
@@ -325,7 +315,6 @@ export default function AccountSettings() {
             : 'Устройство выйдет из панели. Войти с него можно будет заново.'
         }
         confirmLabel={pendingRevoke?.kind === 'all' ? 'Завершить все' : 'Завершить сессию'}
-        cancelLabel="Отмена"
         tone="default"
         busy={revokeBusy}
         onConfirm={() => {

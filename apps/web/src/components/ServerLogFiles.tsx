@@ -17,7 +17,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { useIntlLocale } from '@/i18n/LocaleProvider';
 import { apiFetch, describeHttpError } from '@/lib/api';
 
 interface LogFile {
@@ -57,7 +56,6 @@ export function ServerLogFiles({
   serverId: string;
   canDownload: boolean;
 }) {
-  const locale = useIntlLocale();
   const [files, setFiles] = useState<LogFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +141,7 @@ export function ServerLogFiles({
                   {formatSize(f.size)}
                 </Td>
                 <Td className="whitespace-nowrap text-ink-2">
-                  <DateTime value={f.mtime} locale={locale} />
+                  <DateTime value={f.mtime} />
                 </Td>
                 <Td align="right">
                   <a

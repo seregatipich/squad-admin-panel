@@ -22,7 +22,9 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { describeKnownError } from '@/lib/api-error-text';
+import { formatDateOrDash } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 
 const POLL_MS = 30_000;
 
@@ -50,11 +52,6 @@ const CREATE_ERROR_MESSAGES: Record<string, string> = {
   invalid_scopes:
     'Среди выбранных скоупов есть недоступные вам. Обновите страницу и выберите заново.',
 };
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString('ru-RU');
-}
 
 export default function TokensPage() {
   const [me, setMe] = useState<Me | null>(null);
@@ -135,9 +132,7 @@ export default function TokensPage() {
         });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
-        const body = e.jsonBody<{ error?: unknown }>();
-        const known = typeof body?.error === 'string' ? CREATE_ERROR_MESSAGES[body.error] : null;
-        setMsg({ kind: 'err', text: known ?? describeHttpStatus(e.status) });
+        setMsg({ kind: 'err', text: describeKnownError(e, CREATE_ERROR_MESSAGES) });
         return;
       }
       listGeneration.current += 1;
@@ -324,8 +319,8 @@ export default function TokensPage() {
                       </div>
                     )}
                   </Td>
-                  <Td className="text-xs text-ink-3">{formatDate(t.created_at)}</Td>
-                  <Td className="text-xs text-ink-3">{formatDate(t.last_used_at)}</Td>
+                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.created_at)}</Td>
+                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.last_used_at)}</Td>
                   <Td>
                     {t.revoked_at ? (
                       <Badge tone="crit" size="sm">
@@ -372,8 +367,6 @@ export default function TokensPage() {
             : ''
         }
         confirmLabel="Отозвать токен"
-        cancelLabel="Отмена"
-        tone="destructive"
         busy={revokingId !== null}
         onConfirm={() => {
           if (pendingRevoke) void revokeToken(pendingRevoke.id);

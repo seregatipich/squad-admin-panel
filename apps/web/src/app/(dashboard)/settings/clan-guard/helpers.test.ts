@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatUpdatedAt, validateGracePeriod } from './helpers';
+import { validateGracePeriod } from './helpers';
 
 describe('validateGracePeriod', () => {
   it('accepts an in-range integer', () => {
@@ -32,19 +32,5 @@ describe('validateGracePeriod', () => {
 
   it('rejects non-numeric input', () => {
     expect(validateGracePeriod('abc').ok).toBe(false);
-  });
-});
-
-describe('formatUpdatedAt', () => {
-  it('returns a placeholder for null', () => {
-    expect(formatUpdatedAt(null)).toBe('ещё не изменялось');
-  });
-
-  it('formats a valid ISO date', () => {
-    expect(formatUpdatedAt('2026-07-14T12:00:00.000Z')).not.toBe('ещё не изменялось');
-  });
-
-  it('returns a placeholder for an invalid date string', () => {
-    expect(formatUpdatedAt('not-a-date')).toBe('ещё не изменялось');
   });
 });
