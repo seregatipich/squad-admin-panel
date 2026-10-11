@@ -8,7 +8,12 @@ import {
 } from '@squad/shared-config';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
+import {
+  assertAuditRow,
+  buildIntegrationApp,
+  type IntegrationHarness,
+  loginAsOwner,
+} from './harness.js';
 
 let h: IntegrationHarness;
 let cookie: string;
@@ -112,6 +117,38 @@ describe('GET /api/v1/logs/export', () => {
     expect(text).toContain('auth ok');
     expect(text).toContain('rate-limit hit');
     expect(text).toContain('Alpha');
+  });
+
+  it('applies the lvl/q filters to the panel-log sections and records the filter in the audit trail', async () => {
+    await seedLog({ source: 'bridge', level: 'info', msg: 'alive rtt=2ms' });
+    await seedLog({ source: 'api', level: 'warn', msg: 'rate-limit hit' });
+    await seedLog({ source: 'api', level: 'error', msg: 'unrelated failure' });
+    h.bridge.containerLogsFollow = vi.fn(async () => undefined) as never;
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/logs/export?lvl=warn&q=rate-limit',
+      headers: { cookie },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const text = gunzipSync(res.rawPayload).toString('utf-8');
+    expect(text).toContain('rate-limit hit');
+    expect(text).not.toContain('alive rtt=2ms');
+    expect(text).not.toContain('unrelated failure');
+    expect(text).toContain('===== AUDIT (last 24h) =====');
+
+    const row = await assertAuditRow(h, { action: 'logs.export', resource: 'panel_logs' });
+    expect(row.context).toMatchObject({ filter: { lvl: 'warn', q: 'rate-limit' } });
+  });
+
+  it('rejects an invalid filter value', async () => {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/logs/export?lvl=loud',
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(400);
   });
 
   it('still returns 200 (with empty sections) when there are no logs and no metrics', async () => {
