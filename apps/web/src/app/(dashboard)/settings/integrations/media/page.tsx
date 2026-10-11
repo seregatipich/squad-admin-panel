@@ -11,6 +11,7 @@ import {
   Switch,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface MediaPublishingStatus {
@@ -53,7 +54,7 @@ export default function MediaPublishingIntegrationPage() {
     refresh,
     setData: setStatus,
   } = useApiResource<MediaPublishingStatus>(ENDPOINT);
-  const { data: me } = useApiResource<{ can_manage_media?: boolean }>('/api/v1/me');
+  const { me } = useMe();
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // The role flag can change after `/me` was read; a 403 then locks the switch.

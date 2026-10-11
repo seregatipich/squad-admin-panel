@@ -127,7 +127,7 @@ export function RecentMatchesSection({ playerId }: { playerId: string }) {
                       className="whitespace-nowrap font-mono text-accent"
                       title="Открыть матч"
                     >
-                      {formatAbsolute(match.started_at, 'ru-RU') ?? match.started_at}
+                      {formatAbsolute(match.started_at) ?? match.started_at}
                     </Link>
                   </Td>
                   <Td>
