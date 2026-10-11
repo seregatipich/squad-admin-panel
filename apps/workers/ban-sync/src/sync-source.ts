@@ -1,13 +1,13 @@
 import type { DatabaseClient } from '@squad/db';
 import { externalBanSources, externalBans } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
+import { decryptString, deserializeBlob, loadEncryptionKey } from '@squad/shared-config';
 import { EXTERNAL_BAN_CACHE_VERSION_KEY } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { parseBanList } from './adapters/index.js';
 import { raiseBanSyncFailureAlert } from './alerts.js';
-import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { buildBansyncEnvelope, persistAndPublish } from './events.js';
 import { type FetchBanListResult, fetchBanList } from './fetch-source.js';
 import { applyMergePlan, type ExistingBanRow, type MergePlan, planMerge } from './merge.js';
@@ -299,7 +299,7 @@ export function createSyncSourceDeps(
 ): Omit<SyncSourceDeps, 'now'> {
   const key = loadEncryptionKey(encryptionKeyBase64);
   return {
-    decryptAuthHeader: (blob) => decrypt(key, deserialize(blob)),
+    decryptAuthHeader: (blob) => decryptString(key, deserializeBlob(blob)),
     fetchBanList: (url, authHeader) => fetchBanList(url, authHeader),
     loadExistingBans: (sourceId): Promise<ExistingBanRow[]> =>
       db

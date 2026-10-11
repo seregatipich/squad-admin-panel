@@ -12,6 +12,9 @@ import {
   allProgressing,
   createGracefulShutdownController,
   createProgressGate,
+  decryptString,
+  deserializeBlob,
+  loadEncryptionKey,
   redisSinkStream,
   startHeartbeat,
   tickStaleAfterMs,
@@ -32,7 +35,6 @@ import { claimChatLine, claimReport } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
 import { handleCombat, handleVehicle } from './combat/store.js';
 import { enforceOnNewEvent } from './connect-enforcement.js';
-import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
@@ -526,7 +528,7 @@ async function main() {
         );
       for (const r of sshRows) {
         try {
-          const privateKey = decrypt(encryptionKey, deserialize(Buffer.from(r.blob)));
+          const privateKey = decryptString(encryptionKey, deserializeBlob(Buffer.from(r.blob)));
           wanted.push({
             serverId: r.id,
             beaconPort: r.beaconPort,
