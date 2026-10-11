@@ -1,9 +1,10 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LogConsole } from '@/components/LogConsole';
 import {
   Button,
+  ButtonLink,
   Card,
   FieldRow,
   InlineBanner,
@@ -12,7 +13,9 @@ import {
   SegmentedControl,
   TextInput,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { type ApiError, apiResult } from '@/lib/api';
+import { type ParsedNumber, parseWholeNumber } from '../form-numbers';
+import { describeServerApiError, serverErrorMessage } from '../server-errors';
 import { nameToSlug, sanitizeSlug } from './_slug';
 
 interface ProgressLine {
@@ -27,12 +30,86 @@ interface CreateResponse {
   status: string;
 }
 
+/**
+ * Числовые поля мастера хранят сырую строку: `Number('')` равно 0, и пустое
+ * поле уходило бы в API нулём. В число строки превращает {@link readNumbers}
+ * при отправке.
+ */
 const DEFAULT_PORTS = {
-  game_port: 7787,
-  query_port: 27165,
-  beacon_port: 15000,
-  rcon_port: 21114,
+  game_port: '7787',
+  query_port: '27165',
+  beacon_port: '15000',
+  rcon_port: '21114',
 };
+
+const DISPLAY_NAME_MAX = 120;
+
+/** Подпись и допустимый диапазон числового поля мастера. */
+type NumberSpec = readonly [label: string, min: number, max: number];
+
+const INSTALL_NUMBER_SPECS = {
+  game_port: ['Game (UDP)', 1024, 65_535],
+  query_port: ['Query (UDP)', 1024, 65_535],
+  beacon_port: ['Beacon (UDP)', 1024, 65_535],
+  rcon_port: ['RCON (TCP)', 1024, 65_535],
+  max_players: ['Макс. игроков', 1, 100],
+} as const satisfies Record<string, NumberSpec>;
+
+const EXTERNAL_NUMBER_SPECS = {
+  rcon_port: ['Порт RCON (TCP)', 1, 65_535],
+  query_port: ['Порт запросов (UDP, A2S)', 1, 65_535],
+  game_port: ['Игровой порт (UDP)', 1, 65_535],
+  max_players: ['Макс. игроков', 1, 100],
+} as const satisfies Record<string, NumberSpec>;
+
+/**
+ * Превращает строки числовых полей в числа.
+ *
+ * @returns Числа по ключам или русское сообщение о первом неверном поле.
+ */
+function readNumbers<K extends string>(
+  raw: Record<NoInfer<K>, string>,
+  specs: Record<K, NumberSpec>,
+): { ok: true; values: Record<K, number> } | { ok: false; message: string } {
+  const values = {} as Record<K, number>;
+  for (const key of Object.keys(specs) as K[]) {
+    const [label, min, max] = specs[key];
+    const parsed: ParsedNumber = parseWholeNumber(raw[key], label, min, max);
+    if (!parsed.ok) return parsed;
+    values[key] = parsed.value;
+  }
+  return { ok: true, values };
+}
+
+/** Проверка названия на стороне клиента: те же правила, что в схеме API. */
+function displayNameProblem(name: string): string | null {
+  if (name.trim() === '' || name.length > DISPLAY_NAME_MAX) {
+    return `Название обязательно и не длиннее ${DISPLAY_NAME_MAX} символов.`;
+  }
+  if (/[\r\n"]/.test(name)) return 'Название не должно содержать кавычек и переводов строки.';
+  return null;
+}
+
+/**
+ * Сообщение об отказе API при создании сервера: сначала код `error`, затем
+ * поле, на которое пожаловалась валидация схемы; английский `message` API
+ * оператору не показывается.
+ */
+function creationErrorMessage(error: ApiError): string {
+  const body = error.jsonBody<{ message?: string; error?: string }>();
+  const known = serverErrorMessage(body?.error);
+  if (known) return known;
+  const msg = body?.message ?? '';
+  if (msg.includes('body/slug')) {
+    return 'Идентификатор должен начинаться с латинской буквы или цифры (a-z, 0-9, дефис).';
+  }
+  if (msg.includes('body/display_name')) {
+    return `Название обязательно, не длиннее ${DISPLAY_NAME_MAX} символов и не содержит кавычек и переводов строки.`;
+  }
+  if (msg.includes('body/rcon_host')) return 'Адрес RCON — имя хоста или IP без схемы и порта.';
+  if (msg.includes('must all be distinct')) return serverErrorMessage('duplicate_ports') ?? msg;
+  return describeServerApiError(error);
+}
 
 /** Заголовок шага установки. Порядок ключей — порядок шагов мастера. */
 const STAGE_TITLE = {
@@ -55,15 +132,19 @@ const MODE_ITEMS = [
 
 const EXTERNAL_DEFAULTS = {
   rcon_host: '',
-  rcon_port: 21114,
+  rcon_port: '21114',
   rcon_password: '',
-  query_port: 27165,
-  game_port: 7787,
-  max_players: 100,
+  query_port: '27165',
+  game_port: '7787',
+  max_players: '100',
 };
 
 export default function NewServerWizard() {
   const router = useRouter();
+  // `?retry=<server id>` re-runs the install of a pending or failed server
+  // (linked from the server list and the settings page).
+  const retryId = useSearchParams().get('retry');
+  const retryStarted = useRef(false);
   const [mode, setMode] = useState<Mode>('install');
   const [step, setStep] = useState<'form' | 'installing' | 'done' | 'error'>('form');
   const [external, setExternal] = useState({
@@ -77,7 +158,7 @@ export default function NewServerWizard() {
     slug: '',
     slug_touched: false,
     ...DEFAULT_PORTS,
-    max_players: 20,
+    max_players: '20',
   });
   const [serverId, setServerId] = useState<string | null>(null);
   const [lines, setLines] = useState<ProgressLine[]>([]);
@@ -93,62 +174,45 @@ export default function NewServerWizard() {
     };
   }, []);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await createAndInstall();
-    } catch (err) {
-      setError(`Не удалось создать сервер: ${describeHttpError(err)}`);
-      setSubmitting(false);
-    }
-  }
-
-  async function createAndInstall() {
+  /**
+   * Запускает (или повторяет) установку уже созданного сервера и подключает
+   * сокет прогресса. Повтор возможен, пока сервер в статусе `pending` или
+   * `failed`: API не даёт переустановить уже установленный.
+   */
+  const startInstall = useCallback(async (id: string) => {
+    wsRef.current?.close();
+    wsRef.current = null;
     setError(null);
-    setSubmitting(true);
-    const { slug_touched: _slugTouched, ...payload } = form;
-    const res = await apiResult<CreateResponse>('/api/v1/servers', {
-      method: 'POST',
-      json: payload,
-    });
-    if (!res.ok) {
-      const body = res.error.jsonBody<{ message?: string }>();
-      const msg = body?.message ?? '';
-      const human = msg.includes('body/slug')
-        ? 'Идентификатор должен начинаться с латинской буквы или цифры (a-z, 0-9, дефис).'
-        : msg.includes('body/display_name')
-          ? 'Название обязательно.'
-          : msg || `HTTP ${res.error.status}`;
-      setError(`Не удалось создать сервер: ${human}`);
-      setSubmitting(false);
+    setLines([]);
+    setStep('installing');
+    let install: Awaited<ReturnType<typeof apiResult<unknown>>>;
+    try {
+      install = await apiResult<unknown>(`/api/v1/servers/${id}/install`, {
+        method: 'POST',
+        json: {},
+        discardBody: true,
+      });
+    } catch (err) {
+      setError(`Не удалось запустить установку: ${describeServerApiError(err)}`);
+      setStep('error');
       return;
     }
-    const created = res.data;
-    setServerId(created.id);
-    setStep('installing');
-    setSubmitting(false);
-    const install = await apiResult<unknown>(`/api/v1/servers/${created.id}/install`, {
-      method: 'POST',
-      json: {},
-      discardBody: true,
-    });
     if (!install.ok) {
       const body = install.error.jsonBody<{ error?: string }>();
       setError(
         body?.error === 'depot_update_in_progress'
           ? 'Сервер создан, но установка не запущена: сейчас идёт обновление файлов игры. Дождитесь его окончания.'
-          : `Не удалось запустить установку (HTTP ${install.error.status})`,
+          : `Не удалось запустить установку: ${describeServerApiError(install.error)}`,
       );
       setStep('error');
       return;
     }
     const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(
-      `${proto}://${window.location.host}/api/v1/servers/${created.id}/install/ws`,
-    );
+    const ws = new WebSocket(`${proto}://${window.location.host}/api/v1/servers/${id}/install/ws`);
     wsRef.current = ws;
     let done = false;
     ws.onmessage = (ev) => {
+      if (wsRef.current !== ws) return;
       try {
         const frame = JSON.parse(ev.data);
         if (frame.done) {
@@ -172,6 +236,7 @@ export default function NewServerWizard() {
       }
     };
     ws.onerror = () => {
+      if (wsRef.current !== ws) return;
       setError('Потеряно соединение с API');
       setStep('error');
     };
@@ -179,10 +244,56 @@ export default function NewServerWizard() {
     // backend replaying only a terminal snapshot) must not leave the wizard
     // stuck on "Установка…" with no way forward (#660).
     ws.onclose = () => {
-      if (done) return;
+      if (done || wsRef.current !== ws) return;
       setError('Соединение с установкой закрылось раньше отчёта о завершении');
       setStep('error');
     };
+  }, []);
+
+  useEffect(() => {
+    if (!retryId || retryStarted.current) return;
+    retryStarted.current = true;
+    setServerId(retryId);
+    void startInstall(retryId);
+  }, [retryId, startInstall]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await createAndInstall();
+    } catch (err) {
+      setError(`Не удалось создать сервер: ${describeServerApiError(err)}`);
+      setSubmitting(false);
+    }
+  }
+
+  async function createAndInstall() {
+    setError(null);
+    const nameProblem = displayNameProblem(form.display_name);
+    if (nameProblem) {
+      setError(nameProblem);
+      return;
+    }
+    const numbers = readNumbers(form, INSTALL_NUMBER_SPECS);
+    if (!numbers.ok) {
+      setError(numbers.message);
+      return;
+    }
+    setSubmitting(true);
+    const { slug_touched: _slugTouched, ...rest } = form;
+    const payload = { ...rest, ...numbers.values };
+    const res = await apiResult<CreateResponse>('/api/v1/servers', {
+      method: 'POST',
+      json: payload,
+    });
+    if (!res.ok) {
+      setError(`Не удалось создать сервер: ${creationErrorMessage(res.error)}`);
+      setSubmitting(false);
+      return;
+    }
+    setServerId(res.data.id);
+    setSubmitting(false);
+    await startInstall(res.data.id);
   }
 
   async function submitExternal(e: React.FormEvent) {
@@ -190,31 +301,32 @@ export default function NewServerWizard() {
     try {
       await connectExternal();
     } catch (err) {
-      setError(`Не удалось подключить сервер: ${describeHttpError(err)}`);
+      setError(`Не удалось подключить сервер: ${describeServerApiError(err)}`);
       setSubmitting(false);
     }
   }
 
   async function connectExternal() {
     setError(null);
+    const nameProblem = displayNameProblem(external.display_name);
+    if (nameProblem) {
+      setError(nameProblem);
+      return;
+    }
+    const numbers = readNumbers(external, EXTERNAL_NUMBER_SPECS);
+    if (!numbers.ok) {
+      setError(numbers.message);
+      return;
+    }
     setSubmitting(true);
-    const { slug_touched: _slugTouched, ...payload } = external;
+    const { slug_touched: _slugTouched, ...rest } = external;
+    const payload = { ...rest, ...numbers.values };
     const res = await apiResult<CreateResponse>('/api/v1/servers/external', {
       method: 'POST',
       json: payload,
     });
     if (!res.ok) {
-      const body = res.error.jsonBody<{ message?: string; error?: string }>();
-      const msg = body?.message ?? '';
-      const human =
-        body?.error === 'slug_in_use'
-          ? 'Такой идентификатор уже занят другим сервером.'
-          : msg.includes('body/slug')
-            ? 'Идентификатор должен начинаться с латинской буквы или цифры (a-z, 0-9, дефис).'
-            : msg.includes('body/rcon_host')
-              ? 'Адрес RCON — имя хоста или IP без схемы и порта.'
-              : msg || `HTTP ${res.error.status}`;
-      setError(`Не удалось подключить сервер: ${human}`);
+      setError(`Не удалось подключить сервер: ${creationErrorMessage(res.error)}`);
       setSubmitting(false);
       return;
     }
@@ -440,6 +552,16 @@ export default function NewServerWizard() {
           </Button>
         </div>
       ) : null}
+      {step === 'error' && serverId ? (
+        <div className="flex justify-end gap-2">
+          <ButtonLink href={`/servers/${serverId}`} variant="plain">
+            Открыть сервер
+          </ButtonLink>
+          <Button variant="primary" onClick={() => void startInstall(serverId)}>
+            Повторить установку
+          </Button>
+        </div>
+      ) : null}
     </PageContainer>
   );
 }
@@ -456,12 +578,12 @@ function PortField({
   onChange,
 }: {
   label: string;
-  value: number;
-  onChange: (v: number) => void;
+  value: string;
+  onChange: (v: string) => void;
 }) {
   return (
     <FieldRow label={label}>
-      <TextInput type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <TextInput type="number" value={value} onChange={(e) => onChange(e.target.value)} />
     </FieldRow>
   );
 }
