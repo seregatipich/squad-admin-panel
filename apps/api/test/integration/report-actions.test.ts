@@ -44,6 +44,7 @@ const TARGET_STEAM = testSteamId(951012);
 const REPORTER_STEAM_B = testSteamId(951013);
 const TARGET_STEAM_B = testSteamId(951014);
 const OTHER_TARGET_STEAM = testSteamId(951015);
+const FOREIGN_TARGET_STEAM = testSteamId(951016);
 
 let h: IntegrationHarness;
 let serverId: string;
@@ -630,7 +631,7 @@ describeIfDb('POST /api/v1/reports/bulk-resolve', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('resolves every pending/in_review report on the target, leaves other targets untouched, and writes one audit row per report sharing a bulk_group', async () => {
+  it('resolves every pending report on the target, leaves in_review and other targets untouched, and writes one audit row per report sharing a bulk_group', async () => {
     const reporterB = await seedPlayer(REPORTER_STEAM_B, 'ReporterB', 'eos-reporter-b');
     const targetB = await seedPlayer(TARGET_STEAM_B, 'TargetB', 'eos-target-b');
 
@@ -664,17 +665,21 @@ describeIfDb('POST /api/v1/reports/bulk-resolve', () => {
 
     expect(res.statusCode).toBe(200);
     const body = res.json() as { ok: boolean; resolved_ids: string[] };
-    expect(body.resolved_ids.sort()).toEqual([idA1, idA2, idA3].sort());
+    expect(body.resolved_ids.sort()).toEqual([idA1, idA3].sort());
 
     const resolvedRows = await h.db
       .select()
       .from(playerReports)
-      .where(inArray(playerReports.id, [idA1, idA2, idA3]));
+      .where(inArray(playerReports.id, [idA1, idA3]));
     for (const row of resolvedRows) {
       expect(row.status).toBe('resolved');
       expect(row.resolutionNote).toBe('Reviewed as a group');
       expect(row.resolvedAt).not.toBeNull();
     }
+
+    const [inReview] = await h.db.select().from(playerReports).where(eq(playerReports.id, idA2));
+    expect(inReview?.status).toBe('in_review');
+    expect(inReview?.resolutionNote).toBeNull();
 
     const untouched = await h.db
       .select()
@@ -694,7 +699,7 @@ describeIfDb('POST /api/v1/reports/bulk-resolve', () => {
           inArray(auditLog.targetId, [idA1, idA2, idA3]),
         ),
       );
-    expect(auditRows).toHaveLength(3);
+    expect(auditRows).toHaveLength(2);
     const bulkGroups = new Set(
       auditRows.map((row) => (row.context as Record<string, unknown>).bulk_group),
     );
@@ -703,7 +708,77 @@ describeIfDb('POST /api/v1/reports/bulk-resolve', () => {
     const updatedEvents = received.filter(
       (e) => e.type === 'report.updated' && [idA1, idA2, idA3].includes(e.data.report.id),
     );
-    expect(updatedEvents).toHaveLength(3);
+    expect(updatedEvents).toHaveLength(2);
+  });
+
+  it('with report_ids closes only the listed reports of the target, in_review ones included', async () => {
+    const idPending = await insertReport({ status: 'pending' });
+    const idInReview = await insertReport({ status: 'in_review' });
+    const idOtherPending = await insertReport({ status: 'pending' });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/bulk-resolve',
+      headers: { cookie: await loginAsSteam(HANDLER_STEAM), 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        target_player_id: targetId,
+        report_ids: [idPending, idInReview],
+        status: 'resolved',
+        resolution_note: 'Only the visible page',
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { resolved_ids: string[] }).resolved_ids.sort()).toEqual(
+      [idPending, idInReview].sort(),
+    );
+    const [untouched] = await h.db
+      .select()
+      .from(playerReports)
+      .where(eq(playerReports.id, idOtherPending));
+    expect(untouched?.status).toBe('pending');
+    expect(untouched?.resolutionNote).toBeNull();
+  });
+
+  it('with report_ids never touches a report filed against a different target', async () => {
+    const targetB = await seedPlayer(FOREIGN_TARGET_STEAM, 'ForeignTarget', 'eos-foreign-target');
+    const idOwn = await insertReport({ status: 'pending' });
+    const idForeign = await insertReport({ targetPlayerId: targetB, status: 'pending' });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/bulk-resolve',
+      headers: { cookie: await loginAsSteam(HANDLER_STEAM), 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        target_player_id: targetId,
+        report_ids: [idOwn, idForeign],
+        status: 'resolved',
+        resolution_note: 'Scoped to the target',
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { resolved_ids: string[] }).resolved_ids).toEqual([idOwn]);
+    const [foreign] = await h.db
+      .select()
+      .from(playerReports)
+      .where(eq(playerReports.id, idForeign));
+    expect(foreign?.status).toBe('pending');
+  });
+
+  it('400s on an empty report_ids list', async () => {
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/bulk-resolve',
+      headers: { cookie: await loginAsSteam(HANDLER_STEAM), 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        target_player_id: targetId,
+        report_ids: [],
+        status: 'resolved',
+        resolution_note: 'done',
+      }),
+    });
+    expect(res.statusCode).toBe(400);
   });
 });
 
@@ -740,6 +815,7 @@ describeIfDb('POST /api/v1/reports/bulk-resolve concurrency (#248)', () => {
         headers: { cookie: await loginAsSteam(HANDLER_STEAM), 'content-type': 'application/json' },
         payload: JSON.stringify({
           target_player_id: targetId,
+          report_ids: [idOpen, idClosedElsewhere],
           status: 'resolved',
           resolution_note: 'Bulk note',
         }),

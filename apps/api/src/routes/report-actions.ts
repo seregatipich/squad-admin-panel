@@ -32,8 +32,11 @@ const notifyBody = z.object({
   template: z.enum(['in_review', 'resolved']),
 });
 
+const BULK_RESOLVE_IDS_MAX = 200;
+
 const bulkResolveBody = z.object({
   target_player_id: z.guid(),
+  report_ids: z.array(z.guid()).min(1).max(BULK_RESOLVE_IDS_MAX).optional(),
   status: z.enum(['resolved', 'rejected']),
   resolution_note: z.string().trim().min(1).max(RESOLUTION_NOTE_MAX),
 });
@@ -474,11 +477,15 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * Resolves/rejects every pending or in-review report against one target in
-   * a single action, writing one audit entry per report (sharing a
-   * `bulk_group` id in context, with the replaced state as `before`) in the
-   * same transaction as the update, then best-effort notifying each distinct
-   * online reporter once. Reports closed concurrently by another handler are
+   * Resolves/rejects reports against one target in a single action. With
+   * `report_ids` only those reports (of that target, still pending or in
+   * review) are closed: the web client sends exactly the reports the handler
+   * sees in the group. Without `report_ids` (legacy form) every `pending`
+   * report of the target is closed, and a report another handler already took
+   * into `in_review` is never overwritten. Writes one audit entry per report
+   * (sharing a `bulk_group` id in context, with the replaced state as
+   * `before`) in the same transaction as the update, then best-effort
+   * notifying each distinct online reporter once. Reports closed concurrently by another handler are
    * left untouched and omitted from `resolved_ids`.
    */
   fast.post(
@@ -493,6 +500,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
 
       const {
         target_player_id: targetPlayerId,
+        report_ids: reportIds,
         status,
         resolution_note: resolutionNote,
       } = req.body;
@@ -518,7 +526,12 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
           .where(
             and(
               eq(playerReports.targetPlayerId, targetPlayerId),
-              inArray(playerReports.status, ['pending', 'in_review']),
+              reportIds
+                ? and(
+                    inArray(playerReports.id, reportIds),
+                    inArray(playerReports.status, ['pending', 'in_review']),
+                  )
+                : eq(playerReports.status, 'pending'),
             ),
           )
           .orderBy(desc(playerReports.createdAt))

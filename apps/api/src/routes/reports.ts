@@ -53,6 +53,12 @@ const patchBody = z
   .object({
     status: statusEnum.optional(),
     resolution_note: z.string().trim().max(RESOLUTION_NOTE_MAX).nullable().optional(),
+    /**
+     * The status the client saw when it built the update. When given and the
+     * report has moved on since (another handler's live change), the update
+     * is rejected with 409 `report_status_changed` instead of reverting it.
+     */
+    expected_status: statusEnum.optional(),
   })
   .refine((body) => body.status !== undefined || body.resolution_note !== undefined, {
     message: 'empty_update',
@@ -410,6 +416,10 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       if (!existing) {
         reply.code(404);
         return { error: 'report_not_found' };
+      }
+      if (req.body.expected_status !== undefined && req.body.expected_status !== existing.status) {
+        reply.code(409);
+        return { error: 'report_status_changed', status: existing.status };
       }
       const evidenceByReport = await loadEvidenceForReports([existing.id]);
       const evidence = evidenceByReport.get(existing.id) ?? [];
