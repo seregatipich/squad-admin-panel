@@ -372,6 +372,42 @@ describe('GET /api/v1/servers/:id/configs/:name/drift/diff (CFG-2 #64)', () => {
 });
 
 describe('POST /api/v1/servers/:id/configs/:name/drift/accept (CFG-2 #64)', () => {
+  it('rejects an accept whose disk read went stale before the write, instead of writing old bytes over the newer file', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await putConfig(cookie, id, 'MOTD.cfg', 'panel text\r\n');
+    const path = diskPath(id, 'MOTD.cfg');
+    h.bridge.files.set(path, Buffer.from('ssh edit\r\n', 'utf-8'));
+
+    // Another writer changes the file right after the route has read it.
+    const originalRead = h.bridge.fileRead;
+    let changed = false;
+    h.bridge.fileRead = async (params) => {
+      const result = await originalRead(params);
+      if (params.path === path && !changed) {
+        changed = true;
+        h.bridge.files.set(path, Buffer.from('newer edit\r\n', 'utf-8'));
+      }
+      return result;
+    };
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/configs/MOTD.cfg/drift/accept`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    expect(resp.statusCode, resp.body).toBe(409);
+    expect(resp.json<{ error: string }>().error).toBe('stale_base');
+    expect(h.bridge.files.get(path)?.toString('utf-8')).toBe('newer edit\r\n');
+    const versions = await h.db
+      .select()
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'MOTD.cfg')));
+    expect(versions).toHaveLength(1);
+  });
+
   it('accept records the disk bytes as a new version and leaves disk untouched', async () => {
     const cookie = await login();
     const id = await createServer(cookie);
