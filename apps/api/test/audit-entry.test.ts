@@ -1,6 +1,7 @@
 import type { DatabaseClient } from '@squad/db';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeAuditEntry } from '../src/lib/audit.js';
+import { auditLogMark } from './helpers/audit-since.js';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -172,6 +173,7 @@ describe('GET /api/v1/audit — HTTP integration', () => {
   it('happy path: returns paginated audit items', async () => {
     auditWrite.delayMs = 400;
     const cookie = await loginAsOwner(h);
+    const since = await auditLogMark(h.db);
     const created = await h.app.inject({
       method: 'POST',
       url: '/api/v1/servers',
@@ -191,7 +193,7 @@ describe('GET /api/v1/audit — HTTP integration', () => {
     expect(created.statusCode, created.body).toBe(201);
     // The audit row is written by the onResponse hook, after inject() has
     // resolved: wait for it instead of racing the read below (#25).
-    await assertAuditRow(h, { action: 'server.create' });
+    await assertAuditRow(h, { action: 'server.create', since });
     const res = await h.app.inject({
       method: 'GET',
       url: '/api/v1/audit',

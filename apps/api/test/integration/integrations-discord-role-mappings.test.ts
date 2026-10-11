@@ -172,7 +172,7 @@ describeIfDb('Discord role mappings — CRUD', () => {
     const audit = await assertAuditRow(h, {
       action: 'discord.role_mapping.create',
       resource: 'discord_role_mapping',
-      targetId: rows[0]?.id,
+      targetId: rows[0]?.id as string,
     });
     expect(audit.afterSnapshot).toMatchObject({
       role_id: vipRoleId,

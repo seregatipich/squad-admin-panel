@@ -20,9 +20,9 @@ pnpm --filter @squad/steam-api typecheck
 
 In CI the package runs in the `packages` shard of `test:cov`;
 
-## Test file
+## Test files
 
-[`test/client.test.ts`](../../../packages/steam-api/test/client.test.ts) is the only file: 15 test cases (two `it.each` blocks over the three fetchers expand to 3 cases each).
+[`test/client.test.ts`](../../../packages/steam-api/test/client.test.ts) holds the cross-fetcher cases below: 15 test cases (two `it.each` blocks over the three fetchers expand to 3 cases each). Three more files cover one fetcher each in depth: [`test/profile.test.ts`](../../../packages/steam-api/test/profile.test.ts) (`fetchSteamProfile`: private-profile fields, legacy cache entries, empty `players[]`, non-200 responses, corrupt cached JSON), [`test/bans.test.ts`](../../../packages/steam-api/test/bans.test.ts) (`fetchSteamBans`: PascalCase payload parsing, partial cache hits, batching by `STEAM_BATCH_SIZE`, ids Steam does not answer for) and [`test/owned-games.test.ts`](../../../packages/steam-api/test/owned-games.test.ts) (`fetchSteamOwnedGames`: the `GetOwnedGames` request, ownership and playtime mapping, the 24-hour cache, a private library).
 
 | Group | Cases | Covers |
 |---|---:|---|
@@ -44,5 +44,4 @@ In CI the package runs in the `packages` shard of `test:cov`;
 | Concern | Where it lives |
 |---|---|
 | Real calls to `api.steampowered.com` and a real Redis | Not tested anywhere in the package |
-| Further unit coverage of the fetchers (the `GetOwnedGames` URL and query parameters, ownership and playtime mapping, private-profile fields, legacy cache entries, empty `players[]`, non-200 responses, corrupt cached JSON) | Lives in the API test directory, which imports the package directly: [`apps/api/test/steam-profile.test.ts`](../../../apps/api/test/steam-profile.test.ts), [`steam-bans.test.ts`](../../../apps/api/test/steam-bans.test.ts), [`steam-owned-games.test.ts`](../../../apps/api/test/steam-owned-games.test.ts) |
 | Consumer behaviour: manual refresh route, background sweep | `apps/api/test/integration/steam-refresh.test.ts` (needs the API integration harness, see local-test-setup.md); `apps/workers/steam-refresh/test/tick.test.ts` |

@@ -33,11 +33,6 @@ export class BannedIpRuleCache {
     private readonly onInvalidPattern?: (ruleId: string) => void,
   ) {}
 
-  /** Forces the next `match` call to reload from the database. */
-  invalidate(): void {
-    this.loadedAt = 0;
-  }
-
   /**
    * Concurrent callers share one in-flight load. A failed reload keeps the
    * previously compiled rules and is retried after the TTL; only a failure

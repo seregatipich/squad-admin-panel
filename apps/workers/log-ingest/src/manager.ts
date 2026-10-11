@@ -161,15 +161,13 @@ export class TailManager {
     }
     const total = this.aborters.size;
     if ((added.length || removed.length || replaced.length) && this.diag) {
-      this.diag
-        .emit({
-          component: 'worker-log-ingest',
-          kind: 'tails.changed',
-          severity: 'info',
-          message: `tails changed: +${added.length}, -${removed.length}, ~${replaced.length}, total=${total}`,
-          payload: { added, removed, replaced, total },
-        })
-        .catch(() => undefined);
+      void this.diag.emit({
+        component: 'worker-log-ingest',
+        kind: 'tails.changed',
+        severity: 'info',
+        message: `tails changed: +${added.length}, -${removed.length}, ~${replaced.length}, total=${total}`,
+        payload: { added, removed, replaced, total },
+      });
     }
     return { added, removed, replaced, total };
   }
