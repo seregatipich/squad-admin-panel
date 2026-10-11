@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { DatabaseClient } from '@squad/db';
 import { banlistPublicationSettings, moderationActions, players } from '@squad/db/schema';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -13,6 +12,7 @@ import {
   formatSquadBansCfg,
   type ModerationBanRow,
 } from '../lib/banlist-publish.js';
+import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
 const SINGLETON_ID = 1;
@@ -113,25 +113,6 @@ function toJsonEntry(entry: BanlistEntry): JsonBanEntry {
     expires_at: entry.expiresAt ? entry.expiresAt.toISOString() : null,
     admin: entry.admin,
   };
-}
-
-function computeEtag(body: string): string {
-  return `"${createHash('sha256').update(body).digest('hex')}"`;
-}
-
-/**
- * RFC 9110 §13.1.2 `If-None-Match` evaluation: the header is a
- * comma-separated list (or `*`) and uses weak comparison, so a `W/` prefix
- * on either side is ignored.
- */
-function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
-  if (!header) return false;
-  const strip = (tag: string) => tag.trim().replace(/^W\//, '');
-  const target = strip(etag);
-  return header.split(',').some((candidate) => {
-    const tag = candidate.trim();
-    return tag === '*' || strip(tag) === target;
-  });
 }
 
 /**
