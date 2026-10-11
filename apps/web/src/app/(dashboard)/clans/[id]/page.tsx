@@ -23,6 +23,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { formatMatchDuration } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import type { MeResponse, ServerOption } from '../helpers';
 import { priorityBadge } from '../helpers';
@@ -30,6 +31,7 @@ import { PRIORITY_TONE } from '../priority-tone';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
 import ClanStatsPanel from './ClanStatsPanel';
 import RosterPanel from './RosterPanel';
+import type { RosterResponse } from './roster-model';
 import TagProtectionCard from './TagProtectionCard';
 
 interface ClanDetail {
@@ -171,7 +173,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   // Скрытая вкладка не бьёт в API каждые ONLINE_POLL_MS — только читает
   // актуальное состояние, когда вернётся на передний план. On a transient
   // failure the previous snapshot stays.
-  const { data: online = null } = useApiResource<OnlineResponse>(
+  const { data: online = null, error: onlineError } = useApiResource<OnlineResponse>(
     clanIdValid ? `/api/v1/clans/${clanId}/online` : null,
     { intervalMs: ONLINE_POLL_MS, pauseWhenHidden: true },
   );
@@ -182,6 +184,11 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const [matchServerFilter, setMatchServerFilter] = useState<string>('');
   const [matchesLoading, setMatchesLoading] = useState(false);
   const [matchesLoaded, setMatchesLoaded] = useState(false);
+  const [matchesError, setMatchesError] = useState<string | null>(null);
+  // Own manage rights inside this clan, reported by the roster panel: a clan
+  // leader or deputy may flip the tag protection without `can_manage_clans`.
+  const [viewerManageLevel, setViewerManageLevel] =
+    useState<RosterResponse['viewer_manage_level']>(null);
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
   const [matchServerOptions, setMatchServerOptions] = useState<Array<{ id: string; name: string }>>(
     [],
@@ -232,6 +239,14 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
       if (!clanIdValid) return;
       const requestId = ++matchesRequestIdRef.current;
       setMatchesLoading(true);
+      setMatchesError(null);
+      if (replace) {
+        // A new query: the previous rows and cursor belong to the old filter,
+        // and appending its next page to a failed replacement would mix both.
+        setMatchRows([]);
+        setMatchCursor(null);
+        setMatchesLoaded(false);
+      }
       try {
         const query = new URLSearchParams({ limit: String(MATCHES_PAGE_LIMIT) });
         if (cursor) query.set('cursor', cursor);
@@ -255,8 +270,8 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           }
           return Array.from(seen.values());
         });
-      } catch {
-        /* keep the current match list on transient failures */
+      } catch (e) {
+        if (matchesRequestIdRef.current === requestId) setMatchesError(describeLoadError(e));
       } finally {
         if (matchesRequestIdRef.current === requestId) setMatchesLoading(false);
       }
@@ -366,7 +381,13 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           <span className="text-xs tabular-nums text-ink-3">Участников онлайн: {onlineCount}</span>
         </div>
 
-        {online === null ? (
+        {onlineError && online === null ? (
+          <InlineBanner
+            tone="crit"
+            title="Не удалось загрузить список онлайна"
+            description={describeLoadError(onlineError)}
+          />
+        ) : online === null ? (
           <Card padding="none">
             <div className="p-3">
               <Skeleton variant="row" count={3} label="Загружаем список онлайна" />
@@ -392,8 +413,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                   <TableHead sticky={false}>
                     <TableRow>
                       <Th>Участник</Th>
-                      <Th>Команда</Th>
-                      <Th>Отряд</Th>
                       <Th align="right">В сессии</Th>
                     </TableRow>
                   </TableHead>
@@ -408,8 +427,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                             {member.name}
                           </Link>
                         </Td>
-                        <Td className="text-ink-2">{member.team ?? '—'}</Td>
-                        <Td className="text-ink-2">{member.squad ?? '—'}</Td>
                         <Td numeric className="font-mono text-good">
                           {formatSessionDuration(member.session_started_at, nowMs)}
                         </Td>
@@ -429,7 +446,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         <TagProtectionCard
           clanId={clanId}
           initialProtected={clan.is_tag_protected}
-          canToggle={canManageClans === true}
+          canToggle={canManageClans === true || viewerManageLevel !== null}
         />
       ) : null}
 
@@ -442,7 +459,11 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         />
       ) : null}
 
-      <RosterPanel clanId={clanId} canManageClans={canManageClans} />
+      <RosterPanel
+        clanId={clanId}
+        canManageClans={canManageClans}
+        onViewerManageLevel={setViewerManageLevel}
+      />
 
       <section className="space-y-3">
         <h2 className="text-[17px] font-semibold text-ink">История матчей</h2>
@@ -469,67 +490,90 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           />
         ) : null}
 
-        <Card padding="none">
-          {!matchesLoaded ? (
-            <div className="p-3">
-              <Skeleton variant="row" count={5} label="Загружаем историю матчей" />
-            </div>
-          ) : matchRows.length === 0 ? (
-            <EmptyState
-              variant={matchServerFilter ? 'filtered' : 'initial'}
-              title={matchServerFilter ? 'Ничего не нашлось' : 'У клана пока нет матчей'}
-              description={
-                matchServerFilter
-                  ? 'На выбранном сервере участники клана ещё не играли.'
-                  : 'Как только участники клана сыграют матч, он появится здесь.'
-              }
-              action={
-                matchServerFilter ? (
-                  <Button onClick={() => setMatchServerFilter('')}>Сбросить фильтр</Button>
-                ) : null
-              }
-            />
-          ) : (
-            <>
-              <Table ariaLabel="История матчей клана">
-                <TableHead>
-                  <TableRow>
-                    <Th>Начало</Th>
-                    <Th>Карта</Th>
-                    <Th>Сервер</Th>
-                    <Th>Счёт</Th>
-                    <Th>Победитель</Th>
-                    <Th>Участники клана</Th>
-                    <Th align="right">Длительность</Th>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {matchRows.map((match) => (
-                    <MatchHistoryRow
-                      key={match.id}
-                      match={match}
-                      isExpanded={expandedMatchId === match.id}
-                      onToggle={() =>
-                        setExpandedMatchId((current) => (current === match.id ? null : match.id))
-                      }
-                    />
-                  ))}
-                </TableBody>
-              </Table>
+        {matchesError ? (
+          <InlineBanner
+            tone="crit"
+            title="Не удалось загрузить историю матчей"
+            description={matchesError}
+            action={
+              <Button
+                size="sm"
+                onClick={() =>
+                  void (matchRows.length > 0
+                    ? loadMatches(matchCursor, matchServerFilter, false)
+                    : loadMatches(null, matchServerFilter, true))
+                }
+              >
+                Повторить
+              </Button>
+            }
+          />
+        ) : null}
 
-              {matchCursor ? (
-                <div className="flex justify-center border-t border-line p-3">
-                  <Button
-                    onClick={() => void loadMatches(matchCursor, matchServerFilter, false)}
-                    loading={matchesLoading}
-                  >
-                    Показать ещё
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </Card>
+        {/* A failed first load has no rows to show: the banner above says so. */}
+        {matchesError && !matchesLoaded ? null : (
+          <Card padding="none">
+            {!matchesLoaded ? (
+              <div className="p-3">
+                <Skeleton variant="row" count={5} label="Загружаем историю матчей" />
+              </div>
+            ) : matchRows.length === 0 ? (
+              <EmptyState
+                variant={matchServerFilter ? 'filtered' : 'initial'}
+                title={matchServerFilter ? 'Ничего не нашлось' : 'У клана пока нет матчей'}
+                description={
+                  matchServerFilter
+                    ? 'На выбранном сервере участники клана ещё не играли.'
+                    : 'Как только участники клана сыграют матч, он появится здесь.'
+                }
+                action={
+                  matchServerFilter ? (
+                    <Button onClick={() => setMatchServerFilter('')}>Сбросить фильтр</Button>
+                  ) : null
+                }
+              />
+            ) : (
+              <>
+                <Table ariaLabel="История матчей клана">
+                  <TableHead>
+                    <TableRow>
+                      <Th>Начало</Th>
+                      <Th>Карта</Th>
+                      <Th>Сервер</Th>
+                      <Th>Счёт</Th>
+                      <Th>Победитель</Th>
+                      <Th>Участники клана</Th>
+                      <Th align="right">Длительность</Th>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {matchRows.map((match) => (
+                      <MatchHistoryRow
+                        key={match.id}
+                        match={match}
+                        isExpanded={expandedMatchId === match.id}
+                        onToggle={() =>
+                          setExpandedMatchId((current) => (current === match.id ? null : match.id))
+                        }
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {matchCursor ? (
+                  <div className="flex justify-center border-t border-line p-3">
+                    <Button
+                      onClick={() => void loadMatches(matchCursor, matchServerFilter, false)}
+                      loading={matchesLoading}
+                    >
+                      Показать ещё
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </Card>
+        )}
       </section>
     </PageContainer>
   );
