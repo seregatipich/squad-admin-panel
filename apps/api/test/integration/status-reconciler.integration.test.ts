@@ -885,9 +885,8 @@ describe('reconciler bridge cost', () => {
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
       handler: () => void,
       delay?: number,
-      ...args: unknown[]
     ) => {
-      const timer = realSetTimeout(handler, delay, ...args);
+      const timer = realSetTimeout(handler, delay);
       if (delay === TICK_BUDGET_MS) budgetTimers.push(timer);
       return timer;
     }) as typeof setTimeout);
@@ -903,12 +902,8 @@ describe('reconciler bridge cost', () => {
     await seedServers(1, 'running');
     const realSetTimeout = globalThis.setTimeout;
     // Make the tick budget fire immediately instead of after 12 s.
-    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
-      handler: () => void,
-      delay?: number,
-      ...args: unknown[]
-    ) =>
-      realSetTimeout(handler, delay === TICK_BUDGET_MS ? 0 : delay, ...args)) as typeof setTimeout);
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: () => void, delay?: number) =>
+      realSetTimeout(handler, delay === TICK_BUDGET_MS ? 0 : delay)) as typeof setTimeout);
     let release = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
