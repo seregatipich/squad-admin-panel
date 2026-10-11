@@ -173,6 +173,47 @@ describe('PlayerActionCard — шапка и вкладки', () => {
   });
 });
 
+describe('PlayerActionCard — клавиатура вкладок (APG Tabs)', () => {
+  it('оставляет в порядке Tab одну вкладку, остальные достигаются стрелками', async () => {
+    stubCardApi();
+    await renderCard(ALL_PERMISSIONS, true);
+    const tabs = within(
+      screen.getByRole('tablist', { name: 'Разделы карточки игрока' }),
+    ).getAllByRole('tab');
+    const first = tabs[0] as HTMLElement;
+    const second = tabs[1] as HTMLElement;
+    // «История» — последняя вкладка и открыта по умолчанию.
+    const history = tabs[tabs.length - 1] as HTMLElement;
+    expect(history).toHaveAccessibleName('История');
+
+    expect(tabs.filter((tab) => tab.getAttribute('tabindex') === '0')).toEqual([history]);
+    expect(history).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(history, { key: 'ArrowRight' });
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(history).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(second).toHaveFocus();
+
+    fireEvent.keyDown(second, { key: 'ArrowLeft' });
+    expect(first).toHaveFocus();
+
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    expect(history).toHaveFocus();
+
+    fireEvent.keyDown(history, { key: 'Home' });
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(first, { key: 'End' });
+    expect(history).toHaveFocus();
+    expect(history).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 describe('PlayerActionCard — боевые вкладки и combat_view (#157)', () => {
   const COMBAT_TAB_NAMES = ['Фраги', 'Смерти', 'Тимкиллы'];
 
