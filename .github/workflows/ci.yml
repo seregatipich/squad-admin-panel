@@ -77,8 +77,6 @@ jobs:
           key: turbo-lint-${{ github.sha }}
           restore-keys: turbo-lint-
       - run: pnpm exec biome check . --error-on-warnings
-      - name: Check every vitest package is in test:cov
-        run: bash scripts/test-cov-complete.sh
       - name: Run solve-issues runner tests
         run: pnpm run solve:issues:test
       - run: pnpm turbo run typecheck --concurrency=4

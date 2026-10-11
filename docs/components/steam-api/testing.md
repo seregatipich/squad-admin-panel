@@ -18,7 +18,7 @@ pnpm --filter @squad/steam-api test
 pnpm --filter @squad/steam-api typecheck
 ```
 
-In CI the package runs in the `packages` shard of `test:cov`; its weight in [`scripts/ci-test-shard.sh`](../../../scripts/ci-test-shard.sh) is `3`.
+In CI the package runs in the `packages` shard of `test:cov`;
 
 ## Test file
 

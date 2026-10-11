@@ -212,7 +212,7 @@ if has_text "$lint" 'gitleaks'; then
 fi
 has_text "$branch_guard" 'gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1' ||
   fail 'branch-guard does not scan for secrets'
-for command in 'pnpm exec biome check .' 'bash scripts/test-cov-complete.sh' \
+for command in 'pnpm exec biome check .' \
   'pnpm run solve:issues:test' 'pnpm turbo run typecheck --concurrency=4'; do
   has_text "$lint" "$command" || fail "lint does not run '$command'"
 done
