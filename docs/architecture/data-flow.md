@@ -41,7 +41,9 @@ producer                                    consumers
 
 ### Reclaim and retries
 
-Every 30 s `worker-discord` and `worker-automation` run `XAUTOCLAIM` (entries idle for 30 s, batches of 50) and `worker-config-sync` does the same for its Admins.cfg streams (60 s idle, `ADMINS_CFG_RECLAIM_*`). `worker-discord` acknowledges an entry after `MAX_DELIVERY_ATTEMPTS = 10` failed deliveries and logs an error. No code writes the `events:dlq` stream; only the key helper `STREAM_NAME.eventsDlq()` and a Redis-primitive test exist.
+Every 30 s `worker-discord` and `worker-automation` run `XAUTOCLAIM` (entries idle for 30 s, batches of 50) and `worker-config-sync` does the same for its Admins.cfg streams (60 s idle, `ADMINS_CFG_RECLAIM_*`). `worker-discord` additionally acknowledges an entry after `MAX_DELIVERY_ATTEMPTS = 10` failed webhook deliveries and logs an error.
+
+The sweep of `worker-log-ingest`, `worker-automation` and `worker-discord` (notify and role-sync) is one shared implementation, `reclaimPendingEntries` in `packages/worker-kit/src/stream-reclaim.ts`. It follows the `XAUTOCLAIM` cursor to the end (at most 20 pages of 50 per sweep), so entries behind a block of poison entries are still retried, and it reads each entry's delivery count with `XPENDING`. An entry whose handler throws on its 10th delivery (or that is already past 10 when claimed, i.e. it crashed the process) is copied to the `events:dlq` stream (`XADD ... MAXLEN ~ 10000`) with `stream`, `group`, `entry_id`, `deliveries`, `reason` (the error message), `dead_lettered_at` and `fields` (the original field list as JSON), then `XACK`ed and logged at `warn`. `worker-config-sync` and `worker-diag-flush` keep their own sweeps.
 
 ## Install flow (end to end)
 

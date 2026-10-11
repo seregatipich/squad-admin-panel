@@ -1,5 +1,10 @@
 import { DEDUP_KEY, DEDUP_TTL_SECONDS } from '@squad/shared-types';
-import { discoverEventStreams, ensureConsumerGroup, parseStreamEnvelope } from '@squad/worker-kit';
+import {
+  discoverEventStreams,
+  ensureConsumerGroup,
+  parseStreamEnvelope,
+  reclaimPendingEntries,
+} from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
@@ -164,12 +169,14 @@ async function processEntry(
  * delivered to — and processes each exactly like a freshly-read entry. Used
  * both as a boot-time sweep (picks up anything orphaned by a prior crash)
  * and periodically during the loop (catches a consumer that dies mid-run).
+ * An entry whose processing keeps throwing is dead-lettered by
+ * `reclaimPendingEntries` after `MAX_DELIVERY_ATTEMPTS` deliveries.
  *
  * @returns `false` when Redis answered `NOGROUP` (the stream key was deleted
  *   and recreated, so the group is gone and must be created again), `true`
  *   otherwise.
  */
-async function reclaimPendingEntries(
+async function reclaimStreamPending(
   deps: NotifyDeps,
   stream: string,
   group: string,
@@ -178,34 +185,24 @@ async function reclaimPendingEntries(
   batchSize: number,
   onDelivery?: (result: DeliveryResult) => void,
 ): Promise<boolean> {
-  const { redis, log } = deps;
-  let claimed: [string, string[]][];
   try {
-    const result = (await redis.xautoclaim(
-      stream,
-      group,
-      consumer,
-      minIdleMs,
-      '0-0',
-      'COUNT',
-      batchSize,
-    )) as [string, [string, string[]][], string[]];
-    claimed = result?.[1] ?? [];
+    await reclaimPendingEntries(
+      deps.redis,
+      deps.log,
+      {
+        stream,
+        group,
+        consumer,
+        minIdleMs,
+        batchSize,
+        maxDeliveries: MAX_DELIVERY_ATTEMPTS,
+      },
+      (id, fields) => processEntry(deps, stream, group, id, fields, onDelivery),
+    );
   } catch (err) {
     const message = (err as Error).message;
     if (message.includes('NOGROUP')) return false;
-    log.warn({ stream, err: message }, 'xautoclaim failed');
-    return true;
-  }
-  for (const [id, fields] of claimed) {
-    try {
-      await processEntry(deps, stream, group, id, fields, onDelivery);
-    } catch (err) {
-      log.error(
-        { err: (err as Error).message, stream, id },
-        'reclaimed entry processing failed; left pending for the next reclaim sweep',
-      );
-    }
+    deps.log.warn({ stream, err: message }, 'xautoclaim failed');
   }
   return true;
 }
@@ -328,7 +325,7 @@ export async function runNotifyLoop(opts: RunNotifyLoopOpts): Promise<void> {
     if (now() >= nextReclaimAt) {
       nextReclaimAt = now() + reclaimIntervalMs;
       for (const stream of readable) {
-        const groupExists = await reclaimPendingEntries(
+        const groupExists = await reclaimStreamPending(
           opts,
           stream,
           group,
