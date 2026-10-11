@@ -21,9 +21,14 @@ decision per match: the unique `match_id` index is the idempotency guard
 (`INSERT ... ON CONFLICT DO NOTHING RETURNING` — no returned id means another
 tick owns the match), `candidate_snapshot`/`rng_seed` make the pick
 reproducible, and `applied`/`failure_reason` record the outcome
-(`depot_update`, `rcon_enqueue_failed`). Ticks audit with system actor label
+(`depot_update`, `rcon_enqueue_failed`). A `rcon_enqueue_failed` pick is
+retried on later ticks under the same `map-vote:<matchId>` request id until
+the match has had 3 enqueue attempts (counted in memory, so a restarted worker
+grants a fresh budget); a successful retry sets `applied` and clears
+`failure_reason`. Ticks audit with system actor label
 `map-vote-scheduler` (`server.map_vote.applied` / `.skip_depot_update` /
-`.no_candidates`).
+`.no_candidates`, the last once per match); one server's failure is reported as
+`map_vote.server_failed` and does not stop the others.
 
 ## AUTO-2 / MSG-4 scheduled tasks
 

@@ -31,7 +31,13 @@ function fakeRedis(entries: Array<[string, string[]]>) {
     acked,
     statusWrites,
     xgroup: vi.fn(async () => 'OK'),
-    xautoclaim: vi.fn(async () => ['0-0', [], []]),
+    xautoclaim: vi.fn(
+      async (..._args: unknown[]): Promise<[string, Array<[string, string[]]>, string[]]> => [
+        '0-0',
+        [],
+        [],
+      ],
+    ),
     xreadgroup: vi.fn(async () => {
       if (served) return null;
       served = true;
@@ -188,7 +194,7 @@ describe('runRoleSyncLoop', () => {
     },
   );
 
-  it('creates its consumer group on the dedicated role-sync stream', async () => {
+  it('creates its consumer group at the start of the dedicated role-sync stream', async () => {
     const redis = fakeRedis([]);
     await runRoleSyncLoop(makeOpts(redis));
 
@@ -196,7 +202,7 @@ describe('runRoleSyncLoop', () => {
       'CREATE',
       'discord:role-sync',
       ROLE_SYNC_CONSUMER_GROUP,
-      '$',
+      '0',
       'MKSTREAM',
     );
   });
@@ -222,6 +228,24 @@ describe('runRoleSyncLoop', () => {
     await runRoleSyncLoop(makeOpts(redis, { shouldStop: () => iterations++ > 1 }));
 
     expect(redis.xgroup).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps handling reclaimed requests after one of them throws', async () => {
+    const redis = fakeRedis([]);
+    redis.xautoclaim.mockResolvedValueOnce([
+      '0-0',
+      [
+        ['9-1', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })]],
+        ['9-2', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.revoke' })]],
+      ],
+      [],
+    ]);
+    syncPlayerMock.mockRejectedValueOnce(new Error('discord 500'));
+
+    await runRoleSyncLoop(makeOpts(redis));
+
+    expect(syncPlayerMock).toHaveBeenCalledTimes(2);
+    expect(redis.acked).toEqual(['9-2']);
   });
 
   it('coalesces several full-reconcile requests in one batch into a single sweep (#886)', async () => {

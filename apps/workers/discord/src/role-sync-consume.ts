@@ -115,7 +115,9 @@ export interface RunRoleSyncLoopOpts {
  *
  * The consumer group is created inside the loop and retried on failure (for
  * example `LOADING` right after a Redis restart), so a transient Redis error
- * never ends the loop.
+ * never ends the loop. Requests a dead consumer left pending are reclaimed
+ * with XAUTOCLAIM; each reclaimed request is isolated, so one that keeps
+ * failing never blocks the others.
  */
 export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> {
   const {
@@ -137,11 +139,14 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
 
   // Created inside the loop, not once up front: a Redis that is still loading
   // its dataset (or that lost the group) must delay the loop, not end it
-  // while the heartbeat keeps reporting the worker healthy (#1292).
+  // while the heartbeat keeps reporting the worker healthy (#1292). A new group
+  // starts at `0`, so requests the API queued before it existed are still
+  // served; replaying one is harmless because a sync drives roles to the
+  // panel's current state.
   let groupReady = false;
   const ensureGroup = async (): Promise<void> => {
     await redis
-      .xgroup('CREATE', DISCORD_ROLE_SYNC_STREAM, group, '$', 'MKSTREAM')
+      .xgroup('CREATE', DISCORD_ROLE_SYNC_STREAM, group, '0', 'MKSTREAM')
       .catch((err: Error) => {
         if (!String(err.message).includes('BUSYGROUP')) throw err;
       });
@@ -228,7 +233,15 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
         reclaimBatchSize,
       )) as [string, [string, string[]][], string[]];
       for (const [id, fields] of claimed?.[1] ?? []) {
-        await processEntry(id, fields, reclaimBatch);
+        // One entry that keeps throwing must not wedge the reclaimed entries after it.
+        try {
+          await processEntry(id, fields, reclaimBatch);
+        } catch (err) {
+          log.error(
+            { err: (err as Error).message, id },
+            'reclaimed role-sync request failed; left pending for the next reclaim',
+          );
+        }
       }
     } catch (err) {
       const message = (err as Error).message;

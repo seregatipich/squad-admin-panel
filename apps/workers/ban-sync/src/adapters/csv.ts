@@ -1,5 +1,5 @@
 import type { ParsedBan, ParseResult } from './index.js';
-import { unixSecondsToDate } from './json-generic.js';
+import { parseTimestamp, unixSecondsToDate } from './json-generic.js';
 
 interface CsvColumns {
   steam_id64?: number | string;
@@ -97,8 +97,7 @@ function asDate(value: string | undefined): Date | null {
   const str = asString(value);
   if (!str) return null;
   if (/^\d+$/.test(str)) return unixSecondsToDate(Number(str));
-  const parsed = new Date(str);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  return parseTimestamp(str);
 }
 
 function columnIndex(column: number | string | undefined, header: string[] | null): number | null {

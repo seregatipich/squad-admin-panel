@@ -36,17 +36,21 @@ FROM external_ban_sources;
 | `unsupported ban source format: <format>` | The `format` column holds a value no adapter handles. |
 | `<format>: invalid JSON (...)` | The body is not JSON. |
 | `<format>: parser_config...` | The source's `parser_config` has a wrongly typed key. |
+| `<format>: parser_config.list_path "<path>" is not an array` / `<format>: the JSON root is not an array` | The JSON does not hold a list where `list_path` points: a wrong `list_path`, or an error or maintenance payload. |
+| `<format>: none of the <n> rows parsed into a ban; ...` | The body had rows but not one became a ban: a renamed CSV header, a wrong field mapping or an HTML page instead of the list. |
+| `refusing to apply: the source returned no bans while <n> are active` / `refusing to apply: the sync would revoke <x> of <n> active bans` | The mass-revoke guard refused the merge (see [flows.md](flows.md#syncing-one-source-syncsource)). Check the source; if it really dropped its bans, disable or delete it, since there is no per-source override. |
 | `unsupported encryption version: <v>` or a GCM authentication failure | `auth_header_encrypted` cannot be decrypted, usually because `APP_ENCRYPTION_KEY` differs from the key that encrypted it. |
 
-Note that a list that downloads fine but contains only unparseable lines is not an error: the sync succeeds with a high `skipped` count and revokes every ban that is no longer present. Check the `bansync.completed` event payload (`skipped`) when a source suddenly loses all its bans.
+A list that downloads fine but contains only unparseable lines, or an empty list while the source has active bans, is an error, so it never revokes the source's bans. A partly parseable list still succeeds with a `skipped` count; check the `bansync.completed` event payload (`skipped`) when a source loses many bans.
 
 ## A manual sync does nothing
 
 - The API answers `409 sync_already_queued` when a request for the same source arrived in the last 60 s (key `bansync:manual:pending:<sourceId>`).
-- Check that the worker is consuming: `redis-cli XINFO GROUPS bansync:manual` shows group `ban-sync`, its consumers, `pending` and `last-delivered-id`. The group is created with `$`, so jobs added before the group existed are not delivered.
+- Check that the worker is consuming: `redis-cli XINFO GROUPS bansync:manual` shows group `ban-sync`, its consumers, `pending` and `last-delivered-id`. The group is created at `0`, so jobs added before the group existed are still delivered.
 - `manual ban-sync skipped: source already syncing` in the logs means the scheduled tick (or an earlier manual job) had the source in flight; the job was acknowledged without a second sync.
 - `manual sync requested for unknown source` or `malformed bansync:manual job; acked without a sync` means the job was dropped (and acknowledged).
-- Entries that stay `pending` after an `XACK` failure (`manual ban-sync job could not be acknowledged; left pending`) are not re-read by this worker.
+- `manual ban-sync already satisfied` means the source synced after the job was queued; the job was acknowledged without a second sync.
+- Entries that stay `pending` after an `XACK` failure (`manual ban-sync job could not be acknowledged; left pending`) are reclaimed with `XAUTOCLAIM` once idle for 60 s.
 
 ## Failure alert did not arrive
 
@@ -54,7 +58,7 @@ The alert is raised only on exactly the third consecutive failure and only when 
 
 ## `ban-sync side effect failed` warnings
 
-Logged with `{ step, sourceId }`. These steps (`cache_invalidation`, `publish_completed`, `diag_completed`, `status_error`, `publish_failed`, `diag_failed`, `failure_alert`) never change the sync outcome; a failing `status_error` step means the error could not be written to the source row (database trouble) and `last_sync_error` will be stale.
+Logged with `{ step, sourceId }`. These steps (`status_ok`, `cache_invalidation`, `publish_completed`, `diag_completed`, `status_error`, `publish_failed`, `diag_failed`, `failure_alert`) never change the sync outcome; a failing `status_error` step means the error could not be written to the source row (database trouble) and `last_sync_error` will be stale.
 
 ## Worker exits or restarts in a loop
 

@@ -48,6 +48,10 @@ const RECLAIM_MIN_IDLE_MS = positiveIntEnv('ADMINS_CFG_RECLAIM_MIN_IDLE_MS', 60_
 // relay is the sole publisher for Admins.cfg streams.
 const RELAY_INTERVAL_MS = positiveIntEnv('ADMINS_CFG_RELAY_INTERVAL_MS', 1_000);
 const RELAY_XADD_TIMEOUT_MS = positiveIntEnv('ADMINS_CFG_RELAY_XADD_TIMEOUT_MS', 5_000);
+// How long shutdown waits for in-flight sweeps and the outbox relay before it
+// closes the bridge and Redis under them. A sweep stops between servers once
+// shutdown starts, so this only has to cover the server in progress.
+const SHUTDOWN_SWEEP_WAIT_MS = 20_000;
 // Stable across restarts (one worker instance): a fresh name per start would
 // leave a dead consumer entry behind in every stream's group after each deploy.
 const CONSUMER_NAME = 'config-sync';
@@ -256,18 +260,24 @@ async function main() {
     }
   }
 
+  // Sweeps in progress, so shutdown can wait for them before closing the
+  // bridge and Redis they are using.
+  const sweepsInFlight = new Set<Promise<void>>();
+  let stopped = false;
+
   // Sweeps can outlast their interval (bridge and RCON waits). Skipping a tick
   // while the previous pass runs keeps two passes from replaying the same work.
   function skipWhileRunning(sweep: () => Promise<void>): () => Promise<void> {
-    let running = false;
-    return async () => {
-      if (running) return;
-      running = true;
-      try {
-        await sweep();
-      } finally {
-        running = false;
-      }
+    let running: Promise<void> | null = null;
+    return () => {
+      if (running || stopped) return Promise.resolve();
+      const pass = sweep().finally(() => {
+        running = null;
+        sweepsInFlight.delete(pass);
+      });
+      running = pass;
+      sweepsInFlight.add(pass);
+      return pass;
     };
   }
 
@@ -284,6 +294,7 @@ async function main() {
     //       earlier messages must still get replayed once the bridge
     //       comes back.
     for (const serverId of activeServerIds) {
+      if (stopped) return;
       // Honour the server's failure backoff, like the read path and drift sweep:
       // replaying an unreachable server's messages every pass only adds bridge
       // load and `sync_failed` audit rows.
@@ -355,6 +366,7 @@ async function main() {
 
   async function driftSweep(): Promise<void> {
     for (const serverId of activeServerIds) {
+      if (stopped) return;
       if (shouldSkip(serverId)) continue;
       try {
         const result = await syncServerAdminsCfg(ctx, serverId, {
@@ -379,6 +391,7 @@ async function main() {
 
   async function configDriftSweep(): Promise<void> {
     for (const serverId of activeServerIds) {
+      if (stopped) return;
       try {
         const status = await sweepServerConfigDrift(ctx, serverId);
         const drifted = Object.entries(status.files)
@@ -397,13 +410,34 @@ async function main() {
   const guardedDriftSweep = skipWhileRunning(driftSweep);
   const guardedConfigDriftSweep = skipWhileRunning(configDriftSweep);
 
-  let stopped = false;
   let refreshTimer: NodeJS.Timeout | null = null;
   let driftTimer: NodeJS.Timeout | null = null;
   let configDriftTimer: NodeJS.Timeout | null = null;
   let reclaimTimer: NodeJS.Timeout | null = null;
   let relayTimer: NodeJS.Timeout | null = null;
   let stopHeartbeat = () => {};
+  /**
+   * Waits, at most `SHUTDOWN_SWEEP_WAIT_MS`, for the sweeps and the outbox
+   * relay in progress, so closing the bridge and Redis does not cut a sync
+   * off between its file write and its bookkeeping.
+   */
+  async function waitForInFlightWork(): Promise<void> {
+    const inFlight = [...sweepsInFlight, ...(relayInFlight ? [relayInFlight] : [])];
+    if (inFlight.length === 0) return;
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), SHUTDOWN_SWEEP_WAIT_MS);
+    });
+    const outcome = await Promise.race([Promise.allSettled(inFlight), timedOut]);
+    clearTimeout(timer);
+    if (outcome === 'timeout') {
+      log.warn(
+        { inFlight: inFlight.length, waitMs: SHUTDOWN_SWEEP_WAIT_MS },
+        'shutdown closed connections under sweeps still running',
+      );
+    }
+  }
+
   const shutdown = createGracefulShutdownController({
     cleanup: async (sig) => {
       stopped = true;
@@ -414,6 +448,7 @@ async function main() {
       if (configDriftTimer) clearInterval(configDriftTimer);
       if (reclaimTimer) clearInterval(reclaimTimer);
       if (relayTimer) clearInterval(relayTimer);
+      await waitForInFlightWork();
       await bridge.close().catch(() => undefined);
       await relayRedis.quit().catch(() => undefined);
       await redis.quit().catch(() => undefined);

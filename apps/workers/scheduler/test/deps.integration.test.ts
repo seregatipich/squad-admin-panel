@@ -7,7 +7,7 @@ import {
   seedSchedule,
   servers,
 } from '@squad/db';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
@@ -16,6 +16,7 @@ import {
   loadEnabledScheduledTasks,
   loadEnabledSeedScheduleEntries,
   pruneScheduledTaskRuns,
+  withLayerRotationLock,
 } from '../src/deps.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -158,6 +159,40 @@ describeIfDb('scheduler loaders exclude soft-deleted servers (#1001)', () => {
 });
 
 describeIfDb('restartServer and run retention (#1002, #1016)', () => {
+  it('restartServer leaves the status of a server deleted during the restart alone', async () => {
+    if (!db) throw new Error('database not configured');
+    const database = db;
+    const racingServerId = randomUUID();
+    await database.insert(servers).values({
+      id: racingServerId,
+      displayName: 'Deps loader — deleted mid-restart',
+      slug: `deps-loader-racing-${racingServerId}`,
+    });
+    const bridge = {
+      containerStop: async () => undefined,
+      // The operator deletes the server while its container restarts.
+      containerStart: async () => {
+        await database
+          .update(servers)
+          .set({ status: 'stopped', deletedAt: new Date() })
+          .where(eq(servers.id, racingServerId));
+      },
+      containerInspect: async () => ({ state: 'exited', running: false }),
+    };
+    const deps = createScheduledTaskDeps(db, { get: async () => null } as never, bridge as never);
+
+    try {
+      await expect(deps.restartServer(racingServerId)).resolves.toBeUndefined();
+      const [row] = await db
+        .select({ status: servers.status })
+        .from(servers)
+        .where(eq(servers.id, racingServerId));
+      expect(row?.status).toBe('stopped');
+    } finally {
+      await db.delete(servers).where(eq(servers.id, racingServerId));
+    }
+  });
+
   it('restartServer flips the server status to starting', async () => {
     if (!db) throw new Error('database not configured');
     const bridge = {
@@ -198,5 +233,38 @@ describeIfDb('restartServer and run retention (#1002, #1016)', () => {
       .where(eq(scheduledTaskRuns.taskId, task.id));
     expect(left).toHaveLength(1);
     expect(left[0]?.executedAt.getUTCFullYear()).toBe(2026);
+  });
+});
+
+describeIfDb('withLayerRotationLock', () => {
+  it('waits for the advisory lock the API config editor holds on LayerRotation.cfg', async () => {
+    if (!db) throw new Error('database not configured');
+    const database = db;
+    const serverId = randomUUID();
+    let releaseEditor: (() => void) | undefined;
+    const editorHoldsLock = new Promise<void>((locked) => {
+      // The exact key expression of withConfigFileLock in apps/api/src/lib/server-configs/write.ts.
+      void database.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended('config-write:' || ${serverId} || ':' || ${'LayerRotation.cfg'}, 0))`,
+        );
+        locked();
+        await new Promise<void>((release) => {
+          releaseEditor = release;
+        });
+      });
+    });
+    await editorHoldsLock;
+
+    let workerRan = false;
+    const worker = withLayerRotationLock(db, serverId, async () => {
+      workerRan = true;
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(workerRan).toBe(false);
+
+    releaseEditor?.();
+    await worker;
+    expect(workerRan).toBe(true);
   });
 });

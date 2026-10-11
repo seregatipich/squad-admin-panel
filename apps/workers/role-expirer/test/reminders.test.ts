@@ -68,6 +68,9 @@ function makeDeps(opts: {
       },
     ),
     publishAlertFrame: vi.fn().mockResolvedValue(undefined),
+    releaseAdminAlert: vi.fn(async (claim: Omit<ExpiryNotificationClaim, 'recipient'>) => {
+      claimed.delete(claimKey({ ...claim, recipient: 'admin' }));
+    }),
     diag: { emit: vi.fn().mockResolvedValue(undefined) },
   } satisfies RoleExpiryReminderDeps;
   return { deps, claimed };
@@ -184,13 +187,57 @@ describe('runRoleExpiryReminderTick', () => {
     );
   });
 
-  it('emits a failure diagnostic and rethrows when a dep fails', async () => {
+  it('emits a failure diagnostic and rethrows when the grant scan fails', async () => {
     const { deps } = makeDeps({ grants: [grantExpiringIn(2.5 * DAY_MS)] });
-    deps.claimAdminAlert.mockRejectedValueOnce(new Error('db down'));
+    deps.findExpiringGrants.mockRejectedValueOnce(new Error('db down'));
 
     await expect(runRoleExpiryReminderTick(deps)).rejects.toThrow('db down');
     expect(deps.diag.emit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'role_expirer.reminders_failed', severity: 'error' }),
     );
+  });
+
+  it('reports a failing grant and still reminds about the next one', async () => {
+    const otherPlayer = '019e0000-0000-7000-8000-000000000303';
+    const { deps } = makeDeps({
+      grants: [
+        grantExpiringIn(2.5 * DAY_MS),
+        { ...grantExpiringIn(2 * DAY_MS), playerId: otherPlayer },
+      ],
+    });
+    deps.claimAdminAlert.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(runRoleExpiryReminderTick(deps)).resolves.toEqual({ notified: 1 });
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'role_expirer.reminder_failed', severity: 'error' }),
+    );
+    expect(deps.publishAlertFrame).toHaveBeenCalledWith(
+      expect.objectContaining({ player_id: otherPlayer }),
+    );
+  });
+
+  it('releases the admin claim when the live frame fails, so the next pass re-sends it, and keeps going', async () => {
+    const otherPlayer = '019e0000-0000-7000-8000-000000000302';
+    const { deps, claimed } = makeDeps({
+      grants: [
+        grantExpiringIn(2.5 * DAY_MS),
+        { ...grantExpiringIn(2 * DAY_MS), playerId: otherPlayer },
+      ],
+    });
+    deps.publishAlertFrame.mockRejectedValueOnce(new Error('redis down'));
+
+    const first = await runRoleExpiryReminderTick(deps);
+
+    expect(first.notified).toBe(1);
+    expect(deps.releaseAdminAlert).toHaveBeenCalledOnce();
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'role_expirer.reminder_failed' }),
+    );
+    expect([...claimed].filter((key) => key.endsWith('|admin'))).toHaveLength(1);
+
+    const second = await runRoleExpiryReminderTick(deps);
+
+    expect(second.notified).toBe(1);
+    expect(deps.publishAlertFrame).toHaveBeenCalledTimes(3);
   });
 });

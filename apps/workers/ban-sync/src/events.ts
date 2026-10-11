@@ -47,13 +47,14 @@ export function buildBansyncEnvelope(
  * `(event_id, occurred_at)` primary key, so a retried call is a no-op; no
  * `processed_events` row is written, see #62), then publishes it to
  * `events:global` (with producer-side dedup, mirroring
- * `log-ingest/src/publish.ts`). It is deliberately not published to the `live-bus`
+ * `log-ingest/src/publish.ts`: the claim is released when XADD fails, so a
+ * retry of the same envelope publishes it). It is deliberately not published to the `live-bus`
  * pub/sub channel: that channel is forwarded to every WebSocket viewer, while
  * `bansync.*` payloads name ban sources and fetch errors and have no consumer.
  */
 export async function persistAndPublish(
   db: DatabaseClient,
-  redis: Pick<Redis, 'set' | 'xadd'>,
+  redis: Pick<Redis, 'set' | 'xadd' | 'del'>,
   envelope: EventEnvelope,
 ): Promise<void> {
   await db
@@ -73,7 +74,8 @@ export async function persistAndPublish(
 
   const dedupKey = DEDUP_KEY(EVENT_PERSIST_GROUP, envelope.event_id);
   const claimedForPublish = await redis.set(dedupKey, '1', 'EX', DEDUP_TTL_SECONDS, 'NX');
-  if (claimedForPublish) {
+  if (!claimedForPublish) return;
+  try {
     await redis.xadd(
       STREAM_NAME.eventsGlobal(),
       'MAXLEN',
@@ -83,5 +85,10 @@ export async function persistAndPublish(
       'envelope',
       JSON.stringify(envelope),
     );
+  } catch (err) {
+    // Without this a retried call would see the claim and skip the publish
+    // the failed XADD never made.
+    await redis.del(dedupKey);
+    throw err;
   }
 }

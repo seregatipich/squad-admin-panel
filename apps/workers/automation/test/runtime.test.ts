@@ -17,6 +17,7 @@ import {
   describeIfRedis,
 } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
+  automationRconRequestId,
   createRunMatchDeps,
   loadEnabledAutomationRules,
   resolvePlayerFlags,
@@ -475,5 +476,66 @@ describe('resolvePlayerFlags — lookup keys (fake db)', () => {
     const { db } = fakeDb([[], [{ steamEosConflict: true, roleId: null, roleExpiresAt: null }]]);
     const flags = await resolvePlayerFlags(db, { steamId64: '76561190000000001', eosId: 'eos1' });
     expect(flags).toEqual(['steam_eos_conflict']);
+  });
+});
+
+describe('createRunMatchDeps — RCON request id', () => {
+  it('enqueues under the deterministic request id of the firing, so a redelivery is deduped by worker-rcon', async () => {
+    const xadd = vi.fn(async (..._args: unknown[]) => '1-0');
+    const eventId = '019f9000-0000-7000-8000-000000000001';
+    const ruleId = '019f9000-0000-7000-8000-000000000002';
+    const deps = createRunMatchDeps(
+      {} as DatabaseClient,
+      { xadd } as unknown as Redis,
+      pino({ level: 'silent' }),
+      automationRconRequestId(eventId, ruleId),
+    );
+
+    await deps.enqueueRcon({ serverId: randomUUID(), command: 'AdminWarn', args: ['p', 'x'] });
+    await deps.enqueueRcon({ serverId: randomUUID(), command: 'AdminWarn', args: ['p', 'x'] });
+
+    const requestIds = xadd.mock.calls.map(
+      (call) => JSON.parse(String(call.at(-1))).request_id as string,
+    );
+    expect(requestIds).toEqual([
+      `automation:${eventId}:${ruleId}`,
+      `automation:${eventId}:${ruleId}`,
+    ]);
+  });
+});
+
+describe('processAutomationEnvelope — firing identity', () => {
+  it('passes the triggering event id to runMatch', async () => {
+    const rule = playerCountRule();
+    const runMatch = vi.fn<AutomationRuntimeDeps['runMatch']>(async (match) => ({
+      ruleId: match.ruleId,
+      serverId: match.serverId,
+      matched: match.matched,
+      actionResult: null,
+      dryRun: false,
+      status: 'executed',
+    }));
+    const serverId = randomUUID();
+    const env = envelope({
+      type: 'rcon.players_polled',
+      server_id: serverId,
+      payload: { players: [{}, {}, {}], polled_at: new Date().toISOString(), latency_ms: 5 },
+    });
+
+    await processAutomationEnvelope(
+      {
+        loadRules: async () => [rule],
+        resolvePlayerFlags: async () => [],
+        runMatch,
+        redis: { set: async () => 'OK', del: async () => 1, expire: async () => 1 } as never,
+      },
+      env,
+    );
+
+    expect(runMatch).toHaveBeenCalledWith(
+      expect.objectContaining({ ruleId: rule.id }),
+      { dryRun: false },
+      env.event_id,
+    );
   });
 });
