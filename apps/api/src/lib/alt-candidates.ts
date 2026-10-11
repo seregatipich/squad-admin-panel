@@ -32,27 +32,27 @@ const MATCHES_PER_CANDIDATE_CAP = 20;
 const CANDIDATE_CAP = 1000;
 const DAY_MS = 86_400_000;
 
-interface MatchAggRow {
+type MatchAggRow = {
   candidate_id: string;
   shared_ip_count: string | number;
   ignored_shared_ip_count: string | number;
   min_time_delta_seconds: string | number | null;
   matches: unknown;
-}
+};
 
-interface SharedNameRow {
+type SharedNameRow = {
   candidate_id: string;
   shared_names: string[] | null;
-}
+};
 
-interface CandidateInfoRow {
+type CandidateInfoRow = {
   candidate_id: string;
   current_name: string;
   steam_id64: string | null;
   created_at: Date | string;
   has_active_external_ban: boolean;
   has_permanent_external_ban: boolean;
-}
+};
 
 interface CandidateMatch {
   ip: string;
@@ -62,7 +62,7 @@ interface CandidateMatch {
   ignored: boolean;
 }
 
-interface LinkRow {
+type LinkRow = {
   id: string;
   player_a_id: string;
   player_b_id: string;
@@ -71,7 +71,7 @@ interface LinkRow {
   note: string | null;
   updated_at: Date | string;
   decided_by_name: string | null;
-}
+};
 
 interface CandidateLink {
   id: string;
@@ -148,7 +148,7 @@ export async function computeAltCandidates(
     settingsRow?.coplayOverlapThresholdSeconds ??
     ALT_DETECTION_DEFAULT_COPLAY_OVERLAP_THRESHOLD_SECONDS;
 
-  const matchRows = (await db.execute(sql`
+  const matchRows = await db.execute<MatchAggRow>(sql`
     WITH matches AS (
       SELECT
         b.player_id AS candidate_id,
@@ -195,14 +195,14 @@ export async function computeAltCandidates(
       MIN(delta_seconds) FILTER (WHERE NOT ignored) ASC NULLS LAST,
       candidate_id
     LIMIT ${CANDIDATE_CAP}
-  `)) as unknown as MatchAggRow[];
+  `);
 
   if (matchRows.length === 0) return [];
 
   const candidateIds = matchRows.map((row) => row.candidate_id);
   const candidateIdArray = uuidArrayParam(candidateIds);
 
-  const nameRows = (await db.execute(sql`
+  const nameRows = await db.execute<SharedNameRow>(sql`
     SELECT
       h2.player_id AS candidate_id,
       array_agg(DISTINCT h1.name_normalized) AS shared_names
@@ -211,7 +211,7 @@ export async function computeAltCandidates(
       ON h2.name_normalized = h1.name_normalized AND h2.player_id <> h1.player_id
     WHERE h1.player_id = ${target.id} AND h2.player_id = ANY(${candidateIdArray})
     GROUP BY h2.player_id
-  `)) as unknown as SharedNameRow[];
+  `);
   const sharedNamesByCandidate = new Map(
     nameRows.map((row) => [row.candidate_id, row.shared_names ?? []]),
   );
@@ -225,7 +225,10 @@ export async function computeAltCandidates(
   const fromDay = new Date(Date.parse(`${toDay}T00:00:00.000Z`) - (COPLAY_WINDOW_DAYS - 1) * DAY_MS)
     .toISOString()
     .slice(0, 10);
-  const coplayRows = (await db.execute(sql`
+  const coplayRows = await db.execute<{
+    candidate_id: string;
+    overlap_seconds: string | number;
+  }>(sql`
     SELECT
       CASE WHEN pc.player_a_id = ${target.id} THEN pc.player_b_id ELSE pc.player_a_id END
         AS candidate_id,
@@ -237,21 +240,21 @@ export async function computeAltCandidates(
     )
       AND pc.window_start >= ${fromDay}::date
     GROUP BY candidate_id
-  `)) as unknown as Array<{ candidate_id: string; overlap_seconds: string | number }>;
+  `);
   const coplayOverlapByCandidate = new Map(
     coplayRows.map((row) => [row.candidate_id, Number(row.overlap_seconds)]),
   );
 
-  const [lastBanRow] = (await db.execute(sql`
+  const [lastBanRow] = await db.execute<{ last_ban_at: Date | string | null }>(sql`
     SELECT MAX(created_at) AS last_ban_at
     FROM moderation_actions
     WHERE player_id = ${target.id}
       AND action_type = 'ban'
       AND reverted_at IS NULL
-  `)) as unknown as Array<{ last_ban_at: Date | string | null }>;
+  `);
   const lastBanAt = lastBanRow?.last_ban_at ? new Date(lastBanRow.last_ban_at) : null;
 
-  const linkRows = (await db.execute(sql`
+  const linkRows = await db.execute<LinkRow>(sql`
     SELECT
       pl.id,
       pl.player_a_id,
@@ -264,7 +267,7 @@ export async function computeAltCandidates(
     FROM player_links pl
     LEFT JOIN players creator ON creator.id = pl.created_by
     WHERE pl.player_a_id = ${target.id} OR pl.player_b_id = ${target.id}
-  `)) as unknown as LinkRow[];
+  `);
   const linkByCandidate = new Map<string, CandidateLink>(
     linkRows.map((row) => {
       const counterpartId = row.player_a_id === target.id ? row.player_b_id : row.player_a_id;
@@ -282,7 +285,7 @@ export async function computeAltCandidates(
     }),
   );
 
-  const infoRows = (await db.execute(sql`
+  const infoRows = await db.execute<CandidateInfoRow>(sql`
     SELECT
       p.id AS candidate_id,
       p.canonical_name AS current_name,
@@ -300,7 +303,7 @@ export async function computeAltCandidates(
       ) AS has_permanent_external_ban
     FROM players p
     WHERE p.id = ANY(${candidateIdArray})
-  `)) as unknown as CandidateInfoRow[];
+  `);
   const infoByCandidate = new Map(infoRows.map((row) => [row.candidate_id, row]));
   const modBanByCandidate = await loadModerationBanStates(db, candidateIds);
 

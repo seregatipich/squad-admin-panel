@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { EventEnvelope } from '@squad/shared-types';
 import { describe, expect, it, vi } from 'vitest';
-import { type DispatchDeps, dispatchEnvelope, parseStreamEnvelope } from '../src/dispatch.js';
+import { type DispatchDeps, dispatchEnvelope } from '../src/dispatch.js';
 import { PluginRegistry } from '../src/registry.js';
 
 function makeEnvelope(overrides?: Partial<EventEnvelope>): EventEnvelope {
@@ -25,26 +25,6 @@ function makeLogger() {
 function makeDeps(registry: PluginRegistry, pluginTimeoutMs?: number): DispatchDeps {
   return { redis: {} as never, registry, log: makeLogger(), pluginTimeoutMs };
 }
-
-describe('parseStreamEnvelope', () => {
-  it('parses a valid envelope field pair', () => {
-    const envelope = makeEnvelope();
-    const parsed = parseStreamEnvelope(['envelope', JSON.stringify(envelope)]);
-    expect(parsed).toEqual(envelope);
-  });
-
-  it('returns null when the envelope field is missing', () => {
-    expect(parseStreamEnvelope(['other', 'value'])).toBeNull();
-  });
-
-  it('returns null on invalid JSON', () => {
-    expect(parseStreamEnvelope(['envelope', '{not json'])).toBeNull();
-  });
-
-  it('returns null when the JSON does not match the envelope schema', () => {
-    expect(parseStreamEnvelope(['envelope', JSON.stringify({ foo: 'bar' })])).toBeNull();
-  });
-});
 
 describe('dispatchEnvelope', () => {
   it('delivers the exact envelope to a subscribed plugin with full permissions', async () => {

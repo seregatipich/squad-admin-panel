@@ -87,6 +87,12 @@ Every worker contract test uses
 The shared test clears the heartbeat key, waits for a newly published
 heartbeat, sends `SIGTERM` twice and requires a clean exit with code `0`.
 
+
+Workers that read the domain event streams as a consumer group (worker-discord, worker-automation)
+share `parseStreamEnvelope`, `ensureConsumerGroup`, `discoverEventStreams` and `LIVE_SERVER_STREAM`
+from the same package (`src/event-streams.ts`); the sidecar's `:shadow` stream is excluded in
+exactly one place.
+
 ## Implemented workers
 
 Every directory under `apps/workers/` (except `_test-shared`) has a row here, 21 in total. Nineteen of them have a `worker-<name>` service in `docker/compose.yml`; `stats` is implemented but has no compose service, and `backup` is a placeholder (see below).

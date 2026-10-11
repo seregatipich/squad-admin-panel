@@ -86,7 +86,7 @@ const usersRoutes: FastifyPluginAsync = async (app) => {
         ORDER BY p.last_seen_at DESC, p.id DESC
         LIMIT ${limit + 1}
       `);
-      const fetched = rows as unknown as UserRow[];
+      const fetched = rows;
       const page = fetched.slice(0, limit);
       const last = page.at(-1);
       if (fetched.length > limit && last) {

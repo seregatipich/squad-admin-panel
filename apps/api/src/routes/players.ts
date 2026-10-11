@@ -51,7 +51,7 @@ const listQuery = z.object({
 });
 const searchQuery = z.object({ q: z.string().trim().min(3).max(64) });
 
-interface PlayerSearchRow {
+type PlayerSearchRow = {
   id: string;
   steam_id64: string | null;
   canonical_name: string;
@@ -59,7 +59,7 @@ interface PlayerSearchRow {
   last_seen_at: string | null;
   clan_id: string | null;
   clan_name: string | null;
-}
+};
 
 interface CountryRow {
   countryCode: string | null;
@@ -182,7 +182,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const q = req.query.q.trim();
       const exactMatch = q.toLowerCase();
       const namePattern = `%${escapeLike(normalizePlayerName(q))}%`;
-      const rows = (await app.db.execute(sql`
+      const rows = await app.db.execute<PlayerSearchRow>(sql`
         SELECT p.id, p.steam_id64::text AS steam_id64, p.canonical_name, p.eos_id,
                p.last_seen_at::text AS last_seen_at,
                cm.clan_id, c.name AS clan_name
@@ -198,7 +198,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
            )
         ORDER BY p.last_seen_at DESC
         LIMIT 25
-      `)) as unknown as PlayerSearchRow[];
+      `);
       return {
         items: rows.map((row) => ({
           id: row.id,
@@ -350,7 +350,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         FROM players p LEFT JOIN roles r ON r.id = p.role_id
         WHERE p.id = ${id}
       `);
-      const r = (rows as unknown as RoleRow[])[0];
+      const r = rows[0];
       if (!r?.role_id) return { role: null };
       return {
         role: {

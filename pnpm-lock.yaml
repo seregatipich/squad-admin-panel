@@ -139,6 +139,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@squad/worker-kit':
+        specifier: workspace:*
+        version: link:../../packages/worker-kit
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.4
@@ -275,6 +278,9 @@ importers:
       '@squad/shared-types':
         specifier: workspace:*
         version: link:../../../packages/shared-types
+      '@squad/worker-kit':
+        specifier: workspace:*
+        version: link:../../../packages/worker-kit
       drizzle-orm:
         specifier: ^0.45.3
         version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9)
@@ -1178,6 +1184,9 @@ importers:
       '@squad/shared-config':
         specifier: workspace:*
         version: link:../shared-config
+      '@squad/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
       drizzle-orm:
         specifier: ^0.45.3
         version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9)
