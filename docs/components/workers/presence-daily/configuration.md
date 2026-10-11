@@ -24,7 +24,6 @@ Do not set the variable on the long-running service: it would repeat the rebuild
 | Tick interval | 3 600 000 ms (1 h) | `TICK_INTERVAL_MS` in `src/index.ts`; not configurable |
 | Tick overlap policy | `'allow'` | tick definition in `runWorker`; ticks may overlap |
 | Recompute window | yesterday and today (UTC) | `recentPresenceWindow`, `recentCoplayWindow` in `@squad/db` |
-| Session lookback for partition pruning | 2 days | `SESSION_PRUNE_LOOKBACK_SECONDS` in `packages/db/src/session-window.ts` |
 | Postgres pool size | 1 | `postgres: { options: { max: 1 } }` in `runWorker` |
 | Heartbeat interval / TTL | 5 s / 30 s | `HEARTBEAT_INTERVAL_MS`, `HEARTBEAT_TTL_SECONDS` in `@squad/shared-config` |
 | Postgres shutdown wait | 5 s | `POSTGRES_END_TIMEOUT_SECONDS` in `@squad/worker-kit` |
