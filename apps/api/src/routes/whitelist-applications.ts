@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
+import { idParam } from '../lib/id-param.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { requestUser } from '../lib/request-user.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
@@ -44,8 +45,6 @@ const settingsBody = z.object({
   enabled: z.boolean(),
   default_days: z.number().int().min(1).max(3650).nullable(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 const patchBody = z.object({
   status: z.enum(['approved', 'rejected']),
@@ -97,11 +96,11 @@ function serializeApplication(row: ApplicationRow) {
     review_note: row.reviewNote,
     granted_role_id: row.grantedRoleId,
     granted_role_name: row.grantedRoleName,
-    granted_until: row.grantedUntil ? row.grantedUntil.toISOString() : null,
+    granted_until: row.grantedUntil?.toISOString() ?? null,
     source: row.source,
     verified: row.verified,
     created_at: row.createdAt.toISOString(),
-    decided_at: row.decidedAt ? row.decidedAt.toISOString() : null,
+    decided_at: row.decidedAt?.toISOString() ?? null,
   };
 }
 

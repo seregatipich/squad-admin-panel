@@ -6,8 +6,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
 import { decodeJsonCursor, encodeJsonCursor } from '../lib/cursor.js';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const LIMIT_DEFAULT = 50;
 const LIMIT_MAX = 100;
@@ -51,8 +52,6 @@ const listQuery = z.object({
 
 const countQuery = z.object(filterShape);
 const exportQuery = z.object({ ...filterShape, format: z.literal('csv').default('csv') });
-const idParam = z.object({ id: z.guid() });
-
 type FilterInput = z.infer<typeof countQuery>;
 
 const STAT_KEYS = ['kills', 'deaths', 'teamkills', 'wounds', 'revives'] as const;
@@ -64,7 +63,7 @@ function buildFilters(query: FilterInput): SQL[] {
     clauses.push(inArray(matches.serverId, query.serverIds));
   }
   if (query.layer) {
-    clauses.push(sql`${matches.layer} ILIKE ${`%${escapeLike(query.layer)}%`} ESCAPE '\\'`);
+    clauses.push(sql`${matches.layer} ILIKE ${containsPattern(query.layer)} ESCAPE '\\'`);
   }
   if (query.dateFrom) clauses.push(gte(matches.startedAt, query.dateFrom));
   if (query.dateTo) clauses.push(lte(matches.startedAt, query.dateTo));
@@ -188,7 +187,7 @@ function serializeMatch(row: MatchListRow) {
     winner: row.winner,
     is_seed: row.isSeed,
     started_at: row.startedAt.toISOString(),
-    ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+    ended_at: row.endedAt?.toISOString() ?? null,
     duration_seconds: row.durationSeconds,
     end_reason: row.endReason,
   };
@@ -297,7 +296,7 @@ function csvRow(row: MatchListRow): string {
     row.winner,
     row.isSeed,
     row.startedAt.toISOString(),
-    row.endedAt ? row.endedAt.toISOString() : null,
+    row.endedAt?.toISOString() ?? null,
     row.durationSeconds,
     row.endReason,
   ];
@@ -484,7 +483,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
         team: entry.team,
         squad_name: entry.squadName,
         play_seconds: entry.playSeconds,
-        left_at: entry.leftAt ? entry.leftAt.toISOString() : null,
+        left_at: entry.leftAt?.toISOString() ?? null,
         left_early: isLeftEarly(entry.leftAt, match.endedAt),
         kills: entry.kills,
         deaths: entry.deaths,

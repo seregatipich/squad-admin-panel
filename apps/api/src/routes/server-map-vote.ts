@@ -15,7 +15,6 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireChangemap } from '../lib/map-guards.js';
 import {
   MAP_VOTE_VERSION_FILENAME,
   type MapVoteSnapshot,
@@ -214,11 +213,12 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/settings',
     {
       schema: { params: serverIdParams, body: settingsBody },
-      config: { audit: { action: 'server.map_vote.settings.write', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map_vote.settings.write', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const { serverId } = req.params;
       const body = req.body;
 
@@ -264,11 +264,12 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/candidates',
     {
       schema: { params: serverIdParams, body: candidatesBody },
-      config: { audit: { action: 'server.map_vote.candidates.write', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map_vote.candidates.write', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
       const { serverId } = req.params;
       const { candidates, confirm_deprecated } = req.body;
@@ -462,11 +463,12 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map-vote/versions/:versionId/restore',
     {
       schema: { params: versionParams, body: restoreBody },
-      config: { audit: { action: 'server.map_vote.restore', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map_vote.restore', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
       const { serverId, versionId } = req.params;
 

@@ -5,8 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { clanAccess } from '../../lib/clans/access.js';
 import { clanIdParams, RESERVE_SQUAD_PERMISSION_KEY, toClanDto } from '../../lib/clans/common.js';
-import { requestUser } from '../../lib/request-user.js';
-import { escapeLike } from '../../lib/sql-like.js';
+import { containsPattern } from '../../lib/sql-like.js';
 
 /**
  * Query of `GET /api/v1/clans/:id`. `include=members` (the default, so existing
@@ -40,14 +39,9 @@ const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: clanListQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
+    async (req) => {
       const { q, sort, order, page, limit } = req.query;
-      const needle = q ? `%${escapeLike(q.toLowerCase())}%` : null;
+      const needle = q ? containsPattern(q.toLowerCase()) : null;
       const where = and(
         isNull(clans.deletedAt),
         needle
@@ -95,7 +89,7 @@ const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
           tags: r.tags,
           description: r.description,
           max_priority_slots: r.maxPrioritySlots,
-          priority_expires_at: r.priorityExpiresAt ? r.priorityExpiresAt.toISOString() : null,
+          priority_expires_at: r.priorityExpiresAt?.toISOString() ?? null,
           is_tag_protected: r.isTagProtected,
           is_public: r.isPublic,
           primary_server_id: r.primaryServerId,
@@ -116,11 +110,6 @@ const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.code(404);
@@ -169,11 +158,6 @@ const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/clans/:id/online',
     { schema: { params: clanIdParams }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.code(404);

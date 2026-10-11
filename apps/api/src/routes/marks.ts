@@ -38,7 +38,7 @@ function serializeMark(row: PlayerMarkRow) {
     created_by: row.createdBy,
     created_at: row.createdAt.toISOString(),
     cleared_by: row.clearedBy,
-    cleared_at: row.clearedAt ? row.clearedAt.toISOString() : null,
+    cleared_at: row.clearedAt?.toISOString() ?? null,
     clear_reason: row.clearReason,
     active: row.clearedAt === null,
   };

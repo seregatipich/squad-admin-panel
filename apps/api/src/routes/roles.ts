@@ -12,6 +12,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
+import { idParam } from '../lib/id-param.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 import {
   buildRolePermissionContext,
@@ -93,8 +94,6 @@ const updateBody = z.object({
    */
   expected_etag: z.string().min(1).max(64).optional(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 /** A role as the roles routes return it. */
 interface RoleWithCount {
@@ -420,12 +419,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
-      if (target.length === 0) {
+      const [roleRow] = target;
+      if (!roleRow) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: guarded by length check above
-      const roleRow = target[0]!;
       if (roleRow.isSystemRole && roleRow.name === 'Owner') {
         reply.code(400);
         return { error: 'owner_role_immutable' };
@@ -632,12 +630,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const target = await app.db.select().from(roles).where(eq(roles.id, req.params.id)).limit(1);
-      if (target.length === 0) {
+      const [deleteTarget] = target;
+      if (!deleteTarget) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: guarded by length check above
-      const deleteTarget = target[0]!;
       if (deleteTarget.isSystemRole && deleteTarget.name === 'Owner') {
         reply.code(400);
         return { error: 'owner_role_immutable' };

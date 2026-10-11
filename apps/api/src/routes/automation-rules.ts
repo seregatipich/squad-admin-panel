@@ -20,6 +20,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
 const configObject = z.record(z.string(), z.unknown());
@@ -75,8 +76,6 @@ const createBody = z
       ctx,
     ),
   );
-
-const idParam = z.object({ id: z.guid() });
 
 const dryRunBody = z.object({
   sample: z

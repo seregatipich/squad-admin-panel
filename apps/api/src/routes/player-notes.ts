@@ -55,7 +55,7 @@ function toDto(row: NoteRow): NoteDto {
     },
     body: row.body,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
+    updated_at: row.updatedAt?.toISOString() ?? null,
     edited: row.updatedAt != null,
   };
 }
@@ -109,8 +109,8 @@ const playerNotesRoutes: FastifyPluginAsync = async (app) => {
       author_id: row.authorId,
       body: row.body,
       created_at: row.createdAt.toISOString(),
-      updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
-      deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+      updated_at: row.updatedAt?.toISOString() ?? null,
+      deleted_at: row.deletedAt?.toISOString() ?? null,
       deleted_by: row.deletedBy,
     };
   }

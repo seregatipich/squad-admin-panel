@@ -8,7 +8,7 @@ import {
   vipTiers,
 } from '@squad/db/schema';
 import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
@@ -46,38 +46,6 @@ const countQuery = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
 });
-
-function manageGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canManageEconomy) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_manage_economy' };
-  }
-  return null;
-}
-
-/**
- * Guard for the privilege-shop purchase (ECON-6): the purchase both spends the
- * ledger AND grants an RBAC role, so it requires `can_manage_economy` and
- * `can_assign_roles` together — otherwise economy managers could self-grant
- * roles they cannot assign through the role route.
- */
-function purchaseGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canManageEconomy) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_manage_economy' };
-  }
-  if (!requestUser(req).permissions.canAssignRoles) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_assign_roles' };
-  }
-  return null;
-}
 
 function serializeTransaction(row: BonusTransactionRow) {
   return {
@@ -171,11 +139,12 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/bonus-adjustments',
     {
       schema: { params: playerIdParams, body: adjustBody },
-      config: { audit: { action: 'player.bonus.adjust', resource: 'player' } },
+      config: {
+        roleFlags: ['canManageEconomy'],
+        audit: { action: 'player.bonus.adjust', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = manageGuard(req, reply);
-      if (denied) return denied;
       const actorId = requestUser(req).playerId;
       const { playerId } = req.params;
       const { amount, comment } = req.body;
@@ -271,11 +240,12 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/players/:playerId/bonus-purchases',
     {
       schema: { params: playerIdParams, body: purchaseBody },
-      config: { audit: { action: 'player.bonus.purchase', resource: 'player' } },
+      config: {
+        roleFlags: ['canManageEconomy', 'canAssignRoles'],
+        audit: { action: 'player.bonus.purchase', resource: 'player' },
+      },
     },
     async (req, reply) => {
-      const denied = purchaseGuard(req, reply);
-      if (denied) return denied;
       const actorId = requestUser(req).playerId;
       const { playerId } = req.params;
       const tierId = req.body.tier_id;

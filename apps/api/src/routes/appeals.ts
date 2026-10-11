@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import type { PlayerIdentity } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
 import { unbanPlayerOnServer } from './moderation-actions.js';
@@ -19,8 +20,6 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
-
-const idParams = z.object({ id: z.guid() });
 
 const patchBody = z.object({
   status: z.enum(['in_review', 'approved', 'rejected']),
@@ -86,7 +85,7 @@ function serializeAppeal(row: AppealRow) {
     internal_note: row.internalNote,
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
-    decided_at: row.decidedAt ? row.decidedAt.toISOString() : null,
+    decided_at: row.decidedAt?.toISOString() ?? null,
     player: row.playerId
       ? {
           id: row.playerId,
@@ -173,7 +172,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/appeals/:id',
-    { schema: { params: idParams }, config: { permissions: ['mod:unban'], audit: false } },
+    { schema: { params: idParam }, config: { permissions: ['mod:unban'], audit: false } },
     async (req, reply) => {
       const row = await loadAppeal(req.params.id);
       if (!row) {
@@ -195,7 +194,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
   fast.patch(
     '/api/v1/appeals/:id',
     {
-      schema: { params: idParams, body: patchBody },
+      schema: { params: idParam, body: patchBody },
       config: {
         permissions: ['mod:unban'],
         audit: { action: 'appeal.status_change', resource: 'ban_appeal' },

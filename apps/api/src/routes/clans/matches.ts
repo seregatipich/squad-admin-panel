@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { clanAccess } from '../../lib/clans/access.js';
 import { clanIdParams } from '../../lib/clans/common.js';
 import { decodeJsonCursor, encodeJsonCursor } from '../../lib/cursor.js';
-import { requestUser } from '../../lib/request-user.js';
 
 const MATCHES_LIMIT_DEFAULT = 20;
 const MATCHES_LIMIT_MAX = 100;
@@ -40,11 +39,6 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.code(404);
@@ -162,7 +156,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
             winner: row.winner,
             is_seed: row.isSeed,
             started_at: row.startedAt.toISOString(),
-            ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+            ended_at: row.endedAt?.toISOString() ?? null,
             duration_seconds: row.durationSeconds,
             clan_participants_count: participants.length,
             participants,

@@ -319,7 +319,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       const license = {
         configured: credsRow?.licenseKeyEncrypted != null,
         license_id: credsRow?.licenseId ?? null,
-        updated_at: licenseUpdatedAt ? licenseUpdatedAt.toISOString() : null,
+        updated_at: licenseUpdatedAt?.toISOString() ?? null,
         restart_required:
           licenseUpdatedAt != null &&
           (!container?.running ||

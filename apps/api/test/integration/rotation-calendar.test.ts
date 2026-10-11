@@ -346,7 +346,7 @@ describe('ROT-4 rotation calendar API', () => {
       payload: { scheduled_at: new Date().toISOString(), layer: KNOWN_LAYER },
     });
     expect(write.statusCode).toBe(403);
-    expect(write.json()).toEqual({ error: 'forbidden', required_squad_permission: 'changemap' });
+    expect(write.json()).toEqual({ error: 'forbidden', required: 'changemap' });
   });
 
   it('returns 401 to anonymous calendar reads', async () => {

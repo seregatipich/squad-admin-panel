@@ -10,7 +10,7 @@ import {
 import { isValidBanLength, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import {
   markBansReverted,
   type PlayerIdentity,
   publishModerationEvent,
+  requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
 import { type ReloadOutcome, writeVersion } from './server-configs.js';
@@ -88,27 +89,6 @@ function bansCfgPath(serverId: string): string {
   return `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/Bans.cfg`;
 }
 
-/**
- * Guards a warn/kick/ban/unban write route. Mirrors `external-bans.ts`'s
- * `localBanGuard`: warn/kick require the role's live-Squad `kick`
- * permission, ban/unban require `ban` — the same squad permission that
- * gates the catalog keys in `derivePanelPermissions` (`rbac.ts`), checked
- * again here since the route, not just the catalog, is the actual
- * enforcement point.
- */
-function moderationWriteGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-  actionType: 'warn' | 'kick' | 'ban',
-): { error: string; required?: string } | null {
-  const required = actionType === 'ban' ? 'ban' : 'kick';
-  if (!requestUser(req).permissions.squadPermissions.has(required)) {
-    reply.code(403);
-    return { error: 'forbidden', required };
-  }
-  return null;
-}
-
 function serializeActionRow(row: ModerationActionApiRow, evidence: EvidenceItem[] = []) {
   return {
     id: row.id,
@@ -117,7 +97,7 @@ function serializeActionRow(row: ModerationActionApiRow, evidence: EvidenceItem[
     context: row.context ?? {},
     report_id: row.reportId,
     created_at: row.createdAt.toISOString(),
-    reverted_at: row.revertedAt ? row.revertedAt.toISOString() : null,
+    reverted_at: row.revertedAt?.toISOString() ?? null,
     server: row.serverId ? { id: row.serverId, name: row.serverName } : null,
     author: row.authorPlayerId
       ? { kind: 'player' as const, id: row.authorPlayerId, name: row.authorName }
@@ -471,7 +451,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.action', resource: 'player' } },
     },
     async (req, reply) => {
-      const denied = moderationWriteGuard(req, reply, req.body.action_type);
+      const denied = requireSquadPermissionFor(req, reply, req.body.action_type);
       if (denied) return denied;
 
       const [player] = await app.db
@@ -594,16 +574,14 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { params: actionIdParams, body: revertBody },
       // `mod:unban` is the catalogue key for this action (an API token must
-      // carry it); the in-handler guard keeps the live-Squad `ban` check.
+      // carry it); the live-Squad `ban` permission is checked on top of it.
       config: {
         permissions: ['mod:unban'],
+        squadPermissions: ['ban'],
         audit: { action: 'moderation.revert', resource: 'player' },
       },
     },
     async (req, reply) => {
-      const denied = moderationWriteGuard(req, reply, 'ban');
-      if (denied) return denied;
-
       const [target] = await app.db
         .select({
           id: moderationActions.id,

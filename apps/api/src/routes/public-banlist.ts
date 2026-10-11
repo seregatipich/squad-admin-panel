@@ -110,7 +110,7 @@ function toJsonEntry(entry: BanlistEntry): JsonBanEntry {
     nickname: entry.nickname,
     reason: entry.reason,
     issued_at: entry.issuedAt.toISOString(),
-    expires_at: entry.expiresAt ? entry.expiresAt.toISOString() : null,
+    expires_at: entry.expiresAt?.toISOString() ?? null,
     admin: entry.admin,
   };
 }

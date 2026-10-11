@@ -91,12 +91,11 @@ const roleMemberImportExportRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (target.length === 0) {
+      const [role] = target;
+      if (!role) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const role = target[0]!;
       if (role.isSystemRole && role.name === 'Owner') {
         reply.code(403);
         return { error: 'owner_assignment_forbidden' };

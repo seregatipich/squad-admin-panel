@@ -11,16 +11,14 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import ssh2 from 'ssh2';
-import { z } from 'zod';
 import { encrypt, serialize } from '../lib/crypto.js';
+import { idParam } from '../lib/id-param.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
 
 // ssh2 is CommonJS: under real Node ESM (the production `node dist/index.js`)
 // only the default import is guaranteed, and `utils` in particular is not a
 // statically detectable named export — the api crash-looped on that once.
 const sshUtils = ssh2.utils;
-
-const idParam = z.object({ id: z.guid() });
 
 export interface SshKeyPair {
   /** PKCS#1 PEM, the format ssh2 dials with. */

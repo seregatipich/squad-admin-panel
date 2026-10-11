@@ -16,7 +16,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastif
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { type AuditActor, writeAuditEntry } from '../lib/audit.js';
+import { writeAuditEntry } from '../lib/audit.js';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import {
   type EnforceActionType,
@@ -24,6 +24,7 @@ import {
   type PlayerIdentity,
 } from '../lib/moderation-enforce.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
+import { requestAuditActor } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
 
@@ -113,14 +114,6 @@ function requiredKeyFor(
   return permanent ? 'mod:ban_perm' : 'mod:ban_temp';
 }
 
-function auditActor(req: FastifyRequest): AuditActor {
-  return {
-    kind: 'steam',
-    playerId: requestUser(req).playerId,
-    tokenId: req.apiTokenId ?? null,
-  };
-}
-
 /**
  * Bulk moderation (MOD-4, #61): applies one warn/kick/ban to a list of
  * players picked from the live roster in a single request.
@@ -154,7 +147,7 @@ async function auditBulkTarget(
 ): Promise<void> {
   try {
     await writeAuditEntry(req.server.db, {
-      actor: auditActor(req),
+      actor: requestAuditActor(req),
       actorIp: req.ip,
       actionType: 'moderation.bulk_action',
       targetType: 'player',

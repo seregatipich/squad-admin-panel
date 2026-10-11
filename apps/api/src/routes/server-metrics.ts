@@ -3,9 +3,9 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 
-const idParams = z.object({ id: z.guid() });
 const metricsQuery = z.object({
   since: z.iso.datetime().optional(),
   until: z.iso.datetime().optional(),
@@ -23,7 +23,7 @@ const serverMetricsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:id/metrics',
     {
       config: { permissions: ['server:view'], audit: false },
-      schema: { params: idParams, querystring: metricsQuery },
+      schema: { params: idParam, querystring: metricsQuery },
     },
     async (req, reply) => {
       const row = await app.db.query.servers.findFirst({

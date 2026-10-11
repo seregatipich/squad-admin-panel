@@ -4,7 +4,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type Redis from 'ioredis';
 import { z } from 'zod';
-import { requireChangemap } from '../lib/map-guards.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 import { requestUser } from '../lib/request-user.js';
 
@@ -107,11 +106,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map/next',
     {
       schema: { params: serverIdParams, body: mapActionBody },
-      config: { audit: { action: 'server.map.set_next', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map.set_next', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
 
       const { serverId } = req.params;
@@ -161,11 +161,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map/change',
     {
       schema: { params: serverIdParams, body: mapActionBody },
-      config: { audit: { action: 'server.map.change', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map.change', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
 
       const { serverId } = req.params;
@@ -213,11 +214,12 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/map/end-match',
     {
       schema: { params: serverIdParams },
-      config: { audit: { action: 'server.map.end_match', resource: 'server' } },
+      config: {
+        squadPermissions: ['changemap'],
+        audit: { action: 'server.map.end_match', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      const denied = requireChangemap(req, reply);
-      if (denied) return denied;
       const user = requestUser(req);
       const { serverId } = req.params;
 

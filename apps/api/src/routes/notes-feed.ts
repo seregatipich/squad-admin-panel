@@ -8,7 +8,7 @@ import { csvCell } from '../lib/csv.js';
 import { splitUuidCursor } from '../lib/cursor.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const PAGE_SIZE_DEFAULT = 50;
 const PAGE_SIZE_MAX = 100;
@@ -83,10 +83,10 @@ function toDto(row: FeedRow): FeedDto {
     },
     body: row.body,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt ? row.updatedAt.toISOString() : null,
+    updated_at: row.updatedAt?.toISOString() ?? null,
     edited: row.updatedAt != null,
     deleted: row.deletedAt != null,
-    deleted_at: row.deletedAt ? row.deletedAt.toISOString() : null,
+    deleted_at: row.deletedAt?.toISOString() ?? null,
     deleted_by: row.deletedAt ? { id: row.deletedById ?? '', name: row.deletedByName } : null,
   };
 }
@@ -168,7 +168,7 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
     if (!(canEditRoles && query.includeDeleted === 'true')) {
       clauses.push(isNull(playerNotes.deletedAt));
     }
-    if (query.q) clauses.push(ilike(playerNotes.body, `%${escapeLike(query.q)}%`));
+    if (query.q) clauses.push(ilike(playerNotes.body, containsPattern(query.q)));
     if (query.author) clauses.push(eq(playerNotes.authorId, query.author));
     if (query.dateFrom) clauses.push(gte(playerNotes.createdAt, query.dateFrom));
     if (query.dateTo) clauses.push(lte(playerNotes.createdAt, query.dateTo));

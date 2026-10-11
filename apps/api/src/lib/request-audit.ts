@@ -1,9 +1,15 @@
 import type { DatabaseClient } from '@squad/db';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { type AuditActor, type AuditTransaction, writeAuditEntry } from './audit.js';
+import { requestUser } from './request-user.js';
 
 /** Longest request path and User-Agent kept in an audit row's context. */
 const CONTEXT_FIELD_MAX_LENGTH = 512;
+
+/** The audit actor of an authenticated request: the caller, plus the API token when one was used. */
+export function requestAuditActor(req: FastifyRequest): AuditActor {
+  return { kind: 'steam', playerId: requestUser(req).playerId, tokenId: req.apiTokenId ?? null };
+}
 
 /**
  * Builds and appends the `audit_log` row of one request from its
@@ -31,9 +37,7 @@ export async function writeRequestAudit(
   if (auditCfg === undefined || auditCfg === false || auditCfg === 'manual') return false;
   const actor: AuditActor =
     req.auditSnapshots?.actor ??
-    (req.user
-      ? { kind: 'steam', playerId: req.user.playerId, tokenId: req.apiTokenId ?? null }
-      : { kind: 'system', label: 'http-anonymous' });
+    (req.user ? requestAuditActor(req) : { kind: 'system', label: 'http-anonymous' });
   await writeAuditEntry(db, {
     actor,
     actorIp: req.ip,

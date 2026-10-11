@@ -12,10 +12,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { notifyReporter } from '../lib/report-notify.js';
 import { recomputeReporterStats } from '../lib/reporter-stats.js';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 import type { ReportLiveView } from '../plugins/live-bus.js';
 
 const PAGE_SIZE_DEFAULT = 20;
@@ -39,8 +40,6 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 const createBody = z.object({
   server_id: z.guid(),
@@ -116,8 +115,8 @@ function serializeReport(row: ReportRow, evidence: EvidenceItem[] = []) {
     handler_name: row.handlerName,
     resolution_note: row.resolutionNote,
     created_at: row.createdAt.toISOString(),
-    claimed_at: row.claimedAt ? row.claimedAt.toISOString() : null,
-    resolved_at: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    claimed_at: row.claimedAt?.toISOString() ?? null,
+    resolved_at: row.resolvedAt?.toISOString() ?? null,
     evidence,
     evidence_count: evidence.length,
     reporter_trusted: row.reporterTrusted,
@@ -139,8 +138,8 @@ function toLiveView(row: ReportRow): ReportLiveView {
     handler_player_id: row.handlerPlayerId,
     resolution_note: row.resolutionNote,
     created_at: row.createdAt.toISOString(),
-    claimed_at: row.claimedAt ? row.claimedAt.toISOString() : null,
-    resolved_at: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    claimed_at: row.claimedAt?.toISOString() ?? null,
+    resolved_at: row.resolvedAt?.toISOString() ?? null,
   };
 }
 
@@ -203,7 +202,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     if (query.reporter_player_id) {
       clauses.push(eq(playerReports.reporterPlayerId, query.reporter_player_id));
     }
-    if (query.q) clauses.push(ilike(playerReports.body, `%${escapeLike(query.q)}%`));
+    if (query.q) clauses.push(ilike(playerReports.body, containsPattern(query.q)));
     if (query.created_from) clauses.push(gte(playerReports.createdAt, query.created_from));
     if (query.created_to) clauses.push(lte(playerReports.createdAt, query.created_to));
     return clauses;
@@ -393,14 +392,12 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/reports/:id',
     {
       schema: { params: idParam, body: patchBody },
-      config: { audit: { action: 'report.update', resource: 'report' } },
+      config: {
+        roleFlags: ['canHandleReports'],
+        audit: { action: 'report.update', resource: 'report' },
+      },
     },
     async (req, reply) => {
-      if (!requestUser(req).permissions.canHandleReports) {
-        reply.code(403);
-        return { error: 'forbidden', required: 'can_handle_reports' };
-      }
-
       const existing = await loadReport(req.params.id);
       if (!existing) {
         reply.code(404);

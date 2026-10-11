@@ -9,7 +9,7 @@ import { clanIdParams, RESERVE_SQUAD_PERMISSION_KEY } from '../../lib/clans/comm
 import { csvCell } from '../../lib/csv.js';
 import { steamId64Equals } from '../../lib/player-search.js';
 import { requestUser } from '../../lib/request-user.js';
-import { escapeLike } from '../../lib/sql-like.js';
+import { containsPattern } from '../../lib/sql-like.js';
 
 const rosterQuery = z.object({
   q: z.string().trim().min(1).max(64).optional(),
@@ -48,11 +48,6 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['player:view'], audit: false },
     },
     async (req, reply) => {
-      const user = requestUser(req);
-      if (!user.permissions.panelAccess) {
-        reply.code(403);
-        return { error: 'forbidden' };
-      }
       const clan = await loadActiveClan(req.params.id);
       if (!clan) {
         reply.code(404);
@@ -66,7 +61,7 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
         const nameMatch = normalizePlayerName(q);
         const exactMatch = q.toLowerCase();
         filters.push(
-          sql`(p.canonical_name_normalized LIKE ${`%${escapeLike(nameMatch)}%`} OR ${steamId64Equals(sql`p.steam_id64`, q.trim())} OR p.eos_id = ${exactMatch})`,
+          sql`(p.canonical_name_normalized LIKE ${containsPattern(nameMatch)} OR ${steamId64Equals(sql`p.steam_id64`, q.trim())} OR p.eos_id = ${exactMatch})`,
         );
       }
       const whereSql = and(...filters);

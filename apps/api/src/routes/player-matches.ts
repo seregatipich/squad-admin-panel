@@ -70,7 +70,7 @@ const playerMatchesRoutes: FastifyPluginAsync = async (app) => {
         winner: row.winner,
         is_seed: row.isSeed,
         started_at: row.startedAt.toISOString(),
-        ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+        ended_at: row.endedAt?.toISOString() ?? null,
         duration_seconds: row.durationSeconds,
         team: row.team,
         play_seconds: row.playSeconds,

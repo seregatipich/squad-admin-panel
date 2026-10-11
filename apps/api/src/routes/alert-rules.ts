@@ -4,6 +4,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
 // `role_expiring` (VIPSUB-4, #170) is deliberately NOT creatable here: the one
@@ -124,7 +125,6 @@ const updateBody = z
     }
   });
 
-const idParam = z.object({ id: z.guid() });
 const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   rule_id: z.guid().optional(),

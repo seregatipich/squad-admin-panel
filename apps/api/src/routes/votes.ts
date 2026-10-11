@@ -3,7 +3,9 @@ import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-or
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { asArray } from '../lib/as-array.js';
 import { timestampIdCursor, uuidCursorId } from '../lib/cursor.js';
+import { idParam } from '../lib/id-param.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 
 const LIMIT_DEFAULT = 50;
@@ -31,15 +33,8 @@ const listQuery = z.object({
 });
 
 const countQuery = z.object(filterShape);
-const idParam = z.object({ id: z.guid() });
-
 type FilterInput = z.infer<typeof countQuery>;
 type OrderDir = z.infer<typeof orderSchema>;
-
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
-}
 
 const cursorCodec = timestampIdCursor(uuidCursorId);
 type Cursor = NonNullable<ReturnType<typeof cursorCodec.decode>>;
@@ -83,7 +78,7 @@ function serializeVote(row: VoteListRow) {
     result: row.result,
     duration_seconds: row.durationSeconds,
     started_at: row.startedAt.toISOString(),
-    ended_at: row.endedAt ? row.endedAt.toISOString() : null,
+    ended_at: row.endedAt?.toISOString() ?? null,
     ballot_count: row.ballotCount,
   };
 }

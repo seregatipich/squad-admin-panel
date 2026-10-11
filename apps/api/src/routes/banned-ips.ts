@@ -6,7 +6,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const idParam = z.object({ id: z.uuid() });
 
@@ -51,7 +51,7 @@ function serializeRule(row: RuleRow) {
     author_name: row.author_name,
     created_at: row.created_at.toISOString(),
     hit_count: row.hit_count,
-    last_hit_at: row.last_hit_at ? row.last_hit_at.toISOString() : null,
+    last_hit_at: row.last_hit_at?.toISOString() ?? null,
   };
 }
 
@@ -112,7 +112,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     async (req) => {
       const { search, is_active, page, page_size } = req.query;
       const conditions: SQL[] = [];
-      if (search) conditions.push(ilike(bannedIpRules.pattern, `%${escapeLike(search)}%`));
+      if (search) conditions.push(ilike(bannedIpRules.pattern, containsPattern(search)));
       if (is_active !== undefined)
         conditions.push(eq(bannedIpRules.isActive, is_active === 'true'));
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -145,14 +145,13 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-ips',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'banned_ip.create', resource: 'banned_ip' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_ip.create', resource: 'banned_ip' },
+      },
     },
     async (req, reply) => {
       const user = requestUser(req);
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const pattern = req.body.pattern;
       if (!parseIpPattern(pattern)) {
         reply.code(422);
@@ -196,13 +195,12 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-ips/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'banned_ip.update', resource: 'banned_ip' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_ip.update', resource: 'banned_ip' },
+      },
     },
     async (req, reply) => {
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const [existing] = await app.db
         .select()
         .from(bannedIpRules)
@@ -263,13 +261,12 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/banned-ips/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'banned_ip.delete', resource: 'banned_ip' } },
+      config: {
+        squadPermissions: ['ban'],
+        audit: { action: 'banned_ip.delete', resource: 'banned_ip' },
+      },
     },
     async (req, reply) => {
-      if (!hasBanPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'ban' };
-      }
       const [existing] = await app.db
         .select()
         .from(bannedIpRules)

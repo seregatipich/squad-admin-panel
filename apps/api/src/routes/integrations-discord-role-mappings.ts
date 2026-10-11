@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishDiscordRoleSync, readDiscordRoleSyncStatus } from '../lib/discord-role-sync.js';
+import { idParam } from '../lib/id-param.js';
 import { hasPgErrorCode, PG_UNIQUE_VIOLATION } from '../lib/pg-errors.js';
 
 const INTEGRATION_PERMISSION = 'integration:manage' as const;
@@ -33,8 +34,6 @@ const updateBody = z.object({
   discord_role_id: discordRoleIdSchema.optional(),
   enabled: z.boolean().optional(),
 });
-
-const idParam = z.object({ id: z.guid() });
 
 function serialize(row: DiscordRoleMappingRow, roleName: string | null) {
   return {

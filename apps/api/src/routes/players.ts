@@ -19,7 +19,7 @@ import { invalidatePermissionCache } from '../lib/rbac.js';
 import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 const roleAssignBody = z.object({
@@ -117,7 +117,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       const q = req.query.q?.trim();
       const clauses: SQL[] = [];
       if (q) {
-        const namePattern = `%${escapeLike(normalizePlayerName(q))}%`;
+        const namePattern = containsPattern(normalizePlayerName(q));
         clauses.push(playerSearchMatch(players.id, q, namePattern, q.toLowerCase()));
       }
       if (req.query.filter === 'new') {
@@ -162,7 +162,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
     async (req) => {
       const q = req.query.q.trim();
       const exactMatch = q.toLowerCase();
-      const namePattern = `%${escapeLike(normalizePlayerName(q))}%`;
+      const namePattern = containsPattern(normalizePlayerName(q));
       const rows = await app.db.execute<PlayerSearchRow>(sql`
         SELECT p.id, p.steam_id64::text AS steam_id64, p.canonical_name, p.eos_id,
                p.last_seen_at::text AS last_seen_at,
@@ -373,12 +373,11 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           .from(roles)
           .where(eq(roles.id, newRoleId))
           .limit(1);
-        if (exists.length === 0) {
+        const [target] = exists;
+        if (!target) {
           reply.code(404);
           return { error: 'role_not_found' };
         }
-        // biome-ignore lint/style/noNonNullAssertion: guarded by length check
-        const target = exists[0]!;
         if (target.isSystemRole && target.name === 'Owner') {
           reply.code(403);
           return { error: 'owner_assignment_forbidden' };

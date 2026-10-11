@@ -10,6 +10,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AuditTransaction } from '../lib/audit.js';
+import { idParam } from '../lib/id-param.js';
 import { isNarrowEnoughToIgnore, isValidIpOrCidr } from '../lib/ip-cidr.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
@@ -18,8 +19,6 @@ const SINGLETON_ID = 1;
 const WEIGHT_MAX = 1000;
 const THRESHOLD_MAX = 1000;
 const STEAMID_DELTA_MAX = 1_000_000_000;
-
-const idParam = z.object({ id: z.guid() });
 
 /** Cap for `coplay_overlap_threshold_seconds`: 90 days (the co-play rolling window) in seconds. */
 const COPLAY_OVERLAP_THRESHOLD_MAX = 90 * 24 * 60 * 60;

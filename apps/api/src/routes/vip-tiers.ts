@@ -1,16 +1,14 @@
 import { players, roles, type VipTierRow, vipSubscriptions, vipTiers } from '@squad/db/schema';
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { requestUser } from '../lib/request-user.js';
+import { idParam } from '../lib/id-param.js';
 
 const DEFAULT_DAYS_MAX = 3650;
 const SORT_ORDER_MAX = 100_000;
 const PRICE_BONUSES_MAX = 2_147_483_647;
-
-const idParam = z.object({ id: z.guid() });
 
 const createBody = z.object({
   name: z.string().trim().min(1).max(64),
@@ -62,22 +60,6 @@ function serialize(row: VipTierRow): VipTierView {
   };
 }
 
-/**
- * Guard for VIP-tier management. The catalog is administered from the
- * `/settings/economy` "VIP tiers" section behind the `can_edit_roles` gate,
- * because a tier composes RBAC roles (VIPSUB-3, issue #169).
- */
-function editRolesGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canEditRoles) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_edit_roles' };
-  }
-  return null;
-}
-
 const vipTiersRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -114,26 +96,28 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     return null;
   }
 
-  fast.get('/api/v1/vip-tiers', { config: { audit: false } }, async (req, reply) => {
-    const denied = editRolesGuard(req, reply);
-    if (denied) return denied;
-    const rows = await app.db
-      .select()
-      .from(vipTiers)
-      .orderBy(asc(vipTiers.sortOrder), asc(vipTiers.name));
-    return { rows: rows.map(serialize) };
-  });
+  fast.get(
+    '/api/v1/vip-tiers',
+    { config: { roleFlags: ['canEditRoles'], audit: false } },
+    async () => {
+      const rows = await app.db
+        .select()
+        .from(vipTiers)
+        .orderBy(asc(vipTiers.sortOrder), asc(vipTiers.name));
+      return { rows: rows.map(serialize) };
+    },
+  );
 
   fast.post(
     '/api/v1/vip-tiers',
     {
       schema: { body: createBody },
-      config: { audit: { action: 'vip_tier.create', resource: 'vip_tier' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'vip_tier.create', resource: 'vip_tier' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-
       const body = req.body;
       const roleProblem = await tierRoleProblem(body.role_id);
       if (roleProblem) {
@@ -185,12 +169,12 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/vip-tiers/:id',
     {
       schema: { params: idParam, body: updateBody },
-      config: { audit: { action: 'vip_tier.update', resource: 'vip_tier' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'vip_tier.update', resource: 'vip_tier' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-
       const before = await loadRow(req.params.id);
       if (!before) {
         reply.code(404);
@@ -249,12 +233,12 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/vip-tiers/:id',
     {
       schema: { params: idParam },
-      config: { audit: { action: 'vip_tier.delete', resource: 'vip_tier' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'vip_tier.delete', resource: 'vip_tier' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-
       const before = await loadRow(req.params.id);
       if (!before) {
         reply.code(404);

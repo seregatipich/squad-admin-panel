@@ -1,9 +1,8 @@
 import { type VehicleCatalogRow, vehicleCatalog } from '@squad/db/schema';
 import { asc, eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requestUser } from '../lib/request-user.js';
 
 const assetIdParam = z.object({
   assetId: z
@@ -39,14 +38,6 @@ function serialize(row: VehicleCatalogRow): VehicleCatalogView {
   };
 }
 
-function readGuard(req: FastifyRequest, reply: FastifyReply): { error: string } | null {
-  if (!requestUser(req).permissions.combatView) {
-    reply.code(403);
-    return { error: 'forbidden' };
-  }
-  return null;
-}
-
 const vehicleCatalogRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -59,12 +50,14 @@ const vehicleCatalogRoutes: FastifyPluginAsync = async (app) => {
     return rows[0] ?? null;
   }
 
-  fast.get('/api/v1/vehicle-catalog', { config: { audit: false } }, async (req, reply) => {
-    const denied = readGuard(req, reply);
-    if (denied) return denied;
-    const rows = await app.db.select().from(vehicleCatalog).orderBy(asc(vehicleCatalog.assetId));
-    return { rows: rows.map(serialize) };
-  });
+  fast.get(
+    '/api/v1/vehicle-catalog',
+    { config: { roleFlags: ['combatView'], audit: false } },
+    async () => {
+      const rows = await app.db.select().from(vehicleCatalog).orderBy(asc(vehicleCatalog.assetId));
+      return { rows: rows.map(serialize) };
+    },
+  );
 
   fast.put(
     '/api/v1/vehicle-catalog/:assetId',

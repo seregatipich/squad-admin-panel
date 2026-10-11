@@ -1,6 +1,6 @@
 import { chatMessages, players } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
@@ -35,10 +35,6 @@ interface RecipientOutcome {
   reason?: string;
 }
 
-function hasChatPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('chat');
-}
-
 const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   /**
@@ -51,14 +47,12 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/broadcast',
     {
       schema: { params: serverIdParams, body: messageBody },
-      config: { audit: { action: 'server.broadcast', resource: 'server' } },
+      config: {
+        squadPermissions: ['chat'],
+        audit: { action: 'server.broadcast', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      if (!hasChatPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'chat' };
-      }
-
       const { serverId } = req.params;
       const message = req.body.message;
 
@@ -106,14 +100,12 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/squads/:squadId/message',
     {
       schema: { params: squadParams, querystring: squadQuery, body: messageBody },
-      config: { audit: { action: 'server.squad_message', resource: 'server' } },
+      config: {
+        squadPermissions: ['chat'],
+        audit: { action: 'server.squad_message', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      if (!hasChatPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'chat' };
-      }
-
       const { serverId, squadId } = req.params;
       const { team_id } = req.query;
       const message = req.body.message;
@@ -184,14 +176,12 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/servers/:serverId/players/:playerId/message',
     {
       schema: { params: playerMessageParams, body: playerMessageBody },
-      config: { audit: { action: 'server.player_message', resource: 'server' } },
+      config: {
+        squadPermissions: ['chat'],
+        audit: { action: 'server.player_message', resource: 'server' },
+      },
     },
     async (req, reply) => {
-      if (!hasChatPermission(req)) {
-        reply.code(403);
-        return { error: 'forbidden', required_squad_permission: 'chat' };
-      }
-
       const { serverId, playerId } = req.params;
       const message = req.body.message;
       const logToCard = req.body.log_to_card;

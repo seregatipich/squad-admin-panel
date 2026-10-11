@@ -2,10 +2,7 @@ import { playerNameHistory, players } from '@squad/db/schema';
 import { normalizePlayerName } from '@squad/shared-config';
 import { type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-
-function escapeLike(input: string): string {
-  return input.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
+import { containsPattern } from './sql-like.js';
 
 /**
  * SQL predicate: `column` holds the id of a player whose current name or any
@@ -37,7 +34,7 @@ function escapeLike(input: string): string {
 export function playerNameMatch(column: AnyPgColumn, query: string): SQL | null {
   const normalized = normalizePlayerName(query);
   if (normalized.length === 0) return null;
-  const pattern = `%${escapeLike(normalized)}%`;
+  const pattern = containsPattern(normalized);
   const asText = column.getSQLType() !== 'uuid';
   const playerId = asText ? sql`${players.id}::text` : sql`${players.id}`;
   const historyPlayerId = asText

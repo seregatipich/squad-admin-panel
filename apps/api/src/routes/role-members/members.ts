@@ -12,7 +12,7 @@ import { requestUser } from '../../lib/request-user.js';
 import { checkRoleAssignment } from '../../lib/role-hierarchy.js';
 import { COMMENT_MAX_LEN, roleIdParam } from '../../lib/role-members/common.js';
 import { revokeAllForPlayer } from '../../lib/sessions.js';
-import { escapeLike } from '../../lib/sql-like.js';
+import { containsPattern } from '../../lib/sql-like.js';
 
 const listQuery = z.object({
   q: z.string().min(1).max(64).optional(),
@@ -46,21 +46,19 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['user:view'], audit: false },
     },
     async (req, reply) => {
-      const role = await app.db
+      const [role] = await app.db
         .select({ id: roles.id, name: roles.name, color: roles.color })
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (role.length === 0) {
+      if (!role) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
       const q = req.query.q?.toLowerCase().trim();
       // `%`/`_` in the query match literally; a full SteamID64 is compared as
       // a bigint so the steam_id64 index serves it.
-      const nameMatch = q
-        ? ilike(players.canonicalNameNormalized, `%${escapeLike(q)}%`)
-        : undefined;
+      const nameMatch = q ? ilike(players.canonicalNameNormalized, containsPattern(q)) : undefined;
       const where = q
         ? and(
             eq(players.roleId, req.params.id),
@@ -86,8 +84,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .limit(req.query.limit)
         .offset(req.query.offset);
       return {
-        // biome-ignore lint/style/noNonNullAssertion: length-check above
-        role: role[0]!,
+        role,
         items: items.map((r) => ({
           id: r.id,
           steam_id64: r.steamId64 ? r.steamId64.toString() : null,
@@ -122,12 +119,11 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (target.length === 0) {
+      const [role] = target;
+      if (!role) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const role = target[0]!;
       if (role.isSystemRole && role.name === 'Owner') {
         reply.code(403);
         return { error: 'owner_assignment_forbidden' };
@@ -189,12 +185,11 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (role.length === 0) {
+      const [r] = role;
+      if (!r) {
         reply.code(404);
         return { error: 'role_not_found' };
       }
-      // biome-ignore lint/style/noNonNullAssertion: length-checked above
-      const r = role[0]!;
       const playerId = req.params.playerId;
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],

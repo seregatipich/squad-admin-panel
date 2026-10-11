@@ -1,15 +1,13 @@
 import { SEASON_STATUSES, type SeasonRow, seasons } from '@squad/db/schema';
 import { and, asc, eq } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { idParam } from '../lib/id-param.js';
 import { uniqueViolationConstraint } from '../lib/pg-errors.js';
-import { requestUser } from '../lib/request-user.js';
 
 const NAME_MAX = 120;
-
-const idParam = z.object({ id: z.guid() });
 
 const listQuery = z.object({
   status: z.enum(SEASON_STATUSES).optional(),
@@ -51,25 +49,6 @@ function serialize(row: SeasonRow): SeasonView {
     status: row.status,
     finalized: row.finalized,
   };
-}
-
-/**
- * Season management is gated on the `can_edit_roles` capability flag rather
- * than a permission-catalogue key, matching the VIP tier catalogue
- * (`vip-tiers.ts`). Owner short-circuits every capability in `lib/rbac.ts`.
- *
- * The flag is not exposed by `GET /api/v1/me`, so the UI gates itself by
- * hiding the management surface on a 403 rather than by reading a boolean.
- */
-function editRolesGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-): { error: string; required?: string } | null {
-  if (!requestUser(req).permissions.canEditRoles) {
-    reply.code(403);
-    return { error: 'forbidden', required: 'can_edit_roles' };
-  }
-  return null;
 }
 
 function conflictFor(constraint: string): { code: number; error: string } {
@@ -120,12 +99,12 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
         summary: 'Create a leaderboard season',
         body: createBody,
       },
-      config: { audit: { action: 'season.create', resource: 'season' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'season.create', resource: 'season' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-
       const body = req.body;
       const startsAt = new Date(body.starts_at);
       const endsAt = new Date(body.ends_at);
@@ -172,12 +151,12 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
         params: idParam,
         body: updateBody,
       },
-      config: { audit: { action: 'season.update', resource: 'season' } },
+      config: {
+        roleFlags: ['canEditRoles'],
+        audit: { action: 'season.update', resource: 'season' },
+      },
     },
     async (req, reply) => {
-      const denied = editRolesGuard(req, reply);
-      if (denied) return denied;
-
       const before = await loadRow(req.params.id);
       if (!before) {
         reply.code(404);

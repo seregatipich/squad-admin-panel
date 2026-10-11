@@ -3,12 +3,12 @@ import { and, desc, eq, gte, inArray, lte, ne, or, type SQL, sql } from 'drizzle
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { asArray } from '../lib/as-array.js';
 import { boundedCount } from '../lib/bounded-count.js';
 import { int8CursorId, timestampIdCursor } from '../lib/cursor.js';
 import { canViewPlayerIds } from '../lib/ip-visibility.js';
-import { panelGuard } from '../lib/panel-guard.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
-import { escapeLike } from '../lib/sql-like.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const LIMIT_MAX = 300;
 const LIMIT_DEFAULT = 100;
@@ -48,11 +48,6 @@ const countQuery = listQuery.pick({
 
 type ListQuery = z.infer<typeof listQuery>;
 type CountQuery = z.infer<typeof countQuery>;
-
-function asArray<T>(value: T | T[] | undefined): T[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
-}
 
 const cursorCodec = timestampIdCursor(int8CursorId);
 
@@ -128,7 +123,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     if (query.to) clauses.push(lte(chatMessages.sentAt, query.to));
 
     if (query.text) {
-      const pattern = `%${escapeLike(query.text)}%`;
+      const pattern = containsPattern(query.text);
       clauses.push(sql`${chatMessages.message} ILIKE ${pattern}`);
     }
 
@@ -147,7 +142,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: false, permissions: ['events:view'] },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply) ?? directScopeGuard(req, reply, req.query);
+      const denied = directScopeGuard(req, reply, req.query);
       if (denied) return denied;
 
       const query: ListQuery = req.query;
@@ -214,7 +209,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: false, permissions: ['events:view'] },
     },
     async (req, reply) => {
-      const denied = panelGuard(req, reply) ?? directScopeGuard(req, reply, req.query);
+      const denied = directScopeGuard(req, reply, req.query);
       if (denied) return denied;
 
       const where = buildFilters(req.query, canViewPlayerIds(req));
