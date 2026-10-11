@@ -210,12 +210,8 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
         audit: { action: 'balancer.settings.update', resource: 'balancer_settings' },
       },
     },
-    async (req, reply) => {
+    async (req) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const body = req.body;
       const updates: Partial<typeof balancerSettings.$inferInsert> = {

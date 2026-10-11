@@ -478,10 +478,6 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
       const denied = grantGuard(req, reply);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       if (!(await economyEnabled())) {
         reply.code(409);
         return { error: 'economy_disabled' };

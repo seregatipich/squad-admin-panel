@@ -7,7 +7,6 @@ import {
   redactLiveEventForViewer,
 } from '../lib/live-event-access.js';
 import { loadUserPermissions, narrowToTokenScopes, type PermissionContext } from '../lib/rbac.js';
-import { requestUser } from '../lib/request-user.js';
 import { ServerRingBuffer } from '../lib/server-ring-buffer.js';
 import { resolveSession } from '../lib/sessions.js';
 import { sendUnlessStalled, serialiseOnce, WS_MAX_BUFFERED_BYTES } from '../lib/ws-send.js';
@@ -185,13 +184,13 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
       let lastPongAt = Date.now();
       let closed = false;
       let clientFramesThisInterval = 0;
-      const connectionPlayerId = requestUser(req).playerId ?? null;
+      const connectionPlayerId = req.user?.playerId ?? null;
       const connectionSessionId = req.session?.id ?? null;
       const connectionSessionToken = req.session ? req.cookies[SESSION_COOKIE] : undefined;
       const connectionApiTokenId = req.apiTokenId ?? null;
       const viewer: LiveViewer = {
         playerId: connectionPlayerId,
-        permissions: requestUser(req).permissions ?? null,
+        permissions: req.user?.permissions ?? null,
       };
       const subscribedEvents = new Set<string>();
 

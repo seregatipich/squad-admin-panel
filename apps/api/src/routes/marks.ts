@@ -211,10 +211,6 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       const { playerId } = req.params;
       const markTypeId = req.body.mark_type_id;
 
@@ -307,10 +303,6 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       const { playerId, markId } = req.params;
       const clearReason = req.body?.clear_reason ?? null;
 

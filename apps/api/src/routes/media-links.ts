@@ -155,10 +155,6 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const mediaFile = await loadActiveMediaFile(app.db, req.params.id);
       if (!mediaFile) {
@@ -228,10 +224,6 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
 
       const { entity_type, entity_id } = req.query;
       const rows = await app.db

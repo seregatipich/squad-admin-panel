@@ -177,10 +177,6 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       const denied = manageGuard(req, reply);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       const { playerId } = req.params;
       const { amount, comment } = req.body;
 
@@ -281,10 +277,6 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       const denied = purchaseGuard(req, reply);
       if (denied) return denied;
       const actorId = requestUser(req).playerId;
-      if (!actorId) {
-        reply.code(401);
-        return { error: 'unauthenticated' };
-      }
       const { playerId } = req.params;
       const tierId = req.body.tier_id;
 
