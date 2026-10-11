@@ -156,6 +156,9 @@ const TABS: ReadonlyArray<{ id: CardTab; label: string; icon: typeof ChatIcon }>
   { id: 'history', label: 'История', icon: BookIcon },
 ];
 
+/** Вкладки, которые API отдаёт только с флагом роли `combat_view`. */
+const COMBAT_TABS: ReadonlySet<CardTab> = new Set<CardTab>(['frags', 'deaths', 'teamkills']);
+
 /** «2077ч 50м» — компактная запись часов для плашек статистики. */
 function formatPlayedHours(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -236,8 +239,8 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
   if (permissions.includes('events:view')) {
     paths.push(`/api/v1/chat/messages?playerId=${playerId}&limit=50`);
   }
-  // Боевые вкладки не прогреваем: их гейт — флаг роли `combat_view`, которого
-  // нет в `GET /api/v1/me`, и без него каждое наведение давало бы три 403.
+  // Боевые вкладки не прогреваем: это три запроса на каждое наведение, а
+  // открываются они реже остальных; карточка грузит их сама при открытии.
   const now = Date.now();
   for (const path of paths) {
     const failedAt = prefetchFailedAt.get(path);
@@ -280,8 +283,9 @@ export function prefetchPlayerCard(playerId: string, permissions: readonly strin
  * модерация шла по одному проверенному пути.
  *
  * Досье, метки и журнал догружаются лениво при открытии и по-отдельности:
- * каждая секция, не сумевшая загрузиться (нет `player:view`/`combat:view`,
- * игрок не сопоставлен), просто не показывается — карточка остаётся рабочей.
+ * каждая секция, не сумевшая загрузиться (нет `player:view`, игрок не
+ * сопоставлен), просто не показывается — карточка остаётся рабочей. Боевые
+ * вкладки без флага роли `combat_view` не показываются и не запрашиваются.
  */
 export function PlayerActionCard({
   player,
@@ -289,6 +293,7 @@ export function PlayerActionCard({
   canChat,
   abilities,
   panelPermissions = [],
+  canViewCombat = false,
   onClose,
   onQuickAction,
   onMessage,
@@ -304,6 +309,11 @@ export function PlayerActionCard({
    * редактор меток смотрит `player:set_flags`, вкладка чата — `events:view`.
    */
   panelPermissions?: readonly string[];
+  /**
+   * Флаг роли `combat_view` из `GET /api/v1/me`: без него вкладки «Фраги»,
+   * «Смерти» и «Тимкиллы» скрыты и их три запроса не уходят (API ответил бы 403).
+   */
+  canViewCombat?: boolean;
   onClose: () => void;
   onQuickAction: (request: QuickRequest) => void;
   onMessage: (player: RosterPlayer) => void;
@@ -467,7 +477,11 @@ export function PlayerActionCard({
   const hasActions =
     target !== null && (abilities.warn || abilities.kick || abilities.ban || canChat || showUnban);
   // Без сопоставленного профиля вкладки с данными досье бессмысленны.
-  const visibleTabs = TABS.filter((t) => t.id !== 'chat' || canViewEvents);
+  const visibleTabs = TABS.filter((t) => {
+    if (t.id === 'chat') return canViewEvents;
+    if (COMBAT_TABS.has(t.id)) return canViewCombat;
+    return true;
+  });
 
   const reports = player.report_count ?? 0;
   const violations = player.violation_count ?? 0;
@@ -886,30 +900,34 @@ export function PlayerActionCard({
                   <ChatPanel playerId={playerId} />
                 </div>
               ) : null}
-              <div
-                role="tabpanel"
-                id={`${tabsId}-panel-frags`}
-                aria-labelledby={`${tabsId}-tab-frags`}
-                hidden={tab !== 'frags'}
-              >
-                <CombatPanel playerId={playerId} kind="frags" />
-              </div>
-              <div
-                role="tabpanel"
-                id={`${tabsId}-panel-deaths`}
-                aria-labelledby={`${tabsId}-tab-deaths`}
-                hidden={tab !== 'deaths'}
-              >
-                <CombatPanel playerId={playerId} kind="deaths" />
-              </div>
-              <div
-                role="tabpanel"
-                id={`${tabsId}-panel-teamkills`}
-                aria-labelledby={`${tabsId}-tab-teamkills`}
-                hidden={tab !== 'teamkills'}
-              >
-                <CombatPanel playerId={playerId} kind="teamkills" />
-              </div>
+              {canViewCombat ? (
+                <>
+                  <div
+                    role="tabpanel"
+                    id={`${tabsId}-panel-frags`}
+                    aria-labelledby={`${tabsId}-tab-frags`}
+                    hidden={tab !== 'frags'}
+                  >
+                    <CombatPanel playerId={playerId} kind="frags" />
+                  </div>
+                  <div
+                    role="tabpanel"
+                    id={`${tabsId}-panel-deaths`}
+                    aria-labelledby={`${tabsId}-tab-deaths`}
+                    hidden={tab !== 'deaths'}
+                  >
+                    <CombatPanel playerId={playerId} kind="deaths" />
+                  </div>
+                  <div
+                    role="tabpanel"
+                    id={`${tabsId}-panel-teamkills`}
+                    aria-labelledby={`${tabsId}-tab-teamkills`}
+                    hidden={tab !== 'teamkills'}
+                  >
+                    <CombatPanel playerId={playerId} kind="teamkills" />
+                  </div>
+                </>
+              ) : null}
               <div
                 role="tabpanel"
                 id={`${tabsId}-panel-joins`}
