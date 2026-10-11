@@ -1,5 +1,5 @@
 import {
-  auditLog,
+  appendAuditEntry,
   type ClosedReason,
   type DatabaseClient,
   playerKitTime,
@@ -22,14 +22,12 @@ async function writeSystemAudit(
   targetId: string,
   context: Record<string, unknown>,
 ): Promise<void> {
-  await db.insert(auditLog).values({
-    actorKind: 'system',
-    actorSystemLabel: 'rcon-sync',
+  await appendAuditEntry(db, {
+    actor: { kind: 'system', label: 'rcon-sync' },
     actionType: action,
     targetType: 'player',
     targetId,
-    context: context as object,
-    rowHash: Buffer.from([]),
+    context,
   });
 }
 

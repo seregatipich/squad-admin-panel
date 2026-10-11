@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { BridgeClient } from '@squad/bridge-client';
-import { appendConfigVersion, type DatabaseClient, withConfigFileLock } from '@squad/db';
+import {
+  appendAuditEntry,
+  appendConfigVersion,
+  type DatabaseClient,
+  withConfigFileLock,
+} from '@squad/db';
 import { rotationProfiles, servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { RotationProfileEntry, RotationProfileTickDeps } from '../rotation-profile-tick.js';
-import { writeSystemAuditEntry } from './shared.js';
 
 /** Loads profiles together with each server's configured timezone. */
 async function loadRotationProfiles(db: DatabaseClient): Promise<RotationProfileEntry[]> {
@@ -80,6 +84,6 @@ export function createRotationProfileDeps(
     withLayerRotationLock: (serverId, work) => withLayerRotationLock(db, serverId, work),
     setLastAppliedAt: (profileId, appliedAt) =>
       setRotationProfileLastAppliedAt(db, profileId, appliedAt),
-    writeAuditEntry: (entry) => writeSystemAuditEntry(db, entry),
+    writeAuditEntry: (entry) => appendAuditEntry(db, entry),
   };
 }
