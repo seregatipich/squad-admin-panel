@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import {
   AlertDialog,
   Button,
@@ -41,7 +41,7 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
  * `serverName` fills the `{server}` template token; templates addressed to a single
  * player (`{player}`) are not offered because a broadcast has no recipient to name.
  */
-export function BroadcastComposer({
+export const BroadcastComposer = memo(function BroadcastComposer({
   serverId,
   serverName,
   canChat,
@@ -172,4 +172,4 @@ export function BroadcastComposer({
       />
     </Card>
   );
-}
+});

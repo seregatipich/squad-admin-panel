@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BulkModerationModal, type BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageModal, type DirectMessageTarget } from '@/components/DirectMessageModal';
 import { SquadMessageModal, type SquadMessageTarget } from '@/components/SquadMessageModal';
@@ -49,7 +49,7 @@ interface MarksSummaryItem {
 
 const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as const;
 
-export function LivePlayers({
+export const LivePlayers = memo(function LivePlayers({
   serverId,
   canChat = false,
   modPermissions = [],
@@ -397,4 +397,4 @@ export function LivePlayers({
       />
     </Card>
   );
-}
+});
