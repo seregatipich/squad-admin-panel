@@ -181,6 +181,56 @@ describeIfDb('match store', () => {
     expect(rows[0].winner).toBe('team1');
   });
 
+  // Regression: after a worker restart mid-round the assembler has no open
+  // match in memory, so nothing ever closed that round's row and the API kept
+  // treating it as the live match.
+  it('closes a stale open match of the server when the next match opens', async () => {
+    await openMatch(db, {
+      serverId: SERVER_ID,
+      startedAt: START,
+      layer: 'Harju_RAAS_v1',
+      onlineCount: 80,
+      seedThreshold: SEED_THRESHOLD,
+    });
+
+    await handleMatchCommand(
+      db,
+      fakeRedis(80),
+      { kind: 'open', serverId: SERVER_ID, startedAt: END, layer: 'Gorodok_RAAS_v1' },
+      { seedThreshold: SEED_THRESHOLD },
+    );
+
+    const [stale, current] = await rowsForServer();
+    expect(stale.endedAt?.toISOString()).toBe(END);
+    expect(stale.endReason).toBe('server_restarted');
+    expect(stale.winner).toBeNull();
+    expect(stale.durationSeconds).toBe(45 * 60);
+    expect(current.layer).toBe('Gorodok_RAAS_v1');
+    expect(current.endedAt).toBeNull();
+  });
+
+  it('does not close a newer open match when an older match.started is replayed', async () => {
+    await openMatch(db, {
+      serverId: SERVER_ID,
+      startedAt: END,
+      layer: 'Gorodok_RAAS_v1',
+      onlineCount: 80,
+      seedThreshold: SEED_THRESHOLD,
+    });
+
+    await handleMatchCommand(
+      db,
+      fakeRedis(80),
+      { kind: 'open', serverId: SERVER_ID, startedAt: START, layer: 'Harju_RAAS_v1' },
+      { seedThreshold: SEED_THRESHOLD },
+    );
+
+    const [replayed, live] = await rowsForServer();
+    expect(replayed.startedAt.toISOString()).toBe(START);
+    expect(live.startedAt.toISOString()).toBe(END);
+    expect(live.endedAt).toBeNull();
+  });
+
   it('flags a Seed layer as is_seed regardless of population', async () => {
     await openMatch(db, {
       serverId: SERVER_ID,
