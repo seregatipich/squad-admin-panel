@@ -42,24 +42,28 @@ const redisMock = vi.hoisted(() => ({
 }));
 
 vi.mock('ioredis', () => ({
-  default: vi.fn(() => ({
-    on: vi.fn(),
-    quit: vi.fn().mockReturnValue(Promise.resolve('OK')),
-    xgroup: redisMock.xgroup,
-    xreadgroup: redisMock.xreadgroup,
-    xautoclaim: vi.fn().mockResolvedValue(['0-0', [], []]),
-    xack: vi.fn().mockResolvedValue(1),
-    eval: vi.fn().mockResolvedValue([1, 1]),
-  })),
+  default: vi.fn(function Redis() {
+    return {
+      on: vi.fn(),
+      quit: vi.fn().mockReturnValue(Promise.resolve('OK')),
+      xgroup: redisMock.xgroup,
+      xreadgroup: redisMock.xreadgroup,
+      xautoclaim: vi.fn().mockResolvedValue(['0-0', [], []]),
+      xack: vi.fn().mockResolvedValue(1),
+      eval: vi.fn().mockResolvedValue([1, 1]),
+    };
+  }),
 }));
 
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(() => ({
-    connect: vi.fn().mockResolvedValue(undefined),
-    close: bridgeCloseMock,
-    fileRead: vi.fn().mockResolvedValue({ content: '' }),
-    fileAtomicWrite: vi.fn().mockResolvedValue({ written: true }),
-  })),
+  BridgeClient: vi.fn(function BridgeClient() {
+    return {
+      connect: vi.fn().mockResolvedValue(undefined),
+      close: bridgeCloseMock,
+      fileRead: vi.fn().mockResolvedValue({ content: '' }),
+      fileAtomicWrite: vi.fn().mockResolvedValue({ written: true }),
+    };
+  }),
 }));
 
 vi.mock('@squad/shared-config', async (importOriginal) => {

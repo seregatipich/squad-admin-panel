@@ -11,7 +11,11 @@ vi.mock('ioredis', () => {
     subscribe: vi.fn().mockResolvedValue(1),
     duplicate: vi.fn(() => client()),
   });
-  return { default: vi.fn(client) };
+  return {
+    default: vi.fn(function Redis() {
+      return client();
+    }),
+  };
 });
 vi.mock('@squad/db', () => {
   const query = {
