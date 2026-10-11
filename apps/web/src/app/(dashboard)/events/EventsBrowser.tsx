@@ -157,7 +157,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     // for: the previous query's cursor sent with the new filters would skip
     // rows, and its rows must not sit on screen while the new page loads.
     setNextCursor(null);
-    setItems([]);
+    setItems((prev) => (prev.length === 0 ? prev : []));
     setLoadingMore(false);
     apiFetch<EventListResponse>(
       `/api/v1/events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, lockedServerId })}`,
