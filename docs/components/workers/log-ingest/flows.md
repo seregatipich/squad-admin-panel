@@ -7,7 +7,7 @@
 3. Start raw log retention sweep: run once immediately, then every 1 hour via `bridge.squadLogRetentionSweep({ archive_server_ids })` (the archive-enabled server set is re-read from the DB each tick).
 4. Call `reconcile()` immediately.
 5. Start `setInterval(reconcile, 15_000)`.
-6. Start heartbeat (`worker:heartbeat:log-ingest`, every 5 s).
+6. Start heartbeat (`worker:heartbeat:log-ingest`, every 5 s, gated on the reconcile pass and both stream consumers completing iterations).
 
 ## Reconcile loop (every 15 s)
 
@@ -69,6 +69,7 @@ For each line:
 4. `LogIngestor.handleMessage(category, message, ts)` → returns zero or more `EventEnvelope` objects. Wrapped in try/catch — any throw becomes a `parser_error` diag emit with `regex` set to the failing category name.
 5. For each envelope: `persistIsNewEvent` stores it in `events` (the primary key makes a replayed line a no-op) and `publish(redis, envelope)` appends it to the stream: it checks the `dedup:log-ingest:v1:<event_id>` key, runs the `XADD`, and only then sets the key, so a failed `XADD` leaves nothing that would suppress the replay (a failed key write can publish an envelope twice, which the consumers' own dedup absorbs).
 6. For a `player.connected` or `player.name_changed`, the moderation handlers (alt-ban, banned name, banned IP, external ban, VIP expiry warning) run only when the `events` insert reported a **new** row. A restart (`tail: 100`) or an SSH reconnect (`tail -n 200`) replays old lines; replayed joins would otherwise re-kick and re-write `moderation_actions` rows once their cooldowns have lapsed. A failed insert counts as new, so a join never escapes enforcement because the `events` table hiccuped.
+7. The identity handler (`handlePlayerConnected`) is replay-safe on its own, independent of the `events` insert. It orders the line (`ts`, capped at now) against the player's stored `last_seen_at`: a line that is newer applies as before (`last_seen_at` takes the line time and never moves backwards, name change and history, steam link or conflict, IP observation); a line that is not newer is a replay and only back-fills an `eos_id` / `steam_id64` the row still lacks. It does not roll `canonical_name` or a stored steam id back, flag a conflict or write name history, and its IP observation (stamped with the line time) is ignored by `recordIpObservation` when the pair was already seen at or after that time, so `observation_count` does not grow and `last_known_ip` stays on the latest IP. worker-rcon's poll also stamps `last_seen_at` with its own clock; a connect that lands before such a poll but is processed after it counts as a replay and defers its name and conflict update to the next connect or poll.
 7. Alert rules (`handleAlertEvent`) set their per-event dedup key after the alerts were stored, and release a rule cooldown whose alert could not be stored, so a transient failure is retried by the stream reader instead of losing the alert.
 
 ## Combat & vehicle events (DOSSIER-2)

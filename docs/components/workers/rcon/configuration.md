@@ -36,6 +36,7 @@
 | `rcon:status` TTL | 300 s | `StatusPublisher.writeStatus` |
 | Heartbeat interval | 5 000 ms | `startHeartbeat` default |
 | Heartbeat TTL | 30 s | `HEARTBEAT_TTL_SECONDS` |
+| Heartbeat stale-after | 10 min 45 s (reconcile pass), 11 min 30 s (a connected server's polling loop) | `tickStaleAfterMs` in `src/index.ts`; the beat stops past it |
 | Event stream MAXLEN | ~10 000 | `ServerEvents.emitEvent` |
 
 ## Compose user requirement
