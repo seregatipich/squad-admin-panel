@@ -38,6 +38,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import {
   COEFFICIENT_FIELDS,
   type EconomyFormState,
@@ -81,10 +82,17 @@ const TIER_ERROR_MESSAGES: Record<string, string> = {
   role_in_use: 'Роль используется и не может быть удалена.',
   price_requires_days: 'Цена требует срок по умолчанию: укажите срок или очистите цену.',
   role_not_found: 'Выбранная роль не найдена.',
+  persist_failed: 'Не удалось сохранить изменения, повторите попытку.',
+  unauthenticated: 'Сессия истекла, войдите заново.',
+  seed_reward_role_not_found: 'Роль награды за сиды не найдена.',
+  seed_reward_role_requires_no_panel_access:
+    'Роль награды за сиды не должна давать доступ к панели.',
+  seed_reward_threshold_required: 'Для награды за сиды укажите порог.',
 };
 
+/** Russian text for an API error code; an unknown code falls back to the HTTP status. */
 function tierErrorText(code: unknown, status: number): string {
-  return (typeof code === 'string' && TIER_ERROR_MESSAGES[code]) || String(code ?? status);
+  return (typeof code === 'string' && TIER_ERROR_MESSAGES[code]) || describeHttpStatus(status);
 }
 
 export default function EconomySettingsPage() {
@@ -131,7 +139,7 @@ export default function EconomySettingsPage() {
         setGlobalErr(`Не удалось загрузить данные пользователя: ${meRes.error.status}`);
       }
     } catch (err) {
-      setGlobalErr(`Ошибка сети: ${(err as Error).message}`);
+      setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
     }
   }, []);
 
@@ -159,7 +167,7 @@ export default function EconomySettingsPage() {
         else setGlobalErr('Сервер вернул список ролей в неожиданном формате.');
       }
     } catch (err) {
-      setGlobalErr(`Ошибка сети: ${(err as Error).message}`);
+      setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
     }
   }, []);
 
@@ -193,7 +201,9 @@ export default function EconomySettingsPage() {
         json: validation.value,
       });
       if (!res.ok) {
-        setGlobalErr(`Ошибка сохранения: ${res.error.codeOrStatus()}`);
+        setGlobalErr(
+          `Ошибка сохранения: ${tierErrorText(res.error.jsonBody<{ error?: unknown }>()?.error, res.error.status)}`,
+        );
         return;
       }
       const fresh = economySettingsResponse.safeParse(res.data);
@@ -205,7 +215,7 @@ export default function EconomySettingsPage() {
       setForm(settingsToForm(fresh.data));
       setNotice('Настройки экономики сохранены.');
     } catch (err) {
-      setGlobalErr(`Ошибка сети: ${(err as Error).message}`);
+      setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setSaving(false);
     }
@@ -260,7 +270,7 @@ export default function EconomySettingsPage() {
       cancelTierForm();
       await refreshTiers();
     } catch (err) {
-      setTierErr(`Ошибка сети: ${(err as Error).message}`);
+      setTierErr(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setTierSaving(false);
     }
@@ -282,7 +292,7 @@ export default function EconomySettingsPage() {
       }
       await refreshTiers();
     } catch (err) {
-      setTierErr(`Ошибка сети: ${(err as Error).message}`);
+      setTierErr(`Ошибка сети: ${describeLoadError(err)}`);
     } finally {
       setTierDeleting(false);
       setPendingTierDelete(null);
