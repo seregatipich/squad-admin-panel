@@ -162,7 +162,7 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
     };
   }, [id]);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
       await restoreFromArchive();
