@@ -4,6 +4,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { boundedCount } from '../lib/bounded-count.js';
+import { int8CursorId, timestampIdCursor } from '../lib/cursor.js';
 import { canViewPlayerIds } from '../lib/ip-visibility.js';
 import { panelGuard } from '../lib/panel-guard.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
@@ -15,9 +16,6 @@ const LIMIT_DEFAULT = 100;
 const COUNT_TIMEOUT_MS = 1_500;
 /** A SteamID64 is always 17 digits, so it always fits Postgres int8 (#119). */
 const STEAM_ID_RE = /^\d{17}$/;
-/** Largest value of Postgres `bigint`; a cursor id past it would 500 in SQL. */
-const INT8_MAX = 9_223_372_036_854_775_807n;
-
 const scopeEnum = z.enum(CHAT_SCOPES);
 const sourceEnum = z.enum(CHAT_SOURCES);
 const boolFlag = z.enum(['true', 'false']);
@@ -56,26 +54,7 @@ function asArray<T>(value: T | T[] | undefined): T[] {
   return Array.isArray(value) ? value : [value];
 }
 
-function encodeCursor(sentAt: Date, id: bigint): string {
-  return Buffer.from(`${sentAt.toISOString()}~${id.toString()}`).toString('base64url');
-}
-
-function decodeCursor(raw: string): { sentAt: Date; id: bigint } | null {
-  try {
-    const decoded = Buffer.from(raw, 'base64url').toString('utf8');
-    const sep = decoded.lastIndexOf('~');
-    if (sep < 0) return null;
-    const sentAt = new Date(decoded.slice(0, sep));
-    if (Number.isNaN(sentAt.getTime())) return null;
-    const rawId = decoded.slice(sep + 1);
-    if (!/^\d{1,19}$/.test(rawId)) return null;
-    const id = BigInt(rawId);
-    if (id > INT8_MAX) return null;
-    return { sentAt, id };
-  } catch {
-    return null;
-  }
-}
+const cursorCodec = timestampIdCursor(int8CursorId);
 
 /**
  * `direct` rows are private player-to-player messages, so reading them takes
@@ -176,12 +155,12 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
 
       const clauses: SQL[] = where ? [where] : [];
       if (query.cursor) {
-        const cursor = decodeCursor(query.cursor);
+        const cursor = cursorCodec.decode(query.cursor);
         if (!cursor) {
           reply.code(400);
           return { error: 'invalid_cursor' };
         }
-        const cursorSentAt = cursor.sentAt.toISOString();
+        const cursorSentAt = cursor.at.toISOString();
         const cursorId = cursor.id.toString();
         clauses.push(
           sql`(${chatMessages.sentAt}, ${chatMessages.id}) < (${cursorSentAt}::timestamptz, ${cursorId}::bigint)`,
@@ -223,7 +202,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
           sentAt: row.sentAt.toISOString(),
           player: { id: row.playerId, nickname: row.nickname },
         })),
-        next_cursor: last ? encodeCursor(last.sentAt, last.id) : null,
+        next_cursor: last ? cursorCodec.encode(last.sentAt, last.id) : null,
       };
     },
   );

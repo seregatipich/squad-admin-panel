@@ -4,6 +4,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { splitUuidCursor } from '../lib/cursor.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
 
@@ -68,17 +69,16 @@ function toDto(row: NoteRow): NoteDto {
  * The timestamp text is rendered by Postgres (see `cursorTs` in
  * `noteRowsQuery`) because a JS `Date` cannot hold microseconds.
  */
-const CURSOR_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)_([0-9a-f-]{36})$/i;
+const CURSOR_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 function encodeCursor(row: { cursorTs: string; id: string }): string {
   return `${row.cursorTs}_${row.id}`;
 }
 
 function parseCursor(raw: string): { createdAt: string; id: string } | null {
-  const match = CURSOR_RE.exec(raw);
-  if (!match?.[1] || !match[2]) return null;
-  if (Number.isNaN(Date.parse(match[1]))) return null;
-  return { createdAt: match[1], id: match[2] };
+  const parts = splitUuidCursor(raw);
+  if (!parts || !CURSOR_TS_RE.test(parts.head) || Number.isNaN(Date.parse(parts.head))) return null;
+  return { createdAt: parts.head, id: parts.id };
 }
 
 const playerNotesRoutes: FastifyPluginAsync = async (app) => {

@@ -1,44 +1,6 @@
 import { type SquadCrown, squadCrownSchema } from '@squad/shared-types';
 import { z } from 'zod';
 
-export interface StoredRosterEntry {
-  rcon_id: number;
-  eos_id: string;
-  steam_id64: string | null;
-  name: string;
-  team_id: number | null;
-  squad_id: number | null;
-  is_leader: boolean;
-  role: string | null;
-  first_seen_at: string;
-}
-
-export interface StoredRoster {
-  server_id: string;
-  polled_at: string;
-  players: StoredRosterEntry[];
-}
-
-/** One `ListSquads` row as worker-rcon caches it under `rcon:squads:{serverId}`. */
-export interface StoredSquadEntry {
-  team_id: number;
-  team_name: string;
-  squad_id: number;
-  name: string;
-  size: number;
-  locked: boolean;
-  creator_name: string;
-  creator_eos_id: string | null;
-  creator_steam_id64: string | null;
-  is_command_squad: boolean;
-}
-
-export interface StoredSquads {
-  server_id: string;
-  polled_at: string;
-  squads: StoredSquadEntry[];
-}
-
 /** The panel role a roster player holds, for the role icon next to the name. */
 interface RosterPanelRole {
   name: string;
@@ -120,13 +82,6 @@ export interface RosterApiResponse {
   team_factions: RosterApiTeamFaction[];
 }
 
-// #318: unlike parseStoredSquads (which at least checks Array.isArray on
-// `squads`), this used to be a bare `JSON.parse(raw) as StoredRoster`. The
-// route immediately reads `stored.players.length` and
-// `collectRosterLookups` calls `BigInt(steam_id64)`, so a snapshot without
-// `players` or with a non-numeric steam_id64 (a rolling worker-rcon
-// deploy, a hand-edited key) 500ed instead of degrading to an empty
-// roster, the way a missing/corrupt key already does.
 const storedRosterEntrySchema = z.object({
   rcon_id: z.number(),
   eos_id: z.string(),
@@ -143,6 +98,31 @@ const storedRosterSchema = z.object({
   polled_at: z.string(),
   players: z.array(storedRosterEntrySchema),
 });
+export type StoredRosterEntry = z.infer<typeof storedRosterEntrySchema>;
+export type StoredRoster = z.infer<typeof storedRosterSchema>;
+
+/** One `ListSquads` row as worker-rcon caches it under `rcon:squads:{serverId}`. */
+const storedSquadEntrySchema = z.object({
+  team_id: z.number(),
+  team_name: z.string(),
+  squad_id: z.number(),
+  name: z.string(),
+  size: z.number(),
+  locked: z.boolean(),
+  creator_name: z.string(),
+  creator_eos_id: z.string().nullable(),
+  creator_steam_id64: z.string().nullable(),
+  is_command_squad: z.boolean(),
+});
+const storedSquadsSchema = z.object({
+  server_id: z.string(),
+  polled_at: z.string(),
+  squads: z.array(z.unknown()),
+});
+export type StoredSquadEntry = z.infer<typeof storedSquadEntrySchema>;
+export type StoredSquads = Omit<z.infer<typeof storedSquadsSchema>, 'squads'> & {
+  squads: StoredSquadEntry[];
+};
 
 /**
  * Parses the cached `rcon:roster:{serverId}` value. Returns null for a missing
@@ -160,11 +140,22 @@ export function parseStoredRoster(raw: string | null): StoredRoster | null {
   }
 }
 
+/**
+ * Parses the cached `rcon:squads:{serverId}` value. Null for a missing key,
+ * malformed JSON or a payload without a `squads` array; a row that does not
+ * match the worker's shape is dropped on its own, so one bad row never hides
+ * the rest of the roster's squad metadata.
+ */
 export function parseStoredSquads(raw: string | null): StoredSquads | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as StoredSquads;
-    return Array.isArray(parsed.squads) ? parsed : null;
+    const parsed = storedSquadsSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    const squads = parsed.data.squads.flatMap((row) => {
+      const squad = storedSquadEntrySchema.safeParse(row);
+      return squad.success ? [squad.data] : [];
+    });
+    return { ...parsed.data, squads };
   } catch {
     return null;
   }
@@ -220,15 +211,14 @@ export function buildSquadMeta(stored: StoredSquads | null): {
   const teams = new Map<number, string>();
   const squads: RosterApiSquad[] = [];
   for (const squad of stored.squads) {
-    if (typeof squad.team_id !== 'number' || typeof squad.squad_id !== 'number') continue;
     if (!teams.has(squad.team_id)) teams.set(squad.team_id, squad.team_name);
     squads.push({
       team_id: squad.team_id,
       squad_id: squad.squad_id,
       name: squad.name,
-      size: typeof squad.size === 'number' ? squad.size : 0,
-      locked: squad.locked === true,
-      is_command_squad: squad.is_command_squad === true,
+      size: squad.size,
+      locked: squad.locked,
+      is_command_squad: squad.is_command_squad,
     });
   }
   return {
@@ -274,12 +264,12 @@ export function buildRosterResponse(
         player_id: playerId,
         rcon_id: entry.rcon_id,
         eos_id: entry.eos_id,
-        steam_id64: entry.steam_id64 ?? null,
+        steam_id64: entry.steam_id64,
         name: entry.name,
-        team_id: entry.team_id ?? null,
-        squad_id: entry.squad_id ?? null,
+        team_id: entry.team_id,
+        squad_id: entry.squad_id,
         is_leader: entry.is_leader,
-        role: entry.role ?? null,
+        role: entry.role,
         first_seen_at: entry.first_seen_at,
         squad_crown: crowns.get(entry.eos_id) ?? null,
         played_seconds: playerId ? (playedById.get(playerId) ?? null) : null,

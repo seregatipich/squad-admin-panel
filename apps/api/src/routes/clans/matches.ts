@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { clanAccess } from '../../lib/clans/access.js';
 import { clanIdParams } from '../../lib/clans/common.js';
+import { decodeJsonCursor, encodeJsonCursor } from '../../lib/cursor.js';
 import { requestUser } from '../../lib/request-user.js';
 
 const MATCHES_LIMIT_DEFAULT = 20;
@@ -26,21 +27,6 @@ const matchesCursorSchema = z.object({
   v: z.number().int().min(0).max(8.64e15),
   id: z.guid(),
 });
-type MatchesCursor = z.infer<typeof matchesCursorSchema>;
-
-function encodeMatchesCursor(cursor: MatchesCursor): string {
-  return Buffer.from(JSON.stringify(cursor), 'utf-8').toString('base64url');
-}
-
-function parseMatchesCursor(raw: string): MatchesCursor | null {
-  try {
-    const decoded: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf-8'));
-    const parsed = matchesCursorSchema.safeParse(decoded);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Keyset-paginated match feed of a clan. */
 const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
@@ -76,7 +62,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       if (serverId) clauses.push(eq(matches.serverId, serverId));
 
       if (req.query.cursor) {
-        const cursor = parseMatchesCursor(req.query.cursor);
+        const cursor = decodeJsonCursor(matchesCursorSchema, req.query.cursor);
         if (!cursor) {
           reply.code(400);
           return { error: 'invalid_cursor' };
@@ -117,7 +103,7 @@ const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
       const nextCursor =
-        hasMore && last ? encodeMatchesCursor({ v: last.startedAt.getTime(), id: last.id }) : null;
+        hasMore && last ? encodeJsonCursor({ v: last.startedAt.getTime(), id: last.id }) : null;
 
       const participantsByMatch = new Map<
         string,

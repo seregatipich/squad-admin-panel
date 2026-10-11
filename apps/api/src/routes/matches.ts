@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
+import { decodeJsonCursor, encodeJsonCursor } from '../lib/cursor.js';
 import { requestUser } from '../lib/request-user.js';
 import { escapeLike } from '../lib/sql-like.js';
 
@@ -105,21 +106,6 @@ const cursorSchema = z.discriminatedUnion('s', [
 ]);
 
 type Cursor = z.infer<typeof cursorSchema>;
-
-function encodeCursor(cursor: Cursor): string {
-  return Buffer.from(JSON.stringify(cursor), 'utf-8').toString('base64url');
-}
-
-function parseCursor(raw: string): Cursor | null {
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(Buffer.from(raw, 'base64url').toString('utf-8'));
-  } catch {
-    return null;
-  }
-  const parsed = cursorSchema.safeParse(decoded);
-  return parsed.success ? parsed.data : null;
-}
 
 function sortColumn(sort: SortField) {
   if (sort === 'duration_seconds') return matches.durationSeconds;
@@ -356,7 +342,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
       const clauses = buildFilters(req.query);
 
       if (req.query.cursor) {
-        const cursor = parseCursor(req.query.cursor);
+        const cursor = decodeJsonCursor(cursorSchema, req.query.cursor);
         if (!cursor || cursor.s !== sort) {
           reply.code(400);
           return { error: 'invalid_cursor' };
@@ -372,7 +358,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page.at(-1);
-      const nextCursor = hasMore && last ? encodeCursor(cursorFor(sort, last)) : null;
+      const nextCursor = hasMore && last ? encodeJsonCursor(cursorFor(sort, last)) : null;
 
       return {
         items: page.map(serializeMatch),
