@@ -1,3 +1,5 @@
+import { describeHttpStatus } from '@/lib/load-error';
+
 const ISSUE_LINK_ENTITY_TYPES = ['player', 'server', 'moderation_action', 'media_file'] as const;
 export type IssueLinkEntityType = (typeof ISSUE_LINK_ENTITY_TYPES)[number];
 
@@ -44,13 +46,22 @@ export function canRemoveLink(link: IssueLinkView, viewer: IssueLinkViewer | nul
   return link.created_by !== null && link.created_by === viewer.player_id;
 }
 
+/**
+ * Mirrors the API gate on `POST /api/v1/issues/:id/links`: only the ticket's
+ * author or a `can_manage_issues` holder may attach an object to it.
+ */
+export function canAttachLink(issueAuthorId: string, viewer: IssueLinkViewer | null): boolean {
+  if (!viewer) return false;
+  return viewer.can_manage_issues || viewer.player_id === issueAuthorId;
+}
+
 /** Turns a failed link mutation into the Russian message shown under the block. */
-export function linkErrorMessage(status: number, error: string | undefined): string {
+export function linkErrorMessage(status: number): string {
   if (status === 409) return 'Такая связь уже существует.';
   if (status === 422) return 'Объект не найден.';
   if (status === 403) return 'Недостаточно прав: связи меняет автор тикета или can_manage_issues.';
   if (status === 404) return 'Тикет или связь не найдены.';
-  return `Не удалось выполнить действие: ${error ?? status}`;
+  return describeHttpStatus(status);
 }
 
 /** Groups links by entity type in declaration order, alphabetically inside a group. */

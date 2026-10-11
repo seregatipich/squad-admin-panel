@@ -17,14 +17,21 @@ import {
   type StatusState,
   Textarea,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult } from '@/lib/api';
 import type { IssueComment, IssueLabel, IssueState, IssueView } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { appendComment, authorLabel, BODY_MAX, formatDateTime, STATE_LABELS } from '../helpers';
+import {
+  appendComment,
+  authorLabel,
+  BODY_MAX,
+  describeIssueError,
+  formatDateTime,
+  STATE_LABELS,
+} from '../helpers';
 import { type PickedPlayer, PlayerSearchSelect } from '../PlayerSearchSelect';
 import { IssueLinksBlock } from './IssueLinksBlock';
-import type { IssueLinkView } from './issue-links';
+import { canAttachLink, type IssueLinkView } from './issue-links';
 
 interface IssueDetail extends IssueView {
   comments: IssueComment[];
@@ -54,8 +61,12 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const commentIds = useRef<Set<string>>(new Set());
+  const loadRequestId = useRef(0);
 
   const load = useCallback(async () => {
+    // A retry and the links block's `onChanged` can overlap: only the latest
+    // request may write state.
+    const requestId = ++loadRequestId.current;
     setError(null);
     // Route params are decoded by Next.js before this ever runs — a route
     // segment can smuggle an encoded slash, so a raw `id` must never reach a
@@ -68,10 +79,11 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
     }
     try {
       const data = await apiFetch<IssueDetail>(`/api/v1/issues/${encodeURIComponent(id)}`);
+      if (requestId !== loadRequestId.current) return;
       commentIds.current = new Set(data.comments.map((comment) => comment.id));
       setIssue(data);
     } catch (e) {
-      setError(describeHttpError(e));
+      if (requestId === loadRequestId.current) setError(describeIssueError(e));
     }
   }, [id]);
 
@@ -112,18 +124,13 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
           json: payload,
         });
         if (!result.ok) {
-          const errBody = result.error.jsonBody<Record<string, unknown>>() ?? {};
-          const detail =
-            typeof errBody.required === 'string' ? ` (нужно право ${errBody.required})` : '';
-          setActionError(
-            `Не удалось выполнить действие: ${errBody.error ?? result.error.status}${detail}`,
-          );
+          setActionError(describeIssueError(result.error));
           return;
         }
         const updated = result.data;
         setIssue((prev) => (prev ? { ...prev, ...updated } : prev));
       } catch (e) {
-        setActionError(describeHttpError(e));
+        setActionError(describeIssueError(e));
       } finally {
         setBusy(false);
       }
@@ -167,6 +174,7 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
   // changes require canManage there.
   const isAuthor = me?.player_id === issue.author_player_id;
   const canChangeState = canManage || isAuthor;
+  const viewer = me ? { player_id: me.player_id, can_manage_issues: canManage } : null;
 
   return (
     <PageContainer width="reading">
@@ -272,7 +280,8 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
       <IssueLinksBlock
         issueId={id}
         links={issue.links ?? []}
-        viewer={me ? { player_id: me.player_id, can_manage_issues: canManage } : null}
+        viewer={viewer}
+        canAttach={canAttachLink(issue.author_player_id, viewer)}
         onChanged={() => void load()}
       />
 
@@ -332,7 +341,7 @@ function CommentFeed({
       onLocalAppend(comment);
       setDraft('');
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeIssueError(e));
     } finally {
       setBusy(false);
     }
