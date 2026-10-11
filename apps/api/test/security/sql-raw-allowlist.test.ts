@@ -21,8 +21,8 @@ const REVIEWED_SITES: Readonly<Record<string, string>> = {
     'module constant (a number)',
   'apps/api/src/routes/audit.ts::AUDIT_CHAIN_COLUMNS_SQL':
     'module constant: the column list of the audit-chain verifier',
-  'apps/api/src/routes/combat-events.ts::`SET LOCAL statement_timeout = ${COUNT_TIMEOUT_MS}`':
-    'module constant (a number)',
+  'apps/api/src/lib/bounded-count.ts::`SET LOCAL statement_timeout = ${Math.trunc(timeoutMs)}`':
+    'timeoutMs is typed number and passes through Math.trunc, so only digits (or NaN, a SQL error) can result',
   "apps/api/src/routes/public-banlist.ts::`'${unit}'`":
     'unit is a key of the constant BAN_LENGTH_UNIT_MILLISECONDS',
   'apps/api/src/routes/public-banlist.ts::String(ms)':
@@ -39,6 +39,14 @@ const REVIEWED_SITES: Readonly<Record<string, string>> = {
     'CHECK constraint built from a constant tuple',
   "packages/db/src/app-role.ts::`${verb} ROLE ${ident} WITH ${attributes} PASSWORD '${password}'`":
     'verb and attributes are literals; role and password are validated by appRoleFromEnv against [a-z0-9_] and [A-Za-z0-9_-]',
+  "packages/db/src/schema/admins-cfg-sync-outbox.ts::ADMINS_CFG_RELOAD_OUTCOMES.map((outcome) => `'${outcome}'`).join(',')":
+    'CHECK constraint built from a constant tuple',
+  "packages/db/src/schema/chat-commands.ts::CHAT_COMMAND_RESPONSE_SOURCES.map((source) => `'${source}'`).join(',')":
+    'CHECK constraint built from a constant tuple',
+  "packages/db/src/schema/message-templates.ts::MESSAGE_TEMPLATE_CATEGORIES.map((category) => `'${category}'`).join(',')":
+    'CHECK constraint built from a constant tuple',
+  "packages/db/src/schema/message-templates.ts::MESSAGE_TEMPLATE_LOCALES.map((locale) => `'${locale}'`).join(',')":
+    'CHECK constraint built from a constant tuple',
   'packages/db/src/app-role.ts::`GRANT CONNECT ON DATABASE ${databaseIdent} TO ${ident}`':
     'databaseIdent is current_database() with embedded quotes doubled; ident is the validated role',
   'packages/db/src/app-role.ts::`GRANT USAGE ON SCHEMA public TO ${ident}`':
