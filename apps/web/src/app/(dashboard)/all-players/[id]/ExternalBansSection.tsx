@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Badge,
   type BadgeTone,
@@ -14,8 +14,9 @@ import {
   Skeleton,
   StatusBadge,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { describeHttpError } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
+import { useSectionResource } from '@/lib/use-section-resource';
 import {
   ExternalBanLocalBanModal,
   type ExternalBanLocalBanTarget,
@@ -58,43 +59,12 @@ export function ExternalBansSection({
   playerId: string;
   canBan?: boolean;
 }) {
-  const [data, setData] = useState<PlayerExternalBansResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, hidden, error, refresh } = useSectionResource<PlayerExternalBansResponse>(
+    `/api/v1/players/${playerId}/external-bans`,
+  );
   const [expanded, setExpanded] = useState(false);
   const [localBanTarget, setLocalBanTarget] = useState<ExternalBanLocalBanTarget | null>(null);
   const [localBanMessage, setLocalBanMessage] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    let cancelled = false;
-    setLoading(true);
-    setHidden(false);
-    setError(null);
-    apiResult<PlayerExternalBansResponse>(`/api/v1/players/${playerId}/external-bans`)
-      .then((res) => {
-        if (res.ok) return res.data;
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
-          return null;
-        }
-        throw res.error;
-      })
-      .then((body) => {
-        if (!cancelled && body) setData(body);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(describeHttpError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [playerId]);
-
-  useEffect(() => load(), [load]);
 
   if (hidden) return null;
 
@@ -113,9 +83,9 @@ export function ExternalBansSection({
           <InlineBanner
             tone="crit"
             title="Не удалось загрузить внешние банлисты"
-            description={error}
+            description={describeHttpError(error)}
             action={
-              <Button size="sm" onClick={() => load()}>
+              <Button size="sm" onClick={() => void refresh()}>
                 Повторить
               </Button>
             }
