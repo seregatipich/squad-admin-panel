@@ -10,6 +10,10 @@
    cancelled, so it is not started again (the pass logs `scheduler tick skipped`)
    until the earlier run settles; two overlapping runs would dispatch the same due
    work twice. The Redis client has a 5 s `commandTimeout`.
+   The seed schedule, rotation schedule, scheduled task, map vote and season
+   finalize ticks emit their `*.run_ok` diag event only when the pass executed,
+   applied, skipped, finalized or failed something, so an idle 30 s pass writes no
+   event; failures (`*.run_failed`, `*.entry_failed`) are always emitted.
 3. Due one-off rotations are skipped while `depot:updating` is set (the skip
    is audited once per occurrence); otherwise the selected RCON command is
    queued and the execution cursor/audit row is written. Every scheduled RCON

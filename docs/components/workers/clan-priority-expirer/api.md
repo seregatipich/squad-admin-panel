@@ -57,7 +57,7 @@ Emitted through `@squad/diag`; every event carries `component: 'worker-clan-prio
 |---|---|---|---|
 | `clan_priority_expirer.started` | `info` | After startup wiring, before the first pass. | `{ pid }` |
 | `clan_priority_expirer.stopped` | `info` | Inside the SIGTERM/SIGINT handler. | `{ sig }` |
-| `clan_priority_expirer.run_ok` | `info` | End of every successful pass, including passes that expire nothing (`expired 0 clan priority windows`). | `{ expiredClans, enqueued }` |
+| `clan_priority_expirer.run_ok` | `info` | End of a pass that expired at least one clan; an idle pass emits nothing. | `{ expiredClans, enqueued }` |
 | `clan_priority_expirer.run_failed` | `error` | Any error inside a pass, before it is rethrown. | `{ err }` |
 
 ## Related HTTP routes (served by the API)

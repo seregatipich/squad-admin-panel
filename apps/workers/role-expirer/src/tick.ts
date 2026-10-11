@@ -72,16 +72,7 @@ export async function runRoleExpiryTick(deps: RoleExpiryTickDeps): Promise<RoleE
   const now = deps.now ?? new Date();
   try {
     const expired = await deps.findExpiredAssignments(now);
-    if (expired.length === 0) {
-      await deps.diag.emit({
-        component: 'worker-role-expirer',
-        kind: 'role_expirer.run_ok',
-        severity: 'info',
-        message: 'expired 0 role assignments',
-        payload: { expired: 0, enqueued: 0 },
-      });
-      return { expired: 0, enqueued: 0 };
-    }
+    if (expired.length === 0) return { expired: 0, enqueued: 0 };
 
     const event: AdminsCfgSyncEvent = {
       reason: 'player.role.expire',
@@ -94,16 +85,7 @@ export async function runRoleExpiryTick(deps: RoleExpiryTickDeps): Promise<RoleE
       now,
       event,
     );
-    if (cleared.length === 0) {
-      await deps.diag.emit({
-        component: 'worker-role-expirer',
-        kind: 'role_expirer.run_ok',
-        severity: 'info',
-        message: 'expired 0 role assignments',
-        payload: { expired: 0, enqueued: 0 },
-      });
-      return { expired: 0, enqueued: 0 };
-    }
+    if (cleared.length === 0) return { expired: 0, enqueued: 0 };
 
     for (const assignment of cleared) {
       // Best-effort and isolated per player: the DB-side clear, audit entry
