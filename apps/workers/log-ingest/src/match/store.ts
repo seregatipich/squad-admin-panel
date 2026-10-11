@@ -153,7 +153,7 @@ export async function closeServerDown(
  * @param params.endedAt - the end recorded for them (the new match's start, the earliest proof they ended)
  * @returns how many stale matches were closed
  */
-export async function closeStaleMatches(
+async function closeStaleMatches(
   db: DatabaseClient,
   params: { serverId: string; before: string; endedAt: string },
 ): Promise<{ closed: number }> {

@@ -30,7 +30,7 @@ function isConstraintViolation(err: unknown, constraintName: string): boolean {
   return false;
 }
 
-export interface ErrorDiagOptions {
+interface ErrorDiagOptions {
   /**
    * Exit the process with code 1 after reporting an unhandled promise
    * rejection (default `true`). The test harness runs many app instances in

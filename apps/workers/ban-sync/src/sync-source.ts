@@ -19,7 +19,7 @@ export const ALERT_CONSECUTIVE_FAILURE_THRESHOLD = 3;
  * A sync may revoke at most this share of a source's active bans in one pass
  * once it would revoke at least {@link MASS_REVOKE_MIN_ROWS} of them.
  */
-export const MASS_REVOKE_MAX_RATIO = 0.5;
+const MASS_REVOKE_MAX_RATIO = 0.5;
 
 /** Below this many revocations a sync is never treated as a mass revoke. */
 export const MASS_REVOKE_MIN_ROWS = 50;
