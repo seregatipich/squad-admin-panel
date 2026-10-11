@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { getConfig } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -8,6 +9,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 describe('test-setup under happy-dom', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('loads the DOM-only parts: jest-dom matchers and the testing-library timeout', () => {
+    const element = document.createElement('div');
+    document.body.append(element);
+    expect(element).toBeInTheDocument();
+    element.remove();
+    expect(getConfig().asyncUtilTimeout).toBe(5000);
   });
 
   it('rejects a fetch the test did not stub instead of sending it to localhost:3000', async () => {
