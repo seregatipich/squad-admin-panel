@@ -19,15 +19,19 @@ interface ExistingRow {
   canonicalName: string;
   eosId: string | null;
   steamEosConflict: boolean;
+  lastSeenAt?: Date;
 }
 
-function connectEvent(payload: Partial<PlayerConnectedPayload> = {}): EventEnvelope {
+function connectEvent(
+  payload: Partial<PlayerConnectedPayload> = {},
+  ts: Date = new Date(),
+): EventEnvelope {
   return {
     event_id: uuidv7(),
     version: 1,
     type: 'player.connected',
     server_id: '00000000-0000-7000-8000-0000000000ff',
-    ts: new Date().toISOString(),
+    ts: ts.toISOString(),
     actor: null,
     correlation_id: null,
     payload: {
@@ -244,6 +248,89 @@ describe('handlePlayerConnected', () => {
       steamLinked: false,
       conflict: false,
     });
+  });
+
+  describe('a replayed line (not newer than the stored last_seen_at)', () => {
+    const storedAt = new Date(Date.now() - 5 * 60_000);
+    const replayedAt = new Date(Date.now() - 20 * 60_000);
+    const stored = (overrides: Partial<ExistingRow> = {}): ExistingRow => ({
+      id: uuidv7(),
+      steamId64: BigInt(STEAM_1),
+      canonicalName: 'CurrentName',
+      eosId: EOS_A,
+      steamEosConflict: false,
+      lastSeenAt: storedAt,
+      ...overrides,
+    });
+
+    it('writes nothing when it carries nothing the row lacks: no last_seen_at, name, history or audit', async () => {
+      const db = makeDb({ existing: [stored()] });
+
+      const result = await handlePlayerConnected(
+        db,
+        connectEvent({ name: 'OlderName', ip: '198.51.100.7' }, replayedAt),
+      );
+
+      expect(db._updated).toHaveLength(0);
+      expect(nameHistoryInsert(db)).toBeUndefined();
+      expect(db._inserted.filter((r) => 'actionType' in r.values)).toHaveLength(0);
+      expect(result).toMatchObject({ outcome: 'updated', nameChanged: false, conflict: false });
+    });
+
+    it('records its IP at the line time, so the IP table can tell it from a newer sighting', async () => {
+      const db = makeDb({ existing: [stored()] });
+
+      await handlePlayerConnected(db, connectEvent({ ip: '198.51.100.7' }, replayedAt));
+
+      expect(recordIpObservation).toHaveBeenCalledWith(
+        db,
+        expect.objectContaining({ ip: '198.51.100.7', observedAt: replayedAt }),
+      );
+    });
+
+    it('still back-fills an eos_id the row lacks, without touching last_seen_at or the name', async () => {
+      const db = makeDb({ existing: [stored({ eosId: null })] });
+
+      await handlePlayerConnected(db, connectEvent({ name: 'OlderName' }, replayedAt));
+
+      expect(db._updated[0]?.set).toEqual({ eosId: EOS_A });
+    });
+
+    it('does not flag a conflict for a different steam id', async () => {
+      const db = makeDb({ existing: [stored()] });
+
+      const result = await handlePlayerConnected(
+        db,
+        connectEvent({ steam_id64: STEAM_2 }, replayedAt),
+      );
+
+      expect(result).toMatchObject({ conflict: false });
+      expect(db._updated).toHaveLength(0);
+    });
+  });
+
+  it('applies a connect newer than the stored last_seen_at and moves last_seen_at forward only', async () => {
+    const db = makeDb({
+      existing: [
+        {
+          id: uuidv7(),
+          steamId64: BigInt(STEAM_1),
+          canonicalName: 'OldName',
+          eosId: EOS_A,
+          steamEosConflict: false,
+          lastSeenAt: new Date(Date.now() - 20 * 60_000),
+        },
+      ],
+    });
+
+    const result = await handlePlayerConnected(
+      db,
+      connectEvent({ name: 'CurrentName' }, new Date(Date.now() - 60_000)),
+    );
+
+    expect(result).toMatchObject({ outcome: 'updated', nameChanged: true });
+    expect(db._updated[0]?.set.canonicalName).toBe('CurrentName');
+    expect(Object.keys(db._updated[0]?.set ?? {})).toContain('lastSeenAt');
   });
 
   it('flags a steam<->eos conflict, stores the latest steam, and audits player.eos_steam_conflict', async () => {

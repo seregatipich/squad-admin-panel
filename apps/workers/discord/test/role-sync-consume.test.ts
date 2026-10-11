@@ -105,6 +105,29 @@ describe('parseRoleSyncRequest', () => {
 });
 
 describe('runRoleSyncLoop', () => {
+  it('reports one iteration per loop pass, including passes whose blocking read returned nothing', async () => {
+    const redis = fakeRedis([]);
+    const onIteration = vi.fn();
+    let passes = 0;
+
+    await runRoleSyncLoop(makeOpts(redis, { onIteration, shouldStop: () => passes++ >= 3 }));
+
+    expect(onIteration).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops reporting while a sync never settles', async () => {
+    syncPlayerMock.mockImplementation(() => new Promise(() => undefined));
+    const redis = fakeRedis([
+      ['1-1', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })]],
+    ]);
+    const onIteration = vi.fn();
+
+    void runRoleSyncLoop(makeOpts(redis, { onIteration, shouldStop: () => false }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(onIteration).toHaveBeenCalledTimes(1);
+  });
+
   it('syncs the named player and acks the entry', async () => {
     const redis = fakeRedis([
       ['1-1', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })]],

@@ -66,9 +66,11 @@ redis-cli XREVRANGE events:server:<uuid> + - COUNT 10
 
 ## The roster shows no players but the server is full
 
-**Symptom:** `rcon:status:{id}` has `roster_parse_error` set, `player_count` / `squad_count` are `null`, and worker-rcon logs `ListPlayers reply has rows but none parsed` (or `ListSquads ...`).
+**Symptom:** `rcon:status:{id}` has `roster_parse_error` set, `player_count` / `squad_count` are `null`, and worker-rcon logs `ListPlayers reply has rows but none parsed`, `... has rows the parser dropped` (only some rows were read) or `ListPlayers roster is shorter than the server reported` (or the `ListSquads ...` variants). The same events appear as `rcon.roster_distrusted` in the diagnostics.
 
 **Cause:** a Squad update changed the `ListPlayers` / `ListSquads` layout and the strict parsers in `parse-list-players.ts` / `parse-list-squads.ts` no longer match ([#126](https://github.com/seregatipich/squad-admin-panel/issues/126)). The warning's `sample` shows the new layout with every value masked, so the new field names are visible without any player data.
+
+**Short-roster variant:** the warning carries `parsed` and `reported`. A one-off means the `ListPlayers` reply was cut off and the next refresh recovers; a permanent gap means `PlayerCount_I` counts players `ListPlayers` does not list (for example ones still loading), which the 10 % slack is meant to absorb, so report it with the two numbers.
 
 **Fix:** extend the regex in the parser to accept the new fields (keep the old layout accepted) and add the sample as a fixture. Until then the panel keeps the last good roster and does not close sessions or emit squad events.
 

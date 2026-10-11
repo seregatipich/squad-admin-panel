@@ -50,13 +50,14 @@ Checked (`EXISTS`) before each `XADD` and written as `SET … EX 86400` after it
 
 `custom` rules see two sets of event kinds. Those this parser emits (`server.ready`, `server.stopped`, `server.crashed`, `player.connected`, `player.disconnected`, `match.started`, `match.ended`) are evaluated inline, per log line. Those worker-rcon publishes to `events:server:{id}` — `rcon.connected`, `rcon.disconnected`, `rcon.players_polled`, `performance.degraded`, `squad.created`, `squad.leader_changed`, `squad.disbanded` — never pass through the log, so a stream reader (`src/alerts/stream.ts`, group `log-ingest-alert-stream:v1`) evaluates them ([#27](https://github.com/seregatipich/squad-admin-panel/issues/27)); it reads `events:global` and every live `events:server:{id}` stream (not the sidecar's `:shadow` copies) on a connection of its own and skips every other kind (`STREAM_ALERT_KINDS`). Kinds raised elsewhere — `bansync.failed`, `externalban.matched`, `alt.ban_evasion_suspected`, `reports.spam_flagged`, seed notifications — keep being written by their own producers, and `server.seeding_*` by worker-rcon's seeding tracker; evaluating them here would alert twice. A rule on any other kind is accepted by `POST /api/v1/alert-rules` and never fires.
 
-Each firing is delivered through `src/alerts/sink.ts` (no transport is configured in any deployment yet, so `delivered` stays `false`), inserted into `alert_events`, and announced as an `alert.triggered` live-bus frame whose `data` is `{ event_kind: <rule type>, rule_id, rule_name, severity, server_id }` — never the payload, which holds an IP for `admin_login_new_ip`. `GET /api/v1/alerts` strips `payload.ip` for callers without `player:view_ips`.
+Each firing is delivered through `src/alerts/sink.ts` (no transport is configured in any deployment yet, so `delivered` stays `false`), inserted into `alert_events`, and announced as an `alert.triggered` live-bus frame (best-effort: a failed publish is ignored, the stored row is the record, and it never makes the retry store a second row) whose `data` is `{ event_kind: <rule type>, rule_id, rule_name, severity, server_id }` — never the payload, which holds an IP for `admin_login_new_ip`. `GET /api/v1/alerts` strips `payload.ip` for callers without `player:view_ips`.
 
 Redis keys:
 
 | Key | Type | Purpose |
 |---|---|---|
 | `dedup:log-ingest-alerts:v1:{event_id}` | string, `EX 86400`, set after the alerts were stored | one evaluation per event — the tail replays its last lines on reattach; a failed evaluation leaves no key and is retried |
+| `dedup:log-ingest-alerts:v1:{event_id}:{rule_id}` | string, `EX 86400`, set right after the `alert_events` insert | one stored alert per event and rule — the retry of a failed evaluation (a later rule failed, or the process stopped before the event key was set) skips the alerts that are already stored instead of inserting and delivering them again |
 | `alerts:connects:{serverId}` | sorted set (score = event time, member = event id) | sliding connect window for `unusual_activity`; trimmed to the longest window |
 | `alerts:cooldown:{ruleId}:{serverId}` | string, `PX <window> NX` | `unusual_activity` once-per-window guard |
 | `alerts:custom-count:{ruleId}:{serverId}` | counter | matches since the last firing of a `custom` rule with a threshold |
@@ -68,6 +69,8 @@ Squad does not write in-game chat to `SquadGame.log`; worker-rcon receives it as
 ## Heartbeat key: `worker:heartbeat:log-ingest`
 
 Published every 5 s, TTL 30 s. `status` field contains `"tails=N"` where N is the number of active log tails.
+
+The beat is gated on loop progress (`createProgressGate`, `packages/shared-config/src/heartbeat.ts`): it is skipped while the 15 s tail reconcile pass, the alert-event stream consumer or the RCON-chat stream consumer has not completed an iteration for `tickStaleAfterMs(interval)` (`interval × 3 + 10 min`, i.e. 10 min 45 s for the reconcile pass and 10 min 3 s for the consumers). The key then ages out, `GET /api/v1/health/workers` reports the worker as behind and then lost, and `worker.heartbeat_lost` fires. An empty stream is progress (the 1 s blocking read returned); a consumer stuck in a handler, a database call or a Redis call is not. A tail that receives no lines does not count against the beat: a quiet server is not a stall.
 
 ## Diagnostic events (`diag:queue` Redis Stream)
 

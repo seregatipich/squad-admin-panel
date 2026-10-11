@@ -82,11 +82,13 @@ const LIVE_SERVER_STREAM = /^events:server:[^:]+$/;
  * @param deps - see {@link AlertStreamDeps}
  * @param blocking - a connection dedicated to the blocking reads
  * @param shouldStop - polled once per read
+ * @param onIteration - called each time a read iteration completes; see `StreamConsumerOptions.onIteration`
  */
 export function runAlertStreamConsumer(
   deps: AlertStreamDeps,
   blocking: Redis,
   shouldStop: () => boolean,
+  onIteration?: () => void,
 ): Promise<void> {
   return runStreamConsumer({
     redis: blocking,
@@ -99,5 +101,6 @@ export function runAlertStreamConsumer(
     ],
     handle: (_stream, _id, fields) => handleAlertStreamEntry(deps, fields),
     shouldStop,
+    onIteration,
   });
 }

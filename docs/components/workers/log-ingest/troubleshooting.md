@@ -7,6 +7,7 @@
 1. Confirm the worker is alive: `redis-cli GET worker:heartbeat:log-ingest`.
 2. Confirm the server status is `running` or `starting`: `SELECT id, status FROM servers WHERE id = '<uuid>'`.
 3. Check `tails=N` in the heartbeat `status` field — if N=0 the reconcile loop is not attaching any tails.
+4. A heartbeat key that is missing while the container is up means a loop is stuck, not that the process died: the beat stops when the reconcile pass or a stream consumer has not completed an iteration for about 10 minutes. `docker compose logs worker-log-ingest` shows the last thing it was doing (`stream poll iteration failed`, `reconcile failed`, a database timeout).
 4. Check bridge connectivity: `docker compose logs worker-log-ingest --since 5m | grep 'tail'`.
 
 ## `tail dropped → restart` repeating in logs

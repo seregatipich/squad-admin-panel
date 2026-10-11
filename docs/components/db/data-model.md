@@ -384,7 +384,7 @@ Programmatic bearer tokens for automation scripts and external integrations. The
 
 ## `player_ip_history`
 
-Deduplicated log of observed `(steam_id64, ip)` pairs. When a player connects with an IP already in the table, `observation_count` and `last_seen_at` are upserted instead of inserting a new row.
+Deduplicated log of observed `(steam_id64, ip)` pairs. When a player connects with an IP already in the table, `observation_count` and `last_seen_at` are upserted instead of inserting a new row. `recordIpObservation` called with an explicit `observedAt` (log-ingest passes the log line's time) is replay-safe: an observation that is not newer than the stored `last_seen_at` of the pair is ignored, so a replayed log line neither grows `observation_count` nor moves `last_seen_at` backwards, and `players.last_known_ip` is only pointed at an IP the player was not seen to leave for a later one.
 
 **Columns**
 

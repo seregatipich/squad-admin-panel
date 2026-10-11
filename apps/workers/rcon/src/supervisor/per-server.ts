@@ -237,6 +237,7 @@ export class PerServerSupervisor extends ServerPoller {
           'connect: rcon authenticated',
         );
         connectedAt = Date.now();
+        this.noteProgress();
         this.lastKitAccrualAt = null;
         // Squads may have changed while the connection was down: the first
         // refresh on this connection is a baseline, never a burst of events.
