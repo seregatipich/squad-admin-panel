@@ -1,14 +1,11 @@
 import {
-  rconCommandRequestSchema,
+  enqueueRconCommand,
   rconCommandResultKey,
   rconCommandResultSchema,
-  rconCommandStream,
 } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { v7 as uuidv7 } from 'uuid';
-
-const RCON_STREAM_MAXLEN = 500;
 
 /**
  * Outcome of a best-effort `AdminReloadServerConfig` enqueue:
@@ -37,10 +34,8 @@ export interface ConfirmAdminsCfgReloadOptions {
  * has just rewritten its `Admins.cfg` managed segment, so permission changes
  * take effect without a container restart (SYNC-3 correction №1).
  *
- * The command is enqueued onto worker-rcon's per-server command stream, mirroring
- * the worker-local `sendRconCommand` helpers in clan-guard / log-ingest /
- * scheduler (the API-side helper cannot be imported from a worker package). It is
- * gated on `rcon:status:<serverId>.state === 'connected'`: when no connected
+ * The command is enqueued onto worker-rcon's per-server command stream with
+ * `enqueueRconCommand`. It is gated on `rcon:status:<serverId>.state === 'connected'`: when no connected
  * listener exists the reload is skipped rather than piling commands onto a stopped
  * server (worker-rcon replays the current config on its next connect anyway).
  *
@@ -70,22 +65,7 @@ export async function requestAdminsCfgReload(
     }
     if (state !== 'connected') return 'skipped_rcon_disconnected';
 
-    const request = rconCommandRequestSchema.parse({
-      request_id: uuidv7(),
-      command: 'AdminReloadServerConfig',
-      args: [],
-      actor_player_id: null,
-      enqueued_at: new Date().toISOString(),
-    });
-    await redis.xadd(
-      rconCommandStream(serverId),
-      'MAXLEN',
-      '~',
-      String(RCON_STREAM_MAXLEN),
-      '*',
-      'request',
-      JSON.stringify(request),
-    );
+    await enqueueRconCommand(redis, serverId, { command: 'AdminReloadServerConfig', args: [] });
     return 'enqueued';
   } catch (err) {
     log.warn(
@@ -134,21 +114,11 @@ export async function confirmAdminsCfgReload(
   };
 
   try {
-    const request = rconCommandRequestSchema.parse({
-      request_id: requestId,
-      command: 'AdminReloadServerConfig',
-      args: [],
-      actor_player_id: null,
-      enqueued_at: new Date().toISOString(),
-    });
-    await redis.xadd(
-      rconCommandStream(serverId),
-      'MAXLEN',
-      '~',
-      String(RCON_STREAM_MAXLEN),
-      '*',
-      'request',
-      JSON.stringify(request),
+    await enqueueRconCommand(
+      redis,
+      serverId,
+      { command: 'AdminReloadServerConfig', args: [] },
+      requestId,
     );
 
     const timeoutMs = opts.timeoutMs ?? 4_000;

@@ -8,9 +8,8 @@ import {
 import {
   type EventEnvelope,
   type ExternalBanMatchedPayload,
+  enqueueRconCommand,
   type PlayerConnectedPayload,
-  rconCommandRequestSchema,
-  rconCommandStream,
 } from '@squad/shared-types';
 import { and, eq, or } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -81,25 +80,8 @@ async function enqueueKick(
   target: string,
   reason: string,
 ): Promise<boolean> {
-  const request = rconCommandRequestSchema.parse({
-    request_id: uuidv7(),
-    command: 'AdminKick',
-    args: [target, reason],
-    actor_player_id: null,
-    enqueued_at: new Date().toISOString(),
-  });
   try {
-    // This is the worker-side equivalent of API sendRconCommandViaWorker:
-    // worker packages enqueue to the allowlisted worker-rcon command stream.
-    await redis.xadd(
-      rconCommandStream(serverId),
-      'MAXLEN',
-      '~',
-      '500',
-      '*',
-      'request',
-      JSON.stringify(request),
-    );
+    await enqueueRconCommand(redis, serverId, { command: 'AdminKick', args: [target, reason] });
     return true;
   } catch {
     return false;

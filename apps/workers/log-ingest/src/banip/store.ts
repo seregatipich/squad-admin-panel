@@ -1,10 +1,6 @@
 import { bannedIpRules, type DatabaseClient, moderationActions, players } from '@squad/db';
 import { buildBannedIpKickMessage } from '@squad/shared-config/banned-ips';
-import {
-  type EventEnvelope,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
+import { type EventEnvelope, enqueueRconCommand } from '@squad/shared-types';
 import { eq, or, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
@@ -92,26 +88,14 @@ export async function handleBannedIpConnect(
 
   let kickEnqueued = false;
   if (!escalated && identity) {
-    const request = rconCommandRequestSchema.parse({
-      request_id: uuidv7(),
-      command: 'AdminKick',
-      args: [identity, buildBannedIpKickMessage(match.reason)],
-      actor_player_id: null,
-      enqueued_at: new Date().toISOString(),
-    });
     try {
-      await redis.xadd(
-        rconCommandStream(serverId),
-        'MAXLEN',
-        '~',
-        '500',
-        '*',
-        'request',
-        JSON.stringify(request),
-      );
+      await enqueueRconCommand(redis, serverId, {
+        command: 'AdminKick',
+        args: [identity, buildBannedIpKickMessage(match.reason)],
+      });
       kickEnqueued = true;
     } catch {
-      kickEnqueued = false;
+      // The kick is best-effort: the hit is still recorded below with kickEnqueued=false.
     }
   }
 

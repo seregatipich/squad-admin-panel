@@ -8,14 +8,9 @@ import {
   players,
   roles,
 } from '@squad/db/schema';
-import {
-  type RconOperatorCommandName,
-  rconCommandRequestSchema,
-  rconCommandStream,
-} from '@squad/shared-types';
+import { enqueueRconCommand, type RconOperatorCommandName } from '@squad/shared-types';
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
-import { v7 as uuidv7 } from 'uuid';
 import type {
   ClanGuardSettings,
   ClanGuardTickDeps,
@@ -23,12 +18,10 @@ import type {
   OnlinePlayer,
   ProtectedClan,
   RecordModerationActionInput,
-  SendRconCommandInput,
   WriteClanGuardAuditInput,
 } from './tick.js';
 
 const SINGLETON_ID = 1;
-const RCON_STREAM_MAXLEN = 500;
 const CLAN_TAG_PROTECTION_ACTION_TYPE = 'clan_tag_protection';
 const CLAN_GUARD_AUDIT_ACTION_TYPES = {
   warn: 'clan.tag_protection.warn',
@@ -179,34 +172,6 @@ async function writeClanGuardAuditEntry(
   });
 }
 
-/**
- * Enqueues an operator RCON command directly onto the worker-rcon Redis
- * stream, fire-and-forget (no result wait) — mirrors the payload shape of
- * `sendRconCommandViaWorker` (apps/api/src/lib/rcon-worker-command.ts), which
- * this worker cannot import from the API package.
- */
-async function sendRconCommand(
-  redis: Pick<Redis, 'xadd'>,
-  input: SendRconCommandInput,
-): Promise<void> {
-  const request = rconCommandRequestSchema.parse({
-    request_id: uuidv7(),
-    command: input.command as RconOperatorCommandName,
-    args: input.args,
-    actor_player_id: null,
-    enqueued_at: new Date().toISOString(),
-  });
-  await redis.xadd(
-    rconCommandStream(input.serverId),
-    'MAXLEN',
-    '~',
-    String(RCON_STREAM_MAXLEN),
-    '*',
-    'request',
-    JSON.stringify(request),
-  );
-}
-
 export function createClanGuardDeps(
   db: DatabaseClient,
   redis: Pick<Redis, 'xadd'>,
@@ -219,7 +184,11 @@ export function createClanGuardDeps(
       findLastWarn(db, playerId, serverId, connectedAt),
     hasRecordedKick: (playerId, serverId, connectedAt) =>
       hasRecordedKick(db, playerId, serverId, connectedAt),
-    sendRconCommand: (input) => sendRconCommand(redis, input),
+    sendRconCommand: (input) =>
+      enqueueRconCommand(redis, input.serverId, {
+        command: input.command as RconOperatorCommandName,
+        args: input.args,
+      }),
     recordModerationAction: (input) => recordModerationAction(db, input),
     writeAuditEntry: (input) => writeClanGuardAuditEntry(db, input),
   };
