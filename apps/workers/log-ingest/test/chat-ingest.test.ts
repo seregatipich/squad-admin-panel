@@ -18,7 +18,7 @@ describe('LogIngestor onChat', () => {
     const ing = makeIngestor(onChat);
     ing.ingest(`[2026.04.23-11.30.20:485][123]LogSquad: ChatMessage: ${SENDER} : ChatAll : gg wp`);
     expect(onChat).toHaveBeenCalledTimes(1);
-    const chat = onChat.mock.calls[0][0] as ParsedChat;
+    const chat = onChat.mock.calls[0]![0] as ParsedChat;
     expect(chat.channel).toBe('ChatAll');
     expect(chat.message).toBe('gg wp');
     expect(chat.playerName).toBe('Alpha Player');
@@ -41,7 +41,7 @@ describe('LogIngestor onChat', () => {
     );
     expect(onChat).toHaveBeenCalledTimes(1);
     expect(onReport).toHaveBeenCalledTimes(1);
-    expect((onChat.mock.calls[0][0] as ParsedChat).message).toBe('!report BadGuy team killing');
+    expect((onChat.mock.calls[0]![0] as ParsedChat).message).toBe('!report BadGuy team killing');
   });
 
   it('does not emit event envelopes for chat lines', () => {

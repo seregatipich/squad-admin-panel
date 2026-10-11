@@ -218,7 +218,7 @@ export interface RunNotifyLoopOpts extends NotifyDeps {
   /** How often the reclaim sweep runs; it always runs on the first iteration. */
   reclaimIntervalMs?: number;
   /** How often the stream set is re-discovered; see `DEFAULT_STREAM_REFRESH_MS`. */
-  streamRefreshMs?: number;
+  streamRefreshMs?: number | undefined;
   /** Polled once per loop iteration; the loop returns once this is true. */
   shouldStop: () => boolean;
   /** Override stream discovery — used by tests to pin a fixed stream set. */

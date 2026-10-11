@@ -55,7 +55,7 @@ Schemas are `z.strictObject` — unknown keys cause a validation error, preventi
 
 ## `validatePayload` dispatch
 
-Available to producers and consumers that want to check a payload against its registered schema. It is currently called only from tests: worker consumers narrow `event.payload` with type assertions instead of validating it.
+Available to producers and consumers that want to check a payload against its registered schema. Today the log-ingest alt-ban handler is its only runtime caller (a payload that fails validation is ignored): the other worker consumers narrow `event.payload` with type assertions instead of validating it.
 
 ```ts
 import { validatePayload } from '@squad/shared-types/events';

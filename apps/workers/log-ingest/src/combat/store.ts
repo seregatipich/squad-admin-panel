@@ -78,7 +78,7 @@ async function resolveByIdentity(
   db: DatabaseClient,
   identity: { eosId: string | null; steamId64: string | null },
 ): Promise<IdentityMatch | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
   if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
   if (filters.length === 0) return null;

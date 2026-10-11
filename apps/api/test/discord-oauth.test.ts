@@ -1,3 +1,4 @@
+import { JsonBoundaryError } from '@squad/shared-types';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -111,6 +112,18 @@ describe('exchangeCode', () => {
       /access_token/,
     );
   });
+
+  it.each([
+    ['a JSON null', 'null'],
+    ['a non-string access_token', JSON.stringify({ access_token: 12345 })],
+    ['an empty access_token', JSON.stringify({ access_token: '' })],
+    ['an HTML error page', '<html>502 Bad Gateway</html>'],
+  ])('rejects a token response that is %s', async (_name, body) => {
+    const f = vi.fn(async () => new Response(body));
+    await expect(exchangeCode('code-1', { ...deps, fetch: f as never })).rejects.toBeInstanceOf(
+      JsonBoundaryError,
+    );
+  });
 });
 
 describe('fetchDiscordUser', () => {
@@ -152,6 +165,28 @@ describe('fetchDiscordUser', () => {
   it('throws when the identity response has no id', async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ username: 'squaddie' })));
     await expect(fetchDiscordUser('tok-1', { fetch: f as never })).rejects.toThrow(/id/);
+  });
+
+  it.each([
+    ['a JSON null', 'null'],
+    ['a numeric id', JSON.stringify({ id: 1234567, username: 'squaddie' })],
+    ['an HTML error page', '<html>502 Bad Gateway</html>'],
+  ])('rejects an identity response that is %s', async (_name, body) => {
+    const f = vi.fn(async () => new Response(body));
+    await expect(fetchDiscordUser('tok-1', { fetch: f as never })).rejects.toBeInstanceOf(
+      JsonBoundaryError,
+    );
+  });
+
+  it('degrades a malformed username and global_name instead of failing the link', async () => {
+    const f = vi.fn(
+      async () => new Response(JSON.stringify({ id: '1', username: 42, global_name: ['x'] })),
+    );
+    await expect(fetchDiscordUser('tok-1', { fetch: f as never })).resolves.toEqual({
+      id: '1',
+      username: '',
+      global_name: null,
+    });
   });
 
   it('throws when Discord rejects the identity request', async () => {

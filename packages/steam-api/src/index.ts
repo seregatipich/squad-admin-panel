@@ -1,4 +1,6 @@
+import { lenientOptional, parseJson, parseResponseJson } from '@squad/shared-types';
 import type Redis from 'ioredis';
+import { z } from 'zod';
 
 export interface SteamProfile {
   persona: string;
@@ -65,6 +67,60 @@ export const OWNED_GAMES_CACHE_TTL_SECONDS = 24 * 60 * 60;
  */
 export const OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS = 60 * 60;
 
+const playerSummariesSchema = z.object({
+  response: z
+    .object({
+      players: z
+        .array(
+          z.object({
+            steamid: lenientOptional(z.string()),
+            personaname: lenientOptional(z.string()),
+            avatarfull: lenientOptional(z.string()),
+            communityvisibilitystate: lenientOptional(z.number()),
+            timecreated: lenientOptional(z.number()),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
+const cachedProfileSchema = z.object({
+  persona: z.string().catch(''),
+  avatarUrl: z.string().catch(''),
+  visibility: z.number().nullable().catch(null),
+  createdAt: z.number().nullable().catch(null),
+});
+
+const banEntrySchema = z.object({
+  SteamId: lenientOptional(z.string()),
+  CommunityBanned: lenientOptional(z.boolean()),
+  VACBanned: lenientOptional(z.boolean()),
+  NumberOfVACBans: lenientOptional(z.number()),
+  DaysSinceLastBan: lenientOptional(z.number()),
+  NumberOfGameBans: lenientOptional(z.number()),
+  EconomyBan: lenientOptional(z.string()),
+});
+
+type RawBanEntry = z.infer<typeof banEntrySchema>;
+
+const playerBansSchema = z.object({ players: z.array(banEntrySchema).optional() });
+
+const ownedGamesSchema = z.object({
+  response: z
+    .object({
+      games: z
+        .array(
+          z.object({
+            appid: lenientOptional(z.number()),
+            playtime_forever: lenientOptional(z.number()),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
@@ -88,13 +144,7 @@ function uniqueIds(steamIds: readonly bigint[]): string[] {
 
 function parseProfile(value: string): SteamProfile | null {
   try {
-    const parsed = JSON.parse(value) as Partial<SteamProfile>;
-    return {
-      persona: parsed.persona ?? '',
-      avatarUrl: parsed.avatarUrl ?? '',
-      visibility: typeof parsed.visibility === 'number' ? parsed.visibility : null,
-      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : null,
-    };
+    return parseJson(cachedProfileSchema, value, 'steam profile cache entry');
   } catch {
     return null;
   }
@@ -179,17 +229,11 @@ export async function fetchSteamProfiles(
         hadFailure = true;
         continue;
       }
-      const payload = (await response.json()) as {
-        response?: {
-          players?: Array<{
-            steamid?: string;
-            personaname?: string;
-            avatarfull?: string;
-            communityvisibilitystate?: number;
-            timecreated?: number;
-          }>;
-        };
-      };
+      const payload = await parseResponseJson(
+        playerSummariesSchema,
+        response,
+        'steam ISteamUser/GetPlayerSummaries response',
+      );
       const writes: Promise<unknown>[] = [];
       for (const raw of payload.response?.players ?? []) {
         if (!raw.steamid) continue;
@@ -232,16 +276,6 @@ export async function fetchSteamProfile(
 ): Promise<SteamProfile | null> {
   const profiles = await fetchSteamProfiles([steamId64], deps);
   return profiles?.get(String(steamId64)) ?? null;
-}
-
-interface RawBanEntry {
-  SteamId?: string;
-  CommunityBanned?: boolean;
-  VACBanned?: boolean;
-  NumberOfVACBans?: number;
-  DaysSinceLastBan?: number;
-  NumberOfGameBans?: number;
-  EconomyBan?: string;
 }
 
 function normaliseBan(raw: RawBanEntry): SteamBanInfo | null {
@@ -290,7 +324,11 @@ export async function fetchSteamBans(
         hadFailure = true;
         continue;
       }
-      const payload = (await response.json()) as { players?: RawBanEntry[] };
+      const payload = await parseResponseJson(
+        playerBansSchema,
+        response,
+        'steam ISteamUser/GetPlayerBans response',
+      );
       const writes: Promise<unknown>[] = [];
       for (const raw of payload.players ?? []) {
         const info = normaliseBan(raw);
@@ -346,13 +384,15 @@ export async function fetchSteamOwnedGames(
   url.searchParams.set('appids_filter[0]', String(SQUAD_APP_ID));
 
   let response: Response;
-  let payload: { response?: { games?: Array<{ appid?: number; playtime_forever?: number }> } };
+  let payload: z.infer<typeof ownedGamesSchema>;
   try {
     response = await steamGet(url, deps);
     if (!response.ok) return null;
-    payload = (await response.json()) as {
-      response?: { games?: Array<{ appid?: number; playtime_forever?: number }> };
-    };
+    payload = await parseResponseJson(
+      ownedGamesSchema,
+      response,
+      'steam IPlayerService/GetOwnedGames response',
+    );
   } catch {
     return null;
   }

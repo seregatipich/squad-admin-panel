@@ -64,7 +64,7 @@ describe('runStatsReconcileTick', () => {
     await runStatsReconcileTick({ sql: {} as never, diag });
 
     // Windowed report mode: passes { windowHours: 48 } and never { repair: true }.
-    const options = reconcileDossierAggregates.mock.calls[0][1];
+    const options = reconcileDossierAggregates.mock.calls[0]![1];
     expect(options).toEqual({ windowHours: 48 });
     expect(options).not.toHaveProperty('repair');
   });

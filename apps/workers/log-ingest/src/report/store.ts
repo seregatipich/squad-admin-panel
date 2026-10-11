@@ -1,7 +1,7 @@
 import { type DatabaseClient, events, playerNameHistory, playerReports, players } from '@squad/db';
 import { normalizePlayerName } from '@squad/shared-config';
 import { type EventEnvelope, playerReportPayload, STREAM_NAME } from '@squad/shared-types';
-import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import type { ParsedReport } from '../parser/report.js';
 
@@ -60,7 +60,7 @@ async function resolveByIdentity(
   db: DatabaseClient,
   identity: { eosId: string | null; steamId64: string | null },
 ): Promise<string | null> {
-  const filters = [];
+  const filters: SQL[] = [];
   if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
   if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
   if (filters.length === 0) return null;

@@ -134,7 +134,7 @@ interface PendingCall {
   startedAt: number;
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
-  onStream?: (frame: BridgeStreamFrame) => void;
+  onStream?: ((frame: BridgeStreamFrame) => void) | undefined;
   timer?: NodeJS.Timeout;
   /** Connection the request went out on; only its close may fail the call. */
   sock: Socket;
@@ -188,11 +188,11 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   private readonly socketPath: string;
   private readonly defaultTimeoutMs: number;
   private readonly onLog: NonNullable<BridgeClientOptions['onLog']>;
-  private socket?: Socket;
+  private socket?: Socket | undefined;
   private readonly frames = new FrameAccumulator();
   private readonly pending = new Map<string, PendingCall>();
   private closed = false;
-  private connecting?: Promise<void>;
+  private connecting?: Promise<void> | undefined;
   private hasEmittedConnectedForCurrentSocket = false;
   /** Consecutive transport failures; 0 again after any call reaches the bridge. */
   private breakerFailures = 0;
@@ -393,7 +393,10 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   private async call<Result, Params = unknown>(
     method: BridgeRequest['method'],
     params?: Params,
-    opts: { onStream?: (frame: BridgeStreamFrame) => void; timeoutMs?: number } = {},
+    opts: {
+      onStream?: ((frame: BridgeStreamFrame) => void) | undefined;
+      timeoutMs?: number | undefined;
+    } = {},
   ): Promise<Result> {
     const t0 = Date.now();
     this.onLog(`rpc ${method} start`, { src: 'bridge', method }, 'debug');
@@ -510,7 +513,7 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   private async callImpl<Result, Params = unknown>(
     method: BridgeRequest['method'],
     params?: Params,
-    opts: { onStream?: (frame: BridgeStreamFrame) => void; timeoutMs?: number } = {},
+    opts: { onStream?: ((frame: BridgeStreamFrame) => void) | undefined; timeoutMs?: number } = {},
   ): Promise<Result> {
     if (this.closed) throw new BridgeError('transport', 'client is closed');
     if (!this.socket) await this.connect();

@@ -1,9 +1,11 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseClient } from '@squad/db';
 import { type SessionScope, sessions } from '@squad/db/schema';
+import { parseJson } from '@squad/shared-types';
 import { eq, inArray, lt } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
+import { z } from 'zod';
 
 export interface SessionRecord {
   id: string;
@@ -27,6 +29,19 @@ export const DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const REDIS_PREFIX = 'session:';
 const REDIS_TTL_SECONDS = 600;
+
+const cacheEnvelopeSchema = z.object({ payload: z.string(), mac: z.string() });
+
+/** `scope` is optional: entries written before scoped sessions carry none. */
+const cachedSessionSchema = z.object({
+  playerId: z.string(),
+  createdAt: z.string().optional(),
+  expiresAt: z.string(),
+  lastActivityAt: z.string(),
+  ip: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  scope: z.string().optional(),
+});
 
 /**
  * Key that authenticates this process's session cache entries (#30, finding
@@ -372,20 +387,11 @@ async function cacheGet(redis: Redis, tokenId: string): Promise<SessionRecord | 
   const raw = await redis.get(`${REDIS_PREFIX}${tokenId}`);
   if (!raw) return null;
   try {
-    const envelope = JSON.parse(raw) as { payload?: unknown; mac?: unknown };
-    if (typeof envelope.payload !== 'string' || typeof envelope.mac !== 'string') return null;
+    const envelope = parseJson(cacheEnvelopeSchema, raw, 'session cache envelope');
     const expected = cacheMac(tokenId, envelope.payload);
     const actual = Buffer.from(envelope.mac, 'base64url');
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
-    const obj = JSON.parse(envelope.payload) as {
-      playerId: string;
-      createdAt?: string;
-      expiresAt: string;
-      lastActivityAt: string;
-      ip: string | null;
-      userAgent: string | null;
-      scope?: string;
-    };
+    const obj = parseJson(cachedSessionSchema, envelope.payload, 'session cache payload');
     // An entry without `createdAt` predates the absolute cap: treat it as a miss.
     if (!obj.createdAt) return null;
     return {

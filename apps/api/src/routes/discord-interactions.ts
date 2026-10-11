@@ -1,13 +1,16 @@
 import { playerDiscordLinks, players, roles, servers } from '@squad/db/schema';
 import { normalizePlayerName } from '@squad/shared-config';
+import { lenientOptional, parseJson } from '@squad/shared-types';
 import { and, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 
 import type { AuditActor } from '../lib/audit.js';
 import {
   buildPlayerCardContent,
   buildStatusContent,
   type StatusSnapshot,
+  statusSnapshotSchema,
   verifyInteractionSignature,
 } from '../lib/discord-interactions.js';
 import { loadUserPermissions } from '../lib/rbac.js';
@@ -40,17 +43,27 @@ const INTERACTION_APPLICATION_COMMAND = 2;
  */
 const SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 
-interface InteractionOption {
-  name?: string;
-  value?: unknown;
-}
+const interactionUserSchema = z.object({
+  id: lenientOptional(z.string()),
+  username: lenientOptional(z.string()),
+});
 
-interface InteractionBody {
-  type?: number;
-  data?: { name?: string; options?: InteractionOption[] };
-  member?: { user?: { id?: string; username?: string } };
-  user?: { id?: string; username?: string };
-}
+/** The part of Discord's interaction payload the commands read; the rest is ignored. */
+const interactionBodySchema = z.object({
+  type: lenientOptional(z.number()),
+  data: lenientOptional(
+    z.object({
+      name: lenientOptional(z.string()),
+      options: lenientOptional(
+        z.array(z.object({ name: lenientOptional(z.string()), value: z.unknown() }).nullable()),
+      ),
+    }),
+  ),
+  member: lenientOptional(z.object({ user: lenientOptional(interactionUserSchema) })),
+  user: lenientOptional(interactionUserSchema),
+});
+
+type InteractionBody = z.infer<typeof interactionBodySchema>;
 
 /** What this plugin's JSON content-type parser hands the route. */
 interface ParsedInteraction {
@@ -91,7 +104,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
     try {
       const parsed: ParsedInteraction = {
         raw: String(body),
-        parsed: JSON.parse(String(body)) as InteractionBody,
+        parsed: parseJson(interactionBodySchema, String(body), 'discord interaction'),
       };
       done(null, parsed);
     } catch {
@@ -182,7 +195,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
             let status: StatusSnapshot | null = null;
             if (raw) {
               try {
-                status = JSON.parse(raw) as StatusSnapshot;
+                status = parseJson(statusSnapshotSchema, raw, 'rcon status snapshot');
               } catch {
                 status = null;
               }
