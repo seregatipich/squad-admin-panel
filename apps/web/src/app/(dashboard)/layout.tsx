@@ -6,6 +6,7 @@ import { PanelDock } from '@/components/PanelDock';
 import { RoleExpiryToast } from '@/components/RoleExpiryToast';
 import { SeedNotificationToast } from '@/components/SeedNotificationToast';
 import { ServerBar } from '@/components/ServerBar';
+import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
 import { TopNav } from '@/components/TopNav';
 import { ToastRegion } from '@/components/ui/ToastRegion';
 import { apiFetch } from '@/lib/api';
@@ -50,6 +51,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // that are read once per session.
   return (
     <div className="min-h-screen">
+      <SkipToContent />
       <ForcedLogout />
       {/* Все всплывающие уведомления живут в одной области: раньше каждое
           прибивалось к правому нижнему углу само и накрывало соседнее. */}
@@ -66,7 +68,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
       />
       <ServerBar />
       <CommandPalette permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
-      <main className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-28 pt-4 sm:space-y-6 sm:px-6 sm:pb-28 sm:pt-6">
+      <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-28 pt-4 outline-none sm:space-y-6 sm:px-6 sm:pb-28 sm:pt-6"
+      >
         {children}
       </main>
       <PanelDock permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />

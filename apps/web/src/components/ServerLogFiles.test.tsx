@@ -42,6 +42,13 @@ describe('ServerLogFiles', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('names the file table for screen readers', async () => {
+    render(<ServerLogFiles serverId={SERVER_ID} canDownload={true} />);
+    expect(
+      await screen.findByRole('table', { name: 'Файлы журналов сервера' }),
+    ).toBeInTheDocument();
+  });
+
   it(
     'lists the log files with a live badge and per-file download links',
     async () => {

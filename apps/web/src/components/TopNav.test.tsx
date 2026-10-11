@@ -198,7 +198,7 @@ describe('TopNav', () => {
 
   it('puts the profile, tokens and logout behind the user menu', () => {
     renderNav({ displayName: 'seregatipich' });
-    const trigger = screen.getByRole('button', { name: 'Меню пользователя' });
+    const trigger = screen.getByRole('button', { name: 'Меню пользователя: seregatipich' });
     expect(trigger).toHaveTextContent('seregatipich');
     expect(screen.queryByRole('menuitem', { name: 'Профиль' })).not.toBeInTheDocument();
 

@@ -78,6 +78,32 @@ describe('UploadClient', () => {
     expect(screen.getByText(/MP4/)).toBeInTheDocument();
   });
 
+  // WCAG 2.1.1: `display: none` (Tailwind `hidden`) removes the input from the tab
+  // order, so keyboard users could never pick a file.
+  it('keeps the real file input focusable instead of display:none', async () => {
+    render(<UploadClient token="tok-1" />);
+    const input = screen.getByTestId('upload-input');
+    expect(input).not.toHaveClass('hidden');
+    expect(input).toHaveClass('sr-only');
+
+    await userEvent.tab();
+    expect(input).toHaveFocus();
+  });
+
+  it('starts the upload for a file chosen through the keyboard-focused input', async () => {
+    render(<UploadClient token="tok-1" />);
+    await userEvent.tab();
+    expect(screen.getByTestId('upload-input')).toHaveFocus();
+
+    await userEvent.upload(screen.getByTestId('upload-input'), pngFile());
+    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?token=tok-1');
+  });
+
+  it('labels the drop zone by the file input so a click anywhere in it opens the picker', () => {
+    render(<UploadClient token="tok-1" />);
+    expect(screen.getByLabelText(/Перетащите файл/)).toBe(screen.getByTestId('upload-input'));
+  });
+
   it('posts the chosen file to the public endpoint with the token in the query string', async () => {
     render(<UploadClient token="tok /1" />);
     await userEvent.upload(screen.getByTestId('upload-input'), pngFile());
