@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  createProgressGate,
+  DEFAULT_ITERATION_ALLOWANCE_MS,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_PREFIX,
   HEARTBEAT_TTL_SECONDS,
   heartbeatKey,
   startHeartbeat,
+  tickStaleAfterMs,
 } from '../src/heartbeat.js';
 import { defined } from './helpers/defined.js';
 
@@ -182,5 +185,65 @@ describe('startHeartbeat shouldPublish', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(redis.calls).toHaveLength(2);
     stop();
+  });
+});
+
+describe('createProgressGate', () => {
+  it('starts fresh and goes stale after staleAfterMs without progress', () => {
+    let nowMs = 1_000;
+    const gate = createProgressGate({ staleAfterMs: 500, now: () => nowMs });
+    expect(gate.shouldPublish()).toBe(true);
+
+    nowMs += 500;
+    expect(gate.isStale()).toBe(false);
+
+    nowMs += 1;
+    expect(gate.isStale()).toBe(true);
+    expect(gate.shouldPublish()).toBe(false);
+  });
+
+  it('markProgress makes a stale gate fresh again', () => {
+    let nowMs = 0;
+    const gate = createProgressGate({ staleAfterMs: 100, now: () => nowMs });
+    nowMs = 1_000;
+    expect(gate.shouldPublish()).toBe(false);
+
+    gate.markProgress();
+    expect(gate.shouldPublish()).toBe(true);
+  });
+
+  it('lets the heartbeat age out while the work loop is wedged', async () => {
+    vi.useFakeTimers();
+    try {
+      const redis = fakeRedis();
+      const gate = createProgressGate({ staleAfterMs: 2_500 });
+      const stop = startHeartbeat({
+        redis: redis as never,
+        name: 'wedged',
+        intervalMs: 1_000,
+        shouldPublish: gate.shouldPublish,
+      });
+      await vi.advanceTimersByTimeAsync(2_000);
+      const beatsWhileHealthy = redis.calls.length;
+      expect(beatsWhileHealthy).toBeGreaterThan(0);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(redis.calls.length).toBeLessThanOrEqual(beatsWhileHealthy + 1);
+      const beatsAfterWedge = redis.calls.length;
+
+      gate.markProgress();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(redis.calls.length).toBeGreaterThan(beatsAfterWedge);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('tickStaleAfterMs', () => {
+  it('is three intervals plus the iteration allowance', () => {
+    expect(tickStaleAfterMs(30_000)).toBe(90_000 + DEFAULT_ITERATION_ALLOWANCE_MS);
+    expect(tickStaleAfterMs(1_000, 2_000)).toBe(5_000);
   });
 });

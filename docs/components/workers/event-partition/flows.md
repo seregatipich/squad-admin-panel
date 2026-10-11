@@ -13,7 +13,7 @@
 
 Exported from `apps/workers/event-partition/src/index.ts`. Idempotent maintenance for the `events` partitioned table, mirroring `ensureDiagPartitions` below exactly:
 
-1. **Create buffer**: for the current month and next month, run `CREATE TABLE IF NOT EXISTS events_<YYYY_MM> PARTITION OF events FOR VALUES FROM ('<month-start>') TO ('<next-month-start>');`. Date math uses UTC (`Date.UTC`). One info log per call: `ensured events partition`.
+1. **Create buffer**: for the current month and next month, run `CREATE TABLE IF NOT EXISTS events_<YYYY_MM> PARTITION OF events FOR VALUES FROM ('<month-start>') TO ('<next-month-start>');`. Date math uses UTC (`Date.UTC`) and bounds are explicit UTC timestamps (`'<yyyy-mm-dd>T00:00:00Z'`). One info log per call: `ensured events partition`.
 2. **Drop stale**: compute `cutoffName = 'events_<YYYY_MM>'` for `date_trunc('month', now()) - interval '24 months'`. Query `pg_inherits` joined to `pg_class` for child partitions of `events` whose `relname < cutoffName`. For each match, run `DROP TABLE IF EXISTS <partname>;`. One info log per drop: `dropped stale events partition`.
 
 Why current + next month only? The initial 6-month bootstrap in `packages/db/drizzle/0000_init.sql` already covers a wide look-ahead window; the hourly rotation only needs to keep rolling that window forward by one month at a time.
@@ -31,7 +31,7 @@ The move exists because Postgres refuses to add a partition whose range the DEFA
 
 Exported from `apps/workers/event-partition/src/index.ts`. Idempotent maintenance for the `diagnostic_events` partitioned table:
 
-1. **Create buffer**: for each offset in `[-1, 0, +1, +2]` days from today, run `CREATE TABLE IF NOT EXISTS diagnostic_events_<YYYYMMDD> PARTITION OF diagnostic_events FOR VALUES FROM ('<from>') TO ('<from + 1 day>');`. Date math uses UTC (`Date#toISOString().slice(0,10)`). One info log per call: `ensured diag partition`.
+1. **Create buffer**: for each offset in `[-1, 0, +1, +2]` days from today, run `CREATE TABLE IF NOT EXISTS diagnostic_events_<YYYYMMDD> PARTITION OF diagnostic_events FOR VALUES FROM ('<from>') TO ('<from + 1 day>');`. Date math uses UTC (`Date#toISOString()`) and bounds are explicit UTC timestamps (`'<yyyy-mm-dd>T00:00:00Z'`). The hourly tick keeps two days of buffer, so a worker outage of up to two days never leaves writes without a partition. One info log per call: `ensured diag partition`.
 2. **Drop stale**: compute `cutoffName = 'diagnostic_events_<yesterday-yyyymmdd>'`. Query `pg_inherits` joined to `pg_class` for child partitions of `diagnostic_events` whose `relname < cutoffName`. For each match, run `DROP TABLE IF EXISTS <partname>;`. One info log per drop: `dropped stale diag partition`.
 
 Why `[-1, +2]`?
