@@ -38,13 +38,9 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const user = requestUser(req);
       const clan = await loadActiveClan(req.params.id);
-      if (!clan) {
-        return reply.code(404).send({ error: 'clan_not_found' });
-      }
+      if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
       const level = await clanManageLevel(clan.id, user);
-      if (!level) {
-        return reply.code(403).send({ error: 'forbidden' });
-      }
+      if (!level) return reply.code(403).send({ error: 'forbidden' });
       const [member] = await app.db
         .select({
           hasPriority: clanMembers.hasPriority,
@@ -55,9 +51,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
         .innerJoin(players, eq(players.id, clanMembers.playerId))
         .where(and(eq(clanMembers.clanId, clan.id), eq(clanMembers.playerId, req.params.playerId)))
         .limit(1);
-      if (!member) {
-        return reply.code(404).send({ error: 'member_not_found' });
-      }
+      if (!member) return reply.code(404).send({ error: 'member_not_found' });
       // Like adding and removing members, a deputy acts on rank-and-file
       // members only — never on the leader, another deputy or itself (#125).
       if (level === 'deputy' && member.memberRole !== 'member') {
@@ -94,9 +88,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
               ),
             )
             .limit(1);
-          if (conflict) {
-            return reply.code(409).send({ error: 'priority_source_conflict' });
-          }
+          if (conflict) return reply.code(409).send({ error: 'priority_source_conflict' });
         }
       }
 

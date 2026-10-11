@@ -218,9 +218,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       // #339: these four reads (two DB, two Redis) are independent of each
       // other — fetching them sequentially only adds latency.
       const [settingsRow, credsRow, rconRaw, a2sRaw] = await Promise.all([
@@ -393,9 +391,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
         columns: { id: true },
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const visibility = eventVisibility(req);
       const stream = `events:server:${req.params.id}`;
       const raw = (await app.redis.xrevrange(stream, '+', '-', 'COUNT', req.query.limit)) as Array<

@@ -126,9 +126,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
       // of any concurrent callbacks, so a replayed state never reaches the
       // exchange twice.
       const stored = await app.redis.getdel(`${STATE_REDIS_PREFIX}${state}`);
-      if (!stored) {
-        return reply.code(400).send({ error: 'state_expired' });
-      }
+      if (!stored) return reply.code(400).send({ error: 'state_expired' });
 
       let statePlayerId: string | null = null;
       try {
@@ -136,9 +134,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
       } catch {
         statePlayerId = null;
       }
-      if (statePlayerId !== playerId) {
-        return reply.code(403).send({ error: 'state_mismatch' });
-      }
+      if (statePlayerId !== playerId) return reply.code(403).send({ error: 'state_mismatch' });
 
       if (!app.config.DISCORD_CLIENT_ID || !app.config.DISCORD_CLIENT_SECRET) {
         return reply.code(503).send({ error: 'oauth_not_configured' });
@@ -152,9 +148,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
           clientSecret: app.config.DISCORD_CLIENT_SECRET,
           redirectUri: buildRedirectUri(app.config.PANEL_PUBLIC_URL),
         });
-        if (!accessToken) {
-          return reply.code(503).send({ error: 'oauth_not_configured' });
-        }
+        if (!accessToken) return reply.code(503).send({ error: 'oauth_not_configured' });
         const user = await fetchDiscordUser(accessToken);
         discordUserId = user.id;
         discordUsername = displayNameFor(user);
@@ -204,9 +198,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
         .delete(playerDiscordLinks)
         .where(eq(playerDiscordLinks.playerId, requestUser(req).playerId))
         .returning({ playerId: playerDiscordLinks.playerId });
-      if (deleted.length === 0) {
-        return reply.code(404).send({ error: 'not_linked' });
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'not_linked' });
       return { ok: true };
     },
   );
@@ -227,9 +219,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
         .delete(playerDiscordLinks)
         .where(eq(playerDiscordLinks.playerId, req.params.playerId))
         .returning({ playerId: playerDiscordLinks.playerId });
-      if (deleted.length === 0) {
-        return reply.code(404).send({ error: 'not_linked' });
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'not_linked' });
       return { ok: true };
     },
   );

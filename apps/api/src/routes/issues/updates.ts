@@ -26,9 +26,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        return reply.code(404).send({ error: 'issue_not_found' });
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
 
       const isAuthor = issue.authorPlayerId === user.playerId;
       const canManage = user.permissions.canManageIssues;
@@ -47,9 +45,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
           .from(players)
           .where(eq(players.id, req.body.assignee_player_id))
           .limit(1);
-        if (!assigneeRows[0]) {
-          return reply.code(422).send({ error: 'unknown_assignee' });
-        }
+        if (!assigneeRows[0]) return reply.code(422).send({ error: 'unknown_assignee' });
       }
 
       let resolvedLabelIds: string[] | null = null;
@@ -87,9 +83,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       });
 
       const updated = await getIssueRow(issue.id);
-      if (!updated) {
-        return reply.code(500).send({ error: 'update_failed' });
-      }
+      if (!updated) return reply.code(500).send({ error: 'update_failed' });
       const afterLabels = (await labelsForIssues([issue.id])).get(issue.id) ?? [];
       const afterNames = await resolvePlayerNames([
         updated.authorPlayerId,
@@ -120,9 +114,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        return reply.code(404).send({ error: 'issue_not_found' });
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
 
       const commentId = uuidv7();
       const inserted = await app.db
@@ -135,9 +127,7 @@ const issueUpdateRoutes: FastifyPluginAsync = async (app) => {
         })
         .returning({ id: issueComments.id, createdAt: issueComments.createdAt });
       const row = inserted[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       const names = await resolvePlayerNames([user.playerId]);
       const view = serializeComment(
         {

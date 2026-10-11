@@ -180,9 +180,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       if (denied) return denied;
 
       const report = await loadReport(req.params.id);
-      if (!report) {
-        return reply.code(404).send({ error: 'report_not_found' });
-      }
+      if (!report) return reply.code(404).send({ error: 'report_not_found' });
       if (!report.targetPlayerId) {
         return reply.code(400).send({ error: 'report_target_unresolved' });
       }
@@ -376,9 +374,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const report = await loadReport(req.params.id);
-      if (!report) {
-        return reply.code(404).send({ error: 'report_not_found' });
-      }
+      if (!report) return reply.code(404).send({ error: 'report_not_found' });
 
       const rows = await app.db.execute<ModerationActionApiRow>(sql`
         SELECT ${ACTION_ROW_SELECT}
@@ -405,9 +401,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const report = await loadReport(req.params.id);
-      if (!report) {
-        return reply.code(404).send({ error: 'report_not_found' });
-      }
+      if (!report) return reply.code(404).send({ error: 'report_not_found' });
       if (!report.reporterPlayerId) {
         return reply.code(400).send({ error: 'report_reporter_unresolved' });
       }
@@ -560,9 +554,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
         return rows;
       });
 
-      if (updated.length === 0) {
-        return reply.code(404).send({ error: 'no_pending_reports' });
-      }
+      if (updated.length === 0) return reply.code(404).send({ error: 'no_pending_reports' });
 
       for (const report of updated) {
         const liveView: ReportLiveView = {

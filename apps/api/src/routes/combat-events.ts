@@ -198,9 +198,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
       if (query.cursor) {
         if (damageSort) {
           const cursor = decodeDamageCursor(query.cursor);
-          if (!cursor) {
-            return reply.code(400).send({ error: 'invalid_cursor' });
-          }
+          if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
           const cursorId = cursor.id.toString();
           // A row comparison, not `damage < x OR (damage = x AND id < y)`: only
           // the row form is an index condition on (damage, id), so a deep page
@@ -212,9 +210,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           );
         } else {
           const cursor = cursorCodec.decode(query.cursor);
-          if (!cursor) {
-            return reply.code(400).send({ error: 'invalid_cursor' });
-          }
+          if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
           const cursorAt = cursor.at.toISOString();
           const cursorId = cursor.id.toString();
           pageClauses.push(

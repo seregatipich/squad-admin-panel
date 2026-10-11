@@ -57,9 +57,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const items = await Promise.all(
         ALLOWED_CONFIG_FILES.map(async (name) => {
           try {

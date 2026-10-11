@@ -59,9 +59,7 @@ const setupRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(panelMeta.id, 1), eq(panelMeta.setupCompleted, false)))
         .returning();
       const after = updated[0];
-      if (!after) {
-        return reply.code(410).send({ error: 'setup_already_completed' });
-      }
+      if (!after) return reply.code(410).send({ error: 'setup_already_completed' });
 
       req.auditSnapshots = {
         before: { organization_name: before[0]?.organizationName ?? null },

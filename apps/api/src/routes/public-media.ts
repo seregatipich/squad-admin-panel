@@ -78,22 +78,16 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
       if (verdict === 'unavailable') {
         return reply.code(503).send({ error: 'rate_limit_unavailable' });
       }
-      if (verdict === 'limited') {
-        return reply.code(429).send({ error: 'rate_limited' });
-      }
+      if (verdict === 'limited') return reply.code(429).send({ error: 'rate_limited' });
 
       const token = await loadUploadTokenByRaw(app.db, req.query.token);
       if (!token || !isUploadTokenRedeemable(token)) {
         return reply.code(410).send({ error: 'token_used_or_expired' });
       }
 
-      if (!req.isMultipart()) {
-        return reply.code(400).send({ error: 'expected_multipart' });
-      }
+      if (!req.isMultipart()) return reply.code(400).send({ error: 'expected_multipart' });
       const filePart = await req.file();
-      if (!filePart) {
-        return reply.code(400).send({ error: 'missing_file' });
-      }
+      if (!filePart) return reply.code(400).send({ error: 'missing_file' });
 
       if (!isUploadMimeType(filePart.mimetype)) {
         filePart.file.resume();

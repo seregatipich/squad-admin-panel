@@ -146,9 +146,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
       const { playerId } = req.params;
       const { other_player_id: otherPlayerId, link_type, status, note } = req.body;
 
-      if (otherPlayerId === playerId) {
-        return reply.code(400).send({ error: 'self_link' });
-      }
+      if (otherPlayerId === playerId) return reply.code(400).send({ error: 'self_link' });
 
       const actorId = requestUser(req).playerId;
       const summaries = await loadPlayerSummaries([playerId, otherPlayerId, actorId]);
@@ -191,9 +189,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         await auditRequestInTransaction(tx, req, reply);
         return row;
       });
-      if (!inserted) {
-        return reply.code(409).send({ error: 'link_exists' });
-      }
+      if (!inserted) return reply.code(409).send({ error: 'link_exists' });
 
       reply.code(201);
       return serializeLink(inserted, other, createdByOf(summaries, inserted.createdBy));
@@ -276,9 +272,7 @@ const playerLinksRoutes: FastifyPluginAsync = async (app) => {
         await auditRequestInTransaction(tx, req, reply);
         return row;
       });
-      if (!updated) {
-        return reply.code(404).send({ error: 'link_not_found' });
-      }
+      if (!updated) return reply.code(404).send({ error: 'link_not_found' });
 
       // PATCH has no "viewpoint" player (unlike POST/GET, which are scoped to
       // one side of the pair) — return both sides' summaries explicitly.

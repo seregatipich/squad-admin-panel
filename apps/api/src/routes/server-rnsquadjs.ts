@@ -145,9 +145,7 @@ const serverRnsquadjsRoutes: FastifyPluginAsync = async (app) => {
       const s = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!s) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!s) return reply.code(404).send({ error: 'not_found' });
 
       const serverId = s.id;
       const [cutoverFlag, heartbeats] = await Promise.all([
@@ -188,9 +186,7 @@ const serverRnsquadjsRoutes: FastifyPluginAsync = async (app) => {
       const s = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!s) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!s) return reply.code(404).send({ error: 'not_found' });
 
       const serverId = s.id;
       const redisUrl = resolveSidecarRedisUrl();

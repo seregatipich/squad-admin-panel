@@ -181,9 +181,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
-      if (!inserted) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule(toRuleRow(inserted, user.canonicalName));
@@ -205,9 +203,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         .from(bannedIpRules)
         .where(eq(bannedIpRules.id, req.params.id))
         .limit(1);
-      if (!existing) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       const updates: Partial<typeof bannedIpRules.$inferInsert> = {};
       if (req.body.pattern !== undefined) {
         if (!parseIpPattern(req.body.pattern)) {
@@ -239,9 +235,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           throw err;
         }
       }
-      if (!updated) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
         ? await app.db
@@ -269,9 +263,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         .from(bannedIpRules)
         .where(eq(bannedIpRules.id, req.params.id))
         .limit(1);
-      if (!existing) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: null };
       await app.db.delete(bannedIpRules).where(eq(bannedIpRules.id, req.params.id));
       return { ok: true };

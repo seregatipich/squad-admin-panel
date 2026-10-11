@@ -109,9 +109,7 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadExternalServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
       if (!isExternalRuntime(server.runtime)) {
         reply.code(409);
         return {
@@ -138,9 +136,7 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadExternalServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
       if (!isExternalRuntime(server.runtime)) {
         reply.code(409);
         return {
@@ -239,16 +235,12 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const server = await loadExternalServer(req.params.id);
-      if (!server) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'not_found' });
       const deleted = await app.db
         .delete(serverLogSources)
         .where(eq(serverLogSources.serverId, server.id))
         .returning({ serverId: serverLogSources.serverId });
-      if (deleted.length === 0) {
-        return reply.code(404).send({ error: 'log_source_not_configured' });
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'log_source_not_configured' });
       await app.redis.del(logSourceStatusKey(server.id));
       return { ok: true };
     },

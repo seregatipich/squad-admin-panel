@@ -101,9 +101,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
       const eosId = player.eosId;
@@ -229,9 +227,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const [externalBan] = await app.db
         .select({
@@ -265,9 +261,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         .from(servers)
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        return reply.code(404).send({ error: 'server_not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       if (!player.eosId && !steamId64) {
         return reply.code(400).send({ error: 'target_identity_missing' });
@@ -291,9 +285,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (alreadyBanned) {
-        return reply.code(409).send({ error: 'already_banned_locally' });
-      }
+      if (alreadyBanned) return reply.code(409).send({ error: 'already_banned_locally' });
 
       const actor = requestUser(req);
       const actorPlayerId = actor.playerId;

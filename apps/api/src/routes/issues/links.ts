@@ -27,9 +27,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
       const user = requestUser(req);
 
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        return reply.code(404).send({ error: 'issue_not_found' });
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
       // Same rule as PATCH /issues/:id: changing a ticket, its links included,
       // belongs to its author or a can_manage_issues holder.
       if (issue.authorPlayerId !== user.playerId && !user.permissions.canManageIssues) {
@@ -41,9 +39,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
         entity_id: req.body.entity_id,
       };
       const unknown = await findUnknownTargets([target]);
-      if (unknown.length > 0) {
-        return reply.code(422).send({ error: 'unknown_entity', unknown });
-      }
+      if (unknown.length > 0) return reply.code(422).send({ error: 'unknown_entity', unknown });
 
       let inserted: IssueLinkRow[];
       try {
@@ -64,9 +60,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
         throw err;
       }
       const row = inserted[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       const [view] = await serializeLinks([row]);
 
       reply.code(201);
@@ -93,9 +87,7 @@ const issueLinkRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(issueLinks.id, req.params.linkId), eq(issueLinks.issueId, req.params.id)))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'link_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'link_not_found' });
 
       const isAuthor = row.createdBy === user.playerId;
       if (!isAuthor && !user.permissions.canManageIssues) {

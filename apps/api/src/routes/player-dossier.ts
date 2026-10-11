@@ -92,9 +92,7 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (known.length === 0) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (known.length === 0) return reply.code(404).send({ error: 'player_not_found' });
 
       const cacheKey = `${CACHE_PREFIX}${playerId}:${from?.toISOString() ?? ''}:${
         to?.toISOString() ?? ''

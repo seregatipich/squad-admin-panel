@@ -89,9 +89,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
       });
 
       const created = await getIssueRow(id);
-      if (!created) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!created) return reply.code(500).send({ error: 'insert_failed' });
       const labels = (await labelsForIssues([id])).get(id) ?? [];
       const names = await resolvePlayerNames([created.authorPlayerId, created.assigneePlayerId]);
       const view = serializeIssue(created, labels, names);
@@ -162,9 +160,7 @@ const issueTicketRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['issue:view'] } },
     async (req, reply) => {
       const issue = await getIssueRow(req.params.id);
-      if (!issue) {
-        return reply.code(404).send({ error: 'issue_not_found' });
-      }
+      if (!issue) return reply.code(404).send({ error: 'issue_not_found' });
       const labels = (await labelsForIssues([issue.id])).get(issue.id) ?? [];
       const comments = await app.db
         .select()

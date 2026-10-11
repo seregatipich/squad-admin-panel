@@ -207,9 +207,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         await auditRequestInTransaction(tx, req, reply);
         return after;
       });
-      if (!result) {
-        return reply.code(400).send({ error: 'medium_threshold_above_high_threshold' });
-      }
+      if (!result) return reply.code(400).send({ error: 'medium_threshold_above_high_threshold' });
       return result;
     },
   );
@@ -252,9 +250,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
-      if (!inserted) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       return {
         id: inserted.id,
@@ -283,9 +279,7 @@ const settingsAltDetectionRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(altIgnoredIps.id, req.params.id))
         .limit(1);
       const existing = existingRows[0];
-      if (!existing) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
       await app.db.transaction(async (tx) => {
         await tx.delete(altIgnoredIps).where(eq(altIgnoredIps.id, req.params.id));
         req.auditSnapshots = {

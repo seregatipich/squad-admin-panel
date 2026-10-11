@@ -111,14 +111,10 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
 
-      if (!req.isMultipart()) {
-        return reply.code(400).send({ error: 'expected_multipart' });
-      }
+      if (!req.isMultipart()) return reply.code(400).send({ error: 'expected_multipart' });
 
       const filePart = await req.file();
-      if (!filePart) {
-        return reply.code(400).send({ error: 'missing_file' });
-      }
+      if (!filePart) return reply.code(400).send({ error: 'missing_file' });
 
       if (!isUploadMimeType(filePart.mimetype)) {
         filePart.file.resume();
@@ -234,9 +230,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const row = await loadActiveMediaFile(app.db, req.params.id);
-      if (!row) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'media_not_found' });
       return serializeMediaFile(row);
     },
   );
@@ -246,12 +240,8 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
     { schema: { params: idParam }, config: { permissions: ['player:view'], audit: false } },
     async (req, reply) => {
       const row = await loadActiveMediaFile(app.db, req.params.id);
-      if (!row) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
-      if (!row.storagePath) {
-        return reply.code(400).send({ error: 'not_a_stored_file' });
-      }
+      if (!row) return reply.code(404).send({ error: 'media_not_found' });
+      if (!row.storagePath) return reply.code(400).send({ error: 'not_a_stored_file' });
 
       const absolutePath = resolveMediaPath(app.config.MEDIA_STORAGE_DIR, row.storagePath);
       let fileStat: Awaited<ReturnType<typeof stat>>;
@@ -296,9 +286,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
       const actorId = requestUser(req).playerId;
 
       const row = await loadActiveMediaFile(app.db, req.params.id);
-      if (!row) {
-        return reply.code(404).send({ error: 'media_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'media_not_found' });
 
       const isOwnFile = row.uploaderPlayerId === actorId;
       if (!isOwnFile && !requestUser(req).permissions.canManageMedia) {

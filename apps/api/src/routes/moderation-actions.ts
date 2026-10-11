@@ -463,18 +463,14 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, req.params.playerId))
         .limit(1);
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
 
       const [server] = await app.db
         .select({ id: servers.id })
         .from(servers)
         .where(and(eq(servers.id, req.body.server_id), isNull(servers.deletedAt)))
         .limit(1);
-      if (!server) {
-        return reply.code(404).send({ error: 'server_not_found' });
-      }
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
       const identity: PlayerIdentity = { eosId: player.eosId, steamId64, name: player.name };
@@ -590,9 +586,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .from(moderationActions)
         .where(eq(moderationActions.id, req.params.id))
         .limit(1);
-      if (!target) {
-        return reply.code(404).send({ error: 'moderation_action_not_found' });
-      }
+      if (!target) return reply.code(404).send({ error: 'moderation_action_not_found' });
       // The audit row is about the player (resource 'player'), not the
       // moderation_actions row named by `:id`.
       req.auditSnapshots = {
@@ -606,12 +600,8 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       if (target.actionType !== 'ban' && !isRuleBan) {
         return reply.code(400).send({ error: 'not_a_ban_action' });
       }
-      if (target.revertedAt) {
-        return reply.code(409).send({ error: 'already_reverted' });
-      }
-      if (!target.serverId) {
-        return reply.code(409).send({ error: 'server_missing' });
-      }
+      if (target.revertedAt) return reply.code(409).send({ error: 'already_reverted' });
+      if (!target.serverId) return reply.code(409).send({ error: 'server_missing' });
       const serverId = target.serverId;
 
       const [player] = await app.db
@@ -619,9 +609,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, target.playerId))
         .limit(1);
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
       const steamId64 = player.steamId64 !== null ? player.steamId64.toString() : null;
 
       const actor = requestUser(req);
@@ -659,9 +647,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
             .returning({ id: moderationActions.id });
           return unban?.id ?? null;
         });
-        if (!unbanActionId) {
-          return reply.code(409).send({ error: 'already_reverted' });
-        }
+        if (!unbanActionId) return reply.code(409).send({ error: 'already_reverted' });
 
         req.auditSnapshots = {
           targetId: target.playerId,

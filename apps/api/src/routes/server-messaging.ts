@@ -191,14 +191,10 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (!row) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'player_not_found' });
 
       const target = row.eosId ?? row.steamId64?.toString() ?? null;
-      if (!target) {
-        return reply.code(404).send({ error: 'player_not_addressable' });
-      }
+      if (!target) return reply.code(404).send({ error: 'player_not_addressable' });
 
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
         serverId,

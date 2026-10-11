@@ -180,12 +180,8 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
           .where(eq(roles.id, roleId))
           .limit(1);
         const role = roleRows[0];
-        if (!role) {
-          return reply.code(404).send({ error: 'role_not_found' });
-        }
-        if (isOwnerRole(role)) {
-          return reply.code(403).send({ error: 'owner_role_forbidden' });
-        }
+        if (!role) return reply.code(404).send({ error: 'role_not_found' });
+        if (isOwnerRole(role)) return reply.code(403).send({ error: 'owner_role_forbidden' });
         // The whitelist role is what every `whitelist:edit` holder can hand out,
         // so choosing it is role management (#8).
         if (roleId !== before.whitelist_role_id && !callerCanManageRoles(req)) {
@@ -215,9 +211,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
       // Names the target on every outcome, rejections included.
       req.auditSnapshots = { targetId: req.body.player_id };
       const whitelistRoleId = await loadWhitelistRoleId();
-      if (!whitelistRoleId) {
-        return reply.code(409).send({ error: 'whitelist_role_not_configured' });
-      }
+      if (!whitelistRoleId) return reply.code(409).send({ error: 'whitelist_role_not_configured' });
       const outcome = await assignWhitelistRole(req, whitelistRoleId, req.body.player_id, null);
       if (typeof outcome === 'object') {
         reply.code(outcome.status);
@@ -255,9 +249,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, req.params.playerId))
         .limit(1);
       const player = playerRows[0];
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
       if (!whitelistRoleId || player.roleId !== whitelistRoleId) {
         return { ok: true, changed: false };
       }
@@ -291,9 +283,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const whitelistRoleId = await loadWhitelistRoleId();
-      if (!whitelistRoleId) {
-        return reply.code(409).send({ error: 'whitelist_role_not_configured' });
-      }
+      if (!whitelistRoleId) return reply.code(409).send({ error: 'whitelist_role_not_configured' });
       const [whitelistRole] = await app.db
         .select({
           id: roles.id,
@@ -304,9 +294,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, whitelistRoleId))
         .limit(1);
-      if (!whitelistRole) {
-        return reply.code(409).send({ error: 'whitelist_role_not_configured' });
-      }
+      if (!whitelistRole) return reply.code(409).send({ error: 'whitelist_role_not_configured' });
       const canManageRoles = callerCanManageRoles(req);
       const lines = req.body.csv.split(/\r\n|\r|\n/).filter((line) => line.trim().length > 0);
       if (lines.length > IMPORT_MAX_ROWS) {

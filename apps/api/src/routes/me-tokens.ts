@@ -33,9 +33,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   fast.get('/api/v1/me/tokens', { config: { audit: false } }, async (req, reply) => {
-    if (!req.session) {
-      return reply.code(401).send({ error: 'unauthenticated' });
-    }
+    if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
     const [activeRows, revokedRows] = await Promise.all([
       app.db
         .select(tokenListColumns)
@@ -86,9 +84,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (!req.session) {
-        return reply.code(401).send({ error: 'unauthenticated' });
-      }
+      if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
       const dedupedScopes = Array.from(new Set(req.body.scopes));
       const validation = validateScopesSubset(
         dedupedScopes,
@@ -137,9 +133,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: 'too_many_active_tokens', limit: MAX_ACTIVE_TOKENS_PER_USER });
       }
       const row = inserted[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       return {
         id: row.id,
@@ -158,9 +152,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'user.api_token.revoke', resource: 'api_token' } },
     },
     async (req, reply) => {
-      if (!req.session) {
-        return reply.code(401).send({ error: 'unauthenticated' });
-      }
+      if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
       const target = await app.db
         .select({ id: playerApiTokens.id, revokedAt: playerApiTokens.revokedAt })
         .from(playerApiTokens)
@@ -172,9 +164,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         )
         .limit(1);
       const row = target[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'token_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'token_not_found' });
       if (row.revokedAt) {
         return { ok: true, already_revoked: true };
       }

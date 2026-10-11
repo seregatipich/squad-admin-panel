@@ -181,9 +181,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
 
       if (req.query.cursor) {
         const parsed = parseLastSeenCursor(req.query.cursor);
-        if (!parsed) {
-          return reply.code(400).send({ error: 'invalid_cursor' });
-        }
+        if (!parsed) return reply.code(400).send({ error: 'invalid_cursor' });
         const cursorAt = sql`(timestamptz 'epoch' + ${parsed.lastSeenMicros}::bigint * interval '1 microsecond')`;
         clauses.push(
           sql`(${players.lastSeenAt}, ${players.id}) ${sql.raw(descending ? '<' : '>')} (${cursorAt}, ${parsed.id}::uuid)`,

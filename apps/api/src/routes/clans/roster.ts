@@ -49,9 +49,7 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const clan = await loadActiveClan(req.params.id);
-      if (!clan) {
-        return reply.code(404).send({ error: 'clan_not_found' });
-      }
+      if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
       const { q, sort, order, page, limit } = req.query;
       const offset = (page - 1) * limit;
 

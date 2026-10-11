@@ -182,9 +182,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         })
         .returning();
       const row = inserted[0];
-      if (!row) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!row) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       return serializeRule(row);
     },
@@ -208,14 +206,10 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .from(alertRules)
         .where(eq(alertRules.id, req.params.id))
         .limit(1);
-      if (!current) {
-        return reply.code(404).send({ error: 'alert_rule_not_found' });
-      }
+      if (!current) return reply.code(404).send({ error: 'alert_rule_not_found' });
       if (req.body.config !== undefined) {
         const issues = configIssues(current.type, req.body.config);
-        if (issues.length > 0) {
-          return reply.code(400).send({ error: 'invalid_config', issues });
-        }
+        if (issues.length > 0) return reply.code(400).send({ error: 'invalid_config', issues });
       }
       const updates: Record<string, unknown> = { updatedAt: new Date() };
       if (req.body.name !== undefined) updates.name = req.body.name;
@@ -228,9 +222,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(alertRules.id, req.params.id))
         .returning();
       const row = updated[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'alert_rule_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'alert_rule_not_found' });
       return serializeRule(row);
     },
   );
@@ -252,9 +244,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         .delete(alertRules)
         .where(eq(alertRules.id, req.params.id))
         .returning({ id: alertRules.id });
-      if (deleted.length === 0) {
-        return reply.code(404).send({ error: 'alert_rule_not_found' });
-      }
+      if (deleted.length === 0) return reply.code(404).send({ error: 'alert_rule_not_found' });
       return { ok: true };
     },
   );

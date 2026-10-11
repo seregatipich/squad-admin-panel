@@ -225,9 +225,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: serverIdParams, querystring: calendarQuery },
     },
     async (req, reply) => {
-      if (!(await loadServer(req.params.id))) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const range = dateRange(req.query);
       const [scheduleRows, historyRows, profileRows] = await Promise.all([
         app.db
@@ -305,9 +303,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actor = requestUser(req);
-      if (!(await loadServer(req.params.id))) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       if (!validateLayerName(req.body.layer)) {
         return reply.code(400).send({ error: 'invalid_layer_name', layer: req.body.layer });
       }
@@ -355,18 +351,14 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: entryParams, body: scheduleUpdateBody },
     },
     async (req, reply) => {
-      if (!(await loadServer(req.params.id))) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const existing = await app.db.query.rotationSchedule.findFirst({
         where: and(
           eq(rotationSchedule.id, req.params.entryId),
           eq(rotationSchedule.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
       if (req.body.layer !== undefined) {
         if (!validateLayerName(req.body.layer)) {
           return reply.code(400).send({ error: 'invalid_layer_name', layer: req.body.layer });
@@ -425,18 +417,14 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: entryParams },
     },
     async (req, reply) => {
-      if (!(await loadServer(req.params.id))) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const existing = await app.db.query.rotationSchedule.findFirst({
         where: and(
           eq(rotationSchedule.id, req.params.entryId),
           eq(rotationSchedule.serverId, req.params.id),
         ),
       });
-      if (!existing) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'not_found' });
       await app.db.delete(rotationSchedule).where(eq(rotationSchedule.id, existing.id));
       req.auditSnapshots = {
         targetId: existing.id,
@@ -458,9 +446,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actor = requestUser(req);
-      if (!(await loadServer(req.params.id))) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!(await loadServer(req.params.id))) return reply.code(404).send({ error: 'not_found' });
       const weekdays = req.body.profiles.map((profile) => profile.weekday);
       if (new Set(weekdays).size !== weekdays.length) {
         return reply.code(400).send({ error: 'duplicate_weekday' });
@@ -477,9 +463,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       }
       const known = await knownLayerNames(app, allLayers);
       const unknown = allLayers.find((layer) => !known.has(layer));
-      if (unknown) {
-        return reply.code(400).send({ error: 'unknown_layer', layer: unknown });
-      }
+      if (unknown) return reply.code(400).send({ error: 'unknown_layer', layer: unknown });
       const before = await app.db
         .select()
         .from(rotationProfiles)

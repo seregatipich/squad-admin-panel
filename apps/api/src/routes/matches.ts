@@ -343,9 +343,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
 
       if (req.query.cursor) {
         const cursor = decodeJsonCursor(cursorSchema, req.query.cursor);
-        if (!cursor || cursor.s !== sort) {
-          return reply.code(400).send({ error: 'invalid_cursor' });
-        }
+        if (!cursor || cursor.s !== sort) return reply.code(400).send({ error: 'invalid_cursor' });
         clauses.push(keysetPredicate(order, cursor));
       }
 
@@ -409,9 +407,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const matchRows = await listSelection().where(eq(matches.id, req.params.id)).limit(1);
       const match = matchRows[0];
-      if (!match) {
-        return reply.code(404).send({ error: 'match_not_found' });
-      }
+      if (!match) return reply.code(404).send({ error: 'match_not_found' });
       const canViewCombat = requestUser(req).permissions.combatView === true;
 
       const rosterRows = await app.db

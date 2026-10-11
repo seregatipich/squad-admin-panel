@@ -258,9 +258,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         }
         throw err;
       }
-      if (!inserted) {
-        return reply.code(500).send({ error: 'insert_failed' });
-      }
+      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule(toRuleRow(inserted, user.canonicalName));
@@ -283,9 +281,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(bannedNameRules.id, req.params.id))
         .limit(1);
       const existing = existingRows[0];
-      if (!existing) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       const nextPattern =
         req.body.pattern !== undefined ? req.body.pattern.trim() : existing.pattern;
       const nextMatchType = req.body.match_type ?? existing.matchType;
@@ -325,9 +321,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         }
       }
       // An empty RETURNING means a concurrent DELETE won the race (#121).
-      if (!updated) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
         ? await app.db
@@ -356,9 +350,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(bannedNameRules.id, req.params.id))
         .limit(1);
       const existing = existingRows[0];
-      if (!existing) {
-        return reply.code(404).send({ error: 'rule_not_found' });
-      }
+      if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: null };
       await app.db.delete(bannedNameRules).where(eq(bannedNameRules.id, req.params.id));
       return { ok: true };

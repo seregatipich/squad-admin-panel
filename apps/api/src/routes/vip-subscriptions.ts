@@ -176,9 +176,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(players.id, playerId))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'player_not_found' });
       return {
         player_id: playerId,
         balance: row.balance,
@@ -249,9 +247,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const playerId = requestUser(req).playerId;
-      if (!(await economyEnabled())) {
-        return reply.code(409).send({ error: 'economy_disabled' });
-      }
+      if (!(await economyEnabled())) return reply.code(409).send({ error: 'economy_disabled' });
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
 
@@ -306,9 +302,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const playerId = requestUser(req).playerId;
-      if (!(await economyEnabled())) {
-        return reply.code(409).send({ error: 'economy_disabled' });
-      }
+      if (!(await economyEnabled())) return reply.code(409).send({ error: 'economy_disabled' });
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
 
@@ -371,9 +365,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         )
         .returning();
       const row = updated[0];
-      if (!row) {
-        return reply.code(404).send({ error: 'subscription_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'subscription_not_found' });
       req.auditSnapshots = {
         targetId: row.id,
         before: { status: 'active', tier_id: row.tierId, player_id: row.playerId },
@@ -412,9 +404,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const actorId = requestUser(req).playerId;
-      if (!(await economyEnabled())) {
-        return reply.code(409).send({ error: 'economy_disabled' });
-      }
+      if (!(await economyEnabled())) return reply.code(409).send({ error: 'economy_disabled' });
       const tier = await resolveTier(req.body.tier_id);
       if (!tier.ok) return replyTierProblem(reply, tier.reason);
       // Same role-hierarchy rule as `PUT /api/v1/players/:playerId/role`: the

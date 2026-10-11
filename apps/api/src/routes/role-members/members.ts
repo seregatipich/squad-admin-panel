@@ -51,9 +51,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(roles)
         .where(eq(roles.id, req.params.id))
         .limit(1);
-      if (!role) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!role) return reply.code(404).send({ error: 'role_not_found' });
       const q = req.query.q?.toLowerCase().trim();
       // `%`/`_` in the query match literally; a full SteamID64 is compared as
       // a bigint so the steam_id64 index serves it.
@@ -119,9 +117,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(roles.id, req.params.id))
         .limit(1);
       const [role] = target;
-      if (!role) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!role) return reply.code(404).send({ error: 'role_not_found' });
       if (role.isSystemRole && role.name === 'Owner') {
         return reply.code(403).send({ error: 'owner_assignment_forbidden' });
       }
@@ -133,9 +129,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (player.length === 0) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (player.length === 0) return reply.code(404).send({ error: 'player_not_found' });
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],
         newRoleId: role.id,
@@ -182,9 +176,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(roles.id, req.params.id))
         .limit(1);
       const [r] = role;
-      if (!r) {
-        return reply.code(404).send({ error: 'role_not_found' });
-      }
+      if (!r) return reply.code(404).send({ error: 'role_not_found' });
       const playerId = req.params.playerId;
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: [playerId],

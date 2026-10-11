@@ -94,9 +94,7 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const stored = await app.redis.getdel(`${NONCE_REDIS_PREFIX}${queryNonce}`);
-      if (!stored) {
-        return reply.code(400).send({ error: 'nonce_expired' });
-      }
+      if (!stored) return reply.code(400).send({ error: 'nonce_expired' });
       let landingPath: string | undefined;
       try {
         landingPath = allowedReturnPath((JSON.parse(stored) as { returnTo?: unknown }).returnTo);
@@ -138,9 +136,7 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
         RESPONSE_NONCE_TTL_SECONDS,
         'NX',
       );
-      if (setNonceOk !== 'OK') {
-        return reply.code(400).send({ error: 'replay_detected' });
-      }
+      if (setNonceOk !== 'OK') return reply.code(400).send({ error: 'replay_detected' });
 
       let canonicalName = `Player ${String(steamId64).slice(-4)}`;
       let nameIsPlaceholder = true;

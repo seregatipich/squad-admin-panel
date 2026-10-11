@@ -63,16 +63,10 @@ const playerSteamRefreshRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (!player) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
-      if (player.steamId64 == null) {
-        return reply.code(409).send({ error: 'no_steam_id' });
-      }
+      if (!player) return reply.code(404).send({ error: 'player_not_found' });
+      if (player.steamId64 == null) return reply.code(409).send({ error: 'no_steam_id' });
       const apiKey = app.config.STEAM_API_KEY ?? '';
-      if (!apiKey) {
-        return reply.code(503).send({ error: 'steam_api_key_missing' });
-      }
+      if (!apiKey) return reply.code(503).send({ error: 'steam_api_key_missing' });
 
       const steamId64 = player.steamId64;
       const deps = { apiKey, redis: app.redis };

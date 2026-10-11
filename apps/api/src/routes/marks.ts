@@ -219,9 +219,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .from(players)
         .where(eq(players.id, playerId))
         .limit(1);
-      if (playerRow.length === 0) {
-        return reply.code(404).send({ error: 'player_not_found' });
-      }
+      if (playerRow.length === 0) return reply.code(404).send({ error: 'player_not_found' });
 
       const typeRow = await app.db
         .select({ id: markTypes.id, isActive: markTypes.isActive })
@@ -244,9 +242,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .limit(1);
-      if (existing.length > 0) {
-        return reply.code(409).send({ error: 'mark_already_active' });
-      }
+      if (existing.length > 0) return reply.code(409).send({ error: 'mark_already_active' });
 
       const id = uuidv7();
       let row: PlayerMarkRow;
@@ -262,14 +258,10 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
           })
           .returning();
         const first = inserted[0];
-        if (!first) {
-          return reply.code(500).send({ error: 'insert_failed' });
-        }
+        if (!first) return reply.code(500).send({ error: 'insert_failed' });
         row = first;
       } catch (err) {
-        if (isUniqueViolation(err)) {
-          return reply.code(409).send({ error: 'mark_already_active' });
-        }
+        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'mark_already_active' });
         throw err;
       }
 
@@ -307,12 +299,8 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         .where(and(eq(playerMarks.id, markId), eq(playerMarks.playerId, playerId)))
         .limit(1);
       const mark = rows[0];
-      if (!mark) {
-        return reply.code(404).send({ error: 'mark_not_found' });
-      }
-      if (mark.clearedAt) {
-        return reply.code(409).send({ error: 'mark_already_cleared' });
-      }
+      if (!mark) return reply.code(404).send({ error: 'mark_not_found' });
+      if (mark.clearedAt) return reply.code(409).send({ error: 'mark_already_cleared' });
 
       const before = serializeMark(mark);
       // `cleared_at IS NULL` makes the clear a compare-and-set: of two
@@ -330,9 +318,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
         )
         .returning();
       const row = updated[0];
-      if (!row) {
-        return reply.code(409).send({ error: 'mark_already_cleared' });
-      }
+      if (!row) return reply.code(409).send({ error: 'mark_already_cleared' });
 
       req.auditSnapshots = {
         targetId: row.id,

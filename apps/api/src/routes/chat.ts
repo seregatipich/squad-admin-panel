@@ -151,9 +151,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       const clauses: SQL[] = where ? [where] : [];
       if (query.cursor) {
         const cursor = cursorCodec.decode(query.cursor);
-        if (!cursor) {
-          return reply.code(400).send({ error: 'invalid_cursor' });
-        }
+        if (!cursor) return reply.code(400).send({ error: 'invalid_cursor' });
         const cursorSentAt = cursor.at.toISOString();
         const cursorId = cursor.id.toString();
         clauses.push(

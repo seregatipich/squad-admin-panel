@@ -220,9 +220,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       if (!isExternalRuntime(row.runtime)) {
         reply.code(409);
         return {
@@ -292,9 +290,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const row = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!row) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'not_found' });
       const actorPlayerId = requestUser(req).playerId;
       const softDeleteT0 = Date.now();
       await req.diag.emit({

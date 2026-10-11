@@ -35,22 +35,16 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
       const s = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!s) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!s) return reply.code(404).send({ error: 'not_found' });
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
-      if (isNeverInstalled(s)) {
-        return reply.code(400).send({ error: 'server_not_installed' });
-      }
+      if (isNeverInstalled(s)) return reply.code(400).send({ error: 'server_not_installed' });
       if (await isDepotUpdating(app.redis)) {
         return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
       const settings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, s.id),
       });
-      if (!settings) {
-        return reply.code(400).send({ error: 'server_not_installed' });
-      }
+      if (!settings) return reply.code(400).send({ error: 'server_not_installed' });
       const actorPlayerId = requestUser(req).playerId;
       const startT0 = Date.now();
       await req.diag.emit({
@@ -163,22 +157,16 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
       const s = await app.db.query.servers.findFirst({
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
-      if (!s) {
-        return reply.code(404).send({ error: 'not_found' });
-      }
+      if (!s) return reply.code(404).send({ error: 'not_found' });
       if (isExternalRuntime(s.runtime)) return rejectExternalServer(reply);
-      if (isNeverInstalled(s)) {
-        return reply.code(400).send({ error: 'server_not_installed' });
-      }
+      if (isNeverInstalled(s)) return reply.code(400).send({ error: 'server_not_installed' });
       if (await isDepotUpdating(app.redis)) {
         return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
       const settings = await app.db.query.serverSettings.findFirst({
         where: eq(serverSettings.serverId, s.id),
       });
-      if (!settings) {
-        return reply.code(400).send({ error: 'server_not_installed' });
-      }
+      if (!settings) return reply.code(400).send({ error: 'server_not_installed' });
       const actorPlayerId = requestUser(req).playerId;
       const restartT0 = Date.now();
       await req.diag.emit({
@@ -301,9 +289,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
       if (target && isExternalRuntime(target.runtime)) return rejectExternalServer(reply);
       try {
         const result = await app.statusReconciler.reconcileOnce(req.params.id);
-        if (!result) {
-          return reply.code(404).send({ error: 'not_found' });
-        }
+        if (!result) return reply.code(404).send({ error: 'not_found' });
         return result;
       } catch (err) {
         req.log.warn(

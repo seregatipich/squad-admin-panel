@@ -131,9 +131,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const ip = req.ip;
       const user = requestUser(req);
-      if (user.steamId64 == null) {
-        return reply.code(403).send({ error: 'steam_login_required' });
-      }
+      if (user.steamId64 == null) return reply.code(403).send({ error: 'steam_login_required' });
       const steamId64 = BigInt(user.steamId64);
       if (req.body.steam_id64 !== undefined && BigInt(req.body.steam_id64) !== steamId64) {
         return reply.code(403).send({ error: 'steam_id_mismatch' });
@@ -149,9 +147,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
       if (verdict === 'unavailable') {
         return reply.code(503).send({ error: 'rate_limit_unavailable' });
       }
-      if (verdict === 'limited') {
-        return reply.code(429).send({ error: 'rate_limited' });
-      }
+      if (verdict === 'limited') return reply.code(429).send({ error: 'rate_limited' });
 
       const moderationActionId = await resolveActiveBanId(
         user.playerId,
@@ -236,9 +232,7 @@ const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
         .from(banAppeals)
         .where(eq(banAppeals.trackingTokenHash, hashTrackingToken(req.params.token)))
         .limit(1);
-      if (!row) {
-        return reply.code(404).send({ error: 'appeal_not_found' });
-      }
+      if (!row) return reply.code(404).send({ error: 'appeal_not_found' });
 
       // Exactly five fields: the applicant never sees the internal note, the
       // contact they supplied, the resolved player, the appealed ban, their
