@@ -193,9 +193,6 @@ export interface ChatRow {
   isFlagged: boolean;
   source: string;
   live: boolean;
-  /** Identifiers carried by live events only; the archive API resolves them server-side. */
-  steamId64?: string | null;
-  eosId?: string | null;
 }
 
 export function apiItemToRow(item: ChatApiItem): ChatRow {
@@ -229,27 +226,22 @@ export function liveMessageToRow(message: ChatMessage): ChatRow {
     isFlagged: false,
     source: 'log',
     live: true,
-    steamId64: message.steam_id64,
-    eosId: message.eos_id,
   };
 }
 
-/** Mirrors the archive search: nickname substring, or an exact SteamID64 / EOS ID. */
-function liveRowMatchesPlayerQuery(row: ChatRow, playerQuery: string): boolean {
-  const query = playerQuery.toLowerCase();
-  return (
-    row.nickname.toLowerCase().includes(query) ||
-    row.steamId64?.toLowerCase() === query ||
-    row.eosId?.toLowerCase() === query
-  );
-}
-
+/**
+ * Whether a live frame passes the cheap client-side filters (server, channel, text).
+ *
+ * The player filter is deliberately not evaluated here: the archive matches it
+ * against past nicknames, SteamID64 and EOS ID, which a live frame cannot be
+ * checked against. While a player filter is active the caller refetches the
+ * archive head instead of appending the frame.
+ */
 export function liveRowMatchesFilters(row: ChatRow, filters: ChatFilters): boolean {
   if (filters.flaggedOnly) return false;
   if (filters.serverIds.length > 0 && !filters.serverIds.includes(row.serverId)) return false;
   if (filters.scopes.length > 0 && !filters.scopes.includes(row.scope)) return false;
   if (filters.text && !row.message.toLowerCase().includes(filters.text.toLowerCase())) return false;
-  if (filters.playerQuery && !liveRowMatchesPlayerQuery(row, filters.playerQuery)) return false;
   return true;
 }
 
@@ -261,6 +253,19 @@ export function prependLiveRow(
   if (current.some((row) => row.key === incoming.key)) return current;
   const next = [incoming, ...current];
   return next.length > cap ? next.slice(0, cap) : next;
+}
+
+/**
+ * Prepends the rows of a freshly fetched archive head that the list does not hold yet.
+ *
+ * `head` is the newest archive page, newest first; rows already present (by key)
+ * are dropped so the existing paging cursor stays valid. Returns `current`
+ * unchanged when there is nothing new.
+ */
+export function mergeHeadRows(current: ChatRow[], head: ChatRow[]): ChatRow[] {
+  const known = new Set(current.map((row) => row.key));
+  const fresh = head.filter((row) => !known.has(row.key));
+  return fresh.length > 0 ? [...fresh, ...current] : current;
 }
 
 function rowSignature(row: ChatRow): string {

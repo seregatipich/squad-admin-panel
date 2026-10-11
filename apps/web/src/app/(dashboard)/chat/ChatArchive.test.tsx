@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const stableSearchParams = new URLSearchParams();
@@ -12,6 +12,8 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
 
+import type { ChatMessage } from '@/lib/live-bus';
+import { useLiveSubscription } from '@/lib/use-live-bus';
 import { ChatArchive } from './ChatArchive';
 
 const MESSAGES_RESPONSE = {
@@ -283,18 +285,89 @@ describe('ChatArchive — ошибки загрузки', () => {
   });
 });
 
+function liveFrame(overrides: Partial<ChatMessage> = {}): ChatMessage {
+  return {
+    id: 'live-1',
+    server_id: 'srv-1',
+    ts: '2026-04-23T12:00:00.000Z',
+    channel: 'ChatAll',
+    player_id: 'player-1',
+    player_name: 'Rambo2',
+    steam_id64: '76561198000000001',
+    eos_id: null,
+    message: 'live hello',
+    source: 'log',
+    ...overrides,
+  };
+}
+
+/** Delivers a `chat.message` frame to the handler ChatArchive registered most recently. */
+function emitChatFrame(message: ChatMessage) {
+  const calls = vi.mocked(useLiveSubscription).mock.calls;
+  const handler = calls[calls.length - 1]?.[1] as (event: unknown) => void;
+  act(() => handler({ type: 'chat.message', data: message }));
+}
+
+function archiveCalls(fetchMock: ReturnType<typeof chatFetch>) {
+  return fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/chat/messages'));
+}
+
 describe('ChatArchive — живой поток и поиск по игроку', () => {
-  it('предупреждает, что сообщения под прежним ником в потоке не появятся', async () => {
-    vi.stubGlobal(
-      'fetch',
-      chatFetch(() => page([chatItem(1, 'page one')], null)),
-    );
+  it('без фильтра по игроку дописывает кадр в ленту, не обращаясь к архиву', async () => {
+    const fetchMock = chatFetch(() => page([chatItem(1, 'page one')], null));
+    vi.stubGlobal('fetch', fetchMock);
+    currentSearchParams = new URLSearchParams();
+    render(<ChatArchive />);
+    await screen.findByText('page one');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
+
+    emitChatFrame(liveFrame());
+
+    expect(await screen.findByText('live hello')).toBeInTheDocument();
+    expect(archiveCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it('с фильтром по игроку не сверяет кадр по нику, а подтягивает голову архива', async () => {
+    let headLoaded = false;
+    const fetchMock = chatFetch((url) => {
+      expect(url).toContain('playerQuery=Rambo');
+      return headLoaded
+        ? page([chatItem(2, 'renamed player message'), chatItem(1, 'page one')], null)
+        : page([chatItem(1, 'page one')], null);
+    });
+    vi.stubGlobal('fetch', fetchMock);
     currentSearchParams = new URLSearchParams({ player: 'Rambo' });
     render(<ChatArchive />);
     await screen.findByText('page one');
-    expect(screen.queryAllByText(/под прежним ником/)).toHaveLength(0);
-
     fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
-    expect(screen.getAllByText(/под прежним ником/).length).toBeGreaterThan(0);
+
+    // The frame carries a nickname that does not contain «Rambo»: the old
+    // client-side match dropped it, the archive (past names) still returns it.
+    headLoaded = true;
+    emitChatFrame(liveFrame({ player_name: 'SomethingElse' }));
+    emitChatFrame(liveFrame({ id: 'live-2', player_name: 'SomethingElse' }));
+    expect(screen.queryByText('live hello')).not.toBeInTheDocument();
+
+    expect(
+      await screen.findByText('renamed player message', undefined, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('page one')).toHaveLength(1);
+    // Two frames inside the delay produce one refetch: the initial load plus the head.
+    expect(archiveCalls(fetchMock)).toHaveLength(2);
+    expect(screen.queryByText(/под прежним ником/)).not.toBeInTheDocument();
+  });
+
+  it('не подтягивает голову архива, когда кадр не проходит остальные фильтры', async () => {
+    const fetchMock = chatFetch(() => page([chatItem(1, 'page one')], null));
+    vi.stubGlobal('fetch', fetchMock);
+    currentSearchParams = new URLSearchParams({ player: 'Rambo', scope: 'admin' });
+    render(<ChatArchive />);
+    await screen.findByText('page one');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
+
+    emitChatFrame(liveFrame({ channel: 'ChatAll' }));
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+
+    expect(archiveCalls(fetchMock)).toHaveLength(1);
   });
 });

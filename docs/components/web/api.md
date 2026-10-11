@@ -233,3 +233,5 @@ interface RequestOptions extends RequestInit {
 ```
 
 Forwards requests to the internal API container at `API_URL` (env var, defaults to `http://api:3000`). Sets `accept: application/json` and `content-type: application/json` automatically. Throws an `Error` with the status code and response body on non-OK responses.
+
+`apiFetchWithMeta<T>(path, opts)` runs on the same transport (timeouts, cookie, body decoding, errors) and resolves to `{ data, headers }`, for the endpoints that report something in a response header. `/vips` uses it to read the unpaged total from `x-total-count` of `GET /api/v1/role-assignments`: the header shows the real player count, and the "first N of M" notice appears only when `M` is larger than the rows returned.
