@@ -22,6 +22,7 @@ interface IdentityRow {
   canonicalName: string;
   eosId: string | null;
   steamEosConflict: boolean;
+  lastSeenAt: Date;
 }
 
 export type PlayerConnectedOutcome =
@@ -65,6 +66,7 @@ const IDENTITY_ROW_COLUMNS = {
   canonicalName: players.canonicalName,
   eosId: players.eosId,
   steamEosConflict: players.steamEosConflict,
+  lastSeenAt: players.lastSeenAt,
 } as const;
 
 async function lookupIdentity(
@@ -98,15 +100,49 @@ async function lookupIdentity(
   return null;
 }
 
+/**
+ * The moment a connect event happened, for ordering it against stored state:
+ * the envelope's timestamp, capped at the current time so a log host whose
+ * clock runs ahead cannot push `last_seen_at` into the future. An unparsable
+ * timestamp falls back to the current time.
+ */
+function eventTime(event: EventEnvelope): Date {
+  const now = Date.now();
+  const at = Date.parse(event.ts);
+  return new Date(Number.isNaN(at) ? now : Math.min(at, now));
+}
+
+/**
+ * Applies a connect event to the identity row it resolved to.
+ *
+ * Replay safety: the log tail re-reads its last lines after a restart or a
+ * reconnect, so the same (or an older) connect can arrive after newer state was
+ * stored. An event that is not newer than the stored `last_seen_at` is a replay
+ * and may only back-fill identifiers the row still lacks (an unset `eos_id` or
+ * `steam_id64`), which never moves data backwards: it leaves `last_seen_at`
+ * alone, does not roll `canonical_name` back, does not overwrite a stored steam
+ * id, flags no conflict and writes no name history. The first processing of an
+ * event is newer than what the row held before it, so it is never mistaken for
+ * a replay. worker-rcon's poll also stamps `last_seen_at`, with its own clock;
+ * when that lands between a connect and its processing the connect is treated
+ * as a replay, which only defers its name and conflict update to the next
+ * connect or poll.
+ */
 async function applyToExisting(
   db: DatabaseClient,
   row: IdentityRow,
   payload: PlayerConnectedPayload,
   steamId64: bigint | null,
   geoLookup: GeoLookup | null,
+  eventAt: Date,
 ): Promise<PlayerConnectedOutcome> {
-  const now = new Date();
-  const updates: Record<string, unknown> = { lastSeenAt: now, updatedAt: now };
+  const isReplay = eventAt <= row.lastSeenAt;
+  const updates: Record<string, unknown> = isReplay
+    ? {}
+    : {
+        lastSeenAt: sql`GREATEST(${players.lastSeenAt}, ${eventAt.toISOString()}::timestamptz)`,
+        updatedAt: new Date(),
+      };
 
   if (!row.eosId && payload.eos_id) {
     updates.eosId = payload.eos_id;
@@ -129,12 +165,14 @@ async function applyToExisting(
         .limit(1)
     )[0]?.id;
     if (ownedByOther && ownedByOther !== row.id) {
-      if (!row.steamEosConflict) updates.steamEosConflict = true;
-      conflict = true;
+      if (!isReplay) {
+        if (!row.steamEosConflict) updates.steamEosConflict = true;
+        conflict = true;
+      }
     } else if (row.steamId64 === null) {
       updates.steamId64 = steamId64;
       steamLinked = true;
-    } else {
+    } else if (!isReplay) {
       // A known eos_id arriving with a different steam_id64: flag the identity,
       // store the last observed steam, and raise an audit-alert (§1.1.2).
       updates.steamId64 = steamId64;
@@ -143,7 +181,7 @@ async function applyToExisting(
     }
   }
 
-  const nameChanged = row.canonicalName !== payload.name;
+  const nameChanged = !isReplay && row.canonicalName !== payload.name;
   if (nameChanged) {
     updates.canonicalName = payload.name;
     updates.canonicalNameNormalized = normalizePlayerName(payload.name);
@@ -152,17 +190,25 @@ async function applyToExisting(
   // Player update, name history and audit rows commit together so an audit
   // failure cannot leave a steam link or conflict flag without its audit row.
   await db.transaction(async (tx) => {
-    await tx.update(players).set(updates).where(eq(players.id, row.id));
+    if (Object.keys(updates).length > 0) {
+      await tx.update(players).set(updates).where(eq(players.id, row.id));
+    }
 
     if (nameChanged) {
       const normalized = normalizePlayerName(payload.name);
       await tx
         .insert(playerNameHistory)
-        .values({ playerId: row.id, name: payload.name, nameNormalized: normalized })
+        .values({
+          playerId: row.id,
+          name: payload.name,
+          nameNormalized: normalized,
+          firstSeenAt: eventAt,
+          lastSeenAt: eventAt,
+        })
         .onConflictDoUpdate({
           target: [playerNameHistory.playerId, playerNameHistory.nameNormalized],
           set: {
-            lastSeenAt: now,
+            lastSeenAt: eventAt,
             observationCount: sql`${playerNameHistory.observationCount} + 1`,
           },
         });
@@ -189,6 +235,7 @@ async function applyToExisting(
       playerId: row.id,
       ip: payload.ip,
       geo: resolveGeo(geoLookup, payload.ip),
+      observedAt: eventAt,
     });
   }
 
@@ -198,9 +245,11 @@ async function applyToExisting(
 /**
  * Upserts the canonical player identity for one `player.connected` event,
  * keyed on `eos_id`, implementing the connection-handling algorithm of
- * §1.1.2 (PLAYER-1, #22). The operation is idempotent — a repeated event only
- * advances `last_seen_at` — and concurrent connects of the same player collapse
- * onto a single row via the partial-unique `players_eos_id_unique_idx`.
+ * §1.1.2 (PLAYER-1, #22). The operation is idempotent and replay-safe: an event
+ * not newer than the stored `last_seen_at` (a replayed log line) changes
+ * nothing but back-fills of missing identifiers, see {@link applyToExisting}; and
+ * concurrent connects of the same player collapse onto a single row via the
+ * partial-unique `players_eos_id_unique_idx`.
  *
  * Session creation is out of scope (PRES-1/#48); this only maintains identity.
  *
@@ -217,10 +266,11 @@ export async function handlePlayerConnected(
   const payload = event.payload as PlayerConnectedPayload;
   const steamId64 = payload.steam_id64 ? BigInt(payload.steam_id64) : null;
   if (!payload.eos_id && steamId64 === null) return { outcome: 'ignored' };
+  const eventAt = eventTime(event);
 
   const existing = await lookupIdentity(db, payload.eos_id, steamId64);
   if (existing) {
-    return applyToExisting(db, existing, payload, steamId64, geoLookup);
+    return applyToExisting(db, existing, payload, steamId64, geoLookup, eventAt);
   }
 
   const playerId = uuidv7();
@@ -234,6 +284,8 @@ export async function handlePlayerConnected(
         eosId: payload.eos_id,
         canonicalName: payload.name,
         canonicalNameNormalized: normalized,
+        firstSeenAt: eventAt,
+        lastSeenAt: eventAt,
       })
       .onConflictDoNothing()
       .returning({ id: players.id });
@@ -258,7 +310,7 @@ export async function handlePlayerConnected(
     // constraint we do not own, so there is nothing safe to do.
     const raced = await lookupIdentity(db, payload.eos_id, steamId64);
     if (!raced) return { outcome: 'ignored' };
-    return applyToExisting(db, raced, payload, steamId64, geoLookup);
+    return applyToExisting(db, raced, payload, steamId64, geoLookup, eventAt);
   }
 
   if (payload.ip) {
@@ -266,6 +318,7 @@ export async function handlePlayerConnected(
       playerId,
       ip: payload.ip,
       geo: resolveGeo(geoLookup, payload.ip),
+      observedAt: eventAt,
     });
   }
 
