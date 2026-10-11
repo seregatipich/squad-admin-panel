@@ -15,7 +15,7 @@ For an external server (`servers.runtime='external'`) with an enabled `server_lo
 - Publish events to `events:server:{serverId}` with client-side best-effort dedup.
 - Evaluate the enabled `alert_rules` (`server_crashed`, `unusual_activity`, `admin_login_new_ip`, `custom`) against every parsed event and record each firing in `alert_events` (AUTO-3, [#19](https://github.com/seregatipich/squad-admin-panel/issues/19)) — see [api.md](api.md#alert-rules-alert_events).
 - Evaluate `custom` alert rules on the events worker-rcon publishes (`rcon.disconnected`, ...) from a stream reader, and react to in-game chat received over RCON (`!stats`, `!rules`, `!report`, `chat_keyword` automations) from worker-rcon's `rcon:chat:{serverId}` feed — see [api.md](api.md#chat-reactions-from-rcon-rconchatserverid).
-- Publish `worker:heartbeat:log-ingest` every 5 s.
+- Publish `worker:heartbeat:log-ingest` every 5 s while the tail reconcile pass and both stream consumers keep completing iterations (see [api.md](api.md#heartbeat-key-workerheartbeatlog-ingest)).
 - Ask the host bridge to sweep expired rotated `SquadGame*.log` files once on startup and then hourly.
 
 ## What it does not do

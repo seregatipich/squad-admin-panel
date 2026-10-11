@@ -95,6 +95,13 @@ export interface RunRoleSyncLoopOpts {
   /** Reconcile interval; `0` disables the periodic tick (the stream still works). */
   reconcileIntervalMs?: number;
   now?: () => number;
+  /**
+   * Called at the start of every loop iteration, i.e. each time the previous
+   * one ran to its end: an empty blocking read, a handled batch and a failed
+   * poll all count, an iteration stuck in a delivery or a Redis call does not.
+   * The worker feeds its heartbeat progress gate from it.
+   */
+  onIteration?: () => void;
 }
 
 /**
@@ -135,6 +142,7 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
     loadBotContext = loadDiscordBotContext,
     reconcileIntervalMs = 0,
     now = Date.now,
+    onIteration,
   } = opts;
 
   // Created inside the loop, not once up front: a Redis that is still loading
@@ -211,6 +219,7 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
   };
 
   while (!shouldStop()) {
+    onIteration?.();
     if (!groupReady) {
       try {
         await ensureGroup();

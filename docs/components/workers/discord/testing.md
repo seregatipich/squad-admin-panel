@@ -20,6 +20,7 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 | Test | What it verifies |
 |---|---|
 | Publishes heartbeat within 30s of start | `worker:heartbeat:discord` key has TTL ≤ 30s |
+| Heartbeat gate (`index-wiring.test.ts`, `consume.test.ts`, `role-sync-consume.test.ts`) | both loops report one iteration per pass, also on an empty read, and none while a delivery or sync never settles; the beat stops when either loop is silent and keeps going in the degraded idle mode |
 | Exits 0 on SIGTERM within 5s | Graceful shutdown path |
 
 ### `sender.test.ts`, `consume.test.ts`, `mapping.test.ts`, `crypto.test.ts`

@@ -187,6 +187,74 @@ describeIfDbAndRedis('runStreamConsumer', () => {
   }, 12_000);
 });
 
+describeIfDbAndRedis('runStreamConsumer iteration progress', () => {
+  it('keeps reporting progress while the stream is empty: a blocking read that returns is progress', async () => {
+    const stream = streamKey('idle-progress');
+    await redis.xadd(stream, '*', 'k', 'seed');
+    let iterations = 0;
+    const consumer = start(stream, async () => undefined, {
+      onIteration: () => {
+        iterations += 1;
+      },
+    });
+    await waitFor(() => iterations >= 3);
+    const seen = iterations;
+    await waitFor(() => iterations >= seen + 3);
+    await consumer.stop();
+  });
+
+  it('reports progress while entries are handled and after a failed handler', async () => {
+    const stream = streamKey('busy-progress');
+    await redis.xadd(stream, '*', 'k', 'seed');
+    let iterations = 0;
+    let handled = 0;
+    const consumer = start(
+      stream,
+      async () => {
+        handled += 1;
+        throw new Error('database down');
+      },
+      {
+        onIteration: () => {
+          iterations += 1;
+        },
+      },
+    );
+    await waitFor(async () => ((await redis.xinfo('GROUPS', stream)) as unknown[][]).length === 1);
+    await redis.xadd(stream, '*', 'k', 'poison');
+    await waitFor(() => handled >= 1);
+    const afterFailure = iterations;
+    await waitFor(() => iterations >= afterFailure + 2);
+    await consumer.stop();
+  });
+
+  it('stops reporting progress while a handler never settles', async () => {
+    const stream = streamKey('wedged-progress');
+    await redis.xadd(stream, '*', 'k', 'seed');
+    let iterations = 0;
+    let entered = false;
+    // The loop is stuck inside the handler and cannot be stopped; it ends with the test process.
+    start(
+      stream,
+      () => {
+        entered = true;
+        return new Promise<void>(() => undefined);
+      },
+      {
+        onIteration: () => {
+          iterations += 1;
+        },
+      },
+    );
+    await waitFor(async () => ((await redis.xinfo('GROUPS', stream)) as unknown[][]).length === 1);
+    await redis.xadd(stream, '*', 'k', 'wedge-me');
+    await waitFor(() => entered);
+    const atWedge = iterations;
+    await sleep(400);
+    expect(iterations).toBe(atWedge);
+  });
+});
+
 describeIfDbAndRedis('scanStreams', () => {
   it('returns the keys the filter accepts', async () => {
     const a = streamKey('scan:a');

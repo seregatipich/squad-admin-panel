@@ -98,6 +98,24 @@ stop();
 | `version` | `string` | undefined | Binary version published in the heartbeat |
 | `onError` | `(err: Error) => void` | undefined | Called on Redis set failure |
 | `statusFn` | `() => string \| undefined` | undefined | Returns a short ad-hoc status string |
+| `shouldPublish` | `() => boolean` | always publish | Evaluated before every beat; a beat is skipped while it returns `false`, so a worker whose loop is stuck lets the key age out |
+
+### Progress gate: `createProgressGate`, `tickStaleAfterMs`, `allProgressing`
+
+A heartbeat timer runs independently of the work loop. A worker marks progress each time its loop finishes an iteration and hands the gate to `startHeartbeat`, so a wedged loop stops the beats instead of looking healthy.
+
+| Export | Description |
+|---|---|
+| `createProgressGate({ staleAfterMs, now? })` | Returns `{ markProgress(), isStale(), shouldPublish() }`. Starts fresh, goes stale after `staleAfterMs` without `markProgress()` and becomes fresh again on the next call. |
+| `tickStaleAfterMs(intervalMs, allowanceMs = DEFAULT_ITERATION_ALLOWANCE_MS)` | `intervalMs × 3 + allowanceMs` (the allowance defaults to 10 min, the worker statement timeout). |
+| `allProgressing(gates)` | A single `shouldPublish` that is `true` only while every gate is fresh, for workers with several loops (`log-ingest`: reconcile + two stream consumers; `discord`: notify + role sync). The array is read on every beat, so gates added later count. |
+
+```ts
+const progress = createProgressGate({ staleAfterMs: tickStaleAfterMs(15_000) });
+startHeartbeat({ redis, name: 'worker-x', shouldPublish: progress.shouldPublish });
+// at the end of every loop iteration:
+progress.markProgress();
+```
 
 **HeartbeatPayload** written to Redis (JSON-serialized):
 
