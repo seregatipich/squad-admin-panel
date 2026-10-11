@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { LiveEvent } from '@/lib/live-bus';
 import { cachedApiGet } from '@/lib/read-cache';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -12,7 +12,7 @@ type SessionRevokedEvent = Extract<LiveEvent, { type: 'session.revoked' }>;
 
 let revokedHandler: ((event: SessionRevokedEvent) => void) | undefined;
 let subscribedType: string | undefined;
-let hrefSpy: ReturnType<typeof vi.fn>;
+let hrefSpy: Mock<(href: string) => void>;
 
 const REVOKED: SessionRevokedEvent = {
   type: 'session.revoked',
