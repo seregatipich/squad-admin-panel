@@ -13,20 +13,22 @@ vi.mock('ioredis', () => {
   });
   return { default: vi.fn(client) };
 });
-vi.mock('@squad/db', () => ({
-  createDatabaseClient: vi.fn(() => ({
-    select: vi.fn().mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue([]),
-        innerJoin: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
-      }),
-    }),
-  })),
-  servers: { id: 'id', status: 'status' },
-  serverCredentials: { serverId: 'serverId', rconPasswordEncrypted: 'rconPasswordEncrypted' },
-  serverSettings: { serverId: 'serverId' },
-}));
-vi.mock('@squad/shared-config', () => ({
+vi.mock('@squad/db', () => {
+  const query = {
+    innerJoin: vi.fn(() => query),
+    where: vi.fn().mockResolvedValue([]),
+  };
+  return {
+    createDatabaseClient: vi.fn(() => ({
+      select: vi.fn().mockReturnValue({ from: vi.fn().mockReturnValue(query) }),
+    })),
+    servers: { id: 'id', status: 'status', deletedAt: 'deletedAt', runtime: 'runtime' },
+    serverCredentials: { serverId: 'serverId', rconPasswordEncrypted: 'rconPasswordEncrypted' },
+    serverSettings: { serverId: 'serverId' },
+  };
+});
+vi.mock('@squad/shared-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/shared-config')>()),
   redisSinkStream: vi.fn(() => ({ write: vi.fn() })),
   resolveRconHost: vi.fn(() => '127.0.0.1'),
   startHeartbeat: vi.fn(() => vi.fn()),
@@ -37,7 +39,10 @@ vi.mock('@squad/diag', () => ({
   createDiag: vi.fn(() => ({ emit: vi.fn().mockResolvedValue(undefined) })),
 }));
 vi.mock('drizzle-orm', () => ({
+  and: vi.fn(() => ({})),
   eq: vi.fn(() => ({})),
+  inArray: vi.fn(() => ({})),
+  isNull: vi.fn(() => ({})),
 }));
 vi.mock('pino', () => {
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() };
@@ -65,5 +70,26 @@ describe('rcon index', () => {
   it('is importable without throwing', async () => {
     const mod = await import('../src/index.js');
     expect(mod).toBeDefined();
+  });
+
+  it('gates the heartbeat on the reconcile pass: it stops once the pass has been silent for too long', async () => {
+    // The progress gate captures `Date.now` when it is created, so the fake
+    // clock has to be installed before the module is evaluated.
+    vi.resetModules();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await import('../src/index.js');
+      const { startHeartbeat } = await import('@squad/shared-config');
+      await vi.waitFor(() => expect(startHeartbeat).toHaveBeenCalled());
+      const options = vi.mocked(startHeartbeat).mock.calls.at(-1)?.[0];
+
+      expect(options?.name).toBe('rcon');
+      expect(options?.shouldPublish?.()).toBe(true);
+
+      vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+      expect(options?.shouldPublish?.()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
