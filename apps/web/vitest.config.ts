@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.next/**', 'test/e2e/**'],
     passWithNoTests: true,
     // Worker threads start faster than the default child processes and use
