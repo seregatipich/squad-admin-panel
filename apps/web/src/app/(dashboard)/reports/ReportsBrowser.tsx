@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -29,8 +30,12 @@ import {
 } from './helpers';
 import { ReportCard } from './ReportCard';
 import { ReportGroupBlock } from './ReportGroupBlock';
-import { ReportsAnalytics } from './ReportsAnalytics';
 import type { ReportListResponse } from './report-types';
+
+const ReportsAnalytics = dynamic(
+  () => import('./ReportsAnalytics').then((mod) => mod.ReportsAnalytics),
+  { ssr: false, loading: () => <Skeleton variant="card" label="Загрузка аналитики" /> },
+);
 
 const PAGINATION_LABELS = {
   previous: 'Назад',
