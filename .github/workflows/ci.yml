@@ -123,7 +123,7 @@ jobs:
       - name: Upload the SBOM
         if: steps.sbom.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-cyclonedx
           path: ${{ runner.temp }}/sbom.cdx.json
@@ -213,7 +213,7 @@ jobs:
         run: bash scripts/ci-test-shard.sh api ${{ matrix.shard }} 5
       # The last shard to finish merges all the blobs and enforces the coverage thresholds.
       - name: Upload the shard's blob report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vitest-blob-api-${{ matrix.shard }}
           path: apps/api/.vitest/blob/blob-${{ matrix.shard }}-5.json
@@ -233,7 +233,7 @@ jobs:
         run: echo enforced > "${RUNNER_TEMP}/coverage-enforced-api"
       - name: Upload the coverage marker
         if: steps.merge.outputs.merged == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-enforced-api
           path: ${{ runner.temp }}/coverage-enforced-api
@@ -261,7 +261,7 @@ jobs:
         run: bash scripts/ci-test-shard.sh web ${{ matrix.shard }} 2
       # The last shard to finish merges both blobs and enforces the coverage thresholds.
       - name: Upload the shard's blob report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vitest-blob-web-${{ matrix.shard }}
           path: apps/web/.vitest/blob/blob-${{ matrix.shard }}-2.json
@@ -281,7 +281,7 @@ jobs:
         run: echo enforced > "${RUNNER_TEMP}/coverage-enforced-web"
       - name: Upload the coverage marker
         if: steps.merge.outputs.merged == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-enforced-web
           path: ${{ runner.temp }}/coverage-enforced-web
