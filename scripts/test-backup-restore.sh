@@ -196,7 +196,7 @@ restore_script() {
 STAGE_SCRIPT="$(restore_script backup)"
 [[ "$STAGE_SCRIPT" == *'restic restore "$RESTORE_SNAPSHOT"'* ]] || fail "staging script not found in scripts/restore.sh"
 PG_RESTORE_SCRIPT="$(awk '
-  /-T backup -c .$/ { block++; grab = block == 2; next }
+  /-T backup -c .$/ { block++; grab = block == 3; next }
   grab && /^.$/ { exit }
   grab' scripts/restore.sh)"
 [[ "$PG_RESTORE_SCRIPT" == *"pg_restore --single-transaction"* ]] || fail "pg_restore script not found in scripts/restore.sh"
