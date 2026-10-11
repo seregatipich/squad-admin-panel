@@ -548,6 +548,8 @@ curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 
 The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
+Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) and the appeal tracking token (`/appeal/<token>`, `/api/v1/public/appeals/<token>`) are written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in `docker/Caddyfile` and `docker/Caddyfile.stand`; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added to both Caddyfiles; `scripts/infra-contracts/caddy-log-redaction.test.ts` pins the current set.
+
 ## Backup (optional)
 
 Enable the `backup` profile:
