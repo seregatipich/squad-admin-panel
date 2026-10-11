@@ -269,16 +269,13 @@ export function useApiResource<T>(
 ): PolledResource<T> {
   return usePolledResource<T>(
     path,
-    (signal) =>
-      apiFetch<T>(path ?? '', {
-        signal,
-        timeoutMs: RESOURCE_TIMEOUT_MS,
-        parse: (body) => {
-          const parsed = parse ? parse(body) : (body as T);
-          if (parsed === null) throw new Error('Некорректный ответ сервера');
-          return parsed;
-        },
-      }),
+    async (signal) => {
+      const body = await apiFetch<unknown>(path ?? '', { signal, timeoutMs: RESOURCE_TIMEOUT_MS });
+      if (!parse) return body as T;
+      const parsed = parse(body);
+      if (parsed === null) throw new Error('Некорректный ответ сервера');
+      return parsed;
+    },
     options,
   );
 }

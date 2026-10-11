@@ -4,6 +4,7 @@ import { AlertDialog, Button, InlineBanner, Modal, TextInput } from '@/component
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
 import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on
@@ -79,7 +80,9 @@ export function SquadMessageModal({
   target: SquadMessageTarget | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  // Best-effort: without the template list the free-text input still works.
+  const templates =
+    useApiResource<MessageTemplate[]>(target ? '/api/v1/message-templates' : null).data ?? [];
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -92,18 +95,6 @@ export function SquadMessageModal({
     setMessage('');
     setFeedback(null);
     setConfirming(false);
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await apiFetch<MessageTemplate[]>('/api/v1/message-templates');
-        if (!cancelled) setTemplates(list);
-      } catch {
-        // Template list is best-effort — the free-text input still works.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
   }, [target]);
 
   if (!target) return null;
