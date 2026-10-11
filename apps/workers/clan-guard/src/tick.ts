@@ -88,6 +88,19 @@ const WRAPPER_PAIRS: readonly [string, string][] = [
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
+/** Control, zero-width/format characters and combining marks: invisible padding that does not change how a name reads. */
+const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cf}\p{M}]/gu;
+
+/**
+ * Folds a name or tag for comparison: compatibility decomposition (fullwidth
+ * and other look-alike forms become their plain letters), then zero-width
+ * characters and combining marks are dropped, so padding a tag with `U+200B`
+ * or writing it in fullwidth letters does not slip past the match.
+ */
+function foldForTagMatch(value: string): string {
+  return value.normalize('NFKD').replace(INVISIBLE_CHARACTERS, '').trim().toLowerCase();
+}
+
 /**
  * Case-insensitive PREFIX match of a clan tag against a raw (un-normalized)
  * player name. Handles both storage conventions for `clans.tags`:
@@ -103,10 +116,15 @@ const WORD_CHARACTER = /[\p{L}\p{N}]/u;
  *
  * A tag that merely occurs elsewhere in the name (e.g. `Player [ABC]`) does
  * NOT match — only the start of the (trimmed) name is considered.
+ *
+ * Both sides are folded first (see {@link foldForTagMatch}), so zero-width
+ * padding, combining marks and fullwidth look-alikes do not evade the match.
+ * Letters from other scripts that merely look alike (Cyrillic `А` for Latin
+ * `A`) are not unified.
  */
 export function matchProtectedTag(rawName: string, tag: string): boolean {
-  const name = rawName.trim().toLowerCase();
-  const candidate = tag.trim().toLowerCase();
+  const name = foldForTagMatch(rawName);
+  const candidate = foldForTagMatch(tag);
   if (candidate.length === 0) return false;
   if (name.startsWith(candidate)) {
     const tagEndsWithWordCharacter = WORD_CHARACTER.test(candidate.slice(-1));
@@ -189,11 +207,9 @@ export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGua
       const message = buildClanGuardMessage(impostor.tag, impostor.clanName);
 
       if (!lastWarn) {
-        await deps.sendRconCommand({
-          serverId: player.serverId,
-          command: 'AdminWarn',
-          args: [player.eosId, message],
-        });
+        // The ledger row is the "already warned" marker `findLastWarn` reads, so
+        // it is written before the command is sent: were the write to fail after
+        // the send, the player would be re-warned on every tick.
         await deps.recordModerationAction({
           playerId: player.playerId,
           serverId: player.serverId,
@@ -202,6 +218,11 @@ export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGua
           tag: impostor.tag,
           matchedName: player.name,
           message,
+        });
+        await deps.sendRconCommand({
+          serverId: player.serverId,
+          command: 'AdminWarn',
+          args: [player.eosId, message],
         });
         await deps.writeAuditEntry({
           playerId: player.playerId,
