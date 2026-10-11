@@ -27,6 +27,10 @@ const SERVER_ERROR_MESSAGES: Record<string, string> = {
   container_stop_failed: 'Контейнер не удалось остановить, поэтому он не был перезапущен.',
   bridge_unavailable: 'Мост к хосту недоступен. Попробуйте позже.',
   schedule_in_past: 'Время запуска уже прошло: выберите момент в будущем.',
+  hysteresis_must_be_below_live_at: 'Гистерезис должен быть меньше порога live.',
+  server_running: 'Порты меняются только на остановленном сервере.',
+  ufw_update_failed: 'Не удалось обновить правила файрвола — настройки не сохранены.',
+  license_incomplete: 'Нужны и ID, и ключ лицензии: по одному из них лицензию не сохранить.',
   missing_schedule: 'Укажите время запуска или cron-расписание.',
   invalid_recurrence: 'Неверное cron-выражение (5 полей, UTC).',
   interval_too_short: 'Расписание слишком частое: минимальный интервал оповещения — 5 минут.',
@@ -44,6 +48,7 @@ const SERVER_ERROR_MESSAGES: Record<string, string> = {
  * код не входит в {@link SERVER_ERROR_MESSAGES}.
  */
 function messageForStatus(status: number): string {
+  if (status === 400) return 'Некорректные данные: проверьте введённые значения.';
   if (status === 401) return 'Сессия истекла: войдите в панель заново.';
   if (status === 403) return 'Недостаточно прав для этого действия.';
   if (status === 404) return 'Сервер не найден: возможно, его уже удалили.';

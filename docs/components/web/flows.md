@@ -88,9 +88,9 @@ If the first-owner claim already happened and the user's role has no `panel_acce
 
 ### Restore wizard (`/servers/archive/[id]/restore`)
 
-1. Operator enters a slug (default = `${old_slug}-restored`) and optional display_name.
-2. `POST /api/v1/servers/archive/:id/restore` fires.
-3. On 409 `slug_in_use`: inline error, slug field flagged red. Operator picks a different slug.
+1. Operator enters a slug (default = `${old_slug}-restored`) and optional display_name. The four ports (`game_port`, `query_port`, `beacon_port`, `rcon_port`) are prefilled from the archive and may be changed.
+2. `POST /api/v1/servers/archive/:id/restore` fires with the slug, name and ports (each a whole number 1024-65535; an emptied field is reported, not sent as 0).
+3. On 409 `slug_in_use`, `port_conflict` or `duplicate_ports`: inline Russian error and the form stays open. Operator picks a different slug or ports.
 4. On 201: store `new_server_id` and `archive_id`; transition to "Установка" (Installation) phase.
 5. `POST /api/v1/servers/:newId/install` fires. WebSocket `/api/v1/servers/:newId/install/ws` streams progress through `LogConsole`.
 6. On install `done` frame: transition to "Восстановление конфигов" (Restoring configs).
@@ -128,14 +128,15 @@ If the first-owner claim already happened and the user's role has no `panel_acce
 1. Admin navigates to `/servers/new`.
 2. Form shows: display_name, slug (auto-generated from display_name by Cyrillic-to-Latin transliteration, editable), port fields, max_players.
 3. Admin fills in the form and clicks "Установить" (Install).
-4. `POST /api/v1/servers` fires with form data. On validation error, a human-readable message is shown.
+4. The form is checked first (display name has no quotes/newlines, ports are whole numbers in range; an emptied number field is reported, not sent as 0), then `POST /api/v1/servers` fires. Refusals (`slug_in_use`, `port_conflict`, validation) are shown in Russian.
 5. On 200: the created server's `id` is stored; the wizard transitions to the "installing" phase.
 6. `POST /api/v1/servers/:id/install` fires.
 7. A WebSocket connection opens to `ws://host/api/v1/servers/:id/install/ws`.
 8. Install progress lines arrive as JSON frames `{ts, step, stream, message}`. `LogConsole` renders them with the step label prefix.
 9. A `{done: true, final: "done" | "error"}` frame closes the WS.
 10. On success: "Готово ✓" (Done ✓) heading appears and a "Открыть сервер" (Open server) button navigates to `/servers/:id`.
-11. On error: "Ошибка установки" (Installation error) heading and the last error message are shown.
+11. On error: "Ошибка установки" (Installation error) heading and the last error message are shown, with the server id, an "Открыть сервер" link and a "Повторить установку" button that calls `POST /servers/:id/install` again for the same server (the API allows it for `pending` and `failed` servers).
+12. `/servers/new?retry=<server id>` starts that retry directly. The server list and the settings page link to it, instead of offering Start, for `pending`/`failed` servers; `POST /start` and `/restart` answer 400 `server_not_installed` for them.
 
 ---
 
