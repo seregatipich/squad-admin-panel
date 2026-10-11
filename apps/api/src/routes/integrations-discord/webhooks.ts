@@ -142,8 +142,7 @@ const discordWebhookRoutes: FastifyPluginAsync = async (app) => {
       if (!created) throw new Error('discord_webhooks insert returned no row');
       const after = webhookView(created, app.encryptionKey);
       req.auditSnapshots = { after, targetId: id };
-      reply.code(201);
-      return after;
+      return reply.code(201).send(after);
     },
   );
 

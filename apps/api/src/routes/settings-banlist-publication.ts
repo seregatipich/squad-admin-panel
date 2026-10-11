@@ -29,9 +29,7 @@ interface BanlistPublicationSettingsView {
 }
 
 function serialize(row: BanlistPublicationSettingsRow | null): BanlistPublicationSettingsView {
-  if (!row) {
-    return { ...DEFAULT_SETTINGS, updated_at: null, updated_by_player_id: null };
-  }
+  if (!row) return { ...DEFAULT_SETTINGS, updated_at: null, updated_by_player_id: null };
   return {
     enabled: row.enabled,
     publish_scope: row.publishScope,

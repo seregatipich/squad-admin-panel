@@ -153,9 +153,7 @@ export async function enforceModerationAction(
     args,
     actorPlayerId: input.actorPlayerId,
   });
-  if (!outcome.attempted || !outcome.ok) {
-    return { ok: false, outcome };
-  }
+  if (!outcome.attempted || !outcome.ok) return { ok: false, outcome };
 
   const expiresAt = parseBanLengthToExpiry(input.banLength, new Date());
   const context: Record<string, unknown> = {

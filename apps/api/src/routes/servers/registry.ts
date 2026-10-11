@@ -148,8 +148,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const id = uuidv7();
       const body = req.body;
       if (!isRconHostPermitted(app.config.EXTERNAL_HOST_PRIVATE_ALLOWLIST, body.rcon_host)) {
-        reply.code(400);
-        return PRIVATE_RCON_HOST_REFUSED;
+        return reply.code(400).send(PRIVATE_RCON_HOST_REFUSED);
       }
       try {
         await app.db.transaction(async (tx) => {
@@ -233,8 +232,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         body.rcon_host !== undefined &&
         !isRconHostPermitted(app.config.EXTERNAL_HOST_PRIVATE_ALLOWLIST, body.rcon_host)
       ) {
-        reply.code(400);
-        return PRIVATE_RCON_HOST_REFUSED;
+        return reply.code(400).send(PRIVATE_RCON_HOST_REFUSED);
       }
       await app.db.transaction(async (tx) => {
         const creds: Partial<typeof serverCredentials.$inferInsert> = {};

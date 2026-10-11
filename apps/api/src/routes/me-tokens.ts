@@ -165,9 +165,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       const row = target[0];
       if (!row) return reply.code(404).send({ error: 'token_not_found' });
-      if (row.revokedAt) {
-        return { ok: true, already_revoked: true };
-      }
+      if (row.revokedAt) return { ok: true, already_revoked: true };
       await app.db
         .update(playerApiTokens)
         .set({ revokedAt: new Date() })

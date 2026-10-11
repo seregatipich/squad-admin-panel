@@ -274,8 +274,7 @@ const marksRoutes: FastifyPluginAsync = async (app) => {
 
       await publishMarkChange(playerId, row.id, 'set');
 
-      reply.code(201);
-      return serializeMark(row);
+      return reply.code(201).send(serializeMark(row));
     },
   );
 

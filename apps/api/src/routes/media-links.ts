@@ -199,8 +199,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       const response = serializeMediaLink(row);
       req.auditSnapshots = { targetId: row.id, after: response, context: { request_id: req.id } };
 
-      reply.code(201);
-      return response;
+      return reply.code(201).send(response);
     },
   );
 

@@ -134,10 +134,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [playerId],
         newRoleId: role.id,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       await app.db.transaction(async (tx) => {
         await tx
           .update(players)
@@ -182,10 +179,7 @@ const roleMemberListRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [playerId],
         newRoleId: null,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       if (r.isSystemRole && r.name === 'Owner') {
         const membership = await app.db
           .select({ id: players.id })

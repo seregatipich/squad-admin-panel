@@ -141,8 +141,7 @@ const markTypesRoutes: FastifyPluginAsync = async (app) => {
         data: { action: 'created' },
       });
 
-      reply.code(201);
-      return serialize(row);
+      return reply.code(201).send(serialize(row));
     },
   );
 

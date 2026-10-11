@@ -51,9 +51,7 @@ function resolveWindow(
   }
 
   const spanDays = (toMidnight - fromMidnight) / DAY_MS + 1;
-  if (spanDays > MAX_WINDOW_DAYS) {
-    return { error: 'window_too_large' };
-  }
+  if (spanDays > MAX_WINDOW_DAYS) return { error: 'window_too_large' };
 
   return {
     fromDay,
@@ -83,10 +81,7 @@ const playerCompareOnlineRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const resolved = resolveWindow(req.query.from, req.query.to);
-      if ('error' in resolved) {
-        reply.code(422);
-        return resolved;
-      }
+      if ('error' in resolved) return reply.code(422).send(resolved);
       const { fromDay, toDay, windowStartMs, windowEndMs } = resolved;
       const windowStart = new Date(windowStartMs);
       const windowEnd = new Date(windowEndMs);

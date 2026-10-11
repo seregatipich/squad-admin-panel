@@ -371,8 +371,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
         data: { report: toLiveView(created) },
       });
 
-      reply.code(201);
-      return after;
+      return reply.code(201).send(after);
     },
   );
 

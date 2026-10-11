@@ -110,9 +110,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       if (steamId64 !== null) conditions.push(eq(externalBans.steamId64, steamId64));
       if (eosId !== null) conditions.push(eq(externalBans.eosId, eosId));
 
-      if (conditions.length === 0) {
-        return { sources: [], active_source_count: 0, total: 0 };
-      }
+      if (conditions.length === 0) return { sources: [], active_source_count: 0, total: 0 };
 
       const rows = (await app.db
         .select({

@@ -133,8 +133,7 @@ const seasonsRoutes: FastifyPluginAsync = async (app) => {
       if (!after) return reply.code(500).send({ error: 'persist_failed' });
 
       req.auditSnapshots = { before: null, after: serialize(after), targetId: id };
-      reply.code(201);
-      return serialize(after);
+      return reply.code(201).send(serialize(after));
     },
   );
 

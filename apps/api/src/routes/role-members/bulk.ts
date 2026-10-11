@@ -61,10 +61,7 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         playerIds: await membersOf(r.id, playerIds),
         newRoleId: null,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
 
       if (r.isSystemRole && r.name === 'Owner') {
         const totalRows = await app.db
@@ -145,20 +142,14 @@ const roleMemberBulkRoutes: FastifyPluginAsync = async (app) => {
         targetRole.id,
         requestUser(req).permissions,
       );
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
 
       const playerIds = [...new Set(req.body.player_ids)];
       const hierarchyRefusal = await checkRoleAssignment(app.db, req.user, {
         playerIds: await membersOf(src.id, playerIds),
         newRoleId: targetRole.id,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       if (src.isSystemRole && src.name === 'Owner') {
         const totalRows = await app.db
           .select({ c: sql<number>`count(*)::int` })

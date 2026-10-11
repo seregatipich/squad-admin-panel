@@ -320,10 +320,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         roleCapabilities(requested),
         requestUser(req).permissions,
       );
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
       const id = uuidv7();
       const proposed = buildRolePermissionContext(
         id,
@@ -349,10 +346,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         [],
       );
       const hierarchyRefusal = checkGrantsWithinActor(req.user, proposed);
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       try {
         await app.db.transaction(async (tx) => {
           await tx.insert(roles).values({
@@ -423,10 +417,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(403).send({ error: 'cannot_edit_own_role' });
       }
       const currentRefusal = await checkRoleWithinActor(app.db, req.user, roleRow.id);
-      if (currentRefusal) {
-        reply.code(403);
-        return currentRefusal;
-      }
+      if (currentRefusal) return reply.code(403).send(currentRefusal);
       const currentSquad = await app.db
         .select({ key: roleSquadPermissions.squadPermissionKey })
         .from(roleSquadPermissions)
@@ -501,16 +492,10 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         (capability) => !alreadyGranted.has(capability),
       );
       const beyond = capabilitiesBeyondActor(newlyGranted, requestUser(req).permissions);
-      if (beyond.length > 0) {
-        reply.code(403);
-        return roleCeilingError(beyond);
-      }
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
       // Also covers derived keys the flag-level ceiling above cannot name.
       const proposedRefusal = checkGrantsWithinActor(req.user, proposed);
-      if (proposedRefusal) {
-        reply.code(403);
-        return proposedRefusal;
-      }
+      if (proposedRefusal) return reply.code(403).send(proposedRefusal);
       const before = await loadRoleSnapshot(app.db, req.params.id);
       const memberIds = await listMemberIds(req.params.id);
       try {
@@ -616,10 +601,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       // Deleting a role strips it from every holder, so a role above the
       // actor is as off-limits here as it is to editing.
       const hierarchyRefusal = await checkRoleWithinActor(app.db, req.user, deleteTarget.id);
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       // A VIP tier maps to an RBAC role via vip_tiers.role_id (ON DELETE
       // RESTRICT, migration 0035). Reject before any cache churn or delete work
       // so a referenced role returns a clean 409 rather than a raw FK-violation

@@ -119,9 +119,7 @@ function updateGuard(
 }
 
 function serialize(row: EconomySettingsRow | null): EconomySettingsView {
-  if (!row) {
-    return { ...DEFAULT_SETTINGS, updated_at: null, updated_by_player_id: null };
-  }
+  if (!row) return { ...DEFAULT_SETTINGS, updated_at: null, updated_by_player_id: null };
   return {
     k_online: row.kOnline,
     k_boost: row.kBoost,

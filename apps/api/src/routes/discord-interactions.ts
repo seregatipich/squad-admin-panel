@@ -165,9 +165,7 @@ const discordInteractionsRoutes: FastifyPluginAsync = async (app) => {
       // Same gate as a panel session: loadUserPermissions ignores a role whose
       // role_expires_at has passed even before the role-expirer tick strips it.
       const actorPermissions = await loadUserPermissions(app.db, link.playerId);
-      if (!actorPermissions.panelAccess) {
-        return ephemeral('У вашей роли нет доступа к панели.');
-      }
+      if (!actorPermissions.panelAccess) return ephemeral('У вашей роли нет доступа к панели.');
 
       const auditActor: AuditActor = { kind: 'steam', playerId: link.playerId, tokenId: null };
       const name = body.data?.name ?? '';

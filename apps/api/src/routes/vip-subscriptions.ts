@@ -414,10 +414,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [req.params.playerId],
         newRoleId: tier.roleId,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
 
       const outcome = await createSubscription({
         playerId: req.params.playerId,

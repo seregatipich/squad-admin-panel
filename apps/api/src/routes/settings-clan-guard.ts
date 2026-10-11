@@ -34,9 +34,7 @@ interface ClanGuardSettingsView {
 }
 
 function serialize(row: ClanGuardSettingsRow | null): ClanGuardSettingsView {
-  if (!row) {
-    return { ...DEFAULT_SETTINGS, updated_at: null, updated_by_player_id: null };
-  }
+  if (!row) return { ...DEFAULT_SETTINGS, updated_at: null, updated_by_player_id: null };
   return {
     enabled: row.enabled,
     grace_period_seconds: row.gracePeriodSeconds,

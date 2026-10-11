@@ -108,9 +108,7 @@ function canReceiveAlert(data: Record<string, unknown>, viewer: LiveViewer): boo
   if (PERSONAL_ALERT_KINDS.has(kind) && typeof data.player_id === 'string') {
     return data.player_id === viewer.playerId;
   }
-  if (ROLE_ASSIGNMENT_ALERT_KINDS.has(kind)) {
-    return viewer.permissions?.canAssignRoles ?? false;
-  }
+  if (ROLE_ASSIGNMENT_ALERT_KINDS.has(kind)) return viewer.permissions?.canAssignRoles ?? false;
   return hasPermission(viewer, LIVE_EVENT_REQUIRED_PERMISSION['alert.triggered']);
 }
 

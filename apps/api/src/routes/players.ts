@@ -394,10 +394,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [playerId],
         newRoleId,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       const wasOwner = current[0].roleId === ownerId && ownerId !== null;
       const willBeOwner = newRoleId === ownerId && ownerId !== null;
 
@@ -472,10 +469,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         playerIds: [playerId],
         newRoleId: null,
       });
-      if (hierarchyRefusal) {
-        reply.code(403);
-        return hierarchyRefusal;
-      }
+      if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
       const wasOwner = current[0]?.roleId === ownerId && ownerId !== null;
       if (wasOwner) {
         const ownerCount = await app.db
