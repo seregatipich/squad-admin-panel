@@ -204,6 +204,21 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    # The runtime image has node but neither wget nor curl. Without a session
+    # the middleware answers /dashboard with a redirect, so the probe proves
+    # Next.js is serving without rendering a page or calling the api. Same
+    # probe as docker/compose.stand.yml; it replaces the image's own
+    # HEALTHCHECK, which renders `/`.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/dashboard',{redirect:'manual'}).then((r)=>process.exit(r.status<500?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
     logging: *default-logging
 
   worker-log-ingest:

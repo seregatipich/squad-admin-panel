@@ -5,7 +5,7 @@
 | Name | Required | Default | Environment | Description | Sensitive |
 |---|---:|---|---|---|---|
 | `DATABASE_URL` | yes | — | all | Postgres connection string used by `postgres(url, { max: 2 })`. | yes |
-| `REDIS_URL` | no | `redis://localhost:6379` | all | ioredis connection string. In compose set to `redis://redis:6379`. | no |
+| `REDIS_URL` | yes | — | all | ioredis connection string (fatal exit on miss, like `DATABASE_URL`; there is no loopback default). In compose set to `redis://:${REDIS_PASSWORD}@redis:6379`. | yes |
 | `DIAG_FLUSH_BATCH_SIZE` | no | `100` | all | `COUNT` argument passed to `XREADGROUP`. Higher = larger INSERTs, lower latency tolerance. | no |
 | `DIAG_JOURNALD_FORWARD` | no | `true` | all | Set to `false` to disable the journald-bridge subprocess entirely (e.g. local dev where `panel-host-bridge` isn't running). | no |
 | `DIAG_JOURNALD_UNIT` | no | `panel-host-bridge` | all | Systemd unit the journald forwarder tails. The bridge daemon's unit name. | no |
