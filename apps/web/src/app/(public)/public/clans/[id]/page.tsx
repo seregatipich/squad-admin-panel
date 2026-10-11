@@ -28,9 +28,9 @@ interface PublicClanPageProps {
 export async function generateMetadata({ params }: PublicClanPageProps): Promise<Metadata> {
   try {
     const clan = await getPublicClan((await params).id);
-    if (!clan) return { title: 'Клан — Squad Admin Panel' };
+    if (!clan) return { title: 'Клан' };
     return {
-      title: `${clan.name} — Squad Admin Panel`,
+      title: clan.name,
       description: clan.description ?? `Публичная страница клана ${clan.name}.`,
       openGraph: {
         title: clan.name,
@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: PublicClanPageProps): Promise
       },
     };
   } catch {
-    return { title: 'Клан — Squad Admin Panel' };
+    return { title: 'Клан' };
   }
 }
 

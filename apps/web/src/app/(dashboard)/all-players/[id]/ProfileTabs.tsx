@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 
 /** Цвет метки вкладки; классы перечислены целиком — Tailwind не видит склеенных имён. */
 const TONE_DOT = {
@@ -95,6 +96,14 @@ export function ProfileTabs({ children }: { children: ReactNode }) {
         <div
           role="tablist"
           aria-label="Разделы профиля"
+          onKeyDown={(event) =>
+            handleTablistKeyDown(
+              event,
+              tabs.map((tab) => tab.id),
+              current,
+              select,
+            )
+          }
           className="flex gap-1 overflow-x-auto py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {tabs.map((tab) => {
@@ -107,6 +116,7 @@ export function ProfileTabs({ children }: { children: ReactNode }) {
                 id={`${baseId}-tab-${tab.id}`}
                 aria-selected={selected}
                 aria-controls={`${baseId}-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => select(tab.id)}
                 className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-ctl px-3.5 text-sm font-medium transition-colors ${
                   selected

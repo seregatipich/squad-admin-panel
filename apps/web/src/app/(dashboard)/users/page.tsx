@@ -1,8 +1,11 @@
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/dal';
+import { pageTitle } from '@/lib/page-title';
 import { UsersBrowser } from './UsersBrowser';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = pageTitle('nav.administration');
 
 /**
  * `/users` — panel-role registry, editable (assign/unassign) with

@@ -411,6 +411,7 @@ export function TopNav({
           <button
             type="button"
             onClick={openCommandPalette}
+            aria-label={t('nav.search')}
             className="flex h-10 w-[300px] items-center gap-2.5 rounded-ctl border border-line-2 bg-bg px-3 text-sm text-ink-3 transition-colors duration-150 hover:border-accent/60 max-xl:w-[220px] max-lg:w-10 max-lg:justify-center max-lg:px-0"
           >
             <SearchIcon className="size-4" />
@@ -455,7 +456,8 @@ function UserMenu({ displayName, t }: { displayName: string; t: Translator }) {
       open={open}
       onOpenChange={setOpen}
       trigger={{
-        ariaLabel: t('nav.userMenu'),
+        // The visible text is the user's name; WCAG 2.5.3 wants it inside the accessible name.
+        ariaLabel: `${t('nav.userMenu')}: ${displayName}`,
         label: (
           <span className="flex items-center gap-2">
             <span

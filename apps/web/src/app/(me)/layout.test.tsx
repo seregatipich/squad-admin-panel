@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -50,6 +51,19 @@ describe('MeLayout', () => {
     render(await MeLayout({ children: null }));
 
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('starts with a skip link that targets the focusable main region', async () => {
+    requireSessionMock.mockResolvedValue(SELF_SERVICE_SESSION);
+
+    render(await MeLayout({ children: null }));
+
+    const link = screen.getByRole('link', { name: 'Перейти к содержимому' });
+    const main = screen.getByRole('main');
+    expect(link).toHaveAttribute('href', `#${main.id}`);
+    expect(main).toHaveAttribute('tabindex', '-1');
+    await userEvent.tab();
+    expect(link).toHaveFocus();
   });
 
   it('does not render when the session guard redirects to login', async () => {

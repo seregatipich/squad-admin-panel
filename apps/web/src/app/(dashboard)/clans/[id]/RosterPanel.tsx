@@ -76,6 +76,7 @@ export default function RosterPanel({
   );
   const [roster, setRoster] = useState<RosterResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [meError, setMeError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<SortField>('role');
@@ -114,8 +115,9 @@ export default function RosterPanel({
   const loadMe = useCallback(async () => {
     try {
       setMe(await apiFetch<MeResponse>('/api/v1/me'));
-    } catch {
-      /* ignore */
+      setMeError(null);
+    } catch (e) {
+      setMeError(describeLoadError(e));
     }
   }, []);
 
@@ -338,6 +340,19 @@ export default function RosterPanel({
         />
 
         <div className="space-y-3 p-3">
+          {meError ? (
+            <InlineBanner
+              tone="warn"
+              title="Не удалось загрузить права доступа"
+              description={`${meError} Кнопки управления составом скрыты, пока права не получены.`}
+              action={
+                <Button size="sm" onClick={() => void loadMe()}>
+                  Повторить
+                </Button>
+              }
+            />
+          ) : null}
+
           {err ? (
             <InlineBanner
               tone="crit"

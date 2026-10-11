@@ -201,11 +201,10 @@ function ServerCard({
 
   return (
     <li className="overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2">
-      <Link
-        href={`/servers/${server.id}`}
-        aria-label={`Сервер ${server.display_name}`}
-        className="block no-underline"
-      >
+      <Link href={`/servers/${server.id}`} className="block no-underline">
+        {/* Видимые подписи (карта, статус) остаются частью имени ссылки (WCAG 2.5.3):
+            aria-label заменил бы их, поэтому имя сервера добавлено скрытым текстом. */}
+        <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
         <MapArt map={server.a2s_status?.map} className="h-28 w-full">
           {/* Градиент для читаемости подписей поверх пейзажа. */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />

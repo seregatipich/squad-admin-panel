@@ -29,6 +29,23 @@ describe('MinimalDock', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('reveals a tile caption on keyboard focus and hides it on blur', () => {
+    render(
+      <MinimalDock
+        ariaLabel="Быстрые переходы"
+        items={[{ id: 'servers', label: 'Серверы', href: '/servers', icon: <span /> }]}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: 'Серверы' });
+    const caption = screen.getByText('Серверы', { selector: 'span[aria-hidden="true"]' });
+    expect(caption).toHaveClass('opacity-0');
+    fireEvent.focus(link);
+    expect(caption).toHaveClass('opacity-100');
+    fireEvent.blur(link);
+    expect(caption).toHaveClass('opacity-0');
+  });
+
   it('marks the active tile as the current page', () => {
     render(
       <MinimalDock
