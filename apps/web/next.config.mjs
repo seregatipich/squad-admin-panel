@@ -9,6 +9,8 @@ const apiUrl = process.env.API_URL ?? 'http://api:3000';
 /** @type {import('next').NextConfig} */
 export default {
   reactStrictMode: true,
+  // Drops the `X-Powered-By: Next.js` banner.
+  poweredByHeader: false,
   // The image ships `.next/standalone`: a server.js plus only the files the
   // build traced as used, instead of the whole production node_modules. The
   // trace root is the workspace root, so the pnpm store and the workspace
@@ -45,6 +47,12 @@ export default {
   },
   // Content-Security-Policy is not set here: it carries a per-request script
   // nonce, so `src/proxy.ts` builds it (`src/lib/csp.ts`) for every page.
+  // `no-referrer` rather than `strict-origin-when-cross-origin`: appeal links
+  // carry their token in the path (`/appeal/<token>`), and same-origin
+  // navigations would otherwise send the full URL as the Referer. The API's
+  // CSRF guard does not need it (it reads `Origin` / `Sec-Fetch-Site`).
+  // HSTS omits `includeSubDomains` and `preload`: those are irreversible-ish
+  // commitments the operator makes for the whole domain, not the panel.
   async headers() {
     return [
       {
@@ -52,6 +60,13 @@ export default {
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+          },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
         ],
       },
     ];
