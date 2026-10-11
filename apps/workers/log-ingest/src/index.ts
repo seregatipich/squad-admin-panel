@@ -20,22 +20,19 @@ import pino, { multistream } from 'pino';
 import { sinkDepsFromEnv } from './alerts/sink.js';
 import { AlertRuleCache, handleAlertEvent } from './alerts/store.js';
 import { runAlertStreamConsumer } from './alerts/stream.js';
-import { handleAltBanConnect } from './alt-ban/store.js';
 import { handleAutomationChat } from './automation/chat.js';
 import { BannedIpRuleCache } from './banip/rules-cache.js';
-import { handleBannedIpConnect } from './banip/store.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
-import { handleBannedNameEvent } from './banname/store.js';
 import { BoundedChain } from './bounded-chain.js';
 import { handleChatCommand } from './chat/commands.js';
 import { claimChatLine, claimReport } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
 import { handleCombat, handleVehicle } from './combat/store.js';
+import { enforceOnNewEvent } from './connect-enforcement.js';
 import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { dropCutoverServers } from './cutover.js';
-import { persistEventEnvelope } from './event-store.js';
+import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
-import { handleExternalBanConnect } from './external-ban/store.js';
 import { GeoIpProvider } from './geoip/provider.js';
 import { TailManager, type TailWanted } from './manager.js';
 import { DEFAULT_SEED_ONLINE_THRESHOLD, handleMatchCommand } from './match/store.js';
@@ -46,14 +43,18 @@ import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
 import { handleReport } from './report/store.js';
 import { scheduleLogRetentionSweep } from './retention.js';
+import { singleFlight } from './single-flight.js';
 import { tailSshLog } from './ssh-tail.js';
 import { tailContainerLogs } from './tail.js';
 import { listContainerTailTargets } from './tail-targets.js';
-import { handleVipExpiryWarnConnect } from './vip-expiry/warn.js';
 import { handleVote } from './vote/store.js';
+import { WorkTracker } from './work-tracker.js';
 
 /** How often the GeoIP refresh is re-evaluated; the database itself is only re-downloaded weekly. */
 const GEOIP_REFRESH_CHECK_MS = 60 * 60 * 1000;
+
+/** Longest shutdown waits for queued match/vote/report/combat work; the container grace period is 30 s. */
+const SHUTDOWN_DRAIN_MS = 10_000;
 
 const requiredEnv = (name: string): string => {
   const v = process.env[name];
@@ -162,6 +163,10 @@ async function main() {
       log.warn({ ruleId, reason }, 'alert rule skipped: invalid config'),
   });
   const alertSink = sinkDepsFromEnv();
+  const enforcement = { db, redis, log, bannedNameCache, bannedIpCache, externalBanCache };
+  // Match/vote/report/combat work runs behind each tail's queues; shutdown
+  // waits for it so it does not meet a closed Redis connection.
+  const inFlightWork = new WorkTracker();
 
   const manager = new TailManager((wanted, onDead) => {
     const { serverId, beaconPort } = wanted;
@@ -217,23 +222,30 @@ async function main() {
       onReport: (report) => {
         // The same report can also arrive over worker-rcon's chat feed
         // (chat/rcon-chat.ts); the claim keeps it to one record.
-        reportChain = reportChain
-          .then(async () => {
-            if (await claimReport(redis, serverId, report)) {
-              await handleReport(db, redis, { serverId, report });
-            }
-          })
-          .catch((err) => log.error({ err: (err as Error).message }, 'report handling failed'));
+        reportChain = inFlightWork.track(
+          reportChain
+            .then(async () => {
+              if (await claimReport(redis, serverId, report)) {
+                await handleReport(db, redis, { serverId, report });
+              }
+            })
+            .catch((err) => log.error({ err: (err as Error).message }, 'report handling failed')),
+        );
       },
       onMatch: (command) => {
-        matchChain = matchChain
-          .then(() => handleMatchCommand(db, redis, command, { seedThreshold }))
-          .then(async () => {
-            await handleMatchClose(db, redis, command);
-          })
-          .catch((err) =>
-            log.error({ err: (err as Error).message, kind: command.kind }, 'match assembly failed'),
-          );
+        matchChain = inFlightWork.track(
+          matchChain
+            .then(() => handleMatchCommand(db, redis, command, { seedThreshold }))
+            .then(async () => {
+              await handleMatchClose(db, redis, command);
+            })
+            .catch((err) =>
+              log.error(
+                { err: (err as Error).message, kind: command.kind },
+                'match assembly failed',
+              ),
+            ),
+        );
       },
       onChat: (chat) => {
         handleChat(
@@ -273,10 +285,12 @@ async function main() {
           .catch((err) => log.error({ err: (err as Error).message }, 'chat reaction claim failed'));
       },
       onVote: (command) => {
-        voteChain = voteChain
-          .then(() => handleVote(db, redis, command))
-          .then(() => undefined)
-          .catch((err) => log.error({ err: (err as Error).message }, 'vote handling failed'));
+        voteChain = inFlightWork.track(
+          voteChain
+            .then(() => handleVote(db, redis, command))
+            .then(() => undefined)
+            .catch((err) => log.error({ err: (err as Error).message }, 'vote handling failed')),
+        );
       },
       onCombat: (command) => {
         combatChain.enqueue(
@@ -287,6 +301,7 @@ async function main() {
               'combat handling failed',
             ),
         );
+        inFlightWork.track(combatChain.idle());
       },
       onVehicle: (command) => {
         combatChain.enqueue(
@@ -297,13 +312,16 @@ async function main() {
               'vehicle handling failed',
             ),
         );
+        inFlightWork.track(combatChain.idle());
       },
     });
     const onLine = (line: string) => {
       const events = ingestor.ingest(line);
       for (const e of events) {
-        persistEventEnvelope(db, e).catch((err) =>
-          log.error({ err: (err as Error).message, type: e.type }, 'event persist failed'),
+        // Replayed lines (tail re-read after a restart or reconnect) persist
+        // as `false`; enforcement is for new events only.
+        const isNew = persistIsNewEvent(db, e, (err) =>
+          log.error({ err: err.message, type: e.type }, 'event persist failed'),
         );
         publish(redis, e).catch((err) =>
           log.error({ err: (err as Error).message, type: e.type }, 'publish failed'),
@@ -327,28 +345,10 @@ async function main() {
             .catch((err) =>
               log.error({ err: (err as Error).message }, 'player identity handling failed'),
             )
-            .finally(() => {
-              handleAltBanConnect(db, redis, e).catch((err) =>
-                log.error({ err: (err as Error).message }, 'alt-ban handling failed'),
-              );
-              handleBannedNameEvent(db, redis, { serverId, event: e }, bannedNameCache).catch(
-                (err) => log.error({ err: (err as Error).message }, 'banname handling failed'),
-              );
-              handleBannedIpConnect(db, redis, { serverId, event: e }, bannedIpCache).catch((err) =>
-                log.error({ err: (err as Error).message }, 'banip handling failed'),
-              );
-              handleExternalBanConnect(db, redis, externalBanCache, { serverId, event: e }).catch(
-                (err) => log.error({ err: (err as Error).message }, 'external-ban handling failed'),
-              );
-              handleVipExpiryWarnConnect(db, redis, { serverId, event: e }).catch((err) =>
-                log.error({ err: (err as Error).message }, 'vip-expiry warn handling failed'),
-              );
-            });
+            .finally(() => enforceOnNewEvent(enforcement, serverId, e, isNew));
         }
         if (e.type === 'player.name_changed') {
-          handleBannedNameEvent(db, redis, { serverId, event: e }, bannedNameCache).catch((err) =>
-            log.error({ err: (err as Error).message }, 'banname handling failed'),
-          );
+          void enforceOnNewEvent(enforcement, serverId, e, isNew);
         }
       }
     };
@@ -581,6 +581,9 @@ async function main() {
       if (interval) clearInterval(interval);
       manager.stopAll();
       await Promise.all(consumerLoops);
+      if (!(await inFlightWork.drain(SHUTDOWN_DRAIN_MS))) {
+        log.warn({ pending: inFlightWork.size }, 'in-flight log work did not finish before exit');
+      }
       for (const connection of consumerConnections) await connection.quit().catch(() => undefined);
       await redis.quit().catch(() => undefined);
       await bridge.close();
@@ -591,8 +594,11 @@ async function main() {
   await reconcile();
   await shutdown.markReady();
   if (shutdown.isShutdownRequested()) return;
+  // A reconcile slower than the interval (database or bridge stall) must not
+  // stack: overlapping runs would each dial tails and decrypt SSH keys.
+  const reconcileOnce = singleFlight(reconcile);
   interval = setInterval(() => {
-    reconcile().catch((err) => log.error({ err: (err as Error).message }, 'reconcile failed'));
+    reconcileOnce().catch((err) => log.error({ err: (err as Error).message }, 'reconcile failed'));
   }, 15_000);
 
   log.info('worker-log-ingest ready');
