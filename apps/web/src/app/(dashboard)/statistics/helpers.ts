@@ -1,4 +1,9 @@
+import { ApiError } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
+
 const DAY_MS = 86_400_000;
+/** Longest window the API serves; a wider one is silently cut to its last 92 days. */
+export const MAX_RANGE_DAYS = 92;
 const DAY_INPUT_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 interface SeriesPoint {
@@ -111,6 +116,53 @@ export function presetRange(
   };
 }
 
+/**
+ * Checks the two custom day inputs before they become a request, because the
+ * API quietly rewrites a window it does not like (clamps it to the last 92
+ * days, collapses a reversed one to a single instant).
+ *
+ * @param customFrom `YYYY-MM-DD` start, or an empty string.
+ * @param customTo `YYYY-MM-DD` end, or an empty string.
+ * @returns Russian explanation of what is wrong, or `null` for a servable range.
+ */
+export function customRangeProblem(customFrom: string, customTo: string): string | null {
+  if (!DAY_INPUT_RE.test(customFrom) || !DAY_INPUT_RE.test(customTo)) {
+    return 'Укажите начало и конец периода.';
+  }
+  const from = Date.parse(`${customFrom}T00:00:00.000Z`);
+  const to = Date.parse(`${customTo}T23:59:59.999Z`);
+  // V8 rolls 2026-02-31 over to March instead of rejecting it.
+  const isRealDay = (day: string, at: number) =>
+    !Number.isNaN(at) && new Date(at).toISOString().startsWith(day);
+  if (!isRealDay(customFrom, from) || !isRealDay(customTo, to)) {
+    return 'Укажите существующие даты.';
+  }
+  if (from > to) return 'Начало периода позже его конца.';
+  if (to - from > MAX_RANGE_DAYS * DAY_MS) {
+    return `Период не может быть длиннее ${MAX_RANGE_DAYS} дней.`;
+  }
+  return null;
+}
+
+/**
+ * Caption for the window the API actually served, which can differ from the
+ * requested one.
+ *
+ * @param response Statistics answer carrying the effective `from`/`to` instants.
+ * @returns «ГГГГ-ММ-ДД — ГГГГ-ММ-ДД (UTC)».
+ */
+export function effectiveWindowLabel(response: Pick<StatisticsResponse, 'from' | 'to'>): string {
+  return `${response.from.slice(0, 10)} — ${response.to.slice(0, 10)} (UTC)`;
+}
+
+/** Russian text for a failed statistics request. */
+export function describeStatisticsError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) {
+    return 'Недостаточно прав для просмотра статистики.';
+  }
+  return describeLoadError(error);
+}
+
 /** Builds the `/api/v1/statistics` query string; an empty server list means "all servers". */
 export function buildStatisticsQuery(params: {
   from?: string;
@@ -182,6 +234,11 @@ export function weekdayLabel(key: string): string {
   return WEEKDAY_LABELS[key] ?? key;
 }
 
+function utcDayParams(day: string | null): string {
+  if (!day) return '';
+  return `&preset=custom&from=${day}T00:00:00.000Z&to=${day}T23:59:59.999Z`;
+}
+
 export type DrillTarget = 'events' | 'chat' | 'combat-log' | 'external-bans';
 
 /**
@@ -190,6 +247,11 @@ export type DrillTarget = 'events' | 'chat' | 'combat-log' | 'external-bans';
  *
  * `/external-bans` parses neither a server nor a date filter today, so its link
  * is deliberately bare instead of carrying parameters the page would ignore.
+ *
+ * A statistics day is a UTC day. `/events` and `/combat-log` read custom dates
+ * as the viewer's local days, so they get the exact UTC instants of the day
+ * (which `resolveDateRange` takes as is) and show the same counts as the bar.
+ * `/chat` accepts only plain days and keeps reading them as local ones.
  *
  * @param target Destination page.
  * @param serverId Server whose bar segment was clicked.
@@ -202,9 +264,7 @@ export function drillDownHref(target: DrillTarget, serverId: string, day: string
     return `/chat?server=${serverId}${dates}`;
   }
   if (target === 'combat-log') {
-    const dates = day ? `&preset=custom&from=${day}&to=${day}` : '';
-    return `/combat-log?server=${serverId}&facet=teamkills${dates}`;
+    return `/combat-log?server=${serverId}&facet=teamkills${utcDayParams(day)}`;
   }
-  const dates = day ? `&preset=custom&from=${day}&to=${day}` : '';
-  return `/events?servers=${serverId}${dates}`;
+  return `/events?servers=${serverId}${utcDayParams(day)}`;
 }

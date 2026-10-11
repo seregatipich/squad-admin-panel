@@ -15,13 +15,16 @@ import {
   TextInput,
   Toolbar,
 } from '@/components/ui';
-import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { serverColor } from '@/lib/server-color';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
   buildStatisticsQuery,
+  customRangeProblem,
   type DrillTarget,
+  describeStatisticsError,
   drillDownHref,
+  effectiveWindowLabel,
   formatMetric,
   hourLabel,
   presetRange,
@@ -101,9 +104,19 @@ export function StatisticsBrowser() {
   // carries a `to=<now>` timestamp), which React reports as a hydration
   // mismatch. Defer the clock read to after mount.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  // A custom range the API would silently rewrite is explained instead of sent.
+  const rangeProblem = preset === 'custom' ? customRangeProblem(customFrom, customTo) : null;
   useEffect(() => {
+    if (rangeProblem) {
+      requestIdRef.current += 1;
+      setRange(null);
+      setData(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setRange(presetRange(preset, new Date(), customFrom, customTo));
-  }, [preset, customFrom, customTo]);
+  }, [preset, customFrom, customTo, rangeProblem]);
 
   // Клик вне списка и Escape закрывают его, иначе выбор серверов не применится.
   useEffect(() => {
@@ -156,7 +169,7 @@ export function StatisticsBrowser() {
       setData(body);
     } catch (e) {
       if (requestIdRef.current !== requestId) return;
-      setError(e instanceof ApiError ? `ошибка ${e.status}` : describeHttpError(e));
+      setError(describeStatisticsError(e));
     } finally {
       if (requestIdRef.current === requestId) setLoading(false);
     }
@@ -267,9 +280,13 @@ export function StatisticsBrowser() {
         }
         actions={
           <>
-            <a href={csvHref} download className={DOWNLOAD_LINK_CLASS}>
-              CSV
-            </a>
+            {range ? (
+              <a href={csvHref} download className={DOWNLOAD_LINK_CLASS}>
+                CSV
+              </a>
+            ) : (
+              <Button disabled>CSV</Button>
+            )}
             <Button onClick={exportJson} disabled={!data}>
               JSON
             </Button>
@@ -277,7 +294,9 @@ export function StatisticsBrowser() {
         }
       />
 
-      {error ? (
+      {rangeProblem ? (
+        <InlineBanner tone="warn" title="Период не выбран" description={rangeProblem} />
+      ) : error ? (
         <InlineBanner
           tone="crit"
           title="Не удалось загрузить статистику"
@@ -289,7 +308,7 @@ export function StatisticsBrowser() {
           }
         />
       ) : !data ? (
-        loading ? (
+        loading || range === null ? (
           <Card>
             <Skeleton variant="card" count={2} label="Загрузка статистики" />
           </Card>
@@ -303,6 +322,7 @@ export function StatisticsBrowser() {
         )
       ) : (
         <div className="space-y-6">
+          <p className="text-xs text-ink-3">Данные за период: {effectiveWindowLabel(data)}</p>
           <ServerLegend servers={chartServers} knownServerIds={knownServerIds} />
 
           <Block title="Население">

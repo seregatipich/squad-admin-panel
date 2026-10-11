@@ -31,7 +31,7 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { ApiError, apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import type { IssueLabel, IssueState, IssueView } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import {
@@ -39,6 +39,7 @@ import {
   BODY_MAX,
   buildApiQuery,
   buildQueryString,
+  describeIssueError,
   formatDateTime,
   type IssueFilters,
   issueMatchesFilters,
@@ -135,7 +136,7 @@ export function IssuesBrowser() {
         : null;
       if (assigned) setAssigneeName(assigned.name);
     } catch (e) {
-      if (requestId === loadRequestId.current) setError(describeHttpError(e));
+      if (requestId === loadRequestId.current) setError(describeIssueError(e));
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
@@ -145,10 +146,13 @@ export function IssuesBrowser() {
     void load();
   }, [load]);
 
-  const onIssueEvent = useCallback(
-    (event: { data: { issue: IssueView } }) => {
+  // The list is ordered by ticket number, so only a created ticket (always the
+  // newest) belongs at the top of page 1. An update to a ticket that is not on
+  // the page belongs to some other page and must neither be inserted nor
+  // counted: it is already part of `total`.
+  const applyIssueEvent = useCallback(
+    (issue: IssueView, insertUnknown: boolean) => {
       if (filters.page !== 1) return;
-      const issue = event.data.issue;
       const existed = idsRef.current.has(issue.id);
       // `issueMatchesFilters` only checks state/assignee/label — it cannot
       // evaluate the server's `search_vector @@ websearch_to_tsquery(q)`
@@ -158,6 +162,7 @@ export function IssuesBrowser() {
       // silently pollute the search results (ISSUES-558). A ticket already
       // shown can still be updated or removed as usual.
       const matches = issueMatchesFilters(issue, filters) && (!filters.q || existed);
+      if (!existed && !insertUnknown) return;
       if (matches && !existed) {
         idsRef.current.add(issue.id);
         setTotal((t) => t + 1);
@@ -171,8 +176,16 @@ export function IssuesBrowser() {
     },
     [filters],
   );
-  useLiveSubscription('issue.created', onIssueEvent);
-  useLiveSubscription('issue.updated', onIssueEvent);
+  const onIssueCreated = useCallback(
+    (event: { data: { issue: IssueView } }) => applyIssueEvent(event.data.issue, true),
+    [applyIssueEvent],
+  );
+  const onIssueUpdated = useCallback(
+    (event: { data: { issue: IssueView } }) => applyIssueEvent(event.data.issue, false),
+    [applyIssueEvent],
+  );
+  useLiveSubscription('issue.created', onIssueCreated);
+  useLiveSubscription('issue.updated', onIssueUpdated);
 
   const pages = totalPages(total);
   const filtered = Boolean(filters.state || filters.label || filters.assignee || filters.q);
@@ -471,11 +484,7 @@ function CreateIssueForm({
       });
       onCreated(created);
     } catch (e) {
-      setError(
-        e instanceof ApiError
-          ? `HTTP ${e.status}: ${e.jsonBody<{ error?: unknown }>()?.error ?? 'unknown'}`
-          : describeHttpError(e),
-      );
+      setError(describeIssueError(e));
     } finally {
       setSubmitting(false);
     }

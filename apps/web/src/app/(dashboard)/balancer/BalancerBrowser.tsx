@@ -27,7 +27,8 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { apiFetch, apiResult } from '@/lib/api';
+import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
   type BalancerFilters,
@@ -145,10 +146,13 @@ const NUMBER_FIELDS: ReadonlyArray<{
   { key: 'pass_threshold_pct', label: 'Порог прохождения, %', hint: '0–100', min: 0, max: 100 },
 ];
 
-/** Русские тексты для кодов ошибок решения; неизвестный код показывается статусом HTTP. */
+/** Русские тексты для кодов ошибок решения; неизвестный код показывается кодом статуса. */
 const DECISION_ERROR_MESSAGES: Record<string, string> = {
   veto_reason_required: 'Для вето нужен комментарий',
   unauthenticated: 'Сессия истекла, войдите заново',
+  forbidden: 'Недостаточно прав для принятия решения',
+  proposal_not_found: 'Снимок не найден — возможно, он уже удалён',
+  proposal_superseded: 'Снимок устарел: по нему пришёл более свежий, решение не сохранено',
 };
 
 const FLAG_FIELDS: ReadonlyArray<{ key: keyof SettingsView; label: string }> = [
@@ -218,12 +222,17 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
   const [detail, setDetail] = useState<ProposalDetail | null>(null);
   const [settings, setSettings] = useState<SettingsView>(DEFAULT_SETTINGS);
   const [filters, setFilters] = useState<BalancerFilters>(DEFAULT_BALANCER_FILTERS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deciding, setDeciding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [vetoReasonKind, setVetoReasonKind] = useState('other');
   const [vetoReason, setVetoReason] = useState('');
   const detailRequestRef = useRef(0);
+  const settingsRequestRef = useRef(0);
+  const writeInFlightRef = useRef(false);
 
   // Only proposals are polled: re-polling settings every POLL_INTERVAL_MS
   // silently overwrote whatever the operator was mid-editing — an edit older
@@ -237,15 +246,27 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
   const items = proposals.data?.items ?? NO_PROPOSALS;
   const hasMore = (proposals.data?.next_cursor ?? null) !== null;
   const loading = proposals.loading;
-  const error = proposals.errorMessage ?? settingsError;
+  const proposalsError = proposals.error ? describeLoadError(proposals.error) : null;
 
+  // The form starts from DEFAULT_SETTINGS only so the inputs have something to
+  // show; Save stays locked until the stored rules arrive, because the PUT
+  // replaces the whole object and would overwrite them with the defaults.
   const loadSettings = useCallback(async () => {
-    const body = await apiFetch<{ settings: SettingsView }>('/api/v1/balancer/settings');
-    setSettings(body.settings);
+    const requestId = ++settingsRequestRef.current;
+    setSettingsError(null);
+    try {
+      const body = await apiFetch<{ settings: SettingsView }>('/api/v1/balancer/settings');
+      if (requestId !== settingsRequestRef.current) return;
+      setSettings(body.settings);
+      setSettingsLoaded(true);
+    } catch (e) {
+      if (requestId !== settingsRequestRef.current) return;
+      setSettingsError(describeLoadError(e));
+    }
   }, []);
 
   useEffect(() => {
-    loadSettings().catch((e) => setSettingsError(describeHttpError(e)));
+    void loadSettings();
   }, [loadSettings]);
 
   const openDetail = useCallback(async (id: string) => {
@@ -256,11 +277,12 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
       if (requestId !== detailRequestRef.current) return;
       setDetail(body);
     } catch (e) {
-      setFailure(describeHttpError(e));
+      setFailure(describeLoadError(e));
     }
   }, []);
 
   async function saveSettings() {
+    if (!settingsLoaded || writeInFlightRef.current) return;
     setNotice(null);
     setFailure(null);
     const invalid = NUMBER_FIELDS.find((field) => {
@@ -271,6 +293,8 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
       setFailure(`Поле «${invalid.label}»: допустимо ${invalid.hint}`);
       return;
     }
+    writeInFlightRef.current = true;
+    setSaving(true);
     try {
       const body = await apiFetch<{ settings: SettingsView }>('/api/v1/balancer/settings', {
         method: 'PUT',
@@ -280,12 +304,15 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
       setNotice('Правила сохранены');
       await proposals.refresh();
     } catch (e) {
-      setFailure(describeHttpError(e));
+      setFailure(describeLoadError(e));
+    } finally {
+      writeInFlightRef.current = false;
+      setSaving(false);
     }
   }
 
   async function decide(decision: string) {
-    if (!detail) return;
+    if (!detail || writeInFlightRef.current) return;
     setNotice(null);
     setFailure(null);
     const isVeto = decision === 'veto';
@@ -294,6 +321,8 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
       setFailure(DECISION_ERROR_MESSAGES.veto_reason_required ?? null);
       return;
     }
+    writeInFlightRef.current = true;
+    setDeciding(true);
     try {
       const result = await apiResult<unknown>(`/api/v1/balancer/proposals/${detail.id}/decision`, {
         method: 'POST',
@@ -306,17 +335,25 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
       });
       if (!result.ok) {
         const code = result.error.jsonBody<{ error?: string }>()?.error;
-        throw new Error((code && DECISION_ERROR_MESSAGES[code]) || `HTTP ${result.error.status}`);
+        setFailure(
+          (code && DECISION_ERROR_MESSAGES[code]) || describeHttpStatus(result.error.status),
+        );
+        if (code === 'proposal_superseded') await proposals.refresh();
+        return;
       }
       setNotice(`Решение сохранено: ${decisionLabel(decision)}`);
       setVetoReason('');
       await Promise.all([proposals.refresh(), openDetail(detail.id)]);
     } catch (e) {
-      setFailure(describeHttpError(e));
+      setFailure(describeLoadError(e));
+    } finally {
+      writeInFlightRef.current = false;
+      setDeciding(false);
     }
   }
 
-  const viewState = balancerViewState({ loading, error, items });
+  const rulesLocked = !canEdit || !settingsLoaded;
+  const viewState = balancerViewState({ loading, error: proposalsError, items });
 
   return (
     <PageContainer>
@@ -325,8 +362,29 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
         subtitle="Предложения по балансу приходят из SquadJS в режиме dry-run. Панель показывает их для разбора и хранит решения операторов — принудительный перевод игроков отсюда не выполняется."
       />
 
-      {error ? (
-        <InlineBanner tone="crit" title="Не удалось загрузить данные" description={error} />
+      {proposalsError ? (
+        <InlineBanner
+          tone="crit"
+          title="Не удалось загрузить предложения"
+          description={proposalsError}
+          action={
+            <Button size="sm" onClick={() => void proposals.refresh()}>
+              Повторить
+            </Button>
+          }
+        />
+      ) : null}
+      {settingsError ? (
+        <InlineBanner
+          tone="crit"
+          title="Не удалось загрузить правила"
+          description={`${settingsError} Сохранение правил недоступно, пока они не загружены.`}
+          action={
+            <Button size="sm" onClick={() => void loadSettings()}>
+              Повторить
+            </Button>
+          }
+        />
       ) : null}
       {failure ? (
         <InlineBanner tone="crit" title="Действие не выполнено" description={failure} />
@@ -344,7 +402,7 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
                   type="number"
                   min={field.min}
                   max={field.max}
-                  disabled={!canEdit}
+                  disabled={rulesLocked}
                   value={String(settings[field.key])}
                   onChange={(e) =>
                     setSettings((prev) => ({
@@ -366,7 +424,7 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
               control={
                 <Switch
                   label={field.label}
-                  disabled={!canEdit}
+                  disabled={rulesLocked}
                   checked={Boolean(settings[field.key])}
                   onChange={(next) => setSettings((prev) => ({ ...prev, [field.key]: next }))}
                 />
@@ -376,7 +434,11 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
         </GroupedList>
 
         <div className="flex justify-end">
-          <Button variant="primary" disabled={!canEdit} onClick={() => void saveSettings()}>
+          <Button
+            variant="primary"
+            disabled={rulesLocked || saving}
+            onClick={() => void saveSettings()}
+          >
             Сохранить правила
           </Button>
         </div>
@@ -433,6 +495,8 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
             <div className="p-3">
               <SkeletonTable rows={6} cols={6} label="Загрузка предложений балансировщика" />
             </div>
+          ) : proposalsError && items.length === 0 ? (
+            <p className="p-4 text-xs text-ink-3">Список предложений недоступен.</p>
           ) : items.length === 0 ? (
             <EmptyState
               variant={filters.status === '' ? 'initial' : 'filtered'}
@@ -584,15 +648,15 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
             </div>
 
             <div className="flex flex-wrap justify-end gap-2">
-              <Button disabled={!canEdit} onClick={() => void decide('dismiss')}>
+              <Button disabled={!canEdit || deciding} onClick={() => void decide('dismiss')}>
                 Отклонить
               </Button>
-              <Button disabled={!canEdit} onClick={() => void decide('veto')}>
+              <Button disabled={!canEdit || deciding} onClick={() => void decide('veto')}>
                 Вето
               </Button>
               <Button
                 variant="primary"
-                disabled={!canEdit}
+                disabled={!canEdit || deciding}
                 onClick={() => void decide('acknowledge')}
               >
                 Принять к сведению

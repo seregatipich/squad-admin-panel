@@ -13,7 +13,8 @@ import {
   InlineBanner,
   Select,
 } from '@/components/ui';
-import { type ApiResult, apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { type ApiResult, apiFetch, apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 import { type PickedPlayer, PlayerSearchSelect } from '../PlayerSearchSelect';
 import {
   canRemoveLink,
@@ -46,11 +47,14 @@ export function IssueLinksBlock({
   issueId,
   links,
   viewer,
+  canAttach,
   onChanged,
 }: {
   issueId: string;
   links: IssueLinkView[];
   viewer: IssueLinkViewer | null;
+  /** Whether the viewer may attach objects (see `canAttachLink`); the attach controls are hidden otherwise. */
+  canAttach: boolean;
   onChanged: () => void;
 }) {
   const [servers, setServers] = useState<ServerOption[]>([]);
@@ -78,13 +82,12 @@ export function IssueLinksBlock({
     try {
       const res = await request();
       if (!res.ok) {
-        const body = res.error.jsonBody<{ error?: string }>();
-        setError(linkErrorMessage(res.error.status, body?.error));
+        setError(linkErrorMessage(res.error.status));
         return;
       }
       onChanged();
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeLoadError(e));
     } finally {
       setBusy(false);
     }
@@ -151,58 +154,62 @@ export function IssueLinksBlock({
         </ul>
       )}
 
-      <div className="space-y-3 border-t border-line px-4 py-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <FieldRow label="Тип объекта" className="w-44">
-            <Select
-              value={entityType}
-              disabled={busy}
-              onChange={(e) => {
-                setEntityType(e.target.value as IssueLinkEntityType);
-                setError(null);
-              }}
-            >
-              <option value="player">{entityTypeLabel('player')}</option>
-              {servers.length > 0 ? (
-                <option value="server">{entityTypeLabel('server')}</option>
-              ) : null}
-            </Select>
-          </FieldRow>
+      {canAttach || error ? (
+        <div className="space-y-3 border-t border-line px-4 py-3">
+          {canAttach ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <FieldRow label="Тип объекта" className="w-44">
+                <Select
+                  value={entityType}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setEntityType(e.target.value as IssueLinkEntityType);
+                    setError(null);
+                  }}
+                >
+                  <option value="player">{entityTypeLabel('player')}</option>
+                  {servers.length > 0 ? (
+                    <option value="server">{entityTypeLabel('server')}</option>
+                  ) : null}
+                </Select>
+              </FieldRow>
 
-          {entityType === 'player' ? (
-            <div className="w-64">
-              <PlayerSearchSelect
-                placeholder="Связать с игроком"
-                disabled={busy}
-                onSelect={(player: PickedPlayer) => void attach('player', player.id)}
-              />
+              {entityType === 'player' ? (
+                <div className="w-64">
+                  <PlayerSearchSelect
+                    placeholder="Связать с игроком"
+                    disabled={busy}
+                    onSelect={(player: PickedPlayer) => void attach('player', player.id)}
+                  />
+                </div>
+              ) : (
+                <FieldRow label="Сервер для связи" className="w-64">
+                  <Select
+                    value={serverPick}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setServerPick(value);
+                      if (value) void attach('server', value).finally(() => setServerPick(''));
+                    }}
+                  >
+                    <option value="">Выберите сервер…</option>
+                    {servers.map((server) => (
+                      <option key={server.id} value={server.id}>
+                        {server.display_name}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+              )}
             </div>
-          ) : (
-            <FieldRow label="Сервер для связи" className="w-64">
-              <Select
-                value={serverPick}
-                disabled={busy}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setServerPick(value);
-                  if (value) void attach('server', value).finally(() => setServerPick(''));
-                }}
-              >
-                <option value="">Выберите сервер…</option>
-                {servers.map((server) => (
-                  <option key={server.id} value={server.id}>
-                    {server.display_name}
-                  </option>
-                ))}
-              </Select>
-            </FieldRow>
-          )}
-        </div>
+          ) : null}
 
-        {error ? (
-          <InlineBanner tone="crit" title="Не удалось изменить связи" description={error} />
-        ) : null}
-      </div>
+          {error ? (
+            <InlineBanner tone="crit" title="Не удалось изменить связи" description={error} />
+          ) : null}
+        </div>
+      ) : null}
     </Card>
   );
 }

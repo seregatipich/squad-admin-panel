@@ -61,6 +61,18 @@ function addDays(reference: Date, amount: number): Date {
   return shifted;
 }
 
+const INSTANT_INPUT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+/**
+ * Parses a UTC instant (`YYYY-MM-DDTHH:mm:ss[.sss]Z`), the form a link uses to
+ * hand over an exact window such as one UTC day.
+ */
+function parseInstantInput(value: string): Date | null {
+  if (!INSTANT_INPUT_RE.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function parseDateInput(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year = Number.NaN, month = Number.NaN, day = Number.NaN] = value
@@ -75,7 +87,8 @@ function parseDateInput(value: string): Date | null {
 
 /**
  * Resolves a filter's preset (or custom `from`/`to` day strings) into concrete
- * bounds in the viewer's local time zone. `all` and unknown presets yield an
+ * bounds in the viewer's local time zone. A custom bound given as a UTC instant
+ * (`YYYY-MM-DDTHH:mm:ss[.sss]Z`) is taken exactly, so a link can address a UTC day. `all` and unknown presets yield an
  * empty range.
  */
 export function resolveDateRange(input: DateRangeInput, now: Date = new Date()): DateRange {
@@ -100,10 +113,15 @@ export function resolveDateRange(input: DateRangeInput, now: Date = new Date()):
       return { dateFrom: new Date(now.getTime() - 90 * DAY_MS), dateTo: now };
     case 'custom': {
       const range: DateRange = {};
+      // An exact UTC instant is used as is; a day is widened to the viewer's local day.
+      const fromInstant = parseInstantInput(input.from);
+      const toInstant = parseInstantInput(input.to);
       const from = parseDateInput(input.from);
       const to = parseDateInput(input.to);
-      if (from) range.dateFrom = startOfDay(from);
-      if (to) range.dateTo = endOfDay(to);
+      if (fromInstant) range.dateFrom = fromInstant;
+      else if (from) range.dateFrom = startOfDay(from);
+      if (toInstant) range.dateTo = toInstant;
+      else if (to) range.dateTo = endOfDay(to);
       return range;
     }
     default:
