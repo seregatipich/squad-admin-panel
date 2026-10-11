@@ -56,7 +56,7 @@ afterEach(() => {
 describe('PlayerMarks', () => {
   it('opens a real menu: the trigger owns aria-haspopup and the items are menu items', async () => {
     vi.stubGlobal('fetch', stubFetch([]));
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     const trigger = await screen.findByRole('button', { name: 'Метки подозрения' });
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
@@ -72,7 +72,7 @@ describe('PlayerMarks', () => {
   it('sets a mark through the menu', async () => {
     const fetchMock = stubFetch([]);
     vi.stubGlobal('fetch', fetchMock);
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Метки подозрения' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /Опасность/ }));
@@ -109,8 +109,8 @@ describe('PlayerMarks', () => {
         return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
       }),
     );
-    const { rerender } = render(<PlayerMarks playerId="player-1" />);
-    rerender(<PlayerMarks playerId="player-2" />);
+    const { rerender } = render(<PlayerMarks playerId="player-1" canEdit />);
+    rerender(<PlayerMarks playerId="player-2" canEdit />);
     await screen.findByText('Активных меток нет');
 
     resolveFirst(new Response(JSON.stringify({ items: [ACTIVE_MARK] }), { status: 200 }));
@@ -122,7 +122,7 @@ describe('PlayerMarks', () => {
   it('asks for confirmation in a dialog before clearing a mark', async () => {
     const fetchMock = stubFetch([ACTIVE_MARK]);
     vi.stubGlobal('fetch', fetchMock);
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
 
@@ -146,7 +146,7 @@ describe('PlayerMarks', () => {
   it('keeps the mark when the confirmation is cancelled', async () => {
     const fetchMock = stubFetch([ACTIVE_MARK]);
     vi.stubGlobal('fetch', fetchMock);
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
     const dialog = await screen.findByRole('dialog');
@@ -163,7 +163,7 @@ describe('PlayerMarks', () => {
 
   it('tells the operator when no mark is active', async () => {
     vi.stubGlobal('fetch', stubFetch([]));
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     expect(await screen.findByText('Активных меток нет')).toBeInTheDocument();
   });
@@ -186,7 +186,7 @@ describe('PlayerMarks', () => {
       return Promise.reject(new Error(`unexpected fetch: ${url}`));
     });
     vi.stubGlobal('fetch', fetchMock);
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Метки подозрения' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /Опасность/ }));
@@ -212,7 +212,7 @@ describe('PlayerMarks', () => {
           : Promise.reject(new TypeError('Failed to fetch')),
       ),
     );
-    render(<PlayerMarks playerId="player-1" />);
+    render(<PlayerMarks playerId="player-1" canEdit />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить метки');
   });
