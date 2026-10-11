@@ -274,7 +274,6 @@ services:
       DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
-      CONFIG_DRIFT_INTERVAL_MS: ${CONFIG_DRIFT_INTERVAL_MS:-300000}
       ADMINS_CFG_RELAY_INTERVAL_MS: ${ADMINS_CFG_RELAY_INTERVAL_MS:-1000}
       ADMINS_CFG_RELAY_XADD_TIMEOUT_MS: ${ADMINS_CFG_RELAY_XADD_TIMEOUT_MS:-5000}
     # Bridge SO_PEERCRED checks the primary GID, not supplementary groups —
