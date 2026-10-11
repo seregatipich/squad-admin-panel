@@ -69,7 +69,7 @@ Validated with `eventEnvelope` (Zod, `z.strictObject`).
 ```
 events:server:{uuid}  — per-server pipeline
 events:global         — host-scope events (bridge connect/disconnect)
-events:dlq            — reserved name; nothing writes it today
+events:dlq            — dead letters from the worker-kit reclaim sweep (capped, MAXLEN ~ 10000)
 ```
 
 Consumer groups are named `<service>:v<schema-version>`, e.g. `automation-dispatch:v1`, `discord-notify:v1` (a few groups, such as `config-sync` and `diag-flush`, are unversioned). Bumping the version starts a fresh group that replays the stream from the tail.
@@ -81,7 +81,7 @@ A single Redis layer per consumer group: the consumer skips an event whose `dedu
 ## Reclaim and retries
 
 - `worker-discord`, `worker-automation` and `worker-config-sync` run `XAUTOCLAIM` on a 30 s tick; the idle threshold is 30 s (60 s for config-sync) and each worker owns its constants.
-- There is no DLQ writer. `worker-discord` acks an entry after `MAX_DELIVERY_ATTEMPTS` (10) failed deliveries; the other consumers leave it pending until it succeeds.
+- `reclaimPendingEntries` (`@squad/worker-kit`) dead-letters an entry to `events:dlq` after 10 deliveries without success; `worker-discord` also acks an entry after `MAX_DELIVERY_ATTEMPTS` (10) failed webhook deliveries. `worker-config-sync` and `worker-diag-flush` keep their own sweeps.
 
 ## Upcasting (when `version` changes)
 

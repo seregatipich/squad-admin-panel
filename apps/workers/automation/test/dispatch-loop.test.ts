@@ -58,6 +58,13 @@ function fakeRedis(opts: { reads?: Array<Entries | Error | null>; claims?: Entri
       calls.push(`xautoclaim:${stream}`);
       return ['0-0', claims.shift() ?? [], []];
     }),
+    xpending: vi.fn(async (_stream: string, _group: string, id: string) => [
+      [id, 'dead-consumer', 31_000, 1],
+    ]),
+    xadd: vi.fn(async (...args: unknown[]) => {
+      calls.push(`xadd:${args[0]}`);
+      return '1-0';
+    }),
     xreadgroup: vi.fn(async () => {
       calls.push('xreadgroup');
       const next = reads.shift() ?? null;
@@ -150,6 +157,55 @@ describe('runDispatchLoop — delivery guarantees (#841)', () => {
     });
 
     expect(onEnvelope).toHaveBeenCalledTimes(1);
+    expect(redis.calls).toContain('xack:events:global:1-0');
+  });
+});
+
+describe('runDispatchLoop — reclaim sweep (poison entries)', () => {
+  it('follows the XAUTOCLAIM cursor so entries past the first page are reclaimed too', async () => {
+    const redis = fakeRedis();
+    redis.xautoclaim
+      .mockResolvedValueOnce(['2-0', [['1-0', ['envelope', envelopeJson()]]], []])
+      .mockResolvedValueOnce(['0-0', [['3-0', ['envelope', envelopeJson()]]], []]);
+    const onEnvelope = vi.fn(async () => undefined);
+
+    await runDispatchLoop({
+      ...baseOpts(redis),
+      onEnvelope,
+      shouldStop: stopAfter(1),
+      discoverStreams: async () => ['events:global'],
+    });
+
+    expect(redis.xautoclaim).toHaveBeenCalledTimes(2);
+    expect(onEnvelope).toHaveBeenCalledTimes(2);
+    expect(redis.calls).toContain('xack:events:global:3-0');
+  });
+
+  it('dead-letters an entry whose hook keeps failing and acks it out of the pending list', async () => {
+    const fields = ['envelope', envelopeJson()];
+    const redis = fakeRedis({ claims: [[['1-0', fields]]] });
+    redis.xpending.mockResolvedValueOnce([['1-0', 'dead-consumer', 31_000, 3]]);
+
+    await runDispatchLoop({
+      ...baseOpts(redis),
+      onEnvelope: vi.fn(async () => {
+        throw new Error('hook failed');
+      }),
+      maxDeliveries: 3,
+      shouldStop: stopAfter(1),
+      discoverStreams: async () => ['events:global'],
+    });
+
+    expect(redis.xadd).toHaveBeenCalledWith(
+      'events:dlq',
+      'MAXLEN',
+      '~',
+      expect.any(Number),
+      '*',
+      ...['stream', 'events:global', 'group', DISPATCH_CONSUMER_GROUP, 'entry_id', '1-0'],
+      ...['deliveries', '3', 'reason', 'hook failed', 'dead_lettered_at', expect.any(String)],
+      ...['fields', JSON.stringify(fields)],
+    );
     expect(redis.calls).toContain('xack:events:global:1-0');
   });
 });

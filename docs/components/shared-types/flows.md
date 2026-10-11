@@ -32,7 +32,7 @@ Producers (`worker-log-ingest`, `worker-ban-sync`) also set a `dedup:` key under
 
 ### Reclaim
 
-Consumer group names, the `XAUTOCLAIM` idle threshold and the tick interval are owned by each worker (for example `DISPATCH_CONSUMER_GROUP` in `apps/workers/automation/src/dispatch.ts`); this package no longer exports shared constants for them. `STREAM_NAME.eventsDlq()` names the `events:dlq` stream, but nothing writes it today: a consumer that keeps failing stays pending, except that `worker-discord` acks an entry after `MAX_DELIVERY_ATTEMPTS` failed deliveries.
+Consumer group names, the `XAUTOCLAIM` idle threshold and the tick interval are owned by each worker (for example `DISPATCH_CONSUMER_GROUP` in `apps/workers/automation/src/dispatch.ts`); this package no longer exports shared constants for them. `STREAM_NAME.eventsDlq()` names the `events:dlq` stream. The shared reclaim sweep (`reclaimPendingEntries` in `@squad/worker-kit`, used by `worker-log-ingest`, `worker-automation` and `worker-discord`) writes to it: an entry whose handler keeps failing is copied there (`MAXLEN ~ 10000`) and acknowledged after 10 deliveries. See [data-flow.md](../../architecture/data-flow.md#reclaim-and-retries).
 
 ---
 
@@ -62,7 +62,7 @@ import { validatePayload } from '@squad/shared-types/events';
 
 const result = validatePayload(envelope.type, envelope.payload);
 if (!result.ok) {
-  // skip or log: no DLQ writer exists today
+  // skip or log: the payload is invalid, so retrying cannot help
 }
 ```
 

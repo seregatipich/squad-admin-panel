@@ -204,6 +204,7 @@ describe('runNotifyLoop', () => {
         return null;
       }),
       xautoclaim: vi.fn(async () => ['0-0', [['1-0', ['envelope', ENVELOPE_JSON]]], []]),
+      xpending: vi.fn(async () => [['1-0', 'dead-consumer', 31_000, 1]]),
     };
 
     await runNotifyLoop({
@@ -220,6 +221,89 @@ describe('runNotifyLoop', () => {
     });
 
     expect(deliverEnvelopeMock).toHaveBeenCalledTimes(1);
+    expect(redis.calls).toContain('xack:events:global:1-0');
+  });
+
+  async function runWithClaims(
+    redis: ReturnType<typeof fakeRedis>,
+    claimPages: Array<[string, Array<[string, string[]]>, string[]]>,
+    pending: (id: string) => number,
+  ) {
+    let stop = false;
+    const redisFull = {
+      ...redis,
+      scan: vi.fn(async () => ['0', []]),
+      xgroup: vi.fn(async () => 'OK'),
+      xreadgroup: vi.fn(async () => {
+        stop = true;
+        return null;
+      }),
+      xautoclaim: vi.fn(async () => claimPages.shift() ?? ['0-0', [], []]),
+      xpending: vi.fn(async (_s: string, _g: string, id: string) => [
+        [id, 'dead-consumer', 31_000, pending(id)],
+      ]),
+      xadd: vi.fn(async () => '1-0'),
+    };
+    await runNotifyLoop({
+      // biome-ignore lint/suspicious/noExplicitAny: minimal fake redis matching only what consume.ts calls
+      redis: redisFull as any,
+      db: {} as never,
+      encryptionKey: Buffer.alloc(32),
+      fetchImpl: vi.fn(),
+      sleep: vi.fn(async () => undefined),
+      log: silentLog,
+      panelBaseUrl: null,
+      shouldStop: () => stop,
+      discoverStreams: async () => ['events:global'],
+    });
+    return redisFull;
+  }
+
+  it('follows the XAUTOCLAIM cursor so entries past the first page are reclaimed too', async () => {
+    deliverEnvelopeMock.mockResolvedValue({ sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 });
+    const second = ENVELOPE_JSON.replace(
+      '11111111-1111-1111-1111-111111111111',
+      '22222222-2222-2222-2222-222222222222',
+    );
+    const redis = fakeRedis();
+
+    const redisFull = await runWithClaims(
+      redis,
+      [
+        ['2-0', [['1-0', ['envelope', ENVELOPE_JSON]]], []],
+        ['0-0', [['3-0', ['envelope', second]]], []],
+      ],
+      () => 1,
+    );
+
+    expect(redisFull.xautoclaim).toHaveBeenCalledTimes(2);
+    expect(redis.calls).toContain('xack:events:global:1-0');
+    expect(redis.calls).toContain('xack:events:global:3-0');
+  });
+
+  it('dead-letters a reclaimed entry whose processing keeps throwing instead of retrying it forever', async () => {
+    deliverEnvelopeMock.mockRejectedValue(new Error('db connection lost'));
+    const redis = fakeRedis();
+
+    const redisFull = await runWithClaims(
+      redis,
+      [['0-0', [['1-0', ['envelope', ENVELOPE_JSON]]], []]],
+      () => MAX_DELIVERY_ATTEMPTS,
+    );
+
+    expect(redisFull.xadd).toHaveBeenCalledWith(
+      'events:dlq',
+      'MAXLEN',
+      '~',
+      expect.any(Number),
+      '*',
+      ...['stream', 'events:global', 'group', NOTIFY_CONSUMER_GROUP, 'entry_id', '1-0'],
+      ...['deliveries', String(MAX_DELIVERY_ATTEMPTS), 'reason', 'db connection lost'],
+      'dead_lettered_at',
+      expect.any(String),
+      'fields',
+      JSON.stringify(['envelope', ENVELOPE_JSON]),
+    );
     expect(redis.calls).toContain('xack:events:global:1-0');
   });
 

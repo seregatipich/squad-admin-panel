@@ -13,9 +13,7 @@ describe('runClanPriorityExpiryTick', () => {
 
     expect(result).toEqual({ expiredClans: 0, enqueued: 0 });
     expect(deps.expireClans).not.toHaveBeenCalled();
-    expect(deps.diag.emit).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'clan_priority_expirer.run_ok', severity: 'info' }),
-    );
+    expect(deps.diag.emit).not.toHaveBeenCalled();
   });
 
   it('expires the found clans in one call and reports what that call expired', async () => {

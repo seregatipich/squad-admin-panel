@@ -227,6 +227,23 @@ describe('runSeedScheduleTick', () => {
     expect(result).toEqual({ executed: 0, skippedDepotUpdate: 0 });
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
     expect(deps.setLastExecutedAt).not.toHaveBeenCalled();
+    expect(deps.diag.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'seed_schedule.run_ok' }),
+    );
+  });
+
+  it('emits seed_schedule.run_ok when an entry was executed', async () => {
+    const entry = makeEntry({ startsAt: new Date('2026-07-11T10:00:00.000Z') });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledEntries: vi.fn().mockResolvedValue([entry]),
+    });
+
+    await runSeedScheduleTick(deps);
+
+    expect(deps.diag.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'seed_schedule.run_ok', severity: 'info' }),
+    );
   });
 
   it('skips a due entry (without advancing last_executed_at) and audits the skip when depot:updating is set', async () => {
