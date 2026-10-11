@@ -37,9 +37,15 @@ afterEach(async () => {
 });
 
 describe('orphan-sweep plugin', () => {
-  it('registers without error and closes cleanly', async () => {
-    expect(app).toBeDefined();
+  it('cancels its boot timer on close, so nothing fires afterwards', async () => {
+    expect(vi.getTimerCount()).toBe(1);
+
     await app.close();
+
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(cleanupOrphans).not.toHaveBeenCalled();
+    expect(fireAutoPrune).not.toHaveBeenCalled();
   });
 
   it('fires orphan sweep and docker prune after boot delay', async () => {

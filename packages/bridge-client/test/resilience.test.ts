@@ -31,6 +31,7 @@ beforeEach(async () => {
 afterEach(
   () =>
     new Promise<void>((resolve) => {
+      vi.useRealTimers();
       for (const c of conns) c.destroy();
       server.close(() => {
         try {
@@ -75,8 +76,6 @@ function containerStart(client: BridgeClient): Promise<BridgeError> {
       (e: unknown) => e as BridgeError,
     );
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('circuit breaker', () => {
   it('opens after N consecutive transport failures and then fails fast without dialing', async () => {
@@ -125,7 +124,9 @@ describe('circuit breaker', () => {
       onFrames(conn, (frame) => conn.write(pong(frame.id)));
     });
     try {
-      await sleep(80);
+      // Past the longest jittered cooldown (1.5 x 40 ms), on the breaker's own clock.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.advanceTimersByTime(61);
       await expect(client.ping()).resolves.toMatchObject({ pong: true });
       await expect(client.ping()).resolves.toMatchObject({ pong: true });
     } finally {
@@ -145,7 +146,9 @@ describe('circuit breaker', () => {
     });
     await containerStart(client);
     expect(bridge.count()).toBe(1);
-    await sleep(320); // past the longest jittered window (1.5 x 200 ms)
+    // Past the longest jittered window (1.5 x 200 ms), on the breaker's own clock.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.advanceTimersByTime(301);
 
     const [probe, concurrent] = await Promise.all([containerStart(client), containerStart(client)]);
     expect(probe).toMatchObject({ code: 'transport', message: 'socket closed' });
@@ -270,15 +273,16 @@ describe('circuit breaker', () => {
   });
 
   it('does not count failures caused by closing the client', async () => {
+    let connected = false;
     server.on('connection', () => {
-      // never answer
+      connected = true; // never answers
     });
     const client = new BridgeClient({
       socketPath,
       breaker: { failureThreshold: 1, cooldownMs: 60_000 },
     });
     const pending = client.ping();
-    await sleep(20);
+    await vi.waitFor(() => expect(connected).toBe(true));
     await client.close();
     await expect(pending).rejects.toThrow('client closed');
     const internal = client as unknown as { breakerFailures: number };
@@ -301,7 +305,7 @@ describe('cancel on timeout', () => {
     expect(err.message).toBe('bridge call ping timed out after 50ms');
     expect(err.detail).toBeUndefined();
 
-    await sleep(30);
+    await vi.waitFor(() => expect(received).toHaveLength(2));
     const first = received[0] as Frame;
     // The retry of an idempotent ping is not a second request: timeouts are not transport errors.
     expect(received[1]).toEqual({ cancel: first.id });
@@ -327,7 +331,7 @@ describe('cancel on timeout', () => {
       /^bridge call container_stop timed out after 40ms; outcome unknown/,
     );
     expect(err.detail).toEqual({ outcomeUnknown: true });
-    await sleep(30);
+    await vi.waitFor(() => expect(received).toHaveLength(2));
     expect(received).toEqual([
       expect.objectContaining({ method: 'container_stop' }),
       { cancel: (received[0] as Frame).id },
@@ -364,7 +368,7 @@ describe('cancel on timeout', () => {
     client.on('rpc-error', rpcErrors);
     client.on('disconnected', disconnected);
     await expect(client.ping()).rejects.toMatchObject({ code: 'timeout' });
-    await sleep(30);
+    // The cancel frame's id-less error reaches the client before this pong: one socket, in order.
     await expect(client.ping()).resolves.toMatchObject({ pong: true });
     expect(rpcErrors).not.toHaveBeenCalled();
     expect(disconnected).not.toHaveBeenCalled();

@@ -70,11 +70,6 @@ afterAll(() => {
 });
 
 describe('rcon index', () => {
-  it('is importable without throwing', async () => {
-    const mod = await import('../src/index.js');
-    expect(mod).toBeDefined();
-  });
-
   it('gates the heartbeat on the reconcile pass: it stops once the pass has been silent for too long', async () => {
     // The progress gate captures `Date.now` when it is created, so the fake
     // clock has to be installed before the module is evaluated.

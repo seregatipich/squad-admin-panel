@@ -6,6 +6,7 @@ import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { waitFor } from '../../_test-shared/wait-for.js';
 import { AlertRuleCache } from '../src/alerts/store.js';
 import { ALERT_STREAM_GROUP, runAlertStreamConsumer } from '../src/alerts/stream.js';
 
@@ -64,14 +65,6 @@ async function publishEvent(envelope: EventEnvelope): Promise<void> {
 
 const alertsOf = (ruleId: string) =>
   db.select().from(alertEvents).where(eq(alertEvents.ruleId, ruleId));
-
-async function waitFor(probe: () => Promise<boolean>, ms = 6000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await probe())) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await sleep(25);
-  }
-}
 
 beforeAll(async () => {
   if (!DATABASE_URL || !REDIS_URL) return;

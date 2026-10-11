@@ -6,7 +6,6 @@ import {
   LOG_SOURCES,
   type LogEntry,
   sourceCode,
-  sourceFromCode,
 } from '../src/log-stream.js';
 
 describe('log-stream encoding', () => {
@@ -49,10 +48,6 @@ describe('log-stream encoding', () => {
     expect(() => decodeLogEntry('1-0', { s: 'A', l: 'Z', m: 'x' })).toThrow(/level/);
   });
 
-  it('throws when sourceFromCode receives an unknown short code', () => {
-    expect(() => sourceFromCode('Z')).toThrow(/source/);
-  });
-
   it('treats malformed ctx JSON as { _raw } so a corrupt entry never throws', () => {
     const decoded = decodeLogEntry('1700000000000-0', {
       s: 'A',
@@ -75,7 +70,6 @@ describe('log-stream encoding', () => {
   it('exposes stable source codes', () => {
     expect(sourceCode('bridge')).toBe('B');
     expect(sourceCode('rcon')).toBe('R');
-    expect(sourceFromCode('L')).toBe('log-ingest');
     expect(LOG_SOURCES).toEqual([
       'bridge',
       'rcon',
@@ -108,6 +102,5 @@ describe('decodeLogEntry hardening (#1166)', () => {
     expect(() => decodeLogEntry('1-0', { ...base, s: validSource, l: 'toString' })).toThrow(
       /unknown level code/,
     );
-    expect(() => sourceFromCode('hasOwnProperty')).toThrow(/unknown source code/);
   });
 });

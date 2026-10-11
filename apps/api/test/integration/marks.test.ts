@@ -6,6 +6,7 @@ import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.j
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import type { LiveEvent } from '../../src/plugins/live-bus.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -173,7 +174,11 @@ describeIfDb('GET /api/v1/mark-types', () => {
 });
 
 describeIfDb('POST /api/v1/players/:id/marks', () => {
+  /** Audit-log mark taken before the first set; the audit test below reads rows newer than it. */
+  let beforeSet: bigint;
+
   it('sets two marks of different types on a player', async () => {
+    beforeSet = await auditLogMark(h.db);
     const first = await h.app.inject({
       method: 'POST',
       url: `/api/v1/players/${targetPlayerId}/marks`,
@@ -208,6 +213,7 @@ describeIfDb('POST /api/v1/players/:id/marks', () => {
     const row = await assertAuditRow(h, {
       action: 'player.mark.set',
       resource: 'player_mark',
+      since: beforeSet,
     });
     expect(row.actorKind).toBe('steam');
     expect(row.actorPlayerId).toBe(h.seed.ownerPlayerId);
@@ -281,6 +287,9 @@ describeIfDb('POST /api/v1/players/:id/marks', () => {
 });
 
 describeIfDb('DELETE /api/v1/players/:id/marks/:markId', () => {
+  /** Audit-log mark taken before the clearing request; the audit test below reads rows newer than it. */
+  let beforeClear: bigint;
+
   it('clears a mark keeping the row with cleared_by/cleared_at, visible via include_cleared', async () => {
     const created = await h.app.inject({
       method: 'POST',
@@ -291,6 +300,7 @@ describeIfDb('DELETE /api/v1/players/:id/marks/:markId', () => {
     expect(created.statusCode).toBe(201);
     const markId = (created.json() as { id: string }).id;
 
+    beforeClear = await auditLogMark(h.db);
     const cleared = await h.app.inject({
       method: 'DELETE',
       url: `/api/v1/players/${targetPlayerId}/marks/${markId}`,
@@ -335,6 +345,7 @@ describeIfDb('DELETE /api/v1/players/:id/marks/:markId', () => {
     const row = await assertAuditRow(h, {
       action: 'player.mark.clear',
       resource: 'player_mark',
+      since: beforeClear,
     });
     expect(row.actorKind).toBe('steam');
     expect(row.actorPlayerId).toBe(h.seed.ownerPlayerId);
