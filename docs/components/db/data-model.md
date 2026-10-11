@@ -601,8 +601,9 @@ One row per server; primary key mirrors `servers.id`. Stores Docker-level and Sq
 | `cpu_affinity` | `text` | YES | NULL | `taskset` mask. Stored only, not applied (#43) |
 | `cpu_weight` | `integer` | YES | NULL | cgroup `CPUWeight` (100–10000). Stored only, not applied (#43) |
 | `niceness` | `integer` | YES | NULL | Process nice value (-20 to 19). Stored only, not applied (#43) |
-| `memory_high_mb` | `integer` | YES | NULL | cgroup `MemoryHigh` in MiB. Stored only, not applied (#43) |
-| `memory_max_mb` | `integer` | YES | NULL | cgroup `MemoryMax` in MiB. Stored only, not applied (#43) |
+| `memory_high_mb` | `integer` | YES | NULL | Soft memory limit in MiB, passed as `docker run --memory-reservation` when the container is created (#157) |
+| `memory_max_mb` | `integer` | YES | NULL | Hard memory limit in MiB, passed as `docker run --memory` when the container is created (#157) |
+| `pids_limit` | `integer` | YES | NULL | Cap on the container's processes and threads, passed as `docker run --pids-limit` (#157); NULL = unlimited. Migration 0142 |
 | `io_weight` | `integer` | YES | NULL | cgroup `IOWeight` (1–10000). Stored only, not applied (#43) |
 
 | `multihome` | `inet` | YES | NULL | Bind to a specific NIC; passed as `RCONIP=`/`MULTIHOME=` (IP literal, validated by API and bridge) |
@@ -611,8 +612,9 @@ One row per server; primary key mirrors `servers.id`. Stores Docker-level and Sq
 | `cpu_affinity` | `text` | YES | NULL | **Inert** (#53): no cgroup/cpuset is applied |
 | `cpu_weight` | `integer` | YES | NULL | **Inert** (#53) |
 | `niceness` | `integer` | YES | NULL | **Inert** (#53) |
-| `memory_high_mb` | `integer` | YES | NULL | **Inert** (#53) |
-| `memory_max_mb` | `integer` | YES | NULL | **Inert** (#53): the container runs without a memory limit |
+| `memory_high_mb` | `integer` | YES | NULL | Soft memory limit in MiB (`--memory-reservation`); applied (#157) |
+| `memory_max_mb` | `integer` | YES | NULL | Hard memory limit in MiB (`--memory`); NULL = the container runs without a memory limit (#157) |
+| `pids_limit` | `integer` | YES | NULL | `--pids-limit`; NULL = unlimited (#157) |
 | `io_weight` | `integer` | YES | NULL | **Inert** (#53) |
 | `chat_commands_enabled` | `boolean` | NO | `true` | AUTO-4 (#75): per-server toggle for panel-owned in-game chat commands (`!stats`/`!rules`/`!report`); disable where an RNSquadJS sidecar runs its own `chatCommands` |
 | `rules_text` | `text` | YES | NULL | AUTO-4 (#75): text returned in-game for `!rules` (capped to the RCON single-message limit) |
