@@ -38,3 +38,43 @@ func ServerPort(port int) error {
 	}
 	return nil
 }
+
+// Bounds of the optional resource limits of container_run. They match the
+// bounds the API enforces on server_settings
+// (packages/shared-types/src/server-settings.ts): a limit below the floor
+// would kill the game server at boot, and one above the ceiling is no limit.
+const (
+	MinServerMemoryMB = 256
+	MaxServerMemoryMB = 1048576
+	MinServerPids     = 64
+	MaxServerPids     = 32768
+)
+
+// ServerMemoryMB bounds a memory limit or reservation in MiB. Zero means "not
+// set" and is accepted; the runner then omits the docker flag. label names the
+// field in the error message.
+func ServerMemoryMB(label string, mb int) error {
+	if mb == 0 {
+		return nil
+	}
+	if mb < MinServerMemoryMB || mb > MaxServerMemoryMB {
+		// Both sentinels, like Multihome: structurally invalid and a policy
+		// violation (RPC code forbidden).
+		return fmt.Errorf("%w: %w: %s %d MiB outside %d..%d", ErrForbidden, ErrInvalidArgs,
+			label, mb, MinServerMemoryMB, MaxServerMemoryMB)
+	}
+	return nil
+}
+
+// ServerPidsLimit bounds the container's process/thread count limit. Zero
+// means "not set" and is accepted.
+func ServerPidsLimit(pids int) error {
+	if pids == 0 {
+		return nil
+	}
+	if pids < MinServerPids || pids > MaxServerPids {
+		return fmt.Errorf("%w: %w: pids limit %d outside %d..%d", ErrForbidden, ErrInvalidArgs,
+			pids, MinServerPids, MaxServerPids)
+	}
+	return nil
+}
