@@ -88,6 +88,22 @@ export function niceHourMax(maxSeconds: number): number {
   return Math.ceil(hours / 5) * 5;
 }
 
+/**
+ * Whole-hour values for the chart's Y axis, evenly spaced from 0 to `hourMax`.
+ * Labels and gridline positions come from the same values, so a tick reading
+ * "3ч" sits at exactly three hours.
+ *
+ * @param hourMax Top of the axis in hours, as returned by {@link niceHourMax}.
+ * @returns Ascending tick values in hours, starting at 0 and ending at `hourMax`.
+ */
+export function yTickHours(hourMax: number): number[] {
+  const step = hourMax <= 5 ? 1 : Math.ceil(hourMax / 5);
+  const ticks: number[] = [];
+  for (let hour = 0; hour < hourMax; hour += step) ticks.push(hour);
+  ticks.push(hourMax);
+  return ticks;
+}
+
 export function liveElapsedLabel(sinceMs: number, nowMs: number): string {
   const elapsed = Math.max(0, nowMs - sinceMs);
   const totalSeconds = Math.floor(elapsed / 1000);

@@ -87,7 +87,8 @@ describe('PresenceSection', () => {
       render(<PresenceSection playerId="player-seed" />);
 
       expect(await screen.findByText('Взвешенное время')).toBeInTheDocument();
-      expect(screen.getByText(/online \+ 3×boost/)).toBeInTheDocument();
+      expect(screen.getByText(/онлайн \+ 3×буст/)).toBeInTheDocument();
+      expect(screen.queryByText(/boost/)).not.toBeInTheDocument();
       expect(screen.queryByText('Бонусы')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,

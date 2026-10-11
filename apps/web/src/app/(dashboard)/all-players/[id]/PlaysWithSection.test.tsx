@@ -96,7 +96,7 @@ describe('PlaysWithSection', () => {
     );
     render(<PlaysWithSection playerId="player-1" />);
     expect(await screen.findByText('Не удалось загрузить напарников')).toBeInTheDocument();
-    expect(screen.getByText('HTTP 503')).toBeInTheDocument();
+    expect(screen.getByText('Сервер вернул ошибку (код 503).')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
   });
 
@@ -124,5 +124,37 @@ describe('PlaysWithSection', () => {
     render(<PlaysWithSection playerId="player-1" />);
 
     expect(await screen.findByText('Не удалось загрузить напарников')).toBeInTheDocument();
+  });
+
+  // Regression: after navigating to another player the previous player's
+  // partners stayed on screen until the new answer arrived.
+  it('drops the previous player partners while the next player loads', async () => {
+    const pending = new Promise<Response>(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/player-1/')
+          ? Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  partners: [
+                    {
+                      player_id: 'partner-1',
+                      player_name: 'Старый напарник',
+                      overlap_seconds: 60,
+                      shared_session_count: 1,
+                    },
+                  ],
+                }),
+              ),
+            )
+          : pending,
+      ),
+    );
+    const { rerender } = render(<PlaysWithSection playerId="player-1" />);
+    expect(await screen.findByText('Старый напарник')).toBeInTheDocument();
+
+    rerender(<PlaysWithSection playerId="player-2" />);
+    await waitFor(() => expect(screen.queryByText('Старый напарник')).not.toBeInTheDocument());
   });
 });

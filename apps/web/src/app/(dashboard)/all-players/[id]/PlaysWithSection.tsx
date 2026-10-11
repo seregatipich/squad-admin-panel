@@ -37,6 +37,9 @@ export function PlaysWithSection({ playerId }: { playerId: string }) {
   const load = useCallback(() => {
     let cancelled = false;
     const controller = new AbortController();
+    // The previous player's partners must not stay on screen while the next load runs.
+    setPartners(null);
+    setHidden(false);
     setError(null);
     apiResult<unknown>(coplayUrl(playerId), { signal: controller.signal })
       .then((response) => {
