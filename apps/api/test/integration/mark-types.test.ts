@@ -6,6 +6,7 @@ import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.j
 import { ensureMarkTypes, MARK_TYPE_SEED_ID_CEILING } from '../../src/lib/mark-types.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -174,7 +175,11 @@ async function listTypes(cookie: string, includeInactive = false) {
 }
 
 describeIfDb('POST /api/v1/mark-types', () => {
+  /** Audit-log mark taken before the creating request; the audit test below reads rows newer than it. */
+  let beforeCreate: bigint;
+
   it('creates a new type that is immediately available in the active dropdown set', async () => {
+    beforeCreate = await auditLogMark(h.db);
     const create = await h.app.inject({
       method: 'POST',
       url: '/api/v1/mark-types',
@@ -204,7 +209,11 @@ describeIfDb('POST /api/v1/mark-types', () => {
   });
 
   it('writes a mark_type.create audit entry with the actor and after snapshot', async () => {
-    const row = await assertAuditRow(h, { action: 'mark_type.create', resource: 'mark_type' });
+    const row = await assertAuditRow(h, {
+      action: 'mark_type.create',
+      resource: 'mark_type',
+      since: beforeCreate,
+    });
     expect(row.actorKind).toBe('steam');
     expect(row.beforeSnapshot).toBeNull();
     expect(row.afterSnapshot).toMatchObject({ slug: 'ghost_peek', is_active: true });
@@ -446,6 +455,7 @@ describeIfDb('PATCH /api/v1/mark-types/reorder', () => {
     const ids = before.map((t) => t.id);
     const reordered = [...ids].reverse();
 
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'PATCH',
       url: '/api/v1/mark-types/reorder',
@@ -457,7 +467,7 @@ describeIfDb('PATCH /api/v1/mark-types/reorder', () => {
     expect(body.map((t) => t.id)).toEqual(reordered);
     expect(body[0]?.sort_order).toBe(1);
 
-    await assertAuditRow(h, { action: 'mark_type.reorder', resource: 'mark_type' });
+    await assertAuditRow(h, { action: 'mark_type.reorder', resource: 'mark_type', since });
   });
 
   it('rejects a reorder referencing an unknown id with 400', async () => {

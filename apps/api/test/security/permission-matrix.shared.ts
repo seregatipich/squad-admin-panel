@@ -138,7 +138,7 @@ export function registerPermissionSweep(part: number): void {
         seedOwner: { steamId64: OWNER_STEAM },
         // POST /host/cleanup-orphans lists panel directories and containers; the
         // default fake bridge has no such methods and the handler would crash.
-        bridge: makeFakeBridge({
+        bridge: Object.assign(makeFakeBridge(), {
           listPanelDirs: async () => ({ configs: [], saved: [], sidecars: [] }),
           listSquadContainers: async () => ({ containers: [], sidecars: [] }),
         }),
