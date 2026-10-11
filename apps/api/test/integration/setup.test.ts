@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { resetSetupState, testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -158,7 +159,7 @@ describeIfDb('POST /api/v1/setup/complete', () => {
   });
 
   it('completes for the owner and persists the org name + setup_completed flag', async () => {
-    const startedAt = Date.now();
+    const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'POST',
       url: '/api/v1/setup/complete',
@@ -173,14 +174,14 @@ describeIfDb('POST /api/v1/setup/complete', () => {
     // z.string().trim() normalises the stored name.
     expect(row?.organizationName).toBe('Breaking Squad');
 
-    // Only rows written since this request count: earlier tests in the file
-    // audit their own (refused or successful) setup.complete calls, and this
-    // row may still be in flight when the first poll runs.
+    // Only rows newer than the mark count: earlier tests in the file audit
+    // their own (refused or successful) setup.complete calls, and this row may
+    // still be in flight when the first poll runs.
     const auditRow = await assertAuditRow(h, {
       action: 'setup.complete',
       resource: 'panel',
       statusCode: 200,
-      withinMs: Date.now() - startedAt + 1,
+      since,
     });
     // Regression for finding #350: the audit row must record the org name
     // that was actually saved, via req.auditSnapshots.
