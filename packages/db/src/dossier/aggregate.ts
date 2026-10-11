@@ -55,7 +55,7 @@ function toSqlRunner(exec: DossierExecutor): SqlRunner {
     const run = exec as (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
     return (strings, ...values) => run(strings, ...values);
   }
-  const drizzle = exec as DossierDrizzleExecutor;
+  const drizzle = exec;
   return (strings, ...values) => drizzle.execute(drizzleSql(strings, ...values));
 }
 

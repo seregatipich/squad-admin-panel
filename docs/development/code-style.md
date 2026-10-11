@@ -77,6 +77,21 @@ Remove the `false` override and fix what the flag reports to retire an entry; wi
 
 Type errors are blockers — treat them the same as failing tests.
 
+## Type-aware lint (typescript-eslint)
+
+Biome 2.2 cannot replace this check: its type-aware nursery rules report nothing for the defects below, because it has no type checker. `pnpm lint:types` runs typescript-eslint with `parserOptions.projectService` over `src` of `apps/api`, `apps/web`, `apps/workers/*` and `packages/*` (four packages in parallel, each against its own `tsconfig.json`; test files are skipped). It needs the packages' declaration output, so run `pnpm turbo run typecheck` (which builds them) once first. The config is [`eslint.config.mjs`](../../eslint.config.mjs) and enables only these rules, all at `error`:
+
+| Rule | Catches |
+|---|---|
+| `no-floating-promises` (`ignoreVoid`) | A promise nobody awaits or catches: a rejection becomes an unhandled rejection that crashes a worker. Write `void fn()` only when the callee cannot reject. |
+| `no-misused-promises` (JSX attributes exempt; callback arguments also exempt in `apps/web`) | An async function passed where a void callback is expected (timers, event emitters): its rejection is never observed. Catch inside the callback. The web is exempt for arguments because a rejection in a browser timer is only logged, it does not end a process. |
+| `switch-exhaustiveness-check` | A `switch` over a union that misses a member (a log source dropped from the support bundle). A `default` that merely ignores new members does not count: list the members, or end with `const unhandled: never = value` so a new member fails typecheck. Where a `default` fallback is deliberate, disable the rule on that line with a reason. |
+| `await-thenable`, `only-throw-error`, `prefer-promise-reject-errors`, `no-for-in-array` | Awaiting or throwing a non-promise or non-`Error`, rejecting with a non-`Error`, `for...in` over an array. |
+| `no-unnecessary-type-assertion` | A cast or `!` that changes nothing; it hides the day the type stops matching. `pnpm exec eslint --fix` removes them. |
+| `no-unsafe-assignment`, `-member-access`, `-call`, `-return`, `-argument` | `any` leaking out of `JSON.parse`, untyped modules and `Array(n)`. Parse into `unknown` and narrow with a guard (web: `@/lib/json-guards`), or type the source (`new Array<number>(n)`). |
+
+`no-unnecessary-condition`, `consistent-return`, `require-await` and `no-confusing-void-expression` are deliberately off: they are noisy and found no defect when the codebase was audited. A `// eslint-disable-next-line` needs the rule name and a reason, and an unused disable directive is itself an error. Interfaces whose members are handed around unbound (`ProgressGate.shouldPublish`, a `deps.syncOne` callback) declare them as properties (`name: () => void`) rather than methods, so the call keeps working whatever `this` it gets. CI runs the gate as a step of the `lint` job; see [ci.md](ci.md#type-aware-lint).
+
 ## Go (bridge only)
 
 - `gofmt -s` formatting is enforced by the pre-commit hook.

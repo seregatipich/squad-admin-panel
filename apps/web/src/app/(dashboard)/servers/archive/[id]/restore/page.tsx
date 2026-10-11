@@ -243,7 +243,7 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
     let done = false;
     ws.onmessage = (ev) => {
       try {
-        const frame = JSON.parse(ev.data) as Partial<InstallProgressLine> & {
+        const frame = JSON.parse(ev.data as string) as Partial<InstallProgressLine> & {
           done?: boolean;
           final?: string;
           error?: string;

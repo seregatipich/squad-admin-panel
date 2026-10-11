@@ -1,4 +1,4 @@
-import { enqueueRconCommand, type RconOperatorCommandName } from '@squad/shared-types';
+import { enqueueRconCommand } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { SendRconCommandInput } from '../due-occurrence.js';
 
@@ -22,7 +22,7 @@ export async function sendRconCommand(
   await enqueueRconCommand(
     redis,
     input.serverId,
-    { command: input.command as RconOperatorCommandName, args: input.args },
+    { command: input.command, args: input.args },
     requestId,
   );
 }

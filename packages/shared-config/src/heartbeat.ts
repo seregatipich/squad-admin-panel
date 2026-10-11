@@ -92,8 +92,8 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
   const started = new Date().toISOString();
 
   const publish = async () => {
-    if (opts.shouldPublish && !opts.shouldPublish()) return;
     try {
+      if (opts.shouldPublish && !opts.shouldPublish()) return;
       const payload: HeartbeatPayload = {
         name: opts.name,
         ts: new Date().toISOString(),
@@ -115,7 +115,9 @@ export function startHeartbeat(opts: StartHeartbeatOptions): () => void {
 
   // publish immediately so the UI isn't blind for the first tick
   void publish();
-  const handle = setInterval(publish, interval);
+  const handle = setInterval(() => {
+    void publish();
+  }, interval);
   return () => {
     clearInterval(handle);
   };
@@ -141,9 +143,9 @@ const STALE_AFTER_INTERVALS = 3;
 /** Handle returned by {@link createProgressGate}. */
 export interface ProgressGate {
   /** Records that the work loop completed an iteration just now. */
-  markProgress(): void;
+  markProgress: () => void;
   /** Gate for `startHeartbeat`'s `shouldPublish`: `false` while the loop is stale. */
-  shouldPublish(): boolean;
+  shouldPublish: () => boolean;
 }
 
 /** Options for {@link createProgressGate}. */

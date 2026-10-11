@@ -305,7 +305,7 @@ export function createYouTubePublisher(config: YouTubePublisherConfig): MediaPub
         // undici requires `duplex: 'half'` whenever the body is a stream.
         duplex: 'half',
         signal: AbortSignal.timeout(YOUTUBE_UPLOAD_TIMEOUT_MS),
-      } as RequestInit & { duplex: 'half' });
+      });
       const failure = await classifyFailure(
         uploadRes,
         () => quotaOutcome(uploadUrl),

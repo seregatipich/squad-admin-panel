@@ -204,7 +204,7 @@ const playerGeoAnomaliesRoutes: FastifyPluginAsync = async (app) => {
           const historyByPlayer = new Map<string, IpRow[]>();
           for (const row of historyRows) {
             const rows = historyByPlayer.get(row.playerId) ?? [];
-            rows.push(row as IpRow);
+            rows.push(row);
             historyByPlayer.set(row.playerId, rows);
           }
 

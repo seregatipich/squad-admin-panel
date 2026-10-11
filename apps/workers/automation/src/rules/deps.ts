@@ -11,7 +11,6 @@ import type {
   AutomationRuleInput,
   AutomationRunDraft,
   NotifyDispatch,
-  RconOperatorCommandName,
   RunMatchDeps,
 } from '@squad/shared-types';
 import { enqueueRconCommand } from '@squad/shared-types';
@@ -141,7 +140,7 @@ export function createRunMatchDeps(
       enqueueRconCommand(
         redis,
         dispatch.serverId,
-        { command: dispatch.command as RconOperatorCommandName, args: dispatch.args },
+        { command: dispatch.command, args: dispatch.args },
         rconRequestId,
       ),
     notifyAdmin: async (match: AutomationMatch, dispatch: NotifyDispatch) => {

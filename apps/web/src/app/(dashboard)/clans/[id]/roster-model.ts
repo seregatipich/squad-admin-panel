@@ -44,6 +44,7 @@ export interface PriorityErrorBody {
  * other codes are described by {@link clanErrorReason}.
  */
 export function priorityErrorMessage(body: PriorityErrorBody): string {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- any other error code, or none, gets the generic message
   switch (body.error) {
     case 'priority_pool_limit':
       return typeof body.used === 'number' && typeof body.limit === 'number'

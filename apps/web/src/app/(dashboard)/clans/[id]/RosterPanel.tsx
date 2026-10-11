@@ -165,7 +165,7 @@ export default function RosterPanel({
           body = await run();
         } catch (e) {
           if (!(e instanceof ApiError)) throw e;
-          setErr(mapError((e.jsonBody() ?? {}) as PriorityErrorBody));
+          setErr(mapError(e.jsonBody() ?? {}));
           return false;
         }
         setErr(null);

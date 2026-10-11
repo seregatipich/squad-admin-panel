@@ -326,10 +326,10 @@ async function main() {
         );
       },
       onCombat: (command) => {
-        inFlightWork.track(combatBatcher.add({ type: 'combat', command }));
+        void inFlightWork.track(combatBatcher.add({ type: 'combat', command }));
       },
       onVehicle: (command) => {
-        inFlightWork.track(combatBatcher.add({ type: 'vehicle', command }));
+        void inFlightWork.track(combatBatcher.add({ type: 'vehicle', command }));
       },
     });
     const onLine = (line: string) => {

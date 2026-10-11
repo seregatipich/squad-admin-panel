@@ -1,5 +1,4 @@
 import { servers } from '@squad/db/schema';
-import type { ServerRuntime } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { UUID_RE } from './uuid.js';
@@ -54,7 +53,7 @@ export function containerOnlyPreHandler(app: Pick<FastifyInstance, 'db'>) {
       req.log.warn({ err: (err as Error).message, id }, 'runtime guard lookup failed');
       return;
     }
-    if (isExternalRuntime(runtime as ServerRuntime)) {
+    if (isExternalRuntime(runtime)) {
       reply.code(409).send(EXTERNAL_SERVER_ERROR);
     }
   };

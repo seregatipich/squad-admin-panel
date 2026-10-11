@@ -69,5 +69,5 @@ export const DANGEROUS_SQUAD_PERMISSIONS: ReadonlySet<SquadPermissionKey> =
   new Set<SquadPermissionKey>(
     SQUAD_PERMISSIONS.filter(
       (p) => 'dangerous' in p && (p as { dangerous?: boolean }).dangerous === true,
-    ).map((p) => p.key as SquadPermissionKey),
+    ).map((p) => p.key),
   );

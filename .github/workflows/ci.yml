@@ -63,7 +63,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,6 +82,10 @@ jobs:
       - name: Run solve-issues runner tests
         run: pnpm run solve:issues:test
       - run: pnpm turbo run typecheck --concurrency=4
+      # Needs the packages' declaration output, which the typecheck above has
+      # just built; rules and rationale: docs/development/code-style.md.
+      - name: Type-aware lint
+        run: pnpm run lint:types
       # The two vulnerability scans below and the SBOM are warn-only: the known advisories are worked
       # down in remediation waves first. To make a scan blocking, drop its `continue-on-error`.
       - name: pnpm audit of the production dependencies (warn-only)

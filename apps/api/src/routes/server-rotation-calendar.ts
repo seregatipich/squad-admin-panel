@@ -213,7 +213,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       // Executed entries are history: they need no warnings.
       const pendingRows = scheduleRows.filter((row) => row.lastExecutedAt === null);
       const pendingWarnings = pendingRows.length > 0 ? await scheduleWarnings(app) : [];
-      const warningGroups = pendingRows.map((row) => [row.id, pendingWarnings]);
+      const warningGroups = pendingRows.map((row) => [row.id, pendingWarnings] as const);
       return {
         entries: scheduleRows.map(serializeSchedule),
         history: historyRows.map((row) => ({

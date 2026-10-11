@@ -45,7 +45,7 @@ export class RconSupervisor {
         this.supervisors.set(id, sup);
         this.targets.set(id, t);
         if (!redialed.includes(id)) added.push(id);
-        sup.start();
+        void sup.start();
       } else {
         this.targets.set(id, t);
       }

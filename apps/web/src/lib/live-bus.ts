@@ -270,7 +270,10 @@ function makeLiveBus(): LiveBusHandle {
     ws.onmessage = (ev) => {
       let frame: Record<string, unknown> | null = null;
       try {
-        frame = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data));
+        frame = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)) as Record<
+          string,
+          unknown
+        > | null;
       } catch {
         return;
       }

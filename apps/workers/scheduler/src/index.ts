@@ -58,7 +58,7 @@ async function main() {
     prepare: false,
     connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
   });
-  const db = drizzle(sql, { schema }) as DatabaseClient;
+  const db: DatabaseClient = drizzle(sql, { schema });
   const redis = createWorkerRedis(requiredEnv('REDIS_URL', log), {
     // Fails a command during a Redis blip instead of hanging a sub-tick. The scheduler
     // issues no blocking reads.

@@ -133,7 +133,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
         .where(
           and(
             isNull(externalBans.revokedAt),
-            or(isNull(externalBans.expiresAt), gt(externalBans.expiresAt, sql`now()`)) as SQL,
+            or(isNull(externalBans.expiresAt), gt(externalBans.expiresAt, sql`now()`)),
             identityMatch,
           ),
         ),
@@ -257,7 +257,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
           .where(
             and(
               isNull(externalBans.revokedAt),
-              or(isNull(externalBans.expiresAt), gt(externalBans.expiresAt, new Date())) as SQL,
+              or(isNull(externalBans.expiresAt), gt(externalBans.expiresAt, new Date())),
               or(
                 steamIds.length > 0
                   ? inArray(
@@ -266,7 +266,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
                     )
                   : undefined,
                 eosIds.length > 0 ? inArray(externalBans.eosId, eosIds) : undefined,
-              ) as SQL,
+              ),
             ),
           );
         for (const row of banRows) {

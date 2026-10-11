@@ -318,7 +318,9 @@ export function PlayerActionCard({
         return <JoinsPanel playerId={panelPlayerId} />;
       case 'history':
         return <HistoryPanel playerId={panelPlayerId} reloadToken={historyVersion} />;
-      default:
+      case 'frags':
+      case 'deaths':
+      case 'teamkills':
         return <CombatPanel playerId={panelPlayerId} kind={id} />;
     }
   }

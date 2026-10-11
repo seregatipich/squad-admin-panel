@@ -60,7 +60,7 @@ async function main() {
     prepare: false,
     connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
   });
-  const db = drizzle(sql, { schema }) as DatabaseClient;
+  const db: DatabaseClient = drizzle(sql, { schema });
   const redis = createWorkerRedis(redisUrl, {
     // Fails a command during a Redis blip instead of hanging the loop. Above the
     // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
@@ -162,7 +162,9 @@ async function main() {
   await startTick();
   await shutdown.markReady();
   if (shutdown.isShutdownRequested()) return;
-  interval = setInterval(startTick, TICK_INTERVAL_MS);
+  interval = setInterval(() => {
+    void startTick();
+  }, TICK_INTERVAL_MS);
 
   manualLoop = runManualQueueLoop({
     redis,
