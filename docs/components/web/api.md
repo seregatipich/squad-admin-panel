@@ -120,7 +120,7 @@ function LogList(props: {
 type Level = 'debug' | 'info' | 'warn' | 'error';
 ```
 
-Fetches log entries from `GET /api/v1/logs` and polls for new entries every 1 s (using the `after` cursor). Filters by source (bridge/rcon/log-ingest/worker/depot/install/api), minimum level, server, and free-text search. Pause button suspends polling. Export link to `/api/v1/logs/export`. Expandable ctx JSON per entry. Retains at most 1000 entries client-side.
+Fetches log entries from `GET /api/v1/logs` and polls for new entries every 1 s (using the `after` cursor). Filters by source (bridge/rcon/log-ingest/worker/depot/install/api), minimum level, server, and free-text search. Pause button suspends polling. Export link to `/api/v1/logs/export` carrying the active filters. At most one poll is in flight, and a filter change aborts the previous one. Expandable ctx JSON per entry. Retains at most 1000 entries client-side.
 
 ### `LogoutButton`
 

@@ -238,6 +238,44 @@ describe('exportBundle', () => {
   });
 });
 
+describe('exportBundle filtering', () => {
+  const ts = '1714838400000';
+  const entries: Array<[string, string[]]> = [
+    [`${ts}-0`, ['s', 'B', 'l', 'I', 'm', 'bridge up']],
+    [`${ts}-1`, ['s', 'R', 'l', 'W', 'm', 'rcon alpha warn', 'i', 'srv-1']],
+    [`${ts}-2`, ['s', 'R', 'l', 'I', 'm', 'rcon beta info', 'i', 'srv-2']],
+    [`${ts}-3`, ['s', 'A', 'l', 'E', 'm', 'api boom']],
+  ];
+  const servers = [
+    { id: 'srv-1', display_name: 'Server Alpha' },
+    { id: 'srv-2', display_name: 'Server Beta' },
+  ];
+
+  it('keeps only the panel:logs entries the filter accepts and still emits every section', async () => {
+    const app = makeFakeApp({ xrangeByStream: { 'panel:logs': [entries, []] } });
+
+    const output = await collectGenerator(
+      exportBundle(app as never, servers, (entry) => entry.level === 'warn'),
+    );
+
+    expect(output).toContain('rcon alpha warn');
+    expect(output).not.toContain('bridge up');
+    expect(output).not.toContain('rcon beta info');
+    expect(output).not.toContain('api boom');
+    expect(output).toContain('===== HOST METRICS 24h (CSV) =====');
+    expect(output).toContain('===== AUDIT (last 24h) =====');
+  });
+
+  it('exports every entry when no filter is given', async () => {
+    const app = makeFakeApp({ xrangeByStream: { 'panel:logs': [entries, []] } });
+
+    const output = await collectGenerator(exportBundle(app as never, servers));
+
+    expect(output).toContain('bridge up');
+    expect(output).toContain('api boom');
+  });
+});
+
 describe('streamBundle', () => {
   it('destroys the gzip stream instead of crashing when the export fails (#36 finding 27)', async () => {
     vi.useRealTimers();
