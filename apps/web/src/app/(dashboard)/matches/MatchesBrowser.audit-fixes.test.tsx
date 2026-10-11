@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchListItem } from './helpers';
 
 let currentParams = new URLSearchParams();
@@ -20,7 +20,7 @@ vi.mock('@/lib/use-live-bus', () => ({
 
 import { MatchesBrowser } from './MatchesBrowser';
 
-beforeAll(() => {
+beforeEach(() => {
   // happy-dom does not implement IntersectionObserver; the infinite-scroll
   // sentinel only needs a no-op stand-in for these tests.
   class FakeIntersectionObserver {
@@ -141,6 +141,147 @@ describe('MatchesBrowser — open match row (#584)', () => {
   });
 });
 
+function pagedFetch(handlers: {
+  first?: (url: string) => Response | Promise<Response>;
+  more?: (url: string) => Response | Promise<Response>;
+}) {
+  return vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith('/api/v1/matches/count')) {
+      return Promise.resolve(new Response(JSON.stringify({ total: 3 }), { status: 200 }));
+    }
+    if (url.startsWith('/api/v1/servers')) {
+      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+    }
+    if (url.includes('cursor=')) {
+      return handlers.more?.(url) ?? Promise.resolve(new Response('', { status: 500 }));
+    }
+    return handlers.first?.(url) ?? Promise.resolve(new Response('', { status: 500 }));
+  });
+}
+
+function pageResponse(items: MatchListItem[], nextCursor: string | null): Response {
+  return new Response(JSON.stringify({ items, next_cursor: nextCursor }), { status: 200 });
+}
+
+describe('MatchesBrowser — saved scroll position is only for Back/Forward returns', () => {
+  it('ignores and drops a stale snapshot on a fresh visit', async () => {
+    const key = `squad:matches:list-scroll:${encodeURIComponent('/matches')}`;
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        href: '/matches',
+        matchId: 'match-1',
+        savedAt: Date.now(),
+        scrollY: 100000,
+      }),
+    );
+    const fetchMock = pagedFetch({ first: () => pageResponse([match()], 'c1') });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<MatchesBrowser />);
+
+    await screen.findByText('Yehorivka_RAAS_v1');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const pageTwoCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('cursor='));
+    expect(pageTwoCalls).toHaveLength(0);
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+});
+
+describe('MatchesBrowser — ошибки загрузки списка', () => {
+  it('не выдаёт ошибку за пустой список матчей', async () => {
+    vi.stubGlobal('fetch', pagedFetch({}));
+    render(<MatchesBrowser />);
+
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('Матчей ещё не было')).not.toBeInTheDocument();
+  });
+
+  it('объясняет нехватку права вместо «HTTP 403» и пустого списка', async () => {
+    vi.stubGlobal(
+      'fetch',
+      pagedFetch({ first: () => new Response('{"error":"forbidden"}', { status: 403 }) }),
+    );
+    render(<MatchesBrowser />);
+
+    expect(await screen.findByText('Недостаточно прав для просмотра матчей')).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 403/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Матчей ещё не было')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
+  });
+});
+
+describe('MatchesBrowser — смена фильтра', () => {
+  it('убирает строки прежнего фильтра и снимает занятость подгрузки', async () => {
+    const fetchMock = pagedFetch({
+      first: (url) =>
+        url.includes('layer=Narva')
+          ? pageResponse([match({ id: 'match-2', layer: 'Narva_AAS_v1' })], 'c2')
+          : pageResponse([match()], 'c1'),
+      more: (url) =>
+        url.includes('cursor=c1') ? new Promise<Response>(() => {}) : pageResponse([], null),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(<MatchesBrowser />);
+    await screen.findByText('Yehorivka_RAAS_v1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=c1'))).toBe(true),
+    );
+
+    currentParams = new URLSearchParams('layer=Narva');
+    rerender(<MatchesBrowser />);
+    await screen.findByText('Narva_AAS_v1');
+
+    expect(screen.queryByText('Yehorivka_RAAS_v1')).not.toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Показать ещё' });
+    expect(button).not.toHaveAttribute('aria-busy');
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=c2'))).toBe(true),
+    );
+  });
+});
+
+describe('MatchesBrowser — бесконечная прокрутка после ошибки', () => {
+  it('не повторяет провалившуюся подгрузку сама, пока не нажата «Показать ещё»', async () => {
+    let observerCallback: IntersectionObserverCallback | undefined;
+    class CapturingIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal('IntersectionObserver', CapturingIntersectionObserver);
+    const fetchMock = pagedFetch({ first: () => pageResponse([match()], 'c1') });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<MatchesBrowser />);
+    await screen.findByText('Yehorivka_RAAS_v1');
+    await waitFor(() => expect(observerCallback).toBeDefined());
+    const moreCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).includes('cursor=')).length;
+
+    await act(async () => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
+    });
+    await waitFor(() => expect(moreCalls()).toBe(1));
+    await screen.findByText('Сервер вернул ошибку (код 500).');
+
+    await act(async () => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(moreCalls()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() => expect(moreCalls()).toBe(2));
+  });
+});
+
 describe('MatchesBrowser — scroll restore with a failing page (#586)', () => {
   it('requests the failing next page once instead of retrying up to 20 times', async () => {
     currentParams = new URLSearchParams();
@@ -168,9 +309,11 @@ describe('MatchesBrowser — scroll restore with a failing page (#586)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
+    // The browser's Back button brought the operator here from a match card.
+    window.dispatchEvent(new PopStateEvent('popstate'));
     render(<MatchesBrowser />);
 
-    await screen.findByText('HTTP 500');
+    await screen.findByText('Сервер вернул ошибку (код 500).');
     await new Promise((resolve) => setTimeout(resolve, 50));
     const pageTwoCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('cursor='));
     expect(pageTwoCalls).toHaveLength(1);

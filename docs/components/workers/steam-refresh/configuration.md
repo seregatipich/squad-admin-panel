@@ -24,4 +24,4 @@ without).
 | Steam request timeout | 10 000 ms | `STEAM_REQUEST_TIMEOUT_MS` in `@squad/steam-api` |
 | Profile cache TTL | 1 hour | `steam-profile:<steamId64>` |
 | Ban cache TTL | 6 hours | `steam-bans:<steamId64>` |
-| Owned-games cache TTL | 24 hours | `steam-owned-games:<steamId64>` |
+| Owned-games cache TTL | 24 hours (1 hour for `ownsSquad: null`) | `steam-owned-games:<steamId64>` |

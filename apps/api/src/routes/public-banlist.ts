@@ -142,6 +142,9 @@ function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
  * `banlist_publication_settings` master switch; the publish scope
  * (`all_active` vs `permanent_only`) is also read from that singleton row.
  */
+/** Lets the authorised caller cache and revalidate the list, never a shared cache. */
+const BANLIST_CACHE_CONTROL = 'private, no-cache';
+
 const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -195,6 +198,10 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
         0,
       );
       const lastModified = new Date(lastModifiedMs).toUTCString();
+      // Revalidation by ETag stays available to the caller, but the list is
+      // served to `banlist:read` credentials only, so no shared cache may
+      // keep it (the global cache-control plugin adds `Vary`).
+      void reply.header('cache-control', BANLIST_CACHE_CONTROL);
 
       if (req.query.format === 'json') {
         const bans = entries.map(toJsonEntry);

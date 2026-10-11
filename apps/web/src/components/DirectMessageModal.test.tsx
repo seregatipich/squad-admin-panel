@@ -386,4 +386,37 @@ describe('DirectMessageModal', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    'uses a single-line field, so a newline can never reach the RCON worker',
+    async () => {
+      render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      const input = await screen.findByPlaceholderText(/текст сообщения/i);
+      expect(input.tagName).toBe('INPUT');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'ignores the close button while the request is in flight',
+    async () => {
+      const onOpenChange = vi.fn();
+      vi.stubGlobal('fetch', mockFetch({ message: () => new Promise<Response>(() => undefined) }));
+      render(<DirectMessageModal target={TARGET} onOpenChange={onOpenChange} />);
+      fireEvent.change(await screen.findByPlaceholderText(/текст сообщения/i), {
+        target: { value: 'Push the flag' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
+      const modal = screen.getByRole('dialog', { name: /Сообщение игроку/ });
+      await waitFor(() =>
+        expect(within(modal).getByRole('button', { name: 'Отмена' })).toBeDisabled(),
+      );
+
+      fireEvent.click(within(modal).getByRole('button', { name: 'Закрыть' }));
+
+      expect(onOpenChange).not.toHaveBeenCalled();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

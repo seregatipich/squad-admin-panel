@@ -30,6 +30,13 @@ export interface RotationProfileTickDeps {
   applyHour?: number;
   loadProfiles(): Promise<RotationProfileEntry[]>;
   bridge: Pick<BridgeClient, 'fileRead' | 'fileAtomicWrite'>;
+  /**
+   * Runs `work` while holding the lock the API's config editor takes for the
+   * server's `LayerRotation.cfg`, so the profile's read-modify-write cannot
+   * interleave with an editor write and drop it. Without it `work` runs
+   * unlocked.
+   */
+  withLayerRotationLock?<T>(serverId: string, work: () => Promise<T>): Promise<T>;
   setLastAppliedAt(profileId: string, appliedAt: Date): Promise<void>;
   writeAuditEntry(entry: RotationProfileAuditEntry): Promise<void>;
   diag: Pick<Diag, 'emit'>;
@@ -135,7 +142,9 @@ const lastApplyFailureAt = new Map<string, number>();
 /**
  * Applies the selected weekday/default managed profile once per local server
  * day. A failed apply is retried no sooner than {@link APPLY_RETRY_COOLDOWN_MS}
- * later.
+ * later. The file is read, spliced and written under
+ * `deps.withLayerRotationLock`, the per-file lock the API's config editor
+ * writes `LayerRotation.cfg` under.
  */
 export async function runRotationProfileTick(
   deps: RotationProfileTickDeps,
@@ -160,12 +169,15 @@ export async function runRotationProfileTick(
     const failedAt = lastApplyFailureAt.get(profile.id);
     if (failedAt !== undefined && now.getTime() - failedAt < APPLY_RETRY_COOLDOWN_MS) continue;
     const path = profilePath(profile.serverId);
+    const withLock = deps.withLayerRotationLock ?? ((_serverId, work) => work());
     try {
-      const current = await deps.bridge.fileRead({ path });
-      const body = buildManagedSegment(profile.layers);
-      const next = spliceManagedSegment(current.content, body);
-      const wrote = next !== current.content;
-      if (wrote) await deps.bridge.fileAtomicWrite({ path, content: next });
+      const wrote = await withLock(profile.serverId, async () => {
+        const current = await deps.bridge.fileRead({ path });
+        const next = spliceManagedSegment(current.content, buildManagedSegment(profile.layers));
+        if (next === current.content) return false;
+        await deps.bridge.fileAtomicWrite({ path, content: next });
+        return true;
+      });
       await deps.setLastAppliedAt(profile.id, now);
       lastApplyFailureAt.delete(profile.id);
       await deps.writeAuditEntry({

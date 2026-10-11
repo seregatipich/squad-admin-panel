@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -14,8 +14,9 @@ import {
   Skeleton,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch, describeHttpError } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import type { ReportListItem, ReportLiveView, ReportStatus } from '@/lib/live-bus';
+import { describeLoadError } from '@/lib/load-error';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -58,6 +59,9 @@ export function ReportsBrowser() {
   const { data: me } = useApiResource<{ can_handle_reports?: boolean }>('/api/v1/me');
   const canHandle = me?.can_handle_reports ?? false;
   const [view, setView] = useState<'queue' | 'analytics'>('queue');
+  const loadRequestId = useRef(0);
+  const reportsRef = useRef(reports);
+  reportsRef.current = reports;
 
   const navigate = useCallback(
     (partial: Partial<{ status: '' | ReportStatus; page: number }>) => {
@@ -69,19 +73,23 @@ export function ReportsBrowser() {
   );
 
   const { status: filterStatus, page: filterPage } = filters;
+  // Only the newest request may write state: a slow answer for the previous
+  // status filter or page must not replace the list the operator now asks for.
   const load = useCallback(async () => {
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
       const data = await apiFetch<ReportListResponse>(
         `/api/v1/reports?${buildApiQuery({ status: filterStatus, page: filterPage })}`,
       );
+      if (requestId !== loadRequestId.current) return;
       setReports(data.items);
       setTotal(data.total);
     } catch (e) {
-      setError(describeHttpError(e));
+      if (requestId === loadRequestId.current) setError(describeLoadError(e));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   }, [filterStatus, filterPage]);
 
@@ -93,14 +101,17 @@ export function ReportsBrowser() {
     (event: { data: { report: ReportLiveView } }) => {
       if (filters.page !== 1) return;
       const incoming = event.data.report;
-      setReports((prev) => {
-        const current = prev.find((report) => report.id === incoming.id);
-        if (!current) return prev;
-        const matchesFilter = !filters.status || incoming.status === filters.status;
-        if (!matchesFilter) return prev.filter((report) => report.id !== incoming.id);
-        // The live event only carries ids; keep the resolved names already on screen.
-        return upsertReport(prev, { ...current, ...incoming });
-      });
+      const current = reportsRef.current.find((report) => report.id === incoming.id);
+      if (!current) return;
+      const matchesFilter = !filters.status || incoming.status === filters.status;
+      if (!matchesFilter) {
+        // The row left the filtered list, so it no longer counts towards the total or the pager.
+        setReports((prev) => prev.filter((report) => report.id !== incoming.id));
+        setTotal((count) => Math.max(0, count - 1));
+        return;
+      }
+      // The live event only carries ids; keep the resolved names already on screen.
+      setReports((prev) => upsertReport(prev, { ...current, ...incoming }));
     },
     [filters.page, filters.status],
   );
@@ -171,7 +182,7 @@ export function ReportsBrowser() {
 
           {loading ? (
             <Skeleton variant="card" count={3} label="Загрузка жалоб" />
-          ) : reports.length === 0 ? (
+          ) : reports.length === 0 && error ? null : reports.length === 0 ? (
             <Card padding="none">
               {filters.status ? (
                 <EmptyState

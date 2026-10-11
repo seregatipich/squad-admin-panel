@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { apiResult } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
+import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { handleForcedLogout } from './forcedLogoutHandler';
 
@@ -22,6 +23,7 @@ export function ForcedLogout() {
         return { status: probe.ok ? 200 : probe.error.status };
       },
       redirect: () => {
+        invalidateReadCache();
         window.location.href = '/login';
       },
     });

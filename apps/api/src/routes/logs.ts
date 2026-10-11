@@ -1,23 +1,11 @@
 import { servers as serversTbl } from '@squad/db';
-import {
-  decodeLogEntry,
-  LOG_LEVELS,
-  LOG_SOURCES,
-  type LogLevel,
-  PANEL_LOGS_STREAM,
-  sourceCode,
-} from '@squad/shared-config';
+import { decodeLogEntry, type LogLevel, PANEL_LOGS_STREAM } from '@squad/shared-config';
+import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { streamBundle } from '../lib/log-export.js';
-
-// Derived from the shared source table so a new source (config-sync → C, #781)
-// can never be silently dropped from `src=` filtering again.
-const SOURCE_CODES: ReadonlySet<string> = new Set(LOG_SOURCES.map(sourceCode));
-const LEVEL_RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
-/** Longest `src` filter: every source code once, comma-separated. */
-const SRC_FILTER_MAX = SOURCE_CODES.size * 2 - 1;
+import { buildLogFilter, type LogFilter, logFilterQuery } from '../lib/log-filter.js';
 
 /**
  * Everything `streamBundle` puts in a support bundle, each gated by its own
@@ -83,10 +71,7 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['host:view'], audit: false },
       schema: {
         querystring: z.object({
-          src: z.string().max(SRC_FILTER_MAX).optional(),
-          lvl: z.enum(LOG_LEVELS).optional(),
-          srv: z.guid().optional(),
-          q: z.string().max(120).optional(),
+          ...logFilterQuery,
           before: z
             .string()
             .regex(/^\d+-\d+$/)
@@ -109,16 +94,7 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
         after?: string;
         limit: number;
       };
-      const codes = q.src ? new Set(q.src.split(',').filter((c) => SOURCE_CODES.has(c))) : null;
-      const minRank = q.lvl ? LEVEL_RANK[q.lvl] : 0;
-
-      const matches = (e: DecodedEntry): boolean => {
-        if (codes && !codes.has(sourceCode(e.source))) return false;
-        if (LEVEL_RANK[e.level] < minRank) return false;
-        if (q.srv && e.serverId !== q.srv) return false;
-        if (q.q && !e.msg.toLowerCase().includes(q.q.toLowerCase())) return false;
-        return true;
-      };
+      const matches = buildLogFilter(q);
 
       const entries: DecodedEntry[] = [];
       let newestScannedId: string | null = null;
@@ -164,16 +140,25 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
   );
   fast.get(
     '/api/v1/logs/export',
-    { config: { permissions: [...LOG_EXPORT_PERMISSIONS], audit: false } },
-    async (_req, reply) => {
+    {
+      config: {
+        permissions: [...LOG_EXPORT_PERMISSIONS],
+        audit: { action: 'logs.export', resource: 'panel_logs' },
+      },
+      schema: { querystring: z.object(logFilterQuery) },
+    },
+    async (req, reply) => {
+      const filter = req.query as LogFilter;
+      req.auditSnapshots = { context: { filter } };
       const rows = await app.db
         .select({ id: serversTbl.id, display_name: serversTbl.displayName })
-        .from(serversTbl);
+        .from(serversTbl)
+        .where(filter.srv ? eq(serversTbl.id, filter.srv) : undefined);
       const fname = `panel-logs-${new Date().toISOString().replace(/[:.]/g, '-')}.txt.gz`;
       void reply.header('Content-Type', 'text/plain; charset=utf-8');
       void reply.header('Content-Encoding', 'gzip');
       void reply.header('Content-Disposition', `attachment; filename="${fname}"`);
-      return reply.send(streamBundle(app, rows));
+      return reply.send(streamBundle(app, rows, buildLogFilter(filter)));
     },
   );
 };

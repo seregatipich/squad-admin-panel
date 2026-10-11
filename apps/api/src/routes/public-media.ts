@@ -10,6 +10,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
+import { hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
 import {
   MediaMagicByteMismatchError,
   MediaSizeLimitExceededError,
@@ -51,10 +52,12 @@ function isUploadMimeType(value: string): value is MediaUploadMimeType {
  *    or the request logs (`redactSensitiveUrl` in `lib/logger.ts` masks
  *    `?token=`); the stored row records only `upload_token_id`.
  *
- * The per-IP limiter is a manual Redis `INCR`/`EXPIRE` (the `leaderboards.ts`
- * pattern) rather than the declarative `@fastify/rate-limit` config, because
- * that plugin is not registered in the integration harness and a declarative
- * limit would therefore be untestable.
+ * The per-IP limiter is a Redis fixed window ({@link hitFixedWindow}) rather
+ * than the declarative `@fastify/rate-limit` config, because that plugin is
+ * not registered in the integration harness and a declarative limit would
+ * therefore be untestable. It fails closed: while Redis cannot count the
+ * upload the route answers `503 rate_limit_unavailable` instead of accepting
+ * it unmetered.
  */
 const publicMediaRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -66,10 +69,17 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'media.public_upload', resource: 'media_file' }, public: true },
     },
     async (req, reply) => {
-      const rateKey = `${PUBLIC_MEDIA_RATE_LIMIT_PREFIX}${req.ip}`;
-      const hits = await app.redis.incr(rateKey).catch(() => 0);
-      if (hits === 1) await app.redis.expire(rateKey, RATE_LIMIT_WINDOW_SECONDS).catch(() => {});
-      if (hits > PUBLIC_MEDIA_UPLOADS_PER_HOUR) {
+      const verdict = await hitFixedWindow(
+        app.redis,
+        `${PUBLIC_MEDIA_RATE_LIMIT_PREFIX}${req.ip}`,
+        PUBLIC_MEDIA_UPLOADS_PER_HOUR,
+        RATE_LIMIT_WINDOW_SECONDS,
+      );
+      if (verdict === 'unavailable') {
+        reply.code(503);
+        return { error: 'rate_limit_unavailable' };
+      }
+      if (verdict === 'limited') {
         reply.code(429);
         return { error: 'rate_limited' };
       }

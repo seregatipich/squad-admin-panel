@@ -49,13 +49,27 @@ export function asString(value: unknown): string | null {
   return null;
 }
 
+/** An ISO-8601 date-time with no `Z` or `±hh:mm` offset, e.g. `2026-01-02 03:04:05`. */
+const OFFSETLESS_ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+
+/**
+ * Parses a timestamp string into a Date. An ISO date-time without an offset
+ * is read as UTC: `new Date()` would read it in the container's local time
+ * zone, so the same export would yield different ban expiries (and dedup keys)
+ * on hosts with different `TZ` settings.
+ *
+ * @returns the Date, or null when the string is not a parseable timestamp.
+ */
+export function parseTimestamp(value: string): Date | null {
+  const offsetless = OFFSETLESS_ISO_DATE_TIME.exec(value);
+  const parsed = offsetless ? new Date(`${offsetless[1]}T${offsetless[2]}Z`) : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function asDate(value: unknown): Date | null {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number') return unixSecondsToDate(value);
-  if (typeof value === 'string') {
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
+  if (typeof value === 'string') return parseTimestamp(value);
   return null;
 }
 
@@ -100,10 +114,22 @@ export function readPathConfig(
   return { list_path: listPath, fields: validated };
 }
 
-/** Resolves `list_path` against the parsed JSON root; defaults to the root itself when the array is already top-level. */
-export function resolveListPath(root: unknown, listPath?: string): unknown[] {
+/**
+ * Resolves `list_path` against the parsed JSON root; defaults to the root
+ * itself when the array is already top-level.
+ *
+ * @throws Error naming `format` and the path when it does not resolve to an
+ *   array: a wrong `list_path` or an error/maintenance payload must fail the
+ *   sync instead of reading as an empty ban list, which would revoke every ban
+ *   the source holds.
+ */
+export function resolveListPath(format: string, root: unknown, listPath?: string): unknown[] {
   const list = listPath ? resolvePath(root, listPath) : root;
-  return Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) {
+    const where = listPath ? `parser_config.list_path "${listPath}"` : 'the JSON root';
+    throw new Error(`${format}: ${where} is not an array`);
+  }
+  return list;
 }
 
 function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | null {
@@ -143,7 +169,7 @@ export function parseJsonGeneric(
     throw new Error(`json_generic: invalid JSON (${(err as Error).message})`);
   }
 
-  const list = resolveListPath(root, config.list_path);
+  const list = resolveListPath('json_generic', root, config.list_path);
   const records: ParsedBan[] = [];
   let skipped = 0;
   for (const entry of list) {

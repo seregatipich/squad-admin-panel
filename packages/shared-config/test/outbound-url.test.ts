@@ -49,6 +49,16 @@ describe('isPublicUnicastAddress', () => {
     'ff02::1',
     'fe80::1%eth0',
     '100::1',
+    '64:ff9b:1::a00:1', // local-use NAT64 64:ff9b:1::/48
+    '64:ff9b:1:ffff::808:808',
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2', // Teredo 2001::/32
+    '2001::1',
+    '2001:2::1', // benchmarking 2001:2::/48
+    '2001:10::1', // ORCHID 2001:10::/28
+    '2001:1ff:ffff::1', // end of the IETF protocol assignments 2001::/23
+    '3fff::1', // documentation 3fff::/20
+    '3fff:fff:ffff::1',
+    '5f00::1', // SRv6 SIDs 5f00::/16
   ])('rejects the non-public IPv6 address %s', (address) => {
     expect(isPublicUnicastAddress(address)).toBe(false);
   });
@@ -59,6 +69,9 @@ describe('isPublicUnicastAddress', () => {
     '::ffff:8.8.8.8',
     '64:ff9b::808:808',
     '2606:4700:4700:0:0:0:0:1111',
+    '2001:200::1', // first block past 2001::/23 (WIDE, JP)
+    '2001:4860:4860::8888',
+    '3fff:1000::1', // just past the 3fff::/20 documentation block
   ])('accepts the public IPv6 address %s', (address) => {
     expect(isPublicUnicastAddress(address)).toBe(true);
   });

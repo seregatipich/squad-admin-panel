@@ -24,7 +24,7 @@ const TEST_REDIS_URL = `${(
 const delivered: EventEnvelope[] = [];
 vi.mocked(deliverEnvelope).mockImplementation(async (_deps, envelope) => {
   delivered.push(envelope);
-  return { sent: 1, failed: 0, rateLimited: 0 };
+  return { sent: 1, failed: 0, unconfirmed: 0, rateLimited: 0 };
 });
 
 function makeEnvelope(): EventEnvelope {

@@ -6,8 +6,7 @@ The package owns no tables, no migrations and no Redis keys of its own. It reads
 
 | Table | Access | By | Columns used |
 |---|---|---|---|
-| `players` | read | `resolvePlayerId` | `id`, `eos_id`, `steam_id64`, `canonical_name_normalized` |
-| `player_name_history` | read | `resolvePlayerId` (name-only senders) | `player_id`, `name_normalized`, `last_seen_at` |
+| `players` | read | `resolvePlayerId` | `id`, `eos_id`, `steam_id64` |
 | `chat_flag_rules` | read | `ChatFlagDetector` | `id`, `pattern`, `pattern_type`, `enabled`, `created_at` |
 | `chat_messages` | insert | `recordChatMessage` | `player_id`, `server_id`, `sent_at`, `scope`, `message`, `source`, `team_id`, `squad_id`, `is_flagged`, `matched_rule_id` |
 

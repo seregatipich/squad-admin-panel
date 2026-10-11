@@ -536,6 +536,39 @@ describeIfDb('POST /api/v1/public/appeals anti-abuse limits', () => {
     expect(await h.redis.ttl('appeal-rl:ip:127.0.0.1')).toBeGreaterThan(0);
     expect(await h.redis.ttl(`appeal-rl:steam:${steamId64}`)).toBeGreaterThan(0);
   });
+
+  it('re-arms the TTL of a counter left without one instead of blocking forever', async () => {
+    // An older, non-atomic limiter could leave a counter without a TTL when
+    // its EXPIRE failed; every later hit then kept counting, never resetting.
+    await h.redis.set('appeal-rl:ip:127.0.0.1', '1');
+    const steamId64 = testSteamId(987123);
+    await seedBannedPlayer(steamId64, 'AppealTarget123');
+
+    const res = await submitAppeal({
+      steam_id64: String(steamId64),
+      body: 'Апелляция, проверяющая восстановление TTL счётчика.',
+    });
+    expect(res.statusCode).toBe(201);
+    expect(await h.redis.ttl('appeal-rl:ip:127.0.0.1')).toBeGreaterThan(0);
+  });
+
+  it('fails closed with 503 when Redis cannot count the submission', async () => {
+    const steamId64 = testSteamId(987124);
+    await seedBannedPlayer(steamId64, 'AppealTarget124');
+    const multi = vi.spyOn(h.redis, 'multi').mockImplementationOnce(() => {
+      throw new Error('redis down');
+    });
+
+    const res = await submitAppeal({
+      steam_id64: String(steamId64),
+      body: 'Апелляция при недоступном Redis должна быть отклонена.',
+    });
+    multi.mockRestore();
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({ error: 'rate_limit_unavailable' });
+    const rows = await h.db.select().from(banAppeals).where(eq(banAppeals.steamId64, steamId64));
+    expect(rows).toHaveLength(0);
+  });
 });
 
 describeIfDb('GET /api/v1/public/appeals/:token (applicant status page)', () => {

@@ -13,7 +13,8 @@ import {
   Skeleton,
   Switch,
 } from '@/components/ui';
-import { apiResult, describeHttpError } from '@/lib/api';
+import { apiResult } from '@/lib/api';
+import { describeLoadError } from '@/lib/load-error';
 
 type PublishScope = 'all_active' | 'permanent_only';
 
@@ -79,7 +80,7 @@ export function PublicationSection() {
       setEnabled(res.data.enabled);
       setScope(res.data.publish_scope);
     } catch (err) {
-      setError(`Не удалось загрузить настройки публикации: ${describeHttpError(err)}`);
+      setError(`Не удалось загрузить настройки публикации: ${describeLoadError(err)}`);
     } finally {
       setLoading(false);
     }
@@ -103,8 +104,7 @@ export function PublicationSection() {
           setHidden(true);
           return;
         }
-        const body = res.error.jsonBody<Record<string, unknown>>() ?? {};
-        throw new Error(String(body.message ?? body.error ?? res.error.status));
+        throw res.error;
       }
       const fresh = res.data;
       setSettings(fresh);
@@ -112,7 +112,7 @@ export function PublicationSection() {
       setScope(fresh.publish_scope);
       setNotice('Настройки публикации банлиста сохранены.');
     } catch (err) {
-      setError(`Не удалось сохранить настройки: ${(err as Error).message}`);
+      setError(`Не удалось сохранить настройки: ${describeLoadError(err)}`);
     } finally {
       setSaving(false);
     }

@@ -10,10 +10,49 @@ import { raiseBanSyncFailureAlert } from './alerts.js';
 import { decrypt, deserialize, loadEncryptionKey } from './crypto.js';
 import { buildBansyncEnvelope, persistAndPublish } from './events.js';
 import { type FetchBanListResult, fetchBanList } from './fetch-source.js';
-import { applyMergePlan, type ExistingBanRow, planMerge } from './merge.js';
+import { applyMergePlan, type ExistingBanRow, type MergePlan, planMerge } from './merge.js';
 
 /** The failure-streak threshold at which one AUTO-3 alert is raised (see raiseBanSyncFailureAlert). */
 export const ALERT_CONSECUTIVE_FAILURE_THRESHOLD = 3;
+
+/**
+ * A sync may revoke at most this share of a source's active bans in one pass
+ * once it would revoke at least {@link MASS_REVOKE_MIN_ROWS} of them.
+ */
+export const MASS_REVOKE_MAX_RATIO = 0.5;
+
+/** Below this many revocations a sync is never treated as a mass revoke. */
+export const MASS_REVOKE_MIN_ROWS = 50;
+
+/**
+ * Refuses a merge plan that looks like a broken source rather than real
+ * unbans: an empty list while the source still has active bans, or one sync
+ * revoking more than {@link MASS_REVOKE_MAX_RATIO} of them (and at least
+ * {@link MASS_REVOKE_MIN_ROWS}). A wrong `list_path`, an emptied export or a
+ * changed timestamp format all look like that, and applying them would lift
+ * every ban the source holds while recording the sync as `ok`.
+ *
+ * @throws Error describing the refused plan; the caller records it as a sync
+ *   failure, so the source's failure streak and the AUTO-3 alert pick it up.
+ */
+function assertNoMassRevoke(
+  existing: readonly ExistingBanRow[],
+  incomingCount: number,
+  plan: MergePlan,
+): void {
+  const activeCount = existing.filter((row) => row.revokedAt === null).length;
+  const revokeCount = plan.toRevokeIds.length;
+  if (incomingCount === 0 && activeCount > 0) {
+    throw new Error(
+      `refusing to apply: the source returned no bans while ${activeCount} are active`,
+    );
+  }
+  if (revokeCount >= MASS_REVOKE_MIN_ROWS && revokeCount > activeCount * MASS_REVOKE_MAX_RATIO) {
+    throw new Error(
+      `refusing to apply: the sync would revoke ${revokeCount} of ${activeCount} active bans`,
+    );
+  }
+}
 
 export interface SyncSourceInput {
   id: string;
@@ -88,12 +127,13 @@ async function bestEffort(
 
 /**
  * Runs one full sync for a single ban source: decrypt → fetch → parse →
- * merge/apply → mark the source ok, then emit `bansync.completed`; or, when
- * any of those stages fails, record the error + emit `bansync.failed` (and,
- * on exactly the 3rd consecutive failure, raise the AUTO-3 alert).
+ * mass-revoke guard (`assertNoMassRevoke`) → merge/apply, then mark the
+ * source ok and emit `bansync.completed`; or, when any of those stages fails,
+ * record the error + emit `bansync.failed` (and, on exactly the 3rd
+ * consecutive failure, raise the AUTO-3 alert).
  *
- * Only those stages decide the outcome (#856): once the merge is applied and
- * the source marked ok, the sync counts as successful even if publishing the
+ * Only those stages decide the outcome (#856): once the merge is applied the
+ * sync counts as successful even if marking the source ok, publishing the
  * completion event or the diag event fails afterwards. Every step after the
  * outcome is known is best-effort (see `bestEffort`), so this never throws —
  * the caller (tick / manual-queue consumer) always gets a `SyncReport` back.
@@ -117,16 +157,21 @@ export async function syncSource(
     const { records, skipped } = parseBanList(source.format, fetched.text, source.parserConfig);
     const existing = await deps.loadExistingBans(source.id);
     const plan = planMerge(existing, records);
+    assertNoMassRevoke(existing, records.length, plan);
     applied = await deps.applyMergePlan(source.id, plan);
     totalSkipped = skipped + plan.skippedDuplicateKeys;
-
-    await deps.updateSourceOk(source.id, {
-      lastSyncAt: now(),
-      importedCount: applied.added + applied.updated,
-    });
   } catch (err) {
     return recordFailure(deps, source, startedAt, now(), err);
   }
+
+  // The merge is committed, so a failed status write must not count as a
+  // failed sync: it would grow the failure streak towards a false AUTO-3 alert.
+  await bestEffort(deps, 'status_ok', source.id, () =>
+    deps.updateSourceOk(source.id, {
+      lastSyncAt: now(),
+      importedCount: applied.added + applied.updated,
+    }),
+  );
 
   const onSyncComplete = deps.onSyncComplete;
   if (onSyncComplete) await bestEffort(deps, 'cache_invalidation', source.id, onSyncComplete);

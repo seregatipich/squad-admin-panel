@@ -155,7 +155,7 @@ export function recidivistBadgeLabel(count: number): string {
 }
 
 /** Russian plural form for "report(s)" (жалоба/жалобы/жалоб) by count. */
-function reportsWord(count: number): string {
+export function reportsWord(count: number): string {
   const mod10 = count % 10;
   const mod100 = count % 100;
   if (mod10 === 1 && mod100 !== 11) return 'жалоба';

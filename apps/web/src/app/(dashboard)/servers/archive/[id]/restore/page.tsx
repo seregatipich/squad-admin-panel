@@ -16,6 +16,8 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { parseWholeNumber } from '../../../form-numbers';
+import { serverErrorMessage } from '../../../server-errors';
 
 interface ArchiveDetail {
   server: {
@@ -23,7 +25,27 @@ interface ArchiveDetail {
     display_name: string;
     slug: string;
   };
+  /** Порты архивного сервера; `null`, если от него не осталось настроек. */
+  settings?: {
+    game_port: number;
+    query_port: number;
+    beacon_port: number;
+    rcon_port: number;
+  } | null;
 }
+
+/** Порты, которые можно переопределить при восстановлении: ключ тела запроса и подпись поля. */
+const PORT_FIELDS = [
+  ['game_port', 'Game (UDP)'],
+  ['query_port', 'Query (UDP)'],
+  ['beacon_port', 'Beacon (UDP)'],
+  ['rcon_port', 'RCON (TCP)'],
+] as const;
+
+type PortKey = (typeof PORT_FIELDS)[number][0];
+type PortDraft = Record<PortKey, string>;
+
+const NO_PORTS: PortDraft = { game_port: '', query_port: '', beacon_port: '', rcon_port: '' };
 
 interface RestoreResponse {
   id: string;
@@ -85,6 +107,8 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
   const [stage, setStage] = useState<WizardStage>('form');
   const [slug, setSlug] = useState('');
   const [displayName, setDisplayName] = useState('');
+  // Raw strings: an emptied field must be reported, not sent as port 0.
+  const [ports, setPorts] = useState<PortDraft>(NO_PORTS);
   const [error, setError] = useState<string | null>(null);
   const [newServerId, setNewServerId] = useState<string | null>(null);
   const [lines, setLines] = useState<InstallProgressLine[]>([]);
@@ -120,6 +144,14 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
         setArchive(j);
         setSlug(`${j.server.slug}-restored`.slice(0, MAX_SLUG_LENGTH));
         setDisplayName(`${j.server.display_name} (restored)`);
+        if (j.settings) {
+          setPorts({
+            game_port: String(j.settings.game_port),
+            query_port: String(j.settings.query_port),
+            beacon_port: String(j.settings.beacon_port),
+            rcon_port: String(j.settings.rcon_port),
+          });
+        }
       } catch (e) {
         if (!cancelled) setError(describeHttpError(e));
       }
@@ -142,11 +174,22 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
 
   async function restoreFromArchive() {
     setError(null);
+    const portOverrides: Partial<Record<PortKey, number>> = {};
+    if (archive?.settings) {
+      for (const [key, label] of PORT_FIELDS) {
+        const parsed = parseWholeNumber(ports[key], label, 1024, 65_535);
+        if (!parsed.ok) {
+          setError(parsed.message);
+          return;
+        }
+        portOverrides[key] = parsed.value;
+      }
+    }
     setStage('creating');
 
     const restoreRes = await apiResult<RestoreResponse>(`/api/v1/servers/archive/${id}/restore`, {
       method: 'POST',
-      json: { slug, display_name: displayName },
+      json: { slug, display_name: displayName, ...portOverrides },
     });
     if (!restoreRes.ok && restoreRes.error.status === 409) {
       const body = restoreRes.error.jsonBody<{ error?: string }>() ?? {};
@@ -157,7 +200,8 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
             ? 'Это внешний сервер: он подключается заново через «Подключить существующий», а не восстанавливается из архива.'
             : body.error === 'archive_settings_missing'
               ? 'В архиве нет настроек сервера — восстановление невозможно.'
-              : `Не удалось создать сервер из архива (HTTP 409)`,
+              : (serverErrorMessage(body.error) ??
+                'Не удалось создать сервер из архива: конфликт с существующим сервером.'),
       );
       setStage('form');
       return;
@@ -345,6 +389,27 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
                 required
               />
             </FieldRow>
+            {archive.settings ? (
+              <div className="grid grid-cols-2 gap-4">
+                {PORT_FIELDS.map(([key, label]) => (
+                  <FieldRow
+                    key={key}
+                    label={label}
+                    hint={
+                      key === 'game_port'
+                        ? 'Порты взяты из архива; измените те, что уже заняты другим сервером.'
+                        : undefined
+                    }
+                  >
+                    <TextInput
+                      type="number"
+                      value={ports[key]}
+                      onChange={(e) => setPorts({ ...ports, [key]: e.target.value })}
+                    />
+                  </FieldRow>
+                ))}
+              </div>
+            ) : null}
             <div className="flex justify-end">
               <Button type="submit" variant="primary" disabled={missingPermissions.length > 0}>
                 Создать новый сервер из бэкапа

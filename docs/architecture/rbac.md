@@ -27,7 +27,7 @@ Current keys by category:
 | users | `user:view`, `user:manage_roles` |
 | roles | `role:view`, `role:create`, `role:edit`, `role:delete` |
 | backup | `backup:view`*, `backup:trigger`*, `backup:restore`* |
-| api_tokens | `api_token:create`, `api_token:revoke` |
+| api_tokens | `api_token:create`, `api_token:revoke`* |
 | discord | `discord:link`*, `integration:manage` |
 | triggers | `trigger:view`, `trigger:edit` |
 | scheduler | `scheduler:view`*, `scheduler:edit`* |

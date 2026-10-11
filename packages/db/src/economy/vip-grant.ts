@@ -45,8 +45,9 @@ export type VipGrantPlan =
 /**
  * Decides whether a VIP tier can be charged to `state` and what the resulting
  * balance and role expiry would be. Pure — no I/O — so the rules that matter
- * (balance floor, role collisions, "extend from the later of now and the
- * current expiry") are testable without a database and are shared by the
+ * (balance floor, role collisions — where a timed role past its expiry counts
+ * as no role, even before worker-role-expirer clears it — "extend from the
+ * later of now and the current expiry") are testable without a database and are shared by the
  * privilege shop (ECON-6), self-service purchases and the subscription
  * renewal tick (VIPSUB-5).
  *
@@ -63,14 +64,16 @@ export function planVipGrant(
   const nextBalance = state.balance - tier.price;
   if (nextBalance < 0) return { status: 'insufficient_balance', balance: state.balance };
 
-  const sameRole = state.roleId === tier.roleId;
-  if (state.roleId !== null && !sameRole) return { status: 'role_conflict' };
+  // A timed role whose expiry has passed is already lapsed even while
+  // worker-role-expirer has not cleared it yet (same `<= now` test it uses):
+  // it neither blocks a different tier nor extends the same one.
+  const lapsed = state.roleExpiresAt !== null && state.roleExpiresAt <= now;
+  const heldRoleId = lapsed ? null : state.roleId;
+  const sameRole = heldRoleId === tier.roleId;
+  if (heldRoleId !== null && !sameRole) return { status: 'role_conflict' };
   if (sameRole && state.roleExpiresAt === null) return { status: 'role_permanent' };
 
-  const base =
-    sameRole && state.roleExpiresAt !== null && state.roleExpiresAt > now
-      ? state.roleExpiresAt
-      : now;
+  const base = sameRole && state.roleExpiresAt !== null ? state.roleExpiresAt : now;
 
   return {
     status: 'ok',

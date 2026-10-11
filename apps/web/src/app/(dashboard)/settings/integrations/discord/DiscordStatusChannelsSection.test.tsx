@@ -155,4 +155,27 @@ describe('DiscordStatusChannelsSection', () => {
     );
     expect(screen.queryByText(/не удалось сохранить/i)).not.toBeInTheDocument();
   });
+
+  it("keeps another row's unsaved edit when a different row is saved", async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    render(<DiscordStatusChannelsSection />);
+
+    const first = await screen.findByLabelText('ID статус-канала для Main #1');
+    await userEvent.type(first, '9');
+    const second = screen.getByLabelText('ID статус-канала для Main #2');
+    await userEvent.type(second, '600000000000000202');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить статус-канал Main #2' }));
+
+    await waitFor(() => expect(screen.getByText('Сохранено')).toBeInTheDocument());
+    expect(screen.getByLabelText('ID статус-канала для Main #1')).toHaveValue(
+      '6000000000000001019',
+    );
+  });
+
+  it('labels the name preview as an example with conventional values', async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    render(<DiscordStatusChannelsSection />);
+
+    expect(await screen.findByText(/пример имени \(значения условные\)/)).toBeInTheDocument();
+  });
 });

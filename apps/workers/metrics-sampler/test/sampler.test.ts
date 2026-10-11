@@ -78,6 +78,33 @@ describe('runSampler', () => {
     expect(JSON.parse(vEntry?.[1])).toEqual([5000, 100, 100, 10, 20, 50, 60, 70]);
   });
 
+  it('reports every finished pass, even a failed one, and nothing while a pass is wedged', async () => {
+    const log = { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never;
+    const onTickSettled = vi.fn();
+    const failing = runSampler({
+      bridge: { hostMetrics: vi.fn(async () => Promise.reject(new Error('bridge down'))) } as never,
+      redis: makeRedis() as never,
+      log,
+      intervalMs: 100,
+      onTickSettled,
+    });
+    await vi.advanceTimersByTimeAsync(305);
+    failing();
+    expect(onTickSettled).toHaveBeenCalledTimes(4);
+
+    const wedgedSettled = vi.fn();
+    const wedged = runSampler({
+      bridge: { hostMetrics: vi.fn(() => new Promise(() => undefined)) } as never,
+      redis: makeRedis() as never,
+      log,
+      intervalMs: 100,
+      onTickSettled: wedgedSettled,
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    wedged();
+    expect(wedgedSettled).not.toHaveBeenCalled();
+  });
+
   it('runs the Redis memory check on the first tick and then every 4th tick', async () => {
     const checkRedisMemory = vi.fn(async () => {});
     const stop = runSampler({

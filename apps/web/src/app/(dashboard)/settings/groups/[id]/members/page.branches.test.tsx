@@ -230,7 +230,8 @@ describe('MembersPage — branch coverage', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать Alpha' }));
     fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранных' }));
     await confirmDialog('Снять роль с выбранных', 'Снять роль');
-    expect(await screen.findByText('Ошибка: bulk_boom')).toBeInTheDocument();
+    expect(await screen.findByText('Ошибка: Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText(/bulk_boom/)).not.toBeInTheDocument();
   });
 
   it('does not bulk-delete when the confirm dialog is dismissed', async () => {
@@ -290,7 +291,9 @@ describe('MembersPage — branch coverage', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Переместить' }));
     });
-    expect(await screen.findByText('Ошибка перемещения: move_conflict')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Ошибка перемещения: Сервер вернул ошибку (код 409).'),
+    ).toBeInTheDocument();
   });
 
   it('closes the move modal without moving', async () => {
@@ -320,7 +323,9 @@ describe('MembersPage — branch coverage', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Экспорт CSV' }));
     });
-    expect(await screen.findByText('Ошибка экспорта: 500')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Ошибка экспорта: Сервер вернул ошибку (код 500).'),
+    ).toBeInTheDocument();
   });
 
   it('removes a single member on confirm', async () => {
@@ -358,7 +363,7 @@ describe('MembersPage — branch coverage', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
     });
-    expect(await screen.findByText('Ошибка: import_server_error')).toBeInTheDocument();
+    expect(await screen.findByText('Ошибка: Сервер вернул ошибку (код 500).')).toBeInTheDocument();
     // Non-422 error keeps the modal open.
     expect(screen.getByTestId('import-modal')).toBeInTheDocument();
   });
@@ -435,7 +440,8 @@ describe('MembersPage — branch coverage', () => {
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Назначить' }));
     });
-    expect(await screen.findByText('Ошибка: already_member')).toBeInTheDocument();
+    expect(await screen.findByText('Ошибка: Сервер вернул ошибку (код 409).')).toBeInTheDocument();
+    expect(screen.queryByText(/already_member/)).not.toBeInTheDocument();
   });
 
   it('keeps the table and shows a dismissible banner when a mutation fails (#700)', async () => {
@@ -512,7 +518,9 @@ describe('MembersPage — branch coverage', () => {
         </Suspense>,
       );
     });
-    expect(await screen.findByText('Сетевая ошибка')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Не удалось связаться с сервером. Проверьте подключение.'),
+    ).toBeInTheDocument();
   });
 
   it('does not refetch /me and /roles when paginating (#698)', async () => {
@@ -575,7 +583,9 @@ describe('MembersPage — branch coverage', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 320));
     });
-    expect(await screen.findByText('Не удалось выполнить поиск: 403')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Не удалось выполнить поиск: Сервер вернул ошибку (код 403).'),
+    ).toBeInTheDocument();
   });
 
   it('hides management controls for users without manage_roles', async () => {
@@ -608,6 +618,97 @@ describe('MembersPage — branch coverage', () => {
         </Suspense>,
       );
     });
-    expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
+    expect(await screen.findByText('Сервер вернул ошибку (код 503).')).toBeInTheDocument();
+  });
+
+  it('sends the role assignment once when «Назначить» is clicked twice', async () => {
+    let release: (value: Response) => void = () => {};
+    const base = fetchMock().getMockImplementation() as (
+      input: string,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    fetchMock().mockImplementation((input: string, init?: RequestInit) =>
+      String(input).endsWith('/members') && init?.method === 'POST'
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : base(input, init),
+    );
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' }));
+    fireEvent.change(await screen.findByPlaceholderText('Ник или SteamID64…'), {
+      target: { value: 'New' },
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 320));
+    });
+    const assign = await screen.findByRole('button', { name: 'Назначить' });
+
+    fireEvent.click(assign);
+    fireEvent.click(assign);
+    await act(async () => {
+      release(new Response('{}', { status: 201 }));
+    });
+
+    expect(callsMatching((u, i) => u.endsWith('/members') && i?.method === 'POST')).toHaveLength(1);
+  });
+
+  it('sends the move once when «Переместить» is clicked twice', async () => {
+    let release: (value: Response) => void = () => {};
+    const base = fetchMock().getMockImplementation() as (
+      input: string,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    fetchMock().mockImplementation((input: string, init?: RequestInit) =>
+      String(input).includes('/members/move') && init?.method === 'POST'
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : base(input, init),
+    );
+    await renderPage();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать Alpha' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Переместить в роль' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Целевая роль' }), {
+      target: { value: 'role-2' },
+    });
+    const move = screen.getByRole('button', { name: 'Переместить' });
+
+    fireEvent.click(move);
+    fireEvent.click(move);
+    await act(async () => {
+      release(new Response('{}', { status: 200 }));
+    });
+
+    expect(
+      callsMatching((u, i) => u.includes('/members/move') && i?.method === 'POST'),
+    ).toHaveLength(1);
+  });
+
+  it('translates validation_failed from the import route instead of showing the code', async () => {
+    handlers.import = { status: 400, body: { error: 'validation_failed' } };
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Импорт CSV' }));
+    fireEvent.change(await screen.findByTestId('import-textarea'), {
+      target: { value: '76561198000000001' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
+    });
+
+    expect(await screen.findByText('Ошибка: проверьте введённые значения')).toBeInTheDocument();
+  });
+
+  it('removes a selection from the roster and reloads, then selection is cleared', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать Alpha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранных' }));
+    await confirmDialog('Снять роль с выбранных', 'Снять роль');
+
+    await waitFor(() => expect(screen.queryByTestId('bulk-toolbar')).not.toBeInTheDocument());
+    const call = callsMatching(
+      (u, i) => u.includes('/members/bulk-delete') && i?.method === 'POST',
+    );
+    expect(JSON.parse(call[0]![1]?.body as string)).toEqual({ player_ids: ['p1'] });
   });
 });

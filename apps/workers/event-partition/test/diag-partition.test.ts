@@ -51,7 +51,7 @@ describe('ensureDiagPartitions', () => {
     const creates = calls.filter((s) => s.startsWith('CREATE TABLE IF NOT EXISTS'));
     for (const stmt of creates) {
       expect(stmt).toMatch(
-        /CREATE TABLE IF NOT EXISTS diagnostic_events_\d{8} PARTITION OF diagnostic_events FOR VALUES FROM \('\d{4}-\d{2}-\d{2}'\) TO \('\d{4}-\d{2}-\d{2}'\);/,
+        /CREATE TABLE IF NOT EXISTS diagnostic_events_\d{8} PARTITION OF diagnostic_events FOR VALUES FROM \('\d{4}-\d{2}-\d{2}T00:00:00Z'\) TO \('\d{4}-\d{2}-\d{2}T00:00:00Z'\);/,
       );
     }
   });

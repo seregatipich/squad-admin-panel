@@ -124,6 +124,36 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
     expect(redis.xadd).toHaveBeenCalledTimes(1);
   });
 
+  // Regression: the pending rows were read, the warning sent and the rows
+  // stamped afterwards, so connects racing for the same rows warned twice.
+  it('warns once when two connects of the player race for the same pending rows', async () => {
+    const playerId = await seedPlayerWithPendingWarn(3);
+    const redis = makeRedis();
+
+    const results = await Promise.all([
+      handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() }),
+      handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() }),
+    ]);
+
+    expect(results.map((result) => result.outcome).sort()).toEqual(['no_pending', 'warned']);
+    expect(redis.xadd).toHaveBeenCalledTimes(1);
+    expect((await pendingRows(playerId))[0]?.queuedAt).not.toBeNull();
+  });
+
+  it('leaves the rows pending when the warning could not be queued', async () => {
+    const playerId = await seedPlayerWithPendingWarn(3);
+    const redis = { xadd: vi.fn().mockRejectedValue(new Error('redis down')) };
+
+    await expect(
+      handleVipExpiryWarnConnect(db, redis as never, {
+        serverId: SERVER_ID,
+        event: connectEvent(),
+      }),
+    ).rejects.toThrow('redis down');
+
+    expect((await pendingRows(playerId))[0]?.queuedAt).toBeNull();
+  });
+
   it('targets eos_id when present, steam_id64 otherwise', async () => {
     await seedPlayerWithPendingWarn(1);
     const redis = makeRedis();

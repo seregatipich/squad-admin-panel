@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { parseBattlemetrics } from '../src/adapters/battlemetrics-json.js';
 import { parseCsv } from '../src/adapters/csv.js';
 import { parseBanList } from '../src/adapters/index.js';
@@ -173,5 +173,78 @@ describe('adapter hardening', () => {
     expect(() => parseJsonGeneric('[]', { fields: 'reason' })).toThrow(/fields must be an object/);
     expect(() => parseCsv('a', { csv: { delimiter: '||' } })).toThrow(/single character/);
     expect(() => parseCsv('a', { csv: { has_header: 'yes' } })).toThrow(/has_header/);
+  });
+
+  it('fails when list_path does not resolve to an array instead of reading no bans', () => {
+    const body = JSON.stringify({ bans: [{ steam_id64: '76561198000000010' }] });
+    expect(() => parseJsonGeneric(body, { list_path: 'items' })).toThrow(
+      /json_generic: parser_config\.list_path "items" is not an array/,
+    );
+    expect(() => parseJsonGeneric(JSON.stringify({ error: 'maintenance' }))).toThrow(
+      /the JSON root is not an array/,
+    );
+    expect(() => parseBattlemetrics(JSON.stringify({ errors: [] }))).toThrow(
+      /battlemetrics_json: parser_config\.list_path "data" is not an array/,
+    );
+    expect(parseJsonGeneric('[]').records).toEqual([]);
+  });
+});
+
+describe('parseBanList refuses a body with rows but no bans', () => {
+  it('throws when every CSV row is skipped after a header rename', () => {
+    const csv = ['steamid,reason', '76561198000000030,aimbot'].join('\n');
+    expect(() =>
+      parseBanList('csv', csv, { csv: { columns: { steam_id64: 'steam_id64' } } }),
+    ).toThrow(/csv: none of the 1 rows parsed into a ban/);
+  });
+
+  it('throws for an HTML page served instead of a Bans.cfg', () => {
+    expect(() => parseBanList('squad_bans_cfg', '<html>\n<body>502</body>\n</html>')).toThrow(
+      /squad_bans_cfg: none of the 3 rows parsed/,
+    );
+  });
+
+  it('accepts an empty body or a list with some skipped rows', () => {
+    expect(parseBanList('squad_bans_cfg', '')).toEqual({ records: [], skipped: 0 });
+    const mixed = parseBanList('squad_bans_cfg', 'Banned:76561198000000040:0\ngarbage');
+    expect(mixed).toMatchObject({ skipped: 1, records: [{ steamId64: '76561198000000040' }] });
+  });
+});
+
+describe('timestamps without an offset', () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  it('reads offset-less ISO date-times as UTC whatever the host time zone', () => {
+    process.env.TZ = 'Asia/Vladivostok';
+    const expected = new Date('2026-03-04T05:06:07.000Z');
+
+    const json = JSON.stringify([
+      { steam_id64: '76561198000000010', expires_at: '2026-03-04T05:06:07' },
+      { steam_id64: '76561198000000011', expires_at: '2026-03-04 05:06:07' },
+      { steam_id64: '76561198000000012', expires_at: '2026-03-04T05:06:07+00:00' },
+    ]);
+    expect(parseJsonGeneric(json).records.map((record) => record.expiresAt)).toEqual([
+      expected,
+      expected,
+      expected,
+    ]);
+
+    const csv = 'steam,exp\n76561198000000010,2026-03-04 05:06:07';
+    const parsed = parseCsv(csv, { csv: { columns: { steam_id64: 'steam', expires_at: 'exp' } } });
+    expect(parsed.records[0]?.expiresAt).toEqual(expected);
+  });
+
+  it('keeps an explicit offset', () => {
+    process.env.TZ = 'Asia/Vladivostok';
+    const json = JSON.stringify([
+      { steam_id64: '76561198000000010', expires_at: '2026-03-04T05:06:07+03:00' },
+    ]);
+    expect(parseJsonGeneric(json).records[0]?.expiresAt).toEqual(
+      new Date('2026-03-04T02:06:07.000Z'),
+    );
   });
 });

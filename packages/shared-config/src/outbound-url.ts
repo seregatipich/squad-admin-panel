@@ -129,9 +129,17 @@ function isPublicIpv6(groups: readonly number[]): boolean {
   if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
     return isPublicIpv4(embeddedIpv4(groups));
   }
+  // 64:ff9b:1::/48 local-use NAT64 (RFC 8215): translated inside the operator's own network.
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return false;
   // 2002::/16 6to4 — the IPv4 address sits in groups 1–2.
   if (g0 === 0x2002) return isPublicIpv4(g1 * 65536 + g2);
   if (g0 === 0x2001 && g1 === 0x0db8) return false; // documentation
+  // 2001::/23 IETF protocol assignments: Teredo 2001::/32 (an obfuscated,
+  // tunnelled IPv4 peer), benchmarking 2001:2::/48, ORCHID 2001:10::/28 and the
+  // other non-routable or anycast service blocks.
+  if (g0 === 0x2001 && g1 < 0x0200) return false;
+  if (g0 === 0x3fff && g1 < 0x1000) return false; // documentation 3fff::/20 (RFC 9637)
+  if (g0 === 0x5f00) return false; // SRv6 segment identifiers 5f00::/16 (RFC 9602)
   if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return false; // discard-only
   if ((g0 & 0xfe00) === 0xfc00) return false; // unique local fc00::/7
   if ((g0 & 0xffc0) === 0xfe80) return false; // link-local fe80::/10

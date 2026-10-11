@@ -14,9 +14,11 @@ vi.mock('next/navigation', () => ({
 
 type LiveHandler = (event: Extract<LiveEvent, { type: 'combat.event' }>) => void;
 let liveHandlers: Partial<Record<string, LiveHandler>> = {};
+let liveSubscriptionEnabled: Partial<Record<string, boolean>> = {};
 vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: (type: string, handler: LiveHandler) => {
+  useLiveSubscription: (type: string, handler: LiveHandler, enabled = true) => {
     liveHandlers[type] = handler;
+    liveSubscriptionEnabled[type] = enabled;
   },
 }));
 
@@ -100,6 +102,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   replace.mockClear();
   liveHandlers = {};
+  liveSubscriptionEnabled = {};
   currentSearchParams = new URLSearchParams();
 });
 
@@ -219,4 +222,176 @@ describe('CombatLog — COMBAT-529 live cap does not create a pagination gap', (
     expect(rows.length).toBe(302);
     // Renders and re-renders a 300-row table, so the default 5s is too tight under coverage load.
   }, 20_000);
+});
+
+function listResponse(
+  rows: ReturnType<typeof historyRow>[],
+  nextCursor: string | null,
+  total: number | null = 5,
+) {
+  const body: CombatListResponse = { rows, nextCursor, approxTotal: total };
+  return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+}
+
+function combatFetch(handle: (url: string) => Promise<Response> | null) {
+  return vi.fn((input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.startsWith('/api/v1/combat-events')) {
+      return handle(url) ?? listResponse([], null, 0);
+    }
+    return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+  });
+}
+
+function combatListCalls(fetchMock: ReturnType<typeof vi.fn>): string[] {
+  return fetchMock.mock.calls
+    .map(([input]) => String(input))
+    .filter((url) => url.startsWith('/api/v1/combat-events?'));
+}
+
+describe('CombatLog — живая лента подписывается только по включению', () => {
+  it('не подписывается на combat.event, пока «Живая лента» выключена', async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    render(<CombatLog />);
+    const toggle = await screen.findByRole('checkbox', { name: 'Живая лента' });
+    expect(liveSubscriptionEnabled['combat.event']).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(liveSubscriptionEnabled['combat.event']).toBe(true);
+  });
+
+  it('склеивает пачку живых строк: первая сразу, остальные одним добавлением', async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    render(<CombatLog />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Живая лента' }));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const send = (weapon: string) =>
+        act(() => {
+          liveHandlers['combat.event']?.(combatEvent({ weapon, kind: 'combat_death' }));
+        });
+
+      send('FIRST_BURST');
+      expect(screen.queryAllByText('FIRST_BURST').length).toBeGreaterThan(0);
+
+      send('SECOND_BURST');
+      send('THIRD_BURST');
+      expect(screen.queryAllByText('SECOND_BURST')).toHaveLength(0);
+      expect(screen.queryAllByText('THIRD_BURST')).toHaveLength(0);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1100);
+      });
+      expect(screen.queryAllByText('SECOND_BURST').length).toBeGreaterThan(0);
+      expect(screen.queryAllByText('THIRD_BURST').length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('предупреждает, что фильтр по оружию отсекает живые строки', async () => {
+    currentSearchParams = new URLSearchParams({ weapon: 'AK74' });
+    vi.stubGlobal('fetch', mockFetch());
+    render(<CombatLog />);
+    await screen.findByRole('checkbox', { name: 'Живая лента' });
+    expect(screen.queryByText('Живая лента не показывает новые события')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Живая лента' }));
+    expect(screen.getByText('Живая лента не показывает новые события')).toBeInTheDocument();
+  });
+});
+
+describe('CombatLog — ошибки и пагинация', () => {
+  it('показывает русское описание ошибки и не выдаёт её за пустой лог', async () => {
+    vi.stubGlobal(
+      'fetch',
+      combatFetch(() => Promise.resolve(new Response(null, { status: 500 }))),
+    );
+    render(<CombatLog />);
+
+    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    expect(screen.queryByText('Боевых событий пока нет')).not.toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument();
+  });
+
+  it('показывает «неизвестно», когда API не смог посчитать итог для фильтра', async () => {
+    vi.stubGlobal(
+      'fetch',
+      combatFetch(() => listResponse([historyRow(1)], null, null)),
+    );
+    render(<CombatLog />);
+
+    expect(await screen.findByText('Всего: неизвестно')).toBeInTheDocument();
+  });
+
+  it('сбрасывает курсор и занятость подгрузки при смене фильтра посреди загрузки', async () => {
+    const fetchMock = combatFetch((url) => {
+      if (url.includes('cursor=c1')) return new Promise<Response>(() => {});
+      if (url.includes('cursor=c2')) return listResponse([historyRow(50)], null);
+      if (!url.includes('excludeTeamkills=')) return listResponse([historyRow(20)], 'c2');
+      return listResponse([historyRow(10)], 'c1');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(<CombatLog />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    await vi.waitFor(() =>
+      expect(combatListCalls(fetchMock).some((u) => u.includes('cursor=c1'))).toBe(true),
+    );
+
+    currentSearchParams = new URLSearchParams({ facet: 'deaths' });
+    rerender(<CombatLog />);
+    await vi.waitFor(() =>
+      expect(
+        combatListCalls(fetchMock).some(
+          (u) =>
+            u.includes('type=death') && !u.includes('excludeTeamkills=') && !u.includes('cursor='),
+        ),
+      ).toBe(true),
+    );
+    const button = await screen.findByRole('button', { name: 'Показать ещё' });
+    await vi.waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+
+    fireEvent.click(button);
+    await vi.waitFor(() =>
+      expect(combatListCalls(fetchMock).some((u) => u.includes('cursor=c2'))).toBe(true),
+    );
+  });
+
+  it('не повторяет провалившуюся подгрузку сама, пока не нажата «Показать ещё»', async () => {
+    let observerCallback: IntersectionObserverCallback | undefined;
+    class CapturingIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal('IntersectionObserver', CapturingIntersectionObserver);
+    const fetchMock = combatFetch((url) =>
+      url.includes('cursor=')
+        ? Promise.resolve(new Response(null, { status: 500 }))
+        : listResponse([historyRow(1)], 'c1'),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CombatLog />);
+    await vi.waitFor(() => expect(observerCallback).toBeDefined());
+    const moreCalls = () => combatListCalls(fetchMock).filter((u) => u.includes('cursor=')).length;
+
+    await act(async () => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
+    });
+    await vi.waitFor(() => expect(moreCalls()).toBe(1));
+    await screen.findByText('Сервер вернул ошибку (код 500).');
+
+    await act(async () => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(moreCalls()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    await vi.waitFor(() => expect(moreCalls()).toBe(2));
+  });
 });

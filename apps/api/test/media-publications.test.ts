@@ -74,6 +74,23 @@ async function insertStoredMedia(): Promise<string> {
   return id;
 }
 
+/** Inserts a stored `image` row — publishable to Telegram but not to YouTube. */
+async function insertStoredImage(): Promise<string> {
+  const id = randomUUID();
+  await h.db.insert(mediaFiles).values({
+    id,
+    uploaderPlayerId: h.seed.ownerPlayerId ?? null,
+    kind: 'image',
+    originalFilename: `shot-${id}.png`,
+    mimeType: 'image/png',
+    sizeBytes: 1024,
+    sha256: randomUUID().replace(/-/g, ''),
+    storagePath: `2026/07/${id}.png`,
+    externalUrl: null,
+  });
+  return id;
+}
+
 /** Inserts an external-link `media_files` row — nothing local to upload anywhere. */
 async function insertExternalMedia(): Promise<string> {
   const id = randomUUID();
@@ -253,6 +270,107 @@ describe('POST /api/v1/media/:id/publications', () => {
       .from(mediaPublications)
       .where(eq(mediaPublications.mediaId, mediaId));
     expect(rows).toHaveLength(1);
+  });
+
+  it('re-queues a failed destination instead of answering 409, leaving a published one conflicting', async () => {
+    const mediaId = await insertStoredMedia();
+    await h.db.insert(mediaPublications).values([
+      {
+        id: randomUUID(),
+        mediaId,
+        destination: 'telegram',
+        status: 'failed',
+        error: 'telegram_file_too_large',
+        attempts: 5,
+      },
+      {
+        id: randomUUID(),
+        mediaId,
+        destination: 'youtube',
+        status: 'published',
+        externalId: 'abc',
+        externalUrl: 'https://youtu.be/abc',
+      },
+    ]);
+
+    const retry = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${mediaId}/publications`,
+      headers: { cookie: ownerCookie },
+      payload: { destinations: ['telegram'] },
+    });
+
+    expect(retry.statusCode).toBe(201);
+    const [item] = retry.json().items as Array<Record<string, unknown>>;
+    expect(item).toMatchObject({
+      destination: 'telegram',
+      status: 'queued',
+      attempts: 0,
+      error: null,
+    });
+    const rows = await h.db
+      .select()
+      .from(mediaPublications)
+      .where(eq(mediaPublications.mediaId, mediaId));
+    expect(rows).toHaveLength(2);
+
+    const blocked = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${mediaId}/publications`,
+      headers: { cookie: ownerCookie },
+      payload: { destinations: ['telegram', 'youtube'] },
+    });
+    expect(blocked.statusCode).toBe(409);
+    expect(blocked.json()).toEqual({
+      error: 'already_queued',
+      destinations: ['telegram', 'youtube'],
+    });
+  });
+
+  it('retries a failed destination together with a brand-new one in one request', async () => {
+    const mediaId = await insertStoredMedia();
+    await h.db.insert(mediaPublications).values({
+      id: randomUUID(),
+      mediaId,
+      destination: 'telegram',
+      status: 'failed',
+      error: 'telegram_rate_limited',
+      attempts: 3,
+    });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${mediaId}/publications`,
+      headers: { cookie: ownerCookie },
+      payload: { destinations: ['telegram', 'youtube'] },
+    });
+
+    expect(res.statusCode).toBe(201);
+    const items = res.json().items as Array<Record<string, unknown>>;
+    expect(items.map((i) => i.destination).sort()).toEqual(['telegram', 'youtube']);
+    expect(items.every((i) => i.status === 'queued')).toBe(true);
+  });
+
+  it('rejects an image destined for YouTube before anything is queued', async () => {
+    const mediaId = await insertStoredImage();
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/media/${mediaId}/publications`,
+      headers: { cookie: ownerCookie },
+      payload: { destinations: ['telegram', 'youtube'] },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      error: 'destination_unsupported_for_kind',
+      destinations: ['youtube'],
+    });
+    const rows = await h.db
+      .select()
+      .from(mediaPublications)
+      .where(eq(mediaPublications.mediaId, mediaId));
+    expect(rows).toHaveLength(0);
   });
 
   it('refuses to publish an external-link media row that has no local file', async () => {

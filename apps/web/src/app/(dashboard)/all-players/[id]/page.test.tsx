@@ -12,7 +12,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/RoleColorDot', () => ({ RoleColorDot: () => null }));
 vi.mock('@/components/PlayerMarks', () => ({ PlayerMarks: () => null }));
 vi.mock('./BonusSection', () => ({ BonusSection: () => null }));
-vi.mock('./ChatHistorySection', () => ({ ChatHistorySection: () => null }));
+vi.mock('./ChatHistorySection', () => ({
+  ChatHistorySection: () => <div data-testid="chat-history" />,
+}));
 vi.mock('@/components/DossierSection', () => ({ DossierSection: () => null }));
 vi.mock('./GeoAnomaliesSection', () => ({ GeoAnomaliesSection: () => null }));
 vi.mock('./NotesSection', () => ({ NotesSection: () => null }));
@@ -66,6 +68,7 @@ function mockFetch(opts: {
   canBan: boolean;
   canManageRoles?: boolean;
   canEditWhitelist?: boolean;
+  canViewEvents?: boolean;
   whitelistRole?: { id: string; name: string };
   currentRole?: MockRole;
   checkMatched?: boolean;
@@ -92,6 +95,7 @@ function mockFetch(opts: {
             permissions: [
               ...(opts.canManageRoles ? ['user:manage_roles'] : []),
               ...(opts.canEditWhitelist ? ['whitelist:edit'] : []),
+              ...(opts.canViewEvents ? ['events:view'] : []),
             ],
             squad_permissions: opts.canBan ? ['ban'] : [],
           }),
@@ -207,6 +211,22 @@ describe('PlayerDetailPage', () => {
 
     expect(await screen.findByText('Некорректный идентификатор игрока')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // Regression: the chat history API requires events:view, so a viewer without
+  // it only ever got a failing section.
+  it('shows the chat history only to viewers with events:view', async () => {
+    vi.stubGlobal('fetch', mockFetch({ canBan: false }));
+    await renderPage();
+    await openTab('Чат и ники');
+    await screen.findByText('OldNick');
+    expect(screen.queryByTestId('chat-history')).not.toBeInTheDocument();
+    cleanup();
+
+    vi.stubGlobal('fetch', mockFetch({ canBan: false, canViewEvents: true }));
+    await renderPage();
+    await openTab('Чат и ники');
+    expect(await screen.findByTestId('chat-history')).toBeInTheDocument();
   });
 
   it('is a valid React component', () => {
@@ -577,5 +597,12 @@ describe('PlayerDetailPage', () => {
 
       expect(await screen.findByText(/последний Owner панели/)).toBeInTheDocument();
     });
+  });
+
+  it('builds the avatar initials from whole code points, not half an emoji', async () => {
+    vi.stubGlobal('fetch', mockFetch({ canBan: false, player: { canonical_name: '😀Нику' } }));
+    await renderPage();
+
+    expect(await screen.findByTestId('player-avatar')).toHaveTextContent('😀');
   });
 });

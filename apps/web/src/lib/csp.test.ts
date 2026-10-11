@@ -21,7 +21,7 @@ describe('contentSecurityPolicy', () => {
   // the document that was loaded first.
   it('keeps the production policy exact', () => {
     const expected =
-      "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'nonce-n1'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com; font-src 'self' data:; worker-src 'self' blob:";
+      "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'nonce-n1'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com; font-src 'self' data:; worker-src 'self' blob:";
     expect(contentSecurityPolicy({ nonce: 'n1', production: true })).toBe(expected);
   });
 

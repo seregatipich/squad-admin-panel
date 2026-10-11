@@ -78,10 +78,13 @@ const SENSITIVE_PATH_RE = /^(\/api\/v1\/public\/appeals\/)[^/?#]+/;
 /**
  * Masks credentials that travel in a request URL — `?token=` (the one-time
  * media upload token) and the `/api/v1/public/appeals/:token` tracking token —
- * so request logs, which reach the panel's log stream and export, never carry
- * a usable token.
+ * so request logs and diagnostic events, which reach the panel's log stream
+ * and export, never carry a usable token.
+ *
+ * @param url The raw request URL (path and query).
+ * @returns The URL with every token value replaced by `[redacted]`.
  */
-function redactSensitiveUrl(url: string): string {
+export function redactSensitiveUrl(url: string): string {
   return url
     .replace(SENSITIVE_PATH_RE, `$1${REDACTED}`)
     .replace(SENSITIVE_QUERY_PARAM_RE, `$1${REDACTED}`);

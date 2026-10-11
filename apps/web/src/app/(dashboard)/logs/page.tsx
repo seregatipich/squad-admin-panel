@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { LogList, type ServersResponse } from '@/components/LogList';
-import { PageContainer, PageHeader } from '@/components/ui';
+import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { requireSession, SESSION_COOKIE } from '@/lib/dal';
 
@@ -15,13 +15,14 @@ export default async function LogsPage() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   let servers: ServersResponse['items'] = [];
+  let serversFailed = false;
   try {
     const data = await apiFetch<ServersResponse>('/api/v1/servers', {
       cookie: token ? `${SESSION_COOKIE}=${token}` : '',
     });
     servers = data.items ?? [];
   } catch {
-    servers = [];
+    serversFailed = true;
   }
   return (
     <PageContainer>
@@ -29,6 +30,13 @@ export default async function LogsPage() {
         title="Логи"
         subtitle="Последние 1000 записей из всех коннекторов панели. Обновление в реальном времени."
       />
+      {serversFailed ? (
+        <InlineBanner
+          tone="warn"
+          title="Не удалось загрузить список серверов"
+          description="Фильтр по серверу недоступен. Обновите страницу, чтобы повторить."
+        />
+      ) : null}
       <LogList servers={servers} canExport={me.permissions.includes('host:metrics')} />
     </PageContainer>
   );

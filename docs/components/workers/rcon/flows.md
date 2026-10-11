@@ -29,7 +29,7 @@ Each `PerServerSupervisor` runs an infinite `connectLoop`:
 5. On failure:
    - If the error message is `rcon auth rejected` (id=-1) or `rcon auth timeout` (5 s), fire-and-forget diag emit `rcon.auth_failed` (severity `error`, payload `{ host, port, err }`).
    - Always emit the `rcon.disconnected` envelope to `events:server:{id}` and fire-and-forget diag emit `rcon.disconnected` (severity `warn`, payload `{ host, port, reason }`) where `reason` is the disconnect cause (`remote-close`, `explicit-close`, the auth error string, or `unknown`).
-   - Write `state: "connecting"` with `reason: "reconnect-backoff"`, fire-and-forget diag emit `rcon.reconnect_attempt` (severity `warn`, payload `{ host, port, backoffMs }`), then sleep with exponential backoff (initial 1 s, max 60 s) and retry.
+   - Write `state: "connecting"` with `reason: "reconnect-backoff"`, fire-and-forget diag emit `rcon.reconnect_attempt` (severity `warn`, payload `{ host, port, backoffMs }`), then sleep with exponential backoff (initial 1 s, max 60 s) and retry. Authenticating does not reset the backoff: it starts over from 1 s only after a session stayed up for 60 s, so a server that accepts auth and then drops the session is redialled at growing intervals instead of once a second.
 
 ## Live refresh (roster every 2 s, server info every 5 s, hints at once)
 

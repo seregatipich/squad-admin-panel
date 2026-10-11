@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useTranslator } from '@/i18n/LocaleProvider';
 import { apiResult } from '@/lib/api';
+import { invalidateReadCache } from '@/lib/read-cache';
 
 /**
  * Завершает сессию и уводит на страницу входа.
@@ -9,7 +10,9 @@ import { apiResult } from '@/lib/api';
  * Переход выполняется всегда: даже если запрос не дошёл, оставлять оператора
  * в панели с протухшей сессией хуже, чем показать ему вход. Если сервер ответил
  * ошибкой, сессия осталась живой, поэтому вход открывается с `?error=logout_failed`
- * и не перенаправляет обратно в панель.
+ * и не перенаправляет обратно в панель. Кэш чтений сбрасывается до перехода, чтобы
+ * ответы прежней сессии не пережили выход, даже если вход откроется без
+ * перезагрузки страницы.
  */
 export async function logout(): Promise<void> {
   let destination = '/login';
@@ -23,6 +26,7 @@ export async function logout(): Promise<void> {
   } catch {
     // Сеть недоступна: страница входа сама проверит, жива ли сессия.
   }
+  invalidateReadCache();
   window.location.href = destination;
 }
 

@@ -8,19 +8,29 @@ const log = createWorkerLog('event-partition');
 const COMPONENT = 'worker-event-partition';
 
 /**
+ * Renders `date`'s UTC calendar day as an explicit-offset timestamp literal
+ * (`2026-07-14T00:00:00Z`) for a partition bound. A bare `'2026-07-14'` is
+ * resolved in the session `TimeZone`, so a non-UTC session would shift every
+ * bound by its offset; the explicit `Z` pins it to UTC on any connection.
+ */
+export function utcDayBound(date: Date): string {
+  return `${date.toISOString().slice(0, 10)}T00:00:00Z`;
+}
+
+/**
  * Hourly cron replacement for pg_partman's run_maintenance on the
  * `diagnostic_events` table. Creates day partitions for yesterday through
  * two days ahead so writes never land without a partition, and drops
  * partitions older than 24 hours.
  */
 export async function ensureDiagPartitions(sql: postgres.Sql): Promise<void> {
-  // Partition bounds are computed in UTC; production Postgres MUST run with `TimeZone = 'UTC'` or equivalent for correctness.
+  // Bounds are explicit UTC timestamps (see utcDayBound), so the session TimeZone does not matter.
   for (const offset of [-1, 0, 1, 2]) {
     const date = new Date(Date.now() + offset * 86_400_000);
     const yyyymmdd = date.toISOString().slice(0, 10).replace(/-/g, '');
     const partname = `diagnostic_events_${yyyymmdd}`;
-    const from = date.toISOString().slice(0, 10);
-    const to = new Date(date.getTime() + 86_400_000).toISOString().slice(0, 10);
+    const from = utcDayBound(date);
+    const to = utcDayBound(new Date(date.getTime() + 86_400_000));
     await sql.unsafe(
       `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF diagnostic_events FOR VALUES FROM ('${from}') TO ('${to}');`,
     );
@@ -60,14 +70,14 @@ function monthPartitionName(date: Date): string {
  * no pg_partman.
  */
 export async function ensureMonthlyPartitions(sql: postgres.Sql): Promise<void> {
-  // Partition bounds are computed in UTC; production Postgres MUST run with `TimeZone = 'UTC'` or equivalent for correctness.
+  // Bounds are explicit UTC timestamps (see utcDayBound), so the session TimeZone does not matter.
   const now = new Date();
   for (const offset of [0, 1]) {
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset + 1, 1));
     const partname = monthPartitionName(monthStart);
-    const from = monthStart.toISOString().slice(0, 10);
-    const to = monthEnd.toISOString().slice(0, 10);
+    const from = utcDayBound(monthStart);
+    const to = utcDayBound(monthEnd);
     await sql.unsafe(
       `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF events FOR VALUES FROM ('${from}') TO ('${to}');`,
     );
@@ -118,8 +128,8 @@ export async function ensurePlayerSessionPartitions(sql: postgres.Sql): Promise<
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset + 1, 1));
     const partname = sessionPartitionName(monthStart);
-    const from = monthStart.toISOString().slice(0, 10);
-    const to = monthEnd.toISOString().slice(0, 10);
+    const from = utcDayBound(monthStart);
+    const to = utcDayBound(monthEnd);
     await sql.unsafe(
       `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF player_sessions FOR VALUES FROM ('${from}') TO ('${to}');`,
     );
@@ -181,8 +191,8 @@ export async function ensureDefaultBackedMonthlyPartitions(
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset + 1, 1));
     const partname = `${table.name}_${monthStart.getUTCFullYear()}_${String(monthStart.getUTCMonth() + 1).padStart(2, '0')}`;
-    const from = monthStart.toISOString().slice(0, 10);
-    const to = monthEnd.toISOString().slice(0, 10);
+    const from = utcDayBound(monthStart);
+    const to = utcDayBound(monthEnd);
     await sql.unsafe(`
       DO $$
       BEGIN

@@ -114,7 +114,11 @@ describe('ServerControls', () => {
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Старт' }));
     });
-    expect(await screen.findByText('start failed: Failed to fetch')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Не удалось выполнить «Старт»: Не удалось связаться с API. Проверьте соединение.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the API error when an action fails', async () => {
@@ -128,7 +132,12 @@ describe('ServerControls', () => {
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Старт' }));
     });
-    expect(await screen.findByText('start failed: HTTP 500 boom')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Не удалось выполнить «Старт»: Ошибка на стороне сервера панели. Подробности — в журнале API.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
   });
 
   it('shows a rejected action request as an error instead of an unhandled rejection', async () => {
@@ -143,7 +152,11 @@ describe('ServerControls', () => {
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Старт' }));
     });
-    expect(await screen.findByText('start failed: network down')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Не удалось выполнить «Старт»: Не удалось связаться с API. Проверьте соединение.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('clears a poll error once a later poll succeeds', async () => {
@@ -306,21 +319,24 @@ describe('ServerControls', () => {
     expect(screen.queryByRole('button', { name: /Опасная зона/ })).not.toBeInTheDocument();
   });
 
-  // #780: ForceStopDialog shows the rejection message, so it must name the API's reason.
-  it('rejects the force-stop confirmation with the API error code', async () => {
+  // #780: ForceStopDialog shows the rejection message, so it must name the API's
+  // reason, and in Russian: the dialog is read by the operator, not by a log.
+  it('rejects the force-stop confirmation with the API reason in Russian', async () => {
     stubFetch('running', undefined, (url, init) =>
       url === `/api/v1/servers/${SERVER_ID}/force-stop` && init?.method === 'POST'
         ? ({
             ok: false,
-            status: 403,
-            text: async () => JSON.stringify({ error: 'forbidden' }),
+            status: 409,
+            text: async () => JSON.stringify({ error: 'server_not_stoppable', status: 'stopped' }),
           } as Response)
         : undefined,
     );
     await renderControls();
     await screen.findByRole('button', { name: 'Стоп' });
 
-    await expect(latestForceStopProps?.onConfirm()).rejects.toThrow('forbidden');
+    await expect(latestForceStopProps?.onConfirm()).rejects.toThrow(
+      'Сервер сейчас нельзя остановить: он не запущен.',
+    );
   });
 });
 
@@ -353,5 +369,84 @@ describe('ServerControls — опрос статуса (#641)', () => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
       vi.useRealTimers();
     }
+  });
+});
+
+describe('ServerControls — подтверждение, права и установка', () => {
+  function meResponse(permissions: string[]): Handler {
+    return (url) =>
+      url === '/api/v1/me'
+        ? ({ ok: true, json: async () => ({ permissions }) } as Response)
+        : undefined;
+  }
+
+  const ALL_LIFECYCLE = ['server:start', 'server:stop', 'server:restart', 'server:update'];
+
+  it('stop asks for confirmation naming the online players and posts only after it', async () => {
+    const fetchMock = stubFetch('running', undefined, (url, init) => {
+      if (url === `/api/v1/servers/${SERVER_ID}` && !init?.method) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...serverBody('running'),
+            a2s_status: { players: 42 },
+          }),
+        } as Response;
+      }
+      if (url === `/api/v1/servers/${SERVER_ID}/stop` && init?.method === 'POST') {
+        return { ok: true, text: async () => '' } as Response;
+      }
+      return meResponse(ALL_LIFECYCLE)(url);
+    });
+    await renderControls();
+
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Стоп' }));
+    });
+    expect(await screen.findByText(/Сейчас на сервере игроков: 42/)).toBeInTheDocument();
+    expect(callsTo(fetchMock, 'POST', `/api/v1/servers/${SERVER_ID}/stop`)).toBe(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Остановить' }));
+    });
+    await waitFor(() =>
+      expect(callsTo(fetchMock, 'POST', `/api/v1/servers/${SERVER_ID}/stop`)).toBe(1),
+    );
+  });
+
+  it('cancelling the restart confirmation sends nothing', async () => {
+    const fetchMock = stubFetch('running', undefined, meResponse(ALL_LIFECYCLE));
+    await renderControls();
+
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Рестарт' }));
+    });
+    await screen.findByText(/будет перезапущен/);
+    const dialogButton = screen.getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement;
+    await act(async () => {
+      fireEvent.click(dialogButton);
+    });
+
+    expect(callsTo(fetchMock, 'POST', `/api/v1/servers/${SERVER_ID}/restart`)).toBe(0);
+  });
+
+  it('hides the buttons the user has no permission for', async () => {
+    stubFetch('stopped', undefined, meResponse(['server:start']));
+    await renderControls();
+
+    expect(await screen.findByRole('button', { name: 'Старт' })).toBeInTheDocument();
+    for (const name of ['Стоп', 'Рестарт', 'Обновить игру', 'Принудительная остановка']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /Опасная зона/ })).not.toBeInTheDocument();
+  });
+
+  it('offers a retry link instead of Start for a server whose install failed', async () => {
+    stubFetch('failed', undefined, meResponse([...ALL_LIFECYCLE, 'server:install']));
+    await renderControls();
+
+    const retry = await screen.findByRole('link', { name: 'Повторить установку' });
+    expect(retry).toHaveAttribute('href', `/servers/new?retry=${SERVER_ID}`);
+    expect(screen.queryByRole('button', { name: 'Старт' })).not.toBeInTheDocument();
   });
 });

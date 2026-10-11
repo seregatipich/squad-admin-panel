@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
   Button,
@@ -106,6 +106,9 @@ export default function WhitelistSettingsPage() {
 
   const roleSelectId = useId();
   const csvId = useId();
+  // Set once the role picker took the saved role: a retry must not reset a pick
+  // the operator has made since.
+  const pickedInitialised = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -117,7 +120,10 @@ export default function WhitelistSettingsPage() {
       if (settingsRes.ok) {
         const loaded = settingsRes.data;
         setSettings(loaded);
-        setPicked(loaded.whitelist_role_id ?? '');
+        if (!pickedInitialised.current) {
+          pickedInitialised.current = true;
+          setPicked(loaded.whitelist_role_id ?? '');
+        }
         setErr(null);
       } else {
         setErr(`Не удалось загрузить настройки: ${describeHttpStatus(settingsRes.error.status)}`);
@@ -141,7 +147,7 @@ export default function WhitelistSettingsPage() {
         setErr(`Не удалось загрузить настройки: ${meRes.error.status}`);
       }
     } catch (e) {
-      setErr(`Ошибка сети: ${(e as Error).message}`);
+      setErr(`Ошибка сети: ${describeLoadError(e)}`);
     }
   }, []);
 

@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BAN_SUBJECT_OPTIONS, QuickModerationDialog } from './QuickModerationDialog';
+import {
+  BAN_SUBJECT_OPTIONS,
+  QuickModerationDialog,
+  truncateReason,
+} from './QuickModerationDialog';
 
 afterEach(() => {
   cleanup();
@@ -133,5 +137,125 @@ describe('QuickModerationDialog ban subject', () => {
     expect(eos.checked).toBe(false);
     // Только вид-правило — срок бана не предлагается.
     expect(screen.queryByLabelText(/срок бана/i)).toBeNull();
+  });
+});
+
+describe('QuickModerationDialog — несколько видов бана', () => {
+  /** Ответы на POST по очереди: по одному на вид бана. */
+  function stubBulkSequence(...answers: Array<() => Response>) {
+    const queue = [...answers];
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes('message-templates')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
+      const next = queue.shift();
+      if (!next) throw new Error('unexpected extra bulk POST');
+      return Promise.resolve(next());
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  const appliedBody = () =>
+    new Response(
+      JSON.stringify({
+        applied: 1,
+        failed: 0,
+        results: [{ player_id: 'p-1', status: 'applied' }],
+      }),
+      { status: 200 },
+    );
+
+  async function submitTwoSubjects(onApplied: () => void) {
+    render(
+      <QuickModerationDialog
+        serverId="srv-1"
+        request={{ action: 'ban', target: TARGET }}
+        permissions={ALL_PERMS}
+        onClose={() => {}}
+        onApplied={onApplied}
+      />,
+    );
+    await screen.findByLabelText(subjectLabel('eos'));
+    checkOnly('eos', 'steam');
+    fireEvent.change(screen.getByLabelText(/причина/i), { target: { value: 'читы' } });
+    fireEvent.click(screen.getByRole('button', { name: /^забанить$/i }));
+  }
+
+  it('malformed answer for the second subject still reports the applied first one', async () => {
+    const fetchMock = stubBulkSequence(
+      appliedBody,
+      () => new Response('{"oops":1}', { status: 200 }),
+    );
+    const onApplied = vi.fn();
+    await submitTwoSubjects(onApplied);
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    const posts = fetchMock.mock.calls.filter(([url]) => String(url).includes('bulk'));
+    expect(posts).toHaveLength(2);
+  });
+
+  it('a malformed answer for the first subject does not skip the second', async () => {
+    const fetchMock = stubBulkSequence(
+      () => new Response('{"oops":1}', { status: 200 }),
+      appliedBody,
+    );
+    const onApplied = vi.fn();
+    await submitTwoSubjects(onApplied);
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('bulk'))).toHaveLength(2);
+  });
+
+  it('a dropped connection on one subject does not abandon the rest', async () => {
+    const queue: Array<() => Promise<Response>> = [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.resolve(appliedBody()),
+    ];
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes('message-templates')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
+      return (queue.shift() as () => Promise<Response>)();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onApplied = vi.fn();
+    await submitTwoSubjects(onApplied);
+
+    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the dialog open with the error when every subject fails', async () => {
+    stubBulkSequence(
+      () => new Response('{"oops":1}', { status: 200 }),
+      () => new Response('{"oops":1}', { status: 200 }),
+    );
+    const onApplied = vi.fn();
+    await submitTwoSubjects(onApplied);
+
+    expect(await screen.findByText(/Некорректный ответ сервера/)).toBeTruthy();
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+});
+
+describe('truncateReason', () => {
+  it('leaves a short text alone', () => {
+    expect(truncateReason('читы')).toBe('читы');
+  });
+
+  it('cuts to 300 UTF-16 units, the limit the field and the API both count', () => {
+    expect(truncateReason('а'.repeat(500))).toHaveLength(300);
+  });
+
+  it('does not leave half of a surrogate pair at the cut', () => {
+    const text = `${'а'.repeat(299)}😀 хвост`;
+    const cut = truncateReason(text);
+    expect(cut).toBe('а'.repeat(299));
+    expect(cut.charCodeAt(cut.length - 1)).toBe('а'.charCodeAt(0));
+  });
+
+  it('keeps a whole pair that fits', () => {
+    const text = `${'а'.repeat(298)}😀хвост`;
+    expect(truncateReason(text)).toBe(`${'а'.repeat(298)}😀`);
   });
 });

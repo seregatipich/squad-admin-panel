@@ -176,4 +176,33 @@ describe('BroadcastComposer', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    'shows Russian text for the machine error code of a failed broadcast',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          broadcast: () =>
+            Promise.resolve(
+              new Response(JSON.stringify({ error: 'broadcast_failed' }), { status: 502 }),
+            ),
+        }),
+      );
+      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      fireEvent.change(await screen.findByPlaceholderText(/текст объявления/i), {
+        target: { value: 'Server restarting soon' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(
+        within(confirmDialog()).getByRole('button', { name: 'Отправить объявление' }),
+      );
+
+      expect(
+        await screen.findByText('Не удалось доставить объявление на сервер'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('broadcast_failed')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

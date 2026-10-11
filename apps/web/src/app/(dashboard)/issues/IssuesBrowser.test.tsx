@@ -116,3 +116,21 @@ describe('IssuesBrowser — ISSUES-558 живые события не игнор
     expect(await screen.findByText('Новый тикет')).toBeInTheDocument();
   });
 });
+
+describe('IssuesBrowser — живое обновление тикета вне страницы', () => {
+  it('не вставляет в список и не считает обновлённый тикет, которого нет на странице', async () => {
+    vi.stubGlobal('fetch', mockFetch([issue('issue-1', 'Первый тикет')]));
+    render(<IssuesBrowser />);
+    await screen.findByText('Первый тикет');
+    expect(screen.getByText('Найдено: 1')).toBeInTheDocument();
+
+    await act(async () => {
+      liveHandlers.get('issue.updated')?.({
+        data: { issue: issue('issue-old', 'Тикет со второй страницы') },
+      });
+    });
+
+    expect(screen.queryByText('Тикет со второй страницы')).not.toBeInTheDocument();
+    expect(screen.getByText('Найдено: 1')).toBeInTheDocument();
+  });
+});

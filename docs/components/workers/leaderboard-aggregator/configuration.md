@@ -6,7 +6,7 @@
 |---|---:|---|---|---|
 | `DATABASE_URL` | yes | none | PostgreSQL connection string; a missing value is fatal (`DATABASE_URL is required`, exit code 1). Parsed by `runWorker`. | yes |
 | `REDIS_URL` | no in code, set in compose | none | Redis connection. Without it the worker runs with no heartbeat, a no-op diagnostic emitter and no cache invalidation. | yes |
-| `LEADERBOARD_AGGREGATOR_INTERVAL_MS` | no | `900000` | Tick interval in milliseconds. Parsed by `resolveTickIntervalMs`; non-numeric, zero or negative values fall back to 900000. | no |
+| `LEADERBOARD_AGGREGATOR_INTERVAL_MS` | no | `900000` | Tick interval in milliseconds. Parsed by `resolveTickIntervalMs`; non-numeric, zero, negative or above 2147483647 (the largest delay a timer holds) fall back to 900000. | no |
 | `LEADERBOARD_BACKFILL_MONTHS` | no | `0` | Number of calendar months of `month` periods to recompute once at startup, current month included. Parsed by `resolveBackfillMonths`; fractional values are floored, non-numeric or non-positive values disable the backfill. | no |
 | `LOG_LEVEL` | no | `info` | Pino log level, read by `createWorkerLog`. | no |
 

@@ -88,9 +88,9 @@ If the first-owner claim already happened and the user's role has no `panel_acce
 
 ### Restore wizard (`/servers/archive/[id]/restore`)
 
-1. Operator enters a slug (default = `${old_slug}-restored`) and optional display_name.
-2. `POST /api/v1/servers/archive/:id/restore` fires.
-3. On 409 `slug_in_use`: inline error, slug field flagged red. Operator picks a different slug.
+1. Operator enters a slug (default = `${old_slug}-restored`) and optional display_name. The four ports (`game_port`, `query_port`, `beacon_port`, `rcon_port`) are prefilled from the archive and may be changed.
+2. `POST /api/v1/servers/archive/:id/restore` fires with the slug, name and ports (each a whole number 1024-65535; an emptied field is reported, not sent as 0).
+3. On 409 `slug_in_use`, `port_conflict` or `duplicate_ports`: inline Russian error and the form stays open. Operator picks a different slug or ports.
 4. On 201: store `new_server_id` and `archive_id`; transition to "Установка" (Installation) phase.
 5. `POST /api/v1/servers/:newId/install` fires. WebSocket `/api/v1/servers/:newId/install/ws` streams progress through `LogConsole`.
 6. On install `done` frame: transition to "Восстановление конфигов" (Restoring configs).
@@ -128,14 +128,15 @@ If the first-owner claim already happened and the user's role has no `panel_acce
 1. Admin navigates to `/servers/new`.
 2. Form shows: display_name, slug (auto-generated from display_name by Cyrillic-to-Latin transliteration, editable), port fields, max_players.
 3. Admin fills in the form and clicks "Установить" (Install).
-4. `POST /api/v1/servers` fires with form data. On validation error, a human-readable message is shown.
+4. The form is checked first (display name has no quotes/newlines, ports are whole numbers in range; an emptied number field is reported, not sent as 0), then `POST /api/v1/servers` fires. Refusals (`slug_in_use`, `port_conflict`, validation) are shown in Russian.
 5. On 200: the created server's `id` is stored; the wizard transitions to the "installing" phase.
 6. `POST /api/v1/servers/:id/install` fires.
 7. A WebSocket connection opens to `ws://host/api/v1/servers/:id/install/ws`.
 8. Install progress lines arrive as JSON frames `{ts, step, stream, message}`. `LogConsole` renders them with the step label prefix.
 9. A `{done: true, final: "done" | "error"}` frame closes the WS.
 10. On success: "Готово ✓" (Done ✓) heading appears and a "Открыть сервер" (Open server) button navigates to `/servers/:id`.
-11. On error: "Ошибка установки" (Installation error) heading and the last error message are shown.
+11. On error: "Ошибка установки" (Installation error) heading and the last error message are shown, with the server id, an "Открыть сервер" link and a "Повторить установку" button that calls `POST /servers/:id/install` again for the same server (the API allows it for `pending` and `failed` servers).
+12. `/servers/new?retry=<server id>` starts that retry directly. The server list and the settings page link to it, instead of offering Start, for `pending`/`failed` servers; `POST /start` and `/restart` answer 400 `server_not_installed` for them.
 
 ---
 
@@ -163,6 +164,12 @@ If the first-owner claim already happened and the user's role has no `panel_acce
 6. `PUT /api/v1/servers/:id/configs/:file` fires with `{content, commit_message}`. CRLF endings are preserved (the model's EOL is pinned to CRLF on load, so `getValue()` round-trips `\r\n`).
 7. If the sha256 is unchanged (no-op write), the API short-circuits: no new config_version row is created and the editor resets dirty state.
 8. On success the editor resets **and returns to view mode**. "Отмена" (Cancel) does the same while discarding uncommitted changes; it stays enabled even with nothing changed, so arming editing by accident is always reversible. Opening another file also starts in view mode.
+
+9. **Concurrent change on disk.** Save sends `base_sha256` (the digest the text was loaded from). If the API answers 409 `stale_base`, the editor keeps the operator's text on the **old** base, fetches the version now on disk and shows the "Сохранение отклонено" banner with two explicit choices: "Загрузить версию с диска" (the operator's edits are replaced after a confirmation) or "Перезаписать своими правками" (after a confirmation the disk version becomes the new base, the edits stay, and the next Save overwrites it). A second Save without choosing hits the 409 again. "Повторить" on a file with unsaved edits never re-reads or re-bases it.
+10. While a Save is in flight the editor is locked; text typed in that window stays an unsaved edit after the response.
+11. While there are unsaved edits the browser asks before the tab is closed or reloaded (`beforeunload`). In-app navigation (links, switching servers) is not intercepted: the App Router has no navigation guard; only switching files inside the editor asks for confirmation.
+12. A file that cannot be read (listed but missing on disk, 404) shows "Не удалось открыть файл" instead of the editor; the previously opened file's text is never kept under the new name.
+13. Controls follow `GET /api/v1/me`: "Изменить", "Сброс к дефолту" and drift "Принять" need `config:edit`, "Восстановить" and drift "Откатить" need `config:rollback`, and `Bans.cfg`/`RemoteBanListHosts.cfg` (`mod:ban_perm`) and `Admins.cfg`/`RemoteAdminListHosts.cfg` (`user:manage_roles`) need that permission as well (mirrors `FILE_WRITE_PERMISSION` in `apps/api/src/lib/server-configs/common.ts`). A blocked control is disabled with the missing permission named; if `/me` cannot be read the controls stay enabled and the API decides. API errors are shown as Russian sentences (`describeConfigError`), not raw JSON.
 
 Files whose whole content is panel-owned (a `LayerRotation.cfg` carrying the managed segment) get no "Изменить" (Edit) button at all — they are read-only by nature, and the banner points at the screen that does own them.
 
@@ -213,7 +220,7 @@ Every save (rules and pool) writes a version into **the same `config_versions` t
 
 - `GET /api/v1/servers/:id/map-vote/versions` — list of versions (`can_restore` depends on the `changemap` permission).
 - `GET /api/v1/servers/:id/map-vote/versions/:vid` — the content and the parsed snapshot.
-- `POST /api/v1/servers/:id/map-vote/versions/:vid/restore` — rollback: restores the rules and the pool, writes the `server.map_vote.restore` audit entry and **itself becomes a new version**, so the history never loses a step.
+- `POST /api/v1/servers/:id/map-vote/versions/:vid/restore` — rollback: restores the rules and the pool, writes the `server.map_vote.restore` audit entry and **itself becomes a new version**, so the history never loses a step. When the restored pool has no enabled candidate the answer carries `auto_pick_disabled: true` and the screen says that auto-selection was left off. The screen asks for confirmation before a rollback if the rules or the pool have unsaved edits, because the rollback replaces them.
 
 The name `map-vote.json` is intentionally not part of `ALLOWED_CONFIG_FILES`: the «Конфиги» (Configs) section must not show it, offer it for editing, or compare it against the disk, where no such file exists. If a version references a layer that has disappeared from the catalog, the rollback answers 409 `unknown_layers_in_version` with a list — the screen shows it and offers «Откатить без них» (Roll back without them).
 

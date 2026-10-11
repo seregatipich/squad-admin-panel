@@ -42,12 +42,15 @@ function mockFetch(
     total?: number;
     /** Serves a different page's items keyed by the requested `page` param. */
     pages?: Record<string, unknown[]>;
+    /** Number of leading list requests answered with a 500. */
+    failListTimes?: number;
   } = {},
 ) {
   const items = opts.items ?? [pendingItem()];
   const total = opts.total ?? items.length;
   const patchStatus = opts.patchStatus ?? 200;
   const calls: { url: string; init?: RequestInit }[] = [];
+  let listFailuresLeft = opts.failListTimes ?? 0;
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     calls.push({ url, init });
@@ -66,6 +69,10 @@ function mockFetch(
       return Promise.resolve(new Response(body, { status }));
     }
     if (url.includes('/api/v1/whitelist/applications')) {
+      if (listFailuresLeft > 0) {
+        listFailuresLeft -= 1;
+        return Promise.resolve(new Response('{}', { status: 500 }));
+      }
       const requestedPage = new URL(url, 'http://localhost').searchParams.get('page') ?? '1';
       const pageItems = opts.pages?.[requestedPage] ?? items;
       return Promise.resolve(
@@ -295,6 +302,80 @@ describe('ApplicationsSection', () => {
 
       expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
       expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'labels the blank role option «по заявке» and sends no role_id for it',
+    async () => {
+      const { fn, calls } = mockFetch();
+      vi.stubGlobal('fetch', fn);
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+      await screen.findByText('76561198000000001');
+
+      expect(screen.queryByRole('option', { name: '— роль whitelist —' })).toBeNull();
+      fireEvent.change(screen.getByDisplayValue('VIP'), { target: { value: '' } });
+      expect(screen.getByDisplayValue(/по заявке/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /одобрить/i }));
+
+      await waitFor(() => expect(screen.getByText(/заявка одобрена/i)).toBeInTheDocument());
+      const patch = calls.find((c) => c.init?.method === 'PATCH');
+      const payload = JSON.parse(String(patch?.init?.body)) as Record<string, unknown>;
+      expect(payload.role_id).toBeUndefined();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows «бессрочно» for a permanently approved application',
+    async () => {
+      const { fn } = mockFetch({
+        items: [pendingItem({ status: 'approved', granted_role_name: 'VIP', granted_until: null })],
+      });
+      vi.stubGlobal('fetch', fn);
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+
+      expect(await screen.findByText(/Одобрено \(VIP\), бессрочно/)).toBeInTheDocument();
+      expect(screen.queryByText(/до —/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'rejects a fractional default term instead of truncating it',
+    async () => {
+      const { fn, calls } = mockFetch();
+      vi.stubGlobal('fetch', fn);
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+      await screen.findByText('76561198000000001');
+
+      fireEvent.change(screen.getByDisplayValue('30'), { target: { value: '1.9' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки портала' }));
+
+      expect(await screen.findByText(/положительным числом дней/)).toBeInTheDocument();
+      expect(calls.some((c) => c.init?.method === 'PUT')).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'retries only the failed list request and keeps the typed portal term',
+    async () => {
+      const { fn, calls } = mockFetch({ failListTimes: 1 });
+      vi.stubGlobal('fetch', fn);
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+      await screen.findByText(/не удалось загрузить заявки/i);
+
+      fireEvent.change(screen.getByDisplayValue('30'), { target: { value: '45' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+      expect(await screen.findByText('76561198000000001')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('45')).toBeInTheDocument();
+      const settingsGets = calls.filter(
+        (c) => c.url.includes('/applications/settings') && c.init?.method !== 'PUT',
+      );
+      expect(settingsGets).toHaveLength(1);
     },
     TEST_TIMEOUT_MS,
   );

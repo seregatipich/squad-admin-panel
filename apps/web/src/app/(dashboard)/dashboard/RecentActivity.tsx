@@ -9,6 +9,7 @@ import {
   CardHeader,
   EmptyState,
   formatClock,
+  InlineBanner,
   SegmentedControl,
   SkeletonTable,
   Table,
@@ -87,6 +88,17 @@ export function RecentActivity({
           }
         />
       </CardBody>
+      {error && rows.length > 0 ? (
+        // Свежий опрос упал, а на экране остались строки прошлого успешного:
+        // без пометки они выглядят актуальными (DASH-545).
+        <CardBody padding="sm" className="border-b border-line">
+          <InlineBanner
+            tone="warn"
+            title="Журнал не обновился"
+            description="Показаны данные последней успешной загрузки — они могут быть устаревшими."
+          />
+        </CardBody>
+      ) : null}
       {loading ? (
         <CardBody>
           <SkeletonTable rows={5} cols={4} label="Загружаем последние действия" />
@@ -99,7 +111,9 @@ export function RecentActivity({
           variant="initial"
           title={error.includes(' 403') ? 'Нет прав на просмотр журнала' : 'Журнал не загрузился'}
           description={
-            error.includes(' 403') ? 'Обратитесь к администратору за правом audit:view.' : error
+            error.includes(' 403')
+              ? 'Обратитесь к администратору за правом audit:view.'
+              : 'Не удалось получить журнал действий. Повторите попытку позже.'
           }
         />
       ) : filtered.length === 0 ? (

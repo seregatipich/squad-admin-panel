@@ -5,7 +5,9 @@ import {
   BANNED_NAME_NICK_MAX,
   BANNED_NAME_PATTERN_MAX,
   type BannedNameRuleForMatch,
+  createBannedNameRegex,
   findBannedNameRuleMatch,
+  foldBannedNameText,
   isBannedNameAction,
   isBannedNameMatchType,
   isSafeBannedNameRegex,
@@ -127,6 +129,114 @@ describe('isSafeBannedNameRegex', () => {
 
   it('caps a checked nickname well above the Steam 32-character name limit', () => {
     expect(BANNED_NAME_NICK_MAX).toBe(64);
+  });
+});
+
+// Flat chains need no repeated group: `a*a*…a*b` hung the API for >20 s on a
+// 16-character nickname, `(?:a|aa)` × 24 for ~40 s on 64 characters.
+describe('isSafeBannedNameRegex flat backtracking chains', () => {
+  it.each([
+    ['40 overlapping stars', `${'a*'.repeat(40)}b`],
+    ['four overlapping stars', 'a*a*a*a*b'],
+    ['four dot-stars', '.*.*.*.*x'],
+    ['four overlapping bounded repeats', `${'a{0,64}'.repeat(4)}b`],
+    ['overlapping classes', '[a-c]+[b-d]+[c-e]+[a-e]+!'],
+    ['case-folded overlap', 'A+a+A+a+b'],
+    ['digits overlap \\w', '\\w+\\d+\\w+\\d+!'],
+    ['hex escape overlaps its literal', '\\x61+a+\\x61+a+b'],
+    ['unicode property overlaps', '\\p{L}+x+\\p{L}+x+!'],
+    ['optional chain', `${'a?'.repeat(24)}${'a'.repeat(24)}`],
+    ['alternation groups in sequence', `${'(?:a|aa)'.repeat(20)}b`],
+    ['repeats plus alternation groups', `${'(?:a|aa)'.repeat(6)}.*.*b`],
+  ])('refuses %s', (_label, pattern) => {
+    expect(() => new RegExp(pattern, 'iu')).not.toThrow();
+    expect(isSafeBannedNameRegex(pattern)).toBe(false);
+    expect(validateBannedNamePattern(pattern, 'regex')).toEqual({
+      ok: false,
+      error: 'pattern_unsafe_regex',
+    });
+  });
+
+  it.each([
+    '^admin$',
+    '(?:a|@)dm[i1!]n',
+    'n+[i1!|]+g+[e3]+r+',
+    'h[i1]tl[e3]r',
+    '.*hitler.*',
+    '.*foo.*bar.*',
+    '^.*(?:admin|админ).*$',
+    '^\\[.*\\].*admin',
+    '\\p{Script=Cyrillic}{3,}',
+    '[0-9]{5,}',
+    '^.{0,2}$',
+    '(?:discord\\.gg|t\\.me)/\\w+',
+    '^\\s*$',
+    '^[^a-zA-Zа-яА-Я0-9]+$',
+    '(?:fuck|shit|bitch|cunt|whore|slut|nigger|faggot|retard|hitler|nazi|zov)',
+    '\\b[zз][oо0][vв]\\b',
+    '[\\u200B-\\u200F]',
+    'adm[i1]n\\d+',
+  ])('accepts the realistic rule %s', (pattern) => {
+    expect(isSafeBannedNameRegex(pattern)).toBe(true);
+    expect(validateBannedNamePattern(pattern, 'regex')).toEqual({ ok: true });
+  });
+
+  it('keeps every accepted worst case fast on a maximum-length nickname', () => {
+    const worstAccepted = [
+      'a*a*a*b',
+      '.*.*.*x',
+      `${'a?'.repeat(15)}${'a'.repeat(15)}b`,
+      `${'(?:a|aa)'.repeat(12)}b`,
+    ];
+    for (const pattern of worstAccepted) {
+      expect(isSafeBannedNameRegex(pattern), pattern).toBe(true);
+      const started = performance.now();
+      matchBannedName(pattern, 'regex', 'a'.repeat(BANNED_NAME_NICK_MAX));
+      expect(performance.now() - started, pattern).toBeLessThan(1_000);
+    }
+  });
+});
+
+describe('banned-name regex Unicode mode', () => {
+  it('runs Unicode property escapes, which never match without the u flag', () => {
+    expect(matchBannedName('^\\p{Script=Cyrillic}+$', 'regex', 'Админ')).toBe(true);
+    expect(matchBannedName('^\\p{Script=Cyrillic}+$', 'regex', 'Admin')).toBe(false);
+  });
+
+  it('keeps legacy patterns that are only valid without the u flag', () => {
+    expect(validateBannedNamePattern('admin\\-\\d', 'regex')).toEqual({ ok: true });
+    expect(matchBannedName('admin\\-\\d', 'regex', 'ADMIN-7')).toBe(true);
+    expect(createBannedNameRegex('admin\\-\\d')?.flags).toBe('i');
+    expect(createBannedNameRegex('admin\\d')?.flags).toBe('iu');
+  });
+
+  it('refuses an unsafe or invalid pattern in createBannedNameRegex', () => {
+    expect(createBannedNameRegex('(a+)+$')).toBeNull();
+    expect(createBannedNameRegex('[unclosed')).toBeNull();
+  });
+});
+
+describe('foldBannedNameText', () => {
+  it('folds full-width letters, strips invisible characters and lower-cases', () => {
+    expect(foldBannedNameText('ＡＤＭＩＮ')).toBe('admin');
+    expect(foldBannedNameText('ad\u200Bm\u200Din\uFEFF')).toBe('admin');
+    expect(foldBannedNameText('Ад\u00ADмин')).toBe('админ');
+  });
+
+  it('makes exact and substring rules see through the folding', () => {
+    expect(matchBannedName('admin', 'exact', 'ＡＤＭＩＮ')).toBe(true);
+    expect(matchBannedName('admin', 'exact', 'ad\u200Bmin')).toBe(true);
+    expect(matchBannedName('ＨＡＣＫ', 'substring', 'pro-hack-er')).toBe(true);
+    expect(matchBannedName('hack', 'substring', 'proh\u2060acker')).toBe(true);
+  });
+
+  it('never lets a pattern made only of invisible characters match every nickname', () => {
+    expect(matchBannedName('\u200B', 'substring', 'anyone')).toBe(false);
+  });
+
+  it('leaves regex rules on the raw nickname so they can target invisible characters', () => {
+    expect(matchBannedName('[\\u200B-\\u200F]', 'regex', 'ad\u200Bmin')).toBe(true);
+    expect(matchBannedName('[\\u200B-\\u200F]', 'regex', 'admin')).toBe(false);
   });
 });
 

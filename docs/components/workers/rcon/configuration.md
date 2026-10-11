@@ -32,6 +32,7 @@
 | Command queue pending reclaim interval | 30 000 ms | `RconCommandQueue` |
 | Initial reconnect backoff | 1 000 ms | `PerServerSupervisor` |
 | Max reconnect backoff | 60 000 ms | `PerServerSupervisor` |
+| Stable connection (backoff resets to the initial value after a session this long) | 60 000 ms | `PerServerSupervisor` (`stableConnectionMs`) |
 | `rcon:status` TTL | 300 s | `StatusPublisher.writeStatus` |
 | Heartbeat interval | 5 000 ms | `startHeartbeat` default |
 | Heartbeat TTL | 30 s | `HEARTBEAT_TTL_SECONDS` |

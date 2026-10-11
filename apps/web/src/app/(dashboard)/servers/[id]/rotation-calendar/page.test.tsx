@@ -164,6 +164,10 @@ describe('RotationCalendarPage', () => {
     if (!addEntryButton) throw new Error('add entry button not found');
     fireEvent.click(addEntryButton);
     expect(await screen.findByText('Новая смена')).toBeInTheDocument();
+    // The default time sits on a day of the current week, which may be past.
+    fireEvent.change(screen.getByLabelText('Время (UTC)'), {
+      target: { value: '2099-01-01T10:00' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     await waitFor(() => expect(screen.getByText('Запись создана')).toBeInTheDocument());
 
@@ -508,5 +512,176 @@ describe('RotationCalendarPage — disabled entries stay visible (#634)', () => 
     fireEvent.click(enableButton);
     await waitFor(() => expect(enabled).toBe(true));
     expect(await screen.findByText('Запланировано')).toBeInTheDocument();
+  });
+});
+
+describe('RotationCalendarPage — ошибки, гонки и повторные нажатия', () => {
+  const entryDate = () => {
+    const date = new Date();
+    date.setUTCHours(12, 0, 0, 0);
+    return date;
+  };
+
+  const calendarBody = (entries: object[]) =>
+    JSON.stringify({ entries, history: [], profiles: [], warnings: {}, can_edit: true });
+
+  async function renderCalendar() {
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <RotationCalendarPage params={Promise.resolve({ id: 'server-1' })} />
+        </Suspense>,
+      );
+    });
+  }
+
+  it('сбой загрузки календаря — это ошибка, а не пустая неделя и не «Только просмотр»', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes('/rotation-schedule')
+            ? new Response('down', { status: 503 })
+            : new Response(JSON.stringify({ rows: [] }), { status: 200 }),
+        ),
+      ),
+    );
+    await renderCalendar();
+
+    expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByTestId('rotation-calendar-grid')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Только просмотр/)).not.toBeInTheDocument();
+  });
+
+  it('после мутации перезагружается неделя, открытая сейчас, а не та, что была при клике', async () => {
+    let releasePatch: (response: Response) => void = () => {};
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/rotation-schedule') && init?.method === 'PATCH') {
+        return new Promise<Response>((resolve) => {
+          releasePatch = resolve;
+        });
+      }
+      if (url.includes('/rotation-schedule')) {
+        return Promise.resolve(
+          new Response(
+            calendarBody([
+              {
+                id: 'entry-1',
+                scheduled_at: entryDate().toISOString(),
+                layer: 'Yehorivka RAAS v11',
+                mode: 'set_next',
+                enabled: true,
+              },
+            ]),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ rows: [] }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await renderCalendar();
+    await screen.findByTestId('rotation-calendar-grid');
+
+    fireEvent.click(screen.getByRole('button', { name: 'выключить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Неделя →' }));
+    const calendarFroms = () =>
+      fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes('/rotation-schedule?'))
+        .map((url) => new URL(url, 'http://localhost').searchParams.get('from'));
+    await waitFor(() => expect(calendarFroms()).toHaveLength(2));
+    const [thisWeek, nextWeek] = calendarFroms();
+
+    await act(async () => {
+      releasePatch(new Response('{}', { status: 200 }));
+    });
+
+    await waitFor(() => expect(calendarFroms()).toHaveLength(3));
+    expect(calendarFroms().at(-1)).toBe(nextWeek);
+    expect(nextWeek).not.toBe(thisWeek);
+  });
+
+  it('второй клик по «удалить» не шлёт второй DELETE, пока первый в пути', async () => {
+    let releaseDelete: (response: Response) => void = () => {};
+    let deletes = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes('/rotation-schedule') && init?.method === 'DELETE') {
+          deletes += 1;
+          return new Promise<Response>((resolve) => {
+            releaseDelete = resolve;
+          });
+        }
+        if (url.includes('/rotation-schedule')) {
+          return Promise.resolve(
+            new Response(
+              calendarBody([
+                {
+                  id: 'entry-1',
+                  scheduled_at: entryDate().toISOString(),
+                  layer: 'Yehorivka RAAS v11',
+                  mode: 'set_next',
+                  enabled: true,
+                },
+              ]),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify({ rows: [] }), { status: 200 }));
+      }),
+    );
+    await renderCalendar();
+    const grid = await screen.findByTestId('rotation-calendar-grid');
+
+    await act(async () => {
+      fireEvent.click(within(grid).getByRole('button', { name: 'удалить' }));
+    });
+    expect(within(grid).getByRole('button', { name: 'удалить' })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(within(grid).getByRole('button', { name: 'удалить' }));
+    });
+    expect(deletes).toBe(1);
+
+    await act(async () => {
+      releaseDelete(new Response('{}', { status: 200 }));
+    });
+  });
+
+  it('время смены в прошлом блокирует создание и объясняет почему', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            url.includes('/rotation-schedule')
+              ? calendarBody([])
+              : JSON.stringify({ rows: [{ name: 'Yehorivka RAAS v11' }] }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    await renderCalendar();
+    await screen.findByTestId('rotation-calendar-grid');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Добавить смену ротации' })[0]!);
+    await screen.findByText('Новая смена');
+    fireEvent.change(screen.getByLabelText('Время (UTC)'), {
+      target: { value: '2020-01-01T10:00' },
+    });
+
+    expect(
+      screen.getByText('Это время уже прошло: выберите момент в будущем.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Время (UTC)'), {
+      target: { value: '2099-01-01T10:00' },
+    });
+    expect(screen.getByRole('button', { name: 'Создать' })).toBeEnabled();
   });
 });

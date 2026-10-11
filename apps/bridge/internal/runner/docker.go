@@ -2,6 +2,8 @@ package runner
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,12 +12,51 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
+
+// ErrBusy is returned when a long-running maintenance operation (depot update,
+// backup run, backup restore) is refused because a conflicting one is already
+// in flight in this process. Callers map it to a runtime error and may retry
+// once the running operation finishes.
+var ErrBusy = errors.New("operation already in progress")
+
+// Maintenance operations that must not overlap, keyed by the resource they
+// mutate: the depot update writes the squad-depot volume, while backup run and
+// backup restore share the restic repository and the database/Redis state (a
+// backup taken during a restore would snapshot a half-restored dataset).
+const (
+	exclusiveDepot  = "depot"
+	exclusiveBackup = "backup"
+)
+
+var (
+	exclusiveMu       sync.Mutex
+	exclusiveInFlight = map[string]string{}
+)
+
+// acquireExclusive claims the exclusion group for operation and returns the
+// release func. It refuses immediately with ErrBusy (naming the operation that
+// holds the group) instead of queueing: these operations stream for minutes,
+// so a queued caller would only hit its own timeout.
+func acquireExclusive(group, operation string) (release func(), err error) {
+	exclusiveMu.Lock()
+	defer exclusiveMu.Unlock()
+	if holder, busy := exclusiveInFlight[group]; busy {
+		return nil, fmt.Errorf("%w: %s cannot start while %s is running", ErrBusy, operation, holder)
+	}
+	exclusiveInFlight[group] = operation
+	return func() {
+		exclusiveMu.Lock()
+		defer exclusiveMu.Unlock()
+		delete(exclusiveInFlight, group)
+	}, nil
+}
 
 type DockerRunner struct {
 	Bin string
@@ -862,14 +903,27 @@ func (d *DockerRunner) VolumeEnsure(ctx context.Context, name string) error {
 	return nil
 }
 
+// DepotUpdate runs the depot-init job that updates the squad-depot volume via
+// steamcmd and streams its output. Only one update may run at a time: a second
+// call is refused with ErrBusy because two steamcmd processes would write the
+// same volume.
 func (d *DockerRunner) DepotUpdate(
 	ctx context.Context,
 	onStdout, onStderr func([]byte),
 ) (int, error) {
+	release, err := acquireExclusive(exclusiveDepot, "depot_update")
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	if err := d.VolumeEnsure(ctx, validate.DepotVolumeName); err != nil {
 		return 0, err
 	}
-	jobName := fmt.Sprintf("squad-depot-init-%s", time.Now().UTC().Format("20060102150405"))
+	var nonce [4]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return 0, fmt.Errorf("depot job name: %w", err)
+	}
+	jobName := fmt.Sprintf("squad-depot-init-%s-%s", time.Now().UTC().Format("20060102150405"), hex.EncodeToString(nonce[:]))
 	if err := validate.ContainerName(jobName); err != nil {
 		return 0, err
 	}
@@ -1077,7 +1131,8 @@ func (d *DockerRunner) BackupSnapshots(ctx context.Context) ([]BackupSnapshot, e
 // entrypoint is overridden because the resticker entrypoint turns any argument
 // into `exec restic "$@"`, so passing `backup` as a command would run a bare
 // `restic backup` with no sources and skip all of that. Streams progress;
-// returns the exit code.
+// returns the exit code. Refused with ErrBusy while another backup run or a
+// restore is in flight.
 func (d *DockerRunner) BackupRun(
 	ctx context.Context,
 	onStdout, onStderr func([]byte),
@@ -1086,6 +1141,11 @@ func (d *DockerRunner) BackupRun(
 	if err != nil {
 		return 0, err
 	}
+	release, err := acquireExclusive(exclusiveBackup, "backup_run")
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	args := append(composeBackupArgs(target),
 		"run", "--rm",
 		"--entrypoint", "/usr/local/bin/backup", "backup",
@@ -1099,7 +1159,8 @@ func (d *DockerRunner) BackupRun(
 // dataset. The snapshot id is validated to a restic id (or "latest") before it
 // reaches the shell, so it cannot smuggle extra arguments. The script gets the
 // same compose file and env files as the other backup RPCs (see restoreEnv).
-// Streams progress; returns the script exit code.
+// Streams progress; returns the script exit code. Refused with ErrBusy while a
+// backup run or another restore is in flight.
 func (d *DockerRunner) BackupRestore(
 	ctx context.Context,
 	snapshotID string,
@@ -1112,6 +1173,11 @@ func (d *DockerRunner) BackupRestore(
 	if err := validate.ResticSnapshotID(snapshotID); err != nil {
 		return 0, err
 	}
+	release, err := acquireExclusive(exclusiveBackup, "backup_restore")
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	script := filepath.Join(target.dir, "scripts", "restore.sh")
 	args := []string{script, "--apply", "--snapshot", snapshotID}
 	return d.R.Stream(ctx, "bash", args, restoreEnv(target), onStdout, onStderr)

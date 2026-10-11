@@ -28,7 +28,7 @@ Idempotent rotator for the `diagnostic_events` daily partitions.
 - **Input**: a `postgres-js` `Sql` instance (the worker passes its own `postgres(databaseUrl, { max: 1 })` connection).
 - **Output**: `Promise<void>`.
 - **Side effects on Postgres**:
-  - Issues four `CREATE TABLE IF NOT EXISTS diagnostic_events_<YYYYMMDD> PARTITION OF diagnostic_events FOR VALUES FROM ('<from>') TO ('<from + 1 day>');` for offsets `[-1, 0, +1, +2]` from today (UTC dates from `Date#toISOString().slice(0, 10)`).
+  - Issues four `CREATE TABLE IF NOT EXISTS diagnostic_events_<YYYYMMDD> PARTITION OF diagnostic_events FOR VALUES FROM ('<from>') TO ('<from + 1 day>');` for offsets `[-1, 0, +1, +2]` from today (UTC days; bounds are explicit `'<yyyy-mm-dd>T00:00:00Z'` timestamps built by `utcDayBound`).
   - Issues `DROP TABLE IF EXISTS diagnostic_events_<YYYYMMDD>;` for every child of `diagnostic_events` whose `relname` sorts strictly before yesterday's `diagnostic_events_<YYYYMMDD>` (24h retention).
 - **Side effects on logs**: one `info` line per CREATE (`ensured diag partition`) and one per DROP (`dropped stale diag partition`), each with a `partname` field.
 - **Errors**: any DDL error or query error propagates to the caller. The worker's hourly `tick()` logs and continues.

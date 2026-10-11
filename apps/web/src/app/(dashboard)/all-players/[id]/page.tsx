@@ -22,6 +22,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
+import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { isUuid } from '@/lib/uuid';
 import { AltsSection } from './AltsSection';
@@ -63,7 +64,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const validPlayerId = isUuid(playerId);
   const {
     data,
-    errorMessage: err,
+    error: loadError,
     refresh: refreshPlayer,
   } = useApiResource<PlayerResponse>(validPlayerId ? `/api/v1/players/${playerId}` : null);
   const { data: meData, refresh: refreshMe } = useApiResource<Me>(
@@ -88,6 +89,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   }, [eosCopied]);
 
   /** «Повторить» повторяет ровно те же два запроса, что и загрузка при открытии. */
+  const err = loadError ? describeLoadError(loadError) : null;
   const load = () => {
     void refreshPlayer();
     void refreshMe();
@@ -140,9 +142,11 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
   const canViewIps = me?.permissions.includes('player:view_ips') ?? false;
   const canUnban = me?.permissions.includes('mod:unban') ?? false;
+  const canSetFlags = me?.permissions.includes('player:set_flags') ?? false;
   const canAccessPanel = me?.permissions.includes('player:view') ?? false;
   const canManageEconomy = me?.can_manage_economy ?? false;
   const canViewServers = me?.permissions.includes('server:view') ?? false;
+  const canViewEvents = me?.permissions.includes('events:view') ?? false;
 
   async function copyEosId() {
     if (!player.eos_id) return;
@@ -209,7 +213,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
 
       <NickBanSection nick={player.canonical_name} refreshKey={nickBanRefreshKey} />
 
-      <PlayerMarks playerId={playerId} />
+      <PlayerMarks playerId={playerId} canEdit={canSetFlags} />
 
       <WhitelistQuickAction
         playerId={playerId}
@@ -377,9 +381,11 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
             <NotesSection playerId={playerId} me={me} />
           </Collapsible>
 
-          <Collapsible defaultOpen>
-            <ChatHistorySection playerId={playerId} />
-          </Collapsible>
+          {canViewEvents ? (
+            <Collapsible defaultOpen>
+              <ChatHistorySection playerId={playerId} />
+            </Collapsible>
+          ) : null}
 
           <Collapsible defaultOpen>
             <NameHistorySection names={names} canBan={canBan} onBanName={setBanTarget} />
@@ -429,7 +435,7 @@ function initials(name: string): string {
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((w) => w[0] ?? '')
+    .map((w) => Array.from(w)[0] ?? '')
     .join('')
     .toUpperCase();
 }

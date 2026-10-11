@@ -43,6 +43,17 @@ describe('RoleExpiryDateField', () => {
     expect(onChange).toHaveBeenCalledWith('');
   });
 
+  it('does not offer a day that has already ended in UTC', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-11T03:00:00.000Z'));
+    try {
+      render(<TestRoleExpiryDateField value="" onChange={vi.fn()} />);
+      expect(screen.getByTestId('role-expiry-native-date')).toHaveAttribute('min', '2026-10-11');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('forwards the ISO day chosen in the native calendar', () => {
     const onChange = vi.fn();
     render(<TestRoleExpiryDateField value="" onChange={onChange} />);

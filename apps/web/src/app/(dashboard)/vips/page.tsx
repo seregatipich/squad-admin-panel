@@ -48,6 +48,12 @@ interface RoleAssignmentRow {
   last_seen_at: string;
 }
 
+/** Page size of `GET /api/v1/role-assignments` (`ROLE_ASSIGNMENTS_LIMIT_MAX`): a full page may be cut short. */
+const ROLE_ASSIGNMENTS_PAGE_LIMIT = 1000;
+
+/** Largest `within_days` the API accepts. */
+const EXPIRING_SOON_MAX_DAYS = 365;
+
 interface VipsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
@@ -83,29 +89,44 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
   const token = jar.get(SESSION_COOKIE)?.value;
   const cookie = token ? `${SESSION_COOKIE}=${token}` : '';
 
+  const expiringSoon = params.expiring_soon === 'true';
+
+  // Reminder windows drive the «истекает» badge (VIPSUB-4, #170); fall back
+  // to the server-side default when the settings endpoint is unavailable.
+  // They are read first because the «Истекают скоро» filter must use the same
+  // window as the badge.
+  const economySettings = await apiFetch<{ vip_expiry_windows_days?: number[] }>(
+    '/api/v1/settings/economy',
+    { cookie },
+  ).catch(() => null);
+  const economyWindows = economySettings?.vip_expiry_windows_days;
+  const expiryWindows = Array.isArray(economyWindows)
+    ? economyWindows
+    : DEFAULT_VIP_EXPIRY_WINDOWS_DAYS;
+
   const query = new URLSearchParams();
   if (params.role_id) query.set('role_id', params.role_id);
-  const expiringSoon = params.expiring_soon === 'true';
-  if (expiringSoon) query.set('expiring_soon', 'true');
+  if (expiringSoon) {
+    query.set('expiring_soon', 'true');
+    const widestWindowDays = Math.max(...(expiryWindows.length > 0 ? expiryWindows : [0]));
+    if (widestWindowDays >= 1) {
+      query.set(
+        'within_days',
+        String(Math.min(Math.ceil(widestWindowDays), EXPIRING_SOON_MAX_DAYS)),
+      );
+    }
+  }
   const qs = query.toString();
 
-  const [assignmentsResult, rolesResult, economyResult] = await Promise.allSettled([
+  const [assignmentsResult, rolesResult] = await Promise.allSettled([
     apiFetch<RoleAssignmentRow[]>(`/api/v1/role-assignments${qs ? `?${qs}` : ''}`, { cookie }),
     apiFetch<RoleOption[]>('/api/v1/roles', { cookie }),
-    apiFetch<{ vip_expiry_windows_days?: number[] }>('/api/v1/settings/economy', { cookie }),
   ]);
 
   const loadFailed = assignmentsResult.status === 'rejected';
   const rows = assignmentsResult.status === 'fulfilled' ? assignmentsResult.value : [];
   const roleOptions = rolesResult.status === 'fulfilled' ? rolesResult.value : [];
-
-  // Reminder windows drive the «истекает» badge (VIPSUB-4, #170); fall back
-  // to the server-side default when the settings endpoint is unavailable.
-  const economyWindows =
-    economyResult.status === 'fulfilled' ? economyResult.value.vip_expiry_windows_days : undefined;
-  const expiryWindows = Array.isArray(economyWindows)
-    ? economyWindows
-    : DEFAULT_VIP_EXPIRY_WINDOWS_DAYS;
+  const truncated = rows.length >= ROLE_ASSIGNMENTS_PAGE_LIMIT;
 
   const filtersApplied = Boolean(params.role_id) || expiringSoon;
 
@@ -114,7 +135,12 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
       <PageHeader
         title="VIP-роли"
         subtitle="Реестр игроков с выданной ролью панели: срок действия, комментарий к выдаче и последний визит."
-        meta={<span>Игроков: {rows.length}</span>}
+        meta={
+          <span>
+            Игроков: {rows.length}
+            {truncated ? '+' : ''}
+          </span>
+        }
       />
 
       <form method="GET" className="flex flex-wrap items-center gap-2">
@@ -141,6 +167,14 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
         </Button>
         {filtersApplied ? <ButtonLink href="/vips">Сбросить фильтр</ButtonLink> : null}
       </form>
+
+      {truncated ? (
+        <InlineBanner
+          tone="warn"
+          title={`Показаны первые ${ROLE_ASSIGNMENTS_PAGE_LIMIT} игроков.`}
+          description="Реестр длиннее одной страницы: сузьте список фильтром по роли или сроку."
+        />
+      ) : null}
 
       {loadFailed ? (
         <InlineBanner

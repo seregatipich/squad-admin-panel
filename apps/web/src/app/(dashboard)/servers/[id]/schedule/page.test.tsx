@@ -235,7 +235,7 @@ describe('SchedulePage', () => {
     expect(submit).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2026-08-01T05:00' },
+      target: { value: '2099-08-01T05:00' },
     });
     expect(submit).toBeEnabled();
   });
@@ -376,13 +376,13 @@ describe('SchedulePage', () => {
       target: { value: 'UTC restart' },
     });
     fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2026-08-01T18:00' },
+      target: { value: '2099-08-01T18:00' },
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
     });
     await screen.findByText('Задача создана');
-    expect(posts[0]?.body.scheduled_at).toBe('2026-08-01T18:00:00.000Z');
+    expect(posts[0]?.body.scheduled_at).toBe('2099-08-01T18:00:00.000Z');
   });
 
   it('blocks a broadcast whose pending text would exceed the message length or rotation limits', async () => {
@@ -408,5 +408,238 @@ describe('SchedulePage', () => {
 
     fireEvent.change(input, { target: { value: 'eleventh' } });
     expect(submit).toBeDisabled();
+  });
+});
+
+describe('SchedulePage — ошибки, гонки и повторные нажатия', () => {
+  const taskFor = (serverId: string, name: string, extra: object = {}) => ({
+    ...TASKS[0],
+    id: `task-${serverId}`,
+    server_id: serverId,
+    name,
+    ...extra,
+  });
+
+  function stubPerServer(handlers: {
+    list: (serverId: string) => Promise<Response>;
+    onDelete?: (url: string) => Promise<Response>;
+    onPost?: (url: string) => Promise<Response>;
+  }) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const match = /\/api\/v1\/servers\/([^/]+)\/scheduled-tasks/.exec(url);
+        if (url.includes('/scheduled-tasks/history')) {
+          return Promise.resolve(new Response(JSON.stringify({ runs: [] }), { status: 200 }));
+        }
+        if (match && init?.method === 'DELETE') {
+          return handlers.onDelete?.(url) ?? Promise.resolve(new Response('{}', { status: 200 }));
+        }
+        if (match && init?.method === 'POST') {
+          return handlers.onPost?.(url) ?? Promise.resolve(new Response('{}', { status: 201 }));
+        }
+        if (match) return handlers.list(match[1] as string);
+        if (url.startsWith('/api/v1/layers')) {
+          return Promise.resolve(new Response(JSON.stringify(LAYERS_POOL), { status: 200 }));
+        }
+        if (url.startsWith('/api/v1/servers')) {
+          return Promise.resolve(new Response(JSON.stringify(SERVERS), { status: 200 }));
+        }
+        if (url.startsWith('/api/v1/message-templates')) {
+          return Promise.resolve(new Response(JSON.stringify(TEMPLATES), { status: 200 }));
+        }
+        return Promise.resolve(new Response('not found', { status: 404 }));
+      }),
+    );
+  }
+
+  const listResponse = (tasks: object[]) =>
+    Promise.resolve(
+      new Response(JSON.stringify({ tasks, capabilities: CAPABILITIES }), { status: 200 }),
+    );
+
+  it('сбой загрузки показывается ошибкой, а не «Только просмотр» и не «Задач нет»', async () => {
+    mockFetch(CAPABILITIES, { fail: 'list' });
+    await renderPage();
+
+    expect(await screen.findByText('Не удалось загрузить расписание')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByText(/Только просмотр/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Задач нет')).not.toBeInTheDocument();
+  });
+
+  it('ответ предыдущего сервера не попадает на страницу текущего', async () => {
+    let releaseA: (response: Response) => void = () => {};
+    stubPerServer({
+      list: (serverId) =>
+        serverId === 'srv-a'
+          ? new Promise<Response>((resolve) => {
+              releaseA = resolve;
+            })
+          : listResponse([taskFor('srv-b', 'Task of B')]),
+    });
+    const paramsA = Promise.resolve({ id: 'srv-a' });
+    const paramsB = Promise.resolve({ id: 'srv-b' });
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      view = render(
+        <Suspense fallback={null}>
+          <SchedulePage params={paramsA} />
+        </Suspense>,
+      );
+    });
+    await act(async () => {
+      view?.rerender(
+        <Suspense fallback={null}>
+          <SchedulePage params={paramsB} />
+        </Suspense>,
+      );
+    });
+    expect(await screen.findByText('Task of B')).toBeInTheDocument();
+
+    await act(async () => {
+      releaseA(
+        new Response(
+          JSON.stringify({ tasks: [taskFor('srv-a', 'Task of A')], capabilities: CAPABILITIES }),
+          { status: 200 },
+        ),
+      );
+    });
+
+    expect(screen.queryByText('Task of A')).not.toBeInTheDocument();
+    expect(screen.getByText('Task of B')).toBeInTheDocument();
+  });
+
+  it('кнопка «удалить» блокируется, пока запрос идёт, и второй DELETE не уходит', async () => {
+    let releaseDelete: (response: Response) => void = () => {};
+    let deletes = 0;
+    stubPerServer({
+      list: () => listResponse([taskFor('srv-1', 'Nightly restart')]),
+      onDelete: () => {
+        deletes += 1;
+        return new Promise<Response>((resolve) => {
+          releaseDelete = resolve;
+        });
+      },
+    });
+    await renderPage();
+    const button = await screen.findByRole('button', { name: 'удалить' });
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole('button', { name: 'удалить' })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'удалить' }));
+    });
+    expect(deletes).toBe(1);
+
+    await act(async () => {
+      releaseDelete(new Response('{}', { status: 200 }));
+    });
+  });
+
+  it('удаление оповещения просит подтверждение и предупреждает о копиях на других серверах', async () => {
+    let deletes = 0;
+    stubPerServer({
+      list: () =>
+        listResponse([
+          taskFor('srv-1', 'Hourly notice', {
+            task_type: 'broadcast',
+            params: { message: 'Hello' },
+          }),
+        ]),
+      onDelete: () => {
+        deletes += 1;
+        return Promise.resolve(new Response('{}', { status: 200 }));
+      },
+    });
+    await renderPage();
+
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'удалить' }));
+    });
+    expect(await screen.findByText(/копии на других серверах останутся/)).toBeInTheDocument();
+    expect(deletes).toBe(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    });
+    expect(deletes).toBe(1);
+  });
+
+  it('называет серверы, на которых оповещение создано копиями (also_created)', async () => {
+    stubPerServer({
+      list: () => listResponse([]),
+      onPost: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 'new-task',
+              also_created: [{ id: 'copy-1', server_id: 'srv-2' }],
+            }),
+            { status: 201 },
+          ),
+        ),
+    });
+    await renderPage();
+    await screen.findByTestId('scheduled-tasks-list');
+    await selectBroadcast();
+    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
+      target: { value: 'Fanout' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Текст оповещения'), {
+      target: { value: 'Hello' },
+    });
+    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
+      target: { value: '2099-08-01T18:00' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
+    });
+
+    expect(await screen.findByText(/Копии созданы на серверах: Bravo/)).toBeInTheDocument();
+  });
+
+  it('время в прошлом блокирует создание разовой задачи и объясняет почему', async () => {
+    await renderPage();
+    await screen.findByTestId('scheduled-tasks-list');
+    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
+      target: { value: 'Late' },
+    });
+    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
+      target: { value: '2020-01-01T05:00' },
+    });
+
+    expect(
+      screen.getByText('Это время уже прошло: выберите момент в будущем.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeDisabled();
+  });
+
+  it('невалидная дата в истории не роняет страницу', async () => {
+    stubPerServer({ list: () => listResponse([]) });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/scheduled-tasks/history')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                runs: [{ ...RUNS[0], executed_at: 'не-дата' }],
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.endsWith('/scheduled-tasks')) {
+          return listResponse([]);
+        }
+        return Promise.resolve(new Response(JSON.stringify(LAYERS_POOL), { status: 200 }));
+      }),
+    );
+    await renderPage();
+
+    expect(await screen.findByText('не-дата')).toBeInTheDocument();
   });
 });

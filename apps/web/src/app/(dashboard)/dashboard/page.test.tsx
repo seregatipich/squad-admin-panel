@@ -25,9 +25,13 @@ vi.mock('@/components/DepotUpdateModal', () => ({
 }));
 vi.mock('@/components/UpdateProgressModal', () => ({ UpdateProgressModal: () => null }));
 vi.mock('@/components/DiskBreakdownModal', () => ({ DiskBreakdownModal: () => null }));
-vi.mock('@/components/DockerPruneButton', () => ({ DockerPruneButton: () => null }));
+vi.mock('@/components/DockerPruneButton', () => ({
+  DockerPruneButton: () => <span>кнопка очистки Docker</span>,
+}));
 vi.mock('@/components/MetricHistoryModal', () => ({ MetricHistoryModal: () => null }));
-vi.mock('@/components/RestartBridgeButton', () => ({ RestartBridgeButton: () => null }));
+vi.mock('@/components/RestartBridgeButton', () => ({
+  RestartBridgeButton: () => <span>кнопка перезапуска моста</span>,
+}));
 vi.mock('@/lib/format', () => ({
   formatBytes: vi.fn((v: number) => `${v}B`),
   formatBytesPerSec: vi.fn((v: number) => `${v}B/s`),
@@ -75,6 +79,8 @@ const AUDIT = [
   },
 ];
 
+const ALL_PERMISSIONS = ['host:manage', 'server:restart', 'server:view', 'events:view'];
+
 interface FetchCall {
   url: string;
   init?: RequestInit;
@@ -89,6 +95,7 @@ type RouteBody = { status?: number; body?: unknown };
 function stubFetch(routes: Record<string, RouteBody>): FetchCall[] {
   const calls: FetchCall[] = [];
   const defaults: Record<string, RouteBody> = {
+    '/api/v1/me': { body: { permissions: ALL_PERMISSIONS } },
     '/api/v1/host/bridge-status': { body: { connected: true, version: '1.0', round_trip_ms: 3 } },
     '/api/v1/host/info': { body: null, status: 500 },
     '/api/v1/host/metrics': { body: null, status: 500 },
@@ -707,5 +714,70 @@ describe('DashboardPage', () => {
     expect(screen.getByText('worker-scheduler')).toBeInTheDocument();
     // The other three hardcoded names still show up as missing heartbeats.
     expect(screen.getByText('worker-log-ingest')).toBeInTheDocument();
+  });
+});
+
+describe('DashboardPage — failed polls never keep stale data (DASH-545)', () => {
+  async function refresh() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    });
+  }
+
+  it('replaces the server tiles with a dash instead of the last good numbers', async () => {
+    stubFetch({});
+    await renderDashboard();
+    expect(screen.getAllByText('42').length).toBeGreaterThan(0);
+
+    stubFetch({ '/api/v1/servers': { status: 503 } });
+    await refresh();
+
+    expect(screen.queryAllByText('42')).toHaveLength(0);
+    expect(screen.getByText('Серверы: не удалось получить список')).toBeInTheDocument();
+    expect(screen.getAllByText('список серверов недоступен').length).toBe(2);
+  });
+
+  it('does not report every expected worker as down when the workers list failed', async () => {
+    stubFetch({ '/api/v1/health/workers': { status: 500 } });
+    await renderDashboard();
+
+    expect(screen.getByText('Не удалось получить список воркеров')).toBeInTheDocument();
+    expect(screen.queryByText('нет heartbeat')).not.toBeInTheDocument();
+    expect(screen.getByText('3 из 3 здоровы')).toBeInTheDocument();
+  });
+
+  it('marks the activity feed as stale when a refresh fails but old rows remain', async () => {
+    stubFetch({});
+    await renderDashboard();
+    expect(screen.getByText('server.restart')).toBeInTheDocument();
+
+    stubFetch({ '/api/v1/audit': { status: 500 } });
+    await refresh();
+
+    expect(screen.getByText('server.restart')).toBeInTheDocument();
+    expect(screen.getByText('Журнал не обновился')).toBeInTheDocument();
+  });
+});
+
+describe('DashboardPage — controls follow the viewer permissions', () => {
+  it('hides host actions, restart and the analytics panels without the permissions', async () => {
+    stubFetch({ '/api/v1/me': { body: { permissions: [] } } });
+    await renderDashboard();
+
+    await screen.findByText('Первый');
+    expect(screen.queryByText('кнопка очистки Docker')).not.toBeInTheDocument();
+    expect(screen.queryByText('кнопка перезапуска моста')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Перезапуск' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Аналитика')).not.toBeInTheDocument();
+    expect(screen.queryByText('Голосования')).not.toBeInTheDocument();
+  });
+
+  it('shows host actions and restart to a holder of host:manage and server:restart', async () => {
+    stubFetch({});
+    await renderDashboard();
+
+    expect(screen.getByText('кнопка очистки Docker')).toBeInTheDocument();
+    expect(screen.getByText('кнопка перезапуска моста')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Перезапуск' }).length).toBeGreaterThan(0);
   });
 });

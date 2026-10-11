@@ -53,4 +53,4 @@ All events use `component: 'worker-steam-refresh'`.
 | `steam_refresh.disabled` | `info` | A tick runs with an empty `STEAM_API_KEY` (every tick) | `{ disabled: true, selected: 0, updated: 0, failed: 0 }` |
 | `steam_refresh.run_ok` | `info` | No stale players, or every selected player updated | `{ disabled, selected, updated, failed }` |
 | `steam_refresh.run_partial` | `warn` | At least one selected player failed | `{ disabled, selected, updated, failed }` |
-| `steam_refresh.run_failed` | `error` | The shared profile or ban request recovered nothing, or a save call threw after the candidates were selected; the error is rethrown to the runner. A failure of the candidate query itself emits no event and is only logged by the runner | `{ selected, error }` |
+| `steam_refresh.run_failed` | `error` | The shared profile or ban request recovered nothing; the error is rethrown to the runner. A save that throws for one player is counted as `failed` and does not abort the sweep. A failure of the candidate query itself emits no event and is only logged by the runner | `{ selected, error }` |

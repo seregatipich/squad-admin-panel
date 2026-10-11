@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
 import {
   Button,
@@ -13,6 +14,7 @@ import {
   PageHeader,
   Pagination,
   SearchField,
+  Skeleton,
   SkeletonTable,
   SortableTh,
   type SortDirection,
@@ -27,17 +29,19 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { useIntlLocale } from '@/i18n/LocaleProvider';
+import { describeLoadError } from '@/lib/load-error';
 import { highestSeverityTone, type MarkTone, type MarkTypeMini } from '@/lib/marks';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { fmtDuration } from './[id]/presence';
 import {
   buildPlayersListQuery,
-  DEFAULT_SORT_STATE,
+  buildPlayersViewQuery,
   nextSortState,
   PLAYERS_PAGE_SIZE,
   type PlayerSortKey,
   type PlayerSortState,
+  parsePlayersViewParams,
 } from './helpers';
 
 interface Player {
@@ -93,14 +97,42 @@ const ONLINE_SORT_DIRECTION: Record<Exclude<OnlineSort, 'none'>, SortDirection> 
   offline: 'asc',
 };
 
+/**
+ * «Все игроки». Страница, сортировка и фильтры живут в адресной строке, поэтому
+ * возврат из карточки игрока (кнопка «назад») открывает тот же срез списка.
+ */
 export default function PlayersPage() {
+  return (
+    <Suspense
+      fallback={
+        <PageContainer>
+          <Skeleton variant="text" width="10rem" label="Загрузка списка игроков" />
+        </PageContainer>
+      }
+    >
+      <PlayersList />
+    </Suspense>
+  );
+}
+
+function PlayersList() {
   const locale = useIntlLocale();
-  const [q, setQ] = useState('');
-  const [onlyOnline, setOnlyOnline] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [initialView] = useState(() => parsePlayersViewParams(searchParams));
+  const [q, setQ] = useState(initialView.q);
+  const [onlyOnline, setOnlyOnline] = useState(initialView.onlyOnline);
   const [sortOnline, setSortOnline] = useState<OnlineSort>('none');
-  const [sortState, setSortState] = useState<PlayerSortState>(DEFAULT_SORT_STATE);
-  const [onlyNew, setOnlyNew] = useState(false);
-  const [page, setPage] = useState(1);
+  const [sortState, setSortState] = useState<PlayerSortState>(initialView.sort);
+  const [onlyNew, setOnlyNew] = useState(initialView.onlyNew);
+  const [page, setPage] = useState(initialView.page);
+
+  useEffect(() => {
+    const viewQuery = buildPlayersViewQuery({ sort: sortState, onlyNew, onlyOnline, page, q });
+    router.replace(viewQuery ? `${pathname}?${viewQuery}` : pathname, { scroll: false });
+  }, [router, pathname, sortState, onlyNew, onlyOnline, page, q]);
+
   const listQuery = buildPlayersListQuery(sortState, onlyNew, page, q);
   const players = useApiResource<PlayersResponse>(`/api/v1/players?${listQuery}`, {
     intervalMs: POLL_MS,
@@ -117,11 +149,14 @@ export default function PlayersPage() {
   // The hook drops its data when the query changes; the previous page stays on
   // screen until the new one arrives, so a keystroke in the search box does
   // not flash the skeleton.
-  const [data, setData] = useState<PlayersResponse | null>(null);
+  const [lastData, setLastData] = useState<PlayersResponse | null>(null);
   useEffect(() => {
-    if (players.data) setData(players.data);
+    if (players.data) setLastData(players.data);
   }, [players.data]);
-  const err = players.errorMessage;
+  const err = players.error ? describeLoadError(players.error) : null;
+  // Rows of the previous query would sit under the error banner and pass for
+  // the answer to the current one.
+  const data = err ? null : lastData;
 
   const markSummary = useMemo(() => {
     const next: Record<string, MarkTypeMini[]> = {};
@@ -158,7 +193,8 @@ export default function PlayersPage() {
     // The search text is already applied server-side via `q` (#485) — the
     // items here are exactly the server's matches, including a name-history
     // match whose canonical_name may not itself contain the query. Only
-    // "только онлайн" and the online/offline sort remain client-side.
+    // "онлайн на этой странице" and the online/offline sort remain client-side:
+    // the API has no online filter, so they only see the loaded page.
     const filtered = onlyOnline ? data.items.filter((p) => isOnline(p)) : data.items;
     if (sortOnline === 'none') return filtered;
     const onlineFirst = sortOnline === 'online';
@@ -228,7 +264,7 @@ export default function PlayersPage() {
         filters={
           <>
             <Checkbox
-              label="только онлайн"
+              label="онлайн на этой странице"
               checked={onlyOnline}
               onChange={(e) => setOnlyOnline(e.target.checked)}
             />
@@ -242,7 +278,11 @@ export default function PlayersPage() {
             />
           </>
         }
-        summary={data ? `показано: ${rows.length}` : undefined}
+        summary={
+          data
+            ? `показано: ${rows.length}${onlyOnline ? ` из ${data.items.length} на странице` : ''}`
+            : undefined
+        }
       />
 
       <Card padding="none">
@@ -258,7 +298,9 @@ export default function PlayersPage() {
             title={filtersApplied ? 'Нет совпадений.' : 'Пока никто не подключался'}
             description={
               filtersApplied
-                ? 'Ни один игрок не подходит под запрос и включённые фильтры.'
+                ? onlyOnline
+                  ? 'Ни один игрок этой страницы не подходит под запрос и включённые фильтры. Фильтр «онлайн на этой странице» не смотрит на другие страницы.'
+                  : 'Ни один игрок не подходит под запрос и включённые фильтры.'
                 : 'Ни один игрок ещё не подключался. Запустите сервер и подключитесь в Squad-клиенте.'
             }
           />

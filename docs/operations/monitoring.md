@@ -12,7 +12,7 @@ Every Fastify API log line, worker log line, and bridge log line is written to t
 
 - **UI**: `/logs` page — filterable by source, level, server, and free text. Paginated, live-polling.
 - **API**: `GET /api/v1/logs` — query params: `src`, `lvl`, `srv`, `q`, `before`, `after`, `limit` (max 2000). Returns `{ entries, cursor }`; tail with `after=<cursor>`. Requires `host:view` permission.
-- **Export**: `GET /api/v1/logs/export` — streams a gzip-compressed bundle (recent entries + latest audit slice). Requires `host:view`, `host:metrics`, `audit:view` and `server:download_logs` together, because the bundle carries panel logs, the audit slice and game-server stdout tails (player IPs); an API token needs all four scopes. Attach to support requests.
+- **Export**: `GET /api/v1/logs/export` — streams a gzip-compressed bundle (recent entries + latest audit slice). It accepts the same `src`, `lvl`, `srv` and `q` query parameters as the list (the `/logs` page passes its active filters): they narrow the panel-log sections, and `srv` also limits the per-server sections to that server; host metrics and the audit slice are always included. Every download writes a `logs.export` audit row carrying the filter. Requires `host:view`, `host:metrics`, `audit:view` and `server:download_logs` together, because the bundle carries panel logs, the audit slice and game-server stdout tails (player IPs); an API token needs all four scopes. Attach to support requests.
 
 Source codes: `B` = bridge, `R` = rcon, `L` = log-ingest, `W` = worker, `D` = depot, `I` = install, `A` = api.
 
@@ -51,7 +51,7 @@ Redis runs with `maxmemory 768mb` and `noeviction`, so once it is full every `XA
 
 ## Worker liveness
 
-Workers publish a heartbeat to Redis at `worker:heartbeat:{name}` with a 30-second TTL on every iteration. If a worker hangs or crashes, its key expires and the UI shows it as dead.
+Workers publish a heartbeat to Redis at `worker:heartbeat:{name}` with a 30-second TTL on every iteration. If a worker hangs or crashes, its key expires and the UI shows it as dead. A worker whose work loop is wedged (a tick that never settles) also stops beating: workers on `runWorker` stop publishing when no pass completed within `intervalMs × 3 + 10 min`, and `scheduler`, `ban-sync`, `automation`, `diag-flush`, `config-sync` and `metrics-sampler` do the same through `createProgressGate` (`packages/shared-config/src/heartbeat.ts`). `log-ingest`, `rcon` and `discord` still beat on a timer independent of their consumer loops.
 
 **API**: `GET /api/v1/health/workers` — returns `{items: HeartbeatPayload[], total}`, sorted by name; requires `host:view`. It reads the known heartbeat names with one `MGET` (no keyspace `SCAN`): every `MONITORED_WORKERS` entry (`packages/shared-config/src/heartbeat.ts`), `backup` and `stats`, and `rnsquadjs:<server id>` for every row in `servers`. A heartbeat published under any other name does not appear; `apps/api/test/health-routes.test.ts` fails when a worker directory is added without listing its name.
 
@@ -85,6 +85,8 @@ sg panel -c 'bash scripts/verify-bridge.sh'
 # From the API:
 curl -sk https://${APP_DOMAIN}/api/v1/host/bridge-status | jq .
 # {"connected":true,"version":"...","hostname":"...","round_trip_ms":1}
+# A failed ping answers {"connected":false,"error":"bridge_unreachable"}; the
+# cause is in the API log as `bridge-status ping failed`.
 
 # systemd status:
 sudo systemctl status panel-host-bridge.service --no-pager

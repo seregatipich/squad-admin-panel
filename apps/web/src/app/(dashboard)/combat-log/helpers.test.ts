@@ -16,6 +16,7 @@ import {
   formatDamage,
   formatEventTime,
   LIVE_CAP,
+  liveFeedBlockedByFilters,
   matchesLiveFilters,
   parseFilters,
   playerHref,
@@ -144,7 +145,7 @@ describe('parseFilters / buildQueryString', () => {
       victimQuery: 'Target',
       victimPlayerId: '',
       weapon: 'AK74',
-      serverIds: ['srv-a', 'srv-b'],
+      serverIds: ['aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb'],
       preset: '90days',
       from: '',
       to: '',
@@ -522,5 +523,44 @@ describe('matchesLiveFilters (#528)', () => {
 
   it('accepts a row matching an unrestricted (all-time, no facet-narrowing) view', () => {
     expect(matchesLiveFilters(makeRow(), defaultFilters(), undefined)).toBe(true);
+  });
+});
+
+describe('parseFilters — values the API would answer with a 400', () => {
+  const guid = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+
+  it('drops player and server ids that are not guids', () => {
+    const parsed = parseFilters(
+      params(`attackerPlayerId=nope&victimPlayerId=${guid}&server=${guid}&server=srv-1`),
+    );
+    expect(parsed.attackerPlayerId).toBe('');
+    expect(parsed.victimPlayerId).toBe(guid);
+    expect(parsed.serverIds).toEqual([guid]);
+  });
+
+  it('cuts name and weapon text to the API limit of 128 characters', () => {
+    const long = 'x'.repeat(300);
+    const parsed = parseFilters(params(`attacker=${long}&victim=${long}&weapon=${long}`));
+    expect(parsed.attackerQuery).toHaveLength(128);
+    expect(parsed.victimQuery).toHaveLength(128);
+    expect(parsed.weapon).toHaveLength(128);
+  });
+});
+
+describe('liveFeedBlockedByFilters', () => {
+  it('is false for an unrestricted view and for resolved player filters', () => {
+    expect(liveFeedBlockedByFilters(defaultFilters())).toBe(false);
+    expect(
+      liveFeedBlockedByFilters({
+        ...defaultFilters(),
+        attackerQuery: 'Rambo',
+        attackerPlayerId: 'p-1',
+      }),
+    ).toBe(false);
+  });
+
+  it('is true under a weapon filter or an unresolved player name', () => {
+    expect(liveFeedBlockedByFilters({ ...defaultFilters(), weapon: 'AK74' })).toBe(true);
+    expect(liveFeedBlockedByFilters({ ...defaultFilters(), victimQuery: 'Target' })).toBe(true);
   });
 });

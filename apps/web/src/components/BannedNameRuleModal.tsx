@@ -80,7 +80,7 @@ export interface BannedNameRuleModalProps {
  */
 function describePatternError(error: string): string {
   if (error === 'pattern_unsafe_regex') {
-    return 'повторяемая группа с квантификатором или «|» может зависнуть на подобранном нике — упростите выражение';
+    return 'выражение может зависнуть на подобранном нике: повторяемая группа с квантификатором или «|», больше трёх «*»/«+» по пересекающимся символам или слишком много «?» и «|» — упростите его';
   }
   return error;
 }

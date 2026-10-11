@@ -11,9 +11,10 @@ const EXCERPT_MAX = 140;
 
 /** Truncates a report body for the player-card summary list, with an ellipsis. */
 export function excerpt(body: string, maxChars: number = EXCERPT_MAX): string {
-  const trimmed = body.trim();
-  if (trimmed.length <= maxChars) return trimmed;
-  return `${trimmed.slice(0, maxChars).trimEnd()}…`;
+  // Code points, not UTF-16 units: a cut must not split an emoji in two.
+  const chars = Array.from(body.trim());
+  if (chars.length <= maxChars) return chars.join('');
+  return `${chars.slice(0, maxChars).join('').trimEnd()}…`;
 }
 
 export function formatReportDate(iso: string | null): string {

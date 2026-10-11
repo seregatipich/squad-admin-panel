@@ -127,7 +127,7 @@ describe('ReportsPage', () => {
     render(<ReportsPage />);
 
     expect(await screen.findByText('Не удалось загрузить жалобы')).toBeInTheDocument();
-    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
+    expect(screen.getByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
   });
 
   it('puts the chosen status filter into the URL', async () => {
