@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { BridgeClient } from '@squad/bridge-client';
-import type { DatabaseClient } from '@squad/db';
+import { appendConfigVersion, type DatabaseClient, withConfigFileLock } from '@squad/db';
 import { rotationProfiles, servers } from '@squad/db/schema';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { RotationProfileEntry, RotationProfileTickDeps } from '../rotation-profile-tick.js';
 import { writeSystemAuditEntry } from './shared.js';
 
@@ -25,24 +26,37 @@ async function loadRotationProfiles(db: DatabaseClient): Promise<RotationProfile
   return rows;
 }
 
+/** Author label of the `config_versions` rows written by the profile apply. */
+const ROTATION_SCHEDULER_AUTHOR_LABEL = 'rotation-scheduler';
+
 /**
- * Runs `work` in a transaction holding the advisory lock the API's
- * `withConfigFileLock` (`apps/api/src/lib/server-configs/write.ts`) takes for
- * `LayerRotation.cfg` of `serverId`: the key expression must stay identical to
- * the API's, or the two writers stop excluding each other. The lock is released
- * when the transaction ends.
+ * Runs `work` under the per-file lock the API's config editor takes for
+ * `LayerRotation.cfg` of `serverId` ({@link withConfigFileLock}, so the two
+ * writers exclude each other). `work` receives a recorder that appends a
+ * `config_versions` row for the new file content on the lock's transaction:
+ * like every panel write it must run before the disk write, so a failed write
+ * rolls the row back. Content equal to the history tip adds no row. The lock is
+ * released when the transaction ends.
  */
 export async function withLayerRotationLock<T>(
   db: DatabaseClient,
   serverId: string,
-  work: () => Promise<T>,
+  work: (recordVersion: (content: string, message: string) => Promise<void>) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended('config-write:' || ${serverId} || ':' || ${'LayerRotation.cfg'}, 0))`,
-    );
-    return work();
-  });
+  return withConfigFileLock(db, serverId, 'LayerRotation.cfg', (tx) =>
+    work(async (content, message) => {
+      await appendConfigVersion(tx, {
+        serverId,
+        name: 'LayerRotation.cfg',
+        content,
+        sha256: createHash('sha256').update(content).digest(),
+        authorPlayerId: null,
+        authorLabel: ROTATION_SCHEDULER_AUTHOR_LABEL,
+        authorIp: null,
+        message,
+      });
+    }),
+  );
 }
 
 async function setRotationProfileLastAppliedAt(

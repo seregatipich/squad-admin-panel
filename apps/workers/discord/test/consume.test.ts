@@ -473,6 +473,41 @@ describe('runNotifyLoop — resource use (#883)', () => {
   });
 });
 
+describe('runNotifyLoop — iteration progress', () => {
+  it('reports one iteration per loop pass, including passes whose blocking read returned nothing', async () => {
+    const redis = loopRedis();
+    const onIteration = vi.fn();
+
+    await runNotifyLoop({
+      ...loopOpts(redis, 4),
+      discoverStreams: async () => ['events:global'],
+      onIteration,
+    });
+
+    expect(redis.xreadgroup).toHaveBeenCalledTimes(4);
+    expect(onIteration).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops reporting while a delivery never settles', async () => {
+    const redis = loopRedis([[['1-0', ['envelope', ENVELOPE_JSON]]]]);
+    deliverEnvelopeMock.mockImplementation(() => new Promise(() => undefined));
+    const onIteration = vi.fn();
+    let settled = false;
+
+    void runNotifyLoop({
+      ...loopOpts(redis, 10),
+      discoverStreams: async () => ['events:global'],
+      onIteration,
+    }).then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(onIteration).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+  });
+});
+
 describe('runNotifyLoop — consumer-group resilience (#1292)', () => {
   it('survives a failing group creation and retries it on the next iteration', async () => {
     const redis = loopRedis();

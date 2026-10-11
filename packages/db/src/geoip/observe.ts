@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, notExists, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../client.js';
 import { playerIpHistory } from '../schema/player-ip-history.js';
 import { players } from '../schema/players.js';
@@ -9,9 +9,23 @@ export interface IpObservationInput {
   playerId: string;
   ip: string;
   geo?: GeoFields;
+  /**
+   * When the IP was observed. Omitted, the observation happens now and is
+   * always recorded. Given, it is the time of the log line being processed and
+   * the observation is replay-safe: one that is not newer than the stored
+   * `last_seen_at` of that (player, IP) pair was already recorded (a replayed
+   * line) and changes nothing, so the count does not grow and `last_seen_at`
+   * never moves backwards.
+   */
   observedAt?: Date;
 }
 
+/**
+ * Records that `playerId` was seen on `ip`: inserts the pair or advances its
+ * `last_seen_at` and `observation_count`, keeps the geo frozen at its first
+ * known value, and points `players.last_known_ip` at the IP unless the player
+ * was already seen on another IP after `observedAt`.
+ */
 export async function recordIpObservation(
   db: DatabaseClient,
   input: IpObservationInput,
@@ -19,7 +33,7 @@ export async function recordIpObservation(
   const now = input.observedAt ?? new Date();
   const geo = input.geo ?? NULL_GEO;
 
-  await db
+  const applied = await db
     .insert(playerIpHistory)
     .values({
       playerId: input.playerId,
@@ -52,7 +66,28 @@ export async function recordIpObservation(
         latitude: sql`COALESCE(${playerIpHistory.latitude}, ${geo.latitude})`,
         longitude: sql`COALESCE(${playerIpHistory.longitude}, ${geo.longitude})`,
       },
-    });
+      ...(input.observedAt ? { setWhere: lt(playerIpHistory.lastSeenAt, now) } : {}),
+    })
+    .returning({ id: playerIpHistory.id });
+  if (applied.length === 0) return;
 
-  await db.update(players).set({ lastKnownIp: input.ip }).where(eq(players.id, input.playerId));
+  await db
+    .update(players)
+    .set({ lastKnownIp: input.ip })
+    .where(
+      and(
+        eq(players.id, input.playerId),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(playerIpHistory)
+            .where(
+              and(
+                eq(playerIpHistory.playerId, input.playerId),
+                gt(playerIpHistory.lastSeenAt, now),
+              ),
+            ),
+        ),
+      ),
+    );
 }

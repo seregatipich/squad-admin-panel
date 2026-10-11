@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { chmod, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { finished } from 'node:stream/promises';
 import type { MediaUploadMimeType } from '@squad/shared-types';
@@ -17,6 +17,13 @@ const MIME_EXTENSIONS: Record<MediaUploadMimeType, string> = {
 };
 
 const MAGIC_BYTE_CHECK_LENGTH = 12;
+
+/**
+ * Mode of the `<yyyy>` and `<mm>` directories: group-writable, because
+ * worker-media-publisher runs as another uid in the panel group and deletes the
+ * files it has published, which needs write access to their directory (#157).
+ */
+const MEDIA_DIRECTORY_MODE = 0o775;
 
 /**
  * ISO-BMFF major brands of HEIF/AVIF still images and image sequences. They
@@ -104,6 +111,8 @@ export interface StoredMediaFile {
 /**
  * Streams an upload to `<baseDir>/<yyyy>/<mm>/<id><ext>`, computing its SHA-256
  * and size incrementally and validating its magic bytes against `mimeType`.
+ * A `<yyyy>` or `<mm>` directory this call creates is made group-writable
+ * (`0775`) so worker-media-publisher can delete the file once it is published.
  *
  * On a size-limit breach, magic-byte mismatch or write failure (ENOSPC,
  * EACCES, …), the partially-written file is removed and the corresponding
@@ -142,7 +151,15 @@ export async function storeMediaUpload(params: {
   const relativePath = path.posix.join(yyyy, mm, `${params.id}${extension}`);
   const absolutePath = path.join(params.baseDir, yyyy, mm, `${params.id}${extension}`);
 
-  await mkdir(path.dirname(absolutePath), { recursive: true });
+  await mkdir(params.baseDir, { recursive: true });
+  let directory = params.baseDir;
+  for (const segment of [yyyy, mm]) {
+    directory = path.join(directory, segment);
+    // mkdir's mode is filtered through the process umask (022), so only the
+    // call that actually created the directory sets the group bit afterwards;
+    // an existing one keeps whatever owner and mode it has.
+    if (await mkdir(directory, { recursive: true })) await chmod(directory, MEDIA_DIRECTORY_MODE);
+  }
 
   const hash = createHash('sha256');
   const writeStream = createWriteStream(absolutePath);

@@ -1,3 +1,6 @@
+import { chown, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { FsOps, RnsquadjsContext, SidecarLaunchContext } from '../../src/lib/rnsquadjs.js';
 import {
@@ -177,35 +180,36 @@ describe('writeSidecarConfig', () => {
     expect(sequence).toEqual(['mkdir', 'writeFile', 'chown', 'rename']);
   });
 
-  it('calls mkdir with recursive:true and mode 0o755', async () => {
+  it('creates the server dir group-writable (0o770) so an api in the panel group can write it', async () => {
     const app = makeApp({ creds: { serverId: SERVER_ID, rconPort: 21114 } });
     const ops = makeFsOps();
     await writeSidecarConfig(app, SERVER_ID, ops);
 
     expect(ops.mkdir).toHaveBeenCalledWith(`/run/squad-panel/rnsquadjs/${SERVER_ID}`, {
       recursive: true,
-      mode: 0o755,
+      mode: 0o770,
     });
   });
 
-  it('writes to tmp path with mode 0o600 and renames to the final path', async () => {
+  it('writes to tmp path with mode 0o640 (sidecar reads it via the group) and renames to the final path', async () => {
     const app = makeApp({ creds: { serverId: SERVER_ID, rconPort: 21114 } });
     const ops = makeFsOps();
     await writeSidecarConfig(app, SERVER_ID, ops);
 
     const finalPath = `/run/squad-panel/rnsquadjs/${SERVER_ID}/config.json`;
     const tmpPath = `${finalPath}.tmp`;
-    expect(ops.writeFile).toHaveBeenCalledWith(tmpPath, expect.any(String), { mode: 0o600 });
+    expect(ops.writeFile).toHaveBeenCalledWith(tmpPath, expect.any(String), { mode: 0o640 });
     expect(ops.rename).toHaveBeenCalledWith(tmpPath, finalPath);
   });
 
-  it('chowns the tmp file to uid 1001 gid 1001 before rename', async () => {
+  it('only sets the sidecar group on the tmp file and never hands its ownership to uid 1001', async () => {
     const app = makeApp({ creds: { serverId: SERVER_ID, rconPort: 21114 } });
     const ops = makeFsOps();
     await writeSidecarConfig(app, SERVER_ID, ops);
 
     const tmpPath = `/run/squad-panel/rnsquadjs/${SERVER_ID}/config.json.tmp`;
-    expect(ops.chown).toHaveBeenCalledWith(tmpPath, 1001, 1001);
+    expect(ops.chown).toHaveBeenCalledTimes(1);
+    expect(ops.chown).toHaveBeenCalledWith(tmpPath, -1, 1001);
   });
 
   it('written JSON parses back to the rendered config', async () => {
@@ -241,6 +245,38 @@ describe('writeSidecarConfig', () => {
     expect(ops.rename).toHaveBeenCalled();
     expect((app.log.warn as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0);
   });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'renders config.json on a real filesystem as an unprivileged process',
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'rnsquadjs-'));
+      try {
+        const redirect = (p: string) => p.replace('/run/squad-panel/rnsquadjs', root);
+        const ops: FsOps = {
+          mkdir: (p, opts) => mkdir(redirect(p), opts),
+          writeFile: (p, data, opts) => writeFile(redirect(p), data, opts),
+          rename: (from, to) => rename(redirect(from), redirect(to)),
+          chown: (p, uid, gid) => chown(redirect(p), uid, gid),
+        };
+        const app = makeApp({ creds: { serverId: SERVER_ID, rconPort: 21114 } });
+
+        await writeSidecarConfig(app, SERVER_ID, ops);
+        // A second render replaces the first one in place.
+        await writeSidecarConfig(app, SERVER_ID, ops);
+
+        const configPath = path.join(root, SERVER_ID, 'config.json');
+        const info = await stat(configPath);
+        expect(info.mode & 0o777).toBe(0o640);
+        expect(JSON.parse(await readFile(configPath, 'utf8'))[RNSQUADJS_CONFIG_KEY].port).toBe(
+          21114,
+        );
+        await expect(stat(`${configPath}.tmp`)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(app.log.warn).toHaveBeenCalledTimes(2);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('propagates non-EPERM chown errors and skips rename', async () => {
     const app = makeApp({ creds: { serverId: SERVER_ID, rconPort: 21114 } });

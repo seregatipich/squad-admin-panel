@@ -117,4 +117,25 @@ describe('log-ingest index', () => {
     const mod = await import('../src/index.js');
     expect(mod).toBeDefined();
   });
+
+  it('gates the heartbeat on loop progress: it stops once the worker has been silent for too long', async () => {
+    // The progress gates capture `Date.now` when they are created, so the fake
+    // clock has to be installed before the module is evaluated.
+    vi.resetModules();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await import('../src/index.js');
+      const { startHeartbeat } = await import('@squad/shared-config');
+      await vi.waitFor(() => expect(startHeartbeat).toHaveBeenCalled());
+      const options = vi.mocked(startHeartbeat).mock.calls.at(-1)?.[0];
+
+      expect(options?.name).toBe('log-ingest');
+      expect(options?.shouldPublish?.()).toBe(true);
+
+      vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+      expect(options?.shouldPublish?.()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

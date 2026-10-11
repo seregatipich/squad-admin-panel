@@ -168,6 +168,9 @@ export const PERMISSIONS = [
     dangerous: true,
     unimplemented: true,
   },
+  // Derived for roles with can_manage_infrastructure, but POST /me/tokens does
+  // not require it: any signed-in user mints tokens within their own
+  // permissions (docs/architecture/rbac.md, open decision #157).
   {
     key: 'api_token:create',
     category: 'api_tokens',

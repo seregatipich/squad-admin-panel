@@ -158,6 +158,8 @@ pnpm --filter @squad/api test:e2e
 
 `vitest.e2e.config.ts` runs serially with a 15 min global timeout.
 
+Browser flows that do not need the live stack (logout, server stop/restart, kick/ban, appeals, the config editor) have Playwright specs against a mocked API in `apps/web/e2e/mocked/`: `pnpm --filter @squad/web test:e2e:mocked` starts its own `next dev` and needs no panel, Postgres or Redis (once: `pnpm --filter @squad/web exec playwright install chromium`). Details: [web testing](../components/web/testing.md#mocked-e2e-specs-appswebe2emocked).
+
 ## Coverage reporting
 
 Every TS package (`@squad/api`, `@squad/web`, `@squad/db`, `@squad/shared-config`, `@squad/shared-types`, `@squad/bridge-client`, `@squad/worker-rcon`, `@squad/worker-log-ingest`, `@squad/worker-metrics-sampler`) ships a `vitest.config.ts` with a `coverage.thresholds` block. The Go bridge is excluded — it uses `go test -race` separately.

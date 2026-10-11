@@ -277,11 +277,16 @@ Used exclusively by the soft-delete orchestrator after backing up `.cfg` files t
   "configs_host": "/var/lib/squad-panel/configs/{uuid}/ServerConfig",
   "saved_host":   "/var/lib/squad-panel/saved/{uuid}",
   "depot_volume": "squad-depot",
-  "ulimit_nofile": 65536
+  "ulimit_nofile": 65536,
+  "memory_mb": 8192,
+  "memory_reservation_mb": 6144,
+  "pids_limit": 2048
 }
 ```
 
 `server_id` must be a valid UUID v4/v7 (lowercase hex). `image` must be one of the two allowlisted images (see below). `configs_host` must be exactly `/var/lib/squad-panel/configs/{server_id}/ServerConfig` and `saved_host` exactly `/var/lib/squad-panel/saved/{server_id}` after cleaning (`validate.ServerConfigsMount` / `validate.ServerSavedMount`); the cleaned paths are what get mounted. `depot_volume` must equal `"squad-depot"`. Ports must be in `1024..65535`, `multihome` a literal IP address, and each `extra_args` token must pass `validate.ServerExtraArg`.
+
+`memory_mb`, `memory_reservation_mb` and `pids_limit` are optional resource limits of the container (#157). Omitted, `null` or `0` leave the limit unset, which is how a request from a release that predates them behaves, so an old API works against a new bridge; a new API against an old bridge starts the container unlimited, because the old bridge ignores the fields, so update the host bridge before relying on the limits. A set value is bounded by `validate.ServerMemoryMB` (256..1048576 MiB) and `validate.ServerPidsLimit` (64..32768), and a reservation above `memory_mb` is refused; a violation answers `forbidden` before docker is invoked. The runner formats the validated integers into `--memory <n>m --memory-swap <n>m` (swap equal to the limit, so the limit is a real ceiling), `--memory-reservation <n>m` and `--pids-limit <n>`, ahead of the image name. The bounds exist in Go (`validate/server.go`) and TypeScript (`packages/shared-types/src/server-settings.ts`); a shared-types test fails when they differ.
 
 **Result:**
 ```json

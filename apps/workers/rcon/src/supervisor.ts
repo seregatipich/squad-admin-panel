@@ -84,6 +84,38 @@ export class RconSupervisor {
   }
 
   /**
+   * Whether the polling loops of the managed servers are alive, for the worker
+   * heartbeat gate. Only servers with a live RCON connection are judged: one
+   * that is down, redialling or never reachable has no loop to be stuck, so an
+   * unreachable game server never makes the worker look stalled. The worker is
+   * stalled when it holds connections and every one of them has been silent
+   * longer than `staleAfterMs`; a single wedged server among healthy ones is
+   * left to its own `rcon:status` (and the `stalled=` figure of the heartbeat
+   * status) instead of taking the whole worker's heartbeat down.
+   *
+   * @param staleAfterMs - Longest silence of a connected server's loop.
+   * @param now - Epoch ms to measure against; defaults to the current time.
+   */
+  isPolling(staleAfterMs: number, now: number = Date.now()): boolean {
+    const silences = this.connectedSilences(now);
+    return silences.length === 0 || silences.some((ms) => ms <= staleAfterMs);
+  }
+
+  /** Servers with a live RCON connection whose loop has been silent longer than `staleAfterMs`. */
+  stalledServers(staleAfterMs: number, now: number = Date.now()): number {
+    return this.connectedSilences(now).filter((ms) => ms > staleAfterMs).length;
+  }
+
+  private connectedSilences(now: number): number[] {
+    const silences: number[] = [];
+    for (const supervisor of this.supervisors.values()) {
+      const silence = supervisor.loopSilenceMs(now);
+      if (silence !== null) silences.push(silence);
+    }
+    return silences;
+  }
+
+  /**
    * Routes a refresh hint (see `RCON_REFRESH_CHANNEL`) to the server's
    * supervisor. `reason` is the log event that caused it; `match.started` and
    * `match.ended` also reset the server's squad history. Returns false when

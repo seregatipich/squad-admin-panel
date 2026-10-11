@@ -26,7 +26,7 @@ cp .env.example .env
 sudo ./scripts/install-host-bridge.sh
 # Idempotent. Creates the `panel` system group, installs the systemd unit + socket,
 # creates the data tree, provisions the squad-depot bind volume, and updates
-# DATA_DIR + PANEL_GID in .env when the file exists.
+# DATA_DIR, PANEL_GID and JOURNAL_GID in .env when the file exists.
 
 sudo usermod -aG panel "$USER"
 newgrp panel

@@ -54,9 +54,15 @@ interface RoleRow {
   can_manage_infrastructure: boolean;
   can_manage_issues: boolean;
   can_manage_integrations: boolean;
+  can_manage_media: boolean;
   can_handle_reports: boolean;
   squad_permissions: SquadPermissionKey[];
   assigned_users_count: number;
+  /**
+   * Отпечаток состояния роли от API: уходит в `expected_etag` при сохранении,
+   * чтобы чужая правка не затёрлась молча (#157). Старый API его не отдаёт.
+   */
+  etag?: string;
 }
 
 interface Me {
@@ -75,6 +81,7 @@ type FlagKey =
   | 'can_manage_infrastructure'
   | 'can_manage_issues'
   | 'can_manage_integrations'
+  | 'can_manage_media'
   | 'can_handle_reports';
 
 const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: string }> = [
@@ -97,8 +104,18 @@ const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: s
   },
   { key: 'can_manage_issues', label: 'Может управлять обращениями (issues)' },
   { key: 'can_manage_integrations', label: 'Может управлять интеграциями' },
+  {
+    key: 'can_manage_media',
+    label: 'Может управлять медиа',
+    description: 'Чужие записи и ссылки на них, публикации и настройки публикации медиа.',
+  },
   { key: 'can_handle_reports', label: 'Может обрабатывать жалобы' },
 ];
+
+/** Флаги, которые без `panel_access` ничего не дают и выключаются вместе с ним. */
+const PANEL_DEPENDENT_FLAGS = ACCESS_FLAGS.map((flag) => flag.key).filter(
+  (key) => key !== 'panel_access',
+);
 
 function chunk<T>(arr: readonly T[], cols: number): T[][] {
   const perCol = Math.ceil(arr.length / cols);
@@ -118,6 +135,13 @@ export default function GroupsPage() {
   const [presetRoleId, setPresetRoleId] = useState('');
   const [pendingDelete, setPendingDelete] = useState<RoleRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Последний известный etag каждой роли: из списка и из ответа на PUT.
+  const etagByRole = useRef<Record<string, string | undefined>>({});
+  // Сохранения одной роли идут строго по очереди: каждое ждёт etag,
+  // который вернёт предыдущее, иначе вторая правка споткнулась бы о первую.
+  const saveQueueByRole = useRef<Record<string, Promise<void>>>({});
+  // Растёт при конфликте: правки, сделанные до перезагрузки роли, отбрасываются.
+  const conflictGenerationByRole = useRef<Record<string, number>>({});
 
   const refresh = useCallback(async () => {
     const [rolesResult, meResult] = await Promise.allSettled([
@@ -135,6 +159,7 @@ export default function GroupsPage() {
     }
     let loadErr: string | null = null;
     if (rolesResult.status === 'fulfilled') {
+      for (const role of rolesResult.value) etagByRole.current[role.id] = role.etag;
       setRows(rolesResult.value);
     } else {
       loadErr = `Не удалось загрузить список ролей: ${(rolesResult.reason as ApiError).status}`;
@@ -159,7 +184,38 @@ export default function GroupsPage() {
     setRows((prev) => (prev ? prev.map((r) => (r.id === roleId ? { ...r, ...patch } : r)) : prev));
   }
 
-  async function saveRolePatch(role: RoleRow, patch: Partial<RoleRow>) {
+  /**
+   * Ставит правку роли в очередь её сохранений. Правка, сделанная до того,
+   * как конфликт перезагрузил роль, не отправляется: она считалась от
+   * устаревшего состояния и затёрла бы чужое изменение.
+   */
+  function saveRolePatch(role: RoleRow, patch: Partial<RoleRow>): Promise<void> {
+    const generation = conflictGenerationByRole.current[role.id] ?? 0;
+    const previous = saveQueueByRole.current[role.id] ?? Promise.resolve();
+    const next = previous.then(async () => {
+      if ((conflictGenerationByRole.current[role.id] ?? 0) !== generation) return;
+      await sendRolePatch(role, patch);
+    });
+    saveQueueByRole.current[role.id] = next;
+    return next;
+  }
+
+  /** Роль изменилась на сервере после загрузки: показываем свежую версию. */
+  function applyConflict(role: RoleRow, fresh: RoleRow | null | undefined) {
+    conflictGenerationByRole.current[role.id] =
+      (conflictGenerationByRole.current[role.id] ?? 0) + 1;
+    setGlobalErr(
+      `Роль «${role.name}» уже изменил кто-то другой. Загружена актуальная версия — повторите изменение.`,
+    );
+    if (!fresh) {
+      void refresh();
+      return;
+    }
+    etagByRole.current[role.id] = fresh.etag;
+    setRows((prev) => (prev ? prev.map((r) => (r.id === role.id ? fresh : r)) : prev));
+  }
+
+  async function sendRolePatch(role: RoleRow, patch: Partial<RoleRow>) {
     setSavingByRole((p) => ({ ...p, [role.id]: true }));
     setGlobalErr(null);
     try {
@@ -180,18 +236,26 @@ export default function GroupsPage() {
       if (patch.can_manage_issues !== undefined) body.can_manage_issues = patch.can_manage_issues;
       if (patch.can_manage_integrations !== undefined)
         body.can_manage_integrations = patch.can_manage_integrations;
+      if (patch.can_manage_media !== undefined) body.can_manage_media = patch.can_manage_media;
       if (patch.can_handle_reports !== undefined)
         body.can_handle_reports = patch.can_handle_reports;
       if (patch.squad_permissions !== undefined) body.squad_permissions = patch.squad_permissions;
+      const expectedEtag = etagByRole.current[role.id];
+      if (expectedEtag !== undefined) body.expected_etag = expectedEtag;
       let fresh: RoleRow;
       try {
         fresh = await apiFetch<RoleRow>(`/api/v1/roles/${role.id}`, { method: 'PUT', json: body });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
+        if (e.status === 409 && e.codeOrStatus() === 'role_changed') {
+          applyConflict(role, e.jsonBody<{ role?: RoleRow | null }>()?.role);
+          return;
+        }
         setGlobalErr(`Ошибка сохранения роли «${role.name}»: ${e.codeOrStatus()}`);
         await refresh();
         return;
       }
+      etagByRole.current[role.id] = fresh.etag;
       setRows((prev) =>
         prev
           ? prev.map((r) => {
@@ -237,6 +301,7 @@ export default function GroupsPage() {
       can_manage_infrastructure: false,
       can_manage_issues: false,
       can_manage_integrations: false,
+      can_manage_media: false,
       can_handle_reports: false,
     };
     let attempt = 0;
@@ -463,16 +528,7 @@ function RoleCard({
     if (!canEdit) return;
     const patch: Partial<RoleRow> = { [key]: value } as Partial<RoleRow>;
     if (key === 'panel_access' && !value) {
-      patch.can_view_ips = false;
-      patch.can_assign_roles = false;
-      patch.can_edit_roles = false;
-      patch.can_manage_ban_sources = false;
-      patch.can_manage_clans = false;
-      patch.can_manage_economy = false;
-      patch.can_manage_infrastructure = false;
-      patch.can_manage_issues = false;
-      patch.can_manage_integrations = false;
-      patch.can_handle_reports = false;
+      for (const dependent of PANEL_DEPENDENT_FLAGS) patch[dependent] = false;
     }
     onLocal(patch);
     debounce(patch);

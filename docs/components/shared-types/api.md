@@ -176,5 +176,17 @@ Input schema for `POST /api/v1/servers`. All required unless noted:
 | `max_players` | int, 1–100, default 100 |
 | `tickrate` | int, 10–120, default 50 |
 | `extra_args` | literal `''`, optional — any other value is rejected (#53) |
-| `launch_args_override`, `cpu_affinity`, `cpu_weight`, `niceness`, `memory_high_mb`, `memory_max_mb`, `io_weight` | `null`, optional — a value is rejected: the container is never started with these (#53) |
+| `launch_args_override`, `cpu_affinity`, `cpu_weight`, `niceness`, `memory_high_mb`, `memory_max_mb`, `io_weight` | `null`, optional — a value is rejected: the container is never started with these (#53); `memory_high_mb`/`memory_max_mb` are applied but set after creation through `serverSettingsUpdate` (#157) |
+
+### `serverSettingsUpdate` and `serverSettingsView`
+
+`serverSettingsUpdate` is the body of `PUT /api/v1/servers/:id/settings` (every field optional, unknown keys rejected). Besides the ports (1024–65535, unique), `max_players` (1–100), `tickrate` (10–60), `multihome`, `chat_commands_enabled`, `rules_text` and `archive_logs_to_backup` it carries the container resource limits (#157), each an integer or `null` (= unlimited):
+
+| Field | Constraints | `docker run` flag |
+|---|---|---|
+| `memory_max_mb` | 256–1 048 576 | `--memory` (+ `--memory-swap`) |
+| `memory_high_mb` | 256–1 048 576, not above `memory_max_mb` when both are in the request | `--memory-reservation` |
+| `pids_limit` | 64–32 768 | `--pids-limit` |
+
+The bounds are exported as `SERVER_MEMORY_MB_MIN/MAX` and `SERVER_PIDS_LIMIT_MIN/MAX`; `apps/bridge/internal/validate/server.go` repeats them and a test compares the two. `extra_args` (`''`), `cpu_affinity`, `cpu_weight`, `niceness` and `io_weight` still accept only their unset value (#53). `serverSettingsView` (the settings page's reading of `GET /servers/:id` and the PUT response) includes the three limits, defaulting to `null` for an API that predates them.
 

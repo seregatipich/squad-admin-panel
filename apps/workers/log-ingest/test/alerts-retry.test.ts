@@ -156,4 +156,61 @@ describe('handleAlertEvent retry after a failed alert write', () => {
     expect(retry).toEqual({ outcome: 'evaluated', raised: 1, suppressed: 0 });
     expect(stored).toHaveLength(1);
   });
+
+  it('does not store the alert of an earlier rule again when a later rule failed and the event is retried', async () => {
+    const redis = memoryRedis();
+    const stored: Array<{ ruleId: string }> = [];
+    let inserts = 0;
+    const db = {
+      insert: () => ({
+        values: async (row: { ruleId: string }) => {
+          inserts += 1;
+          if (inserts === 2) throw new Error('alert_events insert failed');
+          stored.push(row);
+        },
+      }),
+    } as never;
+    const first = '00000000-0000-7000-8000-000000002015';
+    const second = '00000000-0000-7000-8000-000000002016';
+    const rules = rulesOf(crashRule(first), crashRule(second));
+    const crashed = event('00000000-0000-7000-8000-000000002025', 'server.crashed');
+
+    await expect(handleAlertEvent(db, redis as never, rules, crashed)).rejects.toThrow(
+      'alert_events insert failed',
+    );
+    const retry = await handleAlertEvent(db, redis as never, rules, crashed);
+
+    expect(retry).toEqual({ outcome: 'evaluated', raised: 1, suppressed: 0 });
+    expect(stored.map((row) => row.ruleId).sort()).toEqual([first, second]);
+  });
+
+  it('keeps the stored alert and does not fail the event when the live-bus publish fails', async () => {
+    const redis = memoryRedis();
+    redis.publish.mockRejectedValueOnce(new Error('redis publish failed'));
+    const { db, stored } = recordingDb(0);
+    const rules = rulesOf(crashRule('00000000-0000-7000-8000-000000002017'));
+    const crashed = event('00000000-0000-7000-8000-000000002026', 'server.crashed');
+
+    const outcome = await handleAlertEvent(db, redis as never, rules, crashed);
+
+    expect(outcome).toEqual({ outcome: 'evaluated', raised: 1, suppressed: 0 });
+    expect(stored).toHaveLength(1);
+  });
+
+  it('does not insert the alert again when the evaluation is retried after the publish failed', async () => {
+    const redis = memoryRedis();
+    redis.publish.mockRejectedValueOnce(new Error('redis publish failed'));
+    const { db, stored } = recordingDb(0);
+    const rules = rulesOf(crashRule('00000000-0000-7000-8000-000000002018'));
+    const crashed = event('00000000-0000-7000-8000-000000002027', 'server.crashed');
+
+    await handleAlertEvent(db, redis as never, rules, crashed);
+    // The stream reader redelivers an entry that was not acked (a crash after the
+    // alerts were stored but before the event's dedup key was set).
+    redis.strings.delete(`dedup:log-ingest-alerts:v1:${crashed.event_id}`);
+    const retry = await handleAlertEvent(db, redis as never, rules, crashed);
+
+    expect(retry).toEqual({ outcome: 'evaluated', raised: 0, suppressed: 0 });
+    expect(stored).toHaveLength(1);
+  });
 });

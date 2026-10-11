@@ -5,6 +5,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
+import { isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -21,11 +22,7 @@ const localBanParams = z.object({
 const localBanBody = z.object({
   server_id: z.guid(),
   reason: z.string().trim().min(1).max(300),
-  ban_length: z
-    .string()
-    .trim()
-    .regex(/^\d+[smhdwMy]?$/, 'invalid ban_length')
-    .default('0'),
+  ban_length: z.string().trim().refine(isValidBanLength, 'invalid ban_length').default('0'),
 });
 
 const registryQuery = z.object({

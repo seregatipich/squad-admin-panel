@@ -3,11 +3,13 @@ import { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
 import { createDatabaseClient } from '@squad/db';
 import { createDiag } from '@squad/diag';
 import {
+  createProgressGate,
   parseRconRefreshHint,
   RCON_REFRESH_CHANNEL,
   redisSinkStream,
   resolveRconHost,
   startHeartbeat,
+  tickStaleAfterMs,
 } from '@squad/shared-config';
 import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
 import Redis from 'ioredis';
@@ -16,6 +18,17 @@ import { z } from 'zod';
 import { positiveIntEnv } from './env.js';
 import { listLiveRconServers } from './live-servers.js';
 import { RconSupervisor, type Target } from './supervisor.js';
+
+/** Cadence of the target reconcile pass. */
+const RECONCILE_INTERVAL_MS = 15_000;
+
+/**
+ * Longest silence of a connected server's polling loop before it counts as
+ * stuck: three full-poll intervals plus the default iteration allowance (a poll
+ * that waits on the database is slow, not stuck). Roster and info refreshes run
+ * far more often, so a healthy loop never gets near it.
+ */
+const POLL_STALE_AFTER_MS = tickStaleAfterMs(30_000);
 
 const requiredEnv = (name: string): string => {
   const v = process.env[name];
@@ -133,8 +146,12 @@ async function main() {
       }
     }
     await supervisor.reconcile(targets);
+    reconcileProgress.markProgress();
   }
 
+  const reconcileProgress = createProgressGate({
+    staleAfterMs: tickStaleAfterMs(RECONCILE_INTERVAL_MS),
+  });
   let interval: NodeJS.Timeout | undefined;
   let stopHeartbeat: (() => void) | undefined;
   let shuttingDown = false;
@@ -170,12 +187,18 @@ async function main() {
       .finally(() => {
         reconciling = false;
       });
-  }, 15_000);
+  }, RECONCILE_INTERVAL_MS);
 
+  // The beats stop (so the key ages out and `worker.heartbeat_lost` fires) when
+  // the reconcile pass is stuck or when every connected server's polling loop
+  // is. A server that is down is not a stall; see `RconSupervisor.isPolling`.
   stopHeartbeat = startHeartbeat({
     redis,
     name: 'rcon',
-    statusFn: () => `targets=${supervisor.size()}`,
+    shouldPublish: () =>
+      reconcileProgress.shouldPublish() && supervisor.isPolling(POLL_STALE_AFTER_MS),
+    statusFn: () =>
+      `targets=${supervisor.size()} stalled=${supervisor.stalledServers(POLL_STALE_AFTER_MS)}`,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
 

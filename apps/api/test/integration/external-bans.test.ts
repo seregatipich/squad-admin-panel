@@ -613,6 +613,28 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
+  // A cleared custom-duration field serialises to `0h`, which AdminBan reads
+  // as permanent; only the bare `0` may mean "permanent".
+  it('rejects a zero ban length with a unit instead of issuing a permanent ban', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockClear();
+    const playerId = await getPlayerId(BigInt(STEAM_TWO_SOURCES));
+    const externalBanId = await createBanRow({
+      sourceId: sourceTrustedId,
+      steamId64: STEAM_TWO_SOURCES,
+      issuedAt: new Date(),
+    });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/players/${playerId}/external-bans/${externalBanId}/local-ban`,
+      headers: { cookie: ownerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ server_id: serverId, reason: 'RuBans: aimbot', ban_length: '0d' }),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+
   it('sends AdminBan and records moderation, audit, and event history', async () => {
     vi.mocked(sendRconCommandViaWorker).mockReset();
     vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());

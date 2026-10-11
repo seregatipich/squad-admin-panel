@@ -12,6 +12,7 @@
       "dependsOn": ["^build"]
     },
     "typecheck": {
+      "dependsOn": ["^build", "@squad/worker-kit#build"],
       "outputs": [".cache/typecheck.tsbuildinfo"]
     }
   }

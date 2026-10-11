@@ -98,7 +98,8 @@ services:
       context: ..
       dockerfile: docker/api.Dockerfile
     restart: unless-stopped
-    # chown of the rnsquadjs sidecar config to the sidecar uid (lib/rnsquadjs.ts).
+    # chgrp of the rnsquadjs sidecar config to the sidecar gid (lib/rnsquadjs.ts),
+    # needed only under a bridge that does not re-own it at sidecar launch.
     cap_add: ['CHOWN']
     <<: *hardening
     mem_limit: 1g
@@ -451,8 +452,10 @@ services:
       # Telegram bot (both required, or Telegram stays off).
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-    # Root without capabilities: it deletes media files the api (root) wrote.
-    user: '0:0'
+    # Unprivileged: it deletes the media files it has published through group
+    # write on their directories, which the api creates group-writable and
+    # media-permissions fixes up for older ones.
+    user: "1000:${PANEL_GID:-987}"
     volumes:
       - media_data:/var/lib/squad-panel/media
     depends_on:
@@ -462,6 +465,38 @@ services:
         condition: service_healthy
       migrator:
         condition: service_completed_successfully
+      media-permissions:
+        condition: service_completed_successfully
+    logging: *default-logging
+
+  # One-shot (#157) that runs on every `up`, before worker-media-publisher:
+  # gives the media volume to the panel group and makes its directories
+  # group-writable, so the unprivileged publisher can delete what it published
+  # (directories from before the api created them group-writable, a restore,
+  # or rebuild.sh). Idempotent, and it touches only entries that are off.
+  # Owners stay as they are, so a release whose services run as uid 0 still
+  # owns everything it wrote and keeps working after a rollback.
+  media-permissions:
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    restart: 'no'
+    <<: *hardening
+    # Root with only what changing a group and a mode needs: CHOWN (a group
+    # root is not a member of), FOWNER (entries root does not own) and
+    # DAC_READ_SEARCH (directories root could not traverse otherwise).
+    cap_add: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER']
+    user: '0:0'
+    network_mode: none
+    environment:
+      PANEL_GID: ${PANEL_GID:-987}
+    entrypoint: ['sh', '-euc']
+    command:
+      - |
+        find /var/lib/squad-panel/media \( -type d -o -type f \) ! -group "$$PANEL_GID" -exec chgrp "$$PANEL_GID" {} +
+        find /var/lib/squad-panel/media -type d ! -perm -g=rwx -exec chmod g+rwx {} +
+    volumes:
+      - media_data:/var/lib/squad-panel/media
     logging: *default-logging
 
   worker-leaderboard-aggregator:
@@ -494,8 +529,12 @@ services:
       DIAG_JOURNALD_UNIT: ${DIAG_JOURNALD_UNIT:-panel-host-bridge}
       DIAG_JOURNALD_SINCE: ${DIAG_JOURNALD_SINCE:-30s ago}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    # Root without capabilities: it reads the host journal (root:systemd-journal 0640).
-    user: '0:0'
+    # Reads the host journal (root:systemd-journal 0640) as the node user
+    # through the host's systemd-journal group, whose GID install-host-bridge.sh
+    # writes to .env as JOURNAL_GID. With a wrong GID journalctl does not fail,
+    # it silently reads nothing. No bridge access, so group_add is fine here.
+    user: '1000:1000'
+    group_add: ['${JOURNAL_GID:-999}']
     volumes:
       - /var/log/journal:/var/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro

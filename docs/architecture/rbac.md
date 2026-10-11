@@ -41,7 +41,12 @@ _* = `unimplemented: true` — key is registered but no route enforces it yet.
 `/api/v1/whitelist/*`. The whitelist role is an ordinary **global** role
 (`panel_meta.whitelist_role_id`) that is replicated into each server's `Admins.cfg`
 via `publishAdminsCfgSyncForAllServers` (see decision WL-2 in
-[`decisions.md`](./decisions.md))._
+[`decisions.md`](./decisions.md)).
+`api_token:create` is derived (it needs `can_manage_infrastructure`) and shown as a token
+scope, but `POST /api/v1/me/tokens` does not require it: the 2026-04-25 API-token decision in
+[`decisions.md`](./decisions.md) lets every signed-in user mint tokens within their own
+permissions, so enforcing the key would stop every role without `can_manage_infrastructure`
+from minting tokens it mints today. Whether to enforce it is an open product decision (#157)._
 
 Routes refer to these as literal strings; the type system narrows them to `PermissionKey`.
 
@@ -92,6 +97,18 @@ Raw player IPs, and the per-IP coordinates derived from them, are gated by `play
 - `GET /api/v1/events/:eventId` and `GET /api/v1/events/export` — the top-level `ip` of every event payload (e.g. `player.connected`) is returned as `null` without it. All `/api/v1/events*` routes additionally require `events:view` through `config.permissions`, so a token must carry that scope to read the journal.
 - `GET /api/v1/players/:playerId/geo-anomalies` and `GET /api/v1/geo-anomalies` — `points` (IP + latitude/longitude) is empty without it; the country-level summary stays.
 
+### Player ids in the event journal and chat (#157)
+
+Steam and EOS ids are `player:view` data («Список игроков, ник, SteamID»), so `events:view` alone does not reveal them. A session role with `panel_access` always holds `player:view`; the rule bites for an API token scoped to `events:view` (or `server:view`) without it. `redactEventPayload` in `apps/api/src/lib/ip-visibility.ts` applies it, together with the IP rule above:
+
+- `GET /api/v1/events/:eventId`, `GET /api/v1/events/export` and `GET /api/v1/servers/:id/events` — every `steam_id64`/`eos_id` key in the payload, at any depth (`squad.*` player refs, `moderation.*`, `externalban.matched`), is `null`; the `rcon.players_polled` roster is an empty list; SteamID64/EOS ids inside free text (the `rcon.admin_command` summary) read `[redacted]`.
+- `GET /api/v1/events`, the envelope's `actor` and the CSV `actor_id` column — a `player` actor's id (the EOS id of squad history) is `null`.
+- `GET /api/v1/chat/messages` and `/count` — the `direct` scope (private player-to-player messages) needs `player:view`: asking for it without the key answers `403 { error: 'forbidden', required: 'player:view' }`, and an unscoped query leaves `direct` rows out.
+
+- `GET /api/v1/chat/messages` rows carry only the panel player uuid and nickname (`player: { id, nickname }`), never a Steam or EOS id, for every caller. The live `chat.message` frame does carry `steam_id64`/`eos_id`, so `redactLiveEventForViewer` (`apps/api/src/lib/live-event-access.ts`, built on `redactPlayerIdFields`) nulls both for a socket without `player:view`, on live frames and on the replayed chat tail alike; a socket with `player:view` receives them as before. The check reads the socket's permissions, which are refreshed on every revalidation. There is no chat export route.
+
+The live `server.events.appended` frame carries only a server id and event kinds, so it needs no redaction.
+
 ### Panel reads narrowed to a catalogue scope (audit #89/#101/#114)
 
 A route guard that checks only `panel_access` lets an API token through as soon as it carries any one scope (`narrowToTokenScopes` keeps `panelAccess` for every non-empty scope set). The reads below therefore also declare a catalogue key in `config.permissions`, and keep their `panel_access` guard so a session role without `panel_access` stays out even when it holds an explicit `role_permissions` row:
@@ -114,7 +131,7 @@ Issue #99 closed the rest of this gap. Every other read that authorised on `pane
 | `trigger:view` | `GET /alert-rules`, `GET /alerts` |
 | `issue:view` | every route of the issue tracker (`/issues*`, `/players/:id/issues`) |
 
-Writes whose only guard was `panel_access`, or a clan membership the token owner holds, take the module's key too: clan writes, `POST /reports`, `POST /media/link`, `POST /media/upload-tokens` need `player:view`; issue writes need `issue:view`. Reads and writes gated on a role flag (`can_manage_*`, `can_handle_reports`, `combat_view`, `can_edit_roles`) or a live-Squad permission need no key: `narrowToTokenScopes` never delegates those to a token. Own-account routes (`/me/*`, `/auth/*`) are exempt. `apps/api/test/security/api-token-scope.test.ts` probes every module with an unrelated scope (403) and with the right one.
+Writes whose only guard was `panel_access`, or a clan membership the token owner holds, take the module's key too: clan writes, `POST /reports`, `POST /media/link`, `POST /media/upload-tokens` need `player:view`; issue writes need `issue:view`. `POST /moderation-actions/:id/revert` declares `mod:unban` on top of its live-Squad `ban` guard (#157); `mod:unban` is itself derived only for roles with Squad `ban`, so no session role gains or loses access. Reads and writes gated on a role flag (`can_manage_*`, `can_handle_reports`, `combat_view`, `can_edit_roles`) or a live-Squad permission need no key: `narrowToTokenScopes` never delegates those to a token. Own-account routes (`/me/*`, `/auth/*`) are exempt. `apps/api/test/security/api-token-scope.test.ts` probes every module with an unrelated scope (403) and with the right one.
 
 Session users with `panel_access` are unaffected: `derivePanelPermissions` grants them every catalogue key.
 

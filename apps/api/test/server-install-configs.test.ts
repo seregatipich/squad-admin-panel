@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
  *   C) one cfg file missing from depot → the existing "creating empty"
  *      fallback still fires and does not crash seedConfigs.
  */
-import { adminsCfgSyncOutbox, configVersions, servers } from '@squad/db/schema';
+import { adminsCfgSyncOutbox, configVersions, serverSettings, servers } from '@squad/db/schema';
 import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
 import { eq, isNull } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -203,9 +203,38 @@ describe('server install depot seeding', () => {
       const [row] = await h.db.select().from(servers).where(eq(servers.id, serverId));
       expect(row?.status).toBe('running');
     });
+
+    // #157: the install's first container_run honours the stored limits too.
+    it('starts the container with the stored resource limits, and without any when unset', async () => {
+      const cookie = await loginAs(h);
+      const containerRun = vi.spyOn(bridge, 'containerRun');
+      const unlimitedId = await createServer(h, cookie);
+      await runInstallAndWaitForDone(h, cookie, unlimitedId);
+      expect(containerRun.mock.calls[0]?.[0]).not.toHaveProperty('pids_limit');
+      expect(containerRun.mock.calls[0]?.[0]).not.toHaveProperty('memory_mb');
+
+      await h.db
+        .update(servers)
+        .set({ status: 'stopped', deletedAt: new Date() })
+        .where(isNull(servers.deletedAt));
+      const limitedId = await createServer(h, cookie);
+      await h.db
+        .update(serverSettings)
+        .set({ memoryMaxMb: 8192, memoryHighMb: 6144, pidsLimit: 2048 })
+        .where(eq(serverSettings.serverId, limitedId));
+      await runInstallAndWaitForDone(h, cookie, limitedId);
+
+      expect(containerRun.mock.calls[1]?.[0]).toMatchObject({
+        server_id: limitedId,
+        memory_mb: 8192,
+        memory_reservation_mb: 6144,
+        pids_limit: 2048,
+      });
+      containerRun.mockRestore();
+    });
   });
 
-  describe('B) PANEL_DEPOT_HOST_PATH=/opt/panel-data/depot — bind-mounted depot regression guard', () => {
+  describe('B)PANEL_DEPOT_HOST_PATH=/opt/panel-data/depot — bind-mounted depot regression guard', () => {
     const depotRoot = '/opt/panel-data/depot';
 
     beforeEach(() => {

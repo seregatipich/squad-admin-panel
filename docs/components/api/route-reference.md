@@ -407,7 +407,7 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/moderation-actions` | `player:view` | — |
 | POST | `/api/v1/players/:playerId/moderation-actions` | signed in | `moderation.action` on `player` |
-| POST | `/api/v1/moderation-actions/:id/revert` | signed in | `moderation.revert` on `player` |
+| POST | `/api/v1/moderation-actions/:id/revert` | `mod:unban` | `moderation.revert` on `player` |
 
 ## moderation-bulk
 

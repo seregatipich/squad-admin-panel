@@ -21,10 +21,12 @@ export const serverCreateInput = z
     multihome: z.union([z.ipv4(), z.ipv6()]).default('0.0.0.0'),
     max_players: z.number().int().min(1).max(100).default(100),
     tickrate: z.number().int().min(10).max(120).default(50),
-    // Launch-arg and cgroup knobs: the container is never started with them,
-    // so only their "unset" value is accepted (kept for existing clients that
-    // send the defaults) — a real limit is rejected rather than stored as if it
-    // were in force (#53).
+    // Launch-arg and cgroup knobs: only their "unset" value is accepted (kept
+    // for existing clients that send the defaults). Except for the memory
+    // limits, the container is never started with them, so a real value is
+    // rejected rather than stored as if it were in force (#53). The memory
+    // limits are applied but set through PUT /servers/:id/settings after
+    // creation (#157), so creation takes only null for them as well.
     extra_args: z.literal('').optional(),
     launch_args_override: z.null().optional(),
     cpu_affinity: z.null().optional(),
@@ -219,6 +221,10 @@ export {
   type MetricsPoint,
   meSquadPermissionsResponse,
   metricsPoint,
+  SERVER_MEMORY_MB_MAX,
+  SERVER_MEMORY_MB_MIN,
+  SERVER_PIDS_LIMIT_MAX,
+  SERVER_PIDS_LIMIT_MIN,
   type SeedingSettingsResponse,
   type ServerDetailResponse,
   type ServerLicenseState,

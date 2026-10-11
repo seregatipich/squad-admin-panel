@@ -29,6 +29,7 @@ const SOURCE = {
   imported_count: 0,
   record_count: 12,
   has_auth_header: false,
+  parser_config: { list_path: 'data' } as Record<string, unknown>,
   created_at: '2026-07-20T10:00:00.000Z',
 };
 
@@ -42,6 +43,7 @@ function mockFetch(
   opts: {
     canManage?: boolean;
     discordUrl?: string | null;
+    parserConfig?: Record<string, unknown>;
     /** Answers PUT and POST on `/ban-sources` with this status and JSON body. */
     mutationReply?: { status: number; body: unknown };
   } = {},
@@ -69,9 +71,16 @@ function mockFetch(
     }
     if (url.endsWith('/api/v1/ban-sources')) {
       return Promise.resolve(
-        new Response(JSON.stringify([{ ...SOURCE, discord_url: opts.discordUrl ?? null }]), {
-          status: 200,
-        }),
+        new Response(
+          JSON.stringify([
+            {
+              ...SOURCE,
+              discord_url: opts.discordUrl ?? null,
+              parser_config: opts.parserConfig ?? SOURCE.parser_config,
+            },
+          ]),
+          { status: 200 },
+        ),
       );
     }
     if (url.endsWith('/api/v1/me')) {
@@ -300,6 +309,60 @@ describe('BanSourcesPage', () => {
         const put = calls.find((c) => c.init?.method === 'PUT');
         expect(JSON.parse(String(put?.init?.body))).toEqual({ enabled: false });
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'enables the mass-revoke override only after confirming the warning, keeping other parser keys',
+    async () => {
+      const { fn, calls } = mockFetch();
+      vi.stubGlobal('fetch', fn);
+      render(<BanSourcesPage />);
+
+      const toggle = await screen.findByRole('switch', {
+        name: 'Разрешить массовое снятие банов для источника Ру-Баны',
+      });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(toggle);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Разрешить массовое снятие банов' });
+      expect(within(dialog).getByText(/Защита от сбойного источника/)).toBeInTheDocument();
+      expect(calls.some((c) => c.init?.method === 'PUT')).toBe(false);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Разрешить' }));
+      await waitFor(() => {
+        const put = calls.find((c) => c.init?.method === 'PUT');
+        expect(JSON.parse(String(put?.init?.body))).toEqual({
+          parser_config: { list_path: 'data', allow_mass_revoke: true },
+        });
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'disables the mass-revoke override immediately, without a dialog',
+    async () => {
+      const { fn, calls } = mockFetch({
+        parserConfig: { list_path: 'data', allow_mass_revoke: true },
+      });
+      vi.stubGlobal('fetch', fn);
+      render(<BanSourcesPage />);
+
+      const toggle = await screen.findByRole('switch', {
+        name: 'Разрешить массовое снятие банов для источника Ру-Баны',
+      });
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        const put = calls.find((c) => c.init?.method === 'PUT');
+        expect(JSON.parse(String(put?.init?.body))).toEqual({
+          parser_config: { list_path: 'data', allow_mass_revoke: false },
+        });
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

@@ -44,8 +44,14 @@ renewal tick:
    `applyVipGrant` helper in `@squad/db`: one `bonus_transactions` `spend` row,
    the new balance, and `players.role_expires_at` pushed forward by
    `renews_every_days` from the later of now and the current expiry.
-3. Advances `next_renewal_at` by one period **from the date that was due**, not
-   from the wall clock, so an outage does not shift the billing schedule.
+3. Moves `next_renewal_at` to the first date on the subscription's period grid
+   (`due date + k * renews_every_days`, k >= 1) that lies strictly after now. The
+   grid is anchored on the date that was due, not on the wall clock, so the
+   billing phase (including the renewal lead) survives an outage, but a
+   subscription that is overdue by several periods is charged **one** period only:
+   the missed periods are never billed one per hourly pass. Because the next
+   date can fall up to one period after now, the player's paid coverage may run
+   ahead of the billing date by up to a period after an outage.
 4. If the balance cannot cover the price, the tier's role can no longer be
    granted, or the tier now maps to a panel-access or system role (reason
    `role_grants_panel_access` — the same escalation guard as a purchase, #31),

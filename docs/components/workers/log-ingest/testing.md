@@ -110,7 +110,10 @@ Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
 | File | What it verifies |
 |---|---|
 | `connect-enforcement.test.ts` | the moderation handlers run for a new `player.connected` / `player.name_changed` and not for a replayed one; a failed `events` insert counts as new |
-| `alerts-retry.test.ts` | an alert write failure leaves the event retryable (no dedup key, rule cooldown released); a replay after success is a duplicate; overlapping evaluations raise once |
+| `alerts-retry.test.ts` | an alert write failure leaves the event retryable (no dedup key, rule cooldown released); a replay after success is a duplicate; overlapping evaluations raise once; a retry stores only the alerts that were not stored yet (no second row for an earlier rule); a failing live-bus publish neither fails the event nor lets the retry insert again |
+| `player-identity.test.ts`, `player-identity-db.test.ts` (database) | a connect not newer than `last_seen_at` only back-fills missing identifiers: no `last_seen_at`, name, steam id, conflict or history change, the IP count stays put; the first processing of each line applies in order |
+| `stream-consumer.test.ts` (Redis) | the consumer reports an iteration per loop pass, also on an empty stream and after a failing handler, and stops reporting while a handler never settles (the heartbeat gate's input) |
+| `index.test.ts` | the heartbeat is gated: it stops once no loop has made progress |
 | `alt-ban-cooldown.test.ts` | the evasion cooldown is released when the signal could not be raised |
 | `publish.test.ts` | the dedup key is set after the `XADD`, a failed `XADD` leaves none |
 | `stream-consumer-groups.test.ts` | group start position: `$` only for streams present at the first successful discovery |

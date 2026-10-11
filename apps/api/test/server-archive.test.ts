@@ -341,6 +341,27 @@ describe('POST /api/v1/servers/archive/:id/restore', () => {
     expect(fresh?.id).toBe(body.id);
     expect(fresh?.status).toBe('pending');
   });
+
+  it('carries the resource limits of the archived server over to the restored one (#157)', async () => {
+    const archived = await seedAndSoftDelete(h, 'archived-limits');
+    await h.db
+      .update(serverSettings)
+      .set({ memoryMaxMb: 8192, memoryHighMb: 6144, pidsLimit: 2048 })
+      .where(eq(serverSettings.serverId, archived.id));
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/archive/${archived.id}/restore`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: { slug: 'restored-limits' },
+    });
+    expect(res.statusCode).toBe(201);
+
+    const restored = await h.db.query.serverSettings.findFirst({
+      where: eq(serverSettings.serverId, res.json<{ id: string }>().id),
+    });
+    expect(restored).toMatchObject({ memoryMaxMb: 8192, memoryHighMb: 6144, pidsLimit: 2048 });
+  });
 });
 
 describe('POST /api/v1/servers/:newId/restore-configs', () => {

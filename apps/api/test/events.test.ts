@@ -826,5 +826,133 @@ describeIfDb('events API (EVT-2)', () => {
       expect(wide.statusCode).toBe(200);
       expect((wide.json() as EnvelopeResponse).payload).toMatchObject({ ip: PLAYER_IP });
     });
+
+    // #157: `events:view` alone must not hand out Steam/EOS ids — they are
+    // `player:view` data («Список игроков, ник, SteamID»).
+    describe('player ids (#157)', () => {
+      const SQUAD_EOS = 'abcdefabcdefabcdefabcdefabcdef01';
+      const SQUAD_STEAM = '76561198000005555';
+      const POLLED_STEAM = '76561198000006666';
+      let squadEventId: string;
+      let polledEventId: string;
+
+      beforeAll(async () => {
+        const ref = { eos_id: SQUAD_EOS, steam_id64: SQUAD_STEAM, name: 'SquadLead' };
+        squadEventId = await seedEvent(h.db, {
+          serverId,
+          occurredAt: at(310),
+          kind: 'squad.created',
+          actorKind: 'player',
+          actorId: SQUAD_EOS,
+          payload: { team_id: 1, team_name: 'A', squad_id: 4, squad_name: 'S', creator: ref },
+        });
+        polledEventId = await seedEvent(h.db, {
+          serverId,
+          occurredAt: at(320),
+          kind: 'rcon.players_polled',
+          payload: {
+            players: [
+              { steam_id64: POLLED_STEAM, eos_id: null, name: 'Polled', team_id: 1, squad_id: 4 },
+            ],
+            polled_at: at(320).toISOString(),
+            latency_ms: 5,
+          },
+        });
+      });
+
+      const IDS = ['76561198000002222', SQUAD_EOS, SQUAD_STEAM, POLLED_STEAM];
+
+      async function readAll(headers: Record<string, string>) {
+        const get = (url: string) => h.app.inject({ method: 'GET', url, headers });
+        return {
+          list: await get(`/api/v1/events?serverId=${serverId}&limit=200`),
+          connected: await get(`/api/v1/events/${connectedEventId}`),
+          squad: await get(`/api/v1/events/${squadEventId}`),
+          polled: await get(`/api/v1/events/${polledEventId}`),
+          csv: await get(`/api/v1/events/export?serverId=${serverId}`),
+        };
+      }
+
+      it('withholds Steam/EOS ids and the polled roster from an events:view-only token', async () => {
+        const authorization = await tokenHeader(h.seed.ownerPlayerId!, ['events:view']);
+        const res = await readAll({ authorization });
+        for (const [name, reply] of Object.entries(res)) {
+          expect(reply.statusCode, name).toBe(200);
+          for (const id of IDS) expect(reply.body, `${name} leaks ${id}`).not.toContain(id);
+        }
+        expect((res.connected.json() as EnvelopeResponse).payload).toMatchObject({
+          steam_id64: null,
+          eos_id: null,
+          name: 'IpCarrier',
+        });
+        const squad = res.squad.json() as EnvelopeResponse & { actor: { id: string | null } };
+        expect(squad.actor).toEqual({ kind: 'player', id: null });
+        expect(squad.payload).toMatchObject({
+          creator: { eos_id: null, steam_id64: null, name: 'SquadLead' },
+        });
+        expect((res.polled.json() as EnvelopeResponse).payload).toMatchObject({ players: [] });
+        const listed = (
+          res.list.json() as { items: Array<{ event_id: string; actor_id: string | null }> }
+        ).items;
+        expect(listed.find((item) => item.event_id === squadEventId)?.actor_id).toBeNull();
+        expect(res.csv.body).toContain(squadEventId);
+      });
+
+      it('returns every id to a token that also holds player:view', async () => {
+        const authorization = await tokenHeader(h.seed.ownerPlayerId!, [
+          'events:view',
+          'player:view',
+        ]);
+        const res = await readAll({ authorization });
+        expect(res.connected.body).toContain('76561198000002222');
+        expect(res.squad.body).toContain(SQUAD_STEAM);
+        expect((res.squad.json() as { actor: { id: string } }).actor.id).toBe(SQUAD_EOS);
+        expect(res.polled.body).toContain(POLLED_STEAM);
+        expect(res.csv.body).toContain(SQUAD_EOS);
+        expect(res.list.body).toContain(SQUAD_EOS);
+      });
+
+      it('redacts ids from the live server event stream for a server:view-only token', async () => {
+        await h.redis.xadd(
+          `events:server:${serverId}`,
+          '*',
+          'envelope',
+          JSON.stringify({
+            event_id: uuidv7(),
+            version: 1,
+            type: 'player.connected',
+            server_id: serverId,
+            ts: new Date().toISOString(),
+            actor: { kind: 'system', id: null },
+            correlation_id: null,
+            payload: {
+              steam_id64: SQUAD_STEAM,
+              eos_id: SQUAD_EOS,
+              name: 'StreamCarrier',
+              ip: null,
+            },
+          }),
+        );
+        const url = `/api/v1/servers/${serverId}/events?limit=10`;
+        const narrow = await h.app.inject({
+          method: 'GET',
+          url,
+          headers: { authorization: await tokenHeader(h.seed.ownerPlayerId!, ['server:view']) },
+        });
+        expect(narrow.statusCode).toBe(200);
+        expect(narrow.body).toContain('StreamCarrier');
+        expect(narrow.body).not.toContain(SQUAD_STEAM);
+        expect(narrow.body).not.toContain(SQUAD_EOS);
+
+        const wide = await h.app.inject({
+          method: 'GET',
+          url,
+          headers: {
+            authorization: await tokenHeader(h.seed.ownerPlayerId!, ['server:view', 'player:view']),
+          },
+        });
+        expect(wide.body).toContain(SQUAD_STEAM);
+      });
+    });
   });
 });

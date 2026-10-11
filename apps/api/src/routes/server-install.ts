@@ -18,6 +18,7 @@ import { writeAuditEntry } from '../lib/audit.js';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { decryptString, deserialize } from '../lib/crypto.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
+import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 
 const paramsSchema = z.object({ id: z.guid() });
@@ -304,6 +305,7 @@ async function runInstall(
     configs_host: `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig`,
     saved_host: `${PANEL_SAVED_ROOT}/${serverId}`,
     depot_volume: DEPOT_VOLUME_NAME,
+    ...containerResourceLimits(settings),
   });
   emit('container', `started ${res.container_id}`);
   await emitCtx.diag.emit({

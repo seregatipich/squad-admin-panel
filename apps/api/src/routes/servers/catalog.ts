@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { canViewIps, redactPayloadIp } from '../../lib/ip-visibility.js';
+import { eventVisibility, redactEventPayload } from '../../lib/ip-visibility.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
 import { containerName, serverIdParams } from '../../lib/servers/common.js';
 import {
@@ -285,6 +285,9 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
               chat_commands_enabled: settingsRow.chatCommandsEnabled,
               rules_text: settingsRow.rulesText,
               archive_logs_to_backup: settingsRow.archiveLogsToBackup,
+              memory_high_mb: settingsRow.memoryHighMb,
+              memory_max_mb: settingsRow.memoryMaxMb,
+              pids_limit: settingsRow.pidsLimit,
             }
           : null,
         rcon_status,
@@ -321,7 +324,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         reply.code(404);
         return { error: 'not_found' };
       }
-      const includeIps = canViewIps(req);
+      const visibility = eventVisibility(req);
       const stream = `events:server:${req.params.id}`;
       const raw = (await app.redis.xrevrange(stream, '+', '-', 'COUNT', req.query.limit)) as Array<
         [string, string[]]
@@ -350,7 +353,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
             event_id: env.event_id,
             type: env.type,
             ts: env.ts,
-            payload: includeIps ? env.payload : redactPayloadIp(env.payload),
+            payload: redactEventPayload(env.type, env.payload, visibility),
           });
         } catch {
           // ignore bad envelopes

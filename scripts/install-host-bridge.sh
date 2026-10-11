@@ -47,6 +47,12 @@ if ! getent group panel >/dev/null; then
 fi
 PANEL_GID=$(getent group panel | cut -d: -f3)
 
+# worker-diag-flush reads the host journal as an unprivileged user through this
+# group (compose group_add: JOURNAL_GID); systemd creates it on every supported
+# distro.
+JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3) ||
+  die "group 'systemd-journal' not found: worker-diag-flush reads the host journal through it"
+
 if ! id -u squad >/dev/null 2>&1; then
   log "creating system user 'squad'"
   useradd --system --create-home --home-dir /opt/squad-servers --shell /usr/sbin/nologin squad || true
@@ -112,7 +118,11 @@ install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.socket"  "$UNI
 # tmpfiles snippet — creates the /run/panel-host-bridge runtime directory at
 # boot (root:panel 0750) so that Docker bind-mounts of the directory pick up
 # the live socket inode on every restart. Bind-mounting the socket file
-# directly froze consumers on the original inode.
+# directly froze consumers on the original inode. It also creates the
+# RNSquadJS sidecar config root /run/squad-panel/rnsquadjs (root:panel 0770,
+# writable by an api in the panel group). Running --create here applies the
+# snippet now, re-asserting owner and mode of directories that already exist,
+# so a re-run fixes a host without waiting for a reboot.
 install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.tmpfiles.conf" \
   /etc/tmpfiles.d/panel-host-bridge.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/panel-host-bridge.conf
@@ -160,9 +170,12 @@ chmod 0700 "${DATA_DIR}/postgres18"
 # restore.sh. Re-applied on every run so an install that predates this mode
 # is tightened too.
 chmod 0700 "${DATA_DIR}/backup-dump"
-# Uploaded media (media_data bind mount); api and worker-media-publisher run
-# as root, so nobody else needs to read it.
-chmod 0750 "${DATA_DIR}/media"
+# Uploaded media (media_data bind mount): the api (uid 0) writes it and the
+# unprivileged worker-media-publisher (primary group panel) deletes what it has
+# published, so the panel group gets write access and nobody else any. The
+# media-permissions compose one-shot extends that to the tree on every `up`.
+chgrp panel "${DATA_DIR}/media"
+chmod 0770 "${DATA_DIR}/media"
 chmod 0755 "${DATA_DIR}/servers"
 chmod 0750 "${DATA_DIR}/servers/configs" "${DATA_DIR}/servers/saved"
 chown "${SUDO_USER:-root}:${SUDO_USER:-root}" "${DATA_DIR}" 2>/dev/null || true
@@ -184,8 +197,9 @@ fi
 
 set_env_key DATA_DIR "${DATA_DIR}"
 set_env_key PANEL_GID "${PANEL_GID}"
+set_env_key JOURNAL_GID "${JOURNAL_GID}"
 if [[ -f "${REPO_DIR}/.env" ]]; then
-  log "synchronized .env DATA_DIR and PANEL_GID"
+  log "synchronized .env DATA_DIR, PANEL_GID and JOURNAL_GID"
 fi
 
 # squad-depot is a Docker named volume backed by ${DATA_DIR}/depot so SteamCMD's

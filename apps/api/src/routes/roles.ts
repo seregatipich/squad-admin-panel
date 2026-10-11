@@ -18,6 +18,7 @@ import {
   invalidateAllPermissionCaches,
   invalidatePermissionCacheForRole,
 } from '../lib/rbac.js';
+import { roleEtag } from '../lib/role-etag.js';
 import {
   capabilitiesBeyondActor,
   loadRoleGrant,
@@ -59,6 +60,7 @@ const createBody = z.object({
   can_manage_integrations: z.boolean().default(false),
   can_manage_clans: z.boolean().default(false),
   can_manage_economy: z.boolean().default(false),
+  can_manage_media: z.boolean().default(false),
   can_handle_reports: z.boolean().default(false),
   can_manage_infrastructure: z.boolean().default(false),
 });
@@ -77,13 +79,22 @@ const updateBody = z.object({
   can_manage_integrations: z.boolean().optional(),
   can_manage_clans: z.boolean().optional(),
   can_manage_economy: z.boolean().optional(),
+  can_manage_media: z.boolean().optional(),
   can_handle_reports: z.boolean().optional(),
   can_manage_infrastructure: z.boolean().optional(),
+  /**
+   * Optimistic concurrency (#157): the `etag` the editor loaded. When it no
+   * longer matches the stored role the update is refused with 409
+   * `role_changed`. Optional, so a client that does not send it keeps the old
+   * last-writer-wins behaviour.
+   */
+  expected_etag: z.string().min(1).max(64).optional(),
 });
 
 const idParam = z.object({ id: z.guid() });
 
-interface RoleWithCount extends Record<string, unknown> {
+/** A role as the roles routes return it. */
+interface RoleWithCount {
   id: string;
   name: string;
   color: string;
@@ -98,33 +109,87 @@ interface RoleWithCount extends Record<string, unknown> {
   can_manage_integrations: boolean;
   can_manage_clans: boolean;
   can_manage_economy: boolean;
+  can_manage_media: boolean;
   can_handle_reports: boolean;
   can_manage_infrastructure: boolean;
   squad_permissions: string[];
   assigned_users_count: number;
+  /** Fingerprint of the role's editable state; see {@link roleEtag}. */
+  etag: string;
 }
+
+/** The `roles` row as {@link listRolesWithCounts} reads it, before serialization. */
+interface RoleStateRow extends Record<string, unknown>, Omit<RoleWithCount, 'etag'> {
+  combat_view: boolean;
+  panel_permissions: string[];
+}
+
+/** Every boolean flag column of `roles` an edit can change; all of them feed the etag. */
+const ROLE_FLAG_COLUMNS = [
+  'panel_access',
+  'can_view_ips',
+  'can_assign_roles',
+  'can_edit_roles',
+  'can_manage_issues',
+  'can_manage_ban_sources',
+  'can_manage_integrations',
+  'can_manage_clans',
+  'can_manage_economy',
+  'can_manage_media',
+  'can_handle_reports',
+  'can_manage_infrastructure',
+  'combat_view',
+] as const satisfies ReadonlyArray<keyof RoleStateRow>;
+
+/** Drops the read-only state columns and adds the role's {@link roleEtag}. */
+function serializeRole(row: RoleStateRow): RoleWithCount {
+  const { combat_view: _combatView, panel_permissions: panelPermissions, ...role } = row;
+  const flags = Object.fromEntries(ROLE_FLAG_COLUMNS.map((column) => [column, row[column]]));
+  return {
+    ...role,
+    etag: roleEtag({
+      name: row.name,
+      color: row.color,
+      description: row.description,
+      flags,
+      panelPermissions,
+      squadPermissions: row.squad_permissions,
+    }),
+  };
+}
+
+/** Thrown inside the update transaction when `expected_etag` is stale; rolls it back. */
+class RoleChangedError extends Error {}
 
 /**
  * Roles with their squad permissions and assigned-player counts, system roles
  * first. `roleId` narrows the read to that one role, so single-role responses
  * do not aggregate every role.
  */
-async function listRolesWithCounts(db: DatabaseClient, roleId?: string): Promise<RoleWithCount[]> {
-  const rows = await db.execute<RoleWithCount>(sql`
+async function listRolesWithCounts(
+  db: Pick<DatabaseClient, 'execute'>,
+  roleId?: string,
+): Promise<RoleWithCount[]> {
+  const rows = await db.execute<RoleStateRow>(sql`
     SELECT r.id, r.name, r.color, r.description, r.is_system_role,
       r.panel_access, r.can_view_ips, r.can_assign_roles, r.can_edit_roles, r.can_manage_issues,
       r.can_manage_ban_sources, r.can_manage_integrations, r.can_manage_clans,
-      r.can_manage_economy, r.can_handle_reports, r.can_manage_infrastructure,
+      r.can_manage_economy, r.can_manage_media, r.can_handle_reports,
+      r.can_manage_infrastructure, r.combat_view,
       COALESCE(
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
          FROM role_squad_permissions rsp WHERE rsp.role_id = r.id), ARRAY[]::text[]
       ) AS squad_permissions,
+      COALESCE(
+        (SELECT array_agg(rp.permission_key ORDER BY rp.permission_key)
+         FROM role_permissions rp WHERE rp.role_id = r.id), ARRAY[]::text[]
+      ) AS panel_permissions,
       (SELECT count(*)::int FROM players p WHERE p.role_id = r.id) AS assigned_users_count
     FROM roles r
     ${roleId === undefined ? sql`` : sql`WHERE r.id = ${roleId}`}
     ORDER BY r.is_system_role DESC, r.name ASC
   `);
-  return [...rows];
+  return [...rows].map(serializeRole);
 }
 
 /** True when `err` is the unique violation of the role name (`roles_name_key`). */
@@ -133,7 +198,10 @@ function isRoleNameTaken(err: unknown): boolean {
 }
 
 /** One role as `GET /api/v1/roles/:id` returns it; also the audit before/after snapshot. */
-async function loadRoleSnapshot(db: DatabaseClient, id: string): Promise<RoleWithCount | null> {
+async function loadRoleSnapshot(
+  db: Pick<DatabaseClient, 'execute'>,
+  id: string,
+): Promise<RoleWithCount | null> {
   const [role] = await listRolesWithCounts(db, id);
   return role ?? null;
 }
@@ -149,6 +217,7 @@ type PanelGatedFlags = Partial<
     | 'can_manage_integrations'
     | 'can_manage_clans'
     | 'can_manage_economy'
+    | 'can_manage_media'
     | 'can_handle_reports'
     | 'can_manage_infrastructure',
     boolean
@@ -179,6 +248,7 @@ function ensureFlagDependency(flags: { panel_access?: boolean } & PanelGatedFlag
     flags.can_manage_integrations ||
     flags.can_manage_clans ||
     flags.can_manage_economy ||
+    flags.can_manage_media ||
     flags.can_handle_reports ||
     flags.can_manage_infrastructure
   ) {
@@ -218,6 +288,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         reply.code(404);
         return { error: 'role_not_found' };
       }
+      reply.header('etag', `"${found.etag}"`);
       return found;
     },
   );
@@ -244,7 +315,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageIntegrations: req.body.can_manage_integrations,
         canManageClans: req.body.can_manage_clans,
         canManageEconomy: req.body.can_manage_economy,
-        canManageMedia: false,
+        canManageMedia: req.body.can_manage_media,
         canHandleReports: req.body.can_handle_reports,
         // roles.combat_view defaults to true and this route does not set it.
         combatView: true,
@@ -271,7 +342,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageIntegrations: req.body.can_manage_integrations,
           canManageClans: req.body.can_manage_clans,
           canManageEconomy: req.body.can_manage_economy,
-          canManageMedia: false,
+          canManageMedia: req.body.can_manage_media,
           canHandleReports: req.body.can_handle_reports,
           canManageInfrastructure: req.body.can_manage_infrastructure,
           // Column default for a new role (`roles.combat_view`).
@@ -302,6 +373,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             canManageIntegrations: req.body.can_manage_integrations,
             canManageClans: req.body.can_manage_clans,
             canManageEconomy: req.body.can_manage_economy,
+            canManageMedia: req.body.can_manage_media,
             canHandleReports: req.body.can_handle_reports,
             canManageInfrastructure: req.body.can_manage_infrastructure,
           });
@@ -385,6 +457,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
           canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
           canManageEconomy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
+          canManageMedia: req.body.can_manage_media ?? roleRow.canManageMedia,
           canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
           canManageInfrastructure:
             req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
@@ -405,6 +478,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         can_manage_integrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         can_manage_clans: req.body.can_manage_clans ?? roleRow.canManageClans,
         can_manage_economy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
+        can_manage_media: req.body.can_manage_media ?? roleRow.canManageMedia,
         can_handle_reports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         can_manage_infrastructure:
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
@@ -430,7 +504,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
         canManageEconomy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
-        canManageMedia: roleRow.canManageMedia,
+        canManageMedia: req.body.can_manage_media ?? roleRow.canManageMedia,
         canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         combatView: roleRow.combatView,
         squadPermissions: req.body.squad_permissions ?? beforeGrant.squadPermissions,
@@ -455,6 +529,13 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       const memberIds = await listMemberIds(req.params.id);
       try {
         await app.db.transaction(async (tx) => {
+          if (req.body.expected_etag !== undefined) {
+            // The row lock makes check-then-write atomic: a concurrent PUT
+            // waits here and then compares against the state this one wrote.
+            await tx.execute(sql`SELECT 1 FROM roles WHERE id = ${req.params.id} FOR UPDATE`);
+            const [current] = await listRolesWithCounts(tx, req.params.id);
+            if (current?.etag !== req.body.expected_etag) throw new RoleChangedError();
+          }
           const updates: Partial<typeof roles.$inferInsert> = {};
           if (req.body.name !== undefined) updates.name = req.body.name;
           if (req.body.color !== undefined) updates.color = req.body.color;
@@ -474,6 +555,8 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             updates.canManageClans = req.body.can_manage_clans;
           if (req.body.can_manage_economy !== undefined)
             updates.canManageEconomy = req.body.can_manage_economy;
+          if (req.body.can_manage_media !== undefined)
+            updates.canManageMedia = req.body.can_manage_media;
           if (req.body.can_handle_reports !== undefined)
             updates.canHandleReports = req.body.can_handle_reports;
           if (req.body.can_manage_infrastructure !== undefined)
@@ -509,6 +592,10 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           }
         });
       } catch (err) {
+        if (err instanceof RoleChangedError) {
+          reply.code(409);
+          return { error: 'role_changed', role: await loadRoleSnapshot(app.db, req.params.id) };
+        }
         if (isRoleNameTaken(err)) {
           reply.code(409);
           return { error: 'role_name_taken' };
@@ -518,6 +605,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       await invalidatePermissionCacheForRole(app.db, req.params.id);
       const after = await loadRoleSnapshot(app.db, req.params.id);
       req.auditSnapshots = { before, after };
+      if (after) reply.header('etag', `"${after.etag}"`);
       if (req.body.panel_access === false && roleRow.panelAccess) {
         await revokeMemberSessions(memberIds);
       }

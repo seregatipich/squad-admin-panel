@@ -40,6 +40,81 @@ export interface BlameResponse {
  *  reset-to-depot-default button for them. */
 export const RESET_EXCLUDED_FILES = ['License.cfg', 'Admins.cfg', 'LayerRotation.cfg'];
 
+/** Line terminator style of a config file. */
+export type Eol = 'LF' | 'CRLF';
+
+/**
+ * Byte-level shape of a file that Monaco does not keep: its model drops a
+ * leading UTF-8 BOM and rewrites every line break to one EOL, so the editor's
+ * text alone cannot reproduce what is on disk.
+ *
+ * @property hasBom The file starts with U+FEFF.
+ * @property eol The dominant line terminator (CRLF when more than half of the
+ *   line breaks are CRLF, otherwise LF; LF for a file without line breaks).
+ * @property mixed The file mixes line terminators, so saving rewrites some of them.
+ */
+export interface FileFormat {
+  hasBom: boolean;
+  eol: Eol;
+  mixed: boolean;
+}
+
+/** Format of a freshly loaded, still empty editor. */
+export const PLAIN_FORMAT: FileFormat = { hasBom: false, eol: 'LF', mixed: false };
+
+const BOM = '\uFEFF';
+const LINE_BREAK = /\r\n|\r|\n/g;
+
+/**
+ * Splits a file as read from disk into the text the editor works with and the
+ * format needed to put it back: the BOM is stripped and every line break is
+ * rewritten to the dominant EOL, which is exactly what Monaco's `getValue()`
+ * returns for it. A lone CR counts as its own line terminator, as in Monaco.
+ *
+ * @param raw File content exactly as the API returned it.
+ * @returns The editor text and the {@link FileFormat} to restore on save.
+ */
+export function decodeFile(raw: string): { text: string; format: FileFormat } {
+  const hasBom = raw.startsWith(BOM);
+  const body = hasBom ? raw.slice(BOM.length) : raw;
+  const counts = { '\r\n': 0, '\r': 0, '\n': 0 };
+  for (const lineBreak of body.match(LINE_BREAK) ?? []) {
+    counts[lineBreak as keyof typeof counts] += 1;
+  }
+  const total = counts['\r\n'] + counts['\r'] + counts['\n'];
+  const eol: Eol = counts['\r\n'] * 2 > total ? 'CRLF' : 'LF';
+  const kinds = Object.values(counts).filter((count) => count > 0).length;
+  return {
+    text: normalizeEol(body, eol),
+    format: { hasBom, eol, mixed: kinds > 1 },
+  };
+}
+
+/**
+ * Turns the editor text back into file content: line breaks follow the file's
+ * original EOL and the BOM, if the file had one, is put back in front.
+ *
+ * @param text Text taken from the editor.
+ * @param format Format detected by {@link decodeFile} when the file was loaded.
+ * @returns The content to send to the API. For a file that was neither mixed
+ *   nor edited it equals the loaded content byte for byte.
+ */
+export function encodeFile(text: string, format: FileFormat): string {
+  return (format.hasBom ? BOM : '') + normalizeEol(text, format.eol);
+}
+
+function normalizeEol(text: string, eol: Eol): string {
+  return text.replace(LINE_BREAK, eol === 'CRLF' ? '\r\n' : '\n');
+}
+
+/** Notice shown for a file with mixed line terminators: what saving will do to it. */
+export function mixedEolNotice(eol: Eol): { title: string; description: string } {
+  return {
+    title: 'В файле смешанные переводы строк',
+    description: `При сохранении они будут приведены к ${eol}: так записана большая часть файла. Подтвердите, чтобы сохранять файл в таком виде.`,
+  };
+}
+
 export type Tab = 'editor' | 'history' | 'blame';
 
 export const TABS = [
@@ -216,7 +291,7 @@ export function describeConfigError(error: unknown): string {
   if (code && CONFIG_ERROR_TEXT[code]) return CONFIG_ERROR_TEXT[code];
   if (error.status === 401) return 'Сессия истекла, войдите заново.';
   if (error.status === 413) {
-    return 'Файл слишком большой: сервер принимает тело запроса не больше 1 МиБ.';
+    return 'Файл слишком большой: сервер не принимает тело запроса такого размера.';
   }
   if (body?.code === 'FST_ERR_VALIDATION') {
     return 'Запрос отклонён проверкой данных: файл не длиннее 1 048 576 символов, комментарий не длиннее 500.';
