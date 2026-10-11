@@ -18,8 +18,8 @@ x-logging: &default-logging
 
 # Container hardening (#47): no Linux capabilities and no privilege gain
 # through setuid binaries. A service that needs a capability adds it back with
-# cap_add and says why. postgres, redis and backup only get no-new-privileges:
-# their entrypoints start as root and drop to their own user.
+# cap_add and says why. postgres, redis and backup drop every capability too,
+# but their entrypoints start as root, so each lists what that takes.
 x-hardening: &hardening
   cap_drop: ['ALL']
   security_opt: ['no-new-privileges:true']
@@ -98,6 +98,7 @@ services:
       context: ..
       dockerfile: docker/api.Dockerfile
     restart: unless-stopped
+    stop_grace_period: 30s
     # chgrp of the rnsquadjs sidecar config to the sidecar gid (lib/rnsquadjs.ts),
     # needed only under a bridge that does not re-own it at sidecar launch.
     cap_add: ['CHOWN']
@@ -188,6 +189,7 @@ services:
       context: ..
       dockerfile: docker/web.Dockerfile
     restart: unless-stopped
+    stop_grace_period: 30s
     <<: *hardening
     mem_limit: 1g
     cpus: 2.0
@@ -693,6 +695,23 @@ services:
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
     pids_limit: 256
+    # Postgres stops on SIGINT (fast shutdown) and, with shared_buffers=1GB,
+    # needs longer than Docker's 10 s default to checkpoint; a SIGKILL would
+    # force crash recovery on the next start.
+    stop_grace_period: 60s
+    # The entrypoint starts as root, fixes the ownership of the data directory
+    # and drops to the postgres user, so root keeps only what that takes:
+    # CHOWN and FOWNER (chown/chmod of PGDATA), SETUID/SETGID (the drop) and
+    # DAC_READ_SEARCH (`find` must read a PGDATA it does not own; without it a
+    # restart on an existing data directory dies with "Permission denied").
+    # The server runs as uid 70 and writes only its data volume, /tmp and its
+    # socket directory.
+    cap_drop: ['ALL']
+    cap_add: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER', 'SETGID', 'SETUID']
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=70,gid=70
     mem_limit: 4g
     # The per-process pools (DATABASE_POOL_MAX) sum to ~134 connections, more
     # than the stock limit of 100 connections (#1097).
@@ -737,6 +756,16 @@ services:
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
     pids_limit: 256
+    stop_grace_period: 30s
+    # The entrypoint starts as root, fixes the ownership of /data and drops to
+    # the redis user (CHOWN, SETUID, SETGID). DAC_OVERRIDE is for the root
+    # one-off containers of this service that scripts/restore.sh runs against
+    # /data, which the redis user owns: without it they cannot move the live
+    # dataset aside ("Permission denied"). The server writes only /data and /tmp.
+    cap_drop: ['ALL']
+    cap_add: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID']
+    read_only: true
+    tmpfs: ['/tmp']
     mem_limit: 1g
     # Redis is published on the host loopback, and the bridge starts the game
     # servers and the rnsquadjs sidecars with --network host, so any process
@@ -836,6 +865,15 @@ services:
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
     pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    # Runs as root but needs one capability: DAC_READ_SEARCH, to read the media
+    # files (owned by the api's uid, group panel, mode 0640/0600) that restic
+    # backs up. The dumps, the staging tree and the restic repository are root's
+    # own, so nothing else is needed (verified with a real backup, check and
+    # restore under `--cap-drop ALL --cap-add DAC_READ_SEARCH`).
+    cap_drop: ['ALL']
+    cap_add: ['DAC_READ_SEARCH']
     profiles: ['backup']
     depends_on:
       postgres:

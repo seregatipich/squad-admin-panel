@@ -11,9 +11,10 @@ import { describe, expect, it } from 'vitest';
  * - the stand keeps Redis AOF persistence and has the backup service;
  * - containers drop every capability, cannot gain privileges, and run as a
  *   non-root user unless a comment in the file says why not;
- * - every service but postgres and redis runs on a read-only root filesystem
- *   with an in-memory /tmp, and every long-running service has memory (and,
- *   where sized, CPU) limits (#1270);
+ * - every long-running service runs on a read-only root filesystem with an
+ *   in-memory /tmp (the backup service excepted), and has memory (and, where
+ *   sized, CPU) limits (#1270); postgres, redis and backup drop every
+ *   capability but the few their entrypoints and scripts need;
  * - redis is capped below its memory limit and never evicts stream data;
  * - the api and workers reach Postgres through the least-privilege login;
  * - the api receives the Discord credentials;
@@ -226,23 +227,45 @@ describe('container hardening (#1268)', () => {
       );
     });
 
-    it(`${file}: every service except postgres and redis runs with read_only: true (#1270)`, () => {
+    it(`${file}: every service except backup runs with read_only: true (#1270)`, () => {
       const hardened = /^ {4}<<: (?:\*hardening|\[\*hardening, \*worker-limits\])$/m;
       const writable = [...services(yaml)]
         .filter(([, body]) => !hardened.test(body) && !/^ {4}read_only: true$/m.test(body))
         .map(([name]) => name)
         .sort();
-      // The remaining services are either stateful (postgres, redis write
-      // their own data directories), profile-only tools (backup runs restic
-      // against host volumes) or one-shot image builders that run /bin/true.
+      // The remaining services are either profile-only tools (backup runs
+      // restic against host volumes) or one-shot image builders that run
+      // /bin/true. postgres and redis write only their data volume, /tmp and
+      // (postgres) the socket directory.
       expect(writable).toEqual([
         'backup',
         'depot-init-image',
-        'postgres',
-        'redis',
         'rnsquadjs-image',
         'squad-server-image',
       ]);
+    });
+
+    it(`${file}: postgres and redis run read-only with only the tmpfs they write to`, () => {
+      const postgres = block(file, 'postgres');
+      expect(postgres).toMatch(/^ {4}read_only: true$/m);
+      expect(postgres).toMatch(/^ {6}- \/tmp$/m);
+      // The socket directory is owned by the postgres user (uid 70).
+      expect(postgres).toContain('      - /var/run/postgresql:uid=70,gid=70');
+      const redis = block(file, 'redis');
+      expect(redis).toMatch(/^ {4}read_only: true$/m);
+      expect(redis).toMatch(/^ {4}tmpfs: \['\/tmp'\]$/m);
+    });
+
+    it(`${file}: postgres, redis and backup drop every capability`, () => {
+      for (const name of ['postgres', 'redis', 'backup']) {
+        expect(block(file, name), name).toMatch(/^ {4}cap_drop: \['ALL'\]$/m);
+      }
+    });
+
+    it(`${file}: backup is bounded like a worker (#1270)`, () => {
+      const backup = block(file, 'backup');
+      expect(backup).toMatch(/^ {4}mem_limit: 512m$/m);
+      expect(backup).toMatch(/^ {4}cpus: 1\.0$/m);
     });
 
     it(`${file}: limits memory of every long-running service (#1270)`, () => {
@@ -262,6 +285,14 @@ describe('container hardening (#1268)', () => {
       for (const name of panelServices(file).filter((n) => n.startsWith('worker-'))) {
         expect(block(file, name), name).toMatch(/^ {4}<<: \[\*hardening, \*worker-limits\]$/m);
       }
+    });
+
+    it(`${file}: caddy probes its HTTP-to-HTTPS redirect, so a dead Caddy is reported unhealthy`, () => {
+      const caddy = block(file, 'caddy');
+      expect(caddy).toContain('healthcheck:');
+      expect(caddy).toContain(
+        `'wget -qO- -S --spider http://localhost/health 2>&1 | grep -qE "301 |308 " || exit 1'`,
+      );
     });
 
     it(`${file}: web keeps its Next.js cache writable, owned by the node user (#1270)`, () => {
@@ -294,8 +325,16 @@ describe('container hardening (#1268)', () => {
         .map(([name, body]) => `${name}=${/cap_add: (.*)/.exec(body)?.[1]}`);
       expect(added.sort()).toEqual([
         "api=['CHOWN']",
+        // restic must read the media files, which the api's uid owns (mode 0640/0600).
+        "backup=['DAC_READ_SEARCH']",
         "caddy=['NET_BIND_SERVICE']",
         "media-permissions=['CHOWN', 'DAC_READ_SEARCH', 'FOWNER']",
+        // The entrypoint chowns PGDATA and drops to uid 70; `find` must read the
+        // data directory on a restart, which needs DAC_READ_SEARCH.
+        "postgres=['CHOWN', 'DAC_READ_SEARCH', 'FOWNER', 'SETGID', 'SETUID']",
+        // The entrypoint chowns /data and drops to uid 999; restore.sh's root
+        // one-off containers need DAC_OVERRIDE to move the dataset aside.
+        "redis=['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID']",
       ]);
     });
 
