@@ -9,9 +9,12 @@ import {
 } from '@squad/db';
 import { createDiag } from '@squad/diag';
 import {
+  allProgressing,
   createGracefulShutdownController,
+  createProgressGate,
   redisSinkStream,
   startHeartbeat,
+  tickStaleAfterMs,
 } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -52,6 +55,12 @@ import { WorkTracker } from './work-tracker.js';
 
 /** How often the GeoIP refresh is re-evaluated; the database itself is only re-downloaded weekly. */
 const GEOIP_REFRESH_CHECK_MS = 60 * 60 * 1000;
+
+/** Cadence of the tail reconcile pass. */
+const RECONCILE_INTERVAL_MS = 15_000;
+
+/** Pause between iterations of a stream consumer loop: the longest blocking read (`DEFAULT_BLOCK_MS`). */
+const CONSUMER_ITERATION_MS = 1_000;
 
 /** Longest shutdown waits for queued match/vote/report/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
@@ -542,11 +551,33 @@ async function main() {
     }
     const active = await dropCutoverServers(redis, wanted);
     manager.reconcile(active);
+    reconcileProgress.markProgress();
   }
 
+  // The heartbeat reports the loops that keep this worker useful: the tail
+  // reconcile pass (re-dials dead tails) and the two stream consumers. Each
+  // marks progress when an iteration completes, so a blocking read that returns
+  // empty (an idle stream) counts and a loop stuck in a handler or a Redis call
+  // does not; once any of them is silent for its stale-after window the beats
+  // stop, the key ages out and `worker.heartbeat_lost` fires. A quiet tail is
+  // not a stall and is not part of the gate: a server may log nothing for hours.
+  const reconcileProgress = createProgressGate({
+    staleAfterMs: tickStaleAfterMs(RECONCILE_INTERVAL_MS),
+  });
+  const alertConsumerProgress = createProgressGate({
+    staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
+  });
+  const rconChatConsumerProgress = createProgressGate({
+    staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
+  });
   const stopHeartbeat = startHeartbeat({
     redis,
     name: 'log-ingest',
+    shouldPublish: allProgressing([
+      reconcileProgress,
+      alertConsumerProgress,
+      rconChatConsumerProgress,
+    ]),
     statusFn: () => `tails=${manager.size()}`,
     onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
   });
@@ -566,8 +597,14 @@ async function main() {
       { db, redis, rules: alertRuleCache, sink: alertSink, log },
       consumerConnections[0],
       () => stopping,
+      alertConsumerProgress.markProgress,
     ),
-    runRconChatConsumer({ db, redis, playerIds, log }, consumerConnections[1], () => stopping),
+    runRconChatConsumer(
+      { db, redis, playerIds, log },
+      consumerConnections[1],
+      () => stopping,
+      rconChatConsumerProgress.markProgress,
+    ),
   ].map((loop) =>
     loop.catch((err: Error) => log.error({ err: err.message }, 'stream consumer stopped')),
   );
@@ -601,7 +638,7 @@ async function main() {
   const reconcileOnce = singleFlight(reconcile);
   interval = setInterval(() => {
     reconcileOnce().catch((err) => log.error({ err: (err as Error).message }, 'reconcile failed'));
-  }, 15_000);
+  }, RECONCILE_INTERVAL_MS);
 
   log.info('worker-log-ingest ready');
 }

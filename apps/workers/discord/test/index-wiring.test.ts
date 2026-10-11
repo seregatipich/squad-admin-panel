@@ -33,7 +33,8 @@ vi.mock('ioredis', () => ({
   default: vi.fn(() => makeFakeRedis('main')),
 }));
 vi.mock('@squad/db', () => ({ createDatabaseClient: vi.fn(() => ({})) }));
-vi.mock('@squad/shared-config', () => ({
+vi.mock('@squad/shared-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/shared-config')>()),
   startHeartbeat: vi.fn(() => vi.fn()),
   createDiscordRedactingStream: vi.fn((inner) => inner),
 }));
@@ -135,5 +136,83 @@ describe('discord index wiring', () => {
     const pending = notifySleep?.(3_600_000);
     process.emit('SIGTERM', 'SIGTERM');
     await expect(pending).resolves.toBeUndefined();
+  });
+
+  describe('heartbeat gating', () => {
+    const HOUR_MS = 60 * 60 * 1000;
+
+    /** Boots the worker under a fake `Date` (the progress gates capture `Date.now` on creation). */
+    async function bootWithLoops(loops: {
+      notify: () => Promise<void>;
+      roleSync: () => Promise<void>;
+    }) {
+      const { consume, roleSync, statusChannel, shared } = await boot();
+      vi.mocked(consume.runNotifyLoop).mockImplementation(async (opts) => {
+        opts.onIteration?.();
+        await loops.notify();
+      });
+      vi.mocked(roleSync.runRoleSyncLoop).mockImplementation(async (opts) => {
+        opts.onIteration?.();
+        await loops.roleSync();
+      });
+      vi.mocked(statusChannel.runStatusChannelLoop).mockReturnValue(new Promise(() => {}));
+      await import('../src/index.js');
+      await vi.waitFor(() => expect(shared.startHeartbeat).toHaveBeenCalled());
+      const options = vi.mocked(shared.startHeartbeat).mock.calls.at(-1)?.[0];
+      return { options, consume, roleSync };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps beating while both loops keep iterating, even when nothing is delivered', async () => {
+      const { options, consume, roleSync } = await bootWithLoops({
+        notify: () => new Promise(() => {}),
+        roleSync: () => new Promise(() => {}),
+      });
+      expect(options?.shouldPublish?.()).toBe(true);
+
+      vi.setSystemTime(Date.now() + HOUR_MS / 2);
+      vi.mocked(consume.runNotifyLoop).mock.calls.at(-1)?.[0].onIteration?.();
+      vi.mocked(roleSync.runRoleSyncLoop).mock.calls.at(-1)?.[0].onIteration?.();
+      expect(options?.shouldPublish?.()).toBe(true);
+    });
+
+    it('stops beating when the notify loop wedges although the role-sync loop is alive', async () => {
+      const { options, roleSync } = await bootWithLoops({
+        notify: () => new Promise(() => {}),
+        roleSync: () => new Promise(() => {}),
+      });
+
+      vi.setSystemTime(Date.now() + HOUR_MS);
+      vi.mocked(roleSync.runRoleSyncLoop).mock.calls.at(-1)?.[0].onIteration?.();
+      expect(options?.shouldPublish?.()).toBe(false);
+    });
+
+    it('stops beating when the role-sync loop wedges although the notify loop is alive', async () => {
+      const { options, consume } = await bootWithLoops({
+        notify: () => new Promise(() => {}),
+        roleSync: () => new Promise(() => {}),
+      });
+
+      vi.setSystemTime(Date.now() + HOUR_MS);
+      vi.mocked(consume.runNotifyLoop).mock.calls.at(-1)?.[0].onIteration?.();
+      expect(options?.shouldPublish?.()).toBe(false);
+    });
+
+    it('keeps beating in the degraded idle mode, where no loop runs', async () => {
+      delete process.env.DATABASE_URL;
+      const { shared } = await boot();
+      await import('../src/index.js');
+      await vi.waitFor(() => expect(shared.startHeartbeat).toHaveBeenCalled());
+      const options = vi.mocked(shared.startHeartbeat).mock.calls.at(-1)?.[0];
+
+      vi.setSystemTime(Date.now() + HOUR_MS);
+      expect(options?.shouldPublish?.()).toBe(true);
+    });
   });
 });

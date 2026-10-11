@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  allProgressing,
   createProgressGate,
   DEFAULT_ITERATION_ALLOWANCE_MS,
   HEARTBEAT_INTERVAL_MS,
@@ -245,5 +246,29 @@ describe('tickStaleAfterMs', () => {
   it('is three intervals plus the iteration allowance', () => {
     expect(tickStaleAfterMs(30_000)).toBe(90_000 + DEFAULT_ITERATION_ALLOWANCE_MS);
     expect(tickStaleAfterMs(1_000, 2_000)).toBe(5_000);
+  });
+});
+
+describe('allProgressing', () => {
+  it('publishes only while every gate is fresh', () => {
+    let nowMs = 0;
+    const consumer = createProgressGate({ staleAfterMs: 100, now: () => nowMs });
+    const reconcile = createProgressGate({ staleAfterMs: 100, now: () => nowMs });
+    const shouldPublish = allProgressing([consumer, reconcile]);
+    expect(shouldPublish()).toBe(true);
+
+    nowMs = 90;
+    consumer.markProgress();
+    expect(shouldPublish()).toBe(true);
+
+    nowMs = 150;
+    expect(shouldPublish()).toBe(false);
+
+    reconcile.markProgress();
+    expect(shouldPublish()).toBe(true);
+  });
+
+  it('publishes when there are no gates', () => {
+    expect(allProgressing([])()).toBe(true);
   });
 });
