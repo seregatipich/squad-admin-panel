@@ -4,13 +4,13 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { UUID_RE } from '../lib/uuid.js';
 import { MAX_WINDOW_DAYS, resolveWindow } from './analytics.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_SECONDS = 3600;
 /** How long a computed statistics payload is served from Redis. */
 const STATISTICS_CACHE_TTL_SECONDS = 60;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const statisticsQuery = z.object({
   from: z.iso.datetime().optional(),

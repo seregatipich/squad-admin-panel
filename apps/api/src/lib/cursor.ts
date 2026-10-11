@@ -1,7 +1,6 @@
 import type { ZodType } from 'zod';
 
-/** A canonical UUID of any version, in either letter case. */
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_RE } from './uuid.js';
 
 const INT8_MAX = 9_223_372_036_854_775_807n;
 

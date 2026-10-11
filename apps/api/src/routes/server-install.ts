@@ -21,6 +21,8 @@ import { requestUser } from '../lib/request-user.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
+import { UUID_RE } from '../lib/uuid.js';
+import { trackWsLifecycle } from '../lib/ws-diag.js';
 import { sendUnlessStalled } from '../lib/ws-send.js';
 
 const paramsSchema = z.object({ id: z.guid() });
@@ -598,22 +600,13 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
     (socket, req) => {
       const params = (req.params ?? {}) as { id?: string };
       const id = params.id;
-      if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
+      if (!id || !UUID_RE.test(id)) {
         socket.send(JSON.stringify({ error: 'invalid_id' }));
         socket.close();
         return;
       }
 
-      app.diag
-        .emit({
-          component: 'api',
-          kind: 'ws.connected',
-          severity: 'info',
-          serverId: id,
-          message: `ws ${req.url} connected`,
-          payload: { url: req.url, serverId: id },
-        })
-        .catch(() => undefined);
+      trackWsLifecycle(app, socket, req, id);
 
       // A viewer that stops reading is dropped rather than buffering the
       // install output in the API process (the same limit as the other push
@@ -641,35 +634,8 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           // socket gone
         }
       });
-      socket.on('close', (code, reason) => {
+      socket.on('close', () => {
         unsubscribe();
-        app.diag
-          .emit({
-            component: 'api',
-            kind: 'ws.disconnected',
-            severity: 'info',
-            serverId: id,
-            message: `ws ${req.url} closed code=${code}`,
-            payload: {
-              code,
-              reason: reason.toString().slice(0, 200),
-              url: req.url,
-              serverId: id,
-            },
-          })
-          .catch(() => undefined);
-      });
-      socket.on('error', (err) => {
-        app.diag
-          .emit({
-            component: 'api',
-            kind: 'ws.error',
-            severity: 'warn',
-            serverId: id,
-            message: `ws error: ${err.message}`,
-            payload: { errorMessage: err.message, url: req.url },
-          })
-          .catch(() => undefined);
       });
     },
   );
