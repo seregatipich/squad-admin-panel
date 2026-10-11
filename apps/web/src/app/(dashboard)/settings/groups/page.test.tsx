@@ -114,8 +114,26 @@ function stubFetch(opts: {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+/**
+ * Fakes only `setTimeout`/`clearTimeout`, so the page's 500 ms autosave
+ * debounce runs on a hand-driven clock while fetches and React keep real
+ * microtasks. Call it after the first `findBy*`: testing-library's async
+ * helpers wait on a real `setTimeout` and would hang once it is faked.
+ */
+function fakeAutosaveClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+
+/** Lets `ms` of fake time pass (one autosave debounce by default) and the save settle. */
+function passTime(ms = 500) {
+  return act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
 
 describe('GroupsPage', () => {
   it('is a valid React component', () => {
@@ -264,11 +282,13 @@ describe('access flags — real switches (§6)', () => {
 
     const flag = await screen.findByRole('switch', { name: 'Доступ к панели' });
     expect(flag).toHaveAttribute('aria-checked', 'false');
+    fakeAutosaveClock();
 
     fireEvent.click(flag);
 
     expect(flag).toHaveAttribute('aria-checked', 'true');
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual({ panel_access: true });
   });
 
@@ -296,9 +316,12 @@ describe('access flags — real switches (§6)', () => {
     });
     render(<GroupsPage />);
 
-    fireEvent.click(await screen.findByRole('switch', { name: 'Доступ к панели' }));
+    const panelAccess = await screen.findByRole('switch', { name: 'Доступ к панели' });
+    fakeAutosaveClock();
+    fireEvent.click(panelAccess);
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toMatchObject({
       panel_access: false,
       can_view_ips: false,
@@ -420,9 +443,11 @@ describe('infrastructure flag (#36)', () => {
 
     const flag = await screen.findByRole('switch', { name: 'Может управлять инфраструктурой' });
     expect(flag).toHaveAttribute('aria-checked', 'false');
+    fakeAutosaveClock();
     fireEvent.click(flag);
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual({ can_manage_infrastructure: true });
   });
 
@@ -442,9 +467,12 @@ describe('infrastructure flag (#36)', () => {
     });
     render(<GroupsPage />);
 
-    fireEvent.click(await screen.findByRole('switch', { name: 'Доступ к панели' }));
+    const panelAccess = await screen.findByRole('switch', { name: 'Доступ к панели' });
+    fakeAutosaveClock();
+    fireEvent.click(panelAccess);
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toMatchObject({ panel_access: false, can_manage_infrastructure: false });
   });
 
@@ -472,10 +500,11 @@ describe('role name editing (#695)', () => {
     render(<GroupsPage />);
 
     const nameInput = (await screen.findByLabelText('Название')) as HTMLInputElement;
+    fakeAutosaveClock();
     fireEvent.change(nameInput, { target: { value: '' } });
     expect(nameInput.value).toBe('');
 
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await passTime(700);
     expect(puts).toHaveLength(0);
   });
 
@@ -488,10 +517,12 @@ describe('role name editing (#695)', () => {
     render(<GroupsPage />);
 
     const nameInput = (await screen.findByLabelText('Название')) as HTMLInputElement;
+    fakeAutosaveClock();
     fireEvent.change(nameInput, { target: { value: '' } });
     fireEvent.change(nameInput, { target: { value: 'Moderator' } });
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual({ name: 'Moderator' });
   });
 });
@@ -506,9 +537,11 @@ describe('role color editing (#703)', () => {
     render(<GroupsPage />);
 
     const hexInput = (await screen.findByLabelText('HEX')) as HTMLInputElement;
+    fakeAutosaveClock();
     fireEvent.change(hexInput, { target: { value: 'red' } });
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual({ color: 'red' });
   });
 });
@@ -629,9 +662,11 @@ describe('media flag (#157)', () => {
 
     const flag = await screen.findByRole('switch', { name: 'Может управлять медиа' });
     expect(flag).toHaveAttribute('aria-checked', 'false');
+    fakeAutosaveClock();
     fireEvent.click(flag);
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual({ can_manage_media: true });
   });
 
@@ -651,10 +686,13 @@ describe('media flag (#157)', () => {
     });
     render(<GroupsPage />);
 
-    fireEvent.click(await screen.findByRole('switch', { name: 'Доступ к панели' }));
+    const panelAccess = await screen.findByRole('switch', { name: 'Доступ к панели' });
+    fakeAutosaveClock();
+    fireEvent.click(panelAccess);
     expect(screen.getByRole('switch', { name: 'Может управлять медиа' })).toBeDisabled();
 
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toMatchObject({ panel_access: false, can_manage_media: false });
   });
 
@@ -715,13 +753,16 @@ describe('concurrent role edits — etag (#157)', () => {
     render(<GroupsPage />);
     const card = (await screen.findByRole('heading', { name: 'Admin' })).closest('section');
     const scope = within(card as HTMLElement);
+    fakeAutosaveClock();
 
     fireEvent.click(scope.getByLabelText('startvote'));
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toEqual({ squad_permissions: ['startvote'], expected_etag: 'tag-0' });
 
     fireEvent.click(scope.getByLabelText('pause'));
-    await waitFor(() => expect(puts).toHaveLength(2), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(2);
     expect(puts[1]).toEqual({ squad_permissions: ['startvote', 'pause'], expected_etag: 'tag-1' });
   });
 
@@ -767,22 +808,25 @@ describe('concurrent role edits — etag (#157)', () => {
     render(<GroupsPage />);
     const card = (await screen.findByRole('heading', { name: 'Admin' })).closest('section');
     const scope = within(card as HTMLElement);
+    fakeAutosaveClock();
 
     fireEvent.click(scope.getByLabelText('startvote'));
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).toMatchObject({ expected_etag: 'tag-0' });
 
     fireEvent.click(scope.getByLabelText('pause'));
     // Let the second edit's debounce fire while the first save is held.
-    await new Promise((resolve) => setTimeout(resolve, 650));
+    await passTime(650);
     expect(puts).toHaveLength(1);
     releaseConflict();
 
-    expect(await screen.findByText(/уже изменил кто-то другой/)).toBeInTheDocument();
-    await waitFor(() => expect(scope.getByLabelText('chat')).toBeChecked());
+    await passTime(10);
+    expect(screen.getByText(/уже изменил кто-то другой/)).toBeInTheDocument();
+    expect(scope.getByLabelText('chat')).toBeChecked();
     expect(scope.getByLabelText('startvote')).not.toBeChecked();
     expect(scope.getByLabelText('pause')).not.toBeChecked();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await passTime(50);
     expect(puts).toHaveLength(1);
   });
 
@@ -793,8 +837,11 @@ describe('concurrent role edits — etag (#157)', () => {
       onPut: (b) => puts.push(b),
     });
     render(<GroupsPage />);
-    fireEvent.click(await screen.findByRole('switch', { name: 'Доступ к панели' }));
-    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+    const panelAccess = await screen.findByRole('switch', { name: 'Доступ к панели' });
+    fakeAutosaveClock();
+    fireEvent.click(panelAccess);
+    await passTime();
+    expect(puts).toHaveLength(1);
     expect(puts[0]).not.toHaveProperty('expected_etag');
   });
 });
