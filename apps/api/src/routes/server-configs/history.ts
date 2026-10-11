@@ -1,6 +1,5 @@
 import { configVersions, players } from '@squad/db/schema';
 import type { AllowedConfigFile } from '@squad/shared-config';
-import { createPatch } from 'diff';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -23,7 +22,6 @@ const versionParams = z.object({
   name: z.string().min(1).max(64),
   vid: z.guid(),
 });
-const diffQuery = z.object({ from: z.guid(), to: z.guid() });
 
 /**
  * How long a "too large to diff" verdict is remembered. Versions never change,
@@ -33,7 +31,7 @@ const diffQuery = z.object({ from: z.guid(), to: z.guid() });
  */
 const DIFF_TOO_LARGE_TTL_SECONDS = 15 * 60;
 
-/** Config version history, single version, diff, blame and restore. */
+/** Config version history, single version, blame and restore. */
 const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -123,56 +121,6 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         message: row.message,
         created_at: row.createdAt,
       };
-    },
-  );
-
-  // --------- diff between two versions ---------------------------------
-  fast.get(
-    '/api/v1/servers/:id/configs/:name/diff',
-    {
-      config: { permissions: ['config:view'], audit: false },
-      schema: { params: nameParams, querystring: diffQuery },
-    },
-    async (req, reply) => {
-      if (!isAllowed(req.params.name)) {
-        reply.code(400);
-        return { error: 'file_not_in_allowlist' };
-      }
-      const tooLargeKey = `config-diff-too-large:v1:${req.params.id}:${req.params.name}:${req.query.from}:${req.query.to}`;
-      if (await app.redis.exists(tooLargeKey)) {
-        reply.code(422);
-        return { error: 'diff_too_large' };
-      }
-      const rows = await app.db
-        .select({ id: configVersions.id, content: configVersions.content })
-        .from(configVersions)
-        .where(
-          and(
-            eq(configVersions.serverId, req.params.id),
-            eq(configVersions.filename, req.params.name),
-            inArray(configVersions.id, [req.query.from, req.query.to]),
-          ),
-        );
-      const fromRow = rows.find((r) => r.id === req.query.from);
-      const toRow = rows.find((r) => r.id === req.query.to);
-      if (!fromRow || !toRow) {
-        reply.code(404);
-        return { error: 'version_not_found' };
-      }
-      const patch = createPatch(
-        req.params.name,
-        maskConfigSecrets(req.params.name, fromRow.content),
-        maskConfigSecrets(req.params.name, toRow.content),
-        fromRow.id.slice(0, 8),
-        toRow.id.slice(0, 8),
-        { timeout: DIFF_TIMEOUT_MS },
-      );
-      if (patch === undefined) {
-        await app.redis.set(tooLargeKey, '1', 'EX', DIFF_TOO_LARGE_TTL_SECONDS);
-        reply.code(422);
-        return { error: 'diff_too_large' };
-      }
-      return { patch, from: fromRow.id, to: toRow.id };
     },
   );
 

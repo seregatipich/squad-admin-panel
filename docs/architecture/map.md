@@ -71,7 +71,7 @@ Independent deployables that share types, not code. Each `src/index.ts` hand-rol
 | Aggregation | `stats` (dossier reconcile guard, no compose service), `leaderboard-aggregator`, `presence-daily`, `seed-reward` |
 | Access and moderation | `role-expirer`, `clan-guard`, `clan-priority-expirer`, `ban-sync` |
 | Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (plugin and event-hook host) |
-| Scheduling | `scheduler` (seed, rotation, scheduled tasks, map vote, season finalize ticks) |
+| Scheduling | `scheduler` (rotation, scheduled tasks, map vote, season finalize ticks) |
 
 Docs: [components/workers](../components/workers/README.md).
 
