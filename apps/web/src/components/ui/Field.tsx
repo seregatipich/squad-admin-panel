@@ -23,7 +23,7 @@ function cx(...parts: Array<string | false | undefined>): string {
  * Tailwind 4 читает исходники как текст и не видит имён, склеенных в рантайме.
  */
 const CONTROL_BASE =
-  'w-full rounded-ctl border bg-bg text-ink transition-colors duration-150 hover:border-line-2 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
+  'w-full rounded-ctl border bg-bg text-ink transition-colors duration-150 hover:border-ink-3 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
 const CONTROL_SIZE: Record<FieldSize, string> = {
   md: 'h-8 px-2.5 text-xs',
@@ -38,7 +38,7 @@ const TEXTAREA_SIZE: Record<FieldSize, string> = {
 
 /** Ошибку обозначают и рамка, и `aria-invalid`: цвет никогда не единственный признак (§5). */
 const BORDER = {
-  normal: 'border-line',
+  normal: 'border-line-field',
   invalid: 'border-crit',
 } as const;
 

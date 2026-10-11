@@ -40,4 +40,19 @@ describe('PanelDock', () => {
     expect(screen.getAllByRole('navigation', { name: 'Основная навигация' })).toHaveLength(1);
     expect(screen.getAllByRole('navigation', { name: 'Быстрые переходы' })).toHaveLength(1);
   });
+
+  // Below the `lg` breakpoint the visible «Поиск по панели» text is display:none,
+  // which would leave the icon-only button without a name.
+  it('names the search button without relying on its responsive text', () => {
+    render(
+      <LocaleProvider>
+        <TopNav permissions={[]} displayName="Alice" groups={NAV_GROUPS} />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Поиск по панели' })).toHaveAttribute(
+      'aria-label',
+      'Поиск по панели',
+    );
+  });
 });
