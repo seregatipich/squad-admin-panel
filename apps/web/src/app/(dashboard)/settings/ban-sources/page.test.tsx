@@ -38,7 +38,14 @@ const PUBLICATION = {
   updated_at: null,
 };
 
-function mockFetch(opts: { canManage?: boolean; discordUrl?: string | null } = {}) {
+function mockFetch(
+  opts: {
+    canManage?: boolean;
+    discordUrl?: string | null;
+    /** Answers PUT and POST on `/ban-sources` with this status and JSON body. */
+    mutationReply?: { status: number; body: unknown };
+  } = {},
+) {
   const canManage = opts.canManage ?? true;
   const calls: { url: string; init?: RequestInit }[] = [];
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -46,6 +53,16 @@ function mockFetch(opts: { canManage?: boolean; discordUrl?: string | null } = {
     calls.push({ url, init });
     if (url.includes('/api/v1/ban-sources/') && init?.method === 'DELETE') {
       return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (opts.mutationReply && (init?.method === 'POST' || init?.method === 'PUT')) {
+      return Promise.resolve(
+        new Response(JSON.stringify(opts.mutationReply.body), {
+          status: opts.mutationReply.status,
+        }),
+      );
+    }
+    if (url.includes('/api/v1/ban-sources/') && init?.method === 'PUT') {
+      return Promise.resolve(new Response(JSON.stringify(SOURCE), { status: 200 }));
     }
     if (url.endsWith('/api/v1/ban-sources') && init?.method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify(SOURCE), { status: 201 }));
@@ -242,6 +259,64 @@ describe('BanSourcesPage', () => {
           poll_interval_minutes: 15,
         });
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows Russian text for kick_requires_trusted_source instead of the raw code',
+    async () => {
+      const { fn } = mockFetch({
+        mutationReply: { status: 422, body: { error: 'kick_requires_trusted_source' } },
+      });
+      vi.stubGlobal('fetch', fn);
+      render(<BanSourcesPage />);
+      await screen.findByRole('heading', { name: 'Ру-Баны' });
+
+      fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Новый источник' } });
+      fireEvent.change(screen.getByLabelText('URL банлиста'), {
+        target: { value: 'https://example.com/new.cfg' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить источник' }));
+
+      expect(
+        await screen.findByText(/кик по совпадению доступен только доверенным/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/kick_requires_trusted_source/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'sends the desired state when toggling a source',
+    async () => {
+      const { fn, calls } = mockFetch();
+      vi.stubGlobal('fetch', fn);
+      render(<BanSourcesPage />);
+
+      fireEvent.click(await screen.findByRole('switch', { name: 'Включить источник Ру-Баны' }));
+
+      await waitFor(() => {
+        const put = calls.find((c) => c.init?.method === 'PUT');
+        expect(JSON.parse(String(put?.init?.body))).toEqual({ enabled: false });
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'reports a failed load in Russian without a raw HTTP status',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.reject(new Error('network down'))),
+      );
+      render(<BanSourcesPage />);
+
+      expect(
+        (await screen.findAllByText(/Не удалось связаться с сервером/)).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByText(/network down/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );
