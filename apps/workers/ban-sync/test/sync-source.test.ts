@@ -281,6 +281,62 @@ describe('syncSource', () => {
       ]);
     });
 
+    it('applies a mass revoke when the source opts in with parser_config.allow_mass_revoke', async () => {
+      const active = MASS_REVOKE_MIN_ROWS * 2;
+      const kept = MASS_REVOKE_MIN_ROWS - 1;
+      const deps = makeDeps({
+        fetchBanList: listing(bansCfg(kept)),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(active)),
+        applyMergePlan: vi.fn().mockResolvedValue({ added: 0, updated: 0, revoked: active - kept }),
+      });
+
+      const report = await syncSource(
+        deps,
+        makeSource({ parserConfig: { allow_mass_revoke: true } }),
+      );
+
+      expect(report.ok).toBe(true);
+      expect(report.revoked).toBe(active - kept);
+      const plan = vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1];
+      expect(plan?.toRevokeIds).toHaveLength(active - kept);
+    });
+
+    it('applies an empty list over active bans when the source opts in', async () => {
+      const deps = makeDeps({
+        fetchBanList: listing(''),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(3)),
+        applyMergePlan: vi.fn().mockResolvedValue({ added: 0, updated: 0, revoked: 3 }),
+      });
+
+      const report = await syncSource(
+        deps,
+        makeSource({ parserConfig: { allow_mass_revoke: true } }),
+      );
+
+      expect(report.ok).toBe(true);
+      expect(vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1].toRevokeIds).toHaveLength(3);
+    });
+
+    it.each([
+      ['false', false],
+      ['the string "true"', 'true'],
+      ['1', 1],
+    ])('keeps the guard on when allow_mass_revoke is %s', async (_label, value) => {
+      const active = MASS_REVOKE_MIN_ROWS * 2;
+      const deps = makeDeps({
+        fetchBanList: listing(bansCfg(MASS_REVOKE_MIN_ROWS - 1)),
+        loadExistingBans: vi.fn().mockResolvedValue(activeBans(active)),
+      });
+
+      const report = await syncSource(
+        deps,
+        makeSource({ parserConfig: { allow_mass_revoke: value } }),
+      );
+
+      expect(report.ok).toBe(false);
+      expect(deps.applyMergePlan).not.toHaveBeenCalled();
+    });
+
     it('applies an empty list when the source has no active bans', async () => {
       const deps = makeDeps({
         fetchBanList: listing(''),

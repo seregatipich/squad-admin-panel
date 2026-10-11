@@ -43,6 +43,8 @@ interface BanSource {
   imported_count: number;
   record_count: number;
   has_auth_header: boolean;
+  /** Разбор источника; ключ `allow_mass_revoke` отключает защиту от массового снятия банов. */
+  parser_config: Record<string, unknown>;
   created_at: string;
 }
 
@@ -106,6 +108,11 @@ function clampPollIntervalMinutes(raw: string): number {
   return Math.max(15, Math.trunc(Number(raw) || 60));
 }
 
+/** Включён ли для источника обход защиты от массового снятия банов. */
+function allowsMassRevoke(source: BanSource): boolean {
+  return source.parser_config.allow_mass_revoke === true;
+}
+
 /** Показатель источника: служебный ярлык над значением (§1). */
 function SourceStat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -144,6 +151,7 @@ export default function BanSourcesPage() {
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BanSource | null>(null);
+  const [pendingMassRevoke, setPendingMassRevoke] = useState<BanSource | null>(null);
 
   const formId = useId();
 
@@ -216,6 +224,30 @@ export default function BanSourcesPage() {
     } catch (err) {
       setError(`Не удалось изменить статус: ${describeBanSourceError(err)}`);
     } finally {
+      setBusyId(null);
+    }
+  }
+
+  /**
+   * Сохраняет `allow_mass_revoke` в `parser_config`. PUT заменяет конфиг целиком,
+   * поэтому остальные ключи разбора передаются как есть.
+   */
+  async function setMassRevokeAllowed(source: BanSource, allow: boolean) {
+    if (!canManage) return;
+    setBusyId(source.id);
+    setError(null);
+    try {
+      await apiSend(`/api/v1/ban-sources/${source.id}`, {
+        method: 'PUT',
+        json: { parser_config: { ...source.parser_config, allow_mass_revoke: allow } },
+      });
+      await refresh();
+    } catch (err) {
+      setError(
+        `Не удалось изменить защиту от массового снятия банов: ${describeBanSourceError(err)}`,
+      );
+    } finally {
+      setPendingMassRevoke(null);
       setBusyId(null);
     }
   }
@@ -519,6 +551,25 @@ export default function BanSourcesPage() {
                     onChange={(next) => void setSourceEnabled(source, next)}
                   />
                 </CardFooter>
+                <CardFooter>
+                  <span
+                    id={`${formId}-mass-revoke-${source.id}`}
+                    className="mr-auto text-xs text-ink-3"
+                  >
+                    {allowsMassRevoke(source)
+                      ? 'Разрешено массовое снятие банов: синхронизация применит даже сильно сократившийся или пустой список.'
+                      : 'Синхронизация, которая сняла бы не менее 50 банов и больше половины активных (или пустой список), отклоняется как сбой источника.'}
+                  </span>
+                  <Switch
+                    label={`Разрешить массовое снятие банов для источника ${source.name}`}
+                    describedBy={`${formId}-mass-revoke-${source.id}`}
+                    checked={allowsMassRevoke(source)}
+                    disabled={!canManage || busyId === source.id}
+                    onChange={(next) =>
+                      next ? setPendingMassRevoke(source) : void setMassRevokeAllowed(source, false)
+                    }
+                  />
+                </CardFooter>
               </Card>
             ))
           )}
@@ -526,6 +577,27 @@ export default function BanSourcesPage() {
       )}
 
       <PublicationSection />
+
+      <AlertDialog
+        open={pendingMassRevoke !== null}
+        onClose={() => setPendingMassRevoke(null)}
+        title="Разрешить массовое снятие банов"
+        body={
+          <>
+            Защита от сбойного источника для «{pendingMassRevoke?.name}» будет отключена: если
+            внешний список опустеет или резко сократится (из-за неверного пути, пустой выгрузки или
+            смены формата), синхронизация снимет все пропавшие баны и сочтёт себя успешной.
+            Включайте это, только если знаете, что список действительно сократился.
+          </>
+        }
+        confirmLabel="Разрешить"
+        cancelLabel="Отмена"
+        tone="destructive"
+        busy={pendingMassRevoke !== null && busyId === pendingMassRevoke.id}
+        onConfirm={() => {
+          if (pendingMassRevoke) void setMassRevokeAllowed(pendingMassRevoke, true);
+        }}
+      />
 
       <AlertDialog
         open={pendingDelete !== null}
