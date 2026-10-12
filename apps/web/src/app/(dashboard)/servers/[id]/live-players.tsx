@@ -71,12 +71,15 @@ function squadActionLabel(group: SquadGroup): string {
 
 export function LivePlayers({
   serverId,
+  serverName,
   canChat = false,
   squadPermissions = [],
   modPermissions = [],
   panelPermissions = [],
 }: {
   serverId: string;
+  /** Server display name: fills the `{server}` token in moderation templates. */
+  serverName?: string;
   /** Shows the per-squad "message" button. Hidden without the 'chat' squad permission. */
   canChat?: boolean;
   /**
@@ -567,6 +570,7 @@ export function LivePlayers({
 
       <QuickModerationDialog
         serverId={serverId}
+        serverName={serverName}
         request={quick}
         permissions={modPermissions}
         onClose={() => setQuick(null)}
