@@ -164,12 +164,15 @@ const REQUEST_ERROR_LABEL: Record<string, string> = {
  */
 export function QuickModerationDialog({
   serverId,
+  serverName,
   request,
   permissions,
   onClose,
   onApplied,
 }: {
   serverId: string;
+  /** Название сервера для подстановки `{server}` в шаблонах. */
+  serverName?: string;
   /** `null`, пока окно закрыто. */
   request: QuickRequest | null;
   permissions: readonly string[];
@@ -182,6 +185,7 @@ export function QuickModerationDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const reasonId = useId();
   const lengthId = useId();
 
@@ -200,6 +204,7 @@ export function QuickModerationDialog({
     setReason('');
     setBanLength(banLengths[0]?.value ?? '0');
     setBanSubjects(new Set([request?.banSubject ?? 'eos']));
+    setTemplatesOpen(false);
     setError(null);
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
@@ -335,13 +340,6 @@ export function QuickModerationDialog({
           <p>
             {target.name} — {QUICK_EXPLANATION[action]}
           </p>
-          {pickableTemplates(templates).length > 0 ? (
-            <TemplatePicker
-              templates={templates}
-              context={{ player: target.name }}
-              onSelect={(text) => setReason(text.slice(0, 300))}
-            />
-          ) : null}
           <div className="flex flex-wrap items-center gap-1.5">
             {REASON_PRESETS.map((preset) => {
               const active = reason === preset;
@@ -351,7 +349,7 @@ export function QuickModerationDialog({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setReason(active ? '' : preset)}
-                  className={`rounded-sm border px-2 py-1 text-xs transition-colors ${
+                  className={`rounded-sm border px-2.5 py-1.5 text-sm transition-colors ${
                     active
                       ? 'border-accent bg-accent/15 text-accent-ink'
                       : 'border-line bg-raised text-ink-3 hover:border-line-2 hover:text-ink-2'
@@ -362,16 +360,6 @@ export function QuickModerationDialog({
               );
             })}
           </div>
-          <p className="text-right">
-            <ButtonLink
-              variant="secondary"
-              size="sm"
-              href="/settings/message-templates"
-              target="_blank"
-            >
-              Создать шаблон
-            </ButtonLink>
-          </p>
           <FieldRow label="Причина" htmlFor={reasonId} required error={error}>
             <Textarea
               id={reasonId}
@@ -382,6 +370,43 @@ export function QuickModerationDialog({
               invalid={error !== null}
             />
           </FieldRow>
+          {/* Шаблоны свёрнуты: длинный список раньше уводил поле причины и кнопки
+              под нижний край окна. После выбора шаблона блок закрывается. */}
+          {pickableTemplates(templates).length > 0 ? (
+            <div className="rounded-card border border-line">
+              <div className="flex items-center justify-between gap-2 px-3 py-2">
+                <button
+                  type="button"
+                  aria-expanded={templatesOpen}
+                  onClick={() => setTemplatesOpen((value) => !value)}
+                  className="text-sm font-medium text-ink-2 transition-colors hover:text-ink"
+                >
+                  {templatesOpen ? 'Скрыть шаблоны' : 'Подставить из шаблона'} (
+                  {pickableTemplates(templates).length})
+                </button>
+                <ButtonLink
+                  variant="secondary"
+                  size="sm"
+                  href="/settings/message-templates"
+                  target="_blank"
+                >
+                  Создать шаблон
+                </ButtonLink>
+              </div>
+              {templatesOpen ? (
+                <div className="border-t border-line p-3">
+                  <TemplatePicker
+                    templates={templates}
+                    context={{ player: target.name, server: serverName }}
+                    onSelect={(text) => {
+                      setReason(text.slice(0, 300));
+                      setTemplatesOpen(false);
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {action === 'ban' ? (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>
