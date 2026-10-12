@@ -51,13 +51,9 @@ import { CrownGlyph } from './squad-crown';
 
 const ACTION_BUTTON = 'h-12 justify-start gap-2.5 px-3.5 text-[15px]';
 
-/** Цвет кнопки по смыслу действия: разные действия различаются уже цветом, до чтения подписи. */
-const ACTION_TONE = {
-  warn: 'border-warn/50! bg-warn/15! text-warn-ink! hover:bg-warn/25!',
-  kick: 'border-orange-500/50! bg-orange-500/15! text-orange-300! hover:bg-orange-500/25!',
-  message: 'border-accent/50! bg-accent/15! text-accent-ink! hover:bg-accent/25!',
-  team: 'border-sky-500/50! bg-sky-500/15! text-sky-300! hover:bg-sky-500/25!',
-} as const;
+/** Цвет только у значка кнопки и только у предупреждающих действий: сама кнопка остаётся спокойной. */
+const ICON_WARN = 'size-4 shrink-0 text-warn-ink';
+const ICON_KICK = 'size-4 shrink-0 text-crit-ink';
 
 /** Метка (маркер) игрока из `GET /api/v1/players/:id/marks?include_cleared=true`. */
 interface PlayerMark {
@@ -668,20 +664,12 @@ export function PlayerActionCard({
             да{profile.vac_ban_count ? ` ×${profile.vac_ban_count}` : ''}
           </span>
         ) : (
-          <span className="text-good">нет</span>
+          'нет'
         ),
     },
     {
       label: 'Discord',
-      value: discord ? (
-        discord.linked ? (
-          <span className="text-sky-300">{discord.discord_username ?? 'привязан'}</span>
-        ) : (
-          'нет'
-        )
-      ) : (
-        '—'
-      ),
+      value: discord ? (discord.linked ? (discord.discord_username ?? 'привязан') : 'нет') : '—',
     },
     { label: 'Локация', value: location ?? '—' },
     { label: 'Прайм-тайм', value: primetime ?? '—' },
@@ -829,29 +817,25 @@ export function PlayerActionCard({
             {abilities.warn ? (
               <Button
                 fullWidth
-                className={`${ACTION_BUTTON} ${ACTION_TONE.warn}`}
+                className={ACTION_BUTTON}
                 onClick={() => onQuickAction({ action: 'warn', target })}
               >
-                <WarningIcon className="size-4 shrink-0" />
+                <WarningIcon className={ICON_WARN} />
                 Предупредить
               </Button>
             ) : null}
             {abilities.kick ? (
               <Button
                 fullWidth
-                className={`${ACTION_BUTTON} ${ACTION_TONE.kick}`}
+                className={ACTION_BUTTON}
                 onClick={() => onQuickAction({ action: 'kick', target })}
               >
-                <LogoutIcon className="size-4 shrink-0" />
+                <LogoutIcon className={ICON_KICK} />
                 Кикнуть
               </Button>
             ) : null}
             {canChat ? (
-              <Button
-                fullWidth
-                className={`${ACTION_BUTTON} ${ACTION_TONE.message}`}
-                onClick={() => onMessage(player)}
-              >
+              <Button fullWidth className={ACTION_BUTTON} onClick={() => onMessage(player)}>
                 <ChatIcon className="size-4 shrink-0" />
                 Сообщение
               </Button>
@@ -859,7 +843,7 @@ export function PlayerActionCard({
             {canMoveTeam ? (
               <Button
                 fullWidth
-                className={`${ACTION_BUTTON} ${ACTION_TONE.team}`}
+                className={ACTION_BUTTON}
                 onClick={() => {
                   setTeamError(null);
                   setTeamOpen(true);
@@ -944,24 +928,18 @@ export function PlayerActionCard({
           <dl className="grid grid-cols-3 gap-2 sm:grid-cols-1">
             <StatPill
               label="Онлайн"
-              tone="border-good/40 bg-good/10 text-good"
               value={profile ? formatPlayedHours(profile.total_time_played_seconds) : '—'}
               hint={liveSince ? 'сейчас в игре' : undefined}
             />
             <StatPill
               label="Часы в Steam"
-              tone="border-sky-500/40 bg-sky-500/10 text-sky-300"
               value={
                 profile?.steam_playtime_minutes
                   ? formatPlayedHours(profile.steam_playtime_minutes * 60)
                   : '—'
               }
             />
-            <StatPill
-              label="Матчи"
-              tone="border-purple-500/40 bg-purple-500/10 text-purple-300"
-              value={skill ? String(skill.matches) : '—'}
-            />
+            <StatPill label="Матчи" value={skill ? String(skill.matches) : '—'} />
           </dl>
           <PresenceChart
             series={presence}
@@ -978,27 +956,22 @@ export function PlayerActionCard({
                 [
                   'K/D',
                   kd === null ? '—' : kd.toFixed(2),
-                  kd !== null && kd < 1 ? 'text-warn-ink' : 'text-good',
-                  kd !== null && kd < 1 ? 'border-warn/40 bg-warn/10' : 'border-good/40 bg-good/10',
+                  kd !== null && kd < 1 ? 'text-warn-ink' : 'text-ink',
+                  'border-line bg-raised',
                 ],
-                ['Убийства', skill.kills, 'text-good', 'border-good/30 bg-good/10'],
-                [
-                  'Смерти',
-                  skill.deaths,
-                  'text-orange-300',
-                  'border-orange-500/30 bg-orange-500/10',
-                ],
+                ['Убийства', skill.kills, 'text-ink', 'border-line bg-raised'],
+                ['Смерти', skill.deaths, 'text-ink', 'border-line bg-raised'],
                 [
                   'ТК',
                   skill.teamkills,
                   skill.teamkills > 0 ? 'text-crit' : 'text-ink',
-                  skill.teamkills > 0 ? 'border-crit/50 bg-crit/15' : 'border-line bg-raised',
+                  skill.teamkills > 0 ? 'border-crit/40 bg-crit/10' : 'border-line bg-raised',
                 ],
                 [
                   kit ?? 'Кит',
                   kitIconSrc(player.role) ? null : (kit ?? '—'),
                   'text-ink',
-                  'border-sky-500/30 bg-sky-500/10',
+                  'border-line bg-raised',
                 ],
               ] as const
             ).map(([label, value, tone, tile], i) => (
