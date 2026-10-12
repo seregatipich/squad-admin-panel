@@ -409,8 +409,8 @@ export function QuickModerationDialog({
           ) : null}
           {action === 'ban' ? (
             <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-ink-2">Что банить</legend>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <legend className="text-sm font-medium text-ink-2">Что банить</legend>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {BAN_SUBJECT_OPTIONS.map((entry) => {
                   const checked = banSubjects.has(entry.value);
                   const tile = SUBJECT_TILE[entry.value];
@@ -418,12 +418,12 @@ export function QuickModerationDialog({
                     <Checkbox
                       key={entry.value}
                       label={
-                        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                        <span className="flex min-w-0 items-center gap-2 text-sm font-medium leading-snug">
                           <i
                             aria-hidden="true"
                             className={`size-2 shrink-0 rounded-[2px] ${checked ? tile.dot : 'bg-ink-4'}`}
                           />
-                          <span className="truncate">{entry.label}</span>
+                          <span className="min-w-0 break-words">{entry.label}</span>
                         </span>
                       }
                       checked={checked}
