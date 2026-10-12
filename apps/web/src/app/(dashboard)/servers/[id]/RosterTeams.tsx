@@ -50,14 +50,14 @@ const SQUAD_HUES = [
 
 /* Кромка и лёгкая заливка шапки отряда — тот же оттенок, что у чипа номера, ключ — сама строка чипа. */
 const SQUAD_EDGES: Record<string, string> = {
-  'bg-sky-500/20 text-sky-300': 'border-l-sky-400 bg-sky-500/10',
-  'bg-emerald-500/20 text-emerald-300': 'border-l-emerald-400 bg-emerald-500/10',
-  'bg-amber-500/20 text-amber-300': 'border-l-amber-400 bg-amber-500/10',
-  'bg-purple-500/20 text-purple-300': 'border-l-purple-400 bg-purple-500/10',
-  'bg-teal-500/20 text-teal-300': 'border-l-teal-400 bg-teal-500/10',
-  'bg-pink-500/20 text-pink-300': 'border-l-pink-400 bg-pink-500/10',
-  'bg-cyan-500/20 text-cyan-300': 'border-l-cyan-400 bg-cyan-500/10',
-  'bg-orange-500/20 text-orange-300': 'border-l-orange-400 bg-orange-500/10',
+  'bg-sky-500/20 text-sky-300': 'border-l-sky-400/70 bg-sky-500/5',
+  'bg-emerald-500/20 text-emerald-300': 'border-l-emerald-400/70 bg-emerald-500/5',
+  'bg-amber-500/20 text-amber-300': 'border-l-amber-400/70 bg-amber-500/5',
+  'bg-purple-500/20 text-purple-300': 'border-l-purple-400/70 bg-purple-500/5',
+  'bg-teal-500/20 text-teal-300': 'border-l-teal-400/70 bg-teal-500/5',
+  'bg-pink-500/20 text-pink-300': 'border-l-pink-400/70 bg-pink-500/5',
+  'bg-cyan-500/20 text-cyan-300': 'border-l-cyan-400/70 bg-cyan-500/5',
+  'bg-orange-500/20 text-orange-300': 'border-l-orange-400/70 bg-orange-500/5',
 };
 
 /** Действия меню отряда: предупредить/перебросить/сбросить имя/расформировать. */
@@ -493,11 +493,10 @@ function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-  // Цвет по длительности: свежий заход — зелёный, долгоживущая сессия — голубой.
+  // Цветом выделен только свежий заход; остальное — обычный текст.
   const startedAt = firstSeenAt ? Date.parse(firstSeenAt) : Number.NaN;
   const minutes = Number.isNaN(startedAt) ? null : (now - startedAt) / 60000;
-  const tone =
-    minutes === null ? '' : minutes < 10 ? 'text-good' : minutes >= 120 ? 'text-sky-300' : '';
+  const tone = minutes !== null && minutes < 10 ? 'text-good' : '';
   return <span className={tone}>{formatTimeOnServer(firstSeenAt, now)}</span>;
 }
 
