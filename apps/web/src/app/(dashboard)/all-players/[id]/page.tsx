@@ -38,6 +38,7 @@ import { NameHistorySection } from './NameHistorySection';
 import { NickBanSection } from './NickBanSection';
 import { NotesSection } from './NotesSection';
 import { PanelAccessSection } from './PanelAccessSection';
+import { PlayerSummary } from './PlayerSummary';
 import { PlayerTeamkillsSection } from './PlayerTeamkillsSection';
 import { PlaysWithSection } from './PlaysWithSection';
 import { PresenceSection } from './PresenceSection';
@@ -169,13 +170,13 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
                 data-testid="player-avatar"
                 src={player.avatar_url}
                 alt=""
-                className="h-9 w-9 shrink-0 rounded-ctl bg-raised object-cover"
+                className="h-12 w-12 shrink-0 rounded-ctl bg-raised object-cover"
               />
             ) : (
               <span
                 data-testid="player-avatar"
                 aria-hidden="true"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-ctl border border-line bg-raised font-mono text-sm font-medium text-ink-2"
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-ctl border border-line bg-raised font-mono text-base font-medium text-ink-2"
               >
                 {initials(player.canonical_name)}
               </span>
@@ -206,6 +207,8 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           </div>
         }
       />
+
+      <PlayerSummary player={player} locale={locale} />
 
       <NickBanSection nick={player.canonical_name} refreshKey={nickBanRefreshKey} />
 
@@ -253,7 +256,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
                         label="Скопировать EOS ID"
                         onClick={copyEosId}
                       />
-                      {eosCopied ? <span className="text-xs text-good">скопировано</span> : null}
+                      {eosCopied ? <span className="text-sm text-good">скопировано</span> : null}
                     </span>
                   ) : (
                     <span className="text-ink-3">—</span>
