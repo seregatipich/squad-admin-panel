@@ -110,12 +110,6 @@ const STATUS_EDGE: Record<string, string> = {
   installing: 'border-l-warn',
 };
 
-const LIFECYCLE_TONE = {
-  start: 'border-good/50! bg-good/15! text-good-ink! hover:bg-good/25!',
-  stop: 'border-crit/50! bg-crit/15! text-crit-ink! hover:bg-crit/25!',
-  restart: 'border-warn/50! bg-warn/15! text-warn-ink! hover:bg-warn/25!',
-} as const;
-
 const ACTION_LABEL = {
   start: 'Пуск',
   stop: 'Стоп',
@@ -311,8 +305,8 @@ export default function ServersPage() {
         meta={
           data ? (
             <>
-              <span className="text-good">работают: {runningCount}</span>
-              <span className="text-sky-300">игроков на серверах: {totalPlayers}</span>
+              <span>работают: {runningCount}</span>
+              <span>игроков на серверах: {totalPlayers}</span>
             </>
           ) : null
         }
@@ -508,7 +502,7 @@ function ServerListCard({
                   ? 'text-crit'
                   : fillPct >= 75
                     ? 'text-warn-ink'
-                    : 'text-good'
+                    : 'text-ink'
             }`}
           >
             <UsersIcon className="size-5" />
@@ -521,19 +515,13 @@ function ServerListCard({
           <div className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-3 py-2">
             <span className="flex min-w-0 items-center gap-2">
               <FactionFlag faction={team1} className="h-4 w-7" />
-              <span
-                className="truncate text-sm font-semibold text-sky-300"
-                title={team1 ?? undefined}
-              >
+              <span className="truncate text-sm font-medium text-ink" title={team1 ?? undefined}>
                 {team1 ?? '—'}
               </span>
             </span>
             <span className="shrink-0 font-mono text-xs font-semibold text-ink-4">VS</span>
             <span className="flex min-w-0 items-center gap-2">
-              <span
-                className="truncate text-sm font-semibold text-red-300"
-                title={team2 ?? undefined}
-              >
+              <span className="truncate text-sm font-medium text-ink" title={team2 ?? undefined}>
                 {team2 ?? '—'}
               </span>
               <FactionFlag faction={team2} className="h-4 w-7" />
@@ -622,7 +610,6 @@ function ActionButtons({
     <div className="flex items-center gap-1">
       <Button
         size="sm"
-        className={LIFECYCLE_TONE.start}
         disabled={!canStart || !!actingKey}
         loading={actingKey === `${id}:start`}
         onClick={() => run(id, 'start')}
@@ -631,7 +618,6 @@ function ActionButtons({
       </Button>
       <Button
         size="sm"
-        className={LIFECYCLE_TONE.stop}
         disabled={!canStop || !!actingKey}
         loading={actingKey === `${id}:stop`}
         onClick={() => run(id, 'stop')}
@@ -640,7 +626,6 @@ function ActionButtons({
       </Button>
       <Button
         size="sm"
-        className={LIFECYCLE_TONE.restart}
         disabled={!canStop || !!actingKey}
         loading={actingKey === `${id}:restart`}
         onClick={() => run(id, 'restart')}
