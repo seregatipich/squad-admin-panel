@@ -574,6 +574,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
           строк, никого не предупреждает. */}
       <LivePlayers
         serverId={server.id}
+        serverName={server.display_name}
         canChat={canChat}
         squadPermissions={me?.squad_permissions ?? []}
         modPermissions={modPermissions}
