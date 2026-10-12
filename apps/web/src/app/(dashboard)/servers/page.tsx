@@ -101,6 +101,21 @@ const RCON_LABEL: Record<string, string> = {
   disconnected: 'отключён',
 };
 
+/** Цветная полоса слева карточки: состояние сервера видно уже со скролла (подпись — в точке статуса). */
+const STATUS_EDGE: Record<string, string> = {
+  running: 'border-l-good',
+  failed: 'border-l-crit',
+  starting: 'border-l-warn',
+  stopping: 'border-l-warn',
+  installing: 'border-l-warn',
+};
+
+const LIFECYCLE_TONE = {
+  start: 'border-good/50! bg-good/15! text-good-ink! hover:bg-good/25!',
+  stop: 'border-crit/50! bg-crit/15! text-crit-ink! hover:bg-crit/25!',
+  restart: 'border-warn/50! bg-warn/15! text-warn-ink! hover:bg-warn/25!',
+} as const;
+
 const ACTION_LABEL = {
   start: 'Пуск',
   stop: 'Стоп',
@@ -280,11 +295,27 @@ export default function ServersPage() {
     ) : undefined;
 
   const summary = data ? `Показано: ${rows.length} из ${data.total}` : undefined;
+  const runningCount = data ? data.items.filter((s) => s.status === 'running').length : 0;
+  const totalPlayers = data
+    ? data.items.reduce(
+        (sum, s) =>
+          sum + (s.status === 'running' ? (s.a2s_status?.players ?? s.player_count ?? 0) : 0),
+        0,
+      )
+    : 0;
 
   return (
     <PageContainer>
       <PageHeader
         title="Серверы"
+        meta={
+          data ? (
+            <>
+              <span className="text-good">работают: {runningCount}</span>
+              <span className="text-sky-300">игроков на серверах: {totalPlayers}</span>
+            </>
+          ) : null
+        }
         actions={
           <ButtonLink href="/servers/new" variant="primary">
             <PlusIcon />
@@ -412,7 +443,11 @@ function ServerListCard({
   const team2 = factions.find((f) => f.team_id === 2)?.faction ?? null;
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2">
+    <li
+      className={`flex flex-col overflow-hidden rounded-card border border-l-4 border-line bg-surface transition-colors hover:border-line-2 ${
+        STATUS_EDGE[server.status] ?? 'border-l-line-2'
+      }`}
+    >
       <Link
         href={`/servers/${server.id}`}
         aria-label={`Сервер ${server.display_name}`}
@@ -423,7 +458,7 @@ function ServerListCard({
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
             <div className="min-w-0">
-              <p className="truncate text-base font-semibold text-white">
+              <p className="truncate text-lg font-semibold text-white">
                 {mapName ?? 'Карта не выбрана'}
               </p>
               {gamemode ? (
@@ -456,7 +491,7 @@ function ServerListCard({
             >
               {server.display_name}
             </Link>
-            <p className="flex flex-wrap items-center gap-2 font-mono text-2xs text-ink-3">
+            <p className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink-3">
               {server.slug}
               {server.runtime === 'external' ? (
                 <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
@@ -465,8 +500,18 @@ function ServerListCard({
               ) : null}
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-base font-semibold tabular-nums text-ink">
-            <UsersIcon className="size-5 text-ink-3" />
+          <span
+            className={`inline-flex shrink-0 items-center gap-1.5 text-lg font-semibold tabular-nums ${
+              fillPct === null
+                ? 'text-ink'
+                : fillPct >= 95
+                  ? 'text-crit'
+                  : fillPct >= 75
+                    ? 'text-warn-ink'
+                    : 'text-good'
+            }`}
+          >
+            <UsersIcon className="size-5" />
             {isLive ? `${players ?? '—'}${maxPlayers ? `/${maxPlayers}` : ''}` : '—'}
           </span>
         </div>
@@ -476,13 +521,19 @@ function ServerListCard({
           <div className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-3 py-2">
             <span className="flex min-w-0 items-center gap-2">
               <FactionFlag faction={team1} className="h-4 w-7" />
-              <span className="truncate text-sm font-medium text-ink-2" title={team1 ?? undefined}>
+              <span
+                className="truncate text-sm font-semibold text-sky-300"
+                title={team1 ?? undefined}
+              >
                 {team1 ?? '—'}
               </span>
             </span>
             <span className="shrink-0 font-mono text-xs font-semibold text-ink-4">VS</span>
             <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-sm font-medium text-ink-2" title={team2 ?? undefined}>
+              <span
+                className="truncate text-sm font-semibold text-red-300"
+                title={team2 ?? undefined}
+              >
                 {team2 ?? '—'}
               </span>
               <FactionFlag faction={team2} className="h-4 w-7" />
@@ -515,7 +566,7 @@ function ServerListCard({
           </div>
         ) : null}
 
-        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-3">
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
           {server.rcon_state ? (
             <StatusDot
               state={server.rcon_state === 'connected' ? 'good' : 'idle'}
@@ -571,6 +622,7 @@ function ActionButtons({
     <div className="flex items-center gap-1">
       <Button
         size="sm"
+        className={LIFECYCLE_TONE.start}
         disabled={!canStart || !!actingKey}
         loading={actingKey === `${id}:start`}
         onClick={() => run(id, 'start')}
@@ -579,6 +631,7 @@ function ActionButtons({
       </Button>
       <Button
         size="sm"
+        className={LIFECYCLE_TONE.stop}
         disabled={!canStop || !!actingKey}
         loading={actingKey === `${id}:stop`}
         onClick={() => run(id, 'stop')}
@@ -587,6 +640,7 @@ function ActionButtons({
       </Button>
       <Button
         size="sm"
+        className={LIFECYCLE_TONE.restart}
         disabled={!canStop || !!actingKey}
         loading={actingKey === `${id}:restart`}
         onClick={() => run(id, 'restart')}

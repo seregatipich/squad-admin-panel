@@ -48,6 +48,18 @@ const SQUAD_HUES = [
   'bg-orange-500/20 text-orange-300',
 ] as const;
 
+/* Кромка и лёгкая заливка шапки отряда — тот же оттенок, что у чипа номера, ключ — сама строка чипа. */
+const SQUAD_EDGES: Record<string, string> = {
+  'bg-sky-500/20 text-sky-300': 'border-l-sky-400 bg-sky-500/10',
+  'bg-emerald-500/20 text-emerald-300': 'border-l-emerald-400 bg-emerald-500/10',
+  'bg-amber-500/20 text-amber-300': 'border-l-amber-400 bg-amber-500/10',
+  'bg-purple-500/20 text-purple-300': 'border-l-purple-400 bg-purple-500/10',
+  'bg-teal-500/20 text-teal-300': 'border-l-teal-400 bg-teal-500/10',
+  'bg-pink-500/20 text-pink-300': 'border-l-pink-400 bg-pink-500/10',
+  'bg-cyan-500/20 text-cyan-300': 'border-l-cyan-400 bg-cyan-500/10',
+  'bg-orange-500/20 text-orange-300': 'border-l-orange-400 bg-orange-500/10',
+};
+
 /** Действия меню отряда: предупредить/перебросить/сбросить имя/расформировать. */
 export type SquadAction = 'message' | 'move' | 'rename' | 'disband';
 
@@ -353,12 +365,18 @@ function SquadCard({
     groupSelectable.length > 0 && groupSelectable.every((id) => selected.has(id));
 
   return (
-    <div className="overflow-hidden rounded-ctl border border-line">
+    <div
+      className={`overflow-hidden rounded-ctl border border-l-4 border-line ${
+        group.squad_id != null ? (SQUAD_EDGES[hue]?.split(' ')[0] ?? '') : ''
+      }`}
+    >
       {/* Шапка отряда — смысловой текст, не заголовок колонки: поэтому
           обычный регистр и серый фон вместо табличного `th`. */}
       <div
         data-squad-header
-        className="flex items-center justify-between gap-2 bg-raised px-2 py-1.5 sm:px-3"
+        className={`flex items-center justify-between gap-2 px-2 py-2 sm:px-3 ${
+          group.squad_id != null ? (SQUAD_EDGES[hue]?.split(' ')[1] ?? 'bg-raised') : 'bg-raised'
+        }`}
       >
         <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink-2">
           <button
@@ -475,7 +493,12 @@ function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-  return <>{formatTimeOnServer(firstSeenAt, now)}</>;
+  // Цвет по длительности: свежий заход — зелёный, долгоживущая сессия — голубой.
+  const startedAt = firstSeenAt ? Date.parse(firstSeenAt) : Number.NaN;
+  const minutes = Number.isNaN(startedAt) ? null : (now - startedAt) / 60000;
+  const tone =
+    minutes === null ? '' : minutes < 10 ? 'text-good' : minutes >= 120 ? 'text-sky-300' : '';
+  return <span className={tone}>{formatTimeOnServer(firstSeenAt, now)}</span>;
 }
 
 /** Строка игрока: имя с маркерами слева, время на сервере справа. */
@@ -556,7 +579,7 @@ function RosterRow({
             админа видно в списке из ста строк с первого взгляда. */}
         <button
           type="button"
-          className="truncate text-left text-[14px] font-medium text-ink transition-colors hover:brightness-125 sm:text-[15px]"
+          className="truncate text-left text-[15px] font-semibold text-ink transition-colors hover:brightness-125 sm:text-base"
           style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
           title={identity}
           // Клик идёт следом за наведением — префетч успевает прогреть
@@ -622,7 +645,7 @@ function RosterRow({
           </span>
         ) : null}
       </div>
-      <div className="whitespace-nowrap text-right font-mono tabular-nums text-[12px] text-ink-2 sm:text-sm">
+      <div className="whitespace-nowrap text-right font-mono tabular-nums text-[13px] text-ink-2 sm:text-sm">
         <TimeOnServer firstSeenAt={player.first_seen_at} />
       </div>
     </div>
