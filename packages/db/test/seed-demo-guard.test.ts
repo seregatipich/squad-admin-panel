@@ -71,5 +71,6 @@ describe('seed-demo script', () => {
     );
     expect(files).toContain('src/index.ts');
     expect(files).not.toContain('seed-demo');
-  });
+    // Spawns a full tsc program walk, which takes over 20 s on a busy CI runner.
+  }, 60_000);
 });
