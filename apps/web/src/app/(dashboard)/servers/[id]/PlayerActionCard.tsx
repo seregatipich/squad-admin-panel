@@ -272,6 +272,43 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 /**
+ * Кликабельное значение в блоке «Идентификация»: нажатие кладёт `text`
+ * в буфер и на полторы секунды подменяет значение на «Скопировано» —
+ * так видно и что скопировалось, и что значение вообще кликабельно
+ * (рядом висит приглушённая иконка копирования).
+ */
+function CopyIdent({
+  text,
+  children,
+  title = 'Нажмите, чтобы скопировать',
+}: {
+  text: string;
+  children: ReactNode;
+  title?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      title={copied ? 'Скопировано' : title}
+      onClick={() => {
+        void writeClipboard(text).then((ok) => {
+          if (!ok) return;
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className={`inline-flex min-w-0 items-center gap-1 truncate text-left transition-colors ${
+        copied ? 'text-good' : 'hover:text-ink'
+      }`}
+    >
+      <span className="truncate">{copied ? 'Скопировано' : children}</span>
+      <CopyIcon className="size-3 shrink-0 text-ink-4" />
+    </button>
+  );
+}
+
+/**
  * Выпадашка у ника в шапке карточки: копирование ника и готовой
  * команды `AdminTeleportToPlayer <steam>` — RCON-телепорта
  * игрока к игроку в Squad нет, эта команда двигает админ-камеру,
@@ -643,8 +680,26 @@ export function PlayerActionCard({
     }
   }
 
+  const steamProfileUrl = steamId ? `https://steamcommunity.com/profiles/${steamId}` : null;
   const identRows: Array<{ label: string; value: ReactNode; title?: string }> = [
-    { label: 'Steam ID', value: steamId ?? '—', title: steamId ?? undefined },
+    {
+      label: 'Steam ID',
+      // Клик по значению сразу кладёт ID в буфер — для банов и поиска
+      // по досье руками его никогда не выделяют.
+      value: steamId ? <CopyIdent text={steamId}>{steamId}</CopyIdent> : '—',
+      title: steamId ?? undefined,
+    },
+    {
+      label: 'Steam профиль',
+      // Ссылка тоже копируется кликом (отправить в тикет/админам), а открыть
+      // профиль можно кнопкой «Steam» в шапке карточки.
+      value: steamProfileUrl ? (
+        <CopyIdent text={steamProfileUrl}>{steamProfileUrl}</CopyIdent>
+      ) : (
+        '—'
+      ),
+      title: steamProfileUrl ?? undefined,
+    },
     { label: 'EOS', value: player.eos_id, title: player.eos_id },
     {
       label: 'VAC',
