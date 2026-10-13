@@ -2,42 +2,15 @@
 
 ## Purpose
 
-Planned: cold-archive `audit_log` rows older than 90 days to preserve the verified SHA-256 hash chain outside the hot Postgres table, on a schedule, removing archived rows from the live table via a `SECURITY DEFINER` view that bypasses the append-only trigger. None of this exists yet; see the current status below.
+Planned: cold-archive `audit_log` rows older than 90 days (JSONL export to a restic repository on the host) to keep the verified SHA-256 hash chain outside the hot table, deleting archived rows through the `SECURITY DEFINER` view `audit_log_archive_view`, which bypasses the append-only trigger.
 
-## Current status — P0 stub
+## Current status - stub
 
-The worker is deployed and publishes a heartbeat, but the archival logic is deferred to Phase 1. The current `src/index.ts` is a no-op loop that publishes status `"архивация не реализована (P1)"` ("archiving not implemented (P1)") in `worker:heartbeat:audit-archiver`.
+None of the above exists yet. `apps/workers/audit-archiver/src/index.ts` runs through `runWorker` with optional Redis and only publishes a heartbeat whose status is `"архивация не реализована (P1)"` ("archiving not implemented (P1)"), so a live heartbeat is not mistaken for a working retention pipeline. It emits no diagnostics, reads no streams, uses no bridge, and touches no `audit_log` row.
 
-Phase 1 will implement:
-
-- Hourly scan of `audit_log` for rows older than 90 days.
-- JSONL export to a restic repository on the host filesystem.
-- Deletion of exported rows via `audit_log_archive_view` (SECURITY DEFINER).
-
-## What it does not do
-
-- Does not modify, truncate, or reorder any `audit_log` row (the table has a BEFORE UPDATE/DELETE trigger that raises an error).
-- Does not read from Redis Streams.
-- Does not interact with the bridge.
-
-## Code location
-
-```
-apps/workers/audit-archiver/
-  src/
-    index.ts    — P0 stub: heartbeat only
-```
-
-## Dependencies
-
-- `@squad/shared-config` — `startHeartbeat`
-- `ioredis` — Redis client (for heartbeat)
+Dependencies: `@squad/worker-kit` (`createWorkerLog`, `runWorker`).
 
 ## Related docs
 
-- [api.md](./api.md)
-- [data-model.md](./data-model.md)
-- [flows.md](./flows.md)
-- [configuration.md](./configuration.md)
-- [testing.md](./testing.md)
-- [troubleshooting.md](./troubleshooting.md)
+- [api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md)
+- [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md)

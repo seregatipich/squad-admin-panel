@@ -6,7 +6,7 @@ Run it deliberately, in a quiet window, from a checkout of the repository that h
 
 ## Why it is needed
 
-Before commit `7a87b751` ("stop counting suicides as kills in the dossier aggregates") a death whose victim is the attacker (own grenade, own vehicle wreck) was folded into the aggregates as a kill, both in `player_weapon_stats.kills` and `player_vehicle_stats.kills`. Rows written before that fix may therefore be too high. The incremental path and the SQL recomputation agree since then, so new events do not add drift; only the old rows need correcting.
+Before commit `7a87b751` a death whose victim is the attacker (own grenade, own vehicle wreck) was counted as a kill in `player_weapon_stats.kills` and `player_vehicle_stats.kills`, so older rows may be too high. New events add no drift; only old rows need correcting.
 
 ## What the repair rewrites
 

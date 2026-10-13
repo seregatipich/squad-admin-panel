@@ -21,7 +21,7 @@ Squad v10 does not respond to A2S queries. Visibility depends on the EOS session
 - `Server.cfg` has `ShouldAdvertise=true` (default).
 - `IsLANMatch=false` (default).
 - UFW allows game/query/beacon ports — `ufw status` on the host.
-- `License.cfg` is populated. The panel does not ship a Squad license key (free, per-operator, from Offworld Industries) — attach yours in **Настройки сервера → Лицензия** (Server settings → License) and the panel writes `License.cfg` for you (SRV-6, #45); it takes effect after a server restart (the settings page shows a «рестарт» (restart) badge until then). Do not edit the file by hand or through the config editor — it is panel-managed there (shown masked, writes rejected). If the license is empty, the server log shows `Warning: [LogEOSSessions] Session will be created, but user lacks permission to advertise presence`.
+- `License.cfg` is populated. The panel does not ship a Squad license key (free, per-operator, from Offworld Industries) — attach yours in **Настройки сервера → Лицензия** (Server settings → License) and the panel writes `License.cfg` for you; it takes effect after a server restart (the settings page shows a «рестарт» (restart) badge until then). Do not edit the file by hand or through the config editor — it is panel-managed there (shown masked, writes rejected). If the license is empty, the server log shows `Warning: [LogEOSSessions] Session will be created, but user lacks permission to advertise presence`.
 - Give it 1–3 minutes after start; first registration with EOS takes a moment.
 
 ## Audit log shows a gap or hash mismatch
@@ -55,15 +55,9 @@ Sources:
 3. `docker compose exec redis redis-cli XLEN host:metrics` confirms `worker-metrics-sampler` is writing too — it's the same sink wiring.
 4. The `/logs` page itself filters by `lvl=info` minimum by default; switch to `≥ debug` to see the bridge heartbeat lines that fire every 5 s.
 
-## Squad log files: where they live and the pre-#100 layout
+## Squad log files location
 
-`/var/lib/squad-panel/saved/<uuid>` is bind-mounted at `/squad/SquadGame/Saved` in the game container, so Squad's own `Saved/Logs` is **`/var/lib/squad-panel/saved/<uuid>/Logs`** on the host. The rnsquadjs sidecar bind (`/squad/Logs:ro`), `GET /api/v1/servers/:id/logs/files*` and the `squad_log_retention_sweep` all read that one directory (#100). Before that fix they read `saved/<uuid>/SquadGame/Saved/Logs`, a directory Squad never writes to, so the log list was empty, the sidecar saw no `SquadGame.log`, and the sweep deleted nothing.
-
-Migration for an existing host (no data moves; the game containers are untouched):
-
-1. Check the premise on the host: `ls /var/lib/squad-panel/saved/<uuid>/Logs` holds `SquadGame.log`; `ls /var/lib/squad-panel/saved/<uuid>/SquadGame/Saved/Logs` is empty or missing.
-2. Redeploy the stack, then restart each server's rnsquadjs sidecar (Server -> restart, or `container_run` through the panel) so it re-binds `saved/<uuid>/Logs`. A sidecar started by the old release stays bound to the empty old directory until it is recreated.
-3. Optional cleanup of the empty leftovers the old sidecar start created: `find /var/lib/squad-panel/saved/*/SquadGame -type d -empty -delete` (the game container never uses `saved/<uuid>/SquadGame`; the command only removes empty directories).
+`/var/lib/squad-panel/saved/<uuid>` is bind-mounted at `/squad/SquadGame/Saved`, so Squad's logs are on the host at `/var/lib/squad-panel/saved/<uuid>/Logs`; the rnsquadjs sidecar bind (`/squad/Logs:ro`), `GET /api/v1/servers/:id/logs/files*` and the `squad_log_retention_sweep` all read that directory. If the list is empty after an upgrade from an old release, check that `Logs/SquadGame.log` exists there, redeploy, and restart each server's sidecar (a sidecar started by the old release stays bound to the empty `saved/<uuid>/SquadGame/Saved/Logs`). Empty leftovers can be removed with `find /var/lib/squad-panel/saved/*/SquadGame -type d -empty -delete`.
 
 ## A worker stops sending heartbeats
 
@@ -77,13 +71,11 @@ docker compose restart worker-rcon
 
 A worker that is running but silent is usually stuck in a tick: look for `tick timed out after` log lines and `<worker>.tick_timeout` diag events. The runner stops reporting a healthy heartbeat when no pass completed within its stale window, even though the process is alive. On `docker compose stop`, workers drain their in-flight pass for up to 20 s (`stop_grace_period` is 30 s, 130 s for the scheduler).
 
-If restarts don't help, capture `docker compose logs worker-rcon` and open an issue.
-
 ## Steam login
 
 ### Steam login lands on «Мой VIP» (`/me`, the "My VIP" page) instead of the panel
 
-The Steam ID has no role with `panel_access`. The login itself succeeded — since VIPSUB-5 (#171) the callback always issues a session, but one scoped `self_service`, which every panel route treats as anonymous. An admin needs to assign a panel role:
+The Steam ID has no role with `panel_access`. The login itself succeeded — the callback issues a session scoped `self_service`, which every panel route treats as anonymous. An admin needs to assign a panel role:
 
 1. Owner opens `/players/<their_steam_id64>` in the panel.
 2. Section "Доступ к панели" (Panel access) → "Назначить роль" (Assign role) dropdown → pick role → "Назначить" (Assign).
@@ -93,18 +85,3 @@ The Steam ID has no role with `panel_access`. The login itself succeeded — sin
 
 The system roles weren't seeded by the DB migration. Verify `SELECT name FROM roles` returns at least `Owner`. If empty, the migration didn't run — run `pnpm db:migrate` against the live database, then retry login.
 
-### Audit chain broken after migration 0008
-
-Migration 0008 drops and recreates `audit_log`. The hash chain restarts from `prev_hash = NULL`. `pnpm verify:audit-chain` will be green going forward; rows from before migration 0008 are gone with the table.
-
-## Useful commands
-
-```bash
-docker compose ps
-docker compose logs <service> --since 5m
-docker compose logs -f <service>
-sudo systemctl status panel-host-bridge
-sudo journalctl -u panel-host-bridge -f
-sg panel -c 'bash scripts/verify-bridge.sh'
-DATABASE_URL=... pnpm verify:audit-chain
-```

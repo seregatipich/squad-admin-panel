@@ -1,38 +1,34 @@
 # worker-clan-guard - Data model
 
-## Postgres
+Schema lives in `packages/db/src/schema/`.
 
-### Read
+## Postgres reads
 
-| Table | Columns | Why |
-|---|---|---|
-| `clan_guard_settings` | `enabled`, `grace_period_seconds` (row `id = 1`) | Kill-switch and grace period, read on every tick. |
-| `clans` | `id`, `name`, `tags`, `is_tag_protected`, `deleted_at` | Protected clans: `is_tag_protected = true AND deleted_at IS NULL`. `tags` is a text array. |
-| `clan_members` | `clan_id`, `player_id` | Membership sets; a member is never an impostor of their own clan. |
-| `player_sessions` | `player_id`, `server_id`, `connected_at`, `disconnected_at`, `mode` | Online players: `disconnected_at IS NULL AND mode = 'online'`. |
-| `players` | `id`, `eos_id`, `canonical_name`, `role_id` | The name that is matched is `canonical_name` as stored (not normalized); `eos_id` is the RCON target. |
-| `roles` | `panel_access` | Left-joined through `players.role_id`; a player with no role counts as `false`. |
-| `moderation_actions` | `player_id`, `server_id`, `action_type`, `context->>'phase'`, `created_at`, `reverted_at` | Detect an existing warn or kick in the current session. |
+- `clan_guard_settings` (`id = 1`): kill-switch and grace period, read every tick.
+- `clans`: protected = `is_tag_protected = true AND deleted_at IS NULL`; `tags` is a text array.
+- `clan_members`: a member is never an impostor of their own clan.
+- `player_sessions`: online = `disconnected_at IS NULL AND mode = 'online'`.
+- `players`: the matched name is `canonical_name` as stored (not normalized); `eos_id` is the RCON target.
+- `roles.panel_access`: left-joined through `players.role_id`; no role counts as `false`.
+- `moderation_actions`: detects an existing warn or kick in the current session.
 
-### Written
+## Postgres writes
 
-| Table | Change |
-|---|---|
-| `moderation_actions` | Insert on the first warn of a session and on the first kick of a session (`phase` `warn` / `kick`). Fields in [api.md](./api.md). |
-| `audit_log` | Insert alongside each ledger row: `clan.tag_protection.warn` / `clan.tag_protection.kick`. `row_hash` is inserted as an empty buffer; the `audit_log` append trigger computes the chain. |
+- `moderation_actions`: insert on the first warn and on the first kick of a session (`context.phase` `warn` / `kick`); fields in [api.md](./api.md).
+- `audit_log`: insert alongside each ledger row; `row_hash` is an empty buffer and the append trigger computes the chain.
 
-The ledger and audit rows are two separate inserts, not one transaction, and neither is in the same unit as the RCON enqueue.
+Ledger and audit rows are separate inserts, not one transaction, and not in the same unit as the RCON enqueue.
 
 ### Session scoping
 
-A warn or kick counts for the current session only when its `moderation_actions` row has `player_id` and `server_id` equal to the session's, `action_type = 'clan_tag_protection'`, `context->>'phase'` equal to the phase, `reverted_at IS NULL` and `created_at >= player_sessions.connected_at`. A player who disconnects and rejoins gets a new `connected_at`, so the cycle starts again with a fresh warn.
+A warn or kick counts for the current session when its `moderation_actions` row has the same `player_id` and `server_id`, `action_type = 'clan_tag_protection'`, `context->>'phase'` equal to the phase, `reverted_at IS NULL` and `created_at >= player_sessions.connected_at`. A rejoin gets a new `connected_at`, so the cycle restarts with a fresh warn.
 
 ## Redis keys written
 
 | Key | Retention | Description |
 |---|---|---|
 | `rcon:commands:<serverId>` (stream) | `MAXLEN ~ 500` | `AdminWarn` / `AdminKick` requests, field `request` |
-| `worker:heartbeat:clan-guard` | TTL 30 s | Liveness heartbeat |
-| `diag:queue` (stream) | `MAXLEN` managed by `@squad/diag` | Diagnostic events |
+| `worker:heartbeat:clan-guard` | TTL 30 s | Liveness |
+| `diag:queue` (stream) | managed by `@squad/diag` | Diagnostic events |
 
 The worker never reads Redis streams.

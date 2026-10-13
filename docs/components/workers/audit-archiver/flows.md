@@ -1,26 +1,16 @@
-# worker-audit-archiver — Flows
+# worker-audit-archiver - Flows
 
-## Current flow (P0 stub)
+## Current (stub)
 
-1. Start pino logger.
-2. Connect to Redis if `REDIS_URL` is set.
-3. Publish heartbeat (`worker:heartbeat:audit-archiver`, status `"архивация не реализована (P1)"`, i.e. "archiving not implemented (P1)").
-4. Wait indefinitely; respond to `SIGTERM`/`SIGINT` by stopping heartbeat, closing Redis, and exiting 0.
+1. Start pino logger; connect to Redis if `REDIS_URL` is set.
+2. Publish the heartbeat and idle.
+3. On `SIGTERM`/`SIGINT`: stop heartbeat, `redis.quit()`, exit 0.
 
-## Planned Phase 1 flow
+## Planned
 
-1. Connect to Postgres and Redis.
-2. Run `ensureArchive()` immediately on startup.
-3. Repeat `ensureArchive()` on an hourly cron.
+On startup and then hourly, `ensureArchive()`:
 
-### `ensureArchive()` (Phase 1)
-
-1. `SELECT * FROM audit_log WHERE created_at < NOW() - INTERVAL '90 days' ORDER BY id ASC LIMIT 10000`.
-2. Verify the SHA-256 hash chain on selected rows using `pnpm verify:audit-chain` logic.
-3. Serialise to JSONL and write to the configured archive path.
-4. Update archive marker row.
-5. `DELETE FROM audit_log_archive_view WHERE id IN (...)`.
-
-## Graceful shutdown
-
-Stop heartbeat → `redis.quit()` → `process.exit(0)`.
+1. Select up to 10000 `audit_log` rows older than 90 days, ordered by `id`.
+2. Verify the hash chain (logic of `pnpm verify:audit-chain`); rows failing verification must not be deleted.
+3. Write JSONL to the archive path, update the archive marker.
+4. `DELETE FROM audit_log_archive_view WHERE id IN (...)`.

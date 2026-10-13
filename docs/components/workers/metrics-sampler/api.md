@@ -1,47 +1,31 @@
-# worker-metrics-sampler — API surface
+# worker-metrics-sampler - API surface
 
-No HTTP surface.
+No HTTP surface. It calls the bridge RPC `host_metrics` every 15 s (see [bridge API](../../bridge/api.md)).
 
-## Redis stream: `host:metrics`
+## Redis stream `host:metrics`
 
-Capped at `MAXLEN ~ 5760` entries (24 h at 15 s cadence, ~300 KB).
+`MAXLEN ~ 5760` (24 h at 15 s). One field `v`: JSON array of 8 integers, decoded by `unpackHostMetrics` in `packages/shared-config/src/metrics-pack.ts`:
 
-Each entry has a single field `v` containing a JSON-encoded array of 8 integers:
-
-```json
+```
 [cpu_x100, ram_used_bytes, disk_used_bytes, net_rx_bps, net_tx_bps, la1_x100, la5_x100, la15_x100]
 ```
 
-Encoding:
+`_x100` values are `round(value * 100)`; the rest are rounded integers (bytes, bytes/s). The entry id's millisecond prefix is the sample timestamp; there is no `ts` field.
 
-| Index | Meaning | Encoding |
-|---|---|---|
-| 0 | CPU usage % | `round(cpu_percent * 100)` |
-| 1 | RAM used (bytes) | `round(ram_used_bytes)` |
-| 2 | Disk used (bytes) | `round(disk_used_bytes)` |
-| 3 | Net RX (bytes/s) | `round(net_rx_bytes_per_sec)` |
-| 4 | Net TX (bytes/s) | `round(net_tx_bytes_per_sec)` |
-| 5 | Load avg 1 m | `round(load_avg_1m * 100)` |
-| 6 | Load avg 5 m | `round(load_avg_5m * 100)` |
-| 7 | Load avg 15 m | `round(load_avg_15m * 100)` |
+## Other Redis keys
 
-The Redis Stream entry id millisecond prefix is the sample timestamp — `ts` is not stored as a separate field.
+- `worker:heartbeat:metrics-sampler` - every 5 s, TTL 30 s.
+- `container:metrics:<serverId>` - see [flows.md](./flows.md).
+- `diag:queue` - diagnostic events below.
 
-Decode with `unpackHostMetrics(v)` from `packages/shared-config/src/metrics-pack.ts`.
+## Diagnostic events
 
-## Heartbeat key: `worker:heartbeat:metrics-sampler`
+Component `worker-metrics-sampler`. No per-cycle events (the 15 s cadence would be noise).
 
-Published every 5 s, TTL 30 s.
-
-## Diagnostic events (`diag:queue` Redis Stream)
-
-The worker emits structured `DiagEvent`s via `@squad/diag` (`createDiag({ redis, log })` constructed once at startup). All kinds carry `component: 'worker-metrics-sampler'`. Per-cycle (`run_ok`/`run_failed`) emits are intentionally NOT produced — the 15 s sampler cadence would generate persistent noise. Connector-state errors surface via the API's pg/redis health-watch instead.
-
-| Kind | Severity | Trigger | Payload fields |
+| Kind | Severity | Trigger | Payload |
 |---|---|---|---|
-| `metrics_sampler.started` | `info` | Right after `startHeartbeat`, before `runSampler()` is started. | `pid: number` |
-| `metrics_sampler.stopped` | `info` | Inside the SIGTERM/SIGINT handler before `process.exit(0)`. | `sig: 'SIGTERM' \| 'SIGINT'` |
+| `metrics_sampler.started` | `info` | After `startHeartbeat`, before the sampler starts | `pid` |
+| `metrics_sampler.stopped` | `info` | SIGTERM/SIGINT handler | `sig` |
+| `redis.memory.high` | `warn` | Redis `used_memory` reaches 80% of `maxmemory` | `used_bytes`, `max_bytes`, `ratio` |
 
-## Bridge RPC: `host_metrics`
-
-Called every 15 s. Returns `HostMetrics` as defined in `packages/bridge-client`. See [`docs/components/bridge/api.md`](../../bridge/api.md) for the full RPC spec.
+`redis.memory.high` fires on crossing, repeats at most hourly while above, and re-arms once usage drops under 80%. A Redis without `maxmemory` is never reported. The stack runs `noeviction`, so a full Redis makes every `XADD` fail.
