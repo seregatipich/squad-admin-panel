@@ -17,7 +17,8 @@
 #      in pnpm-workspace.yaml was inert and every dependency's install script
 #      ran.
 #   4. The CI service containers (Postgres, Redis) use the digest-pinned
-#      images docker/compose.stand.yml deploys.
+#      images the stand deploys (docker/compose.base.yml, which
+#      docker/compose.stand.yml extends).
 #   5. Every actions/checkout drops the job token (persist-credentials: false)
 #      unless the line carries an explicit zizmor ignore.
 #
@@ -76,11 +77,12 @@ fi
 
 # --- 4. CI service containers use the stand's image digests ------------------
 # The ci.yml test jobs run Postgres and Redis service containers; they are pinned by the same digest
-# docker/compose.stand.yml deploys, so the tests never run against an image the stand does not.
+# the stand deploys (docker/compose.base.yml, extended by docker/compose.stand.yml), so the tests
+# never run against an image the stand does not.
 for image in postgres:18-alpine redis:8-alpine; do
-  stand_ref=$(grep -oE "image: ${image}@sha256:[0-9a-f]{64}" docker/compose.stand.yml | head -n 1 | sed 's/^image: //')
+  stand_ref=$(grep -oE "image: ${image}@sha256:[0-9a-f]{64}" docker/compose.base.yml | head -n 1 | sed 's/^image: //')
   if [ -z "$stand_ref" ]; then
-    failures+=("docker/compose.stand.yml: no digest-pinned ${image} image found")
+    failures+=("docker/compose.base.yml: no digest-pinned ${image} image found")
     continue
   fi
   while IFS=: read -r line_number service_image; do

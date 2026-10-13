@@ -135,7 +135,7 @@ editing them, because `pnpm typecheck` only covers the Turbo workspaces.
 
 ### Repository contract tests
 
-`scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API suite behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so `ci`'s `test` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
+`scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — the compose files (the effective services of both deployments, `extends` resolved by `compose-model.ts`), the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API suite behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so `ci`'s `test` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
 
 ```bash
 pnpm exec vitest run --root scripts/infra-contracts

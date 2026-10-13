@@ -1,47 +1,26 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  BASE_FILE,
+  composeService,
+  composeServices,
+  environmentOf,
+  listOf,
+  readRepoFile,
+} from './compose-model';
 
 /**
- * docker/compose.stand.yml runs the images the deploy workflow pushed to ghcr.io,
- * pinned by digest through the variables scripts/deploy-stand.sh records in
- * .release.env; it must never build on the host. The checks are line-based like
- * compose-redis-auth.test.ts, without a YAML dependency.
+ * docker/compose.stand.yml runs the release images the deploy workflow built on
+ * the stand host, through the variables scripts/deploy-stand.sh records in
+ * .release.env; it must never build on the host. Checked on the effective
+ * services, after `extends` pulled in docker/compose.base.yml.
  */
 
-const REPO_ROOT = resolve(__dirname, '../..');
-
-function read(file: string): string {
-  return readFileSync(resolve(REPO_ROOT, file), 'utf-8');
-}
-
-/** Maps each top-level service to the lines of its block. */
-function serviceBlocks(file: string): Map<string, string[]> {
-  const blocks = new Map<string, string[]>();
-  let inServices = false;
-  let current: string[] | null = null;
-  for (const line of read(file).split('\n')) {
-    if (/^services:\s*$/.test(line)) {
-      inServices = true;
-      continue;
-    }
-    if (!inServices) continue;
-    if (/^\S/.test(line) && line.trim().length > 0) break;
-    const service = /^ {2}([\w-]+):\s*$/.exec(line);
-    if (service?.[1]) {
-      current = [];
-      blocks.set(service[1], current);
-    } else if (current) {
-      current.push(line);
-    }
-  }
-  return blocks;
-}
-
-const stand = serviceBlocks('docker/compose.stand.yml');
+const STAND = 'docker/compose.stand.yml';
+const stand = composeServices(STAND);
 const releaseServices = [...stand.keys()].filter(
   (name) => ['migrator', 'api', 'web', 'caddy'].includes(name) || name.startsWith('worker-'),
 );
+const workers = releaseServices.filter((name) => name.startsWith('worker-'));
 
 /** The .release.env variable naming each release service's image. */
 function imageVariable(service: string): string {
@@ -51,117 +30,136 @@ function imageVariable(service: string): string {
   return 'WEB_IMAGE';
 }
 
-function block(service: string): string[] {
-  return stand.get(service) ?? [];
-}
-
-/** The lines of a service's `healthcheck:` mapping. */
-function healthcheck(service: string): string[] {
-  const lines = block(service);
-  const start = lines.indexOf('    healthcheck:');
-  if (start < 0) return [];
-  const end = lines.findIndex((line, index) => index > start && /^ {4}\S/.test(line));
-  return lines.slice(start + 1, end < 0 ? undefined : end);
+function healthcheck(service: string): Record<string, unknown> {
+  return (composeService(STAND, service).healthcheck ?? {}) as Record<string, unknown>;
 }
 
 describe('docker/compose.stand.yml release images', () => {
   it('finds the panel services', () => {
     expect(releaseServices).toEqual(expect.arrayContaining(['migrator', 'api', 'web', 'caddy']));
-    expect(releaseServices.filter((name) => name.startsWith('worker-')).length).toBeGreaterThan(10);
+    expect(workers.length).toBeGreaterThan(10);
   });
 
   it.each(releaseServices)(
-    '%s runs the digest-pinned image recorded for the release and never builds',
+    '%s runs the image recorded for the release and never builds',
     (service) => {
       const variable = imageVariable(service);
-      expect(block(service)).toContain(`    image: \${${variable}:?${variable}_is_required}`);
-      // A fully qualified ghcr.io digest can only resolve to our own image, so
-      // the deploy may pull it; `pull_policy: never` would forbid exactly that.
-      expect(block(service).some((line) => /^ {4}pull_policy:/.test(line))).toBe(false);
-      expect(block(service).some((line) => /^ {4}build:/.test(line))).toBe(false);
+      const definition = composeService(STAND, service);
+      expect(definition.image).toBe(`\${${variable}:?${variable}_is_required}`);
+      // The release image may be pulled when missing; `pull_policy: never` would forbid that.
+      expect(definition.pull_policy).toBeUndefined();
+      expect(definition.build).toBeUndefined();
     },
   );
 
   it('never pulls the images the host builds, whose short names would resolve to Docker Hub', () => {
-    const hostBuilt = [...stand].filter(([, lines]) => lines.includes("    profiles: ['images']"));
+    const hostBuilt = [...stand].filter(([, service]) =>
+      listOf(service, 'profiles').includes('images'),
+    );
     expect(hostBuilt.map(([service]) => service).sort()).toEqual([
       'depot-init-image',
       'rnsquadjs-image',
       'squad-server-image',
     ]);
-    for (const [service, lines] of hostBuilt) {
-      expect(lines, service).toContain('    pull_policy: never');
-      expect(
-        lines.some((line) => /^ {4}build:/.test(line)),
-        `${service} has no build`,
-      ).toBe(true);
+    // The backup image (squad-panel/restic) is host-built too.
+    for (const service of [...hostBuilt.map(([name]) => name), 'backup']) {
+      const definition = composeService(STAND, service);
+      expect(definition.pull_policy, service).toBe('never');
+      expect(definition.build, `${service} has no build`).toBeDefined();
     }
   });
 
   it('no longer knows the tag-based image names', () => {
-    expect(read('docker/compose.stand.yml')).not.toMatch(
-      /PANEL_IMAGE_TAG|image: squad-panel\/(api|web|workers|caddy)/,
+    for (const file of [STAND, BASE_FILE]) {
+      expect(readRepoFile(file), file).not.toMatch(
+        /PANEL_IMAGE_TAG|image: squad-panel\/(api|web|workers|caddy)/,
+      );
+    }
+  });
+
+  it.each(workers)('%s selects its own worker from the shared image', (service) => {
+    expect(environmentOf(composeService(STAND, service)).WORKER).toBe(
+      service.slice('worker-'.length),
     );
   });
 
-  it.each(releaseServices.filter((name) => name.startsWith('worker-')))(
-    '%s selects its own worker from the shared image',
-    (service) => {
-      expect(block(service)).toContain(`      WORKER: ${service.slice('worker-'.length)}`);
-    },
-  );
+  it('lists every worker where scripts/smoke-test-images.sh looks for them', () => {
+    // smoke-test-images.sh starts each worker of the workers image by these lines.
+    const listed = [...readRepoFile(STAND).matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm)].map(
+      (match) => `worker-${match[1]}`,
+    );
+    expect(listed.sort()).toEqual([...workers].sort());
+    expect(readRepoFile('scripts/smoke-test-images.sh')).toContain(
+      "sed -n 's/^      WORKER: \\([a-z0-9-]*\\)$/\\1/p' docker/compose.stand.yml",
+    );
+  });
 });
 
 describe('docker/compose.stand.yml deploy contract', () => {
   it('keeps the migrator out of `up`: the deploy runs it explicitly, after a backup', () => {
-    expect(block('migrator')).toContain("    profiles: ['migrate']");
-    for (const [service, lines] of stand) {
+    expect(composeService(STAND, 'migrator').profiles).toEqual(['migrate']);
+    for (const [service, definition] of stand) {
       expect(
-        lines.some((line) => /^ {6}migrator:/.test(line)),
+        Object.keys((definition.depends_on ?? {}) as object),
         `${service} still depends on the migrator`,
-      ).toBe(false);
+      ).not.toContain('migrator');
     }
-    expect(read('scripts/deploy-stand.sh')).toMatch(
+    expect(readRepoFile('scripts/deploy-stand.sh')).toMatch(
       /compose run --rm -T -e MIGRATE_LOCK_TIMEOUT_MS=\S+ migrator/,
     );
   });
 
   it('reports the recorded release version from the api', () => {
-    expect(block('api')).toContain(`      APP_VERSION: \${APP_VERSION:-dev}`);
+    expect(environmentOf(composeService(STAND, 'api')).APP_VERSION).toBe('${APP_VERSION:-dev}');
   });
 
   it.each([
     ['api', '15s'],
     ['web', '30s'],
+    ['caddy', '30s'],
   ])('%s probes every second while starting and every %s afterwards', (service, interval) => {
-    const lines = healthcheck(service);
-    expect(lines).toContain(`      interval: ${interval}`);
-    expect(lines).toContain('      start_interval: 1s');
-    expect(lines.some((line) => /^ {6}start_period: \d+s$/.test(line))).toBe(true);
+    const probe = healthcheck(service);
+    expect(probe.interval).toBe(interval);
+    expect(probe.start_interval).toBe('1s');
+    expect(String(probe.start_period)).toMatch(/^\d+s$/);
   });
 
   it('probes web with node, the only HTTP client in the web runtime image', () => {
-    const lines = healthcheck('web');
-    expect(lines).toContain('        - node');
-    expect(lines.join('\n')).toMatch(/fetch\('http:\/\/127\.0\.0\.1:3000\/dashboard'/);
-    expect(read('docker/web.Dockerfile')).not.toMatch(/apt-get install[^\n]*\b(wget|curl)\b/);
+    const test = (healthcheck('web').test ?? []) as string[];
+    expect(test).toContain('node');
+    expect(test.join(' ')).toMatch(/fetch\('http:\/\/127\.0\.0\.1:3000\/dashboard'/);
+    expect(readRepoFile('docker/web.Dockerfile')).not.toMatch(
+      /apt-get install[^\n]*\b(wget|curl)\b/,
+    );
   });
 
   it('uses start_interval only because the deploy refuses a Docker Engine older than 25', () => {
-    expect(read('docker/compose.stand.yml')).toMatch(/^\s+start_interval:/m);
-    expect(read('scripts/deploy-stand.sh')).toMatch(/Docker Engine 25\+ is required/);
+    expect(readRepoFile(STAND)).toMatch(/^\s+start_interval:/m);
+    expect(readRepoFile(BASE_FILE)).not.toMatch(/^\s+start_interval:/m);
+    expect(readRepoFile('scripts/deploy-stand.sh')).toMatch(/Docker Engine 25\+ is required/);
   });
 
   it('recreates every service whose bind-mounted repository file changes', () => {
-    const mounting = [...stand].filter(([, lines]) =>
-      lines.some((line) => /^ {6}- \.\//.test(line)),
+    const mounting = [...stand].filter(([, service]) =>
+      listOf(service, 'volumes').some((volume) => volume.startsWith('./')),
     );
     expect(mounting.map(([service]) => service)).toEqual(['caddy']);
-    expect(block('caddy')).toContain(`      CADDYFILE_SHA: \${CADDYFILE_SHA:-}`);
-    expect(block('caddy')).toContain('      - ./Caddyfile.stand:/etc/caddy/Caddyfile:ro');
+    const caddy = composeService(STAND, 'caddy');
+    expect(environmentOf(caddy).CADDYFILE_SHA).toBe('${CADDYFILE_SHA:-}');
+    expect(listOf(caddy, 'volumes')).toContain('./Caddyfile:/etc/caddy/Caddyfile:ro');
     // The hash compose sees is the one the deploy computes from that file.
-    expect(read('scripts/deploy-stand.sh')).toMatch(
-      /caddyfile_sha="\$\(sha256sum < docker\/Caddyfile\.stand/,
+    const deploy = readRepoFile('scripts/deploy-stand.sh');
+    expect(deploy).toMatch(/^CADDYFILE="docker\/Caddyfile"$/m);
+    expect(deploy).toMatch(/caddyfile_sha="\$\(sha256sum < "\$CADDYFILE"/);
+  });
+
+  it('re-applies the configuration when the stand file or the base file it extends changes', () => {
+    const deploy = readRepoFile('scripts/deploy-stand.sh');
+    expect(deploy).toMatch(/^COMPOSE_FILE="docker\/compose\.stand\.yml"$/m);
+    expect(deploy).toMatch(/^COMPOSE_BASE_FILE="docker\/compose\.base\.yml"$/m);
+    expect(deploy).toMatch(
+      /compose_config_sha="\$\(cat "\$COMPOSE_FILE" "\$COMPOSE_BASE_FILE" "\$ENV_FILE"/,
     );
+    expect(readRepoFile(STAND)).toContain('extends: { file: compose.base.yml,');
   });
 });

@@ -1,45 +1,24 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
+import {
+  BASE_FILE,
+  composeDocument,
+  composeServices,
+  DEPLOYMENTS,
+  environmentOf,
+  type Service,
+} from './compose-model';
 
 /**
- * `docker/compose.stand.yml` is a standalone copy of `docker/compose.yml` for the stand host:
- * it runs prebuilt images, names its volumes differently and issues certificates through
- * DNS-01. Everything else has to stay the same, and it used to be kept the same by hand:
- * `worker-role-expirer` once never ran on the stand, `worker-config-sync` lost an interval
- * setting and `worker-discord` lost the public URL. This test compares the two files service by
- * service and lists the differences that are intended; anything else fails.
+ * `docker/compose.stand.yml` runs the same services as `docker/compose.yml` with prebuilt
+ * images, differently named volumes and DNS-01 certificates. Both used to be standalone copies
+ * kept in step by hand: `worker-role-expirer` once never ran on the stand, `worker-config-sync`
+ * lost an interval setting and `worker-discord` lost the public URL. Now both extend
+ * `docker/compose.base.yml`; this test checks that they do, and compares their effective
+ * services against each other, listing the differences that are intended. Anything else fails.
  */
-const REPO_ROOT = resolve(__dirname, '../..');
 
-interface Service {
-  environment?: Record<string, unknown> | string[];
-  build?: { args?: { WORKER?: string } };
-  [key: string]: unknown;
-}
-
-function services(file: string): Record<string, Service> {
-  const document = parse(readFileSync(resolve(REPO_ROOT, file), 'utf8'), { merge: true }) as {
-    services: Record<string, Service>;
-  };
-  return document.services;
-}
-
-function environmentOf(service: Service): Record<string, string> {
-  const raw = service.environment ?? {};
-  if (!Array.isArray(raw))
-    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)]));
-  return Object.fromEntries(
-    raw.map((entry) => {
-      const [name = '', ...rest] = entry.split('=');
-      return [name, rest.join('=')];
-    }),
-  );
-}
-
-const compose = services('docker/compose.yml');
-const stand = services('docker/compose.stand.yml');
+const compose = composeServices('docker/compose.yml');
+const stand = composeServices('docker/compose.stand.yml');
 
 /** Storage and edge services that differ by design (named volumes, DNS-01 certificates). */
 const INFRASTRUCTURE = new Set(['caddy', 'postgres', 'redis']);
@@ -68,18 +47,35 @@ const ENVIRONMENT_ONLY_IN_COMPOSE: Record<string, string[]> = {
   caddy: ['APP_IP', 'TLS_ISSUER'],
 };
 const ENVIRONMENT_ONLY_IN_STAND: Record<string, string[]> = {
-  caddy: ['CADDYFILE_SHA', 'DUCKDNS_TOKEN', 'SQUADCALC_UPSTREAM'],
+  caddy: ['CADDYFILE_SHA', 'CADDY_PROFILE', 'DUCKDNS_TOKEN', 'SQUADCALC_UPSTREAM'],
 };
+
+function workerArgument(service: Service): string | undefined {
+  return (service.build as { args?: { WORKER?: string } } | undefined)?.args?.WORKER;
+}
+
+describe.each(DEPLOYMENTS)('%s takes its services from the base file', (file) => {
+  const base = Object.keys(composeDocument(BASE_FILE).services ?? {}).sort();
+  const own = composeDocument(file).services ?? {};
+
+  it('defines every base service, and no other', () => {
+    expect(Object.keys(own).sort()).toEqual(base);
+  });
+
+  it.each(Object.keys(own))('%s extends the base service of the same name', (name) => {
+    expect(own[name]?.extends).toEqual({ file: 'compose.base.yml', service: name });
+  });
+});
 
 describe('docker/compose.stand.yml against docker/compose.yml', () => {
   it('defines the same services', () => {
-    expect(Object.keys(stand).sort()).toEqual(Object.keys(compose).sort());
+    expect([...stand.keys()].sort()).toEqual([...compose.keys()].sort());
   });
 
-  for (const name of Object.keys(compose)) {
-    const reference = compose[name] as Service;
-    const standService = stand[name];
+  for (const [name, reference] of compose) {
+    const standService = stand.get(name);
     if (!standService) continue;
+    const worker = workerArgument(reference);
 
     describe(name, () => {
       it.each(SHARED_KEYS)('has the same %s', (key) => {
@@ -94,14 +90,14 @@ describe('docker/compose.stand.yml against docker/compose.yml', () => {
           (key) =>
             !(ENVIRONMENT_ONLY_IN_STAND[name] ?? []).includes(key) &&
             // The stand runs one shared workers image and picks the worker at start-up.
-            !(key === 'WORKER' && reference.build?.args?.WORKER),
+            !(key === 'WORKER' && worker),
         );
         expect(there.sort()).toEqual(here.sort());
       });
 
-      if (reference.build?.args?.WORKER) {
+      if (worker) {
         it('starts the same worker from the shared image', () => {
-          expect(environmentOf(standService).WORKER).toBe(reference.build?.args?.WORKER);
+          expect(environmentOf(standService).WORKER).toBe(worker);
         });
       }
 

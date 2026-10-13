@@ -129,7 +129,7 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
 
   it('every bind-mounted DATA_DIR path in docker/compose.yml is provisioned, checked and rebuilt', () => {
     const compose = readFileSync(path.join(REPOSITORY_ROOT, 'docker/compose.yml'), 'utf8');
-    const devices = [...compose.matchAll(/device: \$\{DATA_DIR\}\/([a-z0-9-]+)/g)].map(
+    const devices = [...compose.matchAll(/device: '?\$\{DATA_DIR\}\/([a-z0-9-]+)/g)].map(
       (match) => match[1] as string,
     );
     assert.ok(devices.includes('media'), devices.join(','));
