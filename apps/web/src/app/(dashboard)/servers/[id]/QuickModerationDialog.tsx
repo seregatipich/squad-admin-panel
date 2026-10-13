@@ -332,7 +332,9 @@ export function QuickModerationDialog({
       tone={action === 'ban' ? 'destructive' : 'default'}
       // Бан — многошаговая форма (виды, срок, причина): ширина lg вдвое
       // больше стандартной sm, плитки срока укладываются в ряд без переносов.
-      size={action === 'ban' ? 'lg' : 'sm'}
+      // Предупреждение тоже lg: шаблоны открыты сразу, окно должно вместить
+      // список целиком без прокрутки самой формы.
+      size={action === 'kick' ? 'sm' : 'lg'}
       busy={busy}
       onConfirm={submit}
       body={
@@ -370,20 +372,28 @@ export function QuickModerationDialog({
               invalid={error !== null}
             />
           </FieldRow>
-          {/* Шаблоны свёрнуты: длинный список раньше уводил поле причины и кнопки
-              под нижний край окна. После выбора шаблона блок закрывается. */}
+          {/* В предупреждении шаблоны открыты сразу и в компактном виде:
+              это самое частое действие, лишний клик на «Подставить из
+              шаблона» только тормозит. У кика и бана блок остаётся
+              свёрнутым — там список уводил поля под нижний край окна. */}
           {pickableTemplates(templates).length > 0 ? (
             <div className="rounded-card border border-line">
               <div className="flex items-center justify-between gap-2 px-3 py-2">
-                <button
-                  type="button"
-                  aria-expanded={templatesOpen}
-                  onClick={() => setTemplatesOpen((value) => !value)}
-                  className="text-sm font-medium text-ink-2 transition-colors hover:text-ink"
-                >
-                  {templatesOpen ? 'Скрыть шаблоны' : 'Подставить из шаблона'} (
-                  {pickableTemplates(templates).length})
-                </button>
+                {action === 'warn' ? (
+                  <span className="text-sm font-medium text-ink-2">
+                    Шаблоны ({pickableTemplates(templates).length})
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    aria-expanded={templatesOpen}
+                    onClick={() => setTemplatesOpen((value) => !value)}
+                    className="text-sm font-medium text-ink-2 transition-colors hover:text-ink"
+                  >
+                    {templatesOpen ? 'Скрыть шаблоны' : 'Подставить из шаблона'} (
+                    {pickableTemplates(templates).length})
+                  </button>
+                )}
                 <ButtonLink
                   variant="secondary"
                   size="sm"
@@ -393,14 +403,15 @@ export function QuickModerationDialog({
                   Создать шаблон
                 </ButtonLink>
               </div>
-              {templatesOpen ? (
+              {action === 'warn' || templatesOpen ? (
                 <div className="border-t border-line p-3">
                   <TemplatePicker
+                    compact={action === 'warn'}
                     templates={templates}
                     context={{ player: target.name, server: serverName }}
                     onSelect={(text) => {
                       setReason(text.slice(0, 300));
-                      setTemplatesOpen(false);
+                      if (action !== 'warn') setTemplatesOpen(false);
                     }}
                   />
                 </div>
