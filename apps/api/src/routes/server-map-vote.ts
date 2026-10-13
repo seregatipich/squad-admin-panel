@@ -90,7 +90,7 @@ async function loadSettings(db: DatabaseClient, serverId: string): Promise<MapVo
 const MAP_VOTE_RECENT_MATCH_LIMIT = 50;
 
 /**
- * GAME-1 (#80): panel-driven map auto-selection per the 2026-07-09
+ * panel-driven map auto-selection per the 2026-07-09
  * map-rotation ADR (docs/architecture/decisions.md) — a per-server candidate
  * pool + weighted selection rule applied by the scheduler tick via
  * `AdminSetNextLayer` (no in-game chat voting, no `LayerVoting*.cfg`).
@@ -327,9 +327,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     async (req) => {
       const { serverId } = req.params;
 
-      // #306: latestMatch used to be a separate query with the same
-      // serverId/orderBy as recentRows — it's just recentRows[0], now that
-      // `id` is selected there too.
+      // The latest match is recentRows[0] (`id` is selected there too), not a separate query.
       const [settings, candidateRows, recentRows] = await Promise.all([
         loadSettings(app.db, serverId),
         loadCandidateRows(serverId),
@@ -357,7 +355,7 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
             enabled: c.enabled,
             deprecated: c.deprecated ?? false,
           })),
-        // Same filter as the scheduler's loadRecentMatchesForMapVote (#301):
+        // Same filter as the scheduler's loadRecentMatchesForMapVote:
         // a match without a layer (null or '') never counts toward cooldowns.
         recentMatches: recentRows
           .filter((row) => Boolean(row.layer))

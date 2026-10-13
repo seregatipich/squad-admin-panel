@@ -9,7 +9,7 @@ import {
   loginAsOwner,
 } from './integration/harness.js';
 
-// Regression for #37 finding #65: the audit onResponse hook wrote an
+// Regression: the audit onResponse hook wrote an
 // append-only audit_log row for every anonymous request an auth hook
 // rejected, storing the attacker-controlled URL (with query) and
 // User-Agent verbatim.

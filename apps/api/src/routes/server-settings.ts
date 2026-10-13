@@ -107,12 +107,12 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
    * - `multihome` must be a bare IP literal (it becomes a launch argument).
    * - Launch-arg and cgroup knobs (extra_args, cpu_affinity, cpu_weight,
    *   niceness, io_weight) are rejected with 400 unless unset (''/null, then
-   *   ignored): the container is never started with them (#53). The stored
+   *   ignored): the container is never started with them. The stored
    *   columns are still echoed back read-only.
    * - Resource limits `memory_max_mb` (`docker run --memory`), `memory_high_mb`
    *   (`--memory-reservation`) and `pids_limit` (`--pids-limit`) are stored
    *   (`null` = unlimited) and reach the container the next time it is
-   *   created, i.e. on the next start or restart (#157) — like the ports and
+   *   created, i.e. on the next start or restart — like the ports and
    *   `max_players`, a running container keeps the limits it was created with.
    *   A soft limit above the effective hard limit answers 400
    *   `memory_high_exceeds_max`.
@@ -285,7 +285,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!updated) return reply.code(500).send({ error: 'settings_read_failed' });
 
-      // #331: config.audit-based routes write only the action, not what
+      // config.audit-based routes write only the action, not what
       // changed — for security-sensitive fields (ports, UFW, resource
       // limits) there was no way to reconstruct the before/after from
       // audit_log alone. serializeSettings() never touches secrets (no
@@ -303,12 +303,10 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
   /**
    * PATCH /api/v1/servers/:id
    * Updates server metadata (display_name, description, tags) and the server
-   * license (SRV-6, #45). A license change is persisted to server_credentials
+   * license. A license change is persisted to server_credentials
    * (key encrypted, license_updated_at stamped) and then synced to disk as
    * License.cfg via syncLicenseCfg — a requires_restart file, so no reload is
    * fired; the UI derives a restart badge from license_updated_at instead.
-   * `attachValidation` lets the serverPatch `license_incomplete` zod refine
-   * map to 422 instead of fastify's default validation 400.
    */
   fast.patch(
     '/api/v1/servers/:id',
@@ -336,7 +334,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      // #331: config.audit records only the action by default; capture
+      // config.audit records only the action by default; capture
       // before/after here so audit_log can show what a PATCH actually
       // changed. The license key itself is never recorded, only whether a
       // key ends up present — the same redaction PUT /settings' sibling

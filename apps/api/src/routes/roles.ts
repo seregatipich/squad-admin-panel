@@ -32,7 +32,7 @@ import { checkGrantsWithinActor, checkRoleWithinActor } from '../lib/role-hierar
 import { revokeAllForPlayers } from '../lib/sessions.js';
 
 const colorSchema = z.string().max(16).refine(isRoleColor, { message: 'invalid color' });
-/** Role names become Admins.cfg group names verbatim, so they must not alter its syntax (#11). */
+/** Role names become Admins.cfg group names verbatim, so they must not alter its syntax. */
 const roleNameSchema = z
   .string()
   .min(1)
@@ -87,7 +87,7 @@ const updateBody = z.object({
   can_handle_reports: z.boolean().optional(),
   can_manage_infrastructure: z.boolean().optional(),
   /**
-   * Optimistic concurrency (#157): the `etag` the editor loaded. When it no
+   * Optimistic concurrency: the `etag` the editor loaded. When it no
    * longer matches the stored role the update is refused with 409
    * `role_changed`. Optional, so a client that does not send it keeps the old
    * last-writer-wins behaviour.
@@ -376,8 +376,8 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
               })),
             );
           }
-          // Spec §2.7.1 — sync-task is enqueued in the same transaction
-          // as the DB write; the relay publishes it only after commit.
+          // The sync task is enqueued in the same transaction as the DB write; the relay publishes
+          // it only after commit.
           await publishAdminsCfgSyncForAllServers(tx, {
             reason: 'role.create',
             actor_player_id: requestUser(req).playerId,
@@ -467,7 +467,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
       });
       if (dep) return reply.code(400).send({ error: dep });
-      // Privilege ceiling (#1237): whatever this edit newly grants must already
+      // Privilege ceiling: whatever this edit newly grants must already
       // be held by the editor; capabilities the role had before are untouched.
       const beforeGrant = await loadRoleGrant(app.db, req.params.id);
       if (!beforeGrant) return reply.code(404).send({ error: 'role_not_found' });
@@ -605,7 +605,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       // A VIP tier maps to an RBAC role via vip_tiers.role_id (ON DELETE
       // RESTRICT, migration 0035). Reject before any cache churn or delete work
       // so a referenced role returns a clean 409 rather than a raw FK-violation
-      // 500 (VIPSUB-3, #169).
+      // 500.
       const referencingTier = await app.db
         .select({ id: vipTiers.id })
         .from(vipTiers)

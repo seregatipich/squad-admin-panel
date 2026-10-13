@@ -542,7 +542,7 @@ describeIfDb('ban-sources mutations are audited', () => {
   });
 });
 
-// Audit #100 — the ban-sync worker fetches the stored URL unattended, so it
+// The ban-sync worker fetches the stored URL unattended, so it
 // must not point into the panel's own network.
 describeIfDb('ban-source URLs cannot target internal addresses', () => {
   it.each([
@@ -577,8 +577,6 @@ describeIfDb('ban-source URLs cannot target internal addresses', () => {
   });
 });
 
-// Audit #102 — the routes used to write their entry by hand on the success
-// path only; the declarative hook records every outcome.
 describeIfDb('ban-sources audit covers denied and rejected attempts', () => {
   it('records a 403 create by a user without can_manage_ban_sources', async () => {
     const since = await auditLogMark(h.db);

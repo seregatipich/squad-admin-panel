@@ -1,16 +1,13 @@
 /**
- * Pure line-surgery helper for the panel-managed `Bans.cfg`: removing every
- * ban line for a given player on unban/revert. Kept free of bridge/I-O
- * concerns so it can be unit-tested directly; callers own reading the file
- * via the bridge, calling this, and writing the result back through
- * `writeVersion`.
+ * Pure line-surgery helper for the panel-managed `Bans.cfg`: removing every ban
+ * line for a given player on unban/revert. Callers own reading the file via the
+ * bridge and writing the result back through `writeVersion`.
  */
 
-// Grammar copied verbatim from
-// `apps/workers/ban-sync/src/adapters/squad-bans-cfg.ts` (CBAN-2): optional
-// "[admin prefix] " (anything up to "Banned:"), then
-// "Banned:<17-digit SteamID64>:<unix-expiry>", then an optional
-// "// comment" trailer used as the ban reason.
+// Grammar copied from `apps/workers/ban-sync/src/adapters/squad-bans-cfg.ts`:
+// optional "[admin prefix] " (anything up to "Banned:"), then
+// "Banned:<17-digit SteamID64>:<unix-expiry>", then an optional "// comment"
+// trailer used as the ban reason.
 const LINE_PATTERN =
   /^(?<prefix>.*?)Banned:(?<steamId>\d{17}):(?<expiry>\d+)\s*(?:\/\/\s*(?<comment>.*))?$/;
 
@@ -28,16 +25,13 @@ export interface RemoveBanLinesResult {
  * Removes every `Banned:<steamId64>:...` line for `steamId64` from a Squad
  * `Bans.cfg` body.
  *
- * All lines whose SteamID64 matches are removed (Squad appends a fresh line
- * on every `AdminBan` rather than replacing an existing one, so a player can
- * accumulate more than one line; leaving any of them would keep the player
- * blocked). Blank lines, `//`-only comment lines, and lines for other
- * players are preserved verbatim, including their original order.
+ * All matching lines are removed (Squad appends a fresh line on every `AdminBan`,
+ * so a player can accumulate several; leaving any would keep them blocked).
+ * Blank lines, `//`-only comment lines and other players' lines are preserved
+ * verbatim, in order.
  *
- * The line-ending style is detected from the first `\r\n` occurrence in
- * `content` (defaulting to `\n` when none is found) and reused for the
- * output, so a CRLF file round-trips byte-for-byte instead of being
- * normalized to LF.
+ * The line-ending style is detected from the first `\r\n` in `content` (default
+ * `\n`) and reused, so a CRLF file round-trips byte-for-byte.
  *
  * @param content - The current `Bans.cfg` file body.
  * @param steamId64 - The 17-digit SteamID64 whose ban lines should be removed.

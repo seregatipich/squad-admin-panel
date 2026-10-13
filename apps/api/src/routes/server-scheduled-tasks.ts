@@ -24,7 +24,7 @@ const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 
-/** Anti-spam floor for recurring broadcasts (MSG-4, #187): minimum minutes between fires. */
+/** Anti-spam floor for recurring broadcasts: minimum minutes between fires. */
 const MIN_BROADCAST_INTERVAL_MINUTES = 5;
 /** AdminBroadcast caps at 300 chars; a rotation carries up to 10 messages. */
 const BROADCAST_MESSAGE_MAX = 300;
@@ -114,14 +114,12 @@ function serialize(row: typeof scheduledTasks.$inferSelect): ScheduledTaskOut {
 }
 
 /**
- * Enforces the permission a given `task_type` requires: `restart` reuses the
- * SRV-3 `server:restart` panel permission (the same guard as
- * `POST /api/v1/servers/:id/restart`); `set_next_layer`/`change_layer` reuse
- * the `changemap` squad permission (as the rotation editors do); `broadcast`
- * reuses the `chat` squad permission (as the messaging route does) AND, per
- * MSG-4 (#187), additionally requires the `role:edit` panel permission — the
- * `can_edit_roles` gate the issue mandates for scheduled-rule authorship. The
- * `chat` check runs first so a chat-less caller still gets the unchanged
+ * Enforces the permission a given `task_type` requires: `restart` reuses the `server:restart` panel
+ * permission (the same guard as `POST /api/v1/servers/:id/restart`);
+ * `set_next_layer`/`change_layer` reuse the `changemap` squad permission (as the rotation editors
+ * do); `broadcast` reuses the `chat` squad permission (as the messaging route does) and
+ * additionally requires the `role:edit` panel permission (`can_edit_roles`) for scheduled-rule
+ * authorship. The `chat` check runs first so a chat-less caller still gets the unchanged
  * `required_squad_permission: 'chat'` payload.
  */
 function taskTypeGuard(
@@ -149,7 +147,7 @@ function taskTypeGuard(
 }
 
 /**
- * AUTO-2 (#73): CRUD plus a read-only execution history for the general
+ * CRUD plus a read-only execution history for the general
  * `scheduled_tasks` table — server actions (restart, `set_next_layer` /
  * `change_layer`, broadcast) run on a one-off `scheduled_at` instant or a
  * recurring 5-field cron `recurrence`. Execution is performed out-of-band by
@@ -183,7 +181,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
    * Validates + normalizes `params` for the given task type. Returns the
    * params to store, or an `{ error }` when a required value is missing/unknown.
    *
-   * For `broadcast` (MSG-4, #187) either `message` (single) or `messages`
+   * For `broadcast` either `message` (single) or `messages`
    * (rotation) must be present. A one-entry `messages` normalises to the legacy
    * single-`message` shape; two or more entries store `{ messages, templateIds? }`.
    */
@@ -239,8 +237,8 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           restart: panelPermissions.has('server:restart'),
           set_next_layer: squadPermissions.has('changemap'),
           change_layer: squadPermissions.has('changemap'),
-          // #315: taskTypeGuard requires both the 'chat' squad permission and
-          // the 'role:edit' panel permission for broadcast (MSG-4, #187);
+          // TaskTypeGuard requires both the 'chat' squad permission and
+          // the 'role:edit' panel permission for broadcast;
           // capabilities must match or a caller with 'chat' but not
           // 'role:edit' sees the create form and only then gets a 403.
           broadcast: squadPermissions.has('chat') && panelPermissions.has('role:edit'),
@@ -341,7 +339,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'server_ids_only_for_broadcast' });
       }
 
-      // MSG-4 (#187): fan-out — create one row per unique target server (the
+      // fan-out — create one row per unique target server (the
       // path server is always included). Every target must exist and not be
       // soft-deleted; all rows are inserted in one transaction so a bad id
       // rolls the whole batch back.

@@ -7,12 +7,10 @@ import {
 export const ADMINS_CFG_SYNC_STREAM_PREFIX = 'events:admins-cfg-sync:';
 export const ADMINS_CFG_SYNC_GROUP = 'config-sync';
 
-// A db handle that can either be the top-level client or a transaction
-// passed into a `db.transaction(async tx => ...)` callback. Drizzle's
-// transaction value isn't structurally compatible with DatabaseClient
-// (no `$client`), but it has the same select/insert surface used
-// here. Using the structural type lets the enqueue helper run inside the
-// same transaction as the DB mutation per spec §2.7.1 / SYNC-1.
+// A db handle that is either the top-level client or a transaction. Drizzle's
+// transaction value is not structurally a DatabaseClient (no `$client`) but has
+// the same select/insert surface, so the enqueue helper can run inside the same
+// transaction as the DB mutation.
 export type AdminsCfgSyncDb = Pick<DatabaseClient, 'select' | 'insert'>;
 
 export interface AdminsCfgSyncEvent {
@@ -24,19 +22,17 @@ export interface AdminsCfgSyncEvent {
 
 /**
  * Enqueue a sync task for every active server via the durable transactional
- * outbox (SYNC-1, #34).
+ * outbox.
  *
  * Called inside the same transaction as the domain mutation, this inserts one
  * pending `admins_cfg_sync_outbox` row per active server. The insert commits or
  * rolls back atomically with the mutation, so a committed mutation can never
- * exist without a corresponding sync task — the durability guarantee a
- * Redis-only queue cannot make (a trimmed or lost stream entry would strand the
- * mutation until a manual force-sync).
- * Lifecycle callers pass the non-empty server-id snapshot they just validated;
- * other callers keep the ordinary active-server lookup here.
+ * lack a sync task (a Redis-only queue cannot promise that). Lifecycle callers
+ * pass the non-empty server-id snapshot they just validated; other callers keep
+ * the active-server lookup here.
  *
- * Redis is deliberately absent here: only the relay can publish committed
- * rows. This keeps rollback from leaking an external stream entry.
+ * Redis is deliberately absent: only the relay publishes committed rows, so a
+ * rollback never leaks an external stream entry.
  */
 export async function publishAdminsCfgSyncForAllServers(
   db: AdminsCfgSyncDb,

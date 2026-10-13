@@ -11,7 +11,7 @@ const FIRST_OWNER_STEAM = testSteamId(715001);
 const SECOND_OWNER_STEAM = testSteamId(715002);
 
 /**
- * Audit #71 (#237): the route's "last Owner" pre-check runs outside the
+ * The route's "last Owner" pre-check runs outside the
  * UPDATE's transaction, so two interleaved demotions of the last two Owners
  * both pass it. The authoritative invariant is the database guard
  * `players_last_owner_guard` (migration 0107), which serializes demotions on
@@ -50,7 +50,7 @@ describe('last-Owner demotion race', () => {
     if (!second) throw new Error('second owner insert failed');
     secondOwnerId = second.id;
 
-    // Only an Owner may demote an Owner (role hierarchy, #233), so the second
+    // Only an Owner may demote an Owner (role hierarchy), so the second
     // Owner is the caller and the target of every request below.
     invalidatePermissionCache(second.id);
     const { token } = await createSession(h.db, h.redis, {

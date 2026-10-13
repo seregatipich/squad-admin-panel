@@ -1,7 +1,6 @@
 import { type SquadCrown, squadCrownSchema } from '@squad/shared-types';
 import { z } from 'zod';
 
-/** The panel role a roster player holds, for the role icon next to the name. */
 interface RosterPanelRole {
   name: string;
   color: string;
@@ -12,7 +11,6 @@ export interface PlayerIdentity {
   eosId: string | null;
   steamId64: bigint | null;
   role?: RosterPanelRole | null;
-  /** `players.total_time_played_seconds`; `null`/отсутствует — время игры неизвестно. */
   playedSeconds?: number | null;
 }
 
@@ -27,18 +25,15 @@ interface RosterApiEntry {
   is_leader: boolean;
   role: string | null;
   first_seen_at: string | null;
-  /** Present only for a player who holds a panel role (VIP, moderator, admin…). */
   panel_role?: RosterPanelRole;
   /**
    * The player's squad-creator crown for the current match, from worker-rcon's
    * `rcon:squad-crowns:{id}` hash; `null` for a player without one.
    */
   squad_crown: SquadCrown | null;
-  /** Открытые репорты на игрока (pending/in_review) — подсветка строки красным. */
   report_count?: number;
   /** Нарушения по журналу модерации (не отменённые warn/kick/ban) — >3 красит строку в жёлтый. */
   violation_count?: number;
-  /** Суммарное время игры в секундах; `null` — игрок не сопоставлен с профилем. */
   played_seconds: number | null;
 }
 
@@ -58,7 +53,6 @@ export interface RosterApiTeamFaction {
   faction: string;
 }
 
-/** Squad metadata the roster rows themselves do not carry: name, lock, declared size. */
 export interface RosterApiSquad {
   team_id: number;
   squad_id: number;
@@ -125,10 +119,9 @@ export type StoredSquads = Omit<z.infer<typeof storedSquadsSchema>, 'squads'> & 
 };
 
 /**
- * Parses the cached `rcon:roster:{serverId}` value. Returns null for a missing
- * key, malformed JSON, or a payload that does not match the stored roster
- * shape (a `players` array of well-formed entries), so a stale or hand-edited
- * cache entry degrades to "no roster" instead of a 500.
+ * Parses the cached `rcon:roster:{serverId}` value; null for a missing key, malformed JSON or a
+ * payload that does not match the stored shape, so a stale or hand-edited cache entry degrades to
+ * "no roster" instead of a 500.
  */
 export function parseStoredRoster(raw: string | null): StoredRoster | null {
   if (!raw) return null;
@@ -141,10 +134,9 @@ export function parseStoredRoster(raw: string | null): StoredRoster | null {
 }
 
 /**
- * Parses the cached `rcon:squads:{serverId}` value. Null for a missing key,
- * malformed JSON or a payload without a `squads` array; a row that does not
- * match the worker's shape is dropped on its own, so one bad row never hides
- * the rest of the roster's squad metadata.
+ * Parses the cached `rcon:squads:{serverId}` value; null for a missing key, malformed JSON or a
+ * payload without a `squads` array. A non-matching row is dropped on its own, so one bad row never
+ * hides the rest.
  */
 export function parseStoredSquads(raw: string | null): StoredSquads | null {
   if (!raw) return null;
@@ -162,9 +154,8 @@ export function parseStoredSquads(raw: string | null): StoredSquads | null {
 }
 
 /**
- * Parses `HGETALL rcon:squad-crowns:{serverId}` into crowns keyed by creator
- * EOS id. A field that is not valid JSON or does not match the contract is
- * dropped on its own, so one corrupt entry never hides the rest of the roster.
+ * Parses `HGETALL rcon:squad-crowns:{serverId}` into crowns keyed by creator EOS id; an invalid field
+ * is dropped on its own.
  */
 export function parseStoredCrowns(raw: Record<string, string> | null): Map<string, SquadCrown> {
   const crowns = new Map<string, SquadCrown>();
@@ -179,7 +170,6 @@ export function parseStoredCrowns(raw: Record<string, string> | null): Map<strin
   return crowns;
 }
 
-/** A SteamID64 is exactly 17 decimal digits. */
 const STEAM_ID64_PATTERN = /^\d{17}$/;
 
 /**

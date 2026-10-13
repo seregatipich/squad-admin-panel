@@ -6,13 +6,6 @@
  * `ws.disconnected` (info, payload `{code, reason, url[, serverId]}`)
  * and `ws.error` (warn) on the underlying `WebSocket` events. The
  * `serverId` field is propagated from URL params on per-server routes.
- *
- * `ws.error` is not exercised here: simulating a real socket error
- * after the upgrade handshake from the client side inside vitest is
- * flaky (the server-side `error` event needs a low-level transport
- * fault). The handler is wired identically to `ws.connected` and
- * `ws.disconnected`, so the contract is covered by code review +
- * integration use.
  */
 import type { Diag, DiagEvent } from '@squad/diag';
 import Fastify from 'fastify';

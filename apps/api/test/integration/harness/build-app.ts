@@ -79,10 +79,9 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
     MEDIA_STORAGE_DIR: mediaDir,
     HOST_ORPHAN_SWEEP_INTERVAL_MS: 5 * 60_000,
     HOST_DOCKER_PRUNE_INTERVAL_MS: 24 * 60 * 60_000,
-    // OAuth round-trip config (DISCORD-4) and the origin the delegated-upload
-    // link is built against (VIDEO-3): both need a public origin, and the
+    // OAuth round-trip config and the origin the delegated-upload
+    // link is built against: both need a public origin, and the
     // Discord routes also need client credentials to build their redirects.
-    // The values are inert — every outbound call is faked by the test.
     PANEL_PUBLIC_URL: 'https://panel.test',
     DISCORD_PUBLIC_KEY: opts.discordInteractionsPublicKey,
     DISCORD_CLIENT_ID: 'test-discord-client-id',

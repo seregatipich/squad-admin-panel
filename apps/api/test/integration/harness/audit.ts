@@ -7,8 +7,6 @@ import type { IntegrationHarness } from './types.js';
 /**
  * What {@link assertAuditRow} looks for. A row is identified by its action and
  * by either its target or the moment it was written, never by the action alone:
- * a row left by an earlier test of the same file would satisfy an action-only
- * match.
  */
 export type AuditRowExpectation = {
   action: string;

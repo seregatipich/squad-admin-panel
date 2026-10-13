@@ -6,10 +6,9 @@ import { playerNameMatch } from '../src/lib/player-name-search.js';
 const dialect = new PgDialect();
 
 /**
- * Audit #117/#118/#138 — the routes used to load every player whose name
- * contained the query and bind each id as its own `IN (...)` parameter, so a
- * one-letter search on a large database crossed Postgres' 65 535 bind limit
- * and answered 500. The shared predicate keeps the match in a subquery.
+ * Name search must not bind each matching id as its own `IN (...)` parameter: a one-letter search on a
+ * large database crossed Postgres' 65 535 bind limit and answered 500, so the shared predicate keeps the
+ * match in a subquery.
  */
 describe('playerNameMatch', () => {
   it('binds a fixed number of parameters however many players could match', () => {

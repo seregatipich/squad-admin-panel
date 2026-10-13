@@ -11,7 +11,7 @@ const STATUS_KEY_PREFIX = 'admins-cfg:status:';
 /**
  * Sync status the config-sync worker publishes per server. Parsed rather than
  * cast: a truncated value or one written by a different worker version reads
- * as `unknown` instead of failing the request (#82).
+ * as `unknown` instead of failing the request.
  */
 const adminsCfgStatus = z.object({
   state: z.enum(['unknown', 'in_sync', 'drift', 'unreachable', 'syncing']),
@@ -38,7 +38,6 @@ const idQuery = z.object({ server_id: z.guid() });
 const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
-  /** Parses one cached status; a missing or malformed value reads as `unknown`. */
   const parseStatus = (serverId: string, raw: string | null): AdminsCfgStatus => {
     if (!raw) return UNKNOWN_STATUS;
     let value: unknown;

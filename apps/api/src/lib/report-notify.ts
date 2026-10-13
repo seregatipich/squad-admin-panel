@@ -7,8 +7,7 @@ import { parseStoredRoster } from './roster.js';
 
 /**
  * Hardcoded Russian AdminWarn templates sent to a reporter when their report
- * changes state (REPORT-3, #113 — "Уведомить репортёра" / auto-notify on
- * claim/resolve/reject).
+ * changes state ("Уведомить репортёра" / auto-notify on claim/resolve/reject).
  */
 const REPORTER_NOTIFY_TEMPLATES = {
   in_review: 'Ваш репорт принят в работу модерацией.',
@@ -32,8 +31,8 @@ export type NotifyReporterOutcome =
 
 /**
  * Sends the report-status AdminWarn template to a reporter, if they are
- * currently online on the report's server (checked against the live roster
- * cached by MOD-1 polling). Never throws — every failure mode is reported in
+ * currently online on the report's server (checked against the cached live
+ * roster). Never throws — every failure mode is reported in
  * the returned outcome so callers can treat notification as best-effort: a
  * database or Redis fault while looking the reporter up is `lookup_failed`,
  * and one inside the worker handoff is `worker_unavailable`.

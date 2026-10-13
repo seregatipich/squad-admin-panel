@@ -7,7 +7,7 @@ import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
 /**
- * #133: every clan mutation writes its audit row in the same transaction as
+ * Every clan mutation writes its audit row in the same transaction as
  * the change, so a failed audit write rolls the change back instead of
  * leaving an unaudited mutation behind the hash chain.
  */

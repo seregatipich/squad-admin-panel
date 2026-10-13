@@ -32,7 +32,7 @@ type WindowError = { error: 'invalid_window' | 'window_too_large' };
  * `[windowStartMs, windowEndMs)` millisecond range.
  *
  * Defaults `to` to today (UTC) and `from` to `to - 6 days` (a trailing
- * 7-day window), matching the PRES-4 presence calendar's default. Rejects
+ * 7-day window), matching the presence calendar's default. Rejects
  * an inverted range (`from` after `to`) and any span over
  * {@link MAX_WINDOW_DAYS} days (inclusive of both endpoints).
  */
@@ -168,7 +168,7 @@ interface SessionRow {
 /**
  * Sessions overlapping `[windowStart, windowEnd)`, ordered oldest-first and
  * capped at {@link SESSION_WINDOW_CAP} to bound response size — same
- * predicate and cap as the PRES-4 `/presence` endpoint.
+ * predicate and cap as the `/presence` endpoint.
  */
 async function fetchSessionsInWindow(
   app: FastifyInstance,

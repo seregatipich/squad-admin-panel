@@ -7,8 +7,8 @@ import {
 } from '@squad/shared-config';
 import { z } from 'zod';
 
-// Derived from the shared source table so a new source (config-sync -> C, #781)
-// can never be silently dropped from `src=` filtering again.
+// Derived from the shared source table so a new source can never be silently
+// dropped from `src=` filtering.
 const SOURCE_CODES: ReadonlySet<string> = new Set(LOG_SOURCES.map(sourceCode));
 const LEVEL_RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 /** Longest `src` filter: every source code once, comma-separated. */

@@ -214,7 +214,7 @@ describeIfDb('player coplay API (ALT-3)', () => {
     expect(partnerIds).not.toContain(lowOverlap);
   });
 
-  // Regression (#453): the card shows ten partners and no per-server split,
+  // Regression: the card shows ten partners and no per-server split,
   // yet every open computed twenty plus an unbounded breakdown.
   it('computes the per-server breakdown only on request and honours ?limit', async () => {
     const server = await seedServer(h.db, 'CoplayLimit');

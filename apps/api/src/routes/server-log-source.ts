@@ -34,7 +34,7 @@ const generateKeyPairAsync = promisify(generateKeyPairCb);
  * because ssh2 parses Node's PKCS#1 PEM directly; Node's ed25519 PKCS#8
  * output is not a format ssh2 accepts.
  *
- * #294: RSA-3072 generation costs hundreds of ms of CPU (more on a loaded
+ * RSA-3072 generation costs hundreds of ms of CPU (more on a loaded
  * host), so this runs through the async/`libuv` threadpool variant rather
  * than `generateKeyPairSync`, which would otherwise block the event loop —
  * stalling every other in-flight request, WS log stream and heartbeat.
@@ -147,7 +147,7 @@ const serverLogSourceRoutes: FastifyPluginAsync = async (app) => {
       }
       const body = req.body;
       const now = new Date();
-      // #297: a plain SELECT-then-INSERT/UPDATE races two concurrent first
+      // A plain SELECT-then-INSERT/UPDATE races two concurrent first
       // PUTs (both see no row, both INSERT, the second hits the server_id
       // PK and 500s) and can compute a stale keyVersion when a regenerate
       // races another write. `SELECT ... FOR UPDATE` inside a transaction

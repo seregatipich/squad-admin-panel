@@ -6,10 +6,9 @@ import { resolveMediaPath, type StoredMediaFile } from './media-storage.js';
 
 /**
  * Takes the per-`storage_path` advisory lock of `withMediaStoragePathLock`
- * (`@squad/db`) inside `tx`. Every writer that makes a row point at stored
- * bytes, or decides those bytes are unreferenced, holds it: the upload dedup
- * here, {@link softDeleteMedia}, and worker-media-publisher's
- * `releaseIfEnabled`.
+ * (`@squad/db`) inside `tx`. Every writer that points a row at stored bytes, or
+ * decides they are unreferenced, holds it: the upload dedup here,
+ * {@link softDeleteMedia}, and worker-media-publisher.
  */
 type MediaTx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
@@ -42,11 +41,10 @@ async function storagePathInUse(
  * bytes of an active row with the same SHA-256 instead of keeping a second
  * copy on disk.
  *
- * The dedup candidate is re-checked under its storage-path lock, so a
- * concurrent release (worker-media-publisher) or delete of that row cannot
- * remove the file the new row is about to reference. The just-written file is
- * removed only after the insert commits (dedup) or when the insert fails, so
- * no path leaves bytes on disk that no row references.
+ * The dedup candidate is re-checked under its storage-path lock, so a concurrent
+ * release or delete of that row cannot remove the file the new row is about to
+ * reference. The just-written file is removed only after the insert commits
+ * (dedup) or when the insert fails.
  *
  * @param db - Database client.
  * @param baseDir - `MEDIA_STORAGE_DIR` the upload was written under.
@@ -123,7 +121,7 @@ export async function softDeleteMedia(
     return !(await storagePathInUse(tx, storagePath, row.id));
   });
   if (!releasable || !storagePath) return false;
-  // The database no longer references the bytes; a missing file is fine.
+  // A missing file is fine: the database no longer references the bytes.
   await rm(resolveMediaPath(baseDir, storagePath), { force: true });
   return true;
 }

@@ -145,7 +145,7 @@ beforeAll(async () => {
     },
   ]);
 
-  // #10: a moderator with panel access but without can_view_ips (so without
+  // A moderator with panel access but without can_view_ips (so without
   // `player:view_ips`) must not receive raw IPs or precise coordinates.
   const noIpsRoleId = uuidv7();
   await h.db.insert(roles).values({
@@ -289,7 +289,7 @@ describeIfDb('GET /api/v1/geo-anomalies feed', () => {
     expect(entry?.multi_country).toBe(true);
   });
 
-  // Regression (#40, #225): the feed issued one IP-history SELECT per
+  // Regression: the feed issued one IP-history SELECT per
   // candidate (up to 500 sequential queries). It now loads every candidate's
   // history in one windowed query, whatever the number of candidates.
   it('loads every candidate history in a constant number of queries', async () => {

@@ -306,7 +306,7 @@ describe('player notes', () => {
       expect((auditRows[0]?.afterSnapshot as { body: string }).body).toBe('after edit');
     });
 
-    // Regression (#449): edits never reached the other open cards.
+    // Regression: edits never reached the other open cards.
     it('publishes a note.updated live event with the edited note', async () => {
       const created = await createNote(h, ownerCookie, subjectId, 'live before');
       const received: LiveEvent[] = [];
@@ -407,7 +407,7 @@ describe('player notes', () => {
       ).not.toBeNull();
     });
 
-    // Regression (#449): deletions never reached the other open cards.
+    // Regression: deletions never reached the other open cards.
     it('publishes a note.deleted live event', async () => {
       const created = await createNote(h, ownerCookie, subjectId, 'live delete');
       const received: LiveEvent[] = [];

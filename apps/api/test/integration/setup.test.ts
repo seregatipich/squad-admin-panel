@@ -15,12 +15,9 @@ import {
   makeFakeBridge,
 } from './harness.js';
 
-// Regression coverage for INFRA-7 (setup wizard). The acceptance criteria:
-//   1. a repeat call to the mutating setup endpoint after completion → 410;
-//   2. the wizard is unreachable after completion and on a direct URL visit.
-// (2) is satisfied for the client-rendered wizard by `/setup/status` reporting
-// `setup_completed: true`, on which the SPA redirects away — so these tests also
-// lock in that `/status` intentionally keeps serving 200 after completion.
+// After completion a repeat call to the mutating setup endpoint answers 410. The client-rendered
+// wizard redirects away on `/setup/status` reporting `setup_completed: true`, so `/status`
+// intentionally keeps serving 200 after completion.
 
 const OWNER_STEAM = testSteamId(137001);
 const NON_OWNER_STEAM = testSteamId(137002);
@@ -58,7 +55,7 @@ beforeAll(async () => {
   ownerCookie = await loginAsOwner(h);
 
   // A second, authenticated panel user who is not the Owner: they reach the
-  // setup handler (a session without panel_access is dropped to anonymous, #33),
+  // setup handler (a session without panel_access is dropped to anonymous),
   // so `/setup/complete` must reject them with 403.
   const [strangerRole] = await h.db
     .insert(roles)
@@ -171,7 +168,6 @@ describeIfDb('POST /api/v1/setup/complete', () => {
 
     const [row] = await h.db.select().from(panelMeta).where(eq(panelMeta.id, 1)).limit(1);
     expect(row?.setupCompleted).toBe(true);
-    // z.string().trim() normalises the stored name.
     expect(row?.organizationName).toBe('Breaking Squad');
 
     // Only rows newer than the mark count: earlier tests in the file audit
@@ -183,17 +179,13 @@ describeIfDb('POST /api/v1/setup/complete', () => {
       statusCode: 200,
       since,
     });
-    // Regression for finding #350: the audit row must record the org name
-    // that was actually saved, via req.auditSnapshots.
+    // The audit row must record the org name that was actually saved, via req.auditSnapshots.
     expect(auditRow.beforeSnapshot).toEqual({ organization_name: '' });
     expect(auditRow.afterSnapshot).toEqual({ organization_name: 'Breaking Squad' });
   });
 
-  // Regression test for finding #350: the UPDATE used to be unconditional
-  // (WHERE id = 1 only), so two concurrent completions could both appear to
-  // succeed and the second would silently overwrite the first's org name.
-  // Scoping the UPDATE to setup_completed = false means only the first
-  // commit can ever return a row.
+  // Regression: the UPDATE was unconditional, so two concurrent completions could both succeed;
+  // scoping it to setup_completed = false lets only the first commit return a row.
   it('only the first of two concurrent completions succeeds; the loser sees 410', async () => {
     const [first, second] = await Promise.all([
       h.app.inject({
@@ -249,14 +241,8 @@ describeIfDb('POST /api/v1/setup/complete', () => {
     });
     expect(first.statusCode).toBe(200);
 
-    // #246: POST /api/v1/setup/complete deliberately declares neither
-    // config.public nor config.permissions (its in-handler 410-before-401
-    // precedence was already correct for an authenticated caller), so the
-    // global fail-closed auth hook now gates an anonymous caller with 401
-    // before the handler's own setupCompleted check ever runs. This used to
-    // be 410 under the old fail-open default, which let anonymous requests
-    // reach the handler at all; 401 is strictly more restrictive, not a
-    // regression.
+    // POST /api/v1/setup/complete declares neither config.public nor config.permissions, so the
+    // fail-closed auth hook answers an anonymous caller with 401 before the handler's setupCompleted check.
     const anon = await h.app.inject({
       method: 'POST',
       url: '/api/v1/setup/complete',

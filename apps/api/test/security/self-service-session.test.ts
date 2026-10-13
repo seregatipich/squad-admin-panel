@@ -25,8 +25,7 @@ let panelPlayerId: string;
 
 /**
  * Routes a self-service session must NOT reach. Deliberately drawn from the
- * three families a widened session-minting path could otherwise expose
- * (VIPSUB-5, #171):
+ * three families a widened session-minting path could otherwise expose:
  *  - `config.permissions` routes, enforced in `plugins/auth.ts`;
  *  - hand-guarded `panelAccess` routes;
  *  - routes whose only guard is `if (!req.user) 401` — `issues.ts`,
@@ -159,7 +158,7 @@ describeIfDb('self-service session scope (VIPSUB-5)', () => {
     expect(res.statusCode).toBe(401);
   });
 
-  // Досье теперь читается и без `combat:view`, если игрок смотрит своё, —
+  // Досье читается и без `combat:view`, если игрок смотрит своё —
   // на этом стоит блок статистики на странице «Аккаунт». Послабление живёт
   // внутри маршрута и не должно превращать его в self-service.
   it('denies a self-service session its own dossier', async () => {

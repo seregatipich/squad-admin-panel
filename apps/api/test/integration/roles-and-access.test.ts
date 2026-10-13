@@ -205,7 +205,7 @@ describeIfDb('flag-derived panel permissions', () => {
     expect(ctx.panelAccess).toBe(true);
     expect(ctx.permissions.has('server:view')).toBe(true);
     expect(ctx.permissions.has('player:view')).toBe(true);
-    // #36: server lifecycle and host keys need can_manage_infrastructure,
+    // server lifecycle and host keys need can_manage_infrastructure,
     // which the seeded Moderator does not carry.
     expect(ctx.permissions.has('server:install')).toBe(false);
     expect(ctx.permissions.has('host:manage')).toBe(false);
@@ -529,7 +529,6 @@ describeIfDb('admins-cfg drift + force-sync endpoints', () => {
 
 describeIfDb('admins-cfg outbox is committed on role mutations', () => {
   it('POST /api/v1/roles enqueues a durable task for every active server without direct XADD', async () => {
-    // ensure at least one server exists
     const existing = await h.db.select({ id: servers.id }).from(servers).limit(1);
     let serverId = existing[0]?.id;
     if (!serverId) {
@@ -541,7 +540,6 @@ describeIfDb('admins-cfg outbox is committed on role mutations', () => {
       });
       serverId = fresh;
     }
-    // Drain stream
     const stream = `events:admins-cfg-sync:${serverId}`;
     await h.redis.del(stream);
 
@@ -572,7 +570,6 @@ describeIfDb('admins-cfg outbox is committed on role mutations', () => {
       }),
     );
 
-    // Cleanup
     const { id } = created.json() as { id: string };
     await h.db.delete(roleSquadPermissions).where(eq(roleSquadPermissions.roleId, id));
     await h.db.delete(roles).where(eq(roles.id, id));

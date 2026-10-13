@@ -124,11 +124,10 @@ const hostRoutes: FastifyPluginAsync = async (base) => {
       }
     },
   );
-  // The history is up to 5,760 stream entries (24 h) that each request used to
-  // read and JSON.parse. The sampler appends one entry per tick, so a parsed
-  // window stays valid until a new entry lands; the age cap keeps the window's
-  // start from drifting more than HISTORY_CACHE_MS. Keyed by the requested
-  // window, capped in size, and shared by concurrent requests.
+  // The history is up to 5,760 stream entries (24 h) to read and JSON.parse. The sampler appends
+  // one entry per tick, so a parsed window stays valid until a new entry lands; the age cap keeps
+  // its start from drifting more than HISTORY_CACHE_MS. Keyed by the requested window, capped in
+  // size, and shared by concurrent requests.
   const historyCache = new Map<
     number,
     { lastId: string | null; cachedAt: number; result: Promise<HostMetricsHistory> }

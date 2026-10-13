@@ -107,7 +107,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         ),
       });
       if (!row) return reply.code(404).send({ error: 'version_not_found' });
-      // #10: rows written before masking still hold plaintext secrets.
+      // Rows written before masking still hold plaintext secrets.
       return {
         id: row.id,
         content: maskConfigSecrets(req.params.name, row.content),
@@ -145,8 +145,8 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         return { lines: [], authors: {}, truncated: false };
       }
       const tipId = tip[0]?.id;
-      // v2 (#10): payloads cached before masking may hold plaintext secrets.
-      // v3 (#36): payloads carry `truncated`.
+      // v2: payloads cached before masking may hold plaintext secrets.
+      // v3: payloads carry `truncated`.
       const cacheKey = `config-blame:v3:${tipId}`;
       const cached = await app.redis.get(cacheKey);
       if (cached) {
@@ -172,7 +172,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         // Newest window first, ordered on the full-precision timestamp; one
-        // extra row tells whether older history was cut off (#36).
+        // extra row tells whether older history was cut off.
         .orderBy(desc(configVersions.createdAt), desc(configVersions.id))
         .limit(BLAME_MAX_VERSIONS + 1);
       const truncated = rows.length > BLAME_MAX_VERSIONS;
@@ -221,7 +221,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       if (!isAllowed(req.params.name)) {
         return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
-      // SRV-6 (#45): License.cfg history rows are masked; restoring one would
+      // License.cfg history rows are masked; restoring one would
       // write `LicenseKey=********` over the real key on disk.
       if (req.params.name === 'License.cfg') {
         return reply.code(400).send({ error: 'panel_managed_file' });

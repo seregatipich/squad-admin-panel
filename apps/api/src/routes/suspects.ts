@@ -84,8 +84,6 @@ interface SuspectDto {
 /**
  * Parses the comma-separated `mark_type_ids` query param into a deduplicated
  * list of positive integers (OR-matched against a player's active marks).
- * Returns `null` when the param is absent, or `'invalid'` when any token is
- * not a positive integer.
  */
 function parseMarkTypeIds(raw: string | undefined): number[] | null | 'invalid' {
   if (!raw) return null;
@@ -144,7 +142,7 @@ const suspectsRoutes: FastifyPluginAsync = async (app) => {
   function nickMatches(q: string): SQL {
     // Escaped so a literal `%`/`_`/`\` in the query — `_` in particular is
     // common in Squad clan tags — isn't treated as a LIKE wildcard, widening
-    // the match far beyond what the caller typed (finding #358).
+    // the match far beyond what the caller typed.
     const pattern = containsPattern(normalizePlayerName(q));
     return or(
       sql`${players.canonicalNameNormalized} LIKE ${pattern} ESCAPE '\\'`,

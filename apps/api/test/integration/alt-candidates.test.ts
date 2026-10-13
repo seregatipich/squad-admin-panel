@@ -336,7 +336,6 @@ describe('GET /api/v1/players/:playerId/alt-candidates', () => {
         context: {},
         revertedAt: new Date(),
       },
-      // The unban path appends its own non-reverted `unban` row (#36 finding 14).
       { playerId: idC, actionType: 'unban', authorSystemLabel: 'test-fixture', context: {} },
     ]);
 
@@ -355,7 +354,7 @@ describe('GET /api/v1/players/:playerId/alt-candidates', () => {
     expect(candidateC).toMatchObject({ has_active_ban: false, has_permanent_ban: false });
   });
 
-  // Regression (#40, #1249/#216): "ban" was `action_type LIKE '%ban%'`, which
+  // Regression: "ban" was `action_type LIKE '%ban%'`, which
   // also matched `unban` and `external_ban_kick` rows, and expiry was ignored.
   it('counts only unexpired, unreverted ban rows as an active ban', async () => {
     const idA = await seedPlayer(PLAYER_A, 'PlayerA');
@@ -471,7 +470,7 @@ describe('GET /api/v1/players/:playerId/alt-candidates', () => {
     expect(body.candidates[0]?.signals.young_account.value).toBe(false);
   });
 
-  // Regression (#40, #217): every candidate id was bound as its own parameter,
+  // Regression: every candidate id was bound as its own parameter,
   // twice in the co-play query, so a CGNAT-sized candidate set overflowed
   // Postgres' 65 535 bind-parameter limit and the route answered 500.
   it('answers a CGNAT-sized candidate set without overflowing bind parameters', async () => {

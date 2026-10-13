@@ -11,7 +11,7 @@ import { requestUser } from './request-user.js';
  * carry (see `narrowToTokenScopes`). Routes using this guard still declare
  * `config.permissions` so the global hook applies the token's scopes first.
  *
- * Shared by `/dossier` so the same data cannot be read through a less guarded route (#40, #215).
+ * Shared by `/dossier` so the same data cannot be read through a less guarded route.
  *
  * @param req - The request of an authenticated route.
  * @param reply - The reply; its status code is set on denial.

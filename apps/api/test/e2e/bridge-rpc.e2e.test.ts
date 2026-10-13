@@ -2,10 +2,6 @@
  * Bridge RPC smoke test over the UNIX socket. Runs against the actual
  * panel-host-bridge, verifies every whitelisted method returns the right
  * success / forbidden / error code, and that path allowlists hold.
- *
- * This test deliberately sits under test/e2e/ because it requires the
- * Go daemon to be running on the host (sgid-on-panel-group access to
- * /run/panel-host-bridge/bridge.sock).
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { BridgeClient } from '@squad/bridge-client';

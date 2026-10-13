@@ -35,11 +35,9 @@ export default fp(async (app) => {
 
   app.decorate('metrics', ctx);
 
-  // The `route` label must only ever come from the finite set of registered
-  // route templates. prom-client never evicts a label combination, so labelling
-  // by the raw `req.url` (as this hook once did for unmatched requests) let any
-  // anonymous client grow the registry — and the API's memory — without bound
-  // and leaked query strings into the scrape output (#9).
+  // The `route` label must only come from the finite set of registered route templates: prom-client
+  // never evicts a label combination, so labelling by the raw `req.url` would let any anonymous client
+  // grow the registry without bound and leak query strings into the scrape output.
   app.addHook('onResponse', async (req, reply) => {
     const route = req.routeOptions.url ?? UNMATCHED_ROUTE_LABEL;
     const method = req.method;
@@ -48,9 +46,8 @@ export default fp(async (app) => {
     httpDuration.observe({ route, method, status }, reply.elapsedTime / 1000);
   });
 
-  // Operator-only: the registry exposes the route map, traffic volume and
-  // process internals, so it is gated like the other host metrics and is not
-  // routed by Caddy (#9). Nothing in the stack scrapes it.
+  // Operator-only: the registry exposes the route map, traffic volume and process internals, so it is
+  // gated like the other host metrics and not routed by Caddy.
   app.get('/metrics', {
     config: { permissions: ['host:metrics'], audit: false },
     schema: { hide: true },

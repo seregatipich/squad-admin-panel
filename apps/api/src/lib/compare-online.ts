@@ -1,12 +1,8 @@
 /**
- * Pure co-presence math for ALT-4 ("Сравнение онлайна двух игроков").
- *
- * Given the raw `player_sessions` rows of two players over a shared time
- * window, this module answers: how much time were both players online at
- * the same time, and how many separate concurrent-presence intervals were
- * there? No database access happens here — the route layer
- * (`../routes/player-compare-online.ts`) is responsible for querying
- * sessions and passing them in.
+ * Pure co-presence math for comparing two players' online time: given the raw
+ * `player_sessions` rows of two players over a shared window, how long were both
+ * online at once and in how many separate intervals. No database access; the
+ * route layer (`../routes/player-compare-online.ts`) queries and passes sessions in.
  */
 
 /** A raw session row as read from `player_sessions` (only the fields the overlap math needs). */
@@ -37,13 +33,9 @@ export interface CoPresenceResult {
 }
 
 /**
- * Converts raw sessions into closed `[startMs, endMs)` intervals clamped to
- * the `[windowStartMs, windowEndMs)` reporting window.
- *
- * An open session (`disconnectedAt === null`, i.e. the player is currently
- * connected) is treated as running until `nowMs`. Intervals that end up
- * zero-length or inverted after clamping (fully outside the window) are
- * dropped.
+ * Converts raw sessions into closed `[startMs, endMs)` intervals clamped to the
+ * reporting window. An open session (`disconnectedAt === null`) runs until
+ * `nowMs`; zero-length or inverted intervals after clamping are dropped.
  */
 export function clampSessions(
   sessions: readonly RawSession[],
@@ -63,10 +55,8 @@ export function clampSessions(
 }
 
 /**
- * Merges overlapping and touching intervals into the smallest equivalent
- * set of disjoint intervals, sorted by start time. Touching intervals
- * (`next.startMs === prev.endMs`) are merged since they represent
- * back-to-back sessions with no gap in presence.
+ * Merges overlapping and touching intervals (`next.startMs === prev.endMs`,
+ * back-to-back sessions) into disjoint intervals sorted by start time.
  */
 export function mergeIntervals(intervals: readonly ClosedInterval[]): ClosedInterval[] {
   if (intervals.length === 0) return [];
@@ -89,15 +79,9 @@ export function mergeIntervals(intervals: readonly ClosedInterval[]): ClosedInte
 
 /**
  * Computes the time both players were online simultaneously within
- * `[windowStartMs, windowEndMs)`.
- *
- * Each player's sessions are independently clamped to the window and open
- * sessions clamped to `nowMs`, then merged into disjoint intervals, then
- * intersected against the other player's merged intervals. Touching
- * endpoints (one session ending exactly when the other starts) do not
- * count as overlap — co-presence requires strictly overlapping time.
- * Overlap is purely time-based: it does not matter whether the two
- * sessions were on the same server.
+ * `[windowStartMs, windowEndMs)`. Each player's sessions are clamped to the
+ * window (open sessions to `nowMs`), merged, then intersected. Touching
+ * endpoints do not count as overlap; the server the sessions were on is ignored.
  */
 export function computeCoPresence(
   sessionsA: readonly RawSession[],

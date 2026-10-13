@@ -96,7 +96,6 @@ beforeAll(async () => {
 
   // rich: fat balance, tiny recent accruals — tops period=all, not period=30d.
   // grinder: small balance, big recent accruals — tops period=30d.
-  // eosOnly: no steam_id64 at all — must still appear (EOS-only criterion).
   const seeded = await h.db
     .insert(players)
     .values([

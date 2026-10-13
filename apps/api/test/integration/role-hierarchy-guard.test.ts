@@ -1,5 +1,5 @@
 /**
- * Issue #30 (findings #233, #267): a non-Owner holding `user:manage_roles` or
+ * A non-Owner holding `user:manage_roles` or
  * `role:edit` must not be able to widen their own grants or act on a role —
  * or a role holder — above them.
  */

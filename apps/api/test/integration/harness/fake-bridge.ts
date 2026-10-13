@@ -4,8 +4,6 @@ import { BridgeError } from '@squad/bridge-client';
 
 // Fake implementations of every public method on `@squad/bridge-client`
 // BridgeClient; signatures must match so routes that accept `app.bridge` work.
-// Arguments are passed as params objects (e.g. `{ path }`) and responses match
-// the shapes declared in packages/bridge-client/src/types.ts.
 export interface FakeBridge {
   ping: () => Promise<{ pong: true; version: string; hostname: string }>;
   hostInfo: () => Promise<{
@@ -139,8 +137,6 @@ export interface FakeBridge {
   close(): Promise<void>;
   pause(): void;
   resume(): void;
-  /** Overridable in-memory file store; routes use /api/v1/servers/:id/configs
-   *  read/write pathways that hit this map via `fileRead`/`fileAtomicWrite`. */
   files: Map<string, Buffer>;
 }
 

@@ -30,7 +30,6 @@ import { configPath, hex, sha256 } from './common.js';
  */
 const RCON_CFG_FILE_MODE = 0o640;
 
-/** The `file_atomic_write` arguments for config `name` holding `content` on disk. */
 function diskWrite(
   serverId: string,
   name: AllowedConfigFile,
@@ -42,8 +41,8 @@ function diskWrite(
 
 /**
  * Thrown by {@link writeVersion} when the server does not exist or is
- * soft-deleted (#281): the bridge would recreate its config directory and the
- * history row would land on an archived server.
+ * soft-deleted: the bridge would recreate its config directory and the history row would land
+ * on an archived server.
  */
 class ConfigServerNotFoundError extends Error {
   readonly statusCode = 404;
@@ -56,7 +55,7 @@ class ConfigServerNotFoundError extends Error {
 
 /**
  * Thrown by {@link writeVersion} when `opts.baseSha256` no longer matches the
- * file on disk: someone else changed it after the caller read it (#608).
+ * file on disk: someone else changed it after the caller read it.
  * Carries the digest now on disk so the caller can report it.
  */
 export class ConfigStaleBaseError extends Error {
@@ -69,40 +68,29 @@ export class ConfigStaleBaseError extends Error {
 }
 
 /**
- * Writes a new config version: dedups against the current tip by sha256,
- * otherwise inserts a `config_versions` row and persists the bytes via
- * `bridge.fileAtomicWrite`, then best-effort pushes the change live via
- * `AdminReloadServerConfig`.
+ * Writes a new config version: dedups against the current tip by sha256, otherwise inserts a
+ * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
+ * pushes the change live via `AdminReloadServerConfig`.
  *
- * The existence check, the tip read, the insert and the disk write run in one
- * transaction under a per-(server, file) advisory lock — `Admins.cfg` uses the
- * server-wide fence it shares with config-sync delivery — so concurrent
- * writers of a file are serialized and the DB tip always describes the bytes
- * on disk (#282). The insert precedes the disk write: a failed write rolls the
- * row back instead of leaving history that never reached the disk. The reload
- * runs after commit, outside the lock.
+ * Existence check, tip read, insert and disk write run in one transaction under a per-(server,
+ * file) advisory lock (`Admins.cfg` uses the server-wide fence it shares with config-sync
+ * delivery), so the DB tip always describes the bytes on disk. The insert precedes the disk write
+ * so a failed write rolls the row back. The reload runs after commit, outside the lock.
  *
- * When the content matches the DB tip no history row is inserted, but the file
- * on disk is still converged to the intended content: if it has drifted
- * out-of-band (e.g. hand-edited over SSH) — or `opts.force` is set — the write
- * is re-applied and the server reloaded, so "revert"-to-tip actually repairs
- * drift (CFG-2, #64). Such a response carries `unchanged: true` (no new
- * history) alongside `disk_repaired` and, when a write happened, the `reload`
- * outcome.
+ * When the content matches the DB tip no history row is inserted, but a drifted file (or
+ * `opts.force`) is re-applied and the server reloaded, so a revert-to-tip repairs drift. Such a
+ * response carries `unchanged: true` alongside `disk_repaired` and, when a write happened, the
+ * `reload` outcome.
  *
- * `opts.baseSha256` is the lost-update guard (#608): the digest of the on-disk
- * bytes the caller's content was derived from. It is compared with the disk
- * inside the lock, so two writers holding the same base cannot both pass the
- * check; the loser gets {@link ConfigStaleBaseError} and nothing is written.
+ * `opts.baseSha256` is the lost-update guard: the digest of the on-disk bytes the caller's content
+ * was derived from, compared inside the lock; the loser gets {@link ConfigStaleBaseError} and
+ * nothing is written.
  *
- * `Rcon.cfg` (#10, #280): a masked `Password=` line is replaced with the
- * panel's password before the disk write, the stored history row carries the
- * masked rendering, and its `sha256` is the digest of the bytes on disk. The
- * resulting `Password=`/`Port=` must match `server_credentials`.
+ * `Rcon.cfg`: a masked `Password=` line is replaced with the panel's password before the disk
+ * write, the history row keeps the masked rendering, and its `sha256` is the digest of the bytes
+ * on disk. The resulting `Password=`/`Port=` must match `server_credentials`.
  *
- * Exported for reuse by the rotation editor (ROT-2, #145), which writes
- * `LayerRotation.cfg` through the same versioned-history pathway as the CFG-1
- * Monaco editor, and by the unban flow, which rewrites `Bans.cfg`.
+ * Also used by the rotation editor (`LayerRotation.cfg`) and the unban flow (`Bans.cfg`).
  *
  * @throws {ConfigServerNotFoundError} 404 when the server is unknown or deleted.
  * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is set and the file
@@ -122,10 +110,9 @@ export async function writeVersion(
   authorIp: string | null,
   opts?: { force?: boolean; baseSha256?: string },
 ) {
-  // #10: `content` may carry the masked RCON password (editor round-trip or a
-  // masked history row). The disk gets the real bytes and the sha describes
-  // them (drift and dedup compare disk digests); the history row keeps only
-  // the masked rendering. Resolved before the lock: it reads other rows.
+  // `content` may carry the masked RCON password (editor round-trip or masked history row). The
+  // disk gets the real bytes and the sha describes them; the history row keeps the masked
+  // rendering. Resolved before the lock: it reads other rows.
   let diskContent = content;
   if (name === 'Rcon.cfg') {
     diskContent = await unmaskRconPassword(app, serverId, content);
@@ -139,14 +126,10 @@ export async function writeVersion(
       : await withConfigFileLock(app.db, serverId, name, persist);
   if (!wroteDisk) return response;
 
-  // Push the change live, but only for hot-reload files
-  // (Admins/Bans/RemoteAdmin/RemoteBan): those are the files Squad re-reads
-  // from disk when AdminReloadServerConfig fires. `rotation` files apply on
-  // the next match and `requires_restart` files need a container restart, so
-  // firing RCON for them is misleading — the UI surfaces `not_hot_reload` and
-  // (for requires_restart) offers a restart button instead (CFG-1, #63).
-  // Best-effort: skip gracefully if the server isn't running or has no RCON
-  // credentials yet, and surface the outcome so the UI can guide the operator.
+  // Only hot-reload files (Admins/Bans/RemoteAdmin/RemoteBan) are pushed live; `rotation` files apply
+  // on the next match and `requires_restart` files need a restart, so the UI surfaces
+  // `not_hot_reload` instead. Best-effort: skipped when the server isn't running or has no RCON
+  // credentials, and the outcome is returned.
   const reload: ReloadOutcome =
     configFileClass(name) === 'hot_reload'
       ? await reloadServerConfig(app, serverId)
@@ -195,14 +178,9 @@ async function persistVersion(
     message,
   });
   if (appended.unchanged) {
-    // History is unchanged, so we insert no new `config_versions` row. But the
-    // file on disk may have drifted out-of-band (e.g. hand-edited over SSH)
-    // while the DB tip stayed put. A "revert" to the tip must still converge
-    // the disk back to the intended content — otherwise the drift silently
-    // survives. Read the current on-disk bytes and repair only if they differ
-    // (or the caller forces the write); treat a failing/absent read as "disk
-    // unknown" and repair by writing, so a bridge read error never turns a
-    // repair into a 500.
+    // No new history row, but the disk may have drifted out-of-band while the DB tip stayed put; a
+    // revert to the tip must converge it. Repair only if the bytes differ (or on force); a failing
+    // read counts as 'disk unknown' and is repaired by writing, so it never turns into a 500.
     let diskInSync = false;
     try {
       const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });

@@ -108,10 +108,7 @@ async function insertExternalMedia(): Promise<string> {
   return id;
 }
 
-/**
- * Flattens an `audit_log` row to a string for secret-leak assertions.
- * Audit rows carry `bigint` columns, which plain `JSON.stringify` refuses.
- */
+/** Flattens an `audit_log` row to a string for secret-leak assertions; `bigint` columns defeat plain `JSON.stringify`. */
 function stringifyAudit(row: unknown): string {
   return JSON.stringify(row, (_key, value) =>
     typeof value === 'bigint' ? value.toString() : value,
@@ -447,7 +444,7 @@ describe('GET /api/v1/media/:id/publications', () => {
     expect(items[0]).toMatchObject({ destination: 'telegram', status: 'queued' });
   });
 
-  // Regression (#440): the publish control could not tell a reader from a
+  // Regression: the publish control could not tell a reader from a
   // manager, so it offered «Опубликовать» to everyone and failed on submit.
   it('tells the caller whether it may publish', async () => {
     const mediaId = await insertStoredMedia();
@@ -578,7 +575,7 @@ describe('DELETE /api/v1/media/:id/publications/:destination', () => {
     expect(res.json()).toEqual({ error: 'publication_not_found' });
   });
 
-  // Regression (#40, #198): a row the worker already claimed (`uploading`)
+  // Regression: a row the worker already claimed (`uploading`)
   // was deleted anyway, so the upload finished with no panel record and a
   // retry queued a duplicate public post.
   it('refuses to delete a publication that is already uploading with 409', async () => {

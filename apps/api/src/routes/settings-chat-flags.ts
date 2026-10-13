@@ -228,8 +228,6 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.locale !== undefined) updates.locale = req.body.locale;
       if (req.body.enabled !== undefined) updates.enabled = req.body.enabled;
 
-      // Matches made by the old definition no longer hold once the rule is
-      // disabled or re-patterned; clear them with the rule change (#346).
       const invalidatesMatches =
         (updates.enabled === false && existing.enabled) ||
         (updates.pattern !== undefined && updates.pattern !== existing.pattern) ||
@@ -279,7 +277,7 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       const existing = await loadRule(req.params.id);
       if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       // The FK's ON DELETE SET NULL alone would leave is_flagged = true on
-      // every message the rule matched (#346).
+      // every message the rule matched.
       await app.db.transaction(async (tx) => {
         await clearChatFlagsForRule(tx, req.params.id);
         await tx.delete(chatFlagRules).where(eq(chatFlagRules.id, req.params.id));

@@ -6,7 +6,7 @@ import hostRoutes, { BRIDGE_UNREACHABLE } from '../src/routes/host.js';
 /**
  * GET /api/v1/host/bridge-status is readable by every `host:view` holder, so
  * a failed ping must not echo the bridge client's error text (socket path,
- * Node errno) — only a stable code, as `/ready` does (#47/#70).
+ * Node errno) — only a stable code, as `/ready` does.
  */
 async function buildApp(ping: () => Promise<unknown>): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });

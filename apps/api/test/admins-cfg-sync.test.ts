@@ -8,7 +8,7 @@ import {
 } from '../src/lib/admins-cfg-sync.js';
 
 // `publishAdminsCfgSyncForAllServers` now writes to the durable Postgres outbox
-// (SYNC-1, #34), so it can no longer be meaningfully unit-tested against a fake
+// so it can no longer be meaningfully unit-tested against a fake
 // db. Its behaviour — one outbox row per active server, transactional
 // atomicity/rollback and the relay — is
 // covered end-to-end against real Postgres + Redis in

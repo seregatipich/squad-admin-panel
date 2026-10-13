@@ -7,14 +7,13 @@ const NEEDS_QUOTES = /[",;\r\n]/;
 /**
  * Serialises one value as a CSV field for every panel export.
  *
- * - RFC 4180 quoting for separators (`,`, and `;` for spreadsheets set to
- *   it), double quotes and line breaks.
- * - Formula neutralisation (audit #137): exports carry player-chosen text —
- *   nicknames, kits, weapons — and Excel/LibreOffice evaluate a cell that
- *   starts with `=`, `+`, `-`, `@`, tab or CR. Such a string gets a leading
- *   apostrophe and is quoted, per the OWASP CSV Injection guidance. Typed
- *   numbers and booleans, and strings that are plain signed numbers, are left
- *   as they are so numeric columns stay numeric.
+ * - RFC 4180 quoting for separators (`,`, and `;` for spreadsheets set to it),
+ *   double quotes and line breaks.
+ * - Formula neutralisation: exports carry player-chosen text, and
+ *   Excel/LibreOffice evaluate a cell starting with `=`, `+`, `-`, `@`, tab or
+ *   CR. Such a string gets a leading apostrophe and is quoted (OWASP CSV
+ *   Injection). Typed numbers and booleans, and plain signed-number strings, are
+ *   left as they are so numeric columns stay numeric.
  *
  * @param value - The cell value; `null`/`undefined` become an empty field.
  * @returns The field, ready to be joined with `,`.

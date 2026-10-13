@@ -1,4 +1,4 @@
-// CFG-2 (#64): generic config drift detection + resolution. Out-of-band disk
+// generic config drift detection + resolution. Out-of-band disk
 // edits (e.g. over SSH) are surfaced via GET /configs/drift and resolvable
 // either way: accept (record the disk bytes as a new version) or revert
 // (repair the disk back to the DB tip byte-for-byte).
@@ -124,7 +124,7 @@ describe('POST /api/v1/servers/:id/configs/:name/drift/revert (CFG-2 #64)', () =
     expect(body.unchanged).toBe(true);
     expect(body.disk_repaired).toBe(true);
 
-    // AC-1: byte-for-byte restore including CRLF.
+    // byte-for-byte restore including CRLF.
     const disk = h.bridge.files.get(diskPath(id, 'Server.cfg'));
     expect(disk).toBeDefined();
     expect(Buffer.from(crlfTip, 'utf-8').equals(disk as Buffer)).toBe(true);
@@ -348,7 +348,7 @@ describe('POST /api/v1/servers/:id/configs/:name/reset-default (CFG-2 #64)', () 
       `${DEPOT_CONFIG_DIR}/Server.cfg`,
       Buffer.from('ServerName="Depot Default"\r\nMaxPlayers=100\r\n', 'utf-8'),
     );
-    // A broken Rcon.cfg can no longer be written through the editor (#280);
+    // A broken Rcon.cfg can no longer be written through the editor;
     // it reaches the disk out-of-band.
     h.bridge.files.set(diskPath(id, 'Rcon.cfg'), Buffer.from('Port=9\nPassword=broken\n'));
 
