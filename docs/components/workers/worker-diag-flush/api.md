@@ -48,7 +48,7 @@ Errors:
 Example:
 
 ```ts
-import { flushBatch } from '@squad/worker-diag-flush';
+import { flushBatch } from '../../src/diag-flush/index.js';
 
 await flushBatch({
   sql,
@@ -77,7 +77,7 @@ Used internally by `flushBatch`; exported because every required field, mapping 
 
 ## CLI
 
-None. The worker is launched by `node --enable-source-maps dist/index.js` (the standard worker `CMD`).
+None. The worker is launched by `node --enable-source-maps dist/diag-flush/index.js` (the standard worker `CMD`).
 
 ## Diagnostic events (`diag:queue` Redis Stream)
 

@@ -31,8 +31,8 @@ The dial target is `resolveRconHost(server_credentials.rcon_host)`: `NULL` (pane
 ## Code location
 
 ```
-apps/workers/src/rcon/
-  src/
+apps/workers/
+  src/rcon/
     index.ts          — entry point, reconcile loop, shutdown, createDiag wiring
     supervisor.ts     — RconSupervisor (reconcile, hints); re-exports Target, SupervisorOptions
     supervisor/
@@ -53,7 +53,7 @@ apps/workers/src/rcon/
     parse-server-info.ts
     parse-show-next-map.ts
     persist.ts        — upsertPlayers (players + player_name_history)
-  test/
+  test/rcon/
     parse-list-players.test.ts
     parse-list-squads.test.ts
     parse-server-info.test.ts

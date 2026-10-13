@@ -3,12 +3,12 @@
 The package's Vitest config provisions a migrated template database once per
 run and gives every worker slot its own clone and its own Redis database, so the
 suite needs Postgres and Redis. Provision an isolated database, build the
-worker (the contract test starts `dist/index.js`), and run the suite:
+worker (the contract test starts `dist/role-expirer/index.js`), and run the suite:
 
 ```bash
 eval "$(bash scripts/new-test-db.sh role-expirer)"
-pnpm --filter @squad/worker-role-expirer build
-pnpm --filter @squad/worker-role-expirer exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project role-expirer
 ```
 
 See [local-test-setup.md](../../../development/local-test-setup.md) for the

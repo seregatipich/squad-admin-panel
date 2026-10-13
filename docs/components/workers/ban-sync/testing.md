@@ -2,20 +2,20 @@
 
 ## Running tests
 
-The package is `@squad/worker-ban-sync`. Seven of the 13 files need nothing but Node; the rest need Postgres and/or Redis, and two spawn the built worker (`dist/index.js`), so build first:
+The worker is `ban-sync` in `@squad/workers` (Vitest project `ban-sync`). Seven of the 13 files need nothing but Node; the rest need Postgres and/or Redis, and two spawn the built worker (`dist/ban-sync/index.js`), so build first:
 
 ```bash
 eval "$(bash scripts/new-test-db.sh ban-sync)"
-pnpm --filter @squad/worker-ban-sync build
-pnpm --filter @squad/worker-ban-sync exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project ban-sync
 ```
 
-See [local-test-setup.md](../../../development/local-test-setup.md). Unlike `worker-clan-guard`, this package has no per-slot database clone: every file uses `DATABASE_URL` directly (`_test-shared/load-env.ts` fills it from the repo `.env`, which points at the shared `admin` database, hence `new-test-db.sh`). `vitest.config.ts` runs files in forked workers (`VITEST_MAX_FORKS`, default 4) and loads `_test-shared/redis-per-worker.ts`, which gives each slot its own Redis logical database (1 to 7), because the contract and shutdown tests both start the worker, which shares one heartbeat key and one `bansync:manual` stream.
+See [local-test-setup.md](../../../development/local-test-setup.md). Unlike `worker-clan-guard`, this worker has no per-slot database clone: every file uses `DATABASE_URL` directly (`test/_shared/load-env.ts` fills it from the repo `.env`, which points at the shared `admin` database, hence `new-test-db.sh`). Its project in `apps/workers/vitest.config.ts` runs files in forked workers (`VITEST_MAX_FORKS`, default 4) and loads `test/_shared/redis-per-worker.ts`, which gives each slot its own Redis logical database (1 to 7), because the contract and shutdown tests both start the worker, which shares one heartbeat key and one `bansync:manual` stream.
 
 Run one file, for example the pure unit tests:
 
 ```bash
-pnpm --filter @squad/worker-ban-sync exec vitest run test/merge.test.ts
+pnpm --filter @squad/workers exec vitest run test/ban-sync/merge.test.ts
 ```
 
 ## Test files
@@ -45,7 +45,7 @@ Counts are the number of `it` declarations; the `it.each` in `fetch-source.test.
 
 The three `*.integration.test.ts` files use `describeIfDb`: they are skipped with a warning when `DATABASE_URL` is unset, and fail when `CI` is set.
 
-### Spawned worker (Redis, Postgres and the built `dist/index.js`)
+### Spawned worker (Redis, Postgres and the built `dist/ban-sync/index.js`)
 
 | File | Tests | What it verifies |
 |---|---:|---|

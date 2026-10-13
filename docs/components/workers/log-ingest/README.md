@@ -28,8 +28,8 @@ For an external server (`servers.runtime='external'`) with an enabled `server_lo
 ## Code location
 
 ```
-apps/workers/src/log-ingest/
-  src/
+apps/workers/
+  src/log-ingest/
     index.ts                  — entry point, reconcile loop, shutdown
     manager.ts                — TailManager (aborters map + tails.changed diag)
     tail.ts                   — tailContainerLogs (bridge → line buffer)
@@ -39,7 +39,7 @@ apps/workers/src/log-ingest/
       patterns.ts             — log line prefix parser + regex patterns
                                 + Squad fatal detection (LogExit / Fatal / Assertion)
       ingest.ts               — LogIngestor class (per-server state machine)
-  test/
+  test/log-ingest/
     patterns.test.ts
     ingest.test.ts
     manager.test.ts

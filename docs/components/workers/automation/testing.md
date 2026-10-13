@@ -3,11 +3,11 @@
 ## Running tests
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-automation build
-pnpm --filter @squad/worker-automation test
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project automation
 ```
 
-(`build` is required before `contract.test.ts`, which spawns `dist/index.js`.)
+(`build` is required before `contract.test.ts`, which spawns `dist/automation/index.js`.)
 
 ## Test files
 
@@ -30,7 +30,7 @@ Runs `runDispatchLoop` against a real Redis instance (`redis://127.0.0.1:6379/14
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/automation/index.js`).
 
 | Test | What it verifies |
 |---|---|

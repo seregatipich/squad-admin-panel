@@ -26,8 +26,8 @@ Keeps the panel's copy of third-party ban lists current. For every enabled row o
 ## Code location
 
 ```
-apps/workers/src/ban-sync/
-  src/
+apps/workers/
+  src/ban-sync/
     index.ts          - main(): env, Postgres/Redis, heartbeat, shutdown, tick timer, manual loop
     env.ts            - re-exports positiveIntEnv from @squad/worker-kit
     tick.ts           - runBanSyncTick(), isDue(), backoff, syncExclusively(), createTickDeps()
@@ -38,8 +38,7 @@ apps/workers/src/ban-sync/
     manual-queue.ts   - runManualQueueLoop(): XREADGROUP consumer for bansync:manual
     events.ts         - bansync.* envelopes, persistAndPublish()
     alerts.ts         - raiseBanSyncFailureAlert()
-  test/               - 13 files, see testing.md
-  vitest.config.ts
+  test/ban-sync/      - 13 files, see testing.md
 ```
 
 ## Dependencies

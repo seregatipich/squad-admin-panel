@@ -36,8 +36,8 @@ the shared `loadDiscordBotContext` gate.
 ## Code location
 
 ```
-apps/workers/src/discord/
-  src/
+apps/workers/
+  src/discord/
     index.ts                 — entrypoint: heartbeat + all three loops
     consume.ts                — notify consumer group (events:*)
     sender.ts                 — embed rendering + webhook POST

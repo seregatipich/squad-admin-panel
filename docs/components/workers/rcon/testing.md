@@ -3,9 +3,9 @@
 ## Running tests
 
 ```bash
-pnpm --filter @squad/worker-rcon test
+pnpm --filter @squad/workers exec vitest run --project rcon
 # or from the repo root:
-pnpm turbo run test --filter=@squad/worker-rcon
+pnpm turbo run test --filter=@squad/workers
 ```
 
 ## Test files
@@ -97,7 +97,7 @@ Unit tests for the diag-emit surface added in Task 11 of the diagnostic-bundle p
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/rcon/index.js`).
 
 | Test | What it verifies |
 |---|---|

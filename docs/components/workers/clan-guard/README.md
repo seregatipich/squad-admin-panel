@@ -26,19 +26,18 @@ Enforces clan tag protection. Every 120 s it looks at the players currently onli
 ## Code location
 
 ```
-apps/workers/src/clan-guard/
-  src/
+apps/workers/
+  src/clan-guard/
     index.ts    - runWorker() wiring: env, tick interval, overlap guard
     env.ts      - re-exports positiveIntEnv from @squad/worker-kit
     tick.ts     - runClanGuardTick(), matchProtectedTag(), findImpostorMatch(), message builder
     deps.ts     - Postgres/Redis implementations of the tick's dependencies
-  test/
+  test/clan-guard/
     global-setup.ts
     contract.test.ts
     tick.test.ts
     tick.integration.test.ts
     bare-tag.integration.test.ts
-  vitest.config.ts
 ```
 
 ## Dependencies

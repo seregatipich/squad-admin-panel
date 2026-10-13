@@ -33,10 +33,10 @@ Idempotent rotator for the `diagnostic_events` daily partitions.
 - **Side effects on logs**: one `info` line per CREATE (`ensured diag partition`) and one per DROP (`dropped stale diag partition`), each with a `partname` field.
 - **Errors**: any DDL error or query error propagates to the caller. The worker's hourly `tick()` logs and continues.
 
-Example call from a unit test:
+Example call from a unit test under `apps/workers/test/event-partition/`:
 
 ```ts
-import { ensureDiagPartitions } from '@squad/worker-event-partition';
+import { ensureDiagPartitions } from '../../src/event-partition/index.js';
 import postgres from 'postgres';
 
 const sql = postgres(process.env.DATABASE_URL!);
@@ -55,10 +55,10 @@ Idempotent rotator for the `events` monthly partitions. Mirrors `ensureDiagParti
 - **Side effects on logs**: one `info` line per CREATE (`ensured events partition`) and one per DROP (`dropped stale events partition`), each with a `partname` field.
 - **Errors**: any DDL error or query error propagates to the caller. The worker's hourly `runPartitionTick` logs and continues (see `event_partition.run_failed` above).
 
-Example call from a unit test:
+Example call from a unit test under `apps/workers/test/event-partition/`:
 
 ```ts
-import { ensureMonthlyPartitions } from '@squad/worker-event-partition';
+import { ensureMonthlyPartitions } from '../../src/event-partition/index.js';
 import postgres from 'postgres';
 
 const sql = postgres(process.env.DATABASE_URL!);

@@ -1,19 +1,19 @@
 # Testing
 
 Provision an isolated migrated database, build the worker (two suites start
-`dist/index.js`), and run the package suite:
+`dist/media-publisher/index.js`), and run the worker's suite:
 
 ```bash
 eval "$(bash scripts/new-test-db.sh media-publisher)"
-pnpm --filter @squad/worker-media-publisher build
-pnpm --filter @squad/worker-media-publisher exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project media-publisher
 ```
 
 See [local-test-setup.md](../../../development/local-test-setup.md) for the
 database helper. A single file runs with
-`pnpm --filter @squad/worker-media-publisher exec vitest run test/tick.test.ts`.
+`pnpm --filter @squad/workers exec vitest run test/media-publisher/tick.test.ts`.
 
-The package uses the shared worker Vitest base (`apps/workers/test/_shared/vitest.base.ts`):
+The `media-publisher` project in `apps/workers/vitest.config.ts` uses the plain worker setup:
 a 40-second test timeout and a setup file that fills `DATABASE_URL` and the
 Redis URL from the repo `.env` when they are not exported. There is no
 per-worker database clone, so the integration suite writes to the database

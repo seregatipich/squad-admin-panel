@@ -3,14 +3,14 @@
 ## Running tests
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-event-partition test
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project event-partition
 ```
 
-`test/partition.test.ts` additionally needs `DATABASE_URL` pointed at an isolated, migrated database (it is skipped otherwise):
+`test/event-partition/partition.test.ts` additionally needs `DATABASE_URL` pointed at an isolated, migrated database (it is skipped otherwise):
 
 ```bash
 eval "$(bash scripts/new-test-db.sh <slug>)"
-pnpm --filter @squad/worker-event-partition exec vitest run test/partition.test.ts
+pnpm --filter @squad/workers exec vitest run test/event-partition/partition.test.ts
 ```
 
 ## Test files
@@ -45,7 +45,7 @@ Integration tests for the DEFAULT partitions of `events` and `player_sessions` (
 
 ### `default-backed-partition.test.ts`
 
-Integration tests for `ensureDefaultBackedMonthlyPartitions` through the real `runPartitionTick`, against the package's isolated, migrated database (issue #6).
+Integration tests for `ensureDefaultBackedMonthlyPartitions` through the real `runPartitionTick`, against the project's isolated, migrated database (issue #6).
 
 | Test | What it verifies |
 |---|---|
@@ -67,7 +67,7 @@ Imports `ensureDiagPartitions` directly from `../src/index.js` and uses an inlin
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/event-partition/index.js`).
 
 | Test | What it verifies |
 |---|---|

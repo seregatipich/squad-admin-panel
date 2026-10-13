@@ -3,7 +3,7 @@
 ## Running tests
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-scheduler test
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project scheduler
 ```
 
 ## Test files
@@ -22,7 +22,7 @@ The unit tests cover ROT-4 scheduling without external services:
 
 ## Integration coverage
 
-Database-backed suites in this package (`DATABASE_URL`):
+Database-backed suites of this worker (`DATABASE_URL`):
 
 - `deps.integration.test.ts` covers `restartServer`'s occurrence claim (restart
   once per request id, claim released on failure) and a full

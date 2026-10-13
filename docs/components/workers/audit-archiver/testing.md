@@ -3,7 +3,7 @@
 ## Running tests
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-audit-archiver test
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project audit-archiver
 ```
 
 ## Test files
@@ -21,7 +21,7 @@ Unit tests for stub behavior.
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/audit-archiver/index.js`).
 
 | Test | What it verifies |
 |---|---|

@@ -4,13 +4,13 @@
 
 ```bash
 # Unit tests (pure, no infra)
-pnpm --filter @squad/worker-config-sync exec vitest run test/segment.test.ts
+pnpm --filter @squad/workers exec vitest run test/config-sync/segment.test.ts
 
 # Contract tests (need Redis + DB + the dist/ build)
-pnpm --filter @squad/worker-config-sync build
+pnpm --filter @squad/workers build
 REDIS_URL=redis://127.0.0.1:6379/14 \
   DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin \
-  pnpm --filter @squad/worker-config-sync test
+  pnpm --filter @squad/workers exec vitest run --project config-sync
 ```
 
 ## Test files
@@ -90,7 +90,7 @@ Imports `src/index.ts` with `ioredis`, `@squad/db`, `@squad/bridge-client`, `@sq
 
 ### `contract.test.ts` — subprocess
 
-Spawns `dist/index.js` with a real Redis (DB 14) and a real Postgres test DB; verifies:
+Spawns `dist/config-sync/index.js` with a real Redis (DB 14) and a real Postgres test DB; verifies:
 
 - `worker:heartbeat:config-sync` key appears within 30 s of start with TTL ≤ 30 s.
 - SIGTERM causes exit code 0 within 5 s.

@@ -32,8 +32,8 @@ for good.
 ## Code location
 
 ```
-apps/workers/src/scheduler/
-  src/
+apps/workers/
+  src/scheduler/
     index.ts                    — tick loop, heartbeat, and graceful shutdown
     rotation-schedule-tick.ts   — ROT-4 one-off execution
     rotation-profile-tick.ts    — ROT-4 weekly managed-segment application

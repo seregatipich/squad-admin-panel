@@ -79,7 +79,7 @@ The `worker.Dockerfile` installs the `systemd` package (which provides the `jour
 
 ```sh
 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin REDIS_URL=redis://127.0.0.1:6379 \
-  pnpm --filter @squad/worker-diag-flush dev
+  WORKER=diag-flush pnpm --filter @squad/workers dev
 ```
 
-Run `pnpm --filter @squad/worker-diag-flush test` for the unit tests; no infra needed (the test mocks both `sql` and `redis`).
+Run `pnpm --filter @squad/workers exec vitest run --project diag-flush` for the unit tests; no infra needed (the test mocks both `sql` and `redis`).

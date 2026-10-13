@@ -59,5 +59,5 @@ This runs Stryker (`stryker.config.json`) against `src/**/*.ts` using the vitest
 ## What is not covered
 
 - `configFileClass` — return values are trivially derived from the two `includes()` checks; covered implicitly by callers in integration tests.
-- `heartbeat.ts` — `startHeartbeat` and the shutdown controller are additionally covered by the shared process contracts in all worker packages.
+- `heartbeat.ts` — `startHeartbeat` and the shutdown controller are additionally covered by the shared process contracts of every worker (`apps/workers/test/_shared/contract.ts`).
 - The `node:stream` browser-bundle constraint — verified by the Next.js build (`pnpm turbo run build`), not a unit test.
