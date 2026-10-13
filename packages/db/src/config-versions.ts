@@ -17,7 +17,7 @@ export function configFileLockName(serverId: string, name: AllowedConfigFile): s
 /**
  * Runs `work` in a transaction holding the per-(server, file) advisory lock
  * ({@link configFileLockName}), so two writes of one file cannot interleave
- * their disk write and history insert (#282). The lock is released at commit
+ * their disk write and history insert. The lock is released at commit
  * or rollback, and `work` must run its queries on the transaction it receives.
  */
 export async function withConfigFileLock<T>(

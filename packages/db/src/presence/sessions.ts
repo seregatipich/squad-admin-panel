@@ -12,12 +12,6 @@ export interface SplitOpenSessionsAtSeedingTransitionInput {
 
 /**
  * Atomically closes and reopens connected sessions at a SEED-1 state boundary.
- * A seeding start converts open online/boost sessions to `seed`; a seeding end
- * converts only open `seed` sessions back to `online`. Queue intervals are not
- * connected play and therefore remain untouched.
- *
- * Duplicate transitions are idempotent because rows already in the target mode
- * do not match the source predicate.
  *
  * @param db database client owning the session rows
  * @param input server, durable event timestamp, and transition kind

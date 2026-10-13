@@ -11,19 +11,15 @@ import {
 } from './automation.js';
 
 /**
- * Pure evaluation engine for the AUTO-1 (#72) trigger rules. `evaluate` maps a
- * single trigger (a chat line, an `rcon.players_polled` tick, a
- * `player.connected` event, or a clock tick) plus the set of enabled rules to
- * the rules that fire. It performs no I/O — action execution and history/audit
+ * Pure evaluation engine for the automation trigger rules. `evaluate` maps a single trigger
+ * (a chat line, an `rcon.players_polled` tick, a `player.connected` event, or a clock tick) plus
+ * the enabled rules to the rules that fire. It performs no I/O; action execution and history/audit
  * persistence live in `automation-actions.ts`.
  *
- * The logic lives in `@squad/shared-types` (like `cron5.ts`) so both the
- * evaluating worker (`@squad/worker-automation`) and the dry-run API route
- * (`apps/api/src/routes/automation-rules.ts`) share exactly one implementation.
- * Mirrors the AUTO-3 alerts engine (`apps/workers/log-ingest/src/alerts/engine.ts`).
+ * Lives in `@squad/shared-types` so the evaluating worker and the dry-run API route share one
+ * implementation. Mirrors the alerts engine (`apps/workers/log-ingest/src/alerts/engine.ts`).
  */
 
-/** One rule row as loaded from `automation_rules`, before condition parsing. */
 export interface AutomationRuleInput {
   id: string;
   serverId: string | null;
@@ -35,7 +31,6 @@ export interface AutomationRuleInput {
   enabled: boolean;
 }
 
-/** The player a chat/player-scoped trigger is about (for kick/warn targeting). */
 export interface AutomationPlayerRef {
   playerId: string | null;
   steamId64: string | null;
@@ -277,7 +272,6 @@ function buildMatch(
   }
 }
 
-/** True when a rule applies to the trigger's server (null server = global rule). */
 function scopeMatches(rule: AutomationRuleInput, input: AutomationTriggerInput): boolean {
   if (rule.serverId === null) return true;
   return rule.serverId === input.serverId;

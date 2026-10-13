@@ -191,11 +191,11 @@ export interface ContainerInspectResult {
   restart_count: number;
   labels: Record<string, string>;
   /** Docker's `State.OOMKilled`: the kernel OOM killer ended the container.
-   *  Bridge builds before #45 never sent it; consumers must default to `false`. */
+   *  Older bridge builds never sent it; consumers must default to `false`. */
   oom_killed?: boolean;
   /** Docker's `State.Error` string. Usually empty; populated with values like
    *  `"signal: killed"` when the runtime sends the container a signal. Omitted
-   *  when empty (and by bridge builds before #45); consumers must default to `null`. */
+   *  when empty (and by older bridge builds); consumers must default to `null`. */
   error?: string;
 }
 
@@ -243,7 +243,7 @@ export interface HostAgentRestartResult {
   status: 'restarting';
 }
 
-/** One restic snapshot in the panel backup repository (INFRA-8-P1). */
+/** One restic snapshot in the panel backup repository. */
 export interface BackupSnapshot {
   /** Full 64-char restic snapshot id. */
   id: string;
@@ -282,7 +282,7 @@ export interface SquadLogRetentionSweepError {
 export interface SquadLogRetentionSweepParams {
   /**
    * Server UUIDs whose expiring rotated logs must be copied into the restic
-   * backup staging tree before deletion (LOG-3, #51). Servers absent from this
+   * backup staging tree before deletion. Servers absent from this
    * set keep the delete-only behavior. The bridge owns every filesystem path;
    * the caller only supplies which servers are archive-enabled.
    */
@@ -297,7 +297,7 @@ export interface SquadLogRetentionSweepResult {
   files_scanned: number;
   deleted_count: number;
   deleted_bytes: number;
-  /** LOG-3 (#51): expiring logs copied into the restic staging tree before delete. */
+  /** Expiring logs copied into the restic staging tree before delete. */
   archived_count: number;
   archived_bytes: number;
   error_count: number;

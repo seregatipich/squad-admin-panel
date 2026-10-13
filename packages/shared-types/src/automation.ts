@@ -5,7 +5,7 @@ import {
 } from './rcon-commands.js';
 
 /**
- * Automation trigger engine (AUTO-1, #72) contracts.
+ * Automation trigger engine contracts.
  *
  * A rule pairs one condition (of {@link AUTOMATION_CONDITION_TYPES}) with one
  * action (of {@link AUTOMATION_ACTION_TYPES}). The `condition`/`action` jsonb
@@ -48,10 +48,6 @@ export type AutomationNotifyChannel = (typeof AUTOMATION_NOTIFY_CHANNELS)[number
 /** Maximum single-line text worker-rcon accepts for AdminWarn/AdminKick reason. */
 const RCON_TEXT_MAX = 300;
 
-// ---------------------------------------------------------------------------
-// Condition config schemas
-// ---------------------------------------------------------------------------
-
 export const chatKeywordConditionSchema = z.strictObject({
   keyword: z.string().trim().min(1).max(128),
   match: z.enum(['contains', 'exact', 'word']).default('contains'),
@@ -65,7 +61,6 @@ export const playerCountConditionSchema = z.strictObject({
 });
 export type PlayerCountCondition = z.infer<typeof playerCountConditionSchema>;
 
-/** True when `timeZone` is a zone the runtime's Intl database resolves. */
 function isKnownTimeZone(timeZone: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone });
@@ -103,10 +98,6 @@ export const playerFlagConditionSchema = z.strictObject({
 });
 export type PlayerFlagCondition = z.infer<typeof playerFlagConditionSchema>;
 
-// ---------------------------------------------------------------------------
-// Action config schemas
-// ---------------------------------------------------------------------------
-
 /**
  * An operator RCON command. `args` must carry exactly the count worker-rcon
  * requires for `command` ({@link RCON_OPERATOR_COMMAND_ARG_COUNTS}), each
@@ -130,14 +121,12 @@ export const rconCommandActionSchema = z
   });
 export type RconCommandAction = z.infer<typeof rconCommandActionSchema>;
 
-/** Kicks the player that triggered the rule (target resolved from the event). */
 export const kickActionSchema = z.strictObject({
   // Required: worker-rcon refuses `AdminKick` with a blank reason.
   reason: z.string().trim().min(1).max(RCON_TEXT_MAX),
 });
 export type KickAction = z.infer<typeof kickActionSchema>;
 
-/** Warns the player that triggered the rule (target resolved from the event). */
 export const warnActionSchema = z.strictObject({
   message: z.string().trim().min(1).max(RCON_TEXT_MAX),
 });
@@ -149,11 +138,6 @@ export const notifyAdminActionSchema = z.strictObject({
 });
 export type NotifyAdminAction = z.infer<typeof notifyAdminActionSchema>;
 
-// ---------------------------------------------------------------------------
-// Discriminated parsers
-// ---------------------------------------------------------------------------
-
-/** Parsed config shape per `condition_type`; the parser below returns the entry for its `type`. */
 export interface AutomationConditionConfigs {
   chat_keyword: ChatKeywordCondition;
   player_count: PlayerCountCondition;
@@ -161,7 +145,6 @@ export interface AutomationConditionConfigs {
   player_flag: PlayerFlagCondition;
 }
 
-/** Parsed config shape per `action_type`; the parser below returns the entry for its `type`. */
 export interface AutomationActionConfigs {
   rcon_command: RconCommandAction;
   kick: KickAction;
@@ -188,10 +171,7 @@ const ACTION_SCHEMAS: {
   notify_admin: notifyAdminActionSchema,
 };
 
-/**
- * Validates a raw `condition` jsonb against the schema for its `condition_type`.
- * The parsed data is typed by `type`, so callers that narrow `type` need no casts.
- */
+/** Validates a raw `condition` jsonb against the schema for its `condition_type`; the result is typed by `type`. */
 export function parseAutomationCondition<T extends AutomationConditionType>(
   type: T,
   raw: unknown,
@@ -199,10 +179,7 @@ export function parseAutomationCondition<T extends AutomationConditionType>(
   return CONDITION_SCHEMAS[type].safeParse(raw);
 }
 
-/**
- * Validates a raw `action` jsonb against the schema for its `action_type`.
- * The parsed data is typed by `type`, so callers that narrow `type` need no casts.
- */
+/** Validates a raw `action` jsonb against the schema for its `action_type`; the result is typed by `type`. */
 export function parseAutomationAction<T extends AutomationActionType>(
   type: T,
   raw: unknown,

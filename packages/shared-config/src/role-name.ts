@@ -3,9 +3,8 @@
  * `USA_Rifleman_01`, `RGF_SL_01`, `INS_Medic`. The numeric suffix is a
  * loadout variant (not a distinct kit) and the leading faction token varies
  * per faction (USA/RGF/MEA/INS/BAF/CAF/USMC) while the underlying kit is the
- * same across factions. This module strips both so `player_kit_time`
- * (DOSSIER-3) can key on a single faction-agnostic kit name instead of the
- * raw per-faction role-string.
+ * same across factions. This module strips both so `player_kit_time` can key on a single
+ * faction-agnostic kit name.
  */
 
 const KNOWN_FACTIONS: ReadonlySet<string> = new Set([
@@ -23,11 +22,8 @@ const NUMERIC_SUFFIX = /^\d+$/;
 /**
  * Normalize a raw Squad role-string into a faction-agnostic kit name.
  *
- * Strips the leading faction token (one of USA/RGF/MEA/INS/BAF/CAF/USMC) and
- * any trailing numeric loadout-variant suffix (e.g. `_01`), leaving the kit
- * identifier shared across factions (`Rifleman`, `SL`, `Medic`, `LAT`, `HAT`,
- * `AutoRifleman`, `Grenadier`, `Marksman`, `Machinegunner`, `Crewman`,
- * `Pilot`, `Sapper`, `UAV`, ...).
+ * Strips the leading faction token (one of USA/RGF/MEA/INS/BAF/CAF/USMC) and any trailing numeric
+ * loadout-variant suffix (e.g. `_01`), leaving the shared kit identifier (`Rifleman`, `SL`, `Medic`, ...).
  *
  * @param rawRole - The raw `Role:` field from `ListPlayers` (or `null`/`undefined`
  *   for a player without a role, e.g. between spawns).

@@ -1,27 +1,17 @@
 /**
- * Pure contract + evaluation engine for the GAME-2 (#81) team balancer.
+ * Pure contract + evaluation engine for the team balancer.
  *
- * The panel never plans a balance itself: the upstream SquadJS exporter
- * produces dry-run proposal snapshots and pushes them into the panel over the
- * inbound HMAC webhook. What lives here is everything both sides of the panel
- * need to agree on — the closed enums the database CHECKs and the API Zod
- * schemas are generated from, and the deterministic imbalance predicate the
- * API applies to a stored snapshot.
- *
- * Like `automation-engine.ts` (AUTO-1) this module performs no I/O, so the
- * same evaluation runs in an API handler today and in a worker later without a
- * second implementation drifting away from it.
- *
- * This module deliberately contains **no execution path**: #81 is review and
- * configuration only. A live team change would need a new
- * `RCON_OPERATOR_COMMANDS` entry, which a separate execute-mode issue owns.
+ * The upstream SquadJS exporter produces dry-run proposal snapshots and pushes them in over the
+ * inbound HMAC webhook; the panel never plans a balance itself. This module holds what both sides
+ * agree on: the closed enums the DB CHECKs and API Zod schemas derive from, and the deterministic
+ * imbalance predicate applied to a stored snapshot. It performs no I/O (like `automation-engine.ts`)
+ * and has deliberately no execution path: a live team change would need a new
+ * `RCON_OPERATOR_COMMANDS` entry.
  */
 
-/** Granularity of a stored snapshot: whole squads/groups, or single players. */
 export const BALANCER_PROPOSAL_MODES = ['squad', 'player'] as const;
 export type BalancerProposalMode = (typeof BALANCER_PROPOSAL_MODES)[number];
 
-/** What a single diff row addresses. */
 export const BALANCER_SUBJECT_TYPES = ['squad', 'group', 'player'] as const;
 export type BalancerSubjectType = (typeof BALANCER_SUBJECT_TYPES)[number];
 
@@ -39,7 +29,6 @@ export type BalancerProposalState = (typeof BALANCER_PROPOSAL_STATES)[number];
 export const BALANCER_PROPOSAL_STATUSES = ['open', 'reviewed', 'dismissed', 'superseded'] as const;
 export type BalancerProposalStatus = (typeof BALANCER_PROPOSAL_STATUSES)[number];
 
-/** Operator decisions recorded against a snapshot. */
 export const BALANCER_DECISIONS = ['acknowledge', 'veto', 'dismiss'] as const;
 export type BalancerDecision = (typeof BALANCER_DECISIONS)[number];
 
@@ -54,39 +43,33 @@ export type BalancerVetoReasonKind = (typeof BALANCER_VETO_REASON_KINDS)[number]
  */
 export const BALANCER_SCHEMA_VERSION = 1;
 
-/** The imbalance signals the panel evaluates, in evaluation order. */
 export const BALANCER_TRIGGER_KINDS = ['win_streak', 'ticket_diff', 'one_sided_rounds'] as const;
 export type BalancerTriggerKind = (typeof BALANCER_TRIGGER_KINDS)[number];
 
-/** The operator-configured trigger levels from `balancer_settings`. */
 export interface BalancerThresholds {
   winStreakThreshold: number;
   ticketDiffThreshold: number;
   oneSidedRoundsThreshold: number;
 }
 
-/** Column defaults of `balancer_settings`, mirrored for callers with no row yet. */
 export const DEFAULT_BALANCER_THRESHOLDS: BalancerThresholds = {
   winStreakThreshold: 3,
   ticketDiffThreshold: 150,
   oneSidedRoundsThreshold: 2,
 };
 
-/** The subset of an exporter snapshot's `signals` blob the panel evaluates. */
 export interface BalancerSignals {
   winStreak?: number | null;
   ticketDiff?: number | null;
   oneSidedRounds?: number | null;
 }
 
-/** One threshold that the snapshot's signals reached or exceeded. */
 export interface BalancerTriggerReason {
   kind: BalancerTriggerKind;
   observed: number;
   threshold: number;
 }
 
-/** Verdict for one snapshot: is the match imbalanced, and on which signals. */
 export interface BalancerSignalEvaluation {
   triggered: boolean;
   reasons: BalancerTriggerReason[];

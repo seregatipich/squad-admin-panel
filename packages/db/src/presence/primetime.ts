@@ -77,15 +77,7 @@ export function resolveTimezoneOffsetMinutes(
   return ianaOffsetMinutes(timezone, at) ?? 0;
 }
 
-/**
- * Buckets connected time into the 24 local hours of the day.
- *
- * `offsetMinutes` is either a fixed UTC offset or a function resolving the
- * offset in effect at a given UTC instant, so an IANA zone whose DST
- * transition falls inside the window is bucketed with the right offset on
- * each side of it. A segment never spans a local-hour boundary, and the
- * offset is sampled at the segment start.
- */
+/** Buckets connected time into the 24 local hours of the day. */
 export function bucketSessionsByLocalHour(
   sessions: PrimetimeSession[],
   offsetMinutes: number | ((atMs: number) => number),

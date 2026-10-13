@@ -89,9 +89,7 @@ describe('handleChat', () => {
     expect(channel).toBe(LIVE_BUS_CHANNEL);
     expect(JSON.parse(payload as string)).toEqual(frame);
     expect((db as unknown as { insert: unknown }).insert).not.toHaveBeenCalled();
-    // The frame must be labeled with the pipeline that actually carried it,
-    // not hardcoded to 'log' — RCON-origin messages were mislabeled and
-    // filtered out incorrectly by the panel's «Источник» filter (#470).
+    // The frame is labeled with the pipeline that carried it (rcon), not hardcoded to 'log'.
     expect(frame.data.source).toBe('rcon');
   });
 

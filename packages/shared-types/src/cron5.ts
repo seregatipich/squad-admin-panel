@@ -60,7 +60,6 @@ function parseField(raw: string, min: number, max: number): number[] | null {
   return Array.from(values).sort((a, b) => a - b);
 }
 
-/** Parses a 5-field cron expression. Throws on any malformed/unsupported field. */
 export function parseCron5(expression: string): Cron5Expression {
   const fields = expression.trim().split(/\s+/);
   if (fields.length !== 5) {
@@ -86,7 +85,6 @@ export function parseCron5(expression: string): Cron5Expression {
   };
 }
 
-/** True when `expression` parses as a valid 5-field cron expression. */
 export function isValidCron5(expression: string): boolean {
   try {
     parseCron5(expression);
@@ -96,7 +94,6 @@ export function isValidCron5(expression: string): boolean {
   }
 }
 
-/** Whether `date` (evaluated in UTC) matches a parsed cron expression. */
 export function cron5Matches(expr: Cron5Expression, date: Date): boolean {
   const minute = date.getUTCMinutes();
   const hour = date.getUTCHours();
@@ -151,17 +148,13 @@ export function expandCron5Occurrences(
 }
 
 /**
- * Day-level cap for {@link findLastCron5Occurrence}: how many calendar days,
- * scanning backward from `to`, it will inspect before giving up. Unlike
- * {@link expandCron5Occurrences}'s minute-by-minute forward scan — which caps
- * out at {@link MAX_EXPANSION_MINUTES} (~40 days) and therefore can never find
- * an occurrence of a quarterly/annual cron expression once the caller's
- * cursor falls further behind `to` than that — a day-level backward scan is
- * cheap enough (at most a few thousand day checks) to cover a multi-year gap.
+ * Day-level cap for {@link findLastCron5Occurrence}: how many calendar days, scanning backward
+ * from `to`, it inspects before giving up. Unlike the minute-by-minute forward scan of
+ * {@link expandCron5Occurrences} (capped at ~40 days), a day-level scan is cheap enough
+ * to cover a multi-year gap, so quarterly/annual expressions are still found.
  */
 const MAX_LOOKBACK_DAYS = 366 * 5;
 
-/** True when `date`'s calendar fields (UTC) match the day-portion of `expr` (month, day-of-month, day-of-week). */
 function cron5DayMatches(expr: Cron5Expression, date: Date): boolean {
   const month = date.getUTCMonth() + 1;
   if (expr.month && !expr.month.includes(month)) return false;
@@ -175,20 +168,13 @@ function cron5DayMatches(expr: Cron5Expression, date: Date): boolean {
 }
 
 /**
- * Finds the single most recent occurrence of `expression` in `[from, to]`
- * (inclusive, UTC), or `null` when none falls in that window. Used by the
- * scheduler ticks' `resolveCronDueOccurrence` (due-occurrence.ts), which only
- * ever need the latest missed occurrence to fire the tick once and advance
- * the cursor past it.
+ * Finds the most recent occurrence of `expression` in `[from, to]` (inclusive, UTC), or `null`.
+ * Used by the scheduler ticks' `resolveCronDueOccurrence`, which only needs the latest missed
+ * occurrence to fire once and advance the cursor.
  *
- * Scans backward one calendar day at a time from `to`'s day toward `from`'s
- * day (bounded by {@link MAX_LOOKBACK_DAYS}), cheaply testing only the
- * month/day-of-month/day-of-week fields per day; once a day's date fields
- * match, every matching hour:minute in that day is checked in descending
- * order (clamped to `[from, to]` for the first and last day) and the first
- * hit — the latest one — is returned immediately. This makes the cost
- * independent of how long `from` has trailed behind `to`, unlike
- * {@link expandCron5Occurrences}'s minute-granularity forward scan.
+ * Scans backward one calendar day at a time from `to`, testing only the date fields; on a
+ * matching day every hour:minute is checked in descending order (clamped to `[from, to]`)
+ * and the first hit is returned, so the cost does not depend on how far `from` trails `to`.
  */
 export function findLastCron5Occurrence(expression: string, from: Date, to: Date): Date | null {
   if (from.getTime() > to.getTime()) return null;
@@ -234,7 +220,7 @@ const PROBE_WINDOW_MINUTES = 31 * 24 * 60;
 /**
  * Smallest gap, in whole minutes, between two consecutive occurrences of
  * `expression` — the anti-spam floor used to reject too-frequent broadcast
- * rotations (MSG-4, #187). Occurrences are expanded over a fixed 31-day UTC
+ * rotations. Occurrences are expanded over a fixed 31-day UTC
  * probe window (all of December 2024) so the result is deterministic and
  * independent of "now"; the window is half-open so a strictly monthly
  * expression yields a single occurrence.

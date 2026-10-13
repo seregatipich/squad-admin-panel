@@ -434,7 +434,6 @@ describeIfDb('recomputeDailyPresence rewrites only what changed', () => {
     expect(changed[1]?.xmin).not.toBe(first[1]?.xmin);
     expect(changed[1]?.online_seconds).toBe(7200);
 
-    // A day the sessions no longer produce is removed.
     await sql`DELETE FROM player_sessions WHERE connected_at = '2026-07-04T10:00:00.000Z'`;
     expect(await recomputeDailyPresence(sql, window)).toBe(1);
     expect((await rowVersions()).map((row) => row.day)).toEqual(['2026-07-05']);
@@ -454,8 +453,8 @@ describeIfDb('recomputeDailyPresence with a session that connected long before t
       expect.objectContaining({ player_id: PLAYER_A, day: '2026-07-09', online_seconds: 86_400 }),
     ]);
 
-    // The RCON worker closes a session left open across an outage at its
-    // first poll after reconnecting, days after it connected.
+    // The RCON worker closes a session left open across an outage at its first poll after
+    // reconnecting, days after it connected.
     await sql`
       UPDATE player_sessions
       SET disconnected_at = ${NOW.toISOString()}::timestamptz,

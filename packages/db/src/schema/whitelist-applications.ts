@@ -13,20 +13,7 @@ import {
 import { players } from './players.js';
 import { roles } from './roles.js';
 
-/**
- * Public whitelist/VIP application portal (WL-3, #67). A row is created either
- * by an anonymous public submission (`source='public'`) or by a panel operator
- * (`source='panel'`), and reviewed via the panel approval workflow. Approving a
- * `pending` row grants the resolved role to the matching `players` row —
- * optionally time-bounded via `players.role_expires_at` (mirrored here in
- * `grantedUntil`), which the existing `worker-role-expirer` later clears.
- *
- * `verified` is true when the application was submitted from a Steam login for
- * that same SteamID64 (ownership proven); an anonymous submission names an
- * arbitrary SteamID and stays unverified. The partial unique indexes allow one
- * `pending` application per SteamID64 per verification state, so a stranger's
- * anonymous application can never block the owner's verified one (#52).
- */
+/** Public whitelist/VIP application portal. */
 export const whitelistApplications = pgTable(
   'whitelist_applications',
   {

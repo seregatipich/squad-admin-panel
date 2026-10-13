@@ -13,13 +13,8 @@ import {
 import { roles } from './roles.js';
 
 /**
- * VIP privilege tiers catalog (VIPSUB-3).
- *
- * A tier is a sellable package that maps to an existing RBAC role. Squad queue
- * priority is binary (`reserve`), so tiers differ by the composition of their
- * role's squad permissions and panel perks — captured in {@link vipTiers.description}.
- * Granting a tier means granting its {@link vipTiers.roleId} role through VIPSUB-1
- * (using the tier's {@link vipTiers.defaultDays} when present).
+ * VIP privilege tiers catalog (VIPSUB-3). A tier is a sellable package that maps to an existing
+ * RBAC role.
  */
 export const vipTiers = pgTable(
   'vip_tiers',
@@ -32,12 +27,7 @@ export const vipTiers = pgTable(
     description: text('description'),
     /** Default subscription length in days applied on grant; NULL means no default. */
     defaultDays: integer('default_days'),
-    /**
-     * Bonus-point price in the internal privilege shop (ECON-6). NULL means the
-     * tier is not purchasable. A non-NULL price requires {@link vipTiers.defaultDays}
-     * (enforced by `vip_tiers_price_requires_days_chk`), because a purchase is
-     * always a timed grant.
-     */
+    /** Bonus-point price in the internal privilege shop. NULL means the tier is not purchasable. */
     priceBonuses: integer('price_bonuses'),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),

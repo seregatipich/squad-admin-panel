@@ -6,20 +6,14 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
 const ADVISORY_LOCK_NAMESPACE = 0x5351_0000;
-/**
- * Joins a package database name to a clone's slot label. Namespaces are
- * single-underscore snake_case, so a double underscore can only ever start a
- * clone suffix and a sweep can tell a run's clones from another namespace.
- */
+/** Joins a package database name to a clone's slot label. */
 const CLONE_SEPARATOR = '__';
 const CLONE_SLOT_RE = /^[a-z0-9]+$/;
 const PACKAGE_DATABASE_NAME_RE = /^sqworker_[0-9a-f]{12}_[a-z0-9]+(?:_[a-z0-9]+)*$/;
-// SQLSTATE 42P04: the slot's clone already exists, created by an earlier file
-// that ran in the same Vitest worker slot.
+// SQLSTATE 42P04: the slot's clone already exists, created by an earlier file that ran in the same
+// Vitest worker slot.
 const DUPLICATE_DATABASE = '42P04';
-// SQLSTATE 55006: another session is connected to the template. PostgreSQL
-// already waits ~5 s for it to leave (and stops autovacuum on the template)
-// before raising this, so a few retries cover a transient connection.
+// SQLSTATE 55006: another session is connected to the template.
 const OBJECT_IN_USE = '55006';
 const CLONE_ATTEMPTS = 3;
 /** The package's real migration folder, as applied in production. */
@@ -68,11 +62,7 @@ async function releaseLock(sql: SqlClient, keys: readonly [number, number]): Pro
   if (!row?.released) throw new Error('isolated package test database lock was lost');
 }
 
-/**
- * Removes a crashed run's template and clones. A run's session advisory lock
- * is held for as long as its template lives, so a lock this sweep can take
- * belongs to a process that is gone.
- */
+/** Removes a crashed run's template and clones. */
 async function sweepStalePackageDatabases(sql: SqlClient, namespace: string): Promise<void> {
   const pattern = `^sqworker_([0-9a-f]{12})_${namespace}(?:${CLONE_SEPARATOR}[a-z0-9]+)?$`;
   const rows = await sql<{ datname: string; run_id: string }[]>`
@@ -95,9 +85,9 @@ async function sweepStalePackageDatabases(sql: SqlClient, namespace: string): Pr
 }
 
 /**
- * Copies the migration folder into a temporary directory whose journal stops at
- * `lastTag`, so a test can build the schema a production database had before a
- * later migration and then apply the real folder on top of it.
+ * Copies the migration folder into a temporary directory whose journal stops at `lastTag`, so a
+ * test can build the schema a production database had before a later migration and then apply the
+ * real folder on top of it.
  *
  * @param lastTag - Journal tag of the last migration to keep, e.g. `0114_chat_source_rcon`.
  * @returns The truncated folder and a cleanup that removes it.
@@ -124,11 +114,6 @@ async function truncatedMigrationsFolder(
 
 /**
  * Creates and migrates a database isolated from every other Turbo package.
- * A session advisory lock preserves live databases while a later run of the
- * same package removes strict-name leftovers from a crashed process.
- *
- * The database can serve as the template of {@link clonePackageTestDatabase};
- * `drop()` then removes its clones as well.
  *
  * @param baseUrl - Any URL on the target PostgreSQL server.
  * @param namespace - Lowercase snake_case suffix naming the owning test.
@@ -168,9 +153,8 @@ export async function createIsolatedPackageTestDatabase(
     await admin.unsafe(`CREATE DATABASE "${name}"`);
 
     const url = databaseUrl(baseUrl, name);
-    // Loaded here, not at module scope: every test file's setup imports this
-    // module for clonePackageTestDatabase(), and drizzle's migrator alone costs
-    // it about 0.3 s per file.
+    // Loaded here, not at module scope: every test file's setup imports this module for
+    // clonePackageTestDatabase(), and drizzle's migrator alone costs it about 0.3 s per file.
     const [{ drizzle }, { migrate }] = await Promise.all([
       import('drizzle-orm/postgres-js'),
       import('drizzle-orm/postgres-js/migrator'),
@@ -230,16 +214,6 @@ export async function createIsolatedPackageTestDatabase(
 
 /**
  * Gives one Vitest worker slot its own copy of a migrated package database.
- *
- * `CREATE DATABASE … TEMPLATE` copies the template at the storage layer in a
- * fraction of a second, where replaying every migration takes seconds. Files
- * that run at the same time always occupy different slots, so they never
- * share rows; files that run one after another in one slot reuse its clone,
- * exactly as every file of a package used to share one database. The clone is
- * not dropped here: the template's `drop()` and the crashed-run sweep of
- * {@link createIsolatedPackageTestDatabase} both remove it.
- *
- * Nothing may stay connected to the template, or PostgreSQL refuses the copy.
  *
  * @param templateUrl - URL of a database created by
  *   {@link createIsolatedPackageTestDatabase}.

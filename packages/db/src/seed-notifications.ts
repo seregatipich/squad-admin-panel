@@ -20,10 +20,8 @@ export interface SeedNotificationInput {
 }
 
 /**
- * Materializes one AUTO-3 alert event per matching player/channel
- * subscription and publishes the same recipient-scoped frame to the live bus.
- * The alert rule is the delivery policy (severity/channels); the subscription
- * is the recipient opt-in. Missing rules or subscriptions are a safe no-op.
+ * Materializes one AUTO-3 alert event per matching player/channel subscription and publishes the
+ * same recipient-scoped frame to the live bus.
  */
 export async function notifySeedSubscribers(
   db: DatabaseClient,
@@ -45,9 +43,9 @@ export async function notifySeedSubscribers(
     (rule) => (rule.config as SeedAlertRuleConfig).eventKind === input.eventKind,
   );
 
-  // At most one alert event per subscription: when several enabled custom
-  // rules match the same event kind and channel, the first one found wins
-  // rather than duplicating the event per matching rule.
+  // At most one alert event per subscription: when several enabled custom rules match the same
+  // event kind and channel, the first one found wins rather than duplicating the event per matching
+  // rule.
   const events: Array<{ ruleId: string; severity: 'info'; payload: Record<string, unknown> }> = [];
   for (const subscription of subscriptions) {
     const rule = matchingRules.find((candidate) => {
@@ -70,8 +68,8 @@ export async function notifySeedSubscribers(
 
   if (events.length === 0) return 0;
 
-  // A single batched insert instead of one INSERT per subscription avoids
-  // partial materialization if the statement fails partway through.
+  // A single batched insert instead of one INSERT per subscription avoids partial materialization
+  // if the statement fails partway through.
   await db.insert(alertEvents).values(events);
   await Promise.all(
     events.map((event) =>

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-/** Lifecycle statuses of a ban appeal, as returned by `GET /api/v1/appeals`. */
 export const appealStatusSchema = z.enum(['pending', 'in_review', 'approved', 'rejected']);
 
 /** A ban appeal's lifecycle status. */
@@ -19,7 +18,6 @@ export const APPEAL_TRANSITIONS: Readonly<Record<AppealStatus, readonly AppealSt
   rejected: [],
 };
 
-/** One appeal row of the moderation queue (`GET /api/v1/appeals`). */
 export const appealItemSchema = z.object({
   id: z.string(),
   number: z.number().int(),
@@ -47,7 +45,6 @@ export const appealItemSchema = z.object({
   handler: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
 });
 
-/** Paginated response of `GET /api/v1/appeals`. */
 export const appealListResponseSchema = z.object({
   items: z.array(appealItemSchema),
   total: z.number().int().nonnegative(),

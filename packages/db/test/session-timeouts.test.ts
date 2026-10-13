@@ -204,9 +204,9 @@ describeIfDb('migrator lock timeout', () => {
     const isLocked = new Promise<void>((resolve) => {
       locked = resolve;
     });
-    // The journal table is read first by every migrate() run, whatever is
-    // pending, so an open ACCESS EXCLUSIVE lock on it stands in for an
-    // api/worker transaction the migration queues behind.
+    // The journal table is read first by every migrate() run, whatever is pending, so an open
+    // ACCESS EXCLUSIVE lock on it stands in for an api/worker transaction the migration queues
+    // behind.
     const holding = holder.begin(async (tx) => {
       await tx.unsafe('LOCK TABLE drizzle.__drizzle_migrations IN ACCESS EXCLUSIVE MODE');
       locked();

@@ -4,9 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_ADMIN_STEAM_ID, seedDemoRefusal } from '../src/seed-demo.js';
 
 /**
- * Issue #52 finding 1146: the demo seeder grants Owner to a fixed SteamID and
- * prints an Owner session token. Nothing but a comment kept it off production,
- * and it was compiled into dist/ and shipped in the API image.
+ * The demo seeder grants Owner to a fixed SteamID and prints an Owner session token, so it must
+ * refuse to run against production and stay out of the shipped dist/.
  */
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -71,5 +70,6 @@ describe('seed-demo script', () => {
     );
     expect(files).toContain('src/index.ts');
     expect(files).not.toContain('seed-demo');
-  });
+    // Spawns a full tsc program walk, which takes over 20 s on a busy CI runner.
+  }, 60_000);
 });

@@ -17,16 +17,14 @@ export const serverCreateInput = z
     beacon_port: z.number().int().min(1024).max(65_535),
     rcon_port: z.number().int().min(1024).max(65_535),
     // Interpolated into the Squad command line (RCONIP=/MULTIHOME=) by the
-    // bridge, so only a bare IP literal is accepted (#52).
+    // bridge, so only a bare IP literal is accepted.
     multihome: z.union([z.ipv4(), z.ipv6()]).default('0.0.0.0'),
     max_players: z.number().int().min(1).max(100).default(100),
     tickrate: z.number().int().min(10).max(120).default(50),
-    // Launch-arg and cgroup knobs: only their "unset" value is accepted (kept
-    // for existing clients that send the defaults). Except for the memory
-    // limits, the container is never started with them, so a real value is
-    // rejected rather than stored as if it were in force (#53). The memory
-    // limits are applied but set through PUT /servers/:id/settings after
-    // creation (#157), so creation takes only null for them as well.
+    // Launch-arg and cgroup knobs: only their "unset" value is accepted (kept for existing clients
+    // that send the defaults); a real value is rejected rather than stored as if it were in force.
+    // The memory limits are applied but set through PUT /servers/:id/settings after creation,
+    // so creation takes only null for them as well.
     extra_args: z.literal('').optional(),
     launch_args_override: z.null().optional(),
     cpu_affinity: z.null().optional(),
@@ -57,7 +55,7 @@ export type ServerRuntime = z.infer<typeof serverRuntime>;
 /**
  * Hostname or IP literal the panel dials for RCON/A2S/SSH — no scheme, no
  * port, no spaces, and never the panel host itself (loopback, link-local,
- * single-label service names; see {@link isRestrictedNetworkHost}, #30).
+ * single-label service names; see {@link isRestrictedNetworkHost}).
  */
 export const rconHostString = z
   .string()
@@ -73,7 +71,7 @@ export const rconHostString = z
  * An RCON password as stored in the target's `Rcon.cfg`. It is sent verbatim
  * as the body of the SERVERDATA_AUTH packet, so control characters are
  * refused: CR/LF/NUL let a password smuggle line-protocol commands into
- * whatever service the host/port really points at (#30, finding #333).
+ * whatever service the host/port really points at.
  */
 export const rconPasswordString = z
   .string()
@@ -159,7 +157,6 @@ export const logSourceUpsertInput = z.strictObject({
 });
 export type LogSourceUpsertInput = z.infer<typeof logSourceUpsertInput>;
 
-/** Live state worker-log-ingest publishes to Redis `log-source:status:<server id>`. */
 export const logSourceStatus = z.looseObject({
   state: z.enum(['connecting', 'connected', 'error']),
   ts: z.string(),
@@ -170,7 +167,6 @@ export const logSourceStatus = z.looseObject({
 });
 export type LogSourceStatus = z.infer<typeof logSourceStatus>;
 
-/** Redis key carrying {@link logSourceStatus} for one server. */
 export function logSourceStatusKey(serverId: string): string {
   return `log-source:status:${serverId}`;
 }

@@ -5,10 +5,9 @@ import { createIsolatedPackageTestDatabase } from './helpers/isolated-database.j
 import { migrationBySlug } from './helpers/migration-by-slug.js';
 
 /**
- * Columns whose value set is closed in code (reload outcome, chat command
- * response source, Discord event type, message template category and locale,
- * server ports) get a CHECK, added NOT VALID: it guards every later write
- * without failing the deploy on a row an older release stored.
+ * Columns whose value set is closed in code (reload outcome, chat command response source, Discord
+ * event type, message template category and locale, server ports) get a CHECK, added NOT VALID: it
+ * guards every later write without failing the deploy on a row an older release stored.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;

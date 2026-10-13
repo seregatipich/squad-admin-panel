@@ -2,8 +2,8 @@ import type postgres from 'postgres';
 import type { DayRange } from './aggregate.js';
 
 /**
- * The one season the leaderboard aggregator should materialise on a tick,
- * expressed as a ready-to-use `recomputeLeaderboardPeriod` input.
+ * The one season the leaderboard aggregator should materialise on a tick, expressed as a
+ * ready-to-use `recomputeLeaderboardPeriod` input.
  */
 export interface SeasonRecomputeTarget {
   id: string;
@@ -12,8 +12,8 @@ export interface SeasonRecomputeTarget {
   /** The season's start day, in UTC — the `period_start` its rows are keyed by. */
   periodStart: string;
   /**
-   * Inclusive UTC day window: `fromDay` is the day of `starts_at`, `toDay` the
-   * day of the last instant before `ends_at` (see {@link loadSeasonTarget}).
+   * Inclusive UTC day window: `fromDay` is the day of `starts_at`, `toDay` the day of the last
+   * instant before `ends_at` (see {@link loadSeasonTarget}).
    */
   range: DayRange;
 }
@@ -78,14 +78,8 @@ export async function loadActiveSeasonTarget(
 }
 
 /**
- * Loads one season's recompute target by id, whatever its status — the
- * scheduler uses it for the last recompute right before finalisation (#1110).
- *
- * `ends_at` is an **exclusive instant** everywhere: the scheduler freezes a
- * season once `now >= ends_at`, so the last day that can hold season data is
- * the UTC day of `ends_at - 1 ms`. The UI stores a chosen end date as
- * `D T00:00Z`, which therefore makes `D - 1` the last counted day; a mid-day
- * `ends_at` still counts its own day.
+ * Loads one season's recompute target by id, whatever its status — the scheduler uses it for the
+ * last recompute right before finalisation.
  *
  * @param sql - postgres.js connection.
  * @param seasonId - season primary key.

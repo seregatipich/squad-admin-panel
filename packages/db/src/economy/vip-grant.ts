@@ -48,8 +48,8 @@ export type VipGrantPlan =
  * (balance floor, role collisions — where a timed role past its expiry counts
  * as no role, even before worker-role-expirer clears it — "extend from the
  * later of now and the current expiry") are testable without a database and are shared by the
- * privilege shop (ECON-6), self-service purchases and the subscription
- * renewal tick (VIPSUB-5).
+ * privilege shop, self-service purchases and the subscription
+ * renewal tick.
  *
  * @param state buyer's balance and current role assignment
  * @param tier resolved tier: role, period length and price
@@ -85,7 +85,7 @@ export function planVipGrant(
 }
 
 /**
- * How long before a subscriber's role expires the subscription is billed (#364).
+ * How long before a subscriber's role expires the subscription is billed.
  *
  * The role-expiry tick runs every minute and the renewal tick every hour, so a
  * billing date equal to the role expiry let the role lapse — and Admins.cfg

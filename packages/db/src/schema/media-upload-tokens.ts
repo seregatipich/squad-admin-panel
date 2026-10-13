@@ -10,24 +10,7 @@ export const MEDIA_UPLOAD_TOKEN_TARGET_TYPES = [
 ] as const;
 export type MediaUploadTokenTargetType = (typeof MEDIA_UPLOAD_TOKEN_TARGET_TYPES)[number];
 
-/**
- * One-time delegated-upload credentials (VIDEO-3, #159). A panel admin mints a
- * token, hands the resulting `/upload/<token>` link to an outside player, and
- * that player uploads a single file without any panel session.
- *
- * The raw token is returned to the minter exactly once and is never persisted:
- * only `tokenHash` (hex sha-256 of the raw value) is stored, so a database
- * leak cannot be replayed into upload capability. Single use is enforced by
- * the database rather than the application — redemption is a conditional
- * `UPDATE ... SET used_at = now() WHERE used_at IS NULL AND expires_at > now()
- * RETURNING id`, so two concurrent uploads can never both win the row.
- *
- * `targetEntityType`/`targetEntityId` optionally pre-bind the token to the
- * evidence target (a ban, a player, …) so the uploaded file auto-attaches via
- * `media_links` (VIDEO-2, #158); the CHECK keeps them set or unset together.
- * `issuedByPlayerId` is `SET NULL` on the minter's deletion so provenance of
- * already-uploaded evidence survives.
- */
+/** One-time delegated-upload credentials. */
 export const mediaUploadTokens = pgTable(
   'media_upload_tokens',
   {

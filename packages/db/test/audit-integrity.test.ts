@@ -4,9 +4,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Issue #50 (#1251/#1064): the audit_log hash chain covered only
- * action/target/context/created_at::text, and neither audit_log nor
- * config_versions blocked TRUNCATE (row-level deny triggers never fire on it).
+ * Issue : the audit_log hash chain covered only action/target/context/created_at::text, and neither
+ * audit_log nor config_versions blocked TRUNCATE (row-level deny triggers never fire on it).
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;

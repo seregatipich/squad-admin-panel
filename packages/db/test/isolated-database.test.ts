@@ -32,8 +32,8 @@ describeIfDb('isolated package test database recovery', () => {
     if (!BASE_URL) throw new Error('test database was not configured');
 
     const namespace = 'recovery_regression';
-    // Sweeping is about names and locks, not schema: stopping at the first
-    // migration saves replaying the whole chain twice.
+    // Sweeping is about names and locks, not schema: stopping at the first migration saves
+    // replaying the whole chain twice.
     const options = { throughMigration: '0000_init' };
     const staleName = `sqworker_${randomBytes(6).toString('hex')}_${namespace}`;
     const staleClone = `${staleName}__w1`;
@@ -67,8 +67,8 @@ describeIfDb('isolated package test database recovery', () => {
 });
 
 describeIfDb('package test database clones', () => {
-  // Slot labels no Vitest pool slot (`w<n>`) uses, so these clones of the
-  // run's own template never touch a database another test file is using.
+  // Slot labels no Vitest pool slot (`w<n>`) uses, so these clones of the run's own template never
+  // touch a database another test file is using.
   const slot = (label: string) => `t${label}${randomBytes(4).toString('hex')}`;
   const created: PackageTestDatabaseClone[] = [];
   let templateUrl: string;
