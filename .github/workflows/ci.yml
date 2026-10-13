@@ -1,10 +1,11 @@
 name: ci
-# Verification runs on ephemeral GitHub-hosted Ubuntu VMs (the repository is
-# private: its hosted minutes count against the plan's quota) and only for what reaches `master` — a
-# fast-forward promotion of `dev` — or a manual dispatch. `dev` itself deploys
-# straight to the development stand without tests (deploy.yml);
-# the local pre-push hook is the fast first check and this workflow is the
-# authoritative one (CLAUDE.md → "CI gate").
+
+# The authoritative gate: runs on every push to master (a fast-forward from dev,
+# CLAUDE.md) and by hand. Both jobs run on the self-hosted `squad-ci` runners on
+# the stand host (scripts/install-ci-runner.sh): the pnpm store, the Turbo cache,
+# the Go caches and Docker's layer cache stay on the machine between runs, so a
+# run only pays for what changed. Containers a job starts get explicit CPU and
+# memory limits so CI cannot starve the stand. docs/development/ci.md.
 on:
   push:
     branches: [master]
@@ -14,653 +15,193 @@ permissions:
   contents: read
 
 concurrency:
-  # Only the newest SHA of a ref matters; nothing deploys from this workflow,
-  # so cancelling a superseded run loses nothing.
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # In the gha-ci user's home (scripts/install-ci-runner.sh): outside the
+  # checkout, so it survives between runs.
+  TURBO_CACHE_DIR: /var/lib/gha-ci/.cache/turbo
+  TURBO_TELEMETRY_DISABLED: '1'
+  GOFLAGS: -buildvcs=false
+
 jobs:
-  # Enforces the branch model (see CLAUDE.md) and runs the harness's own
-  # contract suites.
-  branch-guard:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  # Repository policy, static analysis, the Go bridge and the release images.
+  checks:
+    runs-on: [self-hosted, squad-ci]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Audit master ancestry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        # fetch-depth: 0 above already fetched every branch, so origin/dev needs no credentials here.
+
+      - name: Require master to come from dev
+        if: github.event_name == 'push'
         run: |
-          if git merge-base --is-ancestor "$GITHUB_SHA" origin/dev; then
-            echo "OK: master tip is contained in dev"
-          else
-            echo "::error::master received commit $GITHUB_SHA that is NOT reachable from dev — the branch model was bypassed (see CLAUDE.md). Reconcile by merging origin/master into dev via a work branch, and investigate how the push happened."
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/dev || {
+            echo "::error::master received ${GITHUB_SHA}, which is not on dev: the branch model was bypassed (CLAUDE.md)."
             exit 1
-          fi
-      - name: Install gitleaks
+          }
+
+      - name: Scan for secrets (gitleaks)
         env:
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
-          asset="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${asset}"
-          echo "${GITLEAKS_SHA256}  ${asset}" | sha256sum -c -
-          tar -xzf "$asset" gitleaks
-          rm -f "$asset"
-          echo "$PWD" >> "$GITHUB_PATH"
-      # The one gitleaks scan of the run (lint used to install and run its own copy).
-      - name: Scan for secrets
-        run: gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1
-      # One step runs every contract suite (scripts/test-repo-contracts.sh): all of
-      # them run even after one fails, and the failures are listed at the end.
-      # It follows the gitleaks install because the pre-push-checklist suite
-      # needs gitleaks on PATH.
-      - name: Run repository contract suites
-        run: bash scripts/test-repo-contracts.sh
+          bin="${RUNNER_TOOL_CACHE}/gitleaks-${GITLEAKS_VERSION}"
+          if [[ ! -x "${bin}/gitleaks" ]]; then
+            asset="${RUNNER_TEMP}/gitleaks.tar.gz"
+            curl -sSfL -o "${asset}" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+            echo "${GITLEAKS_SHA256}  ${asset}" | sha256sum -c -
+            mkdir -p "${bin}"
+            tar -xzf "${asset}" -C "${bin}" gitleaks
+          fi
+          "${bin}/gitleaks" git --config .github/gitleaks.toml --no-banner --redact --exit-code 1
+          # The pre-push checklist contract (scripts/test-repo-contracts.sh) runs gitleaks too.
+          echo "${bin}" >> "${GITHUB_PATH}"
 
-  lint:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+      - name: Lint the workflows (actionlint, zizmor)
+        run: |
+          docker run --rm --cpus 1 -v "${PWD}:/repo:ro" -w /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -no-color
+          docker run --rm --cpus 1 -v "${PWD}:/repo:ro" -w /repo \
+            ghcr.io/zizmorcore/zizmor:1.30.1@sha256:a2eb396d886c053073405c7a980f2139ba2248ec172243cfa3841e57196e8101 \
+            --offline --no-progress --min-severity medium .github
+
       - uses: ./.github/actions/setup-node-pnpm
-      # typecheck builds every dependency first (`^build`); the previous
-      # master run's Turbo cache turns most of that into cache hits.
-      - name: Restore the Turbo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-lint-${{ github.sha }}
-          restore-keys: turbo-lint-
+
       - run: pnpm exec biome check . --error-on-warnings
-      - name: Run solve-issues runner tests
-        run: pnpm run solve:issues:test
       - run: pnpm turbo run typecheck --concurrency=4
-      # Needs the packages' declaration output, which the typecheck above has
-      # just built; rules and rationale: docs/development/code-style.md.
-      - name: Type-aware lint
-        run: pnpm run lint:types
-      # The two vulnerability scans below and the SBOM are warn-only: the known advisories are worked
-      # down in remediation waves first. To make a scan blocking, drop its `continue-on-error`.
-      - name: pnpm audit of the production dependencies (warn-only)
+      - run: pnpm run lint:types
+      - run: pnpm run solve:issues:test
+      - run: bash scripts/test-repo-contracts.sh
+
+      - name: Dependency advisories (warn-only)
         continue-on-error: true
         run: |
           pnpm audit --prod --audit-level=high || {
-            echo "::warning title=pnpm audit::the production dependencies have high or critical advisories (warn-only, see the step log)"
+            echo "::warning title=pnpm audit::the production dependencies have high or critical advisories"
             exit 1
           }
-      # Pinned by version and checksum; bump both together by hand (Dependabot does not track them).
-      - name: OSV scan of pnpm-lock.yaml (warn-only)
-        continue-on-error: true
-        env:
-          OSV_SCANNER_VERSION: 2.6.0
-          OSV_SCANNER_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/bridge/go.mod
+          cache: false
+      - name: Go bridge (vet, race tests, govulncheck, static build)
+        working-directory: apps/bridge
         run: |
-          binary="${RUNNER_TEMP}/osv-scanner"
-          curl -sSfL -o "${binary}" "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
-          echo "${OSV_SCANNER_SHA256}  ${binary}" | sha256sum -c -
-          chmod +x "${binary}"
-          "${binary}" scan source --lockfile pnpm-lock.yaml || {
-            echo "::warning title=OSV::pnpm-lock.yaml has packages with known vulnerabilities (warn-only, see the step log)"
+          go vet ./...
+          go test -race -count=1 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o bin/panel-host-bridge ./cmd/panel-host-bridge
+          if ldd bin/panel-host-bridge >/dev/null 2>&1; then
+            echo "::error::panel-host-bridge is dynamically linked"
             exit 1
-          }
-      # SBOM of the workspace (SLSA level 1 provenance material). The images carry no BuildKit
-      # attestations on purpose (docker/docker-bake.hcl keeps their digests stable), so the SBOM is
-      # produced from the lockfiles instead. node_modules is excluded so syft reads pnpm-lock.yaml.
-      - name: Generate the SBOM (master only, warn-only)
-        id: sbom
-        if: github.ref == 'refs/heads/master'
-        continue-on-error: true
-        env:
-          SYFT_IMAGE: anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa
-        run: |
-          docker run --rm -v "${GITHUB_WORKSPACE}:/src:ro" -v "${RUNNER_TEMP}:/out" "${SYFT_IMAGE}" \
-            dir:/src --exclude '**/node_modules/**' \
-            --source-name squad-admin-panel --source-version "${GITHUB_SHA}" \
-            -o cyclonedx-json=/out/sbom.cdx.json
-      - name: Upload the SBOM
-        if: steps.sbom.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: sbom-cyclonedx
-          path: ${{ runner.temp }}/sbom.cdx.json
-          if-no-files-found: error
-          retention-days: 30
+          fi
 
-  # The API suite is split by test file over four VMs. It needs no build and no
-  # migration step: the harness builds its template database from the SQL
-  # migrations itself, and vitest resolves every @squad/* import to its source
-  # through the packages' `development` export condition.
-  test-api:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5]
-    services:
-      # Dynamic host ports (Docker assigns a free one); the resolved ports are
-      # read back below via the job.services context. tmpfs keeps an interrupted
-      # job from leaving anonymous volumes behind.
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+      # Shares Docker's layer cache with the stand deploy, which already built
+      # this commit on dev: the release images are normally a cache hit. They
+      # are tagged under squad-ci/ so the deploy's image pruning never sees them.
+      - name: Build the images
         env:
-          POSTGRES_USER: admin
-          POSTGRES_PASSWORD: test_password
-          POSTGRES_DB: admin
-        ports:
-          - 5432
-        options: >-
-          --tmpfs /var/lib/postgresql:rw,size=1g
-          --health-cmd "pg_isready -U admin -d admin"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-      redis:
-        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
-        ports:
-          - 6379
-        options: >-
-          --tmpfs /data:rw,size=128m
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      POSTGRES_PASSWORD: test_password
-      VITEST_MAX_FORKS: "4"
-    steps:
-      - name: Resolve service ports
-        # Export BOTH pairs: workers + @squad/db migrate read DATABASE_URL/REDIS_URL,
-        # while the API integration harness reads TEST_DATABASE_URL/TEST_REDIS_URL
-        # (see CLAUDE.md). Without the TEST_* pair the harness falls back to
-        # 127.0.0.1:5432/6379 instead of the dynamic-port service containers. The
-        # harness isolates on redis db 15.
+          REPO: squad-ci
+          TAG: ${{ github.sha }}
+        run: docker buildx bake --file docker/docker-bake.hcl --load default
+      - name: Smoke-test the images
+        env:
+          TAG: ${{ github.sha }}
+        run: bash scripts/smoke-test-images.sh "squad-ci" "${TAG}"
+      - name: Backup/restore round trip
+        run: bash scripts/test-backup-restore.sh
+      - name: Remove the CI images
+        if: always()
+        env:
+          TAG: ${{ github.sha }}
         run: |
-          PG="postgres://admin:test_password@localhost:${{ job.services.postgres.ports['5432'] }}/admin"
-          RD="redis://localhost:${{ job.services.redis.ports['6379'] }}"
-          {
-            echo "DATABASE_URL=$PG"
-            echo "TEST_DATABASE_URL=$PG"
-            echo "REDIS_URL=$RD"
-            echo "TEST_REDIS_URL=$RD/15"
-          } >> "$GITHUB_ENV"
-      # The data directory is a tmpfs thrown away with the job, so durability
-      # buys nothing. Service containers take no server arguments, hence
-      # ALTER SYSTEM + reload; each statement is its own -c because ALTER
-      # SYSTEM refuses to run inside the implicit transaction of a
-      # multi-statement string.
-      - name: Tune Postgres for throwaway test data
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          docker exec "${PG_CONTAINER}" psql -U admin -d admin -v ON_ERROR_STOP=1 \
-            -c 'ALTER SYSTEM SET fsync = off' \
-            -c 'ALTER SYSTEM SET synchronous_commit = off' \
-            -c 'ALTER SYSTEM SET full_page_writes = off' \
-            -c 'SELECT pg_reload_conf()'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
-      - name: Run the API test shard with coverage
-        run: bash scripts/ci-test-shard.sh api ${{ matrix.shard }} 5
-      # The last shard to finish merges all the blobs and enforces the coverage thresholds.
-      - name: Upload the shard's blob report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: vitest-blob-api-${{ matrix.shard }}
-          path: apps/api/.vitest/blob/blob-${{ matrix.shard }}-5.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-      # The shard that finds every sibling's blob published merges them and enforces the package's
-      # coverage thresholds (scripts/ci-merge-coverage.sh); earlier shards do nothing. The gate fails
-      # unless this marker exists, so a skipped merge can never go unnoticed.
-      - name: Merge the api blobs and enforce coverage when this is the last shard
-        id: merge
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-merge-coverage.sh api 5
-      - name: Write the coverage marker
-        if: steps.merge.outputs.merged == 'true'
-        run: echo enforced > "${RUNNER_TEMP}/coverage-enforced-api"
-      - name: Upload the coverage marker
-        if: steps.merge.outputs.merged == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: coverage-enforced-api
-          path: ${{ runner.temp }}/coverage-enforced-api
-          if-no-files-found: error
-          retention-days: 1
+          for image in api web workers caddy rnsquadjs; do
+            docker image rm "squad-ci/${image}:${TAG}" >/dev/null 2>&1 || true
+          done
 
-  # The web suite runs in jsdom and touches neither Postgres nor Redis, and
-  # resolves @squad/* to source like the API suite: no services, no build.
-  test-web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
-      - name: Run the web test shard with coverage
-        run: bash scripts/ci-test-shard.sh web ${{ matrix.shard }} 2
-      # The last shard to finish merges both blobs and enforces the coverage thresholds.
-      - name: Upload the shard's blob report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: vitest-blob-web-${{ matrix.shard }}
-          path: apps/web/.vitest/blob/blob-${{ matrix.shard }}-2.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-      # The shard that finds every sibling's blob published merges them and enforces the package's
-      # coverage thresholds (scripts/ci-merge-coverage.sh); earlier shards do nothing. The gate fails
-      # unless this marker exists, so a skipped merge can never go unnoticed.
-      - name: Merge the web blobs and enforce coverage when this is the last shard
-        id: merge
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-merge-coverage.sh web 2
-      - name: Write the coverage marker
-        if: steps.merge.outputs.merged == 'true'
-        run: echo enforced > "${RUNNER_TEMP}/coverage-enforced-web"
-      - name: Upload the coverage marker
-        if: steps.merge.outputs.merged == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: coverage-enforced-web
-          path: ${{ runner.temp }}/coverage-enforced-web
-          if-no-files-found: error
-          retention-days: 1
-
-  # Every other test:cov package, each whole under its own coverage thresholds.
-  test-packages:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    services:
-      # Dynamic host ports (Docker assigns a free one); the resolved ports are
-      # read back below via the job.services context. tmpfs keeps an interrupted
-      # job from leaving anonymous volumes behind.
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: admin
-          POSTGRES_PASSWORD: test_password
-          POSTGRES_DB: admin
-        ports:
-          - 5432
-        options: >-
-          --tmpfs /var/lib/postgresql:rw,size=1g
-          --health-cmd "pg_isready -U admin -d admin"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-      redis:
-        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
-        ports:
-          - 6379
-        options: >-
-          --tmpfs /data:rw,size=128m
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      POSTGRES_PASSWORD: test_password
-      VITEST_MAX_FORKS: "2"
-      PNPM_WORKSPACE_CONCURRENCY: "4"
-    steps:
-      - name: Resolve service ports
-        # Export BOTH pairs: workers + @squad/db migrate read DATABASE_URL/REDIS_URL,
-        # while the API integration harness reads TEST_DATABASE_URL/TEST_REDIS_URL
-        # (see CLAUDE.md). Without the TEST_* pair the harness falls back to
-        # 127.0.0.1:5432/6379 instead of the dynamic-port service containers. The
-        # harness isolates on redis db 15.
-        run: |
-          PG="postgres://admin:test_password@localhost:${{ job.services.postgres.ports['5432'] }}/admin"
-          RD="redis://localhost:${{ job.services.redis.ports['6379'] }}"
-          {
-            echo "DATABASE_URL=$PG"
-            echo "TEST_DATABASE_URL=$PG"
-            echo "REDIS_URL=$RD"
-            echo "TEST_REDIS_URL=$RD/15"
-          } >> "$GITHUB_ENV"
-      # Same reasoning as in test-api: the data directory is a throwaway tmpfs.
-      - name: Tune Postgres for throwaway test data
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          docker exec "${PG_CONTAINER}" psql -U admin -d admin -v ON_ERROR_STOP=1 \
-            -c 'ALTER SYSTEM SET fsync = off' \
-            -c 'ALTER SYSTEM SET synchronous_commit = off' \
-            -c 'ALTER SYSTEM SET full_page_writes = off' \
-            -c 'SELECT pg_reload_conf()'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
-      - name: Restore the Turbo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-test-packages-${{ matrix.shard }}-${{ github.sha }}
-          restore-keys: turbo-test-packages-${{ matrix.shard }}-
-      # The worker contract tests start each worker's built dist/index.js under
-      # plain Node, which resolves @squad/* to their built output; every other
-      # suite here resolves to source through vitest.
-      - name: Build the workers the contract tests start
-        run: pnpm turbo run build --concurrency=4 --filter='./apps/workers/*'
-      - name: Apply database migrations
-        run: pnpm --filter @squad/db migrate
-      - name: Run the package tests with coverage
-        run: bash scripts/ci-test-shard.sh packages ${{ matrix.shard }} 3
-
-  scripts:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      # Dynamic host ports (Docker assigns a free one); the resolved ports are
-      # read back below via the job.services context. tmpfs keeps an interrupted
-      # job from leaving anonymous volumes behind.
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: admin
-          POSTGRES_PASSWORD: test_password
-          POSTGRES_DB: admin
-        ports:
-          - 5432
-        options: >-
-          --tmpfs /var/lib/postgresql:rw,size=1g
-          --health-cmd "pg_isready -U admin -d admin"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-      redis:
-        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
-        ports:
-          - 6379
-        options: >-
-          --tmpfs /data:rw,size=128m
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      POSTGRES_PASSWORD: test_password
-    steps:
-      - name: Resolve service ports
-        run: |
-          PG="postgres://admin:test_password@localhost:${{ job.services.postgres.ports['5432'] }}/admin"
-          RD="redis://localhost:${{ job.services.redis.ports['6379'] }}"
-          {
-            echo "DATABASE_URL=$PG"
-            echo "TEST_DATABASE_URL=$PG"
-            echo "REDIS_URL=$RD"
-            echo "TEST_REDIS_URL=$RD/15"
-          } >> "$GITHUB_ENV"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
-      # `pnpm test:scripts` builds the one package its contracts load
-      # (panel-bridge); nothing else needs a build here.
-      - name: Apply database migrations
-        run: pnpm --filter @squad/db migrate
-      - name: Run operations and verification script tests
-        run: pnpm test:scripts
-
-  # Stryker takes minutes and only mutates packages/shared-config, so it runs
-  # when that package changed in the pushed range — and always for a manual
-  # dispatch, a new branch, or a range the checkout cannot resolve. The decision
-  # is made inside this job rather than in a job of its own: ci shares the
-  # 20 concurrent jobs a GitHub plan runs with the deploy that starts beside it
-  # (four build jobs), so every job that exists only for a few seconds takes a
-  # slot from a test shard. With no change every later step is skipped and the
-  # job succeeds.
-  mutation:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
       - name: Decide whether shared-config changed
         id: shared-config
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [[ "${GITHUB_EVENT_NAME}" != push || -z "${BEFORE}" || "${BEFORE}" =~ ^0+$ ]] ||
+          if [[ "${GITHUB_EVENT_NAME}" != push || "${BEFORE}" =~ ^0*$ ]] ||
              ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null ||
              ! git diff --quiet "${BEFORE}" "${GITHUB_SHA}" -- packages/shared-config; then
             echo "run=true" >> "${GITHUB_OUTPUT}"
           else
             echo "run=false" >> "${GITHUB_OUTPUT}"
           fi
-      - uses: ./.github/actions/setup-node-pnpm
+      - name: Mutation tests of shared-config (Stryker)
         if: steps.shared-config.outputs.run == 'true'
-      # Stryker's incremental report maps every mutant to the hashes of the source and the tests it
-      # ran against, so a restored report only skips mutants whose code and tests are unchanged;
-      # a changed file is mutated in full. A cache miss runs the whole suite as before.
-      - name: Restore the Stryker incremental report
-        if: steps.shared-config.outputs.run == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: packages/shared-config/reports/stryker-incremental.json
-          key: stryker-incremental-${{ github.sha }}
-          restore-keys: stryker-incremental-
-      - name: Run shared-config mutation tests (Stryker)
-        if: steps.shared-config.outputs.run == 'true'
-        # The config keeps 2 workers so a run on a shared development machine stays bounded (pinned
-        # by apps/api/test/vitest-config.regression.test.ts); a hosted runner has 4 vCPUs.
         run: pnpm turbo run test:mutation --filter=@squad/shared-config -- --concurrency 4
 
-  go:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+  # Every JS test suite with its coverage thresholds, and the operations-script
+  # contracts, against one throwaway Postgres and Redis.
+  test:
+    runs-on: [self-hosted, squad-ci]
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: admin
+        ports:
+          - 127.0.0.1::5432
+        # Throwaway data: no fsync, on tmpfs.
+        options: >-
+          --cpus 2 --memory 3g
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --health-cmd "pg_isready -U admin -d admin"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+        ports:
+          - 127.0.0.1::6379
+        options: >-
+          --cpus 1 --memory 512m
+          --tmpfs /data:rw,size=256m
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 5s --health-retries 30
     env:
-      GOFLAGS: -buildvcs=false
-    defaults:
-      run:
-        working-directory: apps/bridge
+      POSTGRES_PASSWORD: test_password
+      VITEST_MAX_FORKS: '3'
+      PNPM_WORKSPACE_CONCURRENCY: '3'
     steps:
+      - name: Point the suites at the job's Postgres and Redis
+        env:
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
+            echo "TEST_DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
+            echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}"
+            echo "TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/15"
+          } >> "${GITHUB_ENV}"
+          docker exec "${PG_CONTAINER}" psql -U admin -d admin -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: apps/bridge/go.mod
-          cache-dependency-path: apps/bridge/go.sum
-      - run: go vet ./...
-      # The race detector needs cgo; the hosted Ubuntu image ships a C compiler.
-      - run: go test -race -count=1 ./...
-      - name: govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
-          "$(go env GOPATH)/bin/govulncheck" ./...
-      - name: build static binary
-        run: |
-          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o bin/panel-host-bridge ./cmd/panel-host-bridge
-          ls -la bin/
-          # `ldd` exits non-zero on a static binary; success means the binary
-          # links shared libraries and would not start on a host without them.
-          if ldd bin/panel-host-bridge >/dev/null 2>&1; then
-            echo "::error::panel-host-bridge is dynamically linked — it will not start on a host without the matching libraries"
-            ldd bin/panel-host-bridge
-            exit 1
-          fi
-          echo "panel-host-bridge is static"
+      - uses: ./.github/actions/setup-node-pnpm
 
-  # Builds docker/docker-bake.hcl and smoke-tests the images. The release images
-  # themselves are built and pushed by deploy.yml when the commit lands
-  # on dev; this job reads their GHCR layer cache (never writes it), so a
-  # promoted commit rebuilds from cache instead of from scratch.
-  images:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      actions: read
-      contents: read
-      packages: read
-    steps:
-      # The credentials stay in the checkout: the rnsquadjs step below fetches the pushed range's
-      # base commit from the private repository with them.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        id: buildx
-      # The promoted commit was pushed to dev first, so the stand deploy is building the same release
-      # images right now. Building them again here took 180-230 s whenever source layers changed (the
-      # deploy's layer cache is not pushed yet) and made this the slowest job of the run; reuse the
-      # ones the smoke tests need (api, workers) instead. With no deploy run for the commit, or one that
-      # ended without the images, reuse=false and the step below builds everything as before.
-      - name: Reuse the images the stand deploy built
-        id: deployed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-reuse-deploy-images.sh
-      # rnsquadjs is not part of a release, so no deploy builds or pushes it, and it keeps its GitHub
-      # Actions layer cache instead of the registry cache. Everything that goes into the image is
-      # docker/rnsquadjs.Dockerfile (which pins the upstream repository by SHA and the base image by
-      # digest) and docker/rnsquadjs/, so the build only runs when the pushed range touched them: a cache
-      # miss (the GHA cache expires after a week) costs ~100 s. A dispatch, a new branch, or a range the
-      # shallow checkout cannot resolve always builds. A skipped build leaves the job green.
-      - name: Decide whether the rnsquadjs image inputs changed
-        id: rnsquadjs
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ "${GITHUB_EVENT_NAME}" != push || -z "${BEFORE}" || "${BEFORE}" =~ ^0+$ ]] ||
-             ! git fetch --no-tags --depth=1 origin "${BEFORE}" ||
-             ! git diff --quiet "${BEFORE}" "${GITHUB_SHA}" -- docker/rnsquadjs.Dockerfile docker/rnsquadjs; then
-            echo "run=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "run=false" >> "${GITHUB_OUTPUT}"
-            echo "rnsquadjs inputs unchanged since ${BEFORE}: the image is not rebuilt"
-          fi
-      - name: build the rnsquadjs image
-        if: steps.deployed.outputs.reuse == 'true' && steps.rnsquadjs.outputs.run == 'true'
-        uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
-        env:
-          TAG: ${{ github.sha }}
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          source: .
-          files: docker/docker-bake.hcl
-          targets: rnsquadjs
-          load: true
-          set: |
-            rnsquadjs.cache-from=type=gha,scope=rnsquadjs
-            rnsquadjs.cache-to=type=gha,scope=rnsquadjs,mode=max
-      - name: build images
-        if: steps.deployed.outputs.reuse != 'true'
-        uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
-        env:
-          TAG: ${{ github.sha }}
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          source: .
-          files: docker/docker-bake.hcl
-          targets: release,rnsquadjs
-          load: true
-          set: |
-            api.cache-from=type=registry,ref=ghcr.io/seregatipich/squad-panel-api:buildcache
-            web.cache-from=type=registry,ref=ghcr.io/seregatipich/squad-panel-web:buildcache
-            workers.cache-from=type=registry,ref=ghcr.io/seregatipich/squad-panel-workers:buildcache
-            caddy.cache-from=type=registry,ref=ghcr.io/seregatipich/squad-panel-caddy:buildcache
-            rnsquadjs.cache-from=type=gha,scope=rnsquadjs
-            rnsquadjs.cache-to=type=gha,scope=rnsquadjs,mode=max
-      - name: verify api runtime database client
-        run: docker run --rm --entrypoint node "squad-panel/api:${GITHUB_SHA}" --input-type=module -e "await import('postgres')"
-      - name: verify every production worker is in the workers image
-        run: |
-          workers=$(sed -n 's/^      WORKER: \([a-z0-9-]*\)$/\1/p' docker/compose.stand.yml)
-          [[ -n "${workers}" ]] || { echo "::error::no WORKER entries found in docker/compose.stand.yml"; exit 1; }
-          docker run --rm --entrypoint sh -e WORKERS="${workers}" "squad-panel/workers:${GITHUB_SHA}" -c '
-            for worker in $WORKERS; do
-              test -f "/app/apps/workers/${worker}/dist/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }
-            done'
-          status=0
-          docker run --rm "squad-panel/workers:${GITHUB_SHA}" >/dev/null 2>&1 || status=$?
-          [[ "${status}" -eq 64 ]] || { echo "::error::workers image without WORKER exited ${status}, expected 64"; exit 1; }
-
-  # The backup/restore round trip builds only its own toolbox image, so it runs
-  # beside the image build instead of after it.
-  backup:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        id: buildx
-      - name: backup/restore round-trip (INFRA-8)
-        env:
-          CI_BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
-        run: bash scripts/test-backup-restore.sh
-
-  # The single required status check. It fails unless every job succeeded —
-  # including when one was cancelled or skipped; only the mutation job may skip,
-  # when shared-config did not change — and unless the merged coverage was enforced.
-  gate:
-    runs-on: ubuntu-24.04
-    needs: [branch-guard, lint, test-api, test-web, test-packages, scripts, mutation, go, images, backup]
-    if: always()
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - name: Require every check
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          failed=$(jq -r 'to_entries[]
-            | select(.value.result != "success" and (.key != "mutation" or .value.result != "skipped"))
-            | "\(.key)=\(.value.result)"' <<<"${NEEDS}")
-          if [[ -n "${failed}" ]]; then
-            echo "::error::not every check passed: $(tr '\n' ' ' <<<"${failed}")"
-            exit 1
-          fi
-      # The coverage thresholds are enforced inside the last shard of test-api and test-web
-      # (scripts/ci-merge-coverage.sh), which leaves a marker artifact when it merged. Without both
-      # markers nothing proved the thresholds, so the run is red.
-      - name: Require the merged coverage of both sharded suites
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          markers=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[].name')
-          for package in api web; do
-            grep -Fxq "coverage-enforced-${package}" <<<"${markers}" || {
-              echo "::error::no shard merged and enforced the ${package} coverage thresholds"
-              exit 1
-            }
-          done
+      - name: Build the workers the contract tests start
+        run: pnpm turbo run build --concurrency=4 --filter='./apps/workers/*'
+      - name: Apply the migrations
+        run: pnpm --filter @squad/db migrate
+      - name: Run every test suite with coverage
+        run: pnpm test:cov
+      - name: Run the operations-script tests
+        run: pnpm test:scripts

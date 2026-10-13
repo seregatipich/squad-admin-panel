@@ -1,18 +1,22 @@
-# Image build graph for CI and releases.
+# Image build graph for the stand deploy and CI, both on the stand host.
 #
-# CI builds every target in parallel (`docker buildx bake`), smoke-tests the
-# images, and exports the `release` group as the artifact the stand deploy
-# loads. Locally: `TAG=dev docker buildx bake --load release`.
+# deploy.yml builds the `release` group (`docker buildx bake --load release`
+# with TAG=<sha>); ci.yml builds `default` under REPO=squad-ci and smoke-tests
+# it (scripts/smoke-test-images.sh). Locally: `TAG=dev docker buildx bake --load release`.
 
 variable "TAG" {
   default = "local"
+}
+
+variable "REPO" {
+  default = "squad-panel"
 }
 
 group "default" {
   targets = ["api", "web", "workers", "caddy", "rnsquadjs"]
 }
 
-# What a the stand host release runs; docker/compose.stand.yml references these names.
+# What a stand release runs; docker/compose.stand.yml references these images.
 group "release" {
   targets = ["api", "web", "workers", "caddy"]
 }
@@ -29,28 +33,28 @@ target "api" {
   inherits   = ["_release"]
   context    = "."
   dockerfile = "docker/api.Dockerfile"
-  tags       = ["squad-panel/api:${TAG}"]
+  tags       = ["${REPO}/api:${TAG}"]
 }
 
 target "web" {
   inherits   = ["_release"]
   context   = "."
   dockerfile = "docker/web.Dockerfile"
-  tags       = ["squad-panel/web:${TAG}"]
+  tags       = ["${REPO}/web:${TAG}"]
 }
 
 target "workers" {
   inherits   = ["_release"]
   context   = "."
   dockerfile = "docker/worker.Dockerfile"
-  tags       = ["squad-panel/workers:${TAG}"]
+  tags       = ["${REPO}/workers:${TAG}"]
 }
 
 target "caddy" {
   inherits   = ["_release"]
   context   = "."
   dockerfile = "docker/caddy-duckdns.Dockerfile"
-  tags       = ["squad-panel/caddy:${TAG}"]
+  tags       = ["${REPO}/caddy:${TAG}"]
 }
 
 # The per-server sidecar is launched by the bridge from a host-built image and
@@ -59,5 +63,5 @@ target "rnsquadjs" {
   inherits   = ["_release"]
   context   = "."
   dockerfile = "docker/rnsquadjs.Dockerfile"
-  tags       = ["squad-panel/rnsquadjs:${TAG}"]
+  tags       = ["${REPO}/rnsquadjs:${TAG}"]
 }

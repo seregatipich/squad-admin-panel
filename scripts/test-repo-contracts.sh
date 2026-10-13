@@ -23,21 +23,15 @@ SUITES=(
   test-git-guard
   test-verify-done
   test-pre-push-checklist
-  test-workflow-pins
   test-dependency-pins
   test-migration-lint
   test-gitignore-patterns
-  test-workflow-security
   test-codeql-default-setup
-  test-ci-runner-strategy
-  test-ci-test-shard
-  test-ci-merge-coverage
   test-rnsquadjs-runtime-copy
   test-bridge-package-scripts
   test-compose-env-passthrough
   test-postgres-max-connections
   test-local-dev-isolation
-  test-ci-reuse-deploy-images
   test-turbo-test-inputs
 )
 if [ -n "${REPO_CONTRACTS_SUITES:-}" ]; then

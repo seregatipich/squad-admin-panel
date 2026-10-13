@@ -6,8 +6,7 @@ out/
 .turbo/
 .cache/
 coverage/
-# Vitest 5 run artifacts: the blob reports of the sharded CI test runs
-# (scripts/ci-test-shard.sh) and the json/junit reporter output.
+# Vitest run artifacts (the json/junit reporter output).
 .vitest/
 *.log
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Deploy one release to the dev stand. Runs ON the stand host from the app
-# directory, with .env.stand present. scripts/deploy-entry.sh calls it
+# directory, with .env.stand present. scripts/deploy-release.sh calls it
 # for every push to dev, scripts/rollback-stand.sh for a rollback. Idempotent:
 # safe to re-run.
 #
-# Nothing is built here. The deploy workflow pushes the api, web, workers and
-# caddy images to ghcr.io and passes their digests; this script records the
+# Nothing is built or pulled here. The deploy workflow builds the api, web,
+# workers and caddy images on this host and passes content-addressed tags
+# (squad-panel/<image>:img-<image id>); this script records the
 # release in .release.env (the one before it in .release.prev.env) and touches
 # only what differs from the running release:
 #
@@ -16,7 +17,7 @@
 # the host's systemd-journal group. A RESTIC_REPOSITORY without a
 # RESTIC_PASSWORD aborts the deploy; an empty RESTIC_PASSWORD alone only warns
 # (backups are an opt-in profile).
-#   an image differs               -> pull that image, unless already present
+#   an image differs               -> it must already be on this host
 #   packages/db/drizzle differs    -> pg_dump into $BACKUP_DIR, then run the
 #                                     migrator; a failure stops the deploy
 #                                     before any app container is replaced
@@ -29,9 +30,8 @@
 # Environment:
 #   RELEASE_SHA       required — the commit being deployed
 #   API_IMAGE, WEB_IMAGE, WORKERS_IMAGE, CADDY_IMAGE
-#                     required — image references, for a release
-#                     ghcr.io/seregatipich/squad-panel-<image>@sha256:<digest>
-#   PANEL_IMAGE_REPO  default ghcr.io/seregatipich/squad-panel
+#                     required — local image references, for a release
+#                     squad-panel/<image>:img-<image id prefix>
 #   BACKUP_DIR        pre-migration dumps (default ~/backups); the newest
 #                     5 are kept
 #   HEALTH_TIMEOUT    seconds to wait for recreated services (default 180)
@@ -42,7 +42,6 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/apps/squad-admin-panel}"
-PANEL_IMAGE_REPO="${PANEL_IMAGE_REPO:-ghcr.io/seregatipich/squad-panel}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 # How many pre-migration dumps to keep.
 KEPT_BACKUPS=5
@@ -79,7 +78,7 @@ if [[ ! "$app_domain" =~ ^[A-Za-z0-9.-]+$ ]]; then
   fatal "APP_DOMAIN in $APP_DIR/$ENV_FILE must be the stand's host name (got '${app_domain}')"
 fi
 # docker/compose.stand.yml refuses to start without these; fail here with a
-# clear message before any image is pulled or container touched.
+# clear message before any container is touched.
 for required in ACME_EMAIL DUCKDNS_TOKEN; do
   value="$(sed -n "s/^${required}=//p" "$ENV_FILE" | tail -n 1)"
   value="${value//[\"\']/}"
@@ -112,7 +111,7 @@ for i in "${!IMAGE_KEYS[@]}"; do
   # The references end up in an env file compose interpolates, so only plain
   # registry/name characters and a tag or digest get through.
   if [[ ! "${!key:-}" =~ ^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]{1,128}|@sha256:[0-9a-f]{64})$ ]]; then
-    fatal "$key must be an image reference such as ${PANEL_IMAGE_REPO}-${IMAGE_NAMES[$i]}@sha256:<digest> (got '${!key:-}')"
+    fatal "$key must be an image reference such as squad-panel/${IMAGE_NAMES[$i]}:img-<id> (got '${!key:-}')"
   fi
 done
 # Compose prefers the process environment over any --env-file, so a stray
@@ -278,12 +277,9 @@ wait_until_api_ready() {
 for i in "${!IMAGE_KEYS[@]}"; do
   key="${IMAGE_KEYS[$i]}"
   changed "$key" || continue
-  if docker image inspect "${!key}" >/dev/null 2>&1; then
-    echo "==> ${IMAGE_NAMES[$i]}: ${!key} is already on this host"
-  else
-    echo "==> Pulling ${IMAGE_NAMES[$i]}: ${!key}"
-    docker pull --quiet "${!key}"
-  fi
+  docker image inspect "${!key}" >/dev/null 2>&1 ||
+    fatal "${IMAGE_NAMES[$i]} image ${!key} is not on this host; redeploy the commit with deploy.yml, which builds it"
+  echo "==> ${IMAGE_NAMES[$i]}: ${!key}"
 done
 
 if changed MIGRATIONS_SHA; then
@@ -387,8 +383,8 @@ fi
 mv -f "$NEXT_FILE" "$RELEASE_FILE"
 
 echo "==> Removing panel images other than the running and the previous release"
-# A rollback further back pulls its digest from ghcr.io again. `docker image
-# rm` refuses images a container still uses, so a failure here is harmless.
+# A rollback further back redeploys that commit through deploy.yml, which
+# rebuilds it from the layer cache. `docker image rm` refuses images a container still uses, so a failure here is harmless.
 keep_ids=" "
 for file in "$RELEASE_FILE" "$PREVIOUS_FILE"; do
   for key in "${IMAGE_KEYS[@]}"; do
