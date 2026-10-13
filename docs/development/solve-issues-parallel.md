@@ -61,9 +61,9 @@ A `timed-out` or `failed` result means no trustworthy branch was pushed for that
 
 ## Tests
 
-The runner's orchestration logic (CLI parsing, branch naming, prompt building and fencing, author trust, credential and network policy, concurrency pool) is covered by `scripts/solve-issues-parallel.test.ts`, run in CI's `lint` job and locally with:
+The runner's orchestration logic (CLI parsing, branch naming, prompt building and fencing, author trust, credential and network policy, concurrency pool) is covered by `scripts/solve-issues-parallel.test.ts`, run in `ci`'s `checks` job and locally with:
 
-The runner's orchestration logic (CLI parsing, branch naming, prompt building, concurrency pool, and the remote stop of abandoned sessions against a fake client) is covered by `scripts/solve-issues-parallel.test.ts`, run in CI's `lint` job and locally with:
+The runner's orchestration logic (CLI parsing, branch naming, prompt building, concurrency pool, and the remote stop of abandoned sessions against a fake client) is covered by `scripts/solve-issues-parallel.test.ts`, run in `ci`'s `checks` job and locally with:
 
 ```bash
 pnpm solve:issues:test

@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /**
- * Lists the workspace packages whose `test` script runs vitest, so `pnpm test:cov` and the CI
- * shards (scripts/ci-test-shard.sh) take their package list from the workspace instead of a
- * hand-written `--filter` list that a new package could be missing from.
+ * Lists the workspace packages whose `test` script runs vitest, so `pnpm test:cov` takes its
+ * package list from the workspace instead of a hand-written `--filter` list that a new package
+ * could be missing from.
  *
  * Usage:
  *   node scripts/vitest-packages.mjs            package names, one per line, sorted
  *   node scripts/vitest-packages.mjs --filters  `--filter <name> ...` for a pnpm command line
- *   node scripts/vitest-packages.mjs --weights  `<name><TAB><weight>` lines, see {@link suiteWeight}
  *
  * Workspace packages come from `pnpm-workspace.yaml`; only `dir/*` and `dir/*\/*` style globs
  * are used there, and anything fancier fails loudly instead of silently dropping packages.
@@ -15,9 +14,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
 /**
  * Package directory globs of the workspace.
@@ -52,35 +48,6 @@ function expand(root, pattern) {
 }
 
 /**
- * Lines of test source in a package, the cheap stand-in for how long its suite runs.
- *
- * @param {string} directory - Package directory.
- * @returns {number} Total line count of its test files.
- */
-function testLines(directory) {
-  let lines = 0;
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) lines += testLines(path);
-    else if (TEST_FILE.test(entry.name)) lines += readFileSync(path, 'utf8').split('\n').length;
-  }
-  return lines;
-}
-
-/**
- * Relative cost of a package's suite: a fixed start-up cost plus its test size. Only the
- * ordering matters to the shard balancer; measured on CI it ranks the suites with a Spearman
- * correlation of about 0.7, which is enough to keep the slices within one suite of each other.
- *
- * @param {number} lines - Result of {@link testLines}.
- * @returns {number} Weight in pseudo-seconds, at least 4.
- */
-export function suiteWeight(lines) {
-  return 4 + Math.round(lines / 200);
-}
-
-/**
  * Every workspace package that runs vitest as its `test` script.
  *
  * @param {string} root - Repository root.
@@ -109,14 +76,10 @@ function main() {
   const mode = process.argv[2];
   if (mode === '--filters') {
     process.stdout.write(packages.map(({ name }) => `--filter ${name}`).join(' '));
-  } else if (mode === '--weights') {
-    for (const { name, directory } of packages) {
-      process.stdout.write(`${name}\t${suiteWeight(testLines(directory))}\n`);
-    }
   } else if (mode === undefined) {
     process.stdout.write(packages.map(({ name }) => `${name}\n`).join(''));
   } else {
-    console.error('usage: vitest-packages.mjs [--filters | --weights]');
+    console.error('usage: vitest-packages.mjs [--filters]');
     process.exit(2);
   }
 }

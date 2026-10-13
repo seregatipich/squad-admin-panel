@@ -6,8 +6,7 @@
 # directory, but packages/db runs its database-isolation test too, and turbo's default
 # inputs cover only a package's own files, so turbo.json lists the directory explicitly.
 #
-# Two checks. The static one reads turbo.json with jq and needs nothing installed (the
-# `branch-guard` job runs it without a node toolchain). The behavioural one asks turbo
+# Two checks. The static one reads turbo.json with jq and needs nothing installed. The behavioural one asks turbo
 # for the dry-run hash of the workers' test task before and after contract.ts changes; it
 # runs when turbo is installed (`pnpm install`) and is reported as skipped otherwise.
 # Run: bash scripts/test-turbo-test-inputs.sh

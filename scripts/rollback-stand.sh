@@ -3,7 +3,7 @@
 # from the app directory.
 #
 # The previous release's images are recorded in .release.prev.env. This hands
-# them to deploy-stand.sh, which pulls any the host no longer has from ghcr.io,
+# them to deploy-stand.sh (deploy-stand.sh keeps them on this host), which
 # recreates only the services that differ, waits for them, and then swaps the
 # two release files, so running it twice returns to where you started. It
 # does not undo migrations: the previous release runs against the current

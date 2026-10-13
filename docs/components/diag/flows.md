@@ -76,4 +76,4 @@ The recommended pattern (planned for `apps/api`, Task 5) is once-per-process at 
 | [`worker-diag-flush`](../workers/worker-diag-flush/README.md) | none direct | reads `diag:queue` via `XREADGROUP`; the producer never sees it |
 | [`@squad/shared-config`](../shared-config/README.md) | out (re-exports) | `DIAG_STREAM_KEY`, `DIAG_STREAM_MAXLEN` are mirrored there for consumers that do not want a dep on `@squad/diag` |
 | [`@squad/api`](../api/README.md) (planned, Task 5) | in | will decorate Fastify with a per-request `Diag` instance |
-| every `@squad/worker-*` (planned, later tasks) | in | will instrument startup, RCON connect/disconnect, parser errors, etc. |
+| every worker in `@squad/workers` (planned, later tasks) | in | will instrument startup, RCON connect/disconnect, parser errors, etc. |
