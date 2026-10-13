@@ -1,76 +1,31 @@
 # worker-config-sync
 
-## Purpose
-
-The worker builds the managed `Admins.cfg` segment from the DB and writes it through the bridge.
-For every new outbox entry it durably stores a per-server result:
-a live server requires an exact `AdminReloadServerConfig` confirmation, while for a non-live one
-a ready file is enough. Old messages without `_outbox_id` remain
-compatible with the previous best-effort behavior.
+Builds the managed `Admins.cfg` segment from the DB and writes it through the bridge. For every outbox entry it stores a durable per-server result: a live server needs an exact `AdminReloadServerConfig` confirmation, a non-live one only a ready file. Messages without `_outbox_id` keep the legacy best-effort behavior.
 
 ## What it does NOT do
 
-- Does not touch external servers (`servers.runtime='external'`): they are excluded from the active server list and from the outbox fan-out (`enqueueAdminsCfgSyncForAllServers`), because their `Admins.cfg` is not under the panel's config tree — a push would only ever end in `unreachable`.
-- Does not parse Admins.cfg back into the database. Manual edits inside the markers are flagged as drift; the operator decides whether to force-sync (overwriting them) or copy them by hand into the UI.
-- Does not touch any other `.cfg` file (Server.cfg, MapRotation.cfg, etc.) — the editor at `/servers/:id/configs` owns those.
-- Does not push to a Git remote (that was the prior P2 stub plan; superseded — config history lives in `config_versions`).
-- Does not let servers **pull** the admin list from a panel-hosted URL. Squad's `RemoteAdminListHosts.cfg` pull mechanism was evaluated as an alternative to this push architecture (SYNC-9) and **rejected in favour of staying on push** — pull loses sha256 drift detection, per-server audit, and the unreachable/outage state machine, and adds a silent-staleness failure mode. See the ADR under Related docs.
+- Touch external servers (`servers.runtime='external'`): they are excluded from the active list and from the outbox fan-out (`enqueueAdminsCfgSyncForAllServers`); a push would only end in `unreachable`.
+- Parse `Admins.cfg` back into the DB. Manual edits inside the markers are flagged as drift; the operator force-syncs (overwrite) or copies them into the UI.
+- Touch any other `.cfg` file (the editor at `/servers/:id/configs` owns those) or push to Git (history lives in `config_versions`).
+- Let servers pull the admin list from a panel URL (`RemoteAdminListHosts.cfg`): rejected, because pull loses sha256 drift detection, per-server audit and the unreachable state machine.
 
 ## Code location
 
-```
-apps/workers/config-sync/
-  src/
-    index.ts        main loop: stream consumer + drift sweep
-    syncer.ts       per-server reconcile (bridge round-trip, RCON reload, audit, status)
-    delivery.ts     outbox state, server-state checks, ACK/XDEL order
-    rcon-reload.ts  exact correlated and legacy best-effort RCON reload
-    segment.ts      pure generator/parser/splicer for the managed segment
-    db-snapshot.ts  read roles + players + role_squad_permissions for synth
-    audit.ts        chained-hash audit_log append from the worker side
-  test/
-    contract.test.ts   subprocess contract tests (heartbeat, SIGTERM)
-    segment.test.ts    unit coverage of generator/parser/splicer
-    rcon-reload.test.ts unit coverage of the reload enqueue + gating
-    syncer.test.ts     per-branch reconcile + reload wiring coverage
-```
+`apps/workers/config-sync/src/`: `index.ts` (stream consumer, drift sweep, reclaim, outbox relay), `syncer.ts` (per-server reconcile), `delivery.ts` (outbox state, server-state checks, ACK/XDEL order), `rcon-reload.ts` (reload confirmation), `segment.ts` (pure generator/parser/splicer), `db-snapshot.ts` (roles + players + permissions), `audit.ts` (chained-hash `audit_log` append). Tests: `test/`.
 
-## Dependencies
+## Dependencies and consumers
 
-- `@squad/bridge-client` — talks to `/run/panel-host-bridge/bridge.sock` for `file_read` + `file_atomic_write`.
-- `@squad/db` + `drizzle-orm` — reads roles / role_squad_permissions / players.
-- `ioredis` — XREADGROUP consumer for `events:admins-cfg-sync:<server_id>` streams + status publishing + RCON reload enqueue.
-- `@squad/shared-config` — shared heartbeat / log-stream sink.
-- `@squad/shared-types` — request and result schemas of `AdminReloadServerConfig`.
-- `uuid` — v7 `request_id` for the enqueued RCON command (byte-parity with sibling workers).
+- `@squad/bridge-client` (`file_read`, `file_atomic_write`), `@squad/db`, `ioredis` (streams, status keys, RCON enqueue), `@squad/shared-config` (heartbeat), `@squad/shared-types` (`AdminReloadServerConfig` schemas).
+- `apps/api` enqueues sync events on role / player-role mutations (`apps/api/src/lib/admins-cfg-sync.ts`); `/api/v1/admins-cfg/drift` reads the status keys this worker writes; `/settings/groups` relies on it.
 
-## Components that depend on it
-
-- `apps/api` enqueues sync events on every role / player-role mutation (`apps/api/src/lib/admins-cfg-sync.ts`).
-- The `/api/v1/admins-cfg/drift` endpoint reads the status keys this worker writes.
-- The `/settings/groups` UI relies on it to make role edits actually reach the Squad server.
-
-## Basic usage example
+## Usage
 
 ```bash
-# After editing a role or assigning a role to a player, the API publishes
-# an event to events:admins-cfg-sync:<server_id>. The worker picks it up
-# automatically.
-#
-# To inspect current sync state for a server:
-redis-cli get admins-cfg:status:<server_id>
-# → {"state":"in_sync","last_synced_at":"2026-04-27T10:30:00Z",...}
-#
-# Force-sync via the API (audit-logged):
+redis-cli get admins-cfg:status:<server_id>       # current sync state
 curl -X POST -b "__Host-sid=$COOKIE" \
-     "https://squad-panel.lan/api/v1/admins-cfg/sync?server_id=<uuid>"
+     "https://squad-panel.lan/api/v1/admins-cfg/sync?server_id=<uuid>"   # force-sync (audit-logged)
 ```
 
 ## Related docs
 
-- [api.md](./api.md)
-- [data-model.md](./data-model.md)
-- [flows.md](./flows.md)
-- [configuration.md](./configuration.md)
-- [testing.md](./testing.md)
-- [troubleshooting.md](./troubleshooting.md)
+[api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md), [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md)

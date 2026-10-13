@@ -80,7 +80,7 @@ The lefthook `pre-push` hook runs [`scripts/pre-push-checklist.sh`](../../script
 2. `biome check --error-on-warnings` over the source tree; fix with `pnpm exec biome check --write <file>`.
 3. gitleaks over `origin/dev..HEAD` (only if `gitleaks` is installed).
 4. `turbo run typecheck` for the changed packages and their dependents.
-5. Tests of the changed packages only. Suites that need `DATABASE_URL`/`REDIS_URL` run against `DATABASE_URL` or a database provisioned for the worktree, and are skipped with a warning when neither is available. For `apps/api`, the touched test files run when a database is available; otherwise, and when no api test file is touched, the service-free half runs in full (`pnpm --filter @squad/api test:unit`, see [testing.md](testing.md#the-apis-service-free-set)).
+5. Tests of the changed packages only. Suites that need `DATABASE_URL`/`REDIS_URL` run against `DATABASE_URL` or a database provisioned for the worktree, and are skipped with a warning when neither is available. For `apps/api`, the touched test files run when a database is available; otherwise, and when no api test file is touched, the service-free half runs in full (`pnpm --filter @squad/api test:unit`, see [testing.md](testing.md#tier-1-unit)).
 6. `pnpm test:scripts`, only when `scripts/` or `.github/` changed.
 
 At most two affected-package suites run at a time (`PREPUSH_TURBO_CONCURRENCY`, default `2`). `FULL=1 bash scripts/pre-push-checklist.sh` runs the full gate (full typecheck, build, `test:scripts`, `test:cov`, mutation tests). Not run locally: the Go bridge (Linux only: `go vet ./... && go test -race ./...`) and image builds. The branch model is enforced independently by the git-guard hooks ([agent-harness.md](agent-harness.md)).
