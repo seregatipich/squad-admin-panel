@@ -204,7 +204,7 @@ GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf and GHSA-jqff-g426-hqxp.
 
 Every override is a range (a `^` floor), never an exact version: an exact pin
 holds the whole workspace on that version and keeps `pnpm update` and
-Dependabot from taking the next security fix. [`scripts/test-dependency-pins.sh`](../../scripts/test-dependency-pins.sh)
+Dependabot from taking the next security fix. [`scripts/toolchain.test.ts`](../../scripts/toolchain.test.ts)
 fails CI on an exact override. `"postcss": "^8.5.26"` also raises its internal
 `nanoid` edge to a patched 3.3.x release. Both pins can be removed once all of
 their direct parents independently require the same fixed floors.
