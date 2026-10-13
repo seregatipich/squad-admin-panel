@@ -48,15 +48,11 @@ export interface RosterRowsProps {
   onSelectGroup: (update: (current: ReadonlySet<string>) => ReadonlySet<string>) => void;
   onMessageSquad: (target: SquadMessageTarget) => void;
   onQuickAction: (request: QuickRequest) => void;
-  /** Клик по имени игрока: открывает карточку действий по центру экрана. */
   onOpenPlayer: (player: RosterPlayer) => void;
-  /** Наведение на имя: прогревает кэш чтений карточки до клика. */
   onPrefetchPlayer?: (playerId: string) => void;
-  /** Активные метки по `player_id` из `/api/v1/marks/active-summary`. */
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }
 
-/** Колонка одной команды: шапка с фракцией и таблица её отрядов. */
 export function TeamRoster({
   team,
   ...rowProps
@@ -226,8 +222,6 @@ function SquadGroupRows({
               ) : null}
               <span className="truncate">{squadTitle}</span>
               {group.locked ? (
-                // Значок сам по себе ничего не сообщает и цветом тоже: подпись
-                // уходит в текст для скринридера и во всплывающую подсказку.
                 <span className="shrink-0 text-crit" title="Отряд закрыт для входа">
                   <LockIcon className="size-4" />
                   <span className="sr-only">Отряд закрыт для входа</span>
@@ -279,7 +273,6 @@ function SquadGroupRows({
   );
 }
 
-/** Подписчики общего секундного тикера ростера. */
 const tickListeners = new Set<(now: number) => void>();
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -307,7 +300,6 @@ function subscribeToTick(listener: (now: number) => void): () => void {
   };
 }
 
-/** Колонка «На сервере»: тикает от общего таймера {@link subscribeToTick}. */
 function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
   const [now, setNow] = useState<number>(() => Date.now());
   useEffect(() => subscribeToTick(setNow), []);
@@ -405,8 +397,6 @@ function RosterRow({
             className="truncate text-left text-[17px] font-medium text-ink transition-colors hover:brightness-125"
             style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
             title={identity}
-            // Клик идёт следом за наведением — префетч успевает прогреть
-            // кэш чтений, и карточка открывается почти без ожидания.
             onPointerEnter={() =>
               player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
             }

@@ -179,11 +179,7 @@ export function buildStatisticsQuery(params: {
   return suffix ? `?${suffix}` : '';
 }
 
-/**
- * Sums every per-server point of a series — the value a stacked bar chart
- * actually draws. It must equal `series.kpi.total`; the tests assert exactly
- * that, which is acceptance criterion 3.
- */
+/** Sums every per-server point of a series — what a stacked bar chart draws; it must equal `series.kpi.total`. */
 export function stackedTotal(series: StatisticsSeries): number {
   const total = series.by_server.reduce(
     (sum, entry) => sum + entry.points.reduce((inner, point) => inner + point.value, 0),

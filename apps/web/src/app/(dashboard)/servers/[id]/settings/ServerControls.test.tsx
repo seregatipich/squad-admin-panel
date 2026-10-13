@@ -222,8 +222,7 @@ describe('ServerControls', () => {
     expect(await screen.findByRole('button', { name: 'Обновить игру' })).toBeInTheDocument();
   });
 
-  // #20: the depot is shared by every server, so the API refuses the update
-  // while another server is live; the operator must learn why in Russian.
+  // The depot is shared by every server, so the API refuses the update while another is live; the operator must learn why in Russian.
   it('explains a servers_running refusal and keeps the progress modal closed', async () => {
     stubFetch('stopped', undefined, (url, init) =>
       url === `/api/v1/servers/${SERVER_ID}/update` && init?.method === 'POST'
@@ -319,8 +318,7 @@ describe('ServerControls', () => {
     expect(screen.queryByRole('button', { name: /Опасная зона/ })).not.toBeInTheDocument();
   });
 
-  // #780: ForceStopDialog shows the rejection message, so it must name the API's
-  // reason, and in Russian: the dialog is read by the operator, not by a log.
+  // ForceStopDialog shows the rejection message, so it must name the API's reason, in Russian.
   it('rejects the force-stop confirmation with the API reason in Russian', async () => {
     stubFetch('running', undefined, (url, init) =>
       url === `/api/v1/servers/${SERVER_ID}/force-stop` && init?.method === 'POST'

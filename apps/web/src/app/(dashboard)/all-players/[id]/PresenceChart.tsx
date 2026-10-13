@@ -30,12 +30,9 @@ const RANGE_ITEMS = DAILY_RANGES.map((preset) => ({
 }));
 
 /**
- * «Онлайн по дням» chart with the «Наиграно» tile.
- *
- * The range is the resource key: a change aborts the request in flight and a
- * retried request can never answer after — and overwrite — the range selected
- * since (#451). The tile shows a skeleton while loading and a dash on error,
- * never a made-up zero (#454).
+ * «Онлайн по дням» chart with the «Наиграно» tile. The range is the resource key: a change aborts
+ * the request in flight, so a retried request can never overwrite the range selected since.
+ * The tile shows a skeleton while loading and a dash on error, never a made-up zero.
  */
 export function PresenceChart({ playerId }: { playerId: string }) {
   const [range, setRange] = useState<DailyRange>(30);

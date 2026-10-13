@@ -60,9 +60,8 @@ function isOverlapInterval(value: unknown): value is CompareOverlapInterval {
 }
 
 /**
- * Validates a decoded `/compare-online` body, returning `null` for any shape
- * mismatch so the view reports an error instead of crashing on
- * `players[1].id` (#471).
+ * Validates a decoded `/compare-online` body; `null` on shape mismatch so the view reports an
+ * error instead of crashing.
  */
 export function parseCompareOnlineResponse(json: unknown): CompareOnlineResponse | null {
   if (!isRecord(json)) return null;
@@ -164,12 +163,9 @@ function overlapSecondsBetween(a: readonly RawInterval[], b: readonly RawInterva
 }
 
 /**
- * Builds the 7x24 co-presence week grid by overlaying player A and player B
- * sessions. Reuses {@link buildWeekGrid} (from the PRES-4 calendar helpers)
- * for each player's per-hour totals, then computes per-cell overlap with a
- * small local interval-intersection (duplicated from
- * `apps/api/src/lib/compare-online.ts` since the web app cannot import API
- * code) so touching-but-not-concurrent sessions are not counted as overlap.
+ * Builds the 7x24 co-presence week grid by overlaying both players' sessions. Reuses
+ * {@link buildWeekGrid} per player, then computes per-cell overlap with a local interval
+ * intersection (duplicated from `apps/api/src/lib/compare-online.ts`; web cannot import API code).
  */
 export function buildCompareWeekGrid(
   sessionsA: readonly CompareSession[],
@@ -216,10 +212,8 @@ function intensity(seconds: number): number {
 }
 
 /**
- * Background style for a co-presence grid cell: emerald with a diagonal
- * stripe when the two players overlapped, otherwise plain sky (A-only),
- * amber (B-only), or a half-sky/half-amber split when both were online
- * that hour but never concurrently.
+ * Background for a co-presence cell: emerald stripe when both overlapped, sky (A-only), amber
+ * (B-only), or a sky/amber split when both were online that hour but never concurrently.
  */
 export function cellStyle(cell: CompareCell): CSSProperties | undefined {
   if (cell.overlapSeconds > 0) {

@@ -203,8 +203,7 @@ describe('UpdateProgressModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
-  // Регрессия дизайна: раньше клик по фону и Escape закрывали окно прямо во
-  // время обновления, и оператор терял единственное место, где виден результат.
+  // Регрессия: клик по фону и Escape не должны закрывать окно во время обновления.
   it('refuses to close on Escape while the update is still running', () => {
     const onOpenChange = vi.fn();
     render(
@@ -240,7 +239,7 @@ describe('UpdateProgressModal', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  // #797: a long SteamCMD run must not grow the client buffer without bound.
+  // A long SteamCMD run must not grow the client buffer without bound.
   it('keeps only the most recent 2000 progress lines', () => {
     render(
       <UpdateProgressModal

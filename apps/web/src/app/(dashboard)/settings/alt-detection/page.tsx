@@ -66,9 +66,7 @@ export default function AltDetectionPage() {
   const [newNote, setNewNote] = useState('');
   const [addingIp, setAddingIp] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
-  // What the operator typed into each numeric field. The numeric value in
-  // `settings` is derived from it on every edit; keeping the raw text lets a
-  // field be cleared and retyped without snapping to a default.
+  // Raw text of each numeric field, so it can be cleared and retyped without snapping to a default.
   const [rawFields, setRawFields] = useState<
     Partial<Record<keyof AltDetectionSettingsForm, string>>
   >({});

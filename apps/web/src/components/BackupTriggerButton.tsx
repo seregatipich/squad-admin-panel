@@ -14,14 +14,8 @@ interface Props {
 }
 
 /**
- * Triggers a manual restic backup through `POST /api/v1/host/backups`.
- * Mirrors the confirm-modal state machine of {@link DockerPruneButton}; a
- * backup is safe/non-destructive, so it only needs a single confirm step.
- *
- * Подтверждение идёт через {@link AlertDialog} — нативный `<dialog>` с
- * ловушкой фокуса и работающим Escape. Тон обычный, а не `destructive`:
- * бэкап ничего не перезаписывает и не удаляет, а критический цвет по §5
- * зарезервирован за необратимым разрушением данных.
+ * Triggers a manual restic backup through `POST /api/v1/host/backups`. Mirrors {@link DockerPruneButton}'s confirm-modal state
+ * machine with a single {@link AlertDialog} confirm step. Tone is normal, not `destructive`: a backup overwrites and deletes nothing (§5).
  */
 export function BackupTriggerButton({ disabled, disabledReason, onBackedUp }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');

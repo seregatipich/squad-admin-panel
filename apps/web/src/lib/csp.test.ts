@@ -6,8 +6,7 @@ function scriptSrc(policy: string): string {
 }
 
 describe('contentSecurityPolicy', () => {
-  // #60 finding 424: production `script-src` carried 'unsafe-inline', so any
-  // injected <script> or onerror= handler would have run with operator rights.
+  // script-src must not carry 'unsafe-inline': an injected <script> or onerror= would run with operator rights.
   it("never allows inline scripts in production, only the request's nonce", () => {
     const policy = contentSecurityPolicy({ nonce: 'abc123', production: true });
 
@@ -16,9 +15,8 @@ describe('contentSecurityPolicy', () => {
     expect(scriptSrc(policy)).not.toContain("'unsafe-eval'");
   });
 
-  // #1306/#1307: Steam avatars, Monaco's data: images/font and blob: workers must
-  // work on every page, because soft (next/link) navigation keeps the policy of
-  // the document that was loaded first.
+  // Steam avatars, Monaco's data: images/font and blob: workers must work on every page: soft (next/link)
+  // navigation keeps the policy of the first document.
   it('keeps the production policy exact', () => {
     const expected =
       "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'nonce-n1'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com; font-src 'self' data:; worker-src 'self' blob:";

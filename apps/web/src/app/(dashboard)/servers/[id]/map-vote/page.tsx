@@ -71,7 +71,6 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
   const [versions, setVersions] = useState<VersionRow[]>([]);
   const [canRestore, setCanRestore] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<string | null>(null);
-  /** Откат ждёт подтверждения, потому что заменит несохранённые правки. */
   const [restoreConfirm, setRestoreConfirm] = useState<{
     versionId: string;
     dropUnknown: boolean;
@@ -82,19 +81,15 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
   const [confirmDeprecated, setConfirmDeprecated] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
-  /** Состояние с сервера не пришло — форму с дефолтами показывать нельзя. */
   const [stateLoaded, setStateLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Snapshots of what `load` last put into `form`/`candidates`, so a save in
-  // one section can tell whether the *other* section has unsaved edits
-  // before `load()` refetches everything: settings and candidates are saved
-  // by two separate endpoints, but both come back from the one combined
-  // GET /map-vote, and overwriting a still-dirty section with the server's
-  // last-saved copy silently threw away whatever the operator was mid-typing
-  // there (#624).
+  // Snapshots of what `load` last put into `form`/`candidates`, so a save in one section can
+  // tell whether the *other* section has unsaved edits before `load()` refetches everything:
+  // both come back from the one combined GET /map-vote, and overwriting a still-dirty section
+  // would silently discard what the operator is typing.
   const lastLoadedFormRef = useRef<string | null>(null);
   const lastLoadedCandidatesRef = useRef<string | null>(null);
   // `load` runs after mount, after every save and on retry; the responses can
@@ -108,8 +103,6 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
       try {
         const state = await apiFetch<MapVoteResponse>(`/api/v1/servers/${id}/map-vote`);
 
-        // Вспомогательные блоки грузятся независимо: их сбой не должен
-        // ронять форму, у которой состояние уже есть.
         const [previewBody, picksBody, layersBody, versionsBody] = await Promise.all([
           fetchSection<PreviewResponse>(`/api/v1/servers/${id}/map-vote/preview`),
           fetchSection<{ picks: PickRow[] }>(`/api/v1/servers/${id}/map-vote/picks?limit=20`),
@@ -159,7 +152,6 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
     void load();
   }, [load]);
 
-  /** Whether the settings or the candidate pool hold edits that were never saved. */
   function dirtySections(): { settings: boolean; candidates: boolean } {
     return {
       settings: JSON.stringify(form) !== lastLoadedFormRef.current,
@@ -167,7 +159,6 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
     };
   }
 
-  /** Reloads the page state without throwing away what the operator is typing. */
   function reloadKeepingEdits() {
     void load(dirtySections());
   }
@@ -238,7 +229,6 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
     void restoreVersion(versionId, dropUnknown);
   }
 
-  /** Enabled candidates last confirmed saved on the server, from `load`'s snapshot. */
   function savedEnabledCandidateCount(): number {
     if (!lastLoadedCandidatesRef.current) return 0;
     try {
@@ -251,10 +241,8 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
   }
 
   async function saveSettings() {
-    // Enabling autopick needs a *saved* candidate pool, not whatever is
-    // sitting unsaved in the candidates editor below (#624) — the two
-    // sections save through different endpoints, and the pool the operator
-    // is mid-editing here may not exist on the server yet.
+    // Enabling autopick needs a *saved* candidate pool, not whatever is unsaved in the
+    // candidates editor: the two sections save through different endpoints.
     const validation = validateSettings(form, savedEnabledCandidateCount());
     if (validation) {
       setErr(validation);
@@ -274,8 +262,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         return;
       }
       setMsg('Настройки сохранены');
-      // Candidates below may still be mid-edit and unsaved — reloading must
-      // not silently discard them just because settings were saved (#624).
+      // Candidates below may still be mid-edit and unsaved; reloading must not discard them.
       const candidatesDirty = JSON.stringify(candidates) !== lastLoadedCandidatesRef.current;
       await load({ candidates: candidatesDirty });
     } catch (e) {
@@ -305,7 +292,7 @@ export default function MapVotePage({ params }: { params: Promise<{ id: string }
         return;
       }
       setMsg('Кандидаты сохранены');
-      // Settings above may still be mid-edit and unsaved (#624).
+      // Settings above may still be mid-edit and unsaved.
       const settingsDirty = JSON.stringify(form) !== lastLoadedFormRef.current;
       await load({ settings: settingsDirty });
     } catch (e) {

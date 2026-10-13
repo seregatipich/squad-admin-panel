@@ -16,9 +16,8 @@ import { useSectionResource } from '@/lib/use-section-resource';
 import { parsePlayerVoteStats, serialSkipperLabel, voteStatsUrl } from './votes';
 
 /**
- * «Голосования» player-card section: votes initiated / taken part in and the
- * serial-skipper flag. Hides on 401/403 like its sibling sections, validates
- * the body before rendering (#468) and retries through the load effect.
+ * «Голосования» player-card section: votes initiated / taken part in and the serial-skipper flag.
+ * Hides on 401/403, validates the body before rendering and retries through the load effect.
  */
 
 export function VotesSection({ playerId }: { playerId: string }) {

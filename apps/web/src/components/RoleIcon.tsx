@@ -3,11 +3,8 @@ import type { ComponentType } from 'react';
 import { BookIcon, CameraIcon, type IconProps, StarIcon } from '@/components/ui/icons';
 
 /*
- * Отдельный глиф остаётся только у немногих ролей: у VIP и приоритета очереди
- * — звезда, у оператора — камера, у стажёра — книга. У владельца, админа и
- * модератора иконки нет намеренно: их видно по цвету имени, который
- * выбирается при создании роли в RBAC. Роль без глифа возвращает null —
- * место под иконку не занимается.
+ * Отдельный глиф только у немногих ролей (звезда — VIP и приоритет очереди, камера —
+ * оператор, книга — стажёр); у остальных иконки нет, и роль без глифа возвращает null.
  */
 const BY_KEYWORD: ReadonlyArray<readonly [RegExp, ComponentType<IconProps>]> = [
   [/vip|queue|priorit|очеред|приоритет/i, StarIcon],

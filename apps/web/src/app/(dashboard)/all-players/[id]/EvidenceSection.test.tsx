@@ -72,8 +72,7 @@ function listOnly(body: unknown, status = 200) {
 const LIST_URL = '/api/v1/players/player-1/media';
 
 /**
- * Fetch stub for the live-event tests: the evidence list for this card and an
- * empty publication list for the `MediaPublishControl` each video mounts.
+ * Fetch stub for the live-event tests: the evidence list and an empty publication list for each video's `MediaPublishControl`.
  */
 function stubListAndPublications() {
   const fetchMock = vi.fn((url: string) =>
@@ -88,11 +87,9 @@ function stubListAndPublications() {
 }
 
 /**
- * Number of evidence-list loads. Counting every fetch also counted the
- * publication status request of `MediaPublishControl`: it starts from a passive
- * effect that React flushes on its own scheduler tick, before or after
- * `findByText` resolves depending on load, so the baseline was 1 or 2 and the
- * exact-count assertion failed under load (expected 3 to be 2).
+ * Number of evidence-list loads. Counting every fetch also counted the publication status
+ * request of `MediaPublishControl`, which starts from a passive effect flushed on React's own
+ * scheduler tick, so the baseline flaked between 1 and 2.
  */
 function listLoads(fetchMock: ReturnType<typeof stubListAndPublications>): number {
   return fetchMock.mock.calls.filter(([url]) => url === LIST_URL).length;
@@ -112,8 +109,7 @@ afterEach(() => {
 });
 
 describe('EvidenceSection', () => {
-  // Regression (#444): each file's publish control used to fetch its own
-  // publications; the listing now embeds them.
+  // Regression: each file's publish control fetched its own publications; the listing embeds them.
   it('renders every publish control from the listing alone', async () => {
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(
@@ -152,7 +148,7 @@ describe('EvidenceSection', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL]);
   });
 
-  // Regression (#440): no publish action for a viewer without can_manage_media.
+  // Regression: no publish action for a viewer without can_manage_media.
   it('offers no publish action when the listing says the viewer cannot manage media', async () => {
     stubFetch(listOnly({ ...EVIDENCE_RESPONSE, can_manage_media: false }));
 
@@ -162,7 +158,7 @@ describe('EvidenceSection', () => {
     expect(screen.queryByRole('button', { name: 'Опубликовать' })).not.toBeInTheDocument();
   });
 
-  // Regression (#446): a detach in «История модерации» must reach this list.
+  // Regression: a detach in «История модерации» must reach this list.
   it('reloads the list when the page bumps refreshKey', async () => {
     const fetchMock = stubListAndPublications();
 
@@ -313,11 +309,9 @@ describe('EvidenceSection', () => {
       });
     });
 
-    // Событие своей карточки, отправленное следом, доказывает, что у чужого
-    // была возможность вызвать перезагрузку и он ею не воспользовался: к
-    // моменту, когда счётчик вырос на единицу, оба события уже обработаны.
-    // Считаются только загрузки списка (см. `listLoads`): запрос статуса
-    // публикаций приходит в своё время и к событиям не относится.
+    // Событие своей карточки, отправленное следом, доказывает, что чужое не вызвало перезагрузку:
+    // к моменту, когда счётчик вырос на единицу, оба события уже обработаны. Считаются только
+    // загрузки списка (`listLoads`), не запрос статуса публикаций.
     act(() => {
       uploadedHandler?.({
         type: 'media.uploaded',

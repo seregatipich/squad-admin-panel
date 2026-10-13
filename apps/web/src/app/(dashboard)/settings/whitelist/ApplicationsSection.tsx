@@ -77,7 +77,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Mirrors PAGE_SIZE_DEFAULT in apps/api/src/routes/whitelist-applications.ts. */
 const PAGE_SIZE = 20;
 
-/** Russian text for the approval refusals of the whitelist role guard (#8). */
+/** Russian text for the approval refusals of the whitelist role guard. */
 const DECISION_ERROR_TEXT: Record<string, string> = {
   owner_assignment_forbidden: 'роль владельца панели нельзя выдать через заявку',
   owner_role_protected: 'заявитель — владелец панели, его роль не меняется через заявку',
@@ -99,13 +99,9 @@ function parseDefaultDays(raw: string): number | null | undefined {
 }
 
 /**
- * «Заявки на whitelist» (WL-3, #67) — секция на `/settings/whitelist`.
- * Мастер-свитч публичного портала + срок по умолчанию, и очередь заявок с
- * одобрением (роль + срок → time-bounded grant, авто-снятие через
- * `worker-role-expirer`) или отклонением. Управление доступно только с правом
- * `whitelist:edit`; просмотр — с `whitelist:view`. Выбор роли, отличной от роли
- * whitelist, доступен только с правом `user:manage_roles` — API отклоняет
- * такую выдачу без него (#8).
+ * «Заявки на whitelist» — секция на `/settings/whitelist`: мастер-свитч публичного портала, срок по умолчанию и очередь заявок
+ * с одобрением (роль + срок → time-bounded grant, авто-снятие через `worker-role-expirer`) или отклонением.
+ * Управление — `whitelist:edit`, просмотр — `whitelist:view`; роль, отличная от whitelist, требует `user:manage_roles`.
  */
 export function ApplicationsSection({
   canEdit,
@@ -339,9 +335,7 @@ export function ApplicationsSection({
           items={STATUS_FILTERS}
           value={statusFilter}
           onChange={(next) => {
-            // A status change starts a fresh listing — otherwise a page
-            // number carried over from a longer queue could ask for a page
-            // past the end of a shorter one (#722).
+            // A status change starts a fresh listing, or a page number from a longer queue could point past the end of a shorter one.
             setStatusFilter(next as StatusFilter);
             setPage(1);
           }}

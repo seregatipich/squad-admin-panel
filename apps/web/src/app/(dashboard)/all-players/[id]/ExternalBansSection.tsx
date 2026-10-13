@@ -43,14 +43,11 @@ function banStatusTone(ban: BanStatusLike): BadgeTone {
 }
 
 /**
- * "Внешние банлисты" player-card section (CBAN-3, #108): shows whether this
- * player is known to any external ban source, backed by
- * `GET /api/v1/players/:playerId/external-bans`. Collapsed by default with a
- * badge summarizing active sources; expands to a per-source breakdown with
- * trust-level and ban-status badges. Moderators with the Squad `ban`
- * permission can open CBAN-4's prefilled local-ban form for active records.
- * The section is hidden entirely for viewers without panel access, matching
- * the other player-card sections.
+ * "Внешние банлисты" player-card section: whether this player is known to any external ban
+ * source (`GET /api/v1/players/:playerId/external-bans`). Collapsed by default with a badge
+ * summarizing active sources; expands to a per-source breakdown. Moderators with the Squad `ban`
+ * permission can open the prefilled local-ban form for active records. Hidden for viewers
+ * without panel access.
  */
 export function ExternalBansSection({
   playerId,

@@ -28,8 +28,7 @@ function classes(...parts: Array<string | false | null | undefined>): string {
 }
 
 /**
- * Состояние сворачивания, которое {@link Collapsible} раздаёт карточкам
- * внутри себя. `null` вне обёртки — без неё карточки ведут себя как раньше.
+ * Состояние сворачивания, которое {@link Collapsible} раздаёт карточкам внутри; `null` вне обёртки.
  */
 interface CardCollapseState {
   open: boolean;
@@ -44,10 +43,8 @@ export function useCardCollapse(): CardCollapseState | null {
 }
 
 /**
- * Сворачивает все секции-карточки внутри себя одним состоянием: заголовок
- * каждой карточки становится переключателем, а тела скрываются, пока блок
- * закрыт. Используется на страницах вроде профиля игрока, где десяток
- * секций подряд иначе требует длинной прокрутки.
+ * Сворачивает все секции-карточки внутри себя одним состоянием: заголовок каждой становится
+ * переключателем, а тела скрываются, пока блок закрыт.
  *
  * @param defaultOpen Секции раскрыты сразу; по умолчанию блок свёрнут.
  */
@@ -68,10 +65,8 @@ export function Collapsible({
  * `bg-bg`), 6px corners, 1px hairline border, no shadow — depth is carried by
  * tone alone.
  *
- * The card deliberately has **no** outer margin. Spacing between siblings
- * belongs to the parent (`space-y-6` between page blocks, `gap-4` inside a
- * {@link CardGrid}); a card that pushed its neighbours away would make those
- * two rhythms fight each other wherever a card is nested or reordered.
+ * The card has **no** outer margin: spacing between siblings belongs to the parent
+ * (`space-y-6`, or `gap-4` inside a {@link CardGrid}).
  *
  * Use `padding="none"` when the content brings its own edges — a table, a
  * `divide-y` settings list, or a {@link CardHeader}/{@link CardBody} stack.
@@ -101,11 +96,8 @@ export function Card({
  * The card's title row: name on the left, optional count beside it, actions on
  * the right, optional explanation underneath.
  *
- * The title is 13px semibold — the same size as body text, separated only by
- * weight. An operations screen carries up to ten cards at once; giving each a
- * 17px or 22px heading produces ten competing anchors and destroys the page's
- * own hierarchy, where exactly one thing (the page title) is meant to read as
- * the largest. Weight, not size, is what marks a level here.
+ * The title is 13px semibold, same size as body text: ten cards per screen with larger
+ * headings would compete with the page title, so weight marks a level, not size.
  *
  * `divided` (on by default) makes the header supply its own `px-4 py-3` and a
  * bottom hairline, which is what a header inside `Card padding="none"` needs.
@@ -220,9 +212,7 @@ export function CardFooter({ className, children }: { className?: string; childr
 }
 
 /**
- * Responsive grid of cards. The gutter is fixed at `gap-4` — the one spacing
- * step the design system allows between cards, so every dashboard on every
- * page lines up on the same 8-point rhythm regardless of column count.
+ * Responsive grid of cards with a fixed `gap-4` gutter, so every dashboard lines up on one 8-point rhythm.
  */
 export function CardGrid({
   cols = 3,

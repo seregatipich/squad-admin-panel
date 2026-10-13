@@ -131,8 +131,7 @@ beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
     this: HTMLAnchorElement,
   ) {
-    // The anchor must be attached to the document at click time (some
-    // browsers won't fire a download from a detached element).
+    // The anchor must be attached to the document at click time (some browsers skip a detached download).
     expect(document.body.contains(this)).toBe(true);
   });
 });
@@ -157,7 +156,6 @@ describe('AnalyticsPanel — branch coverage', () => {
     expect(await screen.findByText('Матчей')).toBeInTheDocument();
     expect(screen.getByText('Популярные карты')).toBeInTheDocument();
     expect(screen.getByText('Yehorivka')).toBeInTheDocument();
-    // Outcome legend rendered (total > 0 branch)
     expect(screen.getByText(/Исходы матчей \(20\)/)).toBeInTheDocument();
   });
 
@@ -165,7 +163,6 @@ describe('AnalyticsPanel — branch coverage', () => {
     analyticsResponse = { status: 200, body: ANALYTICS_EMPTY };
     await mount(<AnalyticsPanel servers={SERVERS} />);
     expect(await screen.findByText('Матчей за период нет.')).toBeInTheDocument();
-    // Both RankedBars fall back to "Нет данных."
     expect(screen.getAllByText('Нет данных.').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -198,11 +195,9 @@ describe('AnalyticsPanel — branch coverage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
     });
     expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    // Regression for #543: revoking in the same tick as click() risks an
-    // empty download in some browsers, so it must not happen synchronously.
+    // Regression: revoking in the same tick as click() risks an empty download in some browsers.
     expect(revokeObjectURLMock).not.toHaveBeenCalled();
-    // The revoke is deferred to a timer — flush it before the test's
-    // afterEach tears down the URL mocks.
+    // The revoke is deferred to a timer; flush it before afterEach tears down the URL mocks.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -216,7 +211,6 @@ describe('VoteAnalyticsPanel — branch coverage', () => {
     expect(await screen.findByText('Всего голосований')).toBeInTheDocument();
     expect(screen.getByText('Топ инициаторов')).toBeInTheDocument();
     expect(screen.getByText('Серийные скиперы')).toBeInTheDocument();
-    // nickname ?? player_id fallback: p2 has null nickname
     expect(screen.getByText('p2')).toBeInTheDocument();
     expect(screen.getByText('Init')).toBeInTheDocument();
   });
@@ -267,7 +261,7 @@ describe('VoteAnalyticsPanel — branch coverage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
     });
     expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    // Regression for #556: same rationale as AnalyticsPanel's equivalent test.
+    // Regression: same rationale as AnalyticsPanel's equivalent test.
     expect(revokeObjectURLMock).not.toHaveBeenCalled();
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));

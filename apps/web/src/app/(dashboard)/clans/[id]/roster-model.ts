@@ -22,11 +22,9 @@ export interface RosterResponse {
   priority_count: number;
   max_priority_slots: number;
   /**
-   * The viewer's own manage level, computed server-side by the same
-   * `clanManageLevel` gate the mutating routes use. Never derive this from
-   * searching `items` for the viewer's own row — that row can be (and, once
-   * searched, sorted, or paginated, routinely is) absent from this page even
-   * though the server still grants the viewer full manage rights (#509).
+   * The viewer's own manage level, computed server-side by the same `clanManageLevel` gate the
+   * mutating routes use. Never derive it from searching `items` for the viewer's row: that row is
+   * often absent from a searched, sorted or paginated page while the server still grants full rights.
    */
   viewer_manage_level: 'full' | 'deputy' | null;
 }
@@ -38,10 +36,9 @@ export interface PriorityErrorBody {
 }
 
 /**
- * Maps a roster action's error body (`PUT .../priority`, role change, removal,
- * transfer, add) to a Russian message for the error banner.
- * `priority_pool_limit` includes the pool usage when the API returns it;
- * other codes are described by {@link clanErrorReason}.
+ * Maps a roster action's error body (priority, role change, removal, transfer, add) to a Russian
+ * banner message. `priority_pool_limit` includes the pool usage when returned; other codes go
+ * through {@link clanErrorReason}.
  */
 export function priorityErrorMessage(body: PriorityErrorBody): string {
   // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- any other error code, or none, gets the generic message
@@ -89,10 +86,9 @@ export const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: '
 export type SortField = 'name' | 'role' | 'priority' | 'joined_at' | 'last_seen' | 'online';
 
 /**
- * Confirmation text for the "transfer leadership" dialog. The server always
- * demotes the clan's *current* leader to deputy, never the viewer — an admin
- * with `can_manage_clans` who is not themself the leader must not be told
- * that they personally will be demoted.
+ * Confirmation text for "transfer leadership". The server always demotes the clan's *current*
+ * leader to deputy, never the viewer, so an admin who is not the leader must not be told they
+ * will be demoted.
  */
 export function transferLeadershipMessage(isViewerLeader: boolean, targetName: string): string {
   return isViewerLeader
@@ -127,16 +123,13 @@ export function deriveCapabilities(
 ): Capabilities {
   const canManageFull = Boolean(me?.can_manage_clans) || viewerManageLevel === 'full';
   const isDeputy = viewerManageLevel === 'deputy';
-  // 'full' also covers a global clan manager; the leader is the viewer whose
-  // full control comes from the clan itself.
+  // 'full' also covers a global clan manager; the leader's full control comes from the clan itself.
   const isLeader = viewerManageLevel === 'full' && !me?.can_manage_clans;
   return {
     canManageFull,
     canAdd: canManageFull || isDeputy,
     canRemoveMembers: canManageFull || isDeputy,
-    // Mirrors the API gate on PUT .../priority (clanManageLevel !== null):
-    // full managers and deputies may toggle, rank-and-file members may not;
-    // a deputy only for rank-and-file members (see RosterRow).
+    // Mirrors the API gate on PUT .../priority: full managers and deputies may toggle; a deputy only for rank-and-file members.
     canTogglePriority: canManageFull || isDeputy,
     isLeader,
   };

@@ -27,13 +27,10 @@ interface LogStreamError {
 
 interface ContainerLogPanelProps {
   serverId: string;
-  /** The stream is opened only while this is `true` (container exists and the viewer may read logs). */
   logsEnabled: boolean;
-  /** The container exists, whether or not the viewer may read its logs. */
   containerLogsExist: boolean;
   canDownloadLogs: boolean;
   serverStatus: string;
-  /** Russian caption of `serverStatus` for the empty-state text. */
   statusLabel: string;
 }
 
@@ -118,12 +115,8 @@ export const ContainerLogPanel = memo(function ContainerLogPanel({
       clearBackoff();
       attempts = 0;
       const ws = wsRef.current;
-      // CLOSING falls through deliberately: a socket mid-close still has its
-      // own onclose pending, and letting `open()` replace `wsRef.current`
-      // right now would orphan that old socket — its onclose would still
-      // fire, see `wsRef.current !== ws` below, and no longer re-schedule a
-      // reconnect for it, but only because every handler checks identity
-      // first (#632).
+      // CLOSING falls through deliberately: a socket mid-close still has its own onclose pending, and
+      // replacing `wsRef.current` right now is safe only because every handler checks identity first.
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         return;
       }
@@ -132,11 +125,9 @@ export const ContainerLogPanel = memo(function ContainerLogPanel({
 
     function open() {
       if (cancelled) return;
-      // Never leave the previous socket's handlers live once a new one
-      // takes over `wsRef.current`: without this a CLOSING socket's onclose
-      // would still fire after a replacement is already connected, scheduling
-      // a spurious extra reconnect and leaving two sockets appending frames
-      // (#632).
+      // Never leave the previous socket's handlers live once a new one takes over `wsRef.current`:
+      // a CLOSING socket's onclose would otherwise schedule a spurious reconnect and leave two
+      // sockets appending frames.
       const previous = wsRef.current;
       if (previous) {
         previous.onopen = null;
@@ -156,12 +147,9 @@ export const ContainerLogPanel = memo(function ContainerLogPanel({
         clearBackoff();
         setLogsLive(true);
         setLogsError(null);
-        // The server always backfills the last 200 lines on connect
-        // (#631) — starting from an empty buffer keeps a reconnect (backoff,
-        // visibilitychange, `online`, or a manual retry) from re-appending
-        // up to 200 lines the operator already saw, out of order with
-        // whatever arrived since. Frames still queued belong to the old
-        // connection and go with it.
+        // The server always backfills the last 200 lines on connect, so start from an empty buffer:
+        // a reconnect must not re-append lines the operator already saw. Queued frames belong to the
+        // old connection and go with it.
         dropQueuedFrames();
         setLogs([]);
       };

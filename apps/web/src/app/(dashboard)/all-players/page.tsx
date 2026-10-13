@@ -62,16 +62,14 @@ type OnlineSort = 'none' | 'online' | 'offline';
 
 const POLL_MS = 8000;
 /**
- * Fallback online heuristic used until the open-session status has loaded.
- * worker-rcon refreshes `last_seen_at` of an online player only every 5
- * minutes (`PLAYER_LAST_SEEN_REFRESH_MS`), so the window must outlast that.
+ * Fallback online heuristic until the open-session status has loaded. worker-rcon refreshes
+ * `last_seen_at` only every 5 minutes (`PLAYER_LAST_SEEN_REFRESH_MS`), so the window must outlast that.
  */
 const ONLINE_WINDOW_MS = 6 * 60_000;
 
 /**
- * Метка игрока подкрашивает строку. Цвет здесь — только ускоритель просмотра:
- * что именно за метка, говорит бейдж в колонке ника, поэтому у строки без
- * подсветки (`neutral`) ничего не теряется (дизайн-система, §5).
+ * Метка игрока подкрашивает строку; цвет — лишь ускоритель просмотра, смысл несёт бейдж в
+ * колонке ника, поэтому у `neutral` ничего не теряется.
  */
 const ROW_TONE: Record<MarkTone, TableRowTone> = {
   red: 'crit',
@@ -86,8 +84,8 @@ const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
 };
 
 /**
- * У колонки состояния «возрастание» бессмысленно: сортируют не число, а то,
- * кто сейчас на сервере, — поэтому направление называется словами.
+ * У колонки состояния «возрастание» бессмысленно (сортируют по тому, кто на сервере),
+ * поэтому направление названо словами.
  */
 const ONLINE_DIRECTION_TEXT: Record<SortDirection, string> = {
   desc: 'сначала онлайн',
@@ -101,8 +99,8 @@ const ONLINE_SORT_DIRECTION: Record<Exclude<OnlineSort, 'none'>, SortDirection> 
 };
 
 /**
- * «Все игроки». Страница, сортировка и фильтры живут в адресной строке, поэтому
- * возврат из карточки игрока (кнопка «назад») открывает тот же срез списка.
+ * «Все игроки». Страница, сортировка и фильтры живут в адресной строке, поэтому «назад» из
+ * карточки игрока открывает тот же срез.
  */
 export default function PlayersPage() {
   return (
@@ -142,22 +140,18 @@ function PlayersList() {
   const online = useApiResource<{ online_player_ids: string[] }>('/api/v1/players/online-status', {
     intervalMs: POLL_MS,
   });
-  // The mark summary doesn't need the 8s poll: it's loaded once and kept
-  // current by the mark.changed live subscription below (#489).
+  // The mark summary is loaded once and kept current by the mark.changed live subscription.
   const marks = useApiResource<{
     items: Array<{ player_id: string; marks: MarkTypeMini[] }>;
   }>('/api/v1/marks/active-summary');
 
-  // The hook drops its data when the query changes; the previous page stays on
-  // screen until the new one arrives, so a keystroke in the search box does
-  // not flash the skeleton.
+  // The hook drops its data when the query changes; keeping the previous page on screen avoids a skeleton flash per keystroke.
   const [lastData, setLastData] = useState<PlayersResponse | null>(null);
   useEffect(() => {
     if (players.data) setLastData(players.data);
   }, [players.data]);
   const err = players.error ? describeLoadError(players.error) : null;
-  // Rows of the previous query would sit under the error banner and pass for
-  // the answer to the current one.
+  // Rows of the previous query must not pass for the answer to the current one.
   const data = err ? null : lastData;
 
   const markSummary = useMemo(() => {
@@ -192,11 +186,9 @@ function PlayersList() {
 
   const rows = useMemo(() => {
     if (!data) return [];
-    // The search text is already applied server-side via `q` (#485) — the
-    // items here are exactly the server's matches, including a name-history
-    // match whose canonical_name may not itself contain the query. Only
-    // "онлайн на этой странице" and the online/offline sort remain client-side:
-    // the API has no online filter, so they only see the loaded page.
+    // The search text is applied server-side via `q`, so items are exactly the server's matches
+    // (including name-history matches). Only "онлайн на этой странице" and the online/offline sort
+    // stay client-side: the API has no online filter.
     const filtered = onlyOnline ? data.items.filter((p) => isOnline(p)) : data.items;
     if (sortOnline === 'none') return filtered;
     const onlineFirst = sortOnline === 'online';
@@ -208,8 +200,7 @@ function PlayersList() {
     });
   }, [data, onlyOnline, sortOnline, isOnline]);
 
-  // Counts every online player the panel knows about, not just those on the
-  // server's (at most 200-row, possibly search-filtered) current page (#485).
+  // Counts every online player the panel knows about, not just the current (possibly filtered) page.
   const onlineCount = onlineLoaded
     ? onlineIds.size
     : (data?.items.filter((p) => isOnline(p)).length ?? 0);

@@ -42,11 +42,7 @@ const LOG_SOURCE_STATE: Record<string, { tone: BadgeTone; label: string }> = {
   error: { tone: 'crit', label: 'ошибка' },
 };
 
-/**
- * Источник логов внешнего сервера: SSH-хвост SquadGame.log на игровом хосте.
- * Есть только у внешнего сервера; для контейнерного API отвечает 409, поэтому
- * страница монтирует секцию только для `runtime === 'external'`.
- */
+/** Источник логов внешнего сервера (SSH-хвост SquadGame.log). Для контейнерного API отвечает 409, поэтому страница монтирует секцию только для `runtime === 'external'`. */
 export function LogSourceSection({ serverId }: { serverId: string }) {
   const [logSource, setLogSource] = useState<LogSourceView | null>(null);
   const [logSourceDraft, setLogSourceDraft] = useState<LogSourceDraft>(LOG_SOURCE_DEFAULTS);

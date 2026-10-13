@@ -17,8 +17,8 @@ export function formatSessionDuration(startedAt: string, nowMs: number): string 
 }
 
 /**
- * The running «В сессии» time of one online member. The one-second tick lives
- * here, in a leaf, so it re-renders these few cells and not the whole clan page.
+ * The running «В сессии» time of one online member. The one-second tick lives in this leaf so it
+ * re-renders only these cells, not the clan page.
  */
 export function SessionClock({ startedAt }: { startedAt: string }) {
   const nowMs = useClock(TICK_MS);

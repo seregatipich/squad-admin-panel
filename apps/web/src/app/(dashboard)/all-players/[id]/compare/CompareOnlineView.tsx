@@ -62,12 +62,9 @@ function dayRowLabel(dayKey: string): string {
 }
 
 /**
- * Co-presence week grid of this player and a second one picked on the page.
- *
- * The request path (pair and week) is the resource key, so a change aborts the
- * previous request and a late answer can never overwrite the current selection
- * (#471). The body is validated and must be about the selected second player
- * before it is drawn.
+ * Co-presence week grid of this player and a second one. The request path is the resource key,
+ * so a change aborts the previous request; the body is validated and must be about the
+ * selected second player before it is drawn.
  */
 export function CompareOnlineView({
   playerId,

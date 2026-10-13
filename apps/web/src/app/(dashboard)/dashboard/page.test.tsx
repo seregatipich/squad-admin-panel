@@ -89,8 +89,7 @@ interface FetchCall {
 type RouteBody = { status?: number; body?: unknown };
 
 /**
- * Отвечает на все запросы дашборда. Неизвестный адрес получает 404 — так
- * забытый в тесте маршрут виден по пустому блоку, а не по зависшему промису.
+ * Отвечает на все запросы дашборда; неизвестный адрес получает 404, чтобы забытый маршрут был виден по пустому блоку.
  */
 function stubFetch(routes: Record<string, RouteBody>): FetchCall[] {
   const calls: FetchCall[] = [];
@@ -182,7 +181,6 @@ describe('DashboardPage', () => {
     expect(capturedBody).toEqual({ server_ids: ['server-1', 'server-2'] });
   });
 
-  // #774: the modal shows the rejection message, so it must name the API's reason.
   it('rejects onStart with the API error code when the update is refused', async () => {
     vi.stubGlobal(
       'fetch',
@@ -260,9 +258,7 @@ describe('DashboardPage', () => {
   });
 
   it('does not flag a worker crit before its heartbeat TTL, only before 2x the interval (#548)', async () => {
-    // 20s: behind the 2×HEARTBEAT_INTERVAL_MS=10s "warn" threshold, but well
-    // under the HEARTBEAT_TTL_SECONDS=30s the worker is actually considered
-    // dead by — the old hardcoded 15s crit threshold fired here regardless.
+    // 20s: behind the 2x HEARTBEAT_INTERVAL_MS "warn" threshold but well under HEARTBEAT_TTL_SECONDS=30s.
     stubFetch({
       '/api/v1/health/workers': {
         body: { items: [{ name: 'rcon', age_ms: 20_000, pid: 1, status: 'жив' }] },
@@ -294,7 +290,6 @@ describe('DashboardPage', () => {
   });
 
   it('announces the server list as loading before the first response arrives', async () => {
-    // Ответ не приходит никогда: так виден именно момент загрузки.
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise<Response>(() => {})),
@@ -320,8 +315,7 @@ describe('DashboardPage', () => {
     const calls = stubFetch({ '/api/v1/servers': { status: 503 } });
     await renderDashboard();
 
-    // Панели аналитики в этом сценарии тоже сообщают об ошибке, поэтому
-    // баннер списка серверов ищется по своему тексту, а не по одной роли.
+    // Панели аналитики тоже сообщают об ошибке, поэтому баннер ищется по тексту, а не по роли.
     const banner = screen
       .getByText('Список серверов не загрузился')
       .closest<HTMLElement>('[role="alert"]');
@@ -339,7 +333,6 @@ describe('DashboardPage', () => {
     await renderDashboard();
 
     const grid = screen.getByRole('list', { name: 'Серверы' });
-    // Удалённые столбцы-константы не должны воскреснуть в карточках.
     expect(within(grid).queryByText('Карта / слой')).not.toBeInTheDocument();
     expect(within(grid).queryByText('CPU / RAM')).not.toBeInTheDocument();
 
@@ -363,8 +356,7 @@ describe('DashboardPage', () => {
     expect(cardLinks[1]).toHaveAccessibleName(/^Сервер Второй: /);
   });
 
-  // WCAG 2.5.3: an aria-label on the map link replaced its visible map and
-  // status text, so a voice-control user saying what they see found nothing.
+  // WCAG 2.5.3: an aria-label on the map link replaced its visible text, breaking voice control.
   it('keeps the visible map and status text inside the card link name', async () => {
     stubFetch({});
     await renderDashboard();
@@ -412,7 +404,6 @@ describe('DashboardPage', () => {
     await act(async () => {
       fireEvent.click(screen.getAllByRole('button', { name: 'Перезапуск' })[0]!);
     });
-    // Крестик окна тоже называется «Отмена», поэтому берётся кнопка подвала.
     const cancel = within(dialog).getAllByRole('button', { name: 'Отмена' }).at(-1);
     if (!cancel) throw new Error('в подвале диалога нет кнопки отмены');
     await act(async () => {
@@ -452,8 +443,7 @@ describe('DashboardPage', () => {
   });
 
   /*
-   * Цель записи раньше всегда резалась до восьми символов: UUID это шло на
-   * пользу, а `host · localhost` превращалось в бессмысленное `host · localhos`.
+   * Цель записи резалась до восьми символов: для UUID это годилось, а `host · localhost` превращалось в `host · localhos`.
    */
   it('shortens only UUID targets in the activity feed', async () => {
     stubFetch({
@@ -500,8 +490,7 @@ describe('DashboardPage', () => {
   });
 
   /*
-   * Карточка серверов раньше стояла на `h-full` и вытягивалась под соседнюю
-   * карточку хоста: три строки таблицы и триста пикселей пустоты под ними.
+   * Карточка серверов стояла на `h-full` и вытягивалась под карточку хоста: пустота под тремя строками.
    */
   it('does not stretch the servers card to the height of its neighbour', async () => {
     stubFetch({});
@@ -513,9 +502,7 @@ describe('DashboardPage', () => {
   });
 
   /*
-   * Регрессия: карточка хоста крутила четыре скелетона «загружаем метрики»
-   * бесконечно, когда агент лежал, — данные не придут никогда, а панель
-   * обещала их вот-вот показать.
+   * Регрессия: карточка хоста вечно крутила скелетоны, когда агент лежал и данные не придут.
    */
   it('tells a downed bridge apart from metrics that are still loading', async () => {
     stubFetch({ '/api/v1/host/bridge-status': { body: { connected: false } } });
@@ -528,8 +515,7 @@ describe('DashboardPage', () => {
   });
 
   it('keeps the loading skeletons while the bridge is up but metrics have not arrived', async () => {
-    // Never resolves: this is genuinely "the first response hasn't landed
-    // yet", not a repeated failure (see the next test for that case).
+    // Never resolves: the first response has not landed yet, not a repeated failure.
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
@@ -560,9 +546,7 @@ describe('DashboardPage', () => {
   });
 
   /*
-   * DASH-545: до фикса ошибки info/metrics/audit/ready/workers молча
-   * проглатывались, и панель хоста вечно крутила «Загружаем метрики хоста»,
-   * даже когда каждый опрос отвечал одной и той же ошибкой.
+   * Регрессия: ошибки info/metrics/audit/ready/workers молча проглатывались, и панель вечно крутила «Загружаем метрики хоста».
    */
   it('shows an error instead of spinning forever when host metrics repeatedly fail', async () => {
     stubFetch({
@@ -616,9 +600,7 @@ describe('DashboardPage', () => {
         await vi.advanceTimersByTimeAsync(4000 * 4);
       });
 
-      // Several poll ticks passed; host/info must still have been fetched
-      // exactly once, since it forks `docker --version` on the bridge and its
-      // data barely changes.
+      // Several poll ticks passed; host/info must be fetched once (it forks `docker --version` on the bridge).
       expect(calls.filter((c) => c.url.startsWith('/api/v1/host/info')).length).toBe(1);
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });
@@ -693,9 +675,7 @@ describe('DashboardPage', () => {
       const before = calls.filter((c) => c.url.startsWith('/api/v1/servers')).length;
       expect(before).toBe(1);
 
-      // The server list polls every 15 s. Two ticks pass while the first
-      // /api/v1/servers request is still unresolved: a second request must
-      // not be started.
+      // The server list polls every 15 s; two ticks while the first request is unresolved must not start a second one.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15_000 * 2);
       });
@@ -706,7 +686,6 @@ describe('DashboardPage', () => {
         await vi.advanceTimersByTimeAsync(0);
       });
 
-      // Now that the in-flight request finished, the next tick is free to poll again.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15_000);
       });
@@ -729,7 +708,6 @@ describe('DashboardPage', () => {
 
     expect(screen.getByText('worker-rcon')).toBeInTheDocument();
     expect(screen.getByText('worker-scheduler')).toBeInTheDocument();
-    // The other three hardcoded names still show up as missing heartbeats.
     expect(screen.getByText('worker-log-ingest')).toBeInTheDocument();
   });
 });

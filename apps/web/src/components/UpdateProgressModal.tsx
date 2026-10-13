@@ -18,10 +18,8 @@ interface Props {
 type Status = 'connecting' | 'running' | 'done' | 'error';
 
 /**
- * Client-side cap on buffered progress lines. The backend replays up to 500
- * lines of backfill and then streams SteamCMD output for the whole run; the
- * console only needs the tail, and an unbounded buffer grew memory and the
- * per-frame copy/render cost for as long as the update lasted.
+ * Client-side cap on buffered progress lines: the backend replays up to 500 backfill lines and then streams
+ * SteamCMD output for the whole run, and the console needs only the tail.
  */
 const MAX_PROGRESS_LINES = 2000;
 
@@ -47,14 +45,10 @@ const STATUS_TONE = {
 /**
  * Watches a depot-update progress WebSocket (see apps/api/src/routes/depot.ts)
  * and streams its lines into a LogConsole until the terminal {done,final}
- * frame arrives. Reconnecting (e.g. reopening after a close) simply replays
- * the backend's buffered history, so this never needs to track state across
- * mounts itself.
+ * frame arrives. Reconnecting replays the backend's buffered history, so no state is kept across mounts.
  *
- * Пока обновление идёт, окно не закрывается ни Escape, ни кликом по подложке
- * (`dismissible={false}`): случайный промах мимо панели прятал бы от оператора
- * единственное место, где видно, чем кончилась операция. Явный выход остаётся —
- * крестик работает всегда, а по завершении в подвале появляется «Готово».
+ * Пока обновление идёт, окно не закрывается ни Escape, ни кликом по подложке (`dismissible={false}`), чтобы не
+ * скрыть результат; крестик работает всегда, а по завершении в подвале появляется «Готово».
  */
 export function UpdateProgressModal({ open, onOpenChange, wsUrl, title, onDone }: Props) {
   const [lines, setLines] = useState<LogEntry[]>([]);

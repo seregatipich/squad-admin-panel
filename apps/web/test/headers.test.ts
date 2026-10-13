@@ -54,8 +54,7 @@ describe('next.config.mjs headers()', () => {
 
   // The policy carries a per-request nonce, so the proxy owns it
   // (src/lib/csp.ts, test/proxy.test.ts). A static policy here would be
-  // enforced alongside it, and one with 'unsafe-inline' is what #60 (finding
-  // 424) removed.
+  // enforced alongside it, and one with 'unsafe-inline' would defeat the nonce.
   it('sets no static Content-Security-Policy', async () => {
     const entries = await getHeaderEntries();
     const keys = entries.flatMap((entry) =>

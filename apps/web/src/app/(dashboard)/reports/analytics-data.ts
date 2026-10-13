@@ -1,5 +1,5 @@
 /**
- * Types and pure helpers for the REPORT-5 (#115) reports analytics panel.
+ * Types and pure helpers for the reports analytics panel.
  * Mirrors apps/web/src/app/(dashboard)/dashboard/vote-analytics-data.ts.
  */
 import {

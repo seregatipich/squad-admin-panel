@@ -51,10 +51,8 @@ interface ClanDetail {
   primary_server_id: string | null;
 }
 
-// Путь клана в URL решает роутер, но `clanId` подставляется прямо в путь
-// fetch-запросов всех панелей ниже (`/api/v1/clans/${clanId}/...`). Без этой
-// проверки значение вроде `..%2F..%2Fadmin` из адресной строки ушло бы в
-// произвольный same-origin путь API вместе с сессионными cookie.
+// `clanId` подставляется прямо в путь fetch-запросов панелей; без проверки значение вроде
+// `..%2F..%2Fadmin` ушло бы в произвольный same-origin путь API вместе с cookie.
 const CLAN_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface OnlineMember {
@@ -121,8 +119,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 /**
- * Победа и поражение подкрашиваются, но никогда не остаются одним лишь цветом:
- * рядом стоит колонка «Победитель», которая называет исход словом (§5).
+ * Победа и поражение подкрашиваются, но не одним цветом: колонка «Победитель» называет исход словом.
  */
 const TICKET_TONE = {
   winner: 'font-semibold text-good',
@@ -150,9 +147,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const { id: clanId } = use(params);
   const clanIdValid = CLAN_ID_RE.test(clanId);
   const [clan, setClan] = useState<ClanDetail | null>(null);
-  // Скрытая вкладка не бьёт в API каждые ONLINE_POLL_MS — только читает
-  // актуальное состояние, когда вернётся на передний план. On a transient
-  // failure the previous snapshot stays.
+  // Скрытая вкладка не бьёт в API каждые ONLINE_POLL_MS. On a transient failure the previous snapshot stays.
   const { data: online = null, error: onlineError } = useApiResource<OnlineResponse>(
     clanIdValid ? `/api/v1/clans/${clanId}/online` : null,
     { intervalMs: ONLINE_POLL_MS, pauseWhenHidden: true },
@@ -164,8 +159,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const [matchesLoading, setMatchesLoading] = useState(false);
   const [matchesLoaded, setMatchesLoaded] = useState(false);
   const [matchesError, setMatchesError] = useState<string | null>(null);
-  // Own manage rights inside this clan, reported by the roster panel: a clan
-  // leader or deputy may flip the tag protection without `can_manage_clans`.
+  // Own manage rights inside this clan, reported by the roster panel: a leader or deputy may flip tag protection without `can_manage_clans`.
   const [viewerManageLevel, setViewerManageLevel] =
     useState<RosterResponse['viewer_manage_level']>(null);
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
@@ -179,9 +173,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   // A failed read leaves the settings panel hidden.
   const { me, loading: meLoading } = useMe();
   const canManageClans = meLoading ? null : (me?.can_manage_clans ?? false);
-  // The filter lists every known server (not only those seen on the loaded
-  // history pages, finding #523); servers found in matches but no longer
-  // listed are appended so their matches stay filterable.
+  // The filter lists every known server; servers found in matches but no longer listed are appended so their matches stay filterable.
   const serverOptions = useMemo(() => {
     const options = new Map(allServers.map((server) => [server.id, server.display_name]));
     for (const match of matchServerOptions) {
@@ -189,9 +181,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
     }
     return Array.from(options, ([id, name]) => ({ id, name }));
   }, [allServers, matchServerOptions]);
-  // Tracks the most recently started loadMatches() request; a response is
-  // applied only if it is still current, so a slower "Показать ещё" request
-  // can never overwrite a fresher server-filter change (see finding #519).
+  // Latest loadMatches() request; a stale response is dropped so a slow "Показать ещё" cannot overwrite a fresher filter change.
   const matchesRequestIdRef = useRef(0);
 
   const loadClan = useCallback(async () => {
@@ -220,8 +210,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
       setMatchesLoading(true);
       setMatchesError(null);
       if (replace) {
-        // A new query: the previous rows and cursor belong to the old filter,
-        // and appending its next page to a failed replacement would mix both.
+        // A new query: previous rows and cursor belong to the old filter; appending its next page would mix both.
         setMatchRows([]);
         setMatchCursor(null);
         setMatchesLoaded(false);

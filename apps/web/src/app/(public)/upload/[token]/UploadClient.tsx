@@ -31,14 +31,9 @@ const FILE_BUTTON_CLASS =
   'mt-4 inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg transition-colors duration-150 group-hover:brightness-110';
 
 /**
- * Public, session-less upload page for a one-time link (VIDEO-3, #159). The
- * token in the URL is the only credential: the page never reads a cookie,
- * never calls a panel endpoint besides `POST /api/v1/public/media`, and shows
- * the uploader nothing about the panel beyond success or failure.
- *
- * Uses `XMLHttpRequest` rather than `fetch` purely because it is the only
- * browser API that reports upload progress, which the transferred-megabytes
- * and speed readout needs.
+ * Public, session-less upload page for a one-time link. The URL token is the only credential: the page reads no cookie and calls
+ * no panel endpoint besides `POST /api/v1/public/media`.
+ * Uses `XMLHttpRequest` because it is the only browser API that reports upload progress.
  */
 export function UploadClient({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>('idle');

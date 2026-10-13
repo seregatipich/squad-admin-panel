@@ -11,10 +11,8 @@ vi.mock('next/navigation', () => ({
 
 import AuditPage from './page';
 
-// Tokens are disjoint per field so a filter query hits exactly one OR operand.
-// actor_kind is only ever 'steam' or 'system' — GET /api/v1/audit never
-// returns 'user'/'bot' (audit_log_actor_kind check constraint), and never
-// returns actor_user_id at all (#484).
+// Tokens are disjoint per field so a filter query hits exactly one OR operand. actor_kind is only
+// 'steam' or 'system' and GET /api/v1/audit never returns actor_user_id.
 const ITEMS = [
   {
     id: 'a1',
@@ -133,10 +131,8 @@ describe('AuditPage — branch coverage', () => {
     // Код, которого нет, остаётся прочерком.
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
 
-    // Actor cell: a steam actor with a resolved player id links to the player
-    // card (8-char slice); one without a resolved id (still 'steam') falls
-    // back to '—'; a system actor with a label shows it, one without falls
-    // back to the bare kind (#484).
+    // Actor cell: a steam actor with a resolved player id links to the card (8-char slice); without it
+    // falls back to '—'; a system actor shows its label or the bare kind.
     const actorLink = screen.getByRole('link', { name: 'deltause' });
     expect(actorLink).toHaveAttribute('href', '/all-players/deltauser1234567');
     expect(screen.getByText('sync-worker')).toBeInTheDocument();
@@ -164,8 +160,6 @@ describe('AuditPage — branch coverage', () => {
     fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
       target: { value: 'beta' },
     });
-    // Поле поиска отправляет запрос по паузе в наборе — фильтр применяется
-    // не в том же такте, что и ввод.
     await waitFor(() => expect(screen.queryByText('cleanup')).not.toBeInTheDocument());
     expect(screen.getByText('alpha.action')).toBeInTheDocument();
   });
@@ -176,8 +170,6 @@ describe('AuditPage — branch coverage', () => {
     fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
       target: { value: 'gamma' },
     });
-    // Поле поиска отправляет запрос по паузе в наборе — фильтр применяется
-    // не в том же такте, что и ввод.
     await waitFor(() => expect(screen.queryByText('noop')).not.toBeInTheDocument());
     expect(screen.getByText('alpha.action')).toBeInTheDocument();
   });
@@ -188,8 +180,6 @@ describe('AuditPage — branch coverage', () => {
     fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
       target: { value: 'deltauser' },
     });
-    // Поле поиска отправляет запрос по паузе в наборе — фильтр применяется
-    // не в том же такте, что и ввод.
     await waitFor(() => expect(screen.queryByText('sync')).not.toBeInTheDocument());
     expect(screen.getByText('alpha.action')).toBeInTheDocument();
   });
@@ -210,8 +200,6 @@ describe('AuditPage — branch coverage', () => {
     fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
       target: { value: 'zzzz-no-match' },
     });
-    // Поле поиска отправляет запрос по паузе в наборе — фильтр применяется
-    // не в том же такте, что и ввод.
     await waitFor(() => expect(screen.getByText('Нет совпадений.')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Сбросить фильтр' })).toBeInTheDocument();
   });
@@ -271,13 +259,11 @@ describe('AuditPage — branch coverage', () => {
     const disclosure = await screen.findByRole('button', { name: 'alpha.action' });
     expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 
-    // Expand → context + hash detail visible (prev_hash present branch)
     fireEvent.click(disclosure);
     await waitFor(() => expect(document.body.textContent).toContain('r'.repeat(64)));
     expect(document.body.textContent).toContain('p'.repeat(64));
     expect(disclosure).toHaveAttribute('aria-expanded', 'true');
 
-    // Collapse (expanded === r.id ? null : r.id → null branch)
     fireEvent.click(disclosure);
     await waitFor(() => expect(document.body.textContent).not.toContain('r'.repeat(64)));
     expect(disclosure).toHaveAttribute('aria-expanded', 'false');

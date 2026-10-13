@@ -11,25 +11,18 @@ export interface RosterPlayer {
   is_leader: boolean;
   role: string | null;
   first_seen_at: string | null;
-  /** Роль в панели (VIP, модератор…); у игрока без роли ключа нет. */
   panel_role?: { name: string; color: string };
   /**
-   * Корона создателя отряда в текущем матче (история отрядов). Отсутствует в
-   * ответе API, собранного до этой возможности.
+   * Корона создателя отряда в текущем матче; отсутствует в ответах API старой сборки.
    */
   squad_crown?: SquadCrown | null;
-  /** Открытые репорты на игрока; отсутствует в ответах старого API. */
   report_count?: number;
-  /** Не отменённые warn/kick/ban по журналу модерации. */
   violation_count?: number;
-  /** Суммарное время игры в секундах; нет/`null` — часы неизвестны. */
   played_seconds?: number | null;
 }
 
-/** Порог «новичка» — меньше 50 часов суммарной игры. */
 export const NEW_PLAYER_HOURS = 50;
 
-/** Новичок: меньше 50 часов игры; если часов не видно — тоже новичок. */
 export function isNewPlayer(playedSeconds: number | null | undefined): boolean {
   if (playedSeconds === null || playedSeconds === undefined || playedSeconds <= 0) return true;
   return playedSeconds < NEW_PLAYER_HOURS * 3600;
@@ -71,7 +64,6 @@ export interface RosterResponse {
   team_factions?: RosterTeamFaction[];
 }
 
-/** Squad caps every squad, Command Squad included, at nine players. */
 export const SQUAD_MAX_SIZE = 9;
 
 export function formatTimeOnServer(firstSeenAt: string | null, now: number): string {
@@ -169,7 +161,6 @@ export interface SquadGroup {
   team_id: number | null;
   squad_id: number | null;
   players: RosterPlayer[];
-  /** The squad's current leader, if any — used to fill `{player}` in message templates. */
   leader: RosterPlayer | null;
   /** From the squads snapshot; `null` for the unassigned pool or when the snapshot is stale. */
   name: string | null;
@@ -178,14 +169,12 @@ export interface SquadGroup {
 }
 
 /**
- * Groups a (sorted) roster into per-(team, squad) blocks. Players with no
- * squad (`squad_id === null`, e.g. "Unassigned") are grouped together per
- * team, but never get a messaging target since Squad has no "message the
- * unassigned pool" RCON command. Call {@link sortRoster} first so groups and
- * the players inside them come out in a stable, readable order.
+ * Groups a (sorted) roster into per-(team, squad) blocks. Players with no squad are grouped
+ * together per team but never get a messaging target: Squad has no "message the unassigned
+ * pool" RCON command. Call {@link sortRoster} first for a stable order.
  *
- * `squads` (the `ListSquads` snapshot) only decorates the groups with a name
- * and lock state; a squad that has players but no snapshot row still shows up.
+ * `squads` (the `ListSquads` snapshot) only decorates the groups with a name and lock state; a
+ * squad that has players but no snapshot row still shows up.
  */
 export function groupRosterBySquad(
   list: RosterPlayer[],
@@ -220,7 +209,6 @@ export function groupRosterBySquad(
   return groups;
 }
 
-/** One team's column: its squads in display order plus the unassigned pool last. */
 export interface TeamColumn {
   team_id: number;
   /** Unit name from the squads snapshot («58th Motorized Brigade»); `null` when unknown — show «Команда N». */
@@ -232,9 +220,7 @@ export interface TeamColumn {
 }
 
 export interface RosterByTeam {
-  /** Always at least teams 1 and 2, in that order, even while one of them is empty. */
   teams: TeamColumn[];
-  /** Roster rows without a `team_id` — they belong to neither column. */
   unaffiliated: RosterPlayer[];
 }
 
@@ -315,7 +301,6 @@ function pad(value: number): string {
   return value < 10 ? `0${value}` : String(value);
 }
 
-/** «21:04» по местному времени зрителя. */
 export function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }

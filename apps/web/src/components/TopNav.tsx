@@ -140,10 +140,8 @@ function toMenuItems(items: NavItem[], ctx: ItemContext): MenuItem[] {
 /**
  * Сколько пунктов панели помещается в её ширину.
  *
- * Ширины пунктов кэшируются при полном рендере и переиспользуются: как только
- * часть пунктов уезжает в «Ещё», измерить их в полосе уже нельзя. Кэш
- * сбрасывается, когда меняется `measureKey`, то есть подписи, число пунктов или
- * значок счётчика жалоб.
+ * Ширины пунктов кэшируются при полном рендере: уехавшие в «Ещё» измерить уже нельзя.
+ * Кэш сбрасывается при смене `measureKey`.
  *
  * @param count Сколько всего пунктов в панели.
  * @param measureKey Описание содержимого пунктов, от которого зависят их ширины.
@@ -154,11 +152,8 @@ function useNavOverflow(count: number, measureKey: string) {
   const moreRef = useRef<HTMLLIElement>(null);
   const widthsRef = useRef<number[]>([]);
   const [visibleCount, setVisibleCount] = useState(count);
-  // Замер идёт в два кадра. В фазе `measure` в полосе стоят все пункты — только
-  // так видно их настоящую ширину: то, что уехало в «Ещё», измерить негде.
-  // Фаза возвращается каждый раз, когда содержимое пунктов меняется, иначе
-  // кэш устаревает — счётчик жалоб прилетает с задержкой и делает «Инструменты»
-  // на два десятка пикселей шире уже после того, как ширины сняты.
+  // Замер идёт в два кадра: в фазе `measure` в полосе стоят все пункты, иначе их ширину не снять.
+  // Фаза возвращается при каждой смене содержимого, иначе кэш устареет (счётчик жалоб приезжает позже).
   const [phase, setPhase] = useState<'measure' | 'settled'>('measure');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: measureKey — и есть описание содержимого, от которого зависят ширины
@@ -210,22 +205,17 @@ const GAP_PX = 4;
 /** Ширина кнопки «Ещё» до того, как она впервые отрисована. */
 const MORE_FALLBACK_PX = 84;
 
-/** Один пункт полосы: прямая ссылка или меню раздела. */
 type BarEntry =
   | { kind: 'link'; key: string; item: NavItem }
   | { kind: 'menu'; key: string; label: string; groupLabel: string; items: NavItem[] };
 
-/** Разворачивает колонки мега-меню в плоский список страниц. */
 function flattenEntryPages(items: NavItem[]): NavItem[] {
   return items.flatMap((item) => item.children ?? [item]);
 }
 
 /**
  * Пункты, не поместившиеся в полосу, — как содержимое меню «Ещё».
- *
- * Каждый уехавший раздел становится секцией со своим именем, поэтому в меню
- * видно, откуда пункт, а колонки мега-меню разворачиваются в один список:
- * внутри и без того вложенного меню вторая вложенность только мешает.
+ * Каждый уехавший раздел — секция со своим именем; колонки мега-меню разворачиваются в один список.
  */
 function toOverflowItems(entries: BarEntry[], ctx: ItemContext): MenuItem[] {
   return entries.map((entry) =>
@@ -242,11 +232,8 @@ function toOverflowItems(entries: BarEntry[], ctx: ItemContext): MenuItem[] {
 /**
  * The panel's global navigation: a sticky top bar with dropdown menus.
  *
- * There is no left sidebar. A sidebar spends a fixed column of every screen on
- * links that are read once per session; on a panel whose main job is wide
- * tables of players, matches and log lines, that column is the most expensive
- * real estate in the app. The same tree fits in a 46px bar and every page gets
- * the full window width.
+ * There is no left sidebar: on a panel of wide tables a fixed link column is the most expensive
+ * real estate on the screen.
  *
  * Menus are {@link Menu}, so each one is a real `role="menu"`: arrow keys walk
  * it, Home/End jump to its ends, a typed letter finds an item, Escape closes it
@@ -263,7 +250,7 @@ export function TopNav({
   displayName: string;
   /** Navigation tree; the layout passes the panel's own {@link NAV_GROUPS}. */
   groups: NavGroup[];
-  /** ECON-5 (#165): items with `requiresEconomy` are hidden while false. */
+  /** Items with `requiresEconomy` are hidden while false. */
   economyEnabled?: boolean;
 }) {
   const pathname = usePathname() ?? '';

@@ -460,11 +460,7 @@ export default function ServersPage() {
   );
 }
 
-/**
- * Одна карточка сервера: пейзаж карты в шапке, «кто против кого» с флагами,
- * шкала заполнения и действия жизненного цикла. Шире и выше строки таблицы,
- * которую карточка заменила, — список читается как обзорная доска.
- */
+/** Одна карточка сервера: пейзаж карты, «кто против кого» с флагами, шкала заполнения и действия жизненного цикла. */
 function ServerListCard({
   server,
   actingId,
@@ -546,7 +542,6 @@ function ServerListCard({
           </span>
         </div>
 
-        {/* Противостояние фракций: флаг + название с каждой стороны. */}
         {isLive && (team1 || team2) ? (
           <div className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-3 py-2">
             <span className="flex min-w-0 items-center gap-2">

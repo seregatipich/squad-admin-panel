@@ -68,8 +68,7 @@ describe('ClanDetailPage', () => {
   it(
     'keeps the clan settings draft across the page’s one-second session ticker',
     async () => {
-      // The ticker only runs while somebody is online, so one member is. The
-      // clock starts five minutes into their session and is advanced by hand.
+      // The ticker runs only while somebody is online: one member is, five minutes into their session.
       vi.useFakeTimers({ shouldAdvanceTime: true });
       vi.setSystemTime(new Date('2026-07-01T10:05:00.000Z'));
       const defaultFetch = mockFetch();
@@ -114,7 +113,6 @@ describe('ClanDetailPage', () => {
       const sessionBefore = (await screen.findByText(/^\d{2}:\d{2}$/)).textContent;
       fireEvent.change(nameInput, { target: { value: 'Альфа Прайм' } });
 
-      // Тикер длительности сессий перерисовывает страницу раз в секунду.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3_000);
       });
@@ -256,14 +254,12 @@ describe('ClanDetailPage — race between loadMatches() calls (#519)', () => {
     fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
     await vi.waitFor(() => expect(matchesCalls).toBe(2));
 
-    // Change the server filter while the "Показать ещё" request is in flight.
     const select = screen.getByRole('combobox', { name: /сервер матча/i });
     fireEvent.change(select, { target: { value: 'srv-2' } });
     await screen.findByText('FilteredMap');
     expect(screen.queryByText('InitialMap')).not.toBeInTheDocument();
     expect(screen.queryByText('OtherServerMap')).not.toBeInTheDocument();
 
-    // The stale loadMore() response now resolves.
     staleLoadMore.resolve(
       new Response(
         JSON.stringify({
