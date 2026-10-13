@@ -189,6 +189,28 @@ const PRESENCE_RANGES = [
 ] as const;
 type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
 
+/** Метрика графика: «всего» — онлайн+буст стеком, остальные — один ряд баров. */
+const PRESENCE_METRICS = [
+  { value: 'total', label: 'Всего' },
+  { value: 'online', label: 'Онлайн' },
+  { value: 'boost', label: 'Буст' },
+] as const;
+type PresenceMetric = (typeof PRESENCE_METRICS)[number]['value'];
+
+/** Порядок баров: по дате или по убыванию выбранной метрики. */
+const PRESENCE_SORTS = [
+  { value: 'date', label: 'По дате' },
+  { value: 'value', label: 'По значению' },
+] as const;
+type PresenceSort = (typeof PRESENCE_SORTS)[number]['value'];
+
+/** Секунды выбранной метрики у дня — для шкалы, баров и сортировки. */
+function presenceMetricSeconds(day: PresenceDay, metric: PresenceMetric): number {
+  if (metric === 'online') return day.online_seconds;
+  if (metric === 'boost') return day.boost_seconds;
+  return day.online_seconds + day.boost_seconds;
+}
+
 /**
  * Классы вторичной кнопки `md` из дизайн-системы — для «голого» `<a>`.
  * `ButtonLink` (next/link) внутри нативного `<dialog>` не переходит по клику,
@@ -1282,6 +1304,8 @@ function PresenceChart({
   // Демо-режим: синтетические бары, чтобы посмотреть поведение графика, не
   // дожидаясь реальной истории игрока.
   const [demo, setDemo] = useState(false);
+  const [metric, setMetric] = useState<PresenceMetric>('total');
+  const [sort, setSort] = useState<PresenceSort>('date');
   const [hovered, setHovered] = useState<number | null>(null);
   // Позиция указателя внутри svg (px): тултип со статистикой идёт за
   // курсором, а не висит отдельной строкой над графиком.
@@ -1306,7 +1330,16 @@ function PresenceChart({
 
   const shown = useMemo(() => (demo ? demoPresenceSeries(dayCount) : days), [demo, dayCount, days]);
 
-  const maxSec = Math.max(1, ...shown.map((d) => d.online_seconds + d.boost_seconds));
+  // «По значению» переставляет бары по убыванию выбранной метрики: топ-дни
+  // активности оказываются слева, а не размазаны по календарю.
+  const ordered = useMemo(() => {
+    if (sort === 'date') return shown;
+    return [...shown].sort(
+      (a, b) => presenceMetricSeconds(b, metric) - presenceMetricSeconds(a, metric),
+    );
+  }, [shown, sort, metric]);
+
+  const maxSec = Math.max(1, ...ordered.map((d) => presenceMetricSeconds(d, metric)));
   const hourMax = niceHourMax(maxSec);
   const yMaxSec = hourMax * 3600;
   // Не более пяти линий сетки: при максимуме до 5ч шаг 1ч, дальше — кратный.
@@ -1314,10 +1347,10 @@ function PresenceChart({
   const hourTicks: number[] = [];
   for (let h = 0; h <= hourMax; h += hourStep) hourTicks.push(h);
 
-  const slot = CHART_INNER_W / shown.length;
+  const slot = CHART_INNER_W / ordered.length;
   const barWidth = Math.max(0.8, slot * 0.72);
-  const labelStep = Math.max(1, Math.ceil(shown.length / 6));
-  const active = hovered !== null ? shown[hovered] : null;
+  const labelStep = Math.max(1, Math.ceil(ordered.length / 6));
+  const active = hovered !== null ? ordered[hovered] : null;
 
   const pickBar = (event: React.PointerEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -1329,14 +1362,14 @@ function PresenceChart({
       setTipPos(null);
       return;
     }
-    setHovered(Math.min(shown.length - 1, Math.max(0, Math.floor(plotX / slot))));
+    setHovered(Math.min(ordered.length - 1, Math.max(0, Math.floor(plotX / slot))));
     setTipPos({ x: event.clientX - rect.left, y: event.clientY - rect.top, w: rect.width });
   };
 
   return (
     <figure className="flex flex-col rounded-card border border-line bg-raised/50 p-3">
       <figcaption className="mb-1 flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-3">
-        <span className="inline-flex items-center gap-3">
+        <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
           Активность
           <SegmentedControl
             items={PRESENCE_RANGES.map((r) => ({ value: r.value, label: r.label }))}
@@ -1344,6 +1377,20 @@ function PresenceChart({
             onChange={onRangeChange}
             size="sm"
             ariaLabel="Диапазон графика активности"
+          />
+          <SegmentedControl
+            items={PRESENCE_METRICS.map((m) => ({ value: m.value, label: m.label }))}
+            value={metric}
+            onChange={(value) => setMetric(value as PresenceMetric)}
+            size="sm"
+            ariaLabel="Метрика графика активности"
+          />
+          <SegmentedControl
+            items={PRESENCE_SORTS.map((s) => ({ value: s.value, label: s.label }))}
+            value={sort}
+            onChange={(value) => setSort(value as PresenceSort)}
+            size="sm"
+            ariaLabel="Порядок баров активности"
           />
         </span>
         <span className="flex items-center gap-2">
@@ -1437,38 +1484,53 @@ function PresenceChart({
             />
           ) : null}
 
-          {shown.map((d, i) => {
-            const total = d.online_seconds + d.boost_seconds;
-            if (total <= 0) return null;
+          {ordered.map((d, i) => {
+            const value = presenceMetricSeconds(d, metric);
+            if (value <= 0) return null;
             const x = CHART_PAD.left + i * slot + (slot - barWidth) / 2;
             const onlineH = (d.online_seconds / yMaxSec) * CHART_INNER_H;
             const boostH = (d.boost_seconds / yMaxSec) * CHART_INNER_H;
+            const singleH = (value / yMaxSec) * CHART_INNER_H;
             return (
               <g key={d.day}>
                 <title>
                   {d.day}: онлайн {formatPlayedHours(d.online_seconds)}
                   {d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''}
                 </title>
-                <rect
-                  x={x}
-                  y={CHART_PAD.top + CHART_INNER_H - onlineH}
-                  width={barWidth}
-                  height={Math.max(0.4, onlineH)}
-                  className="fill-accent/80"
-                  opacity={i === hovered ? 1 : 0.82}
-                  pointerEvents="none"
-                />
-                {boostH > 0 ? (
+                {metric === 'total' ? (
+                  <>
+                    <rect
+                      x={x}
+                      y={CHART_PAD.top + CHART_INNER_H - onlineH}
+                      width={barWidth}
+                      height={Math.max(0.4, onlineH)}
+                      className="fill-accent/80"
+                      opacity={i === hovered ? 1 : 0.82}
+                      pointerEvents="none"
+                    />
+                    {boostH > 0 ? (
+                      <rect
+                        x={x}
+                        y={CHART_PAD.top + CHART_INNER_H - onlineH - boostH}
+                        width={barWidth}
+                        height={Math.max(0.4, boostH)}
+                        className="fill-good/80"
+                        opacity={i === hovered ? 1 : 0.82}
+                        pointerEvents="none"
+                      />
+                    ) : null}
+                  </>
+                ) : (
                   <rect
                     x={x}
-                    y={CHART_PAD.top + CHART_INNER_H - onlineH - boostH}
+                    y={CHART_PAD.top + CHART_INNER_H - singleH}
                     width={barWidth}
-                    height={Math.max(0.4, boostH)}
-                    className="fill-good/80"
+                    height={Math.max(0.4, singleH)}
+                    className={metric === 'boost' ? 'fill-good/80' : 'fill-accent/80'}
                     opacity={i === hovered ? 1 : 0.82}
                     pointerEvents="none"
                   />
-                ) : null}
+                )}
               </g>
             );
           })}
@@ -1482,7 +1544,7 @@ function PresenceChart({
             strokeWidth="1"
           />
 
-          {shown.map((d, i) =>
+          {ordered.map((d, i) =>
             i % labelStep === 0 ? (
               <text
                 key={`lbl-${d.day}`}
