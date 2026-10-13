@@ -12,9 +12,8 @@
     "noImplicitOverride": true,
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,
-    "outDir": "dist",
-    "declaration": false,
+    "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }

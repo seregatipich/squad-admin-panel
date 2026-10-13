@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["dom", "dom.iterable", "ES2023"],
-    "allowJs": false,
+    "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
     "noImplicitReturns": true,
@@ -19,6 +19,7 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
+    "tsBuildInfoFile": ".cache/typecheck.tsbuildinfo",
     "plugins": [
       {
         "name": "next"
@@ -33,6 +34,9 @@
     "next-env.d.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
+    "test/**/*.ts",
+    "e2e/**/*.ts",
+    "*.config.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],

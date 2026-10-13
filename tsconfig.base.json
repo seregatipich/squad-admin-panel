@@ -22,7 +22,6 @@
     "noUnusedParameters": true,
     "allowUnusedLabels": false,
     "allowUnreachableCode": false,
-    "composite": true,
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
