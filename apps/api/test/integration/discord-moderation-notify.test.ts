@@ -4,7 +4,7 @@ import pino from 'pino';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { ensureConsumerGroup } from '../../../../packages/worker-kit/src/event-streams.js';
-import { NOTIFY_CONSUMER_GROUP, runNotifyLoop } from '../../../workers/discord/src/consume.js';
+import { NOTIFY_CONSUMER_GROUP, runNotifyLoop } from '../../../workers/src/discord/consume.js';
 import { encrypt, serialize } from '../../src/lib/crypto.js';
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
