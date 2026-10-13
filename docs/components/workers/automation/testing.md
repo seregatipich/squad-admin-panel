@@ -11,7 +11,7 @@ pnpm --filter @squad/worker-automation test
 
 ## Test files
 
-All tests live under `apps/workers/automation/test/`.
+All tests live under `apps/workers/test/automation/`.
 
 ### `dispatch-loop.test.ts`
 

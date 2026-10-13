@@ -22,7 +22,7 @@ const ALERT_EVENT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 
 /**
  * Upper bound of an `unusual_activity` counting window: one day. The worker
- * (`apps/workers/log-ingest/src/alerts/store.ts`) only requires a positive
+ * (`apps/workers/src/log-ingest/alerts/store.ts`) only requires a positive
  * number; the cap keeps its per-server Redis window bounded.
  */
 const MAX_UNUSUAL_WINDOW_MINUTES = 1440;

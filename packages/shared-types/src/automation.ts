@@ -12,7 +12,7 @@ import {
  * columns are validated against the discriminated schemas below both at the API
  * boundary (`apps/api/src/routes/automation-rules.ts`) and by the evaluation
  * engine (`evaluate` in `./automation-engine.js`, re-exported by
- * `apps/workers/automation/src/rules/engine.ts`).
+ * `apps/workers/src/automation/rules/engine.ts`).
  */
 
 export const AUTOMATION_CONDITION_TYPES = [

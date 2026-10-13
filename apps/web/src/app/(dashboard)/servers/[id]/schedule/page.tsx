@@ -133,7 +133,7 @@ function formatRunTime(value: string): string {
  * layer change (`set_next_layer`/`change_layer`) and broadcast actions run on a
  * one-off instant or a recurring 5-field cron — plus a read-only execution
  * history. Backed by `/api/v1/servers/:id/scheduled-tasks`; execution happens
- * out-of-band in `@squad/worker-scheduler`. Actions the caller lacks permission
+ * out-of-band in `worker-scheduler`. Actions the caller lacks permission
  * for (per the API's `capabilities`) are hidden.
  */
 export default function SchedulePage({ params }: { params: Promise<{ id: string }> }) {

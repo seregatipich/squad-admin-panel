@@ -26,7 +26,7 @@ Enforces clan tag protection. Every 120 s it looks at the players currently onli
 ## Code location
 
 ```
-apps/workers/clan-guard/
+apps/workers/src/clan-guard/
   src/
     index.ts    - runWorker() wiring: env, tick interval, overlap guard
     env.ts      - re-exports positiveIntEnv from @squad/worker-kit

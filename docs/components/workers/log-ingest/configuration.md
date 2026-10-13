@@ -15,7 +15,7 @@
 
 | Constant | Value | Location |
 |---|---|---|
-| Reconcile interval | 15 000 ms | `apps/workers/log-ingest/src/index.ts` |
+| Reconcile interval | 15 000 ms | `apps/workers/src/log-ingest/index.ts` |
 | Log tail `tail` param | 100 lines | `tail.ts` (bridge `containerLogsFollow`) |
 | Rate-reporting interval | 60 000 ms | `tail.ts` |
 | Heartbeat interval | 5 000 ms | `startHeartbeat` default |

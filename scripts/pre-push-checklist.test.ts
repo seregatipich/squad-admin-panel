@@ -291,16 +291,13 @@ describe('local pre-push checklist and git hooks', () => {
     // a database and fail instead of skipping.
     const fixture = checklistFixture({
       ...FIXTURE_PACKAGES,
-      'apps/workers/contract-worker': {
-        'test/contract.test.ts':
-          "import { workerContract } from '../../_test-shared/contract.js';\nworkerContract({});\n",
+      'apps/contract-worker': {
+        'test/some-worker/contract.test.ts':
+          "import { workerContract } from '../_shared/contract.js';\nworkerContract({});\n",
       },
     });
     const result = runChecklist(fixture, {
-      packages: [
-        PLAIN_PACKAGE,
-        { name: '@fixture/contract-worker', path: 'apps/workers/contract-worker' },
-      ],
+      packages: [PLAIN_PACKAGE, { name: '@fixture/contract-worker', path: 'apps/contract-worker' }],
       env: { DATABASE_URL: '', TEST_DATABASE_URL: '' },
     });
 

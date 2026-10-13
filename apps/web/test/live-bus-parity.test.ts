@@ -33,7 +33,7 @@ describe('live event union', () => {
 
   /**
    * Regression #1300/#829: the API `vote.ended` payload omitted `server_id` although log-ingest
-   * publishes it (`apps/workers/log-ingest/src/vote/store.ts`), so API-side code typed against
+   * publishes it (`apps/workers/src/log-ingest/vote/store.ts`), so API-side code typed against
    * the union could not read it.
    */
   it('declares the server_id that log-ingest publishes in the vote.ended payload', () => {
@@ -49,7 +49,7 @@ describe('live event union', () => {
    * Worker-published frames the API deliberately does not model: `banname.matched` is sent to the
    * live-bus channel by log-ingest but has no consumer, and the Redis bridge drops it
    * (`apps/api/test/live-bus-redis-frames.test.ts`); `bansync.*` is kept off the channel
-   * (`apps/workers/ban-sync/src/events.ts`). Modelling one of them means choosing its audience,
+   * (`apps/workers/src/ban-sync/events.ts`). Modelling one of them means choosing its audience,
    * so it must be a deliberate change that edits this list.
    */
   it('keeps worker-only frame types out of the union', () => {

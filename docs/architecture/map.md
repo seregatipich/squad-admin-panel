@@ -62,7 +62,7 @@ No server-state library: pages use `useState`/`useEffect`, inline `fetch('/api/v
 
 ## Workers (`apps/workers`)
 
-Independent deployables that share types, not code. Each `src/index.ts` hand-rolls env, Postgres, Redis, `createDiag`, optionally the bridge, `startHeartbeat`, signal handling and a tick loop; copy-paste between workers is deliberate. All build from `docker/worker.Dockerfile` with `ARG WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s) and no worker opens a port. The heartbeat and SIGTERM contract is tested by `apps/workers/_test-shared/contract.ts`. Directory list: `ls apps/workers`.
+Independent deployables that share types, not code. Each `src/index.ts` hand-rolls env, Postgres, Redis, `createDiag`, optionally the bridge, `startHeartbeat`, signal handling and a tick loop; copy-paste between workers is deliberate. All build from `docker/worker.Dockerfile` with `ARG WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s) and no worker opens a port. The heartbeat and SIGTERM contract is tested by `apps/workers/test/_shared/contract.ts`. Directory list: `ls apps/workers`.
 
 | Group | Workers |
 |---|---|

@@ -14,7 +14,7 @@ import { players } from './players.js';
  * too many of the reporter's reports were rejected within a rolling window
  * and cleared once the recent-rejected count drops back below the
  * threshold; the transition into a spam flag raises an AUTO-3 style alert
- * (see `raiseBanSyncFailureAlert` in apps/workers/ban-sync/src/alerts.ts for
+ * (see `raiseBanSyncFailureAlert` in apps/workers/src/ban-sync/alerts.ts for
  * the pattern this mirrors).
  */
 export const reporterStats = pgTable('reporter_stats', {

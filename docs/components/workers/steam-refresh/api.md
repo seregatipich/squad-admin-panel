@@ -10,7 +10,7 @@ same `@squad/steam-api` functions and Redis caches as this worker.
 
 | Module | Function or constant | Purpose |
 |---|---|---|
-| [`src/tick.ts`](../../../../apps/workers/steam-refresh/src/tick.ts) | `runSteamRefreshTick(deps)` | One sweep of up to ten batches. Returns `{ disabled, selected, updated, failed }` totalled over its batches. |
+| [`src/tick.ts`](../../../../apps/workers/src/steam-refresh/tick.ts) | `runSteamRefreshTick(deps)` | One sweep of up to ten batches. Returns `{ disabled, selected, updated, failed }` totalled over its batches. |
 | `src/tick.ts` | `createSteamRefreshDeps(db, redis, apiKey)` | Builds the database and Steam dependencies; `redis` needs only `get` and `set`. |
 | `src/tick.ts` | `STEAM_REFRESH_STALE_MS`, `STEAM_REFRESH_BATCH_SIZE` | Seven days and 100 players. |
 

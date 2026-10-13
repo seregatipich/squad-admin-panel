@@ -14,7 +14,7 @@
     "dev:all": "turbo run dev --parallel",
     "lint": "biome check . --error-on-warnings",
     "lint:fix": "biome check --write .",
-    "lint:types": "pnpm --workspace-concurrency=${PNPM_WORKSPACE_CONCURRENCY:-4} --filter './apps/api' --filter './apps/web' --filter './apps/workers/*' --filter './packages/*' exec eslint --max-warnings 0 src",
+    "lint:types": "pnpm --workspace-concurrency=${PNPM_WORKSPACE_CONCURRENCY:-4} --filter './apps/api' --filter './apps/web' --filter './apps/workers' --filter './packages/*' exec eslint --max-warnings 0 src",
     "mint:owner-session": "pnpm --filter @squad/api mint:owner-session",
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",

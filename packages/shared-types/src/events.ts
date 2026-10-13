@@ -228,7 +228,7 @@ export type ServerLifecyclePayload = z.infer<typeof serverLifecyclePayload>;
 /**
  * Payload for `server.seeding_started` / `server.seeding_ended` transitions
  * emitted by worker-rcon's per-server seeding state machine (SEED-1, #140).
- * See `apps/workers/rcon/src/seeding.ts` for the state machine itself.
+ * See `apps/workers/src/rcon/seeding.ts` for the state machine itself.
  */
 export const seedingTransitionPayload = z.strictObject({
   player_count: z.number().int().nonnegative(),
@@ -272,7 +272,7 @@ const squadBase = {
   creator: squadPlayerRef,
 };
 
-/** `squad.created` — emitted by worker-rcon (`apps/workers/rcon/src/squad-tracker.ts`). */
+/** `squad.created` — emitted by worker-rcon (`apps/workers/src/rcon/squad-tracker.ts`). */
 export const squadCreatedPayload = z.strictObject(squadBase);
 export type SquadCreatedPayload = z.infer<typeof squadCreatedPayload>;
 

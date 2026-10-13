@@ -34,7 +34,7 @@ function imageRuntimePackages(): ImageRuntimePackage[] {
   const dirs = [
     'apps/api',
     ...readdirSync(join(REPO_ROOT, 'packages')).map((name) => `packages/${name}`),
-    ...readdirSync(join(REPO_ROOT, 'apps/workers')).map((name) => `apps/workers/${name}`),
+    'apps/workers',
   ];
   return dirs
     .filter((dir) => existsSync(join(REPO_ROOT, dir, 'package.json')))
@@ -166,11 +166,11 @@ describe('packageNameOf', () => {
 });
 
 describe('image runtime packages declare their runtime imports as dependencies', () => {
-  it('scans the api, every workspace package and every worker', () => {
+  it('scans the api, every workspace package and the workers', () => {
     const names = packages.map((pkg) => pkg.name);
     expect(names).toContain('@squad/api');
     expect(names).toContain('@squad/db');
-    expect(names).toContain('@squad/worker-scheduler');
+    expect(names).toContain('@squad/workers');
     // A scan that found nothing would pass vacuously.
     expect(importsByPackage.get('@squad/api')?.has('fastify')).toBe(true);
     expect(importsByPackage.get('@squad/api')?.has('drizzle-orm')).toBe(true);

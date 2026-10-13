@@ -4,7 +4,7 @@ No HTTP surface. The worker is driven by its timer and by the `clans` table; it 
 
 ## Exported functions
 
-All exports are in [`src/tick.ts`](../../../../apps/workers/clan-priority-expirer/src/tick.ts).
+All exports are in [`src/tick.ts`](../../../../apps/workers/src/clan-priority-expirer/tick.ts).
 
 | Function | Purpose |
 |---|---|
@@ -15,7 +15,7 @@ All exports are in [`src/tick.ts`](../../../../apps/workers/clan-priority-expire
 | `buildClanPriorityExpiryAuditEntry(clan, now)` | Builds the audit entry for one clan. |
 | `writeClanPriorityExpiryAuditEntry(db, entry)` | Inserts the entry into `audit_log`. |
 
-The process entry point is [`src/index.ts`](../../../../apps/workers/clan-priority-expirer/src/index.ts); importing it from a test does not start the worker.
+The process entry point is [`src/index.ts`](../../../../apps/workers/src/clan-priority-expirer/index.ts); importing it from a test does not start the worker.
 
 ## Postgres outbox: `admins_cfg_sync_outbox`
 

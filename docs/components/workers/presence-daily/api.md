@@ -4,7 +4,7 @@ No HTTP surface and no bridge RPC. The worker opens no port.
 
 ## Exported functions
 
-All exports of [`src/index.ts`](../../../../apps/workers/presence-daily/src/index.ts). The worker only starts when the module is the entry script, so tests can import them freely.
+All exports of [`src/index.ts`](../../../../apps/workers/src/presence-daily/index.ts). The worker only starts when the module is the entry script, so tests can import them freely.
 
 | Export | Purpose |
 |---|---|

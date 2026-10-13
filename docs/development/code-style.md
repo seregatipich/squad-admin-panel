@@ -70,8 +70,8 @@ Remaining debt, left at an explicit `false` — errors the flag would add (`tsc 
 |---|---|---|
 | `@squad/api` | 109 | `apps/api/tsconfig.json` |
 | `@squad/web` | 75 | not set (`apps/web/tsconfig.json` does not extend the base) |
-| `@squad/worker-rcon` | 22 | `apps/workers/rcon/tsconfig.json`, `tsconfig.test.json` |
-| `@squad/worker-log-ingest` | 12 | `apps/workers/log-ingest/tsconfig.json`, `tsconfig.test.json` |
+| `@squad/worker-rcon` | 22 | `apps/workers/src/rcon/tsconfig.json`, `tsconfig.test.json` |
+| `@squad/worker-log-ingest` | 12 | `apps/workers/src/log-ingest/tsconfig.json`, `tsconfig.test.json` |
 
 Remove the `false` override and fix what the flag reports to retire an entry; widen the optional property to `x?: T | undefined` when a caller legitimately passes `undefined`, or build the object without the key.
 
@@ -133,7 +133,7 @@ Prohibited:
 
 Use descriptive names to eliminate the need for comments. If a function's behavior is surprising, rename it or extract a helper with a name that makes the behavior obvious.
 
-Exception: complex algorithmic code (Myers diff walk in `apps/api/src/lib/blame.ts`, Valve RCON framing in `apps/workers/rcon/src/protocol.ts`) may have a brief reference to the algorithm name.
+Exception: complex algorithmic code (Myers diff walk in `apps/api/src/lib/blame.ts`, Valve RCON framing in `apps/workers/src/rcon/protocol.ts`) may have a brief reference to the algorithm name.
 
 ## Control flow
 

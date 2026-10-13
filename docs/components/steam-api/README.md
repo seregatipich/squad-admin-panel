@@ -30,7 +30,7 @@ Small TypeScript package (`@squad/steam-api`) that reads three Steam Web API res
 |---|---|---|
 | [`apps/api/src/routes/auth-steam.ts`](../../../apps/api/src/routes/auth-steam.ts) | `fetchSteamProfile` | After a verified Steam login, with `timeoutMs: 3_000`; failure is non-fatal (falls back to `Player <last 4 digits>`) |
 | [`apps/api/src/routes/player-steam-refresh.ts`](../../../apps/api/src/routes/player-steam-refresh.ts) | `fetchSteamProfile`, `fetchSteamBans`, `fetchSteamOwnedGames` | `POST /api/v1/players/:playerId/steam-refresh`, the three calls in parallel with the default timeout; rate-limited to 20 per minute per user; any `null` becomes HTTP 502 `steam_api_error` |
-| [`apps/workers/steam-refresh/src/tick.ts`](../../../apps/workers/steam-refresh/src/tick.ts) | `fetchSteamProfiles`, `fetchSteamBans`, `fetchSteamOwnedGames`, `STEAM_BATCH_SIZE`, the three result types | Background sweep; see [`worker-steam-refresh`](../workers/steam-refresh/README.md) |
+| [`apps/workers/src/steam-refresh/tick.ts`](../../../apps/workers/src/steam-refresh/tick.ts) | `fetchSteamProfiles`, `fetchSteamBans`, `fetchSteamOwnedGames`, `STEAM_BATCH_SIZE`, the three result types | Background sweep; see [`worker-steam-refresh`](../workers/steam-refresh/README.md) |
 
 The API test that exercises the package through its route is `apps/api/test/integration/steam-refresh.test.ts`; the package's own unit tests live in `packages/steam-api/test/`.
 

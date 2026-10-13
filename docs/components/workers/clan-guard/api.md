@@ -4,7 +4,7 @@ No HTTP surface. The worker is driven by its timer, reads Postgres, and writes t
 
 ## Exported functions
 
-[`src/tick.ts`](../../../../apps/workers/clan-guard/src/tick.ts):
+[`src/tick.ts`](../../../../apps/workers/src/clan-guard/tick.ts):
 
 | Function | Purpose |
 |---|---|
@@ -13,9 +13,9 @@ No HTTP surface. The worker is driven by its timer, reads Postgres, and writes t
 | `findImpostorMatch(rawName, clans, playerId)` | First protected clan, among clans the player is not a member of, with a tag that matches. Returns `{ clanId, clanName, tag }` or `null`. |
 | `buildClanGuardMessage(tag, clanName)` | Single-line Russian warn/kick text. |
 
-[`src/deps.ts`](../../../../apps/workers/clan-guard/src/deps.ts): `createClanGuardDeps(db, redis)` plus the individual implementations `loadSettings`, `loadProtectedClans`, `loadOnlinePlayers`, `findLastWarn`, `hasRecordedKick`, `recordModerationAction`, `writeClanGuardAuditEntry` and `sendRconCommand`.
+[`src/deps.ts`](../../../../apps/workers/src/clan-guard/deps.ts): `createClanGuardDeps(db, redis)` plus the individual implementations `loadSettings`, `loadProtectedClans`, `loadOnlinePlayers`, `findLastWarn`, `hasRecordedKick`, `recordModerationAction`, `writeClanGuardAuditEntry` and `sendRconCommand`.
 
-The process entry point is [`src/index.ts`](../../../../apps/workers/clan-guard/src/index.ts); importing it from a test does not start the worker.
+The process entry point is [`src/index.ts`](../../../../apps/workers/src/clan-guard/index.ts); importing it from a test does not start the worker.
 
 ## Redis stream written: `rcon:commands:<serverId>`
 

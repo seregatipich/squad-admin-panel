@@ -72,7 +72,7 @@ On exactly the third consecutive failure of a source, `raiseBanSyncFailureAlert`
 | `events.ts` | `buildBansyncEnvelope`, `persistAndPublish`, `EVENT_PERSIST_GROUP` (`worker-ban-sync:v1`) |
 | `alerts.ts` | `raiseBanSyncFailureAlert` |
 
-The process entry point is [`src/index.ts`](../../../../apps/workers/ban-sync/src/index.ts); importing it from a test does not start the worker.
+The process entry point is [`src/index.ts`](../../../../apps/workers/src/ban-sync/index.ts); importing it from a test does not start the worker.
 
 ## Related HTTP routes (served by the API)
 

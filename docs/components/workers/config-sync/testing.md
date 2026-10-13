@@ -15,7 +15,7 @@ REDIS_URL=redis://127.0.0.1:6379/14 \
 
 ## Test files
 
-All tests live under `apps/workers/config-sync/test/`.
+All tests live under `apps/workers/test/config-sync/`.
 
 ### `segment.test.ts` — unit (pure)
 
@@ -110,7 +110,7 @@ Cross-component coverage that the API publishes the right events:
 - The API permission-matrix tests guard that `/api/v1/admins-cfg/drift` requires `admin_group:view`, while `/api/v1/admins-cfg/sync` requires `admin_group:edit`.
 - `apps/api/test/server-delete.test.ts > softDeleteServer — Redis sync-queue cleanup (SYNC-5)` — DB + real-Redis coverage that soft-delete destroys the per-server stream, consumer group, and `admins-cfg:status:<id>` key, completes every unapplied outbox row as `server_removed` while preserving an existing `relayed_at`/`stream_id`, stays idempotent, and records Redis cleanup failure without undoing the DB result.
 - `apps/api/test/integration/admins-cfg-outbox.test.ts` covers commit/rollback visibility, stable `_outbox_id` after relay crash, bounded/null `XADD`, group creation after relay, a backlog above the old cap without trim, and deleted-server terminal drain without stream resurrection.
-- `apps/workers/config-sync/test/index.test.ts` proves relay interval single-flight while delivery is stalled.
+- `apps/workers/test/config-sync/index.test.ts` proves relay interval single-flight while delivery is stalled.
 
 ## What is explicitly NOT covered yet
 

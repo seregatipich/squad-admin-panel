@@ -53,7 +53,7 @@ const copies = (stageInstructions: string[]) =>
 const IMAGES = [
   { path: 'docker/api.Dockerfile', filter: '@squad/api...', standalone: false },
   { path: 'docker/web.Dockerfile', filter: '@squad/web...', standalone: true },
-  { path: 'docker/worker.Dockerfile', filter: '"./apps/workers/*"', standalone: false },
+  { path: 'docker/worker.Dockerfile', filter: '@squad/workers', standalone: false },
 ] as const;
 
 describe.each(IMAGES)('$path', ({ path, filter, standalone }) => {
@@ -165,9 +165,7 @@ describe('docker/worker.Dockerfile builder inputs', () => {
         .filter((entry) => entry.isDirectory())
         .map((entry) => [`@squad/${entry.name}`, `packages/${entry.name}`]),
     );
-    const pending = readdirSync(root('apps/workers'), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
-      .map((entry) => `apps/workers/${entry.name}`);
+    const pending = ['apps/workers'];
     const closure = new Set<string>();
     for (const dir of pending) {
       for (const name of Object.keys(manifest(dir).dependencies ?? {})) {
@@ -282,12 +280,12 @@ describe('runtime paths the compose files depend on', () => {
   it('workers: every worker dist, selected by WORKER, exiting 64 without it', () => {
     const dockerfile = read('docker/worker.Dockerfile');
     const collect = stage(dockerfile, 'builder').find((line) => line.includes('/out/'));
-    expect(collect).toContain('apps/workers/*/dist');
+    expect(collect).toContain('apps/workers/dist');
     expect(collect).toContain('packages/*/dist');
     const runtime = stage(dockerfile, 'runtime');
+    expect(runtime).toContain('WORKDIR /app/apps/workers');
     const cmd = runtime.find((line) => line.startsWith('CMD '));
     expect(cmd).toContain('exit 64');
-    expect(cmd).toContain('/app/apps/workers/$WORKER');
-    expect(cmd).toContain('dist/index.js');
+    expect(cmd).toContain('dist/$WORKER/index.js');
   });
 });

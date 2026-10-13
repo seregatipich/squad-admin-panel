@@ -21,7 +21,7 @@ Polls the host bridge for system metrics every 15 s and appends a packed 8-integ
 ## Code location
 
 ```
-apps/workers/metrics-sampler/
+apps/workers/src/metrics-sampler/
   src/
     index.ts      — entry point, bridge + Redis setup, heartbeat, shutdown
     sampler.ts    — runSampler() — timer loop, XADD

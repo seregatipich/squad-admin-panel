@@ -4,7 +4,7 @@ Publishes stored media files to community channels — YouTube and Telegram (VID
 
 This is a **showcase side-channel, not part of the moderation core**. Primary storage stays ours ([VIDEO-1](../../../../apps/api/src/lib/media-storage.ts)); publication is opt-in and the whole worker is inert on a deployment that never sets credentials.
 
-- Source: [`apps/workers/media-publisher/`](../../../../apps/workers/media-publisher/)
+- Source: [`apps/workers/src/media-publisher/`](../../../../apps/workers/src/media-publisher/)
 - Heartbeat key: `worker:heartbeat:media-publisher` (visible at `GET /api/v1/health/workers`)
 - Diag component: `worker-media-publisher`
 
@@ -52,7 +52,7 @@ Both publishers are built by a factory that returns `null` when its credentials 
 
 ### Secret hygiene
 
-Every error string leaving a publisher passes through [`src/redact.ts`](../../../../apps/workers/media-publisher/src/redact.ts). This is not decoration: the Telegram request URL *is* the bot token (`/bot<token>/sendVideo`), and `fetch` puts the full URL into its thrown error message — so an unscrubbed transport failure would write the bot token into `media_publications.error`, into worker logs, and into diag events. Google error bodies can likewise echo a rejected credential back.
+Every error string leaving a publisher passes through [`src/redact.ts`](../../../../apps/workers/src/media-publisher/redact.ts). This is not decoration: the Telegram request URL *is* the bot token (`/bot<token>/sendVideo`), and `fetch` puts the full URL into its thrown error message — so an unscrubbed transport failure would write the bot token into `media_publications.error`, into worker logs, and into diag events. Google error bodies can likewise echo a rejected credential back.
 
 ## Releasing the local file
 

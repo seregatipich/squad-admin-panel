@@ -326,7 +326,7 @@ if has_text "$test_web" 'services:'; then
 fi
 
 test_packages=$(job_block "$ci_workflow" test-packages)
-has_text "$test_packages" "run: pnpm turbo run build --concurrency=4 --filter='./apps/workers/*'" ||
+has_text "$test_packages" "run: pnpm turbo run build --concurrency=4 --filter=@squad/workers" ||
   fail 'test-packages does not build exactly what the worker contract tests start'
 has_text "$test_packages" 'run: bash scripts/ci-test-shard.sh packages ${{ matrix.shard }} 3' ||
   fail 'test-packages does not run the packages slice'

@@ -31,7 +31,7 @@ The dial target is `resolveRconHost(server_credentials.rcon_host)`: `NULL` (pane
 ## Code location
 
 ```
-apps/workers/rcon/
+apps/workers/src/rcon/
   src/
     index.ts          — entry point, reconcile loop, shutdown, createDiag wiring
     supervisor.ts     — RconSupervisor (reconcile, hints); re-exports Target, SupervisorOptions

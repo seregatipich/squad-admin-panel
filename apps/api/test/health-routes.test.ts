@@ -288,8 +288,8 @@ describe('GET /api/v1/health/workers', () => {
     expect(res.json().total).toBe(0);
   });
 
-  it('knows the heartbeat name of every worker package', () => {
-    const workersDir = new URL('../../workers/', import.meta.url);
+  it('knows the heartbeat name of every worker', () => {
+    const workersDir = new URL('../../workers/src/', import.meta.url);
     const workerNames = readdirSync(workersDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
       .map((entry) => entry.name);

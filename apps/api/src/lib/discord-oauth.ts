@@ -1,7 +1,7 @@
 /**
  * Discord OAuth2 authorization-code helpers for the account-link flow
  * (DISCORD-4, issue #151). The repository talks to Discord over raw `fetch`
- * (see `apps/workers/discord/src/sender.ts`), so this module only shapes the
+ * (see `apps/workers/src/discord/sender.ts`), so this module only shapes the
  * two HTTP calls the callback needs and validates what Discord answers with.
  *
  * Endpoints and the credential-passing scheme follow the current Discord

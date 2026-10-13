@@ -69,7 +69,7 @@ serialized promise chain that drops (and reports) new work past `maxDepth` inste
 without bound (worker-rcon's per-server chat queue). `publishEnvelope(redis, envelope)` appends a domain event to `events:server:<id>` (or `events:global`) capped at `EVENT_STREAM_MAXLEN`; `publishEnvelopeOnce(redis, envelope, dedupGroup)` adds the producer-side `dedup:<group>:<event_id>` key, written only after the XADD so a failed publish can be retried. Worker `tsconfig.json` files extend
 [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json), and the plain
 worker `vitest.config.ts` files spread
-[`_test-shared/vitest.base.ts`](../../../apps/workers/_test-shared/vitest.base.ts).
+[`_test-shared/vitest.base.ts`](../../../apps/workers/test/_shared/vitest.base.ts).
 
 Workers with a different lifecycle (a supervisor, a stream consumer, several loops with an ordered
 teardown) keep their own `main()`.
@@ -87,7 +87,7 @@ timeout):
 | `config-sync` outbox relay client | 5 s (`ADMINS_CFG_RELAY_XADD_TIMEOUT_MS`) | Already set before this change. |
 
 Every worker contract test uses
-[`apps/workers/_test-shared/contract.ts`](../../../apps/workers/_test-shared/contract.ts).
+[`apps/workers/test/_shared/contract.ts`](../../../apps/workers/test/_shared/contract.ts).
 The shared test clears the heartbeat key, waits for a newly published
 heartbeat, sends `SIGTERM` twice and requires a clean exit with code `0`.
 
@@ -106,30 +106,30 @@ Every directory under `apps/workers/` (except `_test-shared`) has a row here, 19
 
 | Worker | Purpose | Directory |
 |---|---|---|
-| [rcon](./rcon/README.md) | Valve-RCON supervisor — roster and server-info polling, ShowServerInfo keepalive, publishes `rcon:status:{id}` | [`apps/workers/rcon/`](../../../apps/workers/rcon/) |
-| [log-ingest](./log-ingest/README.md) | Tails `docker logs -f squad-{uuid}` via bridge, parses Squad log lines, emits events to Redis Streams | [`apps/workers/log-ingest/`](../../../apps/workers/log-ingest/) |
-| [config-sync](./config-sync/README.md) | Consumes Admins.cfg sync events and writes managed role/group segments through the bridge | [`apps/workers/config-sync/`](../../../apps/workers/config-sync/) |
-| [event-partition](./event-partition/README.md) | Hourly partition rotation for the partitioned tables (`events`, `diagnostic_events`, `player_sessions`, `chat_messages`, `bonus_transactions`, `combat_events`) and retention of the journal tables (see [retention windows](./event-partition/configuration.md#journal-table-retention-windows)) | [`apps/workers/event-partition/`](../../../apps/workers/event-partition/) |
-| [role-expirer](./role-expirer/README.md) | Clears expired player roles, revokes sessions, audits the change, and enqueues Admins.cfg sync through the outbox; also VIP expiry reminders and subscription renewals | [`apps/workers/role-expirer/`](../../../apps/workers/role-expirer/) |
-| [seed-reward](./seed-reward/README.md) | Reconciles rolling 30-day seed totals with the configured reward role | [`apps/workers/seed-reward/`](../../../apps/workers/seed-reward/) |
-| [steam-refresh](./steam-refresh/README.md) | Refreshes seven-day-stale Steam profile, ban, ownership, and Squad playtime snapshots in bounded batches | [`apps/workers/steam-refresh/`](../../../apps/workers/steam-refresh/) |
-| [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` leaderboard aggregates every 15 min (all-time rows at most hourly); also rebuilds the rolling 30-day bonus accrual window `player_bonus_accruals` (ECON-5) and materialises the running named season over its explicit window (LEAD-7) | [`apps/workers/leaderboard-aggregator/`](../../../apps/workers/leaderboard-aggregator/) |
-| [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats` and `player_coplay` for yesterday and today, plus daily economy bonus accrual; optional one-shot full co-play rebuild | [`apps/workers/presence-daily/`](../../../apps/workers/presence-daily/) |
-| [ban-sync](./ban-sync/README.md) | Downloads enabled third-party ban lists, parses them and merges them into `external_bans` (never deleting rows); also serves manual sync requests from the `bansync:manual` stream | [`apps/workers/ban-sync/`](../../../apps/workers/ban-sync/) |
-| [clan-guard](./clan-guard/README.md) | Warns and then kicks online players whose name carries a protected clan tag they do not own, via RCON commands queued for worker-rcon | [`apps/workers/clan-guard/`](../../../apps/workers/clan-guard/) |
-| [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server | [`apps/workers/clan-priority-expirer/`](../../../apps/workers/clan-priority-expirer/) |
-| [metrics-sampler](./metrics-sampler/README.md) | Polls `bridge.host_metrics` every 15 s, writes packed 8-int tuple to `host:metrics` Redis Stream | [`apps/workers/metrics-sampler/`](../../../apps/workers/metrics-sampler/) |
-| [worker-diag-flush](./worker-diag-flush/README.md) | Reads `diag:queue` Redis Stream via `XREADGROUP`, batches inserts into `diagnostic_events` Postgres table | [`apps/workers/diag-flush/`](../../../apps/workers/diag-flush/) |
-| [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube daily-quota deferral | [`apps/workers/media-publisher/`](../../../apps/workers/media-publisher/) |
-| [discord](./discord/README.md) | Three loops: relays Squad server events to Discord webhooks (DISCORD-2), syncs panel roles to a Discord guild (DISCORD-5), and renames a live status channel plus registers read-only slash commands (DISCORD-6) | [`apps/workers/discord/`](../../../apps/workers/discord/) |
-| [automation](./automation/README.md) | AUTO-1 trigger-rule engine: evaluates `automation_rules` against events and executes the matching action | [`apps/workers/automation/`](../../../apps/workers/automation/) |
-| [scheduler](./scheduler/README.md) | Rotation calendar (ROT-4), scheduled tasks (AUTO-2), map auto-selection (GAME-1) and season finalisation (LEAD-7), ticking every 30 s by default | [`apps/workers/scheduler/`](../../../apps/workers/scheduler/) |
+| [rcon](./rcon/README.md) | Valve-RCON supervisor — roster and server-info polling, ShowServerInfo keepalive, publishes `rcon:status:{id}` | [`apps/workers/src/rcon/`](../../../apps/workers/src/rcon/) |
+| [log-ingest](./log-ingest/README.md) | Tails `docker logs -f squad-{uuid}` via bridge, parses Squad log lines, emits events to Redis Streams | [`apps/workers/src/log-ingest/`](../../../apps/workers/src/log-ingest/) |
+| [config-sync](./config-sync/README.md) | Consumes Admins.cfg sync events and writes managed role/group segments through the bridge | [`apps/workers/src/config-sync/`](../../../apps/workers/src/config-sync/) |
+| [event-partition](./event-partition/README.md) | Hourly partition rotation for the partitioned tables (`events`, `diagnostic_events`, `player_sessions`, `chat_messages`, `bonus_transactions`, `combat_events`) and retention of the journal tables (see [retention windows](./event-partition/configuration.md#journal-table-retention-windows)) | [`apps/workers/src/event-partition/`](../../../apps/workers/src/event-partition/) |
+| [role-expirer](./role-expirer/README.md) | Clears expired player roles, revokes sessions, audits the change, and enqueues Admins.cfg sync through the outbox; also VIP expiry reminders and subscription renewals | [`apps/workers/src/role-expirer/`](../../../apps/workers/src/role-expirer/) |
+| [seed-reward](./seed-reward/README.md) | Reconciles rolling 30-day seed totals with the configured reward role | [`apps/workers/src/seed-reward/`](../../../apps/workers/src/seed-reward/) |
+| [steam-refresh](./steam-refresh/README.md) | Refreshes seven-day-stale Steam profile, ban, ownership, and Squad playtime snapshots in bounded batches | [`apps/workers/src/steam-refresh/`](../../../apps/workers/src/steam-refresh/) |
+| [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` leaderboard aggregates every 15 min (all-time rows at most hourly); also rebuilds the rolling 30-day bonus accrual window `player_bonus_accruals` (ECON-5) and materialises the running named season over its explicit window (LEAD-7) | [`apps/workers/src/leaderboard-aggregator/`](../../../apps/workers/src/leaderboard-aggregator/) |
+| [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats` and `player_coplay` for yesterday and today, plus daily economy bonus accrual; optional one-shot full co-play rebuild | [`apps/workers/src/presence-daily/`](../../../apps/workers/src/presence-daily/) |
+| [ban-sync](./ban-sync/README.md) | Downloads enabled third-party ban lists, parses them and merges them into `external_bans` (never deleting rows); also serves manual sync requests from the `bansync:manual` stream | [`apps/workers/src/ban-sync/`](../../../apps/workers/src/ban-sync/) |
+| [clan-guard](./clan-guard/README.md) | Warns and then kicks online players whose name carries a protected clan tag they do not own, via RCON commands queued for worker-rcon | [`apps/workers/src/clan-guard/`](../../../apps/workers/src/clan-guard/) |
+| [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server | [`apps/workers/src/clan-priority-expirer/`](../../../apps/workers/src/clan-priority-expirer/) |
+| [metrics-sampler](./metrics-sampler/README.md) | Polls `bridge.host_metrics` every 15 s, writes packed 8-int tuple to `host:metrics` Redis Stream | [`apps/workers/src/metrics-sampler/`](../../../apps/workers/src/metrics-sampler/) |
+| [worker-diag-flush](./worker-diag-flush/README.md) | Reads `diag:queue` Redis Stream via `XREADGROUP`, batches inserts into `diagnostic_events` Postgres table | [`apps/workers/src/diag-flush/`](../../../apps/workers/src/diag-flush/) |
+| [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube daily-quota deferral | [`apps/workers/src/media-publisher/`](../../../apps/workers/src/media-publisher/) |
+| [discord](./discord/README.md) | Three loops: relays Squad server events to Discord webhooks (DISCORD-2), syncs panel roles to a Discord guild (DISCORD-5), and renames a live status channel plus registers read-only slash commands (DISCORD-6) | [`apps/workers/src/discord/`](../../../apps/workers/src/discord/) |
+| [automation](./automation/README.md) | AUTO-1 trigger-rule engine: evaluates `automation_rules` against events and executes the matching action | [`apps/workers/src/automation/`](../../../apps/workers/src/automation/) |
+| [scheduler](./scheduler/README.md) | Rotation calendar (ROT-4), scheduled tasks (AUTO-2), map auto-selection (GAME-1) and season finalisation (LEAD-7), ticking every 30 s by default | [`apps/workers/src/scheduler/`](../../../apps/workers/src/scheduler/) |
 
 ## Stubs and placeholders
 
 | Worker | Status | Directory |
 |---|---|---|
-| [audit-archiver](./audit-archiver/README.md) | Deployed, but a stub: it publishes a heartbeat whose status says archiving is not implemented (cold-archiving `audit_log` rows older than 90 days is planned) | [`apps/workers/audit-archiver/`](../../../apps/workers/audit-archiver/) |
+| [audit-archiver](./audit-archiver/README.md) | Deployed, but a stub: it publishes a heartbeat whose status says archiving is not implemented (cold-archiving `audit_log` rows older than 90 days is planned) | [`apps/workers/src/audit-archiver/`](../../../apps/workers/src/audit-archiver/) |
 
 ## Adding a worker
 

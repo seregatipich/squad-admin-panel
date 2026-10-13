@@ -19,13 +19,13 @@ Served by [`apps/api/src/routes/media-publications.ts`](../../../../apps/api/src
 
 | Module | Function or constant | Purpose |
 |---|---|---|
-| [`src/tick.ts`](../../../../apps/workers/media-publisher/src/tick.ts) | `runMediaPublisherTick(deps)` | One pass. Returns `{ claimed, published, retried, failed, skipped, released }`. |
+| [`src/tick.ts`](../../../../apps/workers/src/media-publisher/tick.ts) | `runMediaPublisherTick(deps)` | One pass. Returns `{ claimed, published, retried, failed, skipped, released }`. |
 | `src/tick.ts` | `computeBackoffMs(attempts)` | `min(60 s * 2^(attempts - 1), 6 h)`. |
 | `src/tick.ts` | `MEDIA_PUBLISH_*` constants | Backoff base and ceiling, retry budget, lease, interrupted-upload error, unconfigured delay. |
-| [`src/deps.ts`](../../../../apps/workers/media-publisher/src/deps.ts) | `createMediaPublisherDeps(db, options)` | Builds `publishers`, `claimDue`, `markPublished`, `markRetry`, `markFailed`, `deferUnconfigured` and `releaseIfEnabled`. |
-| [`src/publishers/telegram.ts`](../../../../apps/workers/media-publisher/src/publishers/telegram.ts) | `createTelegramPublisher(config)`, `telegramMessageUrl(chatId, messageId)` | Publisher or `null`; public message URL or `null`. |
-| [`src/publishers/youtube.ts`](../../../../apps/workers/media-publisher/src/publishers/youtube.ts) | `createYouTubePublisher(config)`, `msUntilQuotaReset(now)`, `isQuotaError(body)` | Publisher or `null`; milliseconds to the next local midnight in `America/Los_Angeles`; quota-reason check. |
-| [`src/redact.ts`](../../../../apps/workers/media-publisher/src/redact.ts) | `redactSecrets(message, secrets)` | Replaces each secret of 8 or more characters with `[redacted]`. |
+| [`src/deps.ts`](../../../../apps/workers/src/media-publisher/deps.ts) | `createMediaPublisherDeps(db, options)` | Builds `publishers`, `claimDue`, `markPublished`, `markRetry`, `markFailed`, `deferUnconfigured` and `releaseIfEnabled`. |
+| [`src/publishers/telegram.ts`](../../../../apps/workers/src/media-publisher/publishers/telegram.ts) | `createTelegramPublisher(config)`, `telegramMessageUrl(chatId, messageId)` | Publisher or `null`; public message URL or `null`. |
+| [`src/publishers/youtube.ts`](../../../../apps/workers/src/media-publisher/publishers/youtube.ts) | `createYouTubePublisher(config)`, `msUntilQuotaReset(now)`, `isQuotaError(body)` | Publisher or `null`; milliseconds to the next local midnight in `America/Los_Angeles`; quota-reason check. |
+| [`src/redact.ts`](../../../../apps/workers/src/media-publisher/redact.ts) | `redactSecrets(message, secrets)` | Replaces each secret of 8 or more characters with `[redacted]`. |
 
 A publisher is a function `(job) => Promise<PublishOutcome>`. `PublishOutcome` is
 either `{ ok: true, externalId, externalUrl }` (`externalUrl` may be `null`) or

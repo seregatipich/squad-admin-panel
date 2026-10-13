@@ -31,9 +31,9 @@ export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
  * trigger engine. A row pairs one {@link AUTOMATION_CONDITION_TYPES} condition
  * (its parameters in `condition` jsonb) with one {@link AUTOMATION_ACTION_TYPES}
  * action (`action` jsonb). Event-driven conditions (`player_count`,
- * `time_of_day`, `player_flag`) are evaluated by `@squad/worker-automation`
+ * `time_of_day`, `player_flag`) are evaluated by `worker-automation`
  * over the Redis event streams; `chat_keyword` is evaluated inline in
- * `@squad/worker-log-ingest`'s chat path. Every firing writes an
+ * `worker-log-ingest`'s chat path. Every firing writes an
  * {@link automationRuns} row and an `audit_log` entry.
  *
  * `server_id` scopes a rule to one server; a null `server_id` is a global rule

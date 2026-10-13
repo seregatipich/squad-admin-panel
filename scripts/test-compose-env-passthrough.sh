@@ -4,7 +4,7 @@
 # DISCORD_PUBLIC_KEY (consumed by apps/api/src/config.ts) and
 # ADMINS_CFG_RELAY_INTERVAL_MS/ADMINS_CFG_RELAY_XADD_TIMEOUT_MS/
 # LEADERBOARD_AGGREGATOR_INTERVAL_MS/LEADERBOARD_BACKFILL_MONTHS (consumed by
-# apps/workers/config-sync and apps/workers/leaderboard-aggregator), but both
+# apps/workers/src/config-sync and apps/workers/src/leaderboard-aggregator), but both
 # compose files once left them out of the consuming service's `environment:`
 # block, so filling them in .env exactly as documented had no effect. Run
 # locally or in CI: `bash scripts/test-compose-env-passthrough.sh`.

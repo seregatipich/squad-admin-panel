@@ -10,7 +10,7 @@ pnpm turbo run test --filter=@squad/worker-rcon
 
 ## Test files
 
-All tests live under `apps/workers/rcon/test/`.
+All tests live under `apps/workers/test/rcon/`.
 
 ### `protocol.test.ts`
 

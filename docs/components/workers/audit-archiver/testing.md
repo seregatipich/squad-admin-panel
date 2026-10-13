@@ -8,7 +8,7 @@ REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-audit-archiver t
 
 ## Test files
 
-All tests live under `apps/workers/audit-archiver/test/`.
+All tests live under `apps/workers/test/audit-archiver/`.
 
 ### `archive.test.ts`
 

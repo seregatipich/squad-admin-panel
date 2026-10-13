@@ -52,7 +52,7 @@ async function readRconStatus(redis: Redis, serverId: string): Promise<RconStatu
  * `GET /map` is read-only (panelAccess gate) and joins the live RCON status
  * cached in redis (`rcon:status:<serverId>`, refreshed every ~30s by
  * worker-rcon's `ShowNextMap`/`ShowServerInfo` poll — see
- * apps/workers/rcon/src/supervisor.ts) against the ROT-1 layer catalog for
+ * apps/workers/src/rcon/supervisor.ts) against the ROT-1 layer catalog for
  * map/gamemode/deprecated metadata.
  *
  * The three POST actions require the `changemap` squad permission, enqueue

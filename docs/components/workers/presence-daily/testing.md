@@ -9,7 +9,7 @@ pnpm --filter @squad/worker-presence-daily exec vitest run
 pnpm --filter @squad/worker-presence-daily exec vitest run test/tick.test.ts
 ```
 
-Vitest uses the shared worker config (`apps/workers/_test-shared/vitest.base.ts`: 40 s test timeout, `dist` excluded, and the `load-env.ts` setup file that fills `DATABASE_URL` and `REDIS_URL` from the repo `.env` when unset).
+Vitest uses the shared worker config (`apps/workers/test/_shared/vitest.base.ts`: 40 s test timeout, `dist` excluded, and the `load-env.ts` setup file that fills `DATABASE_URL` and `REDIS_URL` from the repo `.env` when unset).
 
 - `test/tick.test.ts` needs neither Postgres nor Redis: `@squad/db`, `ioredis`, `postgres`, `pino`, `@squad/diag` and `@squad/shared-config` are mocked.
 - `test/contract.test.ts` spawns `dist/index.js`, so the package must be built first. It needs a reachable Redis (database 14 by default, `TEST_REDIS_DB`; URL from `TEST_REDIS_URL` or `REDIS_URL`) and a `DATABASE_URL` for the child process. See [local test setup](../../../development/local-test-setup.md).
@@ -25,7 +25,7 @@ Vitest uses the shared worker config (`apps/workers/_test-shared/vitest.base.ts`
 
 ### `contract.test.ts` (2 tests)
 
-The shared `workerContract` from `apps/workers/_test-shared/contract.ts`.
+The shared `workerContract` from `apps/workers/test/_shared/contract.ts`.
 
 | Test | What it verifies |
 |---|---|

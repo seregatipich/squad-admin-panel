@@ -10,7 +10,7 @@ pnpm turbo run test --filter=@squad/worker-log-ingest
 
 ## Test files
 
-All tests live under `apps/workers/log-ingest/test/`.
+All tests live under `apps/workers/test/log-ingest/`.
 
 ### `patterns.test.ts`
 

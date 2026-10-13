@@ -22,10 +22,10 @@ const TRANSACTION_CALLBACK = /\.(?:transaction|begin)\(\s*async\s*\(?\s*(\w+)[^)
  * inside their caller's transaction, with `executor` as the transaction handle.
  */
 const IN_TRANSACTION_FUNCTIONS = [
-  { file: 'apps/workers/rcon/src/persist.ts', name: 'upsertPlayer', executor: 'db' },
-  // The per-server Admins.cfg lease transaction (apps/workers/config-sync).
+  { file: 'apps/workers/src/rcon/persist.ts', name: 'upsertPlayer', executor: 'db' },
+  // The per-server Admins.cfg lease transaction (apps/workers/src/config-sync).
   {
-    file: 'apps/workers/config-sync/src/syncer.ts',
+    file: 'apps/workers/src/config-sync/syncer.ts',
     name: 'withAdminsCfgSyncLease',
     executor: 'tx',
   },
@@ -33,7 +33,7 @@ const IN_TRANSACTION_FUNCTIONS = [
 
 /** The config-sync lease and the step `delivery.ts` runs inside it before the RCON wait. */
 const CONFIG_SYNC_LEASE = {
-  file: 'apps/workers/config-sync/src/syncer.ts',
+  file: 'apps/workers/src/config-sync/syncer.ts',
   lease: 'withAdminsCfgSyncLease',
   syncStep: 'syncServerAdminsCfgLocked',
 };
@@ -208,16 +208,14 @@ function sourceFiles(dir: string): string[] {
 }
 
 function productionSourceRoots(): string[] {
-  const roots = [path.join(REPO_ROOT, 'apps/api/src')];
-  for (const parent of ['apps/workers', 'packages']) {
-    for (const name of readdirSync(path.join(REPO_ROOT, parent))) {
-      const src = path.join(REPO_ROOT, parent, name, 'src');
-      if (statSync(path.join(REPO_ROOT, parent, name)).isDirectory()) {
-        try {
-          if (statSync(src).isDirectory()) roots.push(src);
-        } catch {
-          // A package without src/ (e.g. the shared test helpers).
-        }
+  const roots = [path.join(REPO_ROOT, 'apps/api/src'), path.join(REPO_ROOT, 'apps/workers/src')];
+  for (const name of readdirSync(path.join(REPO_ROOT, 'packages'))) {
+    const src = path.join(REPO_ROOT, 'packages', name, 'src');
+    if (statSync(path.join(REPO_ROOT, 'packages', name)).isDirectory()) {
+      try {
+        if (statSync(src).isDirectory()) roots.push(src);
+      } catch {
+        // A package without src/.
       }
     }
   }
@@ -288,10 +286,10 @@ describe('audit insert is the last statement of its transaction', () => {
     expect(auditingRegions.length).toBeGreaterThanOrEqual(25);
     expect(auditingRegions.map((r) => r.file)).toEqual(
       expect.arrayContaining([
-        'apps/workers/seed-reward/src/tick.ts',
-        'apps/workers/role-expirer/src/tick.ts',
-        'apps/workers/clan-priority-expirer/src/tick.ts',
-        'apps/workers/rcon/src/persist.ts',
+        'apps/workers/src/seed-reward/tick.ts',
+        'apps/workers/src/role-expirer/tick.ts',
+        'apps/workers/src/clan-priority-expirer/tick.ts',
+        'apps/workers/src/rcon/persist.ts',
         'apps/api/src/routes/report-actions.ts',
         CONFIG_SYNC_LEASE.file,
       ]),

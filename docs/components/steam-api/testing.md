@@ -44,4 +44,4 @@ In CI the package runs in the `packages` shard of `test:cov`;
 | Concern | Where it lives |
 |---|---|
 | Real calls to `api.steampowered.com` and a real Redis | Not tested anywhere in the package |
-| Consumer behaviour: manual refresh route, background sweep | `apps/api/test/integration/steam-refresh.test.ts` (needs the API integration harness, see local-test-setup.md); `apps/workers/steam-refresh/test/tick.test.ts` |
+| Consumer behaviour: manual refresh route, background sweep | `apps/api/test/integration/steam-refresh.test.ts` (needs the API integration harness, see local-test-setup.md); `apps/workers/test/steam-refresh/tick.test.ts` |

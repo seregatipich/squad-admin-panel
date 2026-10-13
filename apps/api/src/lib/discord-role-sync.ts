@@ -9,7 +9,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type Redis from 'ioredis';
 
 /**
- * Publishes a role-sync request for `apps/workers/discord` to pick up
+ * Publishes a role-sync request for `apps/workers/src/discord` to pick up
  * (DISCORD-5, #152).
  *
  * Deliberately best-effort and never throwing: it runs *after* the role-change

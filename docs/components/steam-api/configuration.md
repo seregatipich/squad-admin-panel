@@ -8,8 +8,8 @@ None are read by the package (no `process.env` reference in [`src/index.ts`](../
 
 | Variable | Read by | Passed as | Notes |
 |---|---|---|---|
-| `STEAM_API_KEY` | `apps/api/src/config.ts` (optional string, exposed as `app.config.STEAM_API_KEY`); `apps/workers/steam-refresh/src/index.ts` (`process.env.STEAM_API_KEY`) | `deps.apiKey` (`?? ''` when unset) | Unset or empty disables every call: the fetchers return `null` without touching Redis or the network. The API route answers 503 `steam_api_key_missing`; the worker reports heartbeat status `disabled` |
-| `STEAM_REFRESH_INTERVAL_MS` | `apps/workers/steam-refresh/src/index.ts` | n/a | Sweep interval of the worker (default 3 600 000); not a package setting |
+| `STEAM_API_KEY` | `apps/api/src/config.ts` (optional string, exposed as `app.config.STEAM_API_KEY`); `apps/workers/src/steam-refresh/index.ts` (`process.env.STEAM_API_KEY`) | `deps.apiKey` (`?? ''` when unset) | Unset or empty disables every call: the fetchers return `null` without touching Redis or the network. The API route answers 503 `steam_api_key_missing`; the worker reports heartbeat status `disabled` |
+| `STEAM_REFRESH_INTERVAL_MS` | `apps/workers/src/steam-refresh/index.ts` | n/a | Sweep interval of the worker (default 3 600 000); not a package setting |
 
 See [`docs/operations/environment-variables.md`](../../operations/environment-variables.md) for the full table.
 
