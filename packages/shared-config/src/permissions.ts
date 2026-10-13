@@ -110,6 +110,12 @@ export const PERMISSIONS = [
   },
   { key: 'mod:unban', category: 'moderation', label: 'Unban' },
   {
+    key: 'mod:ban_extend',
+    category: 'moderation',
+    label: 'Продление банов (одобрение запросов)',
+    dangerous: true,
+  },
+  {
     key: 'ban_source:view',
     category: 'moderation',
     label: 'Видеть источники внешних банов',
