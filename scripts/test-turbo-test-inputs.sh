@@ -5,8 +5,7 @@
 # default inputs miss it. Every test task a worker runs must hash it, or an edit there
 # replays a stale cached `test` result (#119).
 #
-# Two checks. The static one reads turbo.json with jq and needs nothing installed (the
-# `branch-guard` job runs it without a node toolchain). The behavioural one asks turbo
+# Two checks. The static one reads turbo.json with jq and needs nothing installed. The behavioural one asks turbo
 # for the dry-run hash of a worker's test task before and after contract.ts changes; it
 # runs when turbo is installed (`pnpm install`) and is reported as skipped otherwise.
 # Run: bash scripts/test-turbo-test-inputs.sh

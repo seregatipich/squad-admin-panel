@@ -97,7 +97,7 @@ scripts that do not belong to a single workspace package. It verifies:
   separate temporary PostgreSQL databases.
 
 The operations-script contracts are laid out one file per script
-(`scripts/bootstrap.test.ts`, `deploy-stand.test.ts`, `deploy-entry.test.ts`,
+(`scripts/bootstrap.test.ts`, `deploy-stand.test.ts`, `deploy-release.test.ts`,
 `rebuild.test.ts`, `restore.test.ts`, `uninstall.test.ts`, `verify-bridge.test.ts`,
 `pre-push-checklist.test.ts`, `new-test-db.test.ts` and others). The shared scaffolding
 (`run`, `runAsync`, host-command shims, temporary directories) lives in
@@ -135,19 +135,19 @@ editing them, because `pnpm typecheck` only covers the Turbo workspaces.
 
 ### Repository contract tests
 
-`scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API shards behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so the CI `scripts` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
+`scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API suite behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so `ci`'s `test` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
 
 ```bash
 pnpm exec vitest run --root scripts/infra-contracts
 ```
 
-A change under `docker/` is therefore checked by the `scripts` job, not by the API shards. There is no test that pins prose in `docs/`: a documentation sentence is reviewed, not asserted (the former `security-md-audit-claim` test also failed on any legitimate `pnpm audit` step in CI).
+A change under `docker/` is therefore checked by `pnpm test:scripts`, not by the API suite. There is no test that pins prose in `docs/`: a documentation sentence is reviewed, not asserted (the former `security-md-audit-claim` test also failed on any legitimate `pnpm audit` step in CI).
 
 ### Tier 3 — end-to-end (e2e)
 
 Drives the **live panel** over HTTPS, uses the **real host bridge** RPC surface, creates an actual Docker container, boots Squad, verifies RCON AUTH succeeds with a real `ShowServerInfo` JSON response, edits configs, gracefully stops. Excluded from `pnpm turbo run test`.
 
-**This tier is a manual, post-deploy check; no workflow runs it.** Neither `ci` nor `deploy` calls `test:e2e` (the 11 files under `apps/api/test/e2e/`, about 65 tests, need a live panel with Docker, the real bridge and an Owner session cookie, which GitHub-hosted runners do not have). Without `PANEL_TEST_COOKIE` (and `PANEL_TEST_URL`) the `describe.skipIf` guards skip the files silently, so a green `pnpm --filter @squad/api test:e2e` on a machine without the variables proves nothing: check that the output reports executed tests, not only skipped ones. Run it by hand against the development stand after a deploy that touches the install/start/stop flow, the bridge RPC surface or config writes, and record the result in the task's completion evidence.
+**This tier is a manual, post-deploy check; no workflow runs it.** Neither `ci` nor `deploy` calls `test:e2e` (the 11 files under `apps/api/test/e2e/`, about 65 tests, need a live panel with Docker, the real bridge and an Owner session cookie, which the CI runners, working against throwaway services, do not have). Without `PANEL_TEST_COOKIE` (and `PANEL_TEST_URL`) the `describe.skipIf` guards skip the files silently, so a green `pnpm --filter @squad/api test:e2e` on a machine without the variables proves nothing: check that the output reports executed tests, not only skipped ones. Run it by hand against the development stand after a deploy that touches the install/start/stop flow, the bridge RPC surface or config writes, and record the result in the task's completion evidence.
 
 Locations:
 
@@ -180,18 +180,9 @@ DATABASE_URL=<...> pnpm test:cov
 DATABASE_URL=<...> pnpm --filter @squad/api exec vitest run --coverage
 ```
 
-CI (`ci.yml`, on `master` pushes and dispatches) runs the workspace's vitest packages (the `test:cov` list) through [`scripts/ci-test-shard.sh`](../../scripts/ci-test-shard.sh) in three kinds of jobs:
+CI runs the same `pnpm test:cov` in its `test` job, unsharded, so each package's thresholds apply to its whole suite ([ci.md](ci.md#jobs)).
 
-- `test-api` splits the API suite by test file over five VMs (`vitest run --shard=<i>/5`) and `test-web` splits the web suite over two. Vitest assigns files to shards by the SHA-1 of their path, not by duration, so the busiest shard depends on which heavy files hash together; the counts were chosen by simulating that assignment with the file durations of a real run (the API's busiest shard: about 100 s of file time at 4 shards, 82 s at 5, 70 s at 6); more shards than the concurrent-job budget allows only queue (see [agent-harness.md](agent-harness.md#concurrent-job-budget)). A shard sees only part of its suite, so it runs with the thresholds switched off and uploads a vitest blob report; the last shard of each suite to publish its blob merges them (`scripts/ci-merge-coverage.sh`) with `vitest --merge-reports --coverage`, which enforces the thresholds below on the merged coverage of the whole suite.
-- `test-packages` runs every other package whole under its own thresholds, split over three shards (`bash scripts/ci-test-shard.sh packages <i> 3`): the packages are assigned longest-processing-time-first onto the least-loaded shard using weights computed from each package's test size (`scripts/vitest-packages.mjs --weights`), so the shards finish together and each starts with one of `@squad/db`, `worker-log-ingest`, `worker-rcon`; every run ends with a `package=seconds` list, which shows when the estimate drifts; inside a shard four packages run at a time, and one failing package does not stop the others. Unlike api and web, a package is never split, so there is no blob to merge.
-
-Sharding is by file, not by duration, so one slow file lands on one shard whole: the permission-matrix sweep (about 5,200 sequential requests) is therefore split over `permission-matrix.part-1..4.test.ts`, and a new suite of that size should be split the same way (see [permission-matrix.*.test.ts](../components/api/testing.md)).
-
-No coverage report is uploaded as an artifact. To reproduce one shard locally, run `bash scripts/ci-test-shard.sh api 1 4` with the database variables set; it writes `apps/api/.vitest/blob/blob-1-4.json` (git-ignored), and `pnpm exec vitest run --merge-reports --coverage` inside `apps/api` merges whatever blobs are there.
-
-Merged **branch** percentages are not comparable with an unsharded run of the same suite: on 2026-09-26 the API suite measured 92.7 % merged against 77.0 % unsharded, while lines, statements and functions agreed within 0.3 pp (web: 84.7 % against 84.2 %). Ratchet a branch threshold against an unsharded `pnpm --filter <package> exec vitest run --coverage`.
-
-Threshold values reflect the measured baseline at the time coverage was introduced, minus a 5 pp safety margin. They are intentional floors, not targets — ratchet them upward as new tests are added. Vitest 4 replaced the V8 coverage remapping with an AST-aware one, so percentages differ from the Vitest 3 numbers the floors were first set from; the web branch floor was re-based on the merged Vitest 5 measurement (80.55 % merged, against 87.18 % unsharded on Vitest 3 for the same suite) and is 80.
+Threshold values reflect the measured baseline at the time coverage was introduced, minus a 5 pp safety margin. They are intentional floors, not targets — ratchet them upward as new tests are added. Vitest 4 replaced the V8 coverage remapping with an AST-aware one, so percentages differ from the Vitest 3 numbers the floors were first set from; the web branch floor is 80.
 
 | Package | lines | funcs | branches | stmts |
 |---|---|---|---|---|
@@ -235,11 +226,10 @@ The worker packages add `apps/workers/_test-shared/redis-per-worker.ts`, which g
 
 ### Vitest 5 settings the suites depend on
 
-The workspace runs Vitest 5 (`@squad/shared-config` is the one exception, see below). Three settings in the `vitest.config.ts` files keep the suites behaving as they did before the upgrade:
+The workspace runs Vitest 5 (`@squad/shared-config` is the one exception, see below). Two settings in the `vitest.config.ts` files keep the suites behaving as they did before the upgrade:
 
 - **Worker count.** Each config reads `VITEST_MAX_FORKS` and passes it as the top-level `maxWorkers` option (Vitest 4 removed `poolOptions.forks.maxForks`/`minForks`; the API config still caps it at 8). `VITEST_POOL_ID` is the slot number in `1..maxWorkers`; the per-slot database clones and Redis databases are keyed on it.
 - **`clearMocks: false`.** Vitest 5 defaults `clearMocks` to `true`, which clears every mock's calls before each test. The suites record calls outside test bodies, so each config sets it back to `false` (the worker packages through `workerTestBase`).
-- **Run artifacts.** Blob reports and the json/junit reporter output live under `.vitest/` (ignored by the repository); `ci-test-shard.sh` writes shard blobs to `.vitest/blob/` and `vitest --merge-reports` reads that directory by default.
 
 #### `@squad/shared-config` stays on Vitest 4
 
