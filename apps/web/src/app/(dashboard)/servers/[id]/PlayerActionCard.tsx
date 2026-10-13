@@ -670,16 +670,9 @@ export function PlayerActionCard({
   ];
 
   return (
-    // Выдвижная панель справа: недельный график и история наказаний под рукой,
-    // а состав сервера остаётся виден слева за подложкой.
-    <Modal
-      open
-      onClose={onClose}
-      size="2xl"
-      position="end"
-      title={player.name}
-      closeLabel="Закрыть"
-    >
+    // Центрированное окно пошире стандартного: недельный график, боевая
+    // сводка и вкладки читаются в одну колонку без выезда справа.
+    <Modal open onClose={onClose} size="3xl" title={player.name} closeLabel="Закрыть">
       <div className="space-y-3">
         {/* Шапка: аватар/кит, имя с кланом и ролью, статусы под ником. */}
         <div className="flex items-center gap-2.5 sm:gap-3">
