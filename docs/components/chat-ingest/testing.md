@@ -18,7 +18,7 @@ pnpm --filter @squad/chat-ingest test
 pnpm --filter @squad/chat-ingest typecheck
 ```
 
-In CI the package runs in the `packages` shard of `test:cov`;
+In CI the package runs through `test:cov` in `ci`'s `test` job.
 
 ## Test files
 

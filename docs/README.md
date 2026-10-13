@@ -34,7 +34,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 ### Operations
 
 - [Setup](operations/setup.md) — first-time install on a host
-- [Deployment](operations/deployment.md) — container topology, image rebuild, update procedure
+- [Deployment](operations/deployment.md) — dev stand deploy, rollback, runner install, container topology, image rebuild, update procedure
 - [Dossier aggregate repair](operations/dossier-repair.md) — dry run, backup, safe and full repair of the per-player weapon/vehicle aggregates
 - [Environment variables](operations/environment-variables.md) — `.env` reference
 - [Migrations](operations/migrations.md) — Drizzle migration workflow, forward-only policy, DB reset
@@ -50,10 +50,9 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Testing](development/testing.md) — unit / integration / e2e tiers
 - [Conventions](development/conventions.md) — monorepo layout, language choices, commit style, invariants
 - [Code style](development/code-style.md) — formatting, naming, imports, Biome config
-- [CI gate and pre-check](development/ci.md) — the `ci` workflow on `master`, SHA pinning, `test:cov`, the pre-push checklist
-- [Dev stand and promotion](development/deploy.md) — stand deploy, rollback, fast-forward promotion
+- [CI pipeline and pre-check](development/ci.md) — the `ci` workflow, self-hosted runners and trust model, promotion, pins, the pre-push checklist
 - [Completion evidence](development/completion-evidence.md) — issue evidence comments and the parallel-wave handoff
-- [Agent enforcement harness](development/agent-harness.md) — branch-model guards, runners, deploy pipeline, troubleshooting
+- [Agent enforcement harness](development/agent-harness.md) — branch-model guards, rulesets, `verify-done.sh`
 - [Solving issues in parallel](development/solve-issues-parallel.md) — `pnpm solve:issues` with Claude Managed Agents
 
 Design specs and plans do not live in `docs/`: they are removed once the work ships or is abandoned, and the repository history keeps them.
