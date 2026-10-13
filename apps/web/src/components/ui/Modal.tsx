@@ -3,8 +3,8 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { IconButton } from './Button';
 
-/** Ширина окна: `sm` — 420px, `md` — 560px, `lg` — 860px, `xl` — 1040px, `2xl` — 1280px (дизайн-система, §7). */
-export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+/** Ширина окна: `sm` — 420px, `md` — 560px, `lg` — 860px, `xl` — 1040px, `2xl` — 1280px, `3xl` — 1440px (дизайн-система, §7). */
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 
 /**
  * Классы перечислены целиком, а не собраны из кусков (`max-w-[${w}px]`): сканер
@@ -16,6 +16,7 @@ const SIZE: Record<ModalSize, string> = {
   lg: 'max-w-[860px]',
   xl: 'max-w-[1040px]',
   '2xl': 'max-w-[1280px]',
+  '3xl': 'max-w-[1440px]',
 };
 
 /**
