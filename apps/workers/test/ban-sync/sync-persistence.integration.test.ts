@@ -1,0 +1,324 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createDatabaseClient, type DatabaseClient } from '@squad/db';
+import {
+  alertEvents,
+  alertRules,
+  events,
+  externalBanSources,
+  externalBans,
+} from '@squad/db/schema';
+import { EXTERNAL_BAN_CACHE_VERSION_KEY } from '@squad/shared-types';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import Redis from 'ioredis';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { encrypt, serialize } from '../../../api/src/lib/crypto.js';
+import { raiseBanSyncFailureAlert } from '../../src/ban-sync/alerts.js';
+import { FetchSourceError } from '../../src/ban-sync/fetch-source.js';
+import { createSyncSourceDeps } from '../../src/ban-sync/sync-source.js';
+import { type BackoffMap, createTickDeps, runBanSyncTick } from '../../src/ban-sync/tick.js';
+
+/**
+ * Real-Postgres/Redis coverage of the failure bookkeeping: the AUTO-3 alert
+ * query (`alerts.ts`), the status writes behind `createSyncSourceDeps`
+ * (`error` streak, reset on success) and the source listing of `createTickDeps`,
+ * driven through `runBanSyncTick` the way the worker's loop does.
+ */
+describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', () => {
+  const encryptionKey = randomBytes(32);
+  const sourceUrlTag = `https://persist-${randomUUID()}.example.com/bans.cfg`;
+  const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+  const warn = vi.fn();
+
+  let db: DatabaseClient;
+  let redis: Redis;
+  const sourceIds: string[] = [];
+  const ruleIds: string[] = [];
+
+  beforeAll(() => {
+    db = createDatabaseClient(process.env.DATABASE_URL as string);
+    redis = new Redis(process.env.REDIS_URL as string, { maxRetriesPerRequest: null });
+  });
+
+  beforeEach(() => {
+    diag.emit.mockClear();
+    warn.mockClear();
+  });
+
+  afterEach(async () => {
+    if (sourceIds.length > 0) {
+      await db
+        .delete(events)
+        .where(
+          and(
+            inArray(events.kind, ['bansync.failed', 'bansync.completed']),
+            inArray(sql`${events.payload}->>'source_id'`, sourceIds),
+          ),
+        );
+      await db.delete(externalBanSources).where(inArray(externalBanSources.id, sourceIds));
+      sourceIds.length = 0;
+    }
+    if (ruleIds.length > 0) {
+      await db.delete(alertRules).where(inArray(alertRules.id, ruleIds));
+      ruleIds.length = 0;
+    }
+  });
+
+  afterAll(async () => {
+    await redis.quit();
+  });
+
+  async function createSource(
+    values: Partial<typeof externalBanSources.$inferInsert> = {},
+  ): Promise<string> {
+    const id = randomUUID();
+    sourceIds.push(id);
+    await db.insert(externalBanSources).values({
+      id,
+      name: `persist-${id}`,
+      url: sourceUrlTag,
+      format: 'squad_bans_cfg',
+      pollIntervalMinutes: 15,
+      ...values,
+    });
+    return id;
+  }
+
+  async function createRule(
+    config: Record<string, unknown>,
+    overrides: Partial<typeof alertRules.$inferInsert> = {},
+  ): Promise<string> {
+    const id = randomUUID();
+    ruleIds.push(id);
+    await db.insert(alertRules).values({
+      id,
+      name: `persist-rule-${id}`,
+      type: 'custom',
+      config,
+      ...overrides,
+    });
+    return id;
+  }
+
+  async function alertsFor(ruleId: string) {
+    return db.select().from(alertEvents).where(eq(alertEvents.ruleId, ruleId));
+  }
+
+  async function sourceRow(id: string) {
+    const [row] = await db.select().from(externalBanSources).where(eq(externalBanSources.id, id));
+    if (!row) throw new Error(`source ${id} vanished`);
+    return row;
+  }
+
+  describe('raiseBanSyncFailureAlert', () => {
+    it('records one alert event per enabled custom bansync.failed rule, naming the source and error', async () => {
+      const warning = await createRule({ eventKind: 'bansync.failed' });
+      const critical = await createRule({ eventKind: 'bansync.failed', severity: 'critical' });
+
+      const raised = await raiseBanSyncFailureAlert(
+        db,
+        { id: 'src-1', name: 'RuBans' },
+        'HTTP 500',
+        3,
+      );
+
+      expect(raised).toBeGreaterThanOrEqual(2);
+      const [warningEvent] = await alertsFor(warning);
+      const [criticalEvent] = await alertsFor(critical);
+      expect(warningEvent).toMatchObject({
+        severity: 'warning',
+        delivered: false,
+        payload: {
+          source_id: 'src-1',
+          source_name: 'RuBans',
+          error: 'HTTP 500',
+          consecutive_failures: 3,
+        },
+      });
+      expect(criticalEvent?.severity).toBe('critical');
+    });
+
+    it('ignores disabled rules, other rule types and other event kinds', async () => {
+      const disabled = await createRule({ eventKind: 'bansync.failed' }, { enabled: false });
+      const otherKind = await createRule({ eventKind: 'something.else' });
+      const noKind = await createRule({});
+      const otherType = await createRule(
+        { eventKind: 'bansync.failed' },
+        { type: 'role_expiring' },
+      );
+
+      await raiseBanSyncFailureAlert(db, { id: 'src-2', name: 'X' }, 'boom', 3);
+
+      for (const ruleId of [disabled, otherKind, noKind, otherType]) {
+        expect(await alertsFor(ruleId)).toEqual([]);
+      }
+    });
+
+    it('raises nothing when no matching rule exists beyond the ones other suites may hold', async () => {
+      const unrelated = await createRule({ eventKind: 'something.else' });
+
+      await raiseBanSyncFailureAlert(db, { id: 'src-3', name: 'X' }, 'boom', 3);
+
+      expect(await alertsFor(unrelated)).toEqual([]);
+    });
+  });
+
+  describe('failure streak through runBanSyncTick', () => {
+    function buildTick(
+      overrides: Partial<ReturnType<typeof createSyncSourceDeps>> = {},
+      backoff: BackoffMap = new Map(),
+    ) {
+      const syncDeps = {
+        ...createSyncSourceDeps(db, redis, diag, encryptionKey.toString('base64'), { warn }),
+        ...overrides,
+      };
+      return {
+        backoff,
+        run: (now: Date) => {
+          const real = createTickDeps(db, syncDeps, backoff, new Set(), () => false);
+          return runBanSyncTick({
+            ...real,
+            // The real enabled-sources query, narrowed to this file's rows so other suites'
+            // sources in the shared database are never fetched or rewritten.
+            listEnabledSources: async () =>
+              (await real.listEnabledSources()).filter((source) => sourceIds.includes(source.id)),
+            now,
+          });
+        },
+      };
+    }
+
+    it('persists the streak, raises the alert exactly on the 3rd failure and resets on success', async () => {
+      const ruleId = await createRule({ eventKind: 'bansync.failed' });
+      const sourceId = await createSource();
+      const fetchBanList = vi
+        .fn()
+        .mockRejectedValue(new FetchSourceError('http_status', 'unexpected HTTP status 503'));
+      const tick = buildTick({ fetchBanList });
+
+      const base = Date.now();
+      const failures: Array<{ streak: number; status: string | null; error: string | null }> = [];
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        // Two hours per step clears both the poll interval and the 1h backoff cap.
+        const result = await tick.run(new Date(base + attempt * 2 * 3_600_000));
+        const row = await sourceRow(sourceId);
+        failures.push({
+          streak: row.consecutiveFailures,
+          status: row.lastSyncStatus,
+          error: row.lastSyncError,
+        });
+        expect(result.failed).toBeGreaterThanOrEqual(1);
+        if (attempt === 2) expect(await alertsFor(ruleId)).toHaveLength(0);
+        if (attempt === 3) expect(await alertsFor(ruleId)).toHaveLength(1);
+      }
+
+      expect(failures).toEqual([
+        { streak: 1, status: 'error', error: 'unexpected HTTP status 503' },
+        { streak: 2, status: 'error', error: 'unexpected HTTP status 503' },
+        { streak: 3, status: 'error', error: 'unexpected HTTP status 503' },
+        { streak: 4, status: 'error', error: 'unexpected HTTP status 503' },
+      ]);
+      const raisedAlerts = await alertsFor(ruleId);
+      expect(raisedAlerts).toHaveLength(1);
+      expect(raisedAlerts[0]?.payload).toMatchObject({
+        source_id: sourceId,
+        consecutive_failures: 3,
+        error: 'unexpected HTTP status 503',
+      });
+
+      const failedEvents = await db
+        .select({ payload: events.payload })
+        .from(events)
+        .where(
+          and(
+            eq(events.kind, 'bansync.failed'),
+            sql`${events.payload}->>'source_id' = ${sourceId}`,
+          ),
+        );
+      expect(
+        failedEvents
+          .map((e) => (e.payload as { consecutive_failures: number }).consecutive_failures)
+          .sort(),
+      ).toEqual([1, 2, 3, 4]);
+
+      const versionBefore = Number((await redis.get(EXTERNAL_BAN_CACHE_VERSION_KEY)) ?? 0);
+      fetchBanList.mockResolvedValue({
+        text: 'Banned:76561198000000077:0',
+        bytes: 26,
+        durationMs: 3,
+      });
+      await tick.run(new Date(base + 5 * 2 * 3_600_000));
+
+      const recovered = await sourceRow(sourceId);
+      expect(recovered).toMatchObject({
+        consecutiveFailures: 0,
+        lastSyncStatus: 'ok',
+        lastSyncError: null,
+        importedCount: 1,
+      });
+      const inserted = await db
+        .select({ steamId64: externalBans.steamId64 })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId));
+      expect(inserted).toEqual([{ steamId64: '76561198000000077' }]);
+      expect(Number(await redis.get(EXTERNAL_BAN_CACHE_VERSION_KEY))).toBe(versionBefore + 1);
+    });
+
+    it('refuses a loopback source URL with the production fetch policy and records the reason', async () => {
+      const sourceId = await createSource({ url: 'http://127.0.0.1:9/bans.cfg' });
+      const tick = buildTick();
+
+      await tick.run(new Date(Date.now() + 2 * 3_600_000));
+
+      const row = await sourceRow(sourceId);
+      expect(row.lastSyncStatus).toBe('error');
+      expect(row.consecutiveFailures).toBe(1);
+      expect(row.lastSyncError).toMatch(/refused|not allowed/);
+      expect(row.importedCount).toBe(0);
+    });
+
+    it('decrypts an auth header written by the API and hands it to the fetch', async () => {
+      const sourceId = await createSource({
+        authHeaderEncrypted: serialize(encrypt(encryptionKey, 'Bearer from-the-api')),
+      });
+      const fetchBanList = vi.fn().mockResolvedValue({ text: '', bytes: 0, durationMs: 1 });
+      const tick = buildTick({ fetchBanList });
+
+      await tick.run(new Date(Date.now() + 2 * 3_600_000));
+
+      expect(fetchBanList).toHaveBeenCalledWith(sourceUrlTag, 'Bearer from-the-api');
+      expect((await sourceRow(sourceId)).lastSyncStatus).toBe('ok');
+    });
+
+    it('records a source whose auth header cannot be decrypted as a failure without leaking the blob', async () => {
+      const foreignKeyBlob = serialize(encrypt(randomBytes(32), 'Bearer should-not-leak'));
+      const sourceId = await createSource({ authHeaderEncrypted: foreignKeyBlob });
+      const fetchBanList = vi.fn();
+      const tick = buildTick({ fetchBanList });
+
+      await tick.run(new Date(Date.now() + 2 * 3_600_000));
+
+      const row = await sourceRow(sourceId);
+      expect(fetchBanList).not.toHaveBeenCalled();
+      expect(row).toMatchObject({ lastSyncStatus: 'error', consecutiveFailures: 1 });
+      expect(row.lastSyncError).toBeTruthy();
+      expect(row.lastSyncError).not.toContain('should-not-leak');
+    });
+
+    it('lists only enabled sources and backs a failed one off for the cooldown of its new streak', async () => {
+      const enabledId = await createSource({ consecutiveFailures: 2 });
+      const disabledId = await createSource({ enabled: false });
+      const fetchBanList = vi.fn().mockRejectedValue(new Error('boom'));
+      const tick = buildTick({ fetchBanList });
+      const now = new Date(Date.now() + 2 * 3_600_000);
+
+      await tick.run(now);
+
+      expect(tick.backoff.has(enabledId)).toBe(true);
+      expect(tick.backoff.has(disabledId)).toBe(false);
+      expect(tick.backoff.get(enabledId)?.nextAttemptAt).toBe(now.getTime() + 60_000 * 2 ** 3);
+      expect((await sourceRow(disabledId)).lastSyncStatus).toBeNull();
+      expect((await sourceRow(enabledId)).consecutiveFailures).toBe(3);
+    });
+  });
+});

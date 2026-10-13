@@ -28,7 +28,7 @@ For an external server (`servers.runtime='external'`) with an enabled `server_lo
 ## Code location
 
 ```
-apps/workers/log-ingest/
+apps/workers/src/log-ingest/
   src/
     index.ts                  — entry point, reconcile loop, shutdown
     manager.ts                — TailManager (aborters map + tails.changed diag)

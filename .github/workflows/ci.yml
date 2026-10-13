@@ -368,11 +368,11 @@ jobs:
           path: .turbo/cache
           key: turbo-test-packages-${{ matrix.shard }}-${{ github.sha }}
           restore-keys: turbo-test-packages-${{ matrix.shard }}-
-      # The worker contract tests start each worker's built dist/index.js under
+      # The worker contract tests start each worker's built dist/<worker>/index.js under
       # plain Node, which resolves @squad/* to their built output; every other
       # suite here resolves to source through vitest.
       - name: Build the workers the contract tests start
-        run: pnpm turbo run build --concurrency=4 --filter='./apps/workers/*'
+        run: pnpm turbo run build --concurrency=4 --filter=@squad/workers
       - name: Apply database migrations
         run: pnpm --filter @squad/db migrate
       - name: Run the package tests with coverage
@@ -606,7 +606,7 @@ jobs:
           [[ -n "${workers}" ]] || { echo "::error::no WORKER entries found in docker/compose.stand.yml"; exit 1; }
           docker run --rm --entrypoint sh -e WORKERS="${workers}" "squad-panel/workers:${GITHUB_SHA}" -c '
             for worker in $WORKERS; do
-              test -f "/app/apps/workers/${worker}/dist/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }
+              test -f "/app/apps/workers/dist/${worker}/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }
             done'
           status=0
           docker run --rm "squad-panel/workers:${GITHUB_SHA}" >/dev/null 2>&1 || status=$?

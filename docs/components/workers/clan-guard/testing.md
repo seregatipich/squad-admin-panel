@@ -14,7 +14,7 @@ The package runs its files in parallel on isolated resources (see [testing.md](.
 - `test/global-setup.ts` calls `setupPackageTemplateDatabase(project, 'clan_guard')`, which migrates one template database per run on the Postgres server named by `TEST_DATABASE_URL` or `DATABASE_URL`; `packages/db/test/helpers/clone-per-worker.ts` gives every Vitest worker slot its own clone. No `new-test-db.sh` call is needed, but Postgres must be reachable. `_test-shared/load-env.ts` fills `DATABASE_URL` from the repo `.env` (see [local-test-setup.md](../../../development/local-test-setup.md)).
 - `_test-shared/redis-per-worker.ts` gives each slot its own Redis logical database (1 to 7), so the worker the contract test spawns never shares a heartbeat key with another file.
 - `VITEST_MAX_FORKS` (default 4) bounds the number of slots.
-- `vitest.config.ts` also includes `apps/workers/_test-shared/database-isolation.regression.test.ts`.
+- `vitest.config.ts` also includes `apps/workers/test/_shared/database-isolation.regression.test.ts`.
 
 Run only the unit file, which needs no database or Redis for its tests:
 

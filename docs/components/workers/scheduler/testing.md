@@ -8,7 +8,7 @@ REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-scheduler test
 
 ## Test files
 
-All tests live under `apps/workers/scheduler/test/`.
+All tests live under `apps/workers/test/scheduler/`.
 
 ### Scheduler tick tests
 

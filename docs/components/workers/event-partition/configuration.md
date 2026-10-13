@@ -12,7 +12,7 @@
 
 | Constant | Value | Location |
 |---|---|---|
-| Partition maintenance interval | 3 600 000 ms (1 h) | `apps/workers/event-partition/src/index.ts` |
+| Partition maintenance interval | 3 600 000 ms (1 h) | `apps/workers/src/event-partition/index.ts` |
 | Postgres pool size | 1 connection | `index.ts` |
 | Heartbeat interval | 5 000 ms | `startHeartbeat` default |
 | Heartbeat TTL | 30 s | `HEARTBEAT_TTL_SECONDS` |
@@ -28,7 +28,7 @@ The retention and buffer values are not exposed as env vars; change them in code
 
 ### Journal-table retention windows
 
-`JOURNAL_RETENTION` in [`src/retention.ts`](../../../../apps/workers/event-partition/src/retention.ts) holds the windows of the unpartitioned journal tables (issue #77). Each is a Postgres interval literal applied by `pruneJournalTables` once per hourly tick, in batches of 5 000 rows (`RETENTION_BATCH_SIZE`; a statement that affects fewer rows than a full batch ends the loop).
+`JOURNAL_RETENTION` in [`src/retention.ts`](../../../../apps/workers/src/event-partition/retention.ts) holds the windows of the unpartitioned journal tables (issue #77). Each is a Postgres interval literal applied by `pruneJournalTables` once per hourly tick, in batches of 5 000 rows (`RETENTION_BATCH_SIZE`; a statement that affects fewer rows than a full batch ends the loop).
 
 | Key | Value | Table and rule |
 |---|---|---|

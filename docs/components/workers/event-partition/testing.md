@@ -15,7 +15,7 @@ pnpm --filter @squad/worker-event-partition exec vitest run test/partition.test.
 
 ## Test files
 
-All tests live under `apps/workers/event-partition/test/`.
+All tests live under `apps/workers/test/event-partition/`.
 
 ### `utc-bounds.test.ts`
 

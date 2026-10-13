@@ -18,9 +18,9 @@ import {
  * persistence live in `automation-actions.ts`.
  *
  * The logic lives in `@squad/shared-types` (like `cron5.ts`) so both the
- * evaluating worker (`@squad/worker-automation`) and the dry-run API route
+ * evaluating worker (`worker-automation`) and the dry-run API route
  * (`apps/api/src/routes/automation-rules.ts`) share exactly one implementation.
- * Mirrors the AUTO-3 alerts engine (`apps/workers/log-ingest/src/alerts/engine.ts`).
+ * Mirrors the AUTO-3 alerts engine (`apps/workers/src/log-ingest/alerts/engine.ts`).
  */
 
 /** One rule row as loaded from `automation_rules`, before condition parsing. */

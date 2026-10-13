@@ -18,12 +18,12 @@ export type ChatCommandResponseSource = (typeof CHAT_COMMAND_RESPONSE_SOURCES)[n
 /**
  * chat_command_invocations (AUTO-4, #75): append-only history of in-game chat
  * commands (`!stats`, `!rules`, `!report`) recognized by
- * `@squad/worker-log-ingest` (`apps/workers/log-ingest/src/chat/commands.ts`)
+ * `worker-log-ingest` (`apps/workers/src/log-ingest/chat/commands.ts`)
  * and answered over RCON.
  *
  * This is AUTO-4's own history and is written for every recognized command,
  * including `!report`. The report *record* itself remains owned by REPORT-1
- * (`player_reports`, written by `apps/workers/log-ingest/src/report/store.ts`
+ * (`player_reports`, written by `apps/workers/src/log-ingest/report/store.ts`
  * via the ingestor's `onReport` path) — a `!report` invocation logs one history
  * row here and does not create a second `player_reports` row or a second
  * Discord notification.

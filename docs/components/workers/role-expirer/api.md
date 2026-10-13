@@ -8,20 +8,20 @@ and written by the API; this worker only reacts to the stored dates.
 
 | Module | Function | Purpose |
 |---|---|---|
-| [`src/tick.ts`](../../../../apps/workers/role-expirer/src/tick.ts) | `runRoleExpiryTick(deps)` | One expiry pass. Returns `{ expired, enqueued }`. |
+| [`src/tick.ts`](../../../../apps/workers/src/role-expirer/tick.ts) | `runRoleExpiryTick(deps)` | One expiry pass. Returns `{ expired, enqueued }`. |
 | `src/tick.ts` | `createRoleExpiryDeps(db, redis, { batchSize? })` | Builds the DB and Redis dependencies; `batchSize` defaults to 500. |
 | `src/tick.ts` | `findExpiredAssignments(db, now, limit)` | Expired, non-Owner, non-renewing assignments ordered by `role_expires_at`. |
 | `src/tick.ts` | `clearExpiredAssignments(db, assignments, now, event)` | One transaction: clear, audit, delete sessions, enqueue Admins.cfg sync. |
 | `src/tick.ts` | `notifySessionsRevoked(redis, playerId, sessionIds)` | Redis cache delete and `session.revoked` live-bus frames. |
 | `src/tick.ts` | `revokeAllSessionsForPlayer(db, redis, playerId)` | Delete a player's sessions and notify; mirrors the API helper. Not called by the tick. |
-| [`src/reminders.ts`](../../../../apps/workers/role-expirer/src/reminders.ts) | `runRoleExpiryReminderTick(deps)` | One reminder pass. Returns `{ notified }`. |
+| [`src/reminders.ts`](../../../../apps/workers/src/role-expirer/reminders.ts) | `runRoleExpiryReminderTick(deps)` | One reminder pass. Returns `{ notified }`. |
 | `src/reminders.ts` | `createRoleExpiryReminderDeps(db, redis, { batchSize? })` | `batchSize` defaults to 1000. |
 | `src/reminders.ts` | `loadReminderWindows`, `findExpiringGrants`, `claimExpiryNotification` | The reminder queries. |
-| [`src/renewal.ts`](../../../../apps/workers/role-expirer/src/renewal.ts) | `runSubscriptionRenewalTick(deps)` | One renewal pass. Returns `{ renewed, expired, enqueued }`. |
+| [`src/renewal.ts`](../../../../apps/workers/src/role-expirer/renewal.ts) | `runSubscriptionRenewalTick(deps)` | One renewal pass. Returns `{ renewed, expired, enqueued }`. |
 | `src/renewal.ts` | `createSubscriptionRenewalDeps(db, redis, { batchSize? })` | `batchSize` defaults to 500. |
 | `src/renewal.ts` | `findDueSubscriptions`, `chargeRenewal`, `expireSubscription`, `notifySubscriptionExpired` | The renewal queries and writes. |
 | `@squad/worker-kit` | `positiveIntEnv(name, fallback)` | Interval parsing; an invalid non-empty value throws at startup. |
-| [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) | `SystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | The audit entry shape and the live-bus publish; audit rows are written with `appendAuditEntry` from `@squad/db`. |
+| [`src/system-events.ts`](../../../../apps/workers/src/role-expirer/system-events.ts) | `SystemAuditEntry`, `publishAlertFrame`, `LIVE_BUS_CHANNEL` | The audit entry shape and the live-bus publish; audit rows are written with `appendAuditEntry` from `@squad/db`. |
 
 ## Redis surfaces
 

@@ -74,7 +74,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
    * escalation guard as the purchase paths (`resolveTier` in
    * `vip-subscriptions.ts`, the privilege shop in `economy.ts`): a tier must
    * never map to a role that opens the panel or to a system role, because the
-   * subscription renewal tick (`apps/workers/role-expirer/src/renewal.ts`)
+   * subscription renewal tick (`apps/workers/src/role-expirer/renewal.ts`)
    * grants `vip_tiers.role_id` as-is and would otherwise let a
    * `can_edit_roles` holder hand out Owner-level roles without
    * `can_assign_roles` (#31).

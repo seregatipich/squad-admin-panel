@@ -45,7 +45,7 @@ docker compose exec redis redis-cli XRANGE host:metrics - + COUNT 5
 
 ## Redis memory
 
-Redis runs with `maxmemory 768mb` and `noeviction`, so once it is full every `XADD` (logs, metrics, diag events) fails instead of dropping old data. `worker-metrics-sampler` reads `INFO memory` about once a minute (`apps/workers/metrics-sampler/src/redis-memory.ts`) and emits a `redis.memory.high` diag event (severity `warn`, component `worker-metrics-sampler`, payload `used_bytes`, `max_bytes`, `ratio`) when `used_memory` reaches 80% of `maxmemory`. It fires on crossing the threshold, repeats at most hourly while usage stays above it and re-arms once usage drops below. Find it in the diagnostics view or with `SELECT ts, message FROM diagnostic_events WHERE kind = 'redis.memory.high' ORDER BY ts DESC`.
+Redis runs with `maxmemory 768mb` and `noeviction`, so once it is full every `XADD` (logs, metrics, diag events) fails instead of dropping old data. `worker-metrics-sampler` reads `INFO memory` about once a minute (`apps/workers/src/metrics-sampler/redis-memory.ts`) and emits a `redis.memory.high` diag event (severity `warn`, component `worker-metrics-sampler`, payload `used_bytes`, `max_bytes`, `ratio`) when `used_memory` reaches 80% of `maxmemory`. It fires on crossing the threshold, repeats at most hourly while usage stays above it and re-arms once usage drops below. Find it in the diagnostics view or with `SELECT ts, message FROM diagnostic_events WHERE kind = 'redis.memory.high' ORDER BY ts DESC`.
 
 `diag:queue` is a transient queue: `worker-diag-flush` deletes entries (`XDEL`) right after the `XACK` that follows the committed Postgres insert, so at consumer lag 0 the stream is near-empty; the producers' `MAXLEN ~ 100000` cap only bounds it if the flush worker stalls. `panel:logs` keeps its 100,000-entry cap on purpose: `GET /api/v1/logs` pages through the whole stream with a cursor (500-2000 rows per page, 20,000 scanned entries per request) and `GET /api/v1/logs/export` and the diagnostic bundle read all of it.
 
@@ -173,7 +173,7 @@ in the release after that.
 
 ## No external monitoring (design choice)
 
-The project deliberately excludes Prometheus, Grafana, Alertmanager, and external metric exporters. The two Redis streams and the heartbeat keys cover the operational needs of a self-hosted single-panel deployment. Operator alerting is built into the panel instead: AUTO-3 alert rules (`/api/v1/alert-rules`) are evaluated by `worker-log-ingest` against log-derived events, each firing is stored in `alert_events`, pushed to the UI as an `alert.triggered` live-bus frame and delivered over the e-mail and web-push channels (`apps/workers/log-ingest/src/alerts/`). `worker-discord` relays Squad server events to Discord webhooks; it is not an alert channel.
+The project deliberately excludes Prometheus, Grafana, Alertmanager, and external metric exporters. The two Redis streams and the heartbeat keys cover the operational needs of a self-hosted single-panel deployment. Operator alerting is built into the panel instead: AUTO-3 alert rules (`/api/v1/alert-rules`) are evaluated by `worker-log-ingest` against log-derived events, each firing is stored in `alert_events`, pushed to the UI as an `alert.triggered` live-bus frame and delivered over the e-mail and web-push channels (`apps/workers/src/log-ingest/alerts/`). `worker-discord` relays Squad server events to Discord webhooks; it is not an alert channel.
 
 ## See also
 

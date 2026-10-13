@@ -3,7 +3,7 @@ import { roles } from './roles.js';
 
 /**
  * Panel role → Discord guild role mapping (DISCORD-5, issue #152). The panel is
- * the source of truth: `apps/workers/discord/src/role-sync.ts` drives every
+ * the source of truth: `apps/workers/src/discord/role-sync.ts` drives every
  * linked player's Discord roles from `players.role_id` joined through this
  * table, both reactively (a `discord:role-sync` stream request published by the
  * API after a role assignment commits) and on the hourly reconcile tick.

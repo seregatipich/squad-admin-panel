@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # test-turbo-test-inputs.sh — contract test: the shared worker test code under
-# apps/workers/_test-shared/ (heartbeat/SIGTERM contract, Redis-per-worker setup,
-# vitest base config) is a sibling of the worker packages, not a package, so turbo's
-# default inputs miss it. Every test task a worker runs must hash it, or an edit there
-# replays a stale cached `test` result (#119).
+# apps/workers/test/_shared/ (heartbeat/SIGTERM contract, Redis-per-worker setup,
+# database-isolation regression test) must be hashed by every test task that runs it,
+# or an edit there replays a stale cached `test` result (#119). @squad/workers owns the
+# directory, but packages/db runs its database-isolation test too, and turbo's default
+# inputs cover only a package's own files, so turbo.json lists the directory explicitly.
 #
 # Two checks. The static one reads turbo.json with jq and needs nothing installed (the
 # `branch-guard` job runs it without a node toolchain). The behavioural one asks turbo
-# for the dry-run hash of a worker's test task before and after contract.ts changes; it
+# for the dry-run hash of the workers' test task before and after contract.ts changes; it
 # runs when turbo is installed (`pnpm install`) and is reported as skipped otherwise.
 # Run: bash scripts/test-turbo-test-inputs.sh
 set -uo pipefail
@@ -20,9 +21,9 @@ fail() {
   exit 1
 }
 
-worker='@squad/worker-scheduler'
-shared=apps/workers/_test-shared/contract.ts
-glob='$TURBO_ROOT$/apps/workers/_test-shared/**'
+worker='@squad/workers'
+shared=apps/workers/test/_shared/contract.ts
+glob='$TURBO_ROOT$/apps/workers/test/_shared/**'
 [ -f "$shared" ] || fail "$shared does not exist"
 command -v jq >/dev/null 2>&1 || fail 'jq is required'
 

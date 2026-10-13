@@ -88,7 +88,7 @@ Consumed by `GET /api/v1/admins-cfg/drift?server_id=<uuid>` and the `<AdminsCfgD
 
 ### `audit_log` rows (Postgres)
 
-On every successful write, the worker appends a chained-hash audit row using `appendWorkerAuditInSavepoint` (`apps/workers/config-sync/src/audit.ts`), as the last statement of the per-server lease transaction (see [flows.md](./flows.md)):
+On every successful write, the worker appends a chained-hash audit row using `appendWorkerAuditInSavepoint` (`apps/workers/src/config-sync/audit.ts`), as the last statement of the per-server lease transaction (see [flows.md](./flows.md)):
 
 ```jsonc
 {

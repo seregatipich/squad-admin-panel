@@ -6,7 +6,7 @@ The worker exposes no HTTP, no RPC, no CLI commands. Its public surface is two e
 
 ### `flushBatch(opts)`
 
-Defined in [`apps/workers/diag-flush/src/index.ts`](../../../../apps/workers/diag-flush/src/index.ts).
+Defined in [`apps/workers/src/diag-flush/index.ts`](../../../../apps/workers/src/diag-flush/index.ts).
 
 ```ts
 export interface FlushBatchOpts {
@@ -94,7 +94,7 @@ Although the worker's primary role is consumer, it also emits two lifecycle even
 
 The worker also runs a child `journalctl -u panel-host-bridge -o json -f --since "30s ago"` subprocess (Task 17, Phase A2) and `XADD`s every line whose wrapped `MESSAGE` JSON contains `DIAG_EVENT: "1"` into `diag:queue`. The Go bridge writes those marker lines via `handlers.DiagLog(...)`; see [`docs/components/bridge/api.md`](../../bridge/api.md#diagnostic-events-journald) for the producer side.
 
-The forwarder lives in [`apps/workers/diag-flush/src/journald-bridge.ts`](../../../../apps/workers/diag-flush/src/journald-bridge.ts) and exports three pieces:
+The forwarder lives in [`apps/workers/src/diag-flush/journald-bridge.ts`](../../../../apps/workers/src/diag-flush/journald-bridge.ts) and exports three pieces:
 
 ### `startJournaldForwarder(opts)`
 

@@ -32,7 +32,7 @@ for good.
 ## Code location
 
 ```
-apps/workers/scheduler/
+apps/workers/src/scheduler/
   src/
     index.ts                    — tick loop, heartbeat, and graceful shutdown
     rotation-schedule-tick.ts   — ROT-4 one-off execution

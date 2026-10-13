@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The AUTO-1 trigger-rule engine (`#72`). It consumes every `EventEnvelope` published to the shared event streams (`EVT-1`, see `apps/workers/log-ingest`), evaluates the user-defined `automation_rules` against each event and executes every match's action.
+The AUTO-1 trigger-rule engine (`#72`). It consumes every `EventEnvelope` published to the shared event streams (`EVT-1`, see `apps/workers/src/log-ingest`), evaluates the user-defined `automation_rules` against each event and executes every match's action.
 
 ## Current status
 
@@ -25,7 +25,7 @@ The worker:
 ## Code location
 
 ```
-apps/workers/automation/
+apps/workers/src/automation/
   src/
     index.ts     — wires redis, dispatch loop, heartbeat, graceful shutdown
     dispatch.ts   — Redis consumer-group loop, dedup, onEnvelope hook

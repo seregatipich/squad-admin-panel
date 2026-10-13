@@ -58,7 +58,7 @@ redis-cli GET worker:heartbeat:worker-rcon    # check liveness
 docker compose logs worker-rcon --since 2m    # check for startup errors
 ```
 
-**Fix**: Verify `startHeartbeat` and `redisSinkStream` are both called in `apps/workers/rcon/src/index.ts`.
+**Fix**: Verify `startHeartbeat` and `redisSinkStream` are both called in `apps/workers/src/rcon/index.ts`.
 
 ## Heartbeat key missing despite worker being alive
 

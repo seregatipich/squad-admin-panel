@@ -70,7 +70,7 @@ type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
  * only when an enabled `type = 'custom'` alert rule configured with
  * `config.eventKind = 'reports.spam_flagged'` exists (alert_events.rule_id is
  * a NOT NULL FK, so a rule is structurally required) — mirrors
- * apps/workers/ban-sync/src/alerts.ts raiseBanSyncFailureAlert.
+ * apps/workers/src/ban-sync/alerts.ts raiseBanSyncFailureAlert.
  *
  * Inserts the `alert_events` rows inside the caller's transaction (the one
  * that set the flag) and returns the payloads to announce after commit.

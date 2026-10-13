@@ -26,7 +26,7 @@ Drains the `diag:queue` Redis Stream into the partitioned Postgres table `diagno
 ## Code location
 
 ```
-apps/workers/diag-flush/
+apps/workers/src/diag-flush/
   src/
     index.ts                — entry point + flushBatch() / emitStarted / emitStopped exports
     journald-bridge.ts      — journalctl subprocess + XADD forwarder (parseJournaldLine, handleJournaldLine)

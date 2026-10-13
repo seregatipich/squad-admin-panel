@@ -11,7 +11,7 @@ TypeScript package (`@squad/chat-ingest`) holding everything downstream of "a ch
 
 ## What it does NOT do
 
-- **Does not parse chat lines.** Parsing lives in the producers (`apps/workers/rcon/src/chat.ts`, the log-ingest parser); this package starts at `ChatInput`.
+- **Does not parse chat lines.** Parsing lives in the producers (`apps/workers/src/rcon/chat.ts`, the log-ingest parser); this package starts at `ChatInput`.
 - **Does not own the schema.** `chat_messages`, `chat_flag_rules` and `players` belong to [`db`](../db/README.md).
 - **Does not own the pattern semantics.** Compiling and matching rules is `compileChatFlagRules` / `detectChatFlag` from [`shared-config`](../shared-config/README.md); this package only loads rows and caches the compiled set.
 - **Does not read environment variables, open connections, or create clients.** The caller passes the database client and the Redis publisher.
@@ -29,8 +29,8 @@ TypeScript package (`@squad/chat-ingest`) holding everything downstream of "a ch
 
 | Consumer | Uses |
 |---|---|
-| [`apps/workers/log-ingest`](../../../apps/workers/log-ingest/src/index.ts) | `ChatFlagDetector`, `handleChat`, `PlayerIdCache` (one of each per process); `resolvePlayerId` and the `PlayerIdCache` type in `src/chat/commands.ts` for in-game commands |
-| [`apps/workers/rcon`](../../../apps/workers/rcon/src/index.ts) | `ChatFlagDetector` and `PlayerIdCache` created in `src/index.ts` and passed to the per-server supervisors; `handleChat` in `src/supervisor/per-server.ts` with `source: 'rcon'`; the `ChatChannel` / `ChatInput` types in `src/chat.ts` |
+| [`apps/workers/src/log-ingest`](../../../apps/workers/src/log-ingest/index.ts) | `ChatFlagDetector`, `handleChat`, `PlayerIdCache` (one of each per process); `resolvePlayerId` and the `PlayerIdCache` type in `src/chat/commands.ts` for in-game commands |
+| [`apps/workers/src/rcon`](../../../apps/workers/src/rcon/index.ts) | `ChatFlagDetector` and `PlayerIdCache` created in `src/index.ts` and passed to the per-server supervisors; `handleChat` in `src/supervisor/per-server.ts` with `source: 'rcon'`; the `ChatChannel` / `ChatInput` types in `src/chat.ts` |
 
 No other package or app imports `@squad/chat-ingest`. Dependencies: `@squad/db`, `@squad/shared-config`, `drizzle-orm`, `uuid` (see [`package.json`](../../../packages/chat-ingest/package.json)).
 

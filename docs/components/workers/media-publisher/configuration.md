@@ -25,13 +25,13 @@ diagnostic event.
 
 `MEDIA_PUBLISHER_INTERVAL_MS` and `MEDIA_PUBLISHER_BATCH_SIZE` are parsed by
 `integerEnv` from `@squad/worker-kit` (read in
-[`src/index.ts`](../../../../apps/workers/media-publisher/src/index.ts)) when the module loads. An unset or empty value uses the default; any other value
+[`src/index.ts`](../../../../apps/workers/src/media-publisher/index.ts)) when the module loads. An unset or empty value uses the default; any other value
 that is not an integer inside the range logs `<NAME> must be an integer between
 <min> and <max>, got "<value>"` at `fatal` level and exits with code 1.
 
 ## Optional timeout overrides
 
-[`src/publishers/youtube.ts`](../../../../apps/workers/media-publisher/src/publishers/youtube.ts)
+[`src/publishers/youtube.ts`](../../../../apps/workers/src/media-publisher/publishers/youtube.ts)
 reads two further variables with `Number(...)` and no validation. They are not
 set by either compose file or `.env.example`.
 

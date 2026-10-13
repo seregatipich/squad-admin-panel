@@ -34,7 +34,7 @@ export const servers = pgTable(
     timezone: text('timezone').notNull().default('UTC'),
     isCanary: boolean('is_canary').notNull().default(false),
     /**
-     * Discord channel whose name `apps/workers/discord` rewrites into this
+     * Discord channel whose name `apps/workers/src/discord` rewrites into this
      * server's live status (DISCORD-6, #153). `null` — not configured, and the
      * status-channel tick skips the server entirely. Stored as `text` because a
      * Discord snowflake is an unsigned 64-bit id that does not fit `bigint`,

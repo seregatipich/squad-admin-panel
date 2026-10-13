@@ -17,7 +17,7 @@ const TSX = resolve(REPO_ROOT, 'node_modules/.bin/tsx');
 
 /** Runs the two setup files in a fresh process and returns the Redis variables they leave. */
 function runSetupFiles(env: Record<string, string>): Record<string, string | null> {
-  const shared = resolve(REPO_ROOT, 'apps/workers/_test-shared');
+  const shared = resolve(REPO_ROOT, 'apps/workers/test/_shared');
   const dir = mkdtempSync(join(tmpdir(), 'worker-redis-env-'));
   const script = join(dir, 'probe.mts');
   writeFileSync(

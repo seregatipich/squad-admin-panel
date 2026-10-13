@@ -13,7 +13,7 @@ See [local-test-setup.md](../../../development/local-test-setup.md) for the
 database helper. A single file runs with
 `pnpm --filter @squad/worker-media-publisher exec vitest run test/tick.test.ts`.
 
-The package uses the shared worker Vitest base (`apps/workers/_test-shared/vitest.base.ts`):
+The package uses the shared worker Vitest base (`apps/workers/test/_shared/vitest.base.ts`):
 a 40-second test timeout and a setup file that fills `DATABASE_URL` and the
 Redis URL from the repo `.env` when they are not exported. There is no
 per-worker database clone, so the integration suite writes to the database

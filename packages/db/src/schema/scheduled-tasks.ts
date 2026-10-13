@@ -45,7 +45,7 @@ export interface ScheduledTaskParams {
 
 /**
  * scheduled_tasks (AUTO-2, #73): general server actions run on a schedule by
- * `@squad/worker-scheduler` (`apps/workers/scheduler/src/scheduled-task-tick.ts`)
+ * `worker-scheduler` (`apps/workers/src/scheduler/scheduled-task-tick.ts`)
  * and managed via `/api/v1/servers/:id/scheduled-tasks`. Unlike the
  * feature-specific `seed_schedule` / `rotation_schedule` tables, a single row
  * here can perform any of the {@link SCHEDULED_TASK_TYPES} actions — restart

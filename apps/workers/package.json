@@ -1,0 +1,39 @@
+{
+  "name": "@squad/workers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/${WORKER:?set WORKER to a directory under src/}/index.ts",
+    "start": "node --enable-source-maps dist/${WORKER:?set WORKER to a directory under src/}/index.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "clean": "rm -rf dist .turbo"
+  },
+  "dependencies": {
+    "@squad/bridge-client": "workspace:*",
+    "@squad/chat-ingest": "workspace:*",
+    "@squad/db": "workspace:*",
+    "@squad/diag": "workspace:*",
+    "@squad/shared-config": "workspace:*",
+    "@squad/shared-types": "workspace:*",
+    "@squad/steam-api": "workspace:*",
+    "@squad/worker-kit": "workspace:*",
+    "drizzle-orm": "^0.45.3",
+    "ioredis": "^6.0.0",
+    "pino": "^10.4.0",
+    "postgres": "^3.4.5",
+    "ssh2": "1.17.0",
+    "undici": "^8.11.2",
+    "uuid": "^14.0.2",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "@types/ssh2": "1.15.6",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.2",
+    "vitest": "^5.0.3"
+  }
+}

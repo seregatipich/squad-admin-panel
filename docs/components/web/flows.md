@@ -197,7 +197,7 @@ On mount the page reads `GET /api/v1/me` once. When the selected file's `behavio
 
 ## Map auto-vote (`/servers/:id/map-vote`)
 
-The screen controls which layer the panel sets next. It **writes nothing to the game server's `.cfg` files** — not to `LayerRotation.cfg`, not to `Server.cfg`, not to any `LayerVoting*.cfg`. The whole decision lives in the panel database and is applied over RCON by the `AdminSetNextLayer` command, which the scheduler tick (`apps/workers/scheduler/src/map-vote-tick.ts`) sends once per match. This is why the screen also works for an external server whose files the panel does not hold. File-based rotation is the neighboring section «Ротация» (Rotation) (`/servers/:id/rotation`), which really does rewrite `LayerRotation.cfg`.
+The screen controls which layer the panel sets next. It **writes nothing to the game server's `.cfg` files** — not to `LayerRotation.cfg`, not to `Server.cfg`, not to any `LayerVoting*.cfg`. The whole decision lives in the panel database and is applied over RCON by the `AdminSetNextLayer` command, which the scheduler tick (`apps/workers/src/scheduler/map-vote-tick.ts`) sends once per match. This is why the screen also works for an external server whose files the panel does not hold. File-based rotation is the neighboring section «Ротация» (Rotation) (`/servers/:id/rotation`), which really does rewrite `LayerRotation.cfg`.
 
 ### What each parameter does
 

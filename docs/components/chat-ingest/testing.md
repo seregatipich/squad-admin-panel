@@ -66,7 +66,7 @@ In CI the package runs in the `packages` shard of `test:cov`;
 
 | Concern | Where it lives |
 |---|---|
-| A real `chat_messages` insert (constraints, partitioning), real identity queries | [`apps/workers/log-ingest/test/chat-store.test.ts`](../../../apps/workers/log-ingest/test/chat-store.test.ts), `chat-log.test.ts`, `chat-flag-detector.test.ts`: these import `@squad/chat-ingest` and run it against a real Postgres (`chat-store.test.ts` throws when `DATABASE_URL` is unset), so use the isolated database from [local-test-setup.md](../../development/local-test-setup.md) |
+| A real `chat_messages` insert (constraints, partitioning), real identity queries | [`apps/workers/test/log-ingest/chat-store.test.ts`](../../../apps/workers/test/log-ingest/chat-store.test.ts), `chat-log.test.ts`, `chat-flag-detector.test.ts`: these import `@squad/chat-ingest` and run it against a real Postgres (`chat-store.test.ts` throws when `DATABASE_URL` is unset), so use the isolated database from [local-test-setup.md](../../development/local-test-setup.md) |
 | Pattern compilation and matching semantics | [`shared-config`](../shared-config/testing.md) |
 | The producers' line parsing | The rcon and log-ingest worker tests |
 | Live-bus delivery to browsers | [`live-bus`](../live-bus/testing.md) |

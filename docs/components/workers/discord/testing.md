@@ -11,7 +11,7 @@ in CI.
 
 ## Test files
 
-All tests live under `apps/workers/discord/test/`.
+All tests live under `apps/workers/test/discord/`.
 
 ### `contract.test.ts`
 

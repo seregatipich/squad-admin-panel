@@ -18,7 +18,7 @@ import { servers } from './servers.js';
  * UTC).
  *
  * Retained for rollback compatibility only: the API routes that managed these
- * rows and the `@squad/worker-scheduler` tick that executed them were removed,
+ * rows and the `worker-scheduler` tick that executed them were removed,
  * so nothing reads or writes the table any more.
  */
 export const seedSchedule = pgTable(

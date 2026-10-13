@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
  * an error, which an ungated suite never does (#120).
  *
  * Not covered, on purpose: `contract.test.ts` files, whose shared harness
- * (apps/workers/_test-shared/contract.ts) spawns the built worker and gates its
+ * (apps/workers/test/_shared/contract.ts) spawns the built worker and gates its
  * suite itself with `describeIfRedis`; `global-setup.ts` and the helper directories, which
  * are not suites; and apps/api, whose harness has its own gating rules.
  */
@@ -33,16 +33,13 @@ function testFiles(dir: string): string[] {
 }
 
 function testDirectories(): string[] {
-  const roots = ['apps/workers', 'packages'];
-  const dirs: string[] = [];
-  for (const root of roots) {
-    for (const name of readdirSync(join(REPO_ROOT, root))) {
-      const dir = join(REPO_ROOT, root, name, 'test');
-      try {
-        if (statSync(dir).isDirectory()) dirs.push(dir);
-      } catch {
-        // the package has no test directory
-      }
+  const dirs = [join(REPO_ROOT, 'apps/workers/test')];
+  for (const name of readdirSync(join(REPO_ROOT, 'packages'))) {
+    const dir = join(REPO_ROOT, 'packages', name, 'test');
+    try {
+      if (statSync(dir).isDirectory()) dirs.push(dir);
+    } catch {
+      // the package has no test directory
     }
   }
   return dirs;
@@ -63,7 +60,7 @@ function ungatedSuites(): string[] {
 describe('worker and package suites that connect to Postgres or Redis', () => {
   it('scans the test directories it is meant to cover', () => {
     const scanned = testDirectories().map((dir) => relative(REPO_ROOT, dir));
-    expect(scanned).toContain('apps/workers/log-ingest/test');
+    expect(scanned).toContain('apps/workers/test');
     expect(scanned).toContain('packages/db/test');
   });
 

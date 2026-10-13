@@ -17,7 +17,7 @@
 
 | Constant | Value | Source |
 |---|---|---|
-| Reconcile interval | 15 000 ms | `apps/workers/rcon/src/index.ts` |
+| Reconcile interval | 15 000 ms | `apps/workers/src/rcon/index.ts` |
 | Poll interval (full, DB-backed) | 30 000 ms | `ServerPoller.schedulePoll` |
 | Roster refresh interval | 2 000 ms (`RCON_ROSTER_INTERVAL_MS`) | `DEFAULT_ROSTER_INTERVAL_MS` |
 | Server-info refresh interval | 5 000 ms (`RCON_INFO_INTERVAL_MS`) | `DEFAULT_INFO_INTERVAL_MS` |

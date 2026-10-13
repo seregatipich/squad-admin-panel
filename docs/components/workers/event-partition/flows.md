@@ -11,7 +11,7 @@
 
 ## `ensureMonthlyPartitions(sql)` (active)
 
-Exported from `apps/workers/event-partition/src/index.ts`. Idempotent maintenance for the `events` partitioned table, mirroring `ensureDiagPartitions` below exactly:
+Exported from `apps/workers/src/event-partition/index.ts`. Idempotent maintenance for the `events` partitioned table, mirroring `ensureDiagPartitions` below exactly:
 
 1. **Create buffer**: `ensureDefaultBackedMonthlyPartitions(sql, events)` (see below) for the current month and the three months after it. Date math uses UTC (`Date.UTC`) and bounds are explicit UTC timestamps (`'<yyyy-mm-dd>T00:00:00Z'`). One info log per month: `ensured events partition`.
 2. **Drop stale**: compute `cutoffName = 'events_<YYYY_MM>'` for `date_trunc('month', now()) - interval '24 months'`. Query `pg_inherits` joined to `pg_class` for monthly child partitions of `events` (`events_YYYY_MM`, never `events_default`) whose `relname < cutoffName`. For each match, run `DROP TABLE IF EXISTS <partname>;`. One info log per drop: `dropped stale events partition`.
@@ -29,7 +29,7 @@ The move exists because Postgres refuses to add a partition whose range the DEFA
 
 ## `ensureDiagPartitions(sql)` (active)
 
-Exported from `apps/workers/event-partition/src/index.ts`. Idempotent maintenance for the `diagnostic_events` partitioned table:
+Exported from `apps/workers/src/event-partition/index.ts`. Idempotent maintenance for the `diagnostic_events` partitioned table:
 
 1. **Create buffer**: for each offset in `[-1, 0, +1, +2]` days from today, run `CREATE TABLE IF NOT EXISTS diagnostic_events_<YYYYMMDD> PARTITION OF diagnostic_events FOR VALUES FROM ('<from>') TO ('<from + 1 day>');`. Date math uses UTC (`Date#toISOString()`) and bounds are explicit UTC timestamps (`'<yyyy-mm-dd>T00:00:00Z'`). The hourly tick keeps two days of buffer, so a worker outage of up to two days never leaves writes without a partition. One info log per call: `ensured diag partition`.
 2. **Drop stale**: compute `cutoffName = 'diagnostic_events_<yesterday-yyyymmdd>'`. Query `pg_inherits` joined to `pg_class` for child partitions of `diagnostic_events` whose `relname < cutoffName`. For each match, run `DROP TABLE IF EXISTS <partname>;`. One info log per drop: `dropped stale diag partition`.

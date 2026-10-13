@@ -49,7 +49,7 @@ Unit tests of `runClanPriorityExpiryTick` and `buildClanPriorityExpiryAuditEntry
 
 ### `contract.test.ts` (2 tests, Redis + built worker)
 
-Shared `workerContract` from `apps/workers/_test-shared/contract.ts`.
+Shared `workerContract` from `apps/workers/test/_shared/contract.ts`.
 
 | Test | What it verifies |
 |---|---|

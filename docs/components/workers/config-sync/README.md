@@ -19,7 +19,7 @@ compatible with the previous best-effort behavior.
 ## Code location
 
 ```
-apps/workers/config-sync/
+apps/workers/src/config-sync/
   src/
     index.ts        main loop: stream consumer + drift sweep
     syncer.ts       per-server reconcile (bridge round-trip, RCON reload, audit, status)

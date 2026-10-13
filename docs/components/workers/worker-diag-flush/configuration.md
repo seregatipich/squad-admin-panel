@@ -17,9 +17,9 @@
 
 | Constant | Value | Source |
 |---|---|---|
-| Consumer-group name | `diag-flush` | `GROUP` in [`src/index.ts`](../../../../apps/workers/diag-flush/src/index.ts) |
-| Consumer name | `diag-flush-${process.pid}` | `CONSUMER` in [`src/index.ts`](../../../../apps/workers/diag-flush/src/index.ts) |
-| `XREADGROUP BLOCK` | `1000` ms | `BLOCK_MS` in [`src/index.ts`](../../../../apps/workers/diag-flush/src/index.ts) |
+| Consumer-group name | `diag-flush` | `GROUP` in [`src/index.ts`](../../../../apps/workers/src/diag-flush/index.ts) |
+| Consumer name | `diag-flush-${process.pid}` | `CONSUMER` in [`src/index.ts`](../../../../apps/workers/src/diag-flush/index.ts) |
+| `XREADGROUP BLOCK` | `1000` ms | `BLOCK_MS` in [`src/index.ts`](../../../../apps/workers/src/diag-flush/index.ts) |
 | Stream key | `diag:queue` | `DIAG_STREAM_KEY` in [`packages/shared-config/src/diag.ts`](../../../../packages/shared-config/src/diag.ts) |
 | Stream `MAXLEN` (producer) | `100000` | `DIAG_STREAM_MAXLEN` (in `@squad/diag`) — set by the producer, not by this worker |
 | Postgres pool size | `max: 2` | `postgres(url, { max: 2 })` in `main()` |

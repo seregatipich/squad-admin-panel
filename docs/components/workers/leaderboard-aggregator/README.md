@@ -25,7 +25,7 @@ Rebuilds the materialised leaderboard aggregates every 15 minutes (by default): 
 ## Code location
 
 ```
-apps/workers/leaderboard-aggregator/
+apps/workers/src/leaderboard-aggregator/
   src/
     index.ts            - tick, startup backfill, cache invalidation, runWorker wiring
   test/
@@ -33,7 +33,7 @@ apps/workers/leaderboard-aggregator/
     contract.test.ts    - shared worker contract (heartbeat, SIGTERM) against dist/index.js
 ```
 
-The worker source is [`apps/workers/leaderboard-aggregator/src/index.ts`](../../../../apps/workers/leaderboard-aggregator/src/index.ts). The SQL lives in `packages/db`: [`leaderboard/aggregate.ts`](../../../../packages/db/src/leaderboard/aggregate.ts), [`leaderboard/season.ts`](../../../../packages/db/src/leaderboard/season.ts) and [`economy/accruals-aggregate.ts`](../../../../packages/db/src/economy/accruals-aggregate.ts).
+The worker source is [`apps/workers/src/leaderboard-aggregator/index.ts`](../../../../apps/workers/src/leaderboard-aggregator/index.ts). The SQL lives in `packages/db`: [`leaderboard/aggregate.ts`](../../../../packages/db/src/leaderboard/aggregate.ts), [`leaderboard/season.ts`](../../../../packages/db/src/leaderboard/season.ts) and [`economy/accruals-aggregate.ts`](../../../../packages/db/src/economy/accruals-aggregate.ts).
 
 ## Dependencies
 

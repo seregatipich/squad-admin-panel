@@ -32,7 +32,7 @@ Producers (`worker-log-ingest`, `worker-ban-sync`) also set a `dedup:` key under
 
 ### Reclaim
 
-Consumer group names, the `XAUTOCLAIM` idle threshold and the tick interval are owned by each worker (for example `DISPATCH_CONSUMER_GROUP` in `apps/workers/automation/src/dispatch.ts`); this package no longer exports shared constants for them. `STREAM_NAME.eventsDlq()` names the `events:dlq` stream. The shared reclaim sweep (`reclaimPendingEntries` in `@squad/worker-kit`, used by `worker-log-ingest`, `worker-automation` and `worker-discord`) writes to it: an entry whose handler keeps failing is copied there (`MAXLEN ~ 10000`) and acknowledged after 10 deliveries. See [data-flow.md](../../architecture/data-flow.md#reclaim-and-retries).
+Consumer group names, the `XAUTOCLAIM` idle threshold and the tick interval are owned by each worker (for example `DISPATCH_CONSUMER_GROUP` in `apps/workers/src/automation/dispatch.ts`); this package no longer exports shared constants for them. `STREAM_NAME.eventsDlq()` names the `events:dlq` stream. The shared reclaim sweep (`reclaimPendingEntries` in `@squad/worker-kit`, used by `worker-log-ingest`, `worker-automation` and `worker-discord`) writes to it: an entry whose handler keeps failing is copied there (`MAXLEN ~ 10000`) and acknowledged after 10 deliveries. See [data-flow.md](../../architecture/data-flow.md#reclaim-and-retries).
 
 ---
 

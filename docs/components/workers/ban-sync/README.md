@@ -26,7 +26,7 @@ Keeps the panel's copy of third-party ban lists current. For every enabled row o
 ## Code location
 
 ```
-apps/workers/ban-sync/
+apps/workers/src/ban-sync/
   src/
     index.ts          - main(): env, Postgres/Redis, heartbeat, shutdown, tick timer, manual loop
     env.ts            - re-exports positiveIntEnv from @squad/worker-kit

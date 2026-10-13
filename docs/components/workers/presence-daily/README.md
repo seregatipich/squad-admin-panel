@@ -24,7 +24,7 @@ Every hour, rebuilds the daily rollups derived from `player_sessions` for the tw
 ## Code location
 
 ```
-apps/workers/presence-daily/
+apps/workers/src/presence-daily/
   src/
     index.ts            - tick, economy accrual, co-play full rebuild, runWorker wiring
   test/
@@ -32,7 +32,7 @@ apps/workers/presence-daily/
     contract.test.ts    - shared worker contract (heartbeat, SIGTERM) against dist/index.js
 ```
 
-The worker source is [`apps/workers/presence-daily/src/index.ts`](../../../../apps/workers/presence-daily/src/index.ts). The SQL lives in `packages/db`: [`presence/daily.ts`](../../../../packages/db/src/presence/daily.ts), [`statistics/daily.ts`](../../../../packages/db/src/statistics/daily.ts), [`coplay/aggregate.ts`](../../../../packages/db/src/coplay/aggregate.ts) and [`economy/accrual.ts`](../../../../packages/db/src/economy/accrual.ts).
+The worker source is [`apps/workers/src/presence-daily/index.ts`](../../../../apps/workers/src/presence-daily/index.ts). The SQL lives in `packages/db`: [`presence/daily.ts`](../../../../packages/db/src/presence/daily.ts), [`statistics/daily.ts`](../../../../packages/db/src/statistics/daily.ts), [`coplay/aggregate.ts`](../../../../packages/db/src/coplay/aggregate.ts) and [`economy/accrual.ts`](../../../../packages/db/src/economy/accrual.ts).
 
 ## Dependencies
 

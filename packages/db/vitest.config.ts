@@ -10,7 +10,7 @@ export default defineConfig({
     clearMocks: false,
     include: [
       '**/*.{test,spec}.?(c|m)[jt]s?(x)',
-      '../../apps/workers/_test-shared/database-isolation.regression.test.ts',
+      '../../apps/workers/test/_shared/database-isolation.regression.test.ts',
     ],
     exclude: ['**/node_modules/**', '**/dist/**'],
     // Files run in parallel: the global setup migrates one template per run
