@@ -16,7 +16,7 @@ The `scripts/install-host-bridge.sh` script handles all one-time host setup. Run
 
 The development stand (its origin is `vars.STAND_URL` of the `stand` environment) is not production: every push to `dev` runs there within minutes, **without tests** — `ci` verifies the code only once `dev` is fast-forwarded to `master` ([ci.md](../development/ci.md)). A broken stand is fixed forward on `dev` or rolled back (below).
 
-[`docker/compose.stand.yml`](../../docker/compose.stand.yml) is a standalone compose file — it does not extend `docker/compose.yml` but mirrors its topology, adapted to the stand's DNS-01 Caddyfile and named volumes for postgres/redis/caddy. `scripts/infra-contracts/compose-stand-parity.test.ts` fails on any difference between the two that it does not list as intended, so a worker change in one file has to be made in the other. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
+[`docker/compose.stand.yml`](../../docker/compose.stand.yml) is a standalone compose file — it does not extend `docker/compose.yml` but mirrors its topology, adapted to the stand's DNS-01 Caddyfile and named volumes for postgres/redis/caddy. `scripts/infra.test.ts` fails on any difference between the two that it does not list as intended, so a worker change in one file has to be made in the other. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
 
 ```bash
 cd ~/apps/squad-admin-panel
@@ -47,7 +47,7 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
 
 Release images: `docker/docker-bake.hcl` disables the BuildKit provenance and SBOM attestations, which embed the build time and would make every rebuild a new image. The `web` image ships Next's `output: 'standalone'` trace instead of a production `node_modules`; the `runtime` stages of the api, web and worker images start from the pinned Node image without corepack, pnpm, npm or setuid bits; builders keep turbo's (and Next's) cache in BuildKit cache mounts. Every release image carries `LABEL panel.preserve=true`, so the panel's «очистить docker» (Prune Docker) action spares them — it does clear the BuildKit cache, so the next deploy builds cold.
 
-Contracts (`pnpm test:scripts`): `scripts/deploy-workflow.test.ts`, `deploy-release.test.ts`, `deploy-stand.test.ts`, `rebuild.test.ts`, `restore.test.ts`, `uninstall.test.ts`, and `scripts/infra-contracts/compose-stand-*.test.ts`.
+Contracts (`pnpm test:scripts`): `scripts/deploy-workflow.test.ts`, `deploy-release.test.ts`, `deploy-stand.test.ts`, `rebuild.test.ts`, `restore.test.ts`, `uninstall.test.ts`, and `scripts/infra.test.ts`.
 
 ### Deploy failures
 
@@ -185,7 +185,7 @@ Two more migrations need a step when you roll back past them or apply them late:
 | `worker-media-publisher` | `docker/worker.Dockerfile` | Publishes queued media to YouTube/Telegram. Shares the `media_data` volume with `api`; inert until `YOUTUBE_*`/`TELEGRAM_*` are set. |
 | `backup` (optional) | `docker/restic.Dockerfile` (`mazzolino/restic:1.8.2@sha256:…`) | Profile `backup`. Daily restic snapshot of logical postgres + redis dumps. Defined in both compose files. |
 
-Every third-party image — in the compose files and in every Dockerfile `FROM` — is pinned by digest, and the stand's Caddy DuckDNS module by version (#47). Dependabot's `docker` and `docker-compose` ecosystems propose the bumps; `scripts/infra-contracts/compose-hardening.test.ts` fails on an unpinned image.
+Every third-party image — in the compose files and in every Dockerfile `FROM` — is pinned by digest, and the stand's Caddy DuckDNS module by version (#47). Dependabot's `docker` and `docker-compose` ecosystems propose the bumps; `scripts/infra.test.ts` (compose) and `scripts/images.test.ts` (Dockerfiles) fail on an unpinned image.
 
 ### Container hardening
 
@@ -198,9 +198,9 @@ Uid 0 is left to two services (#157):
 
 `worker-media-publisher` runs as `1000:${PANEL_GID}`: it reads the uploads (`0644`) and deletes a published file through group write on its directory. The api creates the `<yyyy>/<mm>` directories `0775` itself; `media-permissions` covers older ones, a restore and `rebuild.sh`. `worker-diag-flush` runs as `1000:1000` with `group_add: [${JOURNAL_GID}]`, the host's `systemd-journal` group, which may read the journal files (`0640 root:systemd-journal`). It does not use the bridge, so `group_add` is fine there. With a wrong `JOURNAL_GID`, `journalctl` does not fail, it silently returns nothing, so check the forwarder after changing it: `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` must print an entry.
 
-Every panel container also runs with `read_only: true` and an in-memory `tmpfs` at `/tmp` (the same `x-hardening` fragment); `web` adds a tmpfs at `/app/apps/web/.next/cache` owned by uid 1000 for the Next.js cache. The services only write to their volumes and bind mounts (checked with `docker diff` on the stand), so nothing else needs to be writable. `postgres` and `redis` are read-only too (`postgres` adds a tmpfs at `/var/run/postgresql` owned by uid 70 for its socket; both write only their data volume), so only `backup` keeps a writable root filesystem (`scripts/infra-contracts/compose-hardening.test.ts` pins this list).
+Every panel container also runs with `read_only: true` and an in-memory `tmpfs` at `/tmp` (the same `x-hardening` fragment); `web` adds a tmpfs at `/app/apps/web/.next/cache` owned by uid 1000 for the Next.js cache. The services only write to their volumes and bind mounts (checked with `docker diff` on the stand), so nothing else needs to be writable. `postgres` and `redis` are read-only too (`postgres` adds a tmpfs at `/var/run/postgresql` owned by uid 70 for its socket; both write only their data volume), so only `backup` keeps a writable root filesystem (`scripts/infra.test.ts` pins this list).
 
-Docker SIGKILLs a container 10 s after SIGTERM unless `stop_grace_period` says otherwise, so every long-running service sets one: workers `30s` (`worker-scheduler` `130s`, it waits for a running tick), `api`, `web` and `redis` `30s`, and `postgres` `60s` (it stops on SIGINT and, with `shared_buffers=1GB`, needs time to checkpoint; a kill forces crash recovery on the next start). `scripts/infra-contracts/compose-stop-grace.test.ts` pins them. The stand's `caddy` has the same healthcheck as `docker/compose.yml`: it probes Caddy's HTTP-to-HTTPS redirect on port 80 inside the container, so a dead Caddy shows as unhealthy and the deploy waits for it.
+Docker SIGKILLs a container 10 s after SIGTERM unless `stop_grace_period` says otherwise, so every long-running service sets one: workers `30s` (`worker-scheduler` `130s`, it waits for a running tick), `api`, `web` and `redis` `30s`, and `postgres` `60s` (it stops on SIGINT and, with `shared_buffers=1GB`, needs time to checkpoint; a kill forces crash recovery on the next start). `scripts/infra.test.ts` pins them. The stand's `caddy` has the same healthcheck as `docker/compose.yml`: it probes Caddy's HTTP-to-HTTPS redirect on port 80 inside the container, so a dead Caddy shows as unhealthy and the deploy waits for it.
 
 Resource limits are sized from the usage measured on the stand after two days of uptime (api 88 MiB, web 120 MiB, caddy 45 MiB, redis 126 MiB, postgres 1.0 GiB, workers 20-50 MiB and `worker-diag-flush` 116 MiB, CPU 0-6 %), with generous headroom: workers `mem_limit: 512m` / `cpus: 1.0` (the `x-worker-limits` fragment), `api` and `web` `1g` / `2.0`, `caddy` `256m`, `postgres` `4g` (no CPU limit), `redis` `1g`, `backup` `512m` / `1.0`. Redis also starts with `--maxmemory 768mb --maxmemory-policy noeviction`: a full Redis rejects writes instead of silently evicting stream entries, and requirepass, the `rnsquadjs` ACL user and the AOF are unchanged. To change a limit, edit the value in both `docker/compose.yml` and `docker/compose.stand.yml` (the contract test asserts them), then redeploy; a service that is killed with exit code 137 and `OOMKilled: true` in `docker inspect` needs a higher `mem_limit`.
 
@@ -429,7 +429,7 @@ curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 
 The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
-Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) and the appeal tracking token (`/appeal/<token>`, `/api/v1/public/appeals/<token>`) are written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in `docker/Caddyfile` and `docker/Caddyfile.stand`; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added to both Caddyfiles; `scripts/infra-contracts/caddy-log-redaction.test.ts` pins the current set.
+Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) and the appeal tracking token (`/appeal/<token>`, `/api/v1/public/appeals/<token>`) are written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in `docker/Caddyfile` and `docker/Caddyfile.stand`; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added to both Caddyfiles; `scripts/infra.test.ts` pins the current set.
 
 ## Backup (optional)
 
@@ -519,12 +519,6 @@ scripts/restore.sh --apply                          # restore from the restic re
 ```
 
 Because the panel's volumes are host bind mounts (`type=none, o=bind`), `down -v` removes the volume definitions but leaves `${DATA_DIR}/{postgres,redis}` on disk; the `rm -rf` step is required to genuinely simulate data loss. The automated equivalent — build the image, dump, snapshot, `down -v`, restore, assert the seeded row and key survive — runs in every `ci` run via [`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh) in the `checks` job.
-
-The full-stack version of this procedure is scripted in [`scripts/test-fullstack-down-v.sh`](../../scripts/test-fullstack-down-v.sh): it brings the **whole** compose stack up, seeds a canary, snapshots, runs the literal `down -v`, restores with `scripts/restore.sh --apply`, then asserts the api `/health` endpoint returns 200 (panel operational) and the seeded Postgres row + Redis key survived. It is **run-deferred** — a destructive whole-stack cycle does not belong on the CI runners, which share the stand host (see #219) — so it is **not** wired into CI and refuses to run unless explicitly opted in on a scratch host with Docker and ample RAM:
-
-```bash
-RUN_FULLSTACK_DOWN_V=1 bash scripts/test-fullstack-down-v.sh
-```
 
 ## See also
 

@@ -38,7 +38,7 @@ There are no shards, artifacts or gate job: each package's coverage thresholds a
 
 **Caches** (all on the host, outside the checkout): the pnpm store; Turbo's cache in `TURBO_CACHE_DIR=/var/lib/gha-ci/.cache/turbo`, whose entries unused for 7 days are pruned by [`.github/actions/setup-node-pnpm`](../../.github/actions/setup-node-pnpm/action.yml); the Go module and build caches; and Docker's BuildKit layer cache, shared with the deploy — the release images of a commit the stand already deployed are normally a cache hit. The `squad-ci/` images are removed at the end of `checks`, so the deploy's image pruning never sees them.
 
-**Adding a package needs no registration.** Every workspace package whose `test` script runs vitest is found by [`scripts/vitest-packages.mjs`](../../scripts/vitest-packages.mjs), which `test:cov` uses. A new repository contract suite goes into the `SUITES` list of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
+**Adding a package needs no registration.** Every workspace package whose `test` script runs vitest is found by [`scripts/vitest-packages.mjs`](../../scripts/vitest-packages.mjs), which `test:cov` uses. Neither does a script contract: `pnpm test:scripts` runs every `scripts/*.test.ts`. Only the shell suites of the git harness (branch guard, `verify-done.sh`, the pre-push checklist with real gitleaks, the migration lint) are listed, in the `SUITES` of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
 
 ## A red run
 
@@ -65,7 +65,7 @@ Merge only when the dispatched `ci` is green. A major bump of the runtime or a d
 ## Pins and supply chain
 
 - Every remote `uses:` (workflows and the local composite action) is pinned to a 40-hex commit SHA; zizmor and actionlint enforce this and the rest of the workflow hygiene.
-- Every `actions/checkout` sets `persist-credentials: false`, and the CI service images use the stand's digests ([`scripts/test-dependency-pins.sh`](../../scripts/test-dependency-pins.sh)).
+- Every `actions/checkout` sets `persist-credentials: false` (zizmor's `artipacked` audit fails the run otherwise), and the CI service images use the stand's digests ([`scripts/toolchain.test.ts`](../../scripts/toolchain.test.ts)).
 - Pins Dependabot cannot follow are bumped by hand with their checksum: `GITLEAKS_VERSION`/`GITLEAKS_SHA256`, the actionlint and zizmor image digests, `govulncheck@v1.7.0`, `RUNNER_VERSION`/`RUNNER_SHA256` in `install-ci-runner.sh`, and `RNSQUADJS_SHA` in `docker/rnsquadjs.Dockerfile`.
 
 ## Type-aware lint
