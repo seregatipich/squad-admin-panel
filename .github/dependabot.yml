@@ -11,7 +11,7 @@ updates:
       interval: "weekly"
     # Let a release age before it is proposed: most malicious or broken publishes are yanked within days.
     cooldown:
-      default-days: 3
+      default-days: 7
 
   # pnpm workspace dependencies (Fastify, Next.js, drizzle, ioredis, etc.).
   # Dependabot resolves the pnpm-workspace.yaml catalog and every workspace
@@ -23,7 +23,7 @@ updates:
       interval: "weekly"
     # Let a release age before it is proposed: most malicious or broken publishes are yanked within days.
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -38,7 +38,7 @@ updates:
       interval: "weekly"
     # Let a release age before it is proposed: most malicious or broken publishes are yanked within days.
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       gomod-minor-patch:
@@ -53,7 +53,7 @@ updates:
       interval: "weekly"
     # Let a release age before it is proposed: most malicious or broken publishes are yanked within days.
     cooldown:
-      default-days: 3
+      default-days: 7
   - package-ecosystem: "docker-compose"
     directory: "/docker"
     target-branch: "dev"
@@ -61,4 +61,4 @@ updates:
       interval: "weekly"
     # Let a release age before it is proposed: most malicious or broken publishes are yanked within days.
     cooldown:
-      default-days: 3
+      default-days: 7
