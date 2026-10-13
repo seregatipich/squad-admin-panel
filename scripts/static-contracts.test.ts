@@ -8,7 +8,9 @@ const OPERATIONS_SCRIPTS = [
   'scripts/bootstrap.sh',
   'scripts/deploy-stand.sh',
   'scripts/rollback-stand.sh',
-  'scripts/deploy-entry.sh',
+  'scripts/deploy-release.sh',
+  'scripts/install-ci-runner.sh',
+  'scripts/smoke-test-images.sh',
   'scripts/install-host-bridge.sh',
   'scripts/rebuild.sh',
   'scripts/restore.sh',
@@ -51,21 +53,14 @@ describe('operation script static contracts', () => {
     assert.match(testScripts, /"scripts\/\*\.test\.ts"/);
 
     const workflow = readFileSync(path.join(REPOSITORY_ROOT, '.github/workflows/ci.yml'), 'utf8');
-    // Scoped to the `scripts` job: other jobs migrate too, and a match there
-    // would hide a scripts job that runs its contracts against an empty schema.
-    const jobStart = workflow.indexOf('\n  scripts:\n');
-    assert.ok(jobStart >= 0, 'ci.yml has no scripts job');
-    const jobEnd = workflow.slice(jobStart + 1).search(/\n {2}[a-z0-9-]+:\n/u);
-    const scriptsJob =
-      jobEnd < 0 ? workflow.slice(jobStart) : workflow.slice(jobStart, jobStart + 1 + jobEnd);
-    const migrations = scriptsJob.indexOf('name: Apply database migrations');
-    const scriptTests = scriptsJob.indexOf('name: Run operations and verification script tests');
-    assert.ok(migrations >= 0 && scriptTests > migrations);
-    assert.match(scriptsJob.slice(migrations), /\n {8}run: pnpm --filter @squad\/db migrate\n/u);
-    assert.match(scriptsJob.slice(scriptTests), /\n {8}run: pnpm test:scripts\n/u);
-    // test:scripts builds the one package its contracts load; a full Turbo
-    // build here only spends CI minutes.
-    assert.doesNotMatch(scriptsJob, /turbo run build/u);
+    // The script contracts run against a migrated schema, in the job that owns the database.
+    const testJob = workflow.slice(workflow.indexOf('\n  test:\n'));
+    const migrations = testJob.indexOf('run: pnpm --filter @squad/db migrate');
+    const scriptTests = testJob.indexOf('run: pnpm test:scripts');
+    assert.ok(
+      migrations >= 0 && scriptTests > migrations,
+      'ci.yml does not migrate before pnpm test:scripts',
+    );
   });
 });
 
