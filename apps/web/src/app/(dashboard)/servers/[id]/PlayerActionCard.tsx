@@ -272,23 +272,15 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 /**
- * Выпадашка у ника в шапке карточки: копирование идентификаторов и
- * готовой команды `AdminTeleportToPlayer <steam>` — RCON-телепорта
+ * Выпадашка у ника в шапке карточки: копирование ника и готовой
+ * команды `AdminTeleportToPlayer <steam>` — RCON-телепорта
  * игрока к игроку в Squad нет, эта команда двигает админ-камеру,
  * поэтому она просто кладётся в буфер и вставляется в игровую консоль.
  *
  * Меню рисуется порталом в body (как `SquadMenu`): карточка живёт в
  * модалке, и абсолютная выпадашка резалась бы по её кромке.
  */
-function PlayerNameMenu({
-  name,
-  steamId,
-  eosId,
-}: {
-  name: string;
-  steamId: string | null;
-  eosId: string | null;
-}) {
+function PlayerNameMenu({ name, steamId }: { name: string; steamId: string | null }) {
   const [open, setOpen] = useState(false);
   // Какой пункт только что ушёл в буфер — меню остаётся открытым и
   // показывает «Скопировано» на месте нажатого, а не исчезает молча.
@@ -321,28 +313,18 @@ function PlayerNameMenu({
     };
   }, [open]);
 
-  const items = (
-    [
-      { key: 'name', label: 'Скопировать ник', text: name },
-      steamId
-        ? { key: 'steam', label: 'Скопировать Steam ID', hint: steamId, text: steamId }
-        : null,
-      eosId ? { key: 'eos', label: 'Скопировать EOS ID', hint: eosId, text: eosId } : null,
-      {
-        key: 'tp',
-        label: 'Телепорт к игроку',
-        hint: 'команда копируется в буфер',
-        text: steamId ? `AdminTeleportToPlayer ${steamId}` : `AdminTeleportToPlayer "${name}"`,
-        teleport: true,
-      },
-    ] as Array<{
-      key: string;
-      label: string;
-      hint?: string;
-      text: string;
-      teleport?: boolean;
-    } | null>
-  ).filter((item): item is NonNullable<typeof item> => item !== null);
+  // Меню намеренно короткое — два действия: ник и команда телепорта.
+  // Идентификаторы копируются из блока «Идентификация» ниже по карточке.
+  const items = [
+    { key: 'name', label: 'Скопировать ник', text: name },
+    {
+      key: 'tp',
+      label: 'Телепорт к игроку',
+      hint: 'команда копируется в буфер',
+      text: steamId ? `AdminTeleportToPlayer ${steamId}` : `AdminTeleportToPlayer "${name}"`,
+      teleport: true,
+    },
+  ];
 
   async function copy(key: string, text: string) {
     if (!(await writeClipboard(text))) return;
@@ -354,8 +336,8 @@ function PlayerNameMenu({
     <span ref={rootRef} className="inline-flex min-w-0">
       <button
         type="button"
-        className="inline-flex min-w-0 items-center gap-1 truncate text-left transition-colors hover:brightness-125"
-        title="Действия с идентификаторами игрока"
+        className="inline-flex min-w-0 items-center gap-1.5 truncate text-left transition-colors hover:brightness-125"
+        title="Действия с игроком"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -366,9 +348,19 @@ function PlayerNameMenu({
         }}
       >
         <span className="truncate">{name}</span>
-        <ChevronDownIcon
-          className={`size-3.5 shrink-0 text-ink-4 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
+        {/* Стрелка — отдельная плашка с рамкой: голый шеврон на фоне текста
+            выглядел как опечатка, а не как кликабельное меню. */}
+        <span
+          className={`grid size-5 shrink-0 place-items-center rounded-sm border transition-colors ${
+            open
+              ? 'border-accent bg-accent-dim text-accent-ink'
+              : 'border-line-2 bg-raised text-ink-2'
+          }`}
+        >
+          <ChevronDownIcon
+            className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </span>
       </button>
       {open && anchor && portalHost
         ? createPortal(
@@ -719,11 +711,7 @@ export function PlayerActionCard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <h3 className="truncate text-lg font-semibold text-ink sm:text-xl">
-                <PlayerNameMenu
-                  name={player.name}
-                  steamId={steamId}
-                  eosId={player.eos_id ?? null}
-                />
+                <PlayerNameMenu name={player.name} steamId={steamId} />
               </h3>
               {clanTag ? <span className="text-base text-ink-3">[{clanTag}]</span> : null}
               {player.panel_role ? (
