@@ -90,7 +90,7 @@ Biome 2.2 cannot replace this check: its type-aware nursery rules report nothing
 | `no-unnecessary-type-assertion` | A cast or `!` that changes nothing; it hides the day the type stops matching. `pnpm exec eslint --fix` removes them. |
 | `no-unsafe-assignment`, `-member-access`, `-call`, `-return`, `-argument` | `any` leaking out of `JSON.parse`, untyped modules and `Array(n)`. Parse into `unknown` and narrow with a guard (web: `@/lib/json-guards`), or type the source (`new Array<number>(n)`). |
 
-`no-unnecessary-condition`, `consistent-return`, `require-await` and `no-confusing-void-expression` are deliberately off: they are noisy and found no defect when the codebase was audited. A `// eslint-disable-next-line` needs the rule name and a reason, and an unused disable directive is itself an error. Interfaces whose members are handed around unbound (`ProgressGate.shouldPublish`, a `deps.syncOne` callback) declare them as properties (`name: () => void`) rather than methods, so the call keeps working whatever `this` it gets. CI runs the gate as a step of the `lint` job; see [ci.md](ci.md#type-aware-lint).
+`no-unnecessary-condition`, `consistent-return`, `require-await` and `no-confusing-void-expression` are deliberately off: they are noisy and found no defect when the codebase was audited. A `// eslint-disable-next-line` needs the rule name and a reason, and an unused disable directive is itself an error. Interfaces whose members are handed around unbound (`ProgressGate.shouldPublish`, a `deps.syncOne` callback) declare them as properties (`name: () => void`) rather than methods, so the call keeps working whatever `this` it gets. CI runs the gate as a step of the `checks` job; see [ci.md](ci.md#type-aware-lint).
 
 ## Go (bridge only)
 

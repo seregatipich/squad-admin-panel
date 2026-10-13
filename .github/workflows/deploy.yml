@@ -6,7 +6,7 @@ name: deploy
 # the release images with the host's Docker, so BuildKit's layer cache stays
 # warm between deploys and nothing is pushed to or pulled from a registry,
 # then hands over to scripts/deploy-stand.sh. Redeploy or roll back with
-# `gh workflow run deploy.yml --ref dev -f sha=<sha>`; docs/development/deploy.md.
+# `gh workflow run deploy.yml --ref dev -f sha=<sha>`; docs/operations/deployment.md.
 on:
   push:
     branches: [dev]
