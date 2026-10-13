@@ -40,7 +40,11 @@ check_var_in_service() {
   ' "$SRC/$file" | grep -Fq "$var"
 }
 
-for file in docker/compose.yml docker/compose.stand.yml; do
+# Both deployments (docker/compose.yml, docker/compose.stand.yml) take each
+# service's environment from docker/compose.base.yml through `extends`, which
+# can add variables but never drop one, so the base file is where they must be
+# (scripts/infra-contracts/compose-stand-parity.test.ts checks the `extends`).
+for file in docker/compose.base.yml; do
   for pair in \
     "api:DISCORD_CLIENT_ID" \
     "api:DISCORD_CLIENT_SECRET" \

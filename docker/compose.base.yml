@@ -1,0 +1,666 @@
+# The service definitions every deployment of the panel shares. It is not run
+# on its own: each deployment's compose file pulls every service in with
+# `extends` and adds only what genuinely differs.
+#
+#   docker/compose.yml        an install (scripts/bootstrap.sh): builds the
+#                             panel images here, runs the migrator on `up`,
+#                             publishes ports chosen through *_PORT variables
+#                             and keeps every data volume under DATA_DIR.
+#   docker/compose.stand.yml  the dev stand (scripts/deploy-stand.sh): runs
+#                             the release images recorded in .release.env,
+#                             runs the migrator only from the deploy, and
+#                             serves TLS through DuckDNS.
+#
+# So the image (build or *_IMAGE), the migrator dependency, published ports,
+# the data volumes, the Redis command and Caddy's environment live in those
+# files, everything else here. `extends` does not carry top-level `volumes:`,
+# so each of them declares the volumes it mounts. Paths resolve from this
+# directory.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
+# Container hardening (#47): no Linux capabilities and no privilege gain
+# through setuid binaries. A service that needs a capability adds it back with
+# cap_add and says why. postgres, redis and backup drop every capability too,
+# but their entrypoints start as root, so each lists what that takes.
+x-hardening: &hardening
+  cap_drop: ['ALL']
+  security_opt: ['no-new-privileges:true']
+  # Bound fork bombs and reap zombies in every hardened service.
+  pids_limit: 256
+  init: true
+  # Read-only root filesystem: the services write only to their volumes and
+  # bind mounts (checked with `docker diff` on the stand). /tmp is an
+  # in-memory scratch directory; web adds its Next.js cache next to it.
+  read_only: true
+  tmpfs: ['/tmp']
+
+# Resource limits sized from the usage measured on the stand after two days of
+# uptime (workers 20-50 MiB, worker-diag-flush 116 MiB), with generous headroom.
+# See docs/operations/deployment.md for how to change them.
+x-worker-limits: &worker-limits
+  mem_limit: 512m
+  cpus: 1.0
+
+# What every worker shares. A worker drains its in-flight tick on SIGTERM, so
+# it gets longer than Docker's 10 s default before the SIGKILL.
+x-worker: &worker
+  <<: [*hardening, *worker-limits]
+  restart: unless-stopped
+  stop_grace_period: 30s
+  logging: *default-logging
+
+# Postgres through the least-privilege login (PANEL_DB_USER, provisioned by the
+# migrator; the owner when unset) and the authenticated Redis, both on the
+# compose network.
+x-panel-env: &panel-env
+  DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+
+# A worker that calls the host bridge. Bridge SO_PEERCRED checks the primary
+# GID, not supplementary groups — this MUST be `user: "<uid>:<panel-gid>"`,
+# never `group_add: [<panel-gid>]`, otherwise every RPC fails with `rejected
+# untrusted peer`. The uid is the image's unprivileged `node` user (1000). The
+# runtime directory is mounted, not the socket file, so a bridge restart does
+# not strand the container on the old inode. See
+# docs/components/bridge/troubleshooting.md.
+x-bridge-client: &bridge-client
+  user: "1000:${PANEL_GID:-987}"
+  volumes:
+    - /run/panel-host-bridge:/run/panel-host-bridge
+
+x-needs-postgres: &needs-postgres
+  postgres:
+    condition: service_healthy
+
+x-needs-redis: &needs-redis
+  redis:
+    condition: service_healthy
+
+x-needs-postgres-redis: &needs-postgres-redis
+  <<: [*needs-postgres, *needs-redis]
+
+services:
+  caddy:
+    restart: unless-stopped
+    # Binds :80/:443 as root inside the container.
+    cap_add: ['NET_BIND_SERVICE']
+    <<: *hardening
+    mem_limit: 256m
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # Caddy answers plain HTTP on :80 inside the container with the redirect
+    # to HTTPS, whether or not :80 is published.
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- -S --spider http://localhost/health 2>&1 | grep -qE "301 |308 " || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *default-logging
+    depends_on:
+      api:
+        condition: service_healthy
+
+  migrator:
+    restart: 'no'
+    <<: *hardening
+    environment:
+      DATABASE_URL: postgres://admin:${POSTGRES_PASSWORD}@postgres:5432/admin
+      # When both are set, the migrator provisions this least-privilege login
+      # (packages/db/src/app-role.ts) and the api and workers connect as it.
+      PANEL_DB_USER: ${PANEL_DB_USER:-}
+      PANEL_DB_PASSWORD: ${PANEL_DB_PASSWORD:-}
+      # lock_timeout in ms (migrationSessionTimeouts in packages/db/src/client.ts):
+      # empty keeps the 30000 default, 0 disables it. deploy-stand.sh passes 10000.
+      MIGRATE_LOCK_TIMEOUT_MS: ${MIGRATE_LOCK_TIMEOUT_MS:-}
+    working_dir: /app/packages/db
+    command: ['node', '--enable-source-maps', 'dist/migrate.js']
+    depends_on: *needs-postgres
+    logging: *default-logging
+
+  api:
+    restart: unless-stopped
+    stop_grace_period: 30s
+    # chgrp of the rnsquadjs sidecar config to the sidecar gid (lib/rnsquadjs.ts),
+    # needed only under a bridge that does not re-own it at sidecar launch.
+    cap_add: ['CHOWN']
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 2.0
+    environment:
+      <<: *panel-env
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      # The commit that introduced the running api image (.release.env on the
+      # stand). It changes only with that image, so a release that leaves the
+      # api alone does not recreate it just to report a new SHA.
+      APP_VERSION: ${APP_VERSION:-dev}
+      # Redis the per-server sidecar container reaches. It runs with
+      # --network host, so the compose service name does not resolve there,
+      # and it authenticates as the restricted `rnsquadjs` ACL user (see redis).
+      SIDECAR_REDIS_URL: redis://rnsquadjs:${REDIS_SIDECAR_PASSWORD}@127.0.0.1:${REDIS_HOST_PORT:-6379}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY_is_required}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET_is_required}
+      BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
+      APP_DOMAIN: ${APP_DOMAIN:-admin.localhost}
+      # Host-side path of the squad-depot volume. Must match the bind-mount
+      # source used by install-host-bridge.sh AND the Environment= line in
+      # /etc/systemd/system/panel-host-bridge.service.d/install.conf. Without
+      # this override server-install.ts reads from
+      # /var/lib/docker/volumes/squad-depot/_data, which does not exist for
+      # bind-mounted volumes.
+      PANEL_DEPOT_HOST_PATH: ${DATA_DIR}/depot
+      # Squad servers run with --network host and listen on 127.0.0.1:{rcon_port}
+      # of the host. From inside this bridge-network container, 127.0.0.1 is the
+      # api container itself — use the host-gateway alias instead so one-shot
+      # RCON calls (graceful stop broadcast, PUT /configs reload) can reach the
+      # Squad listener. See apps/api/src/routes/servers.ts and server-configs.ts.
+      RCON_HOST_DEFAULT: host.docker.internal
+      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
+      STEAM_API_KEY: ${STEAM_API_KEY:-}
+      # Discord OAuth login and signed interactions (DISCORD-4). Unset leaves
+      # /api/v1/auth/discord/login and /integrations/discord/interactions
+      # answering 503.
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      DISCORD_PUBLIC_KEY: ${DISCORD_PUBLIC_KEY:-}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-21600}
+      SESSION_ABSOLUTE_TTL_SECONDS: ${SESSION_ABSOLUTE_TTL_SECONDS:-2592000}
+      SESSION_TOUCH_THROTTLE_SECONDS: ${SESSION_TOUCH_THROTTLE_SECONDS:-60}
+      # Shared secret for the inbound team-balancer proposal webhook (GAME-2,
+      # #81). Unset leaves POST /api/v1/integrations/balancer/proposals
+      # disabled (503), which is the safe default for a deployment with no
+      # SquadJS exporter wired up.
+      BALANCER_WEBHOOK_SECRET: ${BALANCER_WEBHOOK_SECRET:-}
+      EXTERNAL_HOST_PRIVATE_ALLOWLIST: ${EXTERNAL_HOST_PRIVATE_ALLOWLIST:-}
+      # VIDEO-1/VIDEO-4: uploaded media lives here, on a persistent volume shared
+      # with worker-media-publisher. Both containers have different WORKDIRs, so
+      # the relative default (./media) would resolve to two different, ephemeral
+      # directories and the publisher would find nothing to upload.
+      MEDIA_STORAGE_DIR: /var/lib/squad-panel/media
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # A bridge client (see x-bridge-client) that stays uid 0, with only
+    # CAP_CHOWN: it writes the root-owned rnsquadjs tree and the media volume.
+    user: "0:${PANEL_GID:-987}"
+    volumes:
+      - /run/panel-host-bridge:/run/panel-host-bridge
+      - /run/squad-panel/rnsquadjs:/run/squad-panel/rnsquadjs:rw
+      - media_data:/var/lib/squad-panel/media
+    depends_on: *needs-postgres-redis
+    healthcheck:
+      # Liveness only: restarting the api cannot fix a down Postgres or Redis.
+      # Caddy and the deploy gate use /ready (docs/operations/monitoring.md).
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+
+  web:
+    restart: unless-stopped
+    stop_grace_period: 30s
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 2.0
+    # the standalone Next server writes its cache here; owned by the image's
+    # unprivileged node user (uid 1000).
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
+    environment:
+      NODE_ENV: production
+      API_URL: http://api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+    # The runtime image has node but neither wget nor curl. Without a session
+    # the middleware answers /dashboard with a redirect, so the probe proves
+    # Next.js is serving without rendering a page or calling the api. It
+    # replaces the image's own HEALTHCHECK, which renders `/`.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/dashboard',{redirect:'manual'}).then((r)=>process.exit(r.status<500?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+
+  worker-log-ingest:
+    <<: [*worker, *bridge-client]
+    environment:
+      <<: *panel-env
+      BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
+      # Decrypts the SSH private key of external servers' log sources
+      # (server_log_sources); without it only panel-hosted containers are tailed.
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      # Optional GeoLite2 City database resolving player connect IPs to a
+      # country/city; absent file = geo fields stay NULL.
+      GEOIP_DB_PATH: /geoip/GeoLite2-City.mmdb
+    volumes:
+      - /run/panel-host-bridge:/run/panel-host-bridge
+      - ${GEOIP_DB_DIR:-/var/lib/squad-panel/geoip}:/geoip:ro
+      # GeoLite2 database downloaded once GeoIP is enabled in the panel.
+      - geoip_data:/var/lib/panel-geoip
+    depends_on: *needs-postgres-redis
+
+  worker-config-sync:
+    <<: [*worker, *bridge-client]
+    environment:
+      <<: *panel-env
+      PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
+      ADMINS_CFG_RELAY_INTERVAL_MS: ${ADMINS_CFG_RELAY_INTERVAL_MS:-1000}
+      ADMINS_CFG_RELAY_XADD_TIMEOUT_MS: ${ADMINS_CFG_RELAY_XADD_TIMEOUT_MS:-5000}
+    depends_on: *needs-postgres-redis
+
+  worker-rcon:
+    <<: *worker
+    network_mode: host
+    environment:
+      # On --network host the compose service names do not resolve: Postgres
+      # and Redis are reached on the host loopback, where they are published.
+      DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@127.0.0.1:${POSTGRES_HOST_PORT:-5432}/admin
+      REDIS_URL: redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_HOST_PORT:-6379}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      # On --network host, Squad's RCON listener is on the local loopback.
+      # Credentials with rcon_host=NULL fall back to this value.
+      RCON_HOST_DEFAULT: 127.0.0.1
+      # Host of the seeding notification's steam://connect join link.
+      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
+      RCON_ROSTER_INTERVAL_MS: ${RCON_ROSTER_INTERVAL_MS:-2000}
+      RCON_INFO_INTERVAL_MS: ${RCON_INFO_INTERVAL_MS:-5000}
+      EXTERNAL_HOST_PRIVATE_ALLOWLIST: ${EXTERNAL_HOST_PRIVATE_ALLOWLIST:-}
+    depends_on: *needs-postgres-redis
+
+  worker-audit-archiver:
+    <<: *worker
+    environment: *panel-env
+    depends_on: *needs-postgres
+
+  worker-event-partition:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      # Always the schema owner: it creates and drops partitions (DDL).
+      DATABASE_URL: postgres://admin:${POSTGRES_PASSWORD}@postgres:5432/admin
+    depends_on: *needs-postgres
+
+  worker-presence-daily:
+    <<: *worker
+    environment: *panel-env
+    depends_on: *needs-postgres
+
+  worker-role-expirer:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      ROLE_EXPIRER_INTERVAL_MS: ${ROLE_EXPIRER_INTERVAL_MS:-60000}
+      ROLE_EXPIRY_REMINDER_INTERVAL_MS: ${ROLE_EXPIRY_REMINDER_INTERVAL_MS:-86400000}
+      VIP_RENEWAL_INTERVAL_MS: ${VIP_RENEWAL_INTERVAL_MS:-3600000}
+    depends_on: *needs-postgres-redis
+
+  worker-seed-reward:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      SEED_REWARD_INTERVAL_MS: ${SEED_REWARD_INTERVAL_MS:-86400000}
+    depends_on: *needs-postgres-redis
+
+  # INT-1 (#76): gradually enriches stale player records from Steam without
+  # coupling the sweep to API requests or user logins. No key means a safe
+  # no-op while heartbeat stays visible.
+  worker-steam-refresh:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      STEAM_API_KEY: ${STEAM_API_KEY:-}
+      STEAM_REFRESH_INTERVAL_MS: ${STEAM_REFRESH_INTERVAL_MS:-3600000}
+    depends_on: *needs-postgres-redis
+
+  # VIDEO-4 (#160): fans published media out to YouTube/Telegram. Both
+  # destinations are optional — with no credentials the worker simply defers
+  # every publication instead of failing it, so it is safe to run unconfigured.
+  worker-media-publisher:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      MEDIA_STORAGE_DIR: /var/lib/squad-panel/media
+      MEDIA_PUBLISHER_INTERVAL_MS: ${MEDIA_PUBLISHER_INTERVAL_MS:-60000}
+      MEDIA_PUBLISHER_BATCH_SIZE: ${MEDIA_PUBLISHER_BATCH_SIZE:-3}
+      # YouTube Data API v3 OAuth (all three required, or YouTube stays off).
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      YOUTUBE_REFRESH_TOKEN: ${YOUTUBE_REFRESH_TOKEN:-}
+      # Telegram bot (both required, or Telegram stays off).
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    # Unprivileged: it deletes the media files it has published through group
+    # write on their directories, which the api creates group-writable and
+    # media-permissions fixes up for older ones.
+    user: "1000:${PANEL_GID:-987}"
+    volumes:
+      - media_data:/var/lib/squad-panel/media
+    depends_on:
+      <<: *needs-postgres-redis
+      media-permissions:
+        condition: service_completed_successfully
+
+  # One-shot (#157) that runs on every `up`, before worker-media-publisher:
+  # gives the media volume to the panel group and makes its directories
+  # group-writable, so the unprivileged publisher can delete what it published
+  # (directories from before the api created them group-writable, a restore,
+  # or rebuild.sh). Idempotent, and it touches only entries that are off.
+  # Owners stay as they are, so a release whose services run as uid 0 still
+  # owns everything it wrote and keeps working after a rollback. It exits once
+  # done, so scripts/deploy-stand.sh does not wait for it to become healthy.
+  media-permissions:
+    restart: 'no'
+    <<: *hardening
+    # Root with only what changing a group and a mode needs: CHOWN (a group
+    # root is not a member of), FOWNER (entries root does not own) and
+    # DAC_READ_SEARCH (directories root could not traverse otherwise).
+    cap_add: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER']
+    user: '0:0'
+    network_mode: none
+    environment:
+      PANEL_GID: ${PANEL_GID:-987}
+    entrypoint: ['sh', '-euc']
+    command:
+      - |
+        find /var/lib/squad-panel/media \( -type d -o -type f \) ! -group "$$PANEL_GID" -exec chgrp "$$PANEL_GID" {} +
+        find /var/lib/squad-panel/media -type d ! -perm -g=rwx -exec chmod g+rwx {} +
+    volumes:
+      - media_data:/var/lib/squad-panel/media
+    logging: *default-logging
+
+  worker-leaderboard-aggregator:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      LEADERBOARD_AGGREGATOR_INTERVAL_MS: ${LEADERBOARD_AGGREGATOR_INTERVAL_MS:-900000}
+      LEADERBOARD_BACKFILL_MONTHS: ${LEADERBOARD_BACKFILL_MONTHS:-0}
+    depends_on: *needs-postgres
+
+  worker-diag-flush:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      DIAG_FLUSH_BATCH_SIZE: ${DIAG_FLUSH_BATCH_SIZE:-100}
+      DIAG_JOURNALD_FORWARD: ${DIAG_JOURNALD_FORWARD:-true}
+      DIAG_JOURNALD_UNIT: ${DIAG_JOURNALD_UNIT:-panel-host-bridge}
+      DIAG_JOURNALD_SINCE: ${DIAG_JOURNALD_SINCE:-30s ago}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Reads the host journal (root:systemd-journal 0640) as the node user
+    # through the host's systemd-journal group, whose GID install-host-bridge.sh
+    # (an install's .env) or scripts/deploy-stand.sh (.env.stand) writes as
+    # JOURNAL_GID. With a wrong GID journalctl does not fail, it silently reads
+    # nothing. No bridge access, so group_add is fine here.
+    user: '1000:1000'
+    group_add: ['${JOURNAL_GID:-999}']
+    volumes:
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+    depends_on: *needs-postgres-redis
+
+  worker-metrics-sampler:
+    <<: [*worker, *bridge-client]
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on: *needs-redis
+
+  worker-clan-guard:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      CLAN_GUARD_INTERVAL_MS: ${CLAN_GUARD_INTERVAL_MS:-120000}
+    depends_on: *needs-postgres-redis
+
+  # AUTO-1 (#72): evaluates user-defined trigger rules over the event streams
+  # and enqueues RCON actions / records firings. DB + Redis only, no bridge.
+  worker-automation:
+    <<: *worker
+    environment: *panel-env
+    depends_on: *needs-postgres-redis
+
+  worker-scheduler:
+    <<: [*worker, *bridge-client]
+    # Waits up to 120 s for a running tick before it exits.
+    stop_grace_period: 130s
+    environment:
+      <<: *panel-env
+      PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
+      ROTATION_PROFILE_APPLY_HOUR: ${ROTATION_PROFILE_APPLY_HOUR:-4}
+      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
+      SCHEDULER_INTERVAL_MS: ${SCHEDULER_INTERVAL_MS:-30000}
+    depends_on: *needs-postgres-redis
+
+  worker-ban-sync:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      BAN_SYNC_INTERVAL_MS: ${BAN_SYNC_INTERVAL_MS:-60000}
+    depends_on: *needs-postgres-redis
+
+  worker-clan-priority-expirer:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      CLAN_PRIORITY_EXPIRER_INTERVAL_MS: ${CLAN_PRIORITY_EXPIRER_INTERVAL_MS:-60000}
+    depends_on: *needs-postgres-redis
+
+  worker-discord:
+    <<: *worker
+    environment:
+      <<: *panel-env
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on: *needs-postgres-redis
+
+  postgres:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    # Postgres stops on SIGINT (fast shutdown) and, with shared_buffers=1GB,
+    # needs longer than Docker's 10 s default to checkpoint; a SIGKILL would
+    # force crash recovery on the next start.
+    stop_grace_period: 60s
+    # The entrypoint starts as root, fixes the ownership of the data directory
+    # and drops to the postgres user, so root keeps only what that takes:
+    # CHOWN and FOWNER (chown/chmod of PGDATA), SETUID/SETGID (the drop) and
+    # DAC_READ_SEARCH (`find` must read a PGDATA it does not own; without it a
+    # restart on an existing data directory dies with "Permission denied").
+    # The server runs as uid 70 and writes only its data volume, /tmp and its
+    # socket directory.
+    cap_drop: ['ALL']
+    cap_add: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER', 'SETGID', 'SETUID']
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=70,gid=70
+    mem_limit: 4g
+    # The per-process pools (DATABASE_POOL_MAX) sum to ~134 connections, more
+    # than the stock limit of 100 connections (#1097).
+    # Tuned for a 15.5 GiB NVMe host (docs/operations/postgres-tuning.md): the
+    # worst-case footprint is shared_buffers 1 GiB + ~134 connections x one
+    # work_mem 8 MB node (~1.05 GiB) + 3 autovacuum workers x 128 MB, which
+    # stays under mem_limit.
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - checkpoint_completion_target=0.9
+    environment:
+      POSTGRES_DB: admin
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD_is_required}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U admin -d admin']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+  # Redis is published on the host loopback, and the bridge starts the game
+  # servers and the rnsquadjs sidecars with --network host, so any process
+  # there can connect: every client must authenticate (#32). The default
+  # user (REDIS_PASSWORD) is the panel's; `rnsquadjs` (REDIS_SIDECAR_PASSWORD)
+  # is the third-party sidecar's and may only write its own event stream,
+  # status and heartbeat keys, never session:* or command queues. Both are
+  # embedded in redis:// URLs, so keep them URL-safe (hex). The command that
+  # sets this up differs per deployment (see the compose file of each).
+  redis:
+    image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    stop_grace_period: 30s
+    # The entrypoint starts as root, fixes the ownership of /data and drops to
+    # the redis user (CHOWN, SETUID, SETGID). DAC_OVERRIDE is for the root
+    # one-off containers of this service that scripts/restore.sh runs against
+    # /data, which the redis user owns: without it they cannot move the live
+    # dataset aside ("Permission denied"). The server writes only /data and /tmp.
+    cap_drop: ['ALL']
+    cap_add: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID']
+    read_only: true
+    tmpfs: ['/tmp']
+    mem_limit: 1g
+    environment:
+      # redis-cli (healthcheck, `compose exec redis redis-cli`) authenticates with it.
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+    logging: *default-logging
+
+  # The bridge launches one squad-server container per panel server (named
+  # `squad-{uuid}`), and a transient depot-init container for steamcmd
+  # `app_update 403240`. Neither runs as a long-lived compose service, but
+  # both images MUST exist locally with these exact tags. Declared under the
+  # `images` profile so `docker compose --profile images build` builds and
+  # tags them in one shot, while `docker compose up` skips them.
+  squad-server-image:
+    build:
+      context: .
+      dockerfile: squad-server.Dockerfile
+    image: squad-server:latest
+    profiles: ['images']
+    command: ['/bin/true']
+    restart: 'no'
+
+  depot-init-image:
+    build:
+      context: .
+      dockerfile: depot-init.Dockerfile
+    image: squad-panel/depot-init:latest
+    profiles: ['images']
+    command: ['/bin/true']
+    restart: 'no'
+
+  # The bridge launches one rnsquadjs sidecar per cutover server with
+  # `--pull never`, so the tag MUST already exist locally. Context is the repo
+  # root (not this directory) because the Dockerfile COPYs `docker/rnsquadjs/...`.
+  rnsquadjs-image:
+    build:
+      context: ..
+      dockerfile: docker/rnsquadjs.Dockerfile
+    image: squad-panel/rnsquadjs:latest
+    profiles: ['images']
+    command: ['/bin/true']
+    restart: 'no'
+
+  # Restic backup of LOGICAL dumps, not the raw data dirs. PRE_COMMANDS run
+  # (via the base image, which evals them in bash) before each snapshot:
+  # pg_dump writes a custom-format Postgres dump and redis-cli fetches the
+  # Redis RDB into the backup_dump volume, then restic backs up /data. Logical
+  # dumps restore cleanly into a fresh stack (see scripts/restore.sh), which a
+  # snapshot of live WAL/AOF files cannot guarantee — that is the point of #14.
+  # The host bridge's backup RPCs run it through the deployment's compose file
+  # (PANEL_COMPOSE_FILE, see scripts/install-host-bridge.sh). RESTIC_PASSWORD
+  # is set per deployment.
+  backup:
+    build:
+      context: ..
+      dockerfile: docker/restic.Dockerfile
+    image: squad-panel/restic:latest
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
+    # Runs as root but needs one capability: DAC_READ_SEARCH, to read the media
+    # files (owned by the api's uid, group panel, mode 0640/0600) that restic
+    # backs up. The dumps, the staging tree and the restic repository are root's
+    # own, so nothing else is needed (verified with a real backup, check and
+    # restore under `--cap-drop ALL --cap-add DAC_READ_SEARCH`).
+    cap_drop: ['ALL']
+    cap_add: ['DAC_READ_SEARCH']
+    profiles: ['backup']
+    depends_on: *needs-postgres-redis
+    environment:
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/backup/repo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # redis-cli --rdb below authenticates with it.
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+      BACKUP_CRON: '0 3 * * *'
+      RESTIC_FORGET_ARGS: '--keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune'
+      # /data is the logical dump staging tree; /media is the uploaded-media
+      # volume (irreplaceable, unlike caches and re-issuable certificates, and
+      # not part of any database dump). See "Backup" in
+      # docs/operations/deployment.md for the volumes left out on purpose.
+      RESTIC_BACKUP_SOURCES: /data /media
+      # docker/backup-check.sh: weekly `restic check --read-data-subset` after a
+      # successful snapshot; a failed check fails the run and the healthcheck.
+      BACKUP_CHECK_WEEKDAY: ${BACKUP_CHECK_WEEKDAY:-7}
+      BACKUP_CHECK_READ_DATA_SUBSET: ${BACKUP_CHECK_READ_DATA_SUBSET:-5%}
+      POST_COMMANDS_SUCCESS: /usr/local/bin/backup-check
+      # The dumps hold users, password hashes, sessions and encrypted secrets:
+      # owner-only, also for a staging tree created by an older release.
+      PRE_COMMANDS: |
+        umask 077
+        mkdir -p /data/postgres /data/redis
+        chmod 0700 /data /data/postgres /data/redis
+        PGPASSWORD=$${POSTGRES_PASSWORD} pg_dump -h postgres -U admin -d admin -Fc -f /data/postgres/admin.dump
+        redis-cli -h redis --rdb /data/redis/dump.rdb
+        chmod 0600 /data/postgres/admin.dump /data/redis/dump.rdb
+    volumes:
+      - backup_repo:/backup
+      - backup_dump:/data
+      - media_data:/media:ro
+    # Unhealthy while the password is empty (restic cannot run) or the last
+    # integrity check failed, so `docker compose ps` shows it.
+    healthcheck:
+      test: ['CMD-SHELL', 'test -n "$$RESTIC_PASSWORD" && test ! -e /tmp/backup-check-failed']
+      interval: 1m
+      timeout: 5s
+      retries: 1
+    logging: *default-logging

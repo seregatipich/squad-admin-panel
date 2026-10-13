@@ -48,6 +48,9 @@ KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 MIGRATE_LOCK_TIMEOUT_MS="${MIGRATE_LOCK_TIMEOUT_MS:-10000}"
 COMPOSE_FILE="docker/compose.stand.yml"
+# The service definitions COMPOSE_FILE extends; part of the configuration too.
+COMPOSE_BASE_FILE="docker/compose.base.yml"
+CADDYFILE="docker/Caddyfile"
 ENV_FILE=".env.stand"
 RELEASE_FILE=".release.env"
 PREVIOUS_FILE=".release.prev.env"
@@ -118,7 +121,7 @@ done
 # APP_VERSION or CADDYFILE_SHA in the caller's shell would override the
 # release file below; the image variables are written there verbatim.
 unset APP_VERSION CADDYFILE_SHA
-for dependency in packages/db/drizzle docker/Caddyfile.stand "$COMPOSE_FILE"; do
+for dependency in packages/db/drizzle "$CADDYFILE" "$COMPOSE_FILE" "$COMPOSE_BASE_FILE"; do
   [[ -e "$dependency" ]] || fatal "$APP_DIR/$dependency is missing"
 done
 
@@ -184,10 +187,10 @@ migrations_sha="$(
   cd packages/db/drizzle
   find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
 )"
-caddyfile_sha="$(sha256sum < docker/Caddyfile.stand | cut -d' ' -f1)"
+caddyfile_sha="$(sha256sum < "$CADDYFILE" | cut -d' ' -f1)"
 # Compose recreates a service whose configuration changed on its own, but the
 # early exit below must not skip an edited compose file or .env.stand.
-compose_config_sha="$(cat "$COMPOSE_FILE" "$ENV_FILE" | sha256sum | cut -d' ' -f1)"
+compose_config_sha="$(cat "$COMPOSE_FILE" "$COMPOSE_BASE_FILE" "$ENV_FILE" | sha256sum | cut -d' ' -f1)"
 
 trap 'rm -f "$NEXT_FILE"' EXIT
 {

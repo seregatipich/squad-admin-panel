@@ -6,7 +6,9 @@
 #      host ports 80/443/5432/6379 — the stand and every existing install depend
 #      on them) and lets COMPOSE_PROJECT_NAME, CADDY_HTTP_PORT, CADDY_HTTPS_PORT,
 #      POSTGRES_HOST_PORT and REDIS_HOST_PORT move them, including the loopback
-#      URLs of the host-network worker-rcon and the sidecar Redis URL;
+#      URLs of the host-network worker-rcon and the sidecar Redis URL, while
+#      docker/compose.stand.yml, which extends the same docker/compose.base.yml,
+#      keeps the stand's ports whatever those variables say;
 #   2. scripts/prune-test-dbs.sh lists and drops only the leftover test
 #      databases it should, and never without --yes.
 #
@@ -55,6 +57,24 @@ render_compose() {
     docker compose --env-file "$compose_env" -f docker/compose.yml config 2>/dev/null)
 }
 
+stand_env="$WORK/stand.env"
+cat >"$stand_env" <<'EOF'
+API_IMAGE=squad-panel/api:img-test
+WEB_IMAGE=squad-panel/web:img-test
+WORKERS_IMAGE=squad-panel/workers:img-test
+CADDY_IMAGE=squad-panel/caddy:img-test
+APP_DOMAIN=stand.example
+PANEL_PUBLIC_URL=https://stand.example
+ACME_EMAIL=ops@stand.example
+DUCKDNS_TOKEN=token
+EOF
+
+# Renders docker/compose.stand.yml the same way.
+render_stand() {
+  (cd "$SRC" && env -i PATH="$PATH" HOME="${HOME:-/tmp}" "$@" \
+    docker compose --env-file "$compose_env" --env-file "$stand_env" -f docker/compose.stand.yml config 2>/dev/null)
+}
+
 published_ports() {
   grep -E '^ +published: ' | sed -E 's/.*"([0-9]+)".*/\1/' | sort -n | tr '\n' ' '
 }
@@ -83,6 +103,15 @@ if docker compose version >/dev/null 2>&1; then
     "$(printf '%s\n' "$override_render" | grep -Fq 'SIDECAR_REDIS_URL: redis://rnsquadjs:spw@127.0.0.1:16379' && echo present || echo absent)"
   assert "present" "overridden named volume" \
     "$(printf '%s\n' "$override_render" | grep -Fq 'name: wt-two_postgres18_data' && echo present || echo absent)"
+
+  stand_render=$(render_stand CADDY_HTTP_PORT=8080 CADDY_HTTPS_PORT=8443 POSTGRES_HOST_PORT=15432 REDIS_HOST_PORT=16379)
+  assert "443 5432 6379 " "the stand keeps its published host ports" "$(printf '%s\n' "$stand_render" | published_ports)"
+  assert "present" "the stand keeps its worker-rcon Postgres URL" \
+    "$(printf '%s\n' "$stand_render" | grep -Fq 'DATABASE_URL: postgres://admin:pgpw@127.0.0.1:5432/admin' && echo present || echo absent)"
+  assert "present" "the stand keeps its worker-rcon Redis URL" \
+    "$(printf '%s\n' "$stand_render" | grep -Fq 'REDIS_URL: redis://:rpw@127.0.0.1:6379' && echo present || echo absent)"
+  assert "present" "the stand keeps its sidecar Redis URL" \
+    "$(printf '%s\n' "$stand_render" | grep -Fq 'SIDECAR_REDIS_URL: redis://rnsquadjs:spw@127.0.0.1:6379' && echo present || echo absent)"
 else
   echo "SKIP: docker compose is not installed — compose rendering checks not run"
 fi

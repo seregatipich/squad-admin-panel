@@ -11,7 +11,7 @@ Most common causes:
 - `APP_ENCRYPTION_KEY` missing or < 32 bytes (base64-decoded).
 - `PANEL_PUBLIC_URL` not set — required for Steam OpenID `return_to` host-binding. The callback will fail with a host-mismatch error without it.
 - `DATABASE_URL` / `REDIS_URL` unreachable. Check `docker compose ps postgres redis` first.
-- `BRIDGE_SOCKET` not bind-mounted into the container (compare `compose.yml` `volumes:` for the `api` service).
+- `BRIDGE_SOCKET` not bind-mounted into the container (compare `docker/compose.base.yml` `volumes:` for the `api` service).
 - `panel` group missing inside the container (check `group_add: [panel]`).
 
 ## 429 on Steam callback after a single attempt

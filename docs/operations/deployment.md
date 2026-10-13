@@ -16,7 +16,7 @@ The `scripts/install-host-bridge.sh` script handles all one-time host setup. Run
 
 The development stand (its origin is `vars.STAND_URL` of the `stand` environment) is not production: every push to `dev` runs there within minutes, **without tests** — `ci` verifies the code only once `dev` is fast-forwarded to `master` ([ci.md](../development/ci.md)). A broken stand is fixed forward on `dev` or rolled back (below).
 
-[`docker/compose.stand.yml`](../../docker/compose.stand.yml) is a standalone compose file — it does not extend `docker/compose.yml` but mirrors its topology, adapted to the stand's DNS-01 Caddyfile and named volumes for postgres/redis/caddy. `scripts/infra-contracts/compose-stand-parity.test.ts` fails on any difference between the two that it does not list as intended, so a worker change in one file has to be made in the other. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
+[`docker/compose.stand.yml`](../../docker/compose.stand.yml) runs the same services as an install: both take every service from [`docker/compose.base.yml`](../../docker/compose.base.yml) and add only what differs (see [Compose files](#compose-files)) — on the stand the release images, the migrator outside `up`, fixed ports, named volumes for postgres/redis/caddy and the `stand` profile of the Caddyfile (DNS-01 through DuckDNS). `scripts/infra-contracts/compose-stand-parity.test.ts` fails on any difference between the two deployments that it does not list as intended. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
 
 ```bash
 cd ~/apps/squad-admin-panel
@@ -34,11 +34,11 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
 
    | Differs from the running release | What the deploy does |
    |---|---|
-   | nothing — same images, migrations, Caddyfile, compose file and `.env.stand` | records the commit and exits before any Docker call |
+   | nothing — same images, migrations, Caddyfile, compose files and `.env.stand` | records the commit and exits before any Docker call |
    | an image | uses it; it must already be on the host (nothing is pulled), else the deploy fails before changing anything |
    | `packages/db/drizzle` | `pg_dump -Fc` into `~/backups/panel-<UTC time>-<12-hex sha>.dump` (mode `0600`, newest 5 kept), then the migrator with `MIGRATE_LOCK_TIMEOUT_MS` (default 10000); a failed dump or migration stops the deploy before any app container is replaced |
-   | `docker/Caddyfile.stand` | recreates `caddy` (`CADDYFILE_SHA`; a few seconds unreachable) |
-   | `docker/compose.stand.yml`, `.env.stand` | compose recreates the services whose configuration changed |
+   | `docker/Caddyfile` | recreates `caddy` (`CADDYFILE_SHA`; a few seconds unreachable) |
+   | `docker/compose.stand.yml`, `docker/compose.base.yml`, `.env.stand` | compose recreates the services whose configuration changed |
 
    It then runs `compose up -d --remove-orphans`, waits up to `HEALTH_TIMEOUT` (180 s) for every recreated service to run and pass its healthcheck (a recreated api must also answer `/ready`), probes `$STAND_URL/health` through Caddy on `127.0.0.1` with the public certificate, writes the release files, and removes panel images other than those of the running and the previous release. A failed deploy leaves `.release.env` untouched, so the next one redoes whatever is missing. It refuses Docker Engine older than 25 (healthcheck `start_interval`).
 5. **Public health check.** The job polls `$STAND_URL/health` for about 60 s until it reports `"status":"ok"`.
@@ -276,7 +276,7 @@ Caddy handles TLS automatically. Set `TLS_ISSUER` in `.env`:
 
 ### SquadCalc on the stand host
 
-[`docker/Caddyfile.stand`](../../docker/Caddyfile.stand) has a second site, `calc.${APP_DOMAIN}`,
+The `stand` profile of [`docker/Caddyfile`](../../docker/Caddyfile) has a second site, `calc.${APP_DOMAIN}`,
 that terminates TLS for a **separate** service running on the stand host outside this stack:
 [SquadCalc](https://github.com/sh4rkman/SquadCalc) (a static site) together with the relay
 that links it to the AGS-17 timer overlay (`/relay/<code>` WebSocket). Caddy only proxies
@@ -368,9 +368,28 @@ sudo systemctl restart panel-host-bridge.service
 # Note: `cp` fails with "Text file busy" on a running binary — always use `install`.
 ```
 
+## Compose files
+
+Every deployment runs the same services, defined once in [`docker/compose.base.yml`](../../docker/compose.base.yml). It is not run on its own: each deployment's compose file pulls every service in with `extends` and adds only what differs.
+
+| File | Run by | Adds to the base services |
+|---|---|---|
+| [`docker/compose.yml`](../../docker/compose.yml) | an install (`COMPOSE_FILE` in `.env`, `scripts/bootstrap.sh`, `rebuild.sh`, the host bridge) | `build:` of the panel images (one per worker, `WORKER` build argument), the migrator in `up` (the panel services wait for it), host ports from `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`/`POSTGRES_HOST_PORT`/`REDIS_HOST_PORT`, data volumes bound under `DATA_DIR`, the exec-form Redis command, Caddy's `APP_IP`/`TLS_ISSUER`, a required `RESTIC_PASSWORD` |
+| [`docker/compose.stand.yml`](../../docker/compose.stand.yml) | the dev stand (`scripts/deploy-stand.sh`, its host bridge) | the release images (`API_IMAGE`, `WEB_IMAGE`, `WORKERS_IMAGE` with `WORKER` per service, `CADDY_IMAGE`), the migrator only in the `migrate` profile, fixed ports, named volumes for postgres/redis/caddy, the Redis command that converts an old RDB into the AOF, Caddy's DuckDNS settings and `CADDY_PROFILE=stand`, `start_interval` on the healthchecks, an optional `RESTIC_PASSWORD`, `pull_policy: never` for host-built images |
+| [`docker/compose.local.yml`](../../docker/compose.local.yml) | local development, layered on `docker/compose.yml` (`COMPOSE_FILE=docker/compose.yml:docker/compose.local.yml`) | `next dev` for `web` with the sources bind-mounted, plain Docker volumes for Caddy and Redis |
+
+A change to a service therefore goes into `docker/compose.base.yml` and reaches both deployments; a new service also needs its `extends` entry (and `build:` or `image:`) in both deployment files, which `scripts/infra-contracts/compose-stand-parity.test.ts` checks. `extends` does not carry top-level `volumes:`, so each deployment file declares the volumes it mounts. The infra-contract tests check the effective services of both deployments (`scripts/infra-contracts/compose-model.ts` resolves `extends`); to see exactly what a deployment runs, render it:
+
+```bash
+docker compose -f docker/compose.yml config                     # an install, with .env
+docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml config
+```
+
+[`docker/Caddyfile`](../../docker/Caddyfile) serves both deployments as well: the panel routes live once in its `(panel)` snippet, and `CADDY_PROFILE` (default `install`, `stand` in `docker/compose.stand.yml`) picks the sites that import it — `APP_DOMAIN` and `https://APP_IP` with `TLS_ISSUER` certificates, or `APP_DOMAIN` and `calc.APP_DOMAIN` with DuckDNS DNS-01 certificates, which only the stand's Caddy image (`docker/caddy-duckdns.Dockerfile`) can answer.
+
 ## Panel update procedure
 
-The stack is defined in `docker/compose.yml`; `COMPOSE_FILE=docker/compose.yml` in
+The stack is `docker/compose.yml` (see [Compose files](#compose-files)); `COMPOSE_FILE=docker/compose.yml` in
 `.env` lets the plain `docker compose` commands below find it from the repository
 root. An install whose `.env` predates that line needs it added once before the first
 update after the move (the scripts under `scripts/` set it themselves). The compose
@@ -429,7 +448,7 @@ curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 
 The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
-Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) and the appeal tracking token (`/appeal/<token>`, `/api/v1/public/appeals/<token>`) are written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in `docker/Caddyfile` and `docker/Caddyfile.stand`; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added to both Caddyfiles; `scripts/infra-contracts/caddy-log-redaction.test.ts` pins the current set.
+Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) and the appeal tracking token (`/appeal/<token>`, `/api/v1/public/appeals/<token>`) are written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in the `(panel)` snippet of `docker/Caddyfile`, which both deployments serve; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added there; `scripts/infra-contracts/caddy-log-redaction.test.ts` pins the current set.
 
 ## Backup (optional)
 
