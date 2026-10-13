@@ -53,9 +53,8 @@ afterEach(() => {
 });
 
 /*
- * MATCHES-1296: MatchesBrowser subscribed to 'match.started'/'match.ended',
- * live-bus events nothing ever publishes — a dead listener. New matches only
- * ever reach the browser via 'server.events.appended'.
+ * The browser must not subscribe to 'match.started'/'match.ended': nothing publishes them.
+ * New matches arrive via 'server.events.appended'.
  */
 describe('MatchesBrowser — MATCHES-1296 живое обновление через server.events.appended', () => {
   it('перечитывает первую страницу, когда кадр server.events.appended несёт match.started', async () => {
@@ -99,10 +98,8 @@ describe('MatchesBrowser — MATCHES-1296 живое обновление чер
 });
 
 /*
- * MATCHES-582: loadMore/refreshHead had no request-generation check, and
- * loadFirstPage didn't reset nextCursor before its own response arrived, so
- * a sort/filter change while a loadMore/refreshHead was in flight could
- * attach stale rows or an invalid cursor to the new list.
+ * loadMore/refreshHead need a request-generation check and loadFirstPage must reset
+ * nextCursor, or a sort/filter change mid-flight attaches stale rows to the new list.
  */
 describe('MatchesBrowser — MATCHES-582 устаревшие ответы после смены сортировки', () => {
   it('отбрасывает ответ подгрузки, начатой до смены сортировки', async () => {
@@ -151,13 +148,11 @@ describe('MatchesBrowser — MATCHES-582 устаревшие ответы по�
     const { rerender } = render(<MatchesBrowser />);
     await screen.findByText('Yehorivka');
 
-    // Start the loadMore (held pending) via the visible "Показать ещё" button.
     await act(async () => {
       screen.getByRole('button', { name: 'Показать ещё' }).click();
     });
     await waitFor(() => expect(resolveStaleLoadMore).toBeDefined());
 
-    // Sort changes while the loadMore above is still in flight.
     mockSearchParams = new URLSearchParams('sort=duration_seconds');
     rerender(<MatchesBrowser />);
     await screen.findByText('Sorted');

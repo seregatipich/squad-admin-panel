@@ -14,12 +14,8 @@ import {
 import { apiResult } from '@/lib/api';
 
 /**
- * DISCORD-6 (#153): pick the Discord voice/text channel the worker renames to
- * the live server state. The panel stores only the channel id; the rename
- * itself happens in `@squad/worker-discord`.
- *
- * Self-hides on 403 rather than gating on a capability flag, because
- * `GET /api/v1/me` does not expose `integration:manage` as a boolean.
+ * Pick the Discord voice/text channel the worker renames to the live server state. The panel stores only the channel id;
+ * the rename happens in `@squad/worker-discord`. Self-hides on 403 (no `integration:manage` flag in `GET /api/v1/me`).
  */
 
 interface StatusChannelRow {

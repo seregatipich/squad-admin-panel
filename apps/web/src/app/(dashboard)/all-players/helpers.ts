@@ -19,9 +19,8 @@ const COLUMN_DEFAULT_DIR: Record<PlayerSortKey, SortDir> = {
 };
 
 /**
- * Clicking the active column flips its direction; any other column starts at
- * its default. Two-state on purpose: the server always applies an `ORDER BY`,
- * so there is no "unsorted" state to cycle back to.
+ * Clicking the active column flips its direction; any other column starts at its default.
+ * Two-state: the server always applies an `ORDER BY`, so there is no "unsorted" state.
  *
  * @param current - The sort currently applied to the list.
  * @param clicked - The column whose header was clicked.
@@ -41,14 +40,10 @@ export function nextSortState(current: PlayerSortState, clicked: PlayerSortKey):
 export const PLAYERS_PAGE_SIZE = 200;
 
 /**
- * Builds the `GET /api/v1/players` querystring for the current sort, filter
- * and page.
+ * Builds the `GET /api/v1/players` querystring for the current sort, filter and page.
  *
- * The server caps the result at 200 rows and searches nickname (including
- * name history), SteamID64 and EOS ID — sending `q` here is what makes that
- * search actually run server-side, instead of the page re-filtering only the
- * 200 rows it happened to fetch and missing every player beyond that page
- * (#485).
+ * The server searches nickname (including name history), SteamID64 and EOS ID, so `q` is
+ * sent to run the search server-side across all pages.
  *
  * @param state - The sort to request from the server.
  * @param onlyNew - When true, appends `filter=new` (players first seen in the last 7 days).
@@ -91,9 +86,8 @@ interface ParamsLike {
 }
 
 /**
- * Restores the list view from the page's search params, so returning from a
- * player dossier lands on the same page, sort and filters. Unknown or
- * malformed values fall back to the defaults.
+ * Restores the list view from the page's search params; unknown or malformed values fall back
+ * to the defaults.
  *
  * @param params - The current search params (`useSearchParams()`).
  * @returns The view state to start the page with.
@@ -114,8 +108,7 @@ export function parsePlayersViewParams(params: ParamsLike): PlayersViewState {
 }
 
 /**
- * Serializes the list view for the page's own address bar (not the API
- * query): defaults are omitted, so the default view has an empty query string.
+ * Serializes the list view for the page's own address bar (not the API query); defaults are omitted.
  *
  * @param state - The view to mirror into the URL.
  * @returns The querystring without the leading `?`.

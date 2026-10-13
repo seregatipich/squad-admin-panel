@@ -26,9 +26,7 @@ import {
 } from './analytics-window';
 
 /*
- * Категориальные цвета: они существуют только чтобы соседние доли диаграммы
- * различались между собой, и ничего не сообщают о состоянии системы (§5).
- * Смысл каждой доли несёт подпись в легенде, а не её цвет.
+ * Категориальные цвета лишь различают соседние доли диаграммы; смысл несёт подпись в легенде.
  */
 const OUTCOME_FILL: Record<string, string> = {
   team1: 'bg-sky-500',
@@ -55,13 +53,9 @@ export function AnalyticsPanel({ servers }: { servers: AnalyticsServerOption[] }
   const segments = data ? outcomeSegments(data.match_outcomes) : [];
   const maxMap = data ? Math.max(1, ...data.popular_maps.map((m) => m.matches)) : 1;
   const maxLayer = data ? Math.max(1, ...data.popular_layers.map((l) => l.matches)) : 1;
-  // Первый ответ ещё не пришёл: диапазон считается после монтирования, поэтому
-  // до него запрос даже не уходил (§8 — «что грузится»).
-  // A successful response always yields `data` (even an all-zero summary);
-  // the only paths where `!data` holds are "still loading" and "load
-  // failed", and the error branch above is checked first — so the
-  // EmptyState this used to gate on was unreachable except as a same-frame
-  // flicker before `loading` flipped true.
+  // Первый ответ ещё не пришёл: диапазон считается после монтирования, до него запрос не уходил.
+  // A successful response always yields `data`; `!data` means "still loading" or "load failed",
+  // and the error branch above is checked first.
   const pending = !data;
 
   return (

@@ -29,11 +29,9 @@ interface AuditEntry {
   id: string;
   created_at: string;
   /**
-   * `GET /api/v1/audit` never returns `actor_user_id`/`actor_kind: 'user'` —
-   * the `audit_log_actor_kind` check constraint only allows `'steam'` or
-   * `'system'` (packages/db/src/schema/audit-log.ts). Keying the "Кто" column
-   * off the wrong shape made every row read as `steam`/`system` verbatim and
-   * the actor search always miss (#484).
+   * `GET /api/v1/audit` never returns `actor_user_id` or `actor_kind: 'user'`: the
+   * `audit_log_actor_kind` check constraint allows only `'steam'` or `'system'`
+   * (packages/db/src/schema/audit-log.ts), so the "Кто" column and actor search key off that shape.
    */
   actor_kind: 'steam' | 'system';
   actor_player_id: string | null;
@@ -60,9 +58,8 @@ const POLL_MS = 6000;
 const EMPTY_ITEMS: AuditEntry[] = [];
 
 /**
- * One journal entry (plus its expanded details row). Memoized: the page polls
- * 200 rows every 6 s and a poll that changes nothing, or only prepends a few
- * entries, should render only the rows that differ.
+ * One journal entry (plus its expanded details row). Memoized: the page polls 200 rows every 6 s,
+ * and a poll that changes nothing should render only the rows that differ.
  */
 const AuditRow = memo(function AuditRow({
   entry,
@@ -165,9 +162,7 @@ export default function AuditPage() {
     }
   }
 
-  // Тик опроса, догнавший ещё не завершённый запрос, пропускается самим хуком
-  // (один запрос в полёте, #488); скрытая вкладка журнал всё равно не видит,
-  // поэтому тики на ней пропускаются, а при возврате данные подтягиваются.
+  // Тик, догнавший незавершённый запрос, пропускает сам хук; скрытая вкладка тики тоже пропускает.
   const audit = useApiResource<{ items: AuditEntry[] }>('/api/v1/audit?page=1&page_size=200', {
     intervalMs: POLL_MS,
     pauseWhenHidden: true,
@@ -310,11 +305,8 @@ export default function AuditPage() {
 }
 
 /**
- * Класс кода ответа словами: тон пилюли только дублирует подпись.
- *
- * Раньше успех от отказа отличался единственно цветом цифр — оператор с
- * дейтеранопией видел четыре одинаково серых числа и не мог отличить
- * выполненное действие от отклонённого.
+ * Класс кода ответа словами: тон пилюли только дублирует подпись, иначе успех и отказ
+ * различались бы одним цветом цифр.
  */
 function statusClass(code: number): { tone: BadgeTone; text: string } {
   if (code < 300) return { tone: 'good', text: 'успех' };

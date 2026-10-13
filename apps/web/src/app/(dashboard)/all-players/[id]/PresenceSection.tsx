@@ -51,12 +51,9 @@ const TABS = [
 ];
 
 /**
- * «Присутствие» card: daily chart, primetime, time totals and the week
- * calendar / per-server split. «Повторить» refetches (#451).
- *
- * «Взвешенное время» is `bonus.value_seconds` from the API — playtime
- * weighted by its formula, not the economy balance that «Бонусы» shows — so
- * the tile says so and quotes the formula the server actually used (#452).
+ * «Присутствие» card: daily chart, primetime, time totals and the week calendar / per-server
+ * split. «Взвешенное время» is `bonus.value_seconds` from the API (playtime weighted by its
+ * formula, not the economy balance of «Бонусы»), so the tile quotes the formula the server used.
  */
 export function PresenceSection({ playerId }: { playerId: string }) {
   const { data, error, refresh } = useApiResource<PresenceResponse>(

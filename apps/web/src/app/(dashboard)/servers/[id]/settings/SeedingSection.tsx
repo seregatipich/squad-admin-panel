@@ -14,12 +14,7 @@ interface SeedingSectionProps {
   onSaved: (updated: SeedingSettingsResponse) => void;
 }
 
-/**
- * Пороги сидинга. Секция привязана к праву `manageserver` (а не к
- * `server:edit_settings`, которое управляет остальной страницей) и целиком
- * скрыта без него, а не показывается и отвечает 403 — так же, как композитор
- * чата на странице сервера сверяется с `/api/v1/me` заранее.
- */
+/** Пороги сидинга. Привязаны к праву `manageserver` (а не к `server:edit_settings`) и скрыты без него, как композитор чата. */
 export function SeedingSection({
   serverId,
   seedLiveAt,

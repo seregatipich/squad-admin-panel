@@ -14,12 +14,8 @@ interface Props {
 }
 
 /**
- * Очистка docker на хосте через `POST /api/v1/host/docker-prune`.
- *
- * Подтверждение — {@link AlertDialog} с тоном `destructive`: образы и build
- * cache удаляются безвозвратно. Ввода строки нет — volumes с данными операция
- * не трогает, и цена ошибки здесь измеряется временем повторной сборки, а не
- * потерянными данными.
+ * Очистка docker на хосте через `POST /api/v1/host/docker-prune`. Подтверждение — {@link AlertDialog} с тоном `destructive`:
+ * образы и build cache удаляются безвозвратно. Ввода строки нет: volumes с данными операция не трогает, цена ошибки — время пересборки.
  */
 export function DockerPruneButton({ disabled, disabledReason, onCleaned }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');

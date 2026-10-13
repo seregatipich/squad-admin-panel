@@ -12,18 +12,15 @@ import {
 } from '@/components/ui';
 import type { BridgeStatus, ReadyCheck, Worker } from './types';
 
-// Mirrors the heartbeat contract in packages/shared-config/src/heartbeat.ts:
-// a key older than 2× the publish interval is "behind" (slow tick, GC
-// pause), and it disappears entirely once the TTL elapses — so "crit"
-// tracks the TTL, not a value hardcoded independently of it.
+// Mirrors the heartbeat contract in packages/shared-config/src/heartbeat.ts: a key older than 2x the
+// publish interval is "behind", and it disappears once the TTL elapses, so "crit" tracks the TTL.
 const WORKER_OK_MS = 2 * HEARTBEAT_INTERVAL_MS;
 
 const WORKER_STALE_MS = HEARTBEAT_TTL_SECONDS * 1_000;
 
 /**
- * Russian status for the `error` code of `GET /api/v1/host/bridge-status`.
- * The API sends a stable code, never the raw socket error; an unknown code
- * reads as a plain «отключён» rather than leaking through verbatim.
+ * Russian status for the `error` code of `GET /api/v1/host/bridge-status`. The API sends a stable
+ * code, never the raw socket error; an unknown code reads as a plain «отключён».
  */
 function bridgeErrorText(code: string | undefined): string {
   return code === 'bridge_unreachable' ? 'недоступен' : 'отключён';
@@ -41,9 +38,8 @@ interface ConnectionRow {
 /**
  * Rows of the «Соединения» card.
  *
- * @param workersError Set when the workers list could not be fetched: the
- *   worker rows are then left out, because «нет heartbeat» for every expected
- *   worker would report a failed request as four failed workers.
+ * @param workersError Set when the workers list could not be fetched: worker rows are then left
+ *   out, since «нет heartbeat» for every expected worker would report a failed request as failed workers.
  */
 export function buildConnectionRows(
   ready: ReadyCheck | null,
@@ -54,9 +50,7 @@ export function buildConnectionRows(
 ): ConnectionRow[] {
   const rows: ConnectionRow[] = [];
 
-  // `/ready` failing outright (API/Redis outage) is not the same as it
-  // answering with a check that reports unhealthy — the first must not read
-  // as merely «нет данных» (DASH-545).
+  // `/ready` failing outright (API/Redis outage) is not the same as a check reporting unhealthy; it must not read as «нет данных».
   const pgState = ready?.checks.postgres;
   rows.push({
     key: 'postgres',
@@ -104,9 +98,8 @@ export function buildConnectionRows(
 
   const expected = ['rcon', 'log-ingest', 'audit-archiver', 'event-partition'];
   const byName = new Map(workers.map((w) => [w.name, w]));
-  // `expected` only names the four best-known workers; ~17 more (scheduler,
-  // backup, ban-sync, …) also write a heartbeat and must not be silently
-  // dropped just because they aren't in that hardcoded list (DASH-544).
+  // `expected` names only the best-known workers; others (scheduler, backup, ban-sync, ...) also write
+  // a heartbeat and must not be dropped just because they are not in that list.
   const extraNames = workers
     .map((w) => w.name)
     .filter((name) => !expected.includes(name))
@@ -171,9 +164,7 @@ export const ConnectionsHealth = memo(function ConnectionsHealth({
       <CardBody className="space-y-4">
         <ConnectionGroup label="Базовые службы" rows={core} />
         {workersError ? (
-          // Список воркеров не загрузился: без баннера все ожидаемые воркеры
-          // молча падают в «нет heartbeat», неотличимо от реального сбоя
-          // heartbeat (DASH-545).
+          // Список воркеров не загрузился: без баннера все воркеры молча падали бы в «нет heartbeat».
           <InlineBanner
             tone="warn"
             title="Не удалось получить список воркеров"

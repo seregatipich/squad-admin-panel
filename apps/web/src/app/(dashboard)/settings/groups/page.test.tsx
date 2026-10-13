@@ -352,9 +352,7 @@ describe('overlapping saves do not lose an interleaved edit (#694)', () => {
     try {
       const role = makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: [] });
       const puts: Record<string, unknown>[] = [];
-      // Two PUT requests are resolved out of order: the first (older) request's
-      // response arrives only after the second (newer) request has already
-      // been sent, mirroring the interleaved-edit race from the finding.
+      // Two PUTs are resolved out of order: the older response arrives after the newer was sent.
       const resolvers: Array<(body: Record<string, unknown>) => void> = [];
       const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -396,8 +394,7 @@ describe('overlapping saves do not lose an interleaved edit (#694)', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(500);
       });
-      // Saves of one role are queued (#157): the second waits for the etag
-      // the first one returns instead of racing it.
+      // Saves of one role are queued: the second waits for the etag the first returns.
       expect(puts).toHaveLength(1);
 
       // The first (stale) request resolves with only `startvote` recorded server-side.

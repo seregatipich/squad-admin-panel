@@ -131,7 +131,6 @@ describe('MatchCard', () => {
       render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
       const earlyRow = (await screen.findByText('EarlyLeaver')).closest('tr');
       expect(earlyRow).not.toBeNull();
-      // Состояние строки названо словами, а не одной лишь приглушённостью.
       expect(within(earlyRow as HTMLElement).getByText('ушёл раньше')).toBeInTheDocument();
 
       const fullTimeRow = screen.getByText('FullTimer').closest('tr');
@@ -160,7 +159,6 @@ describe('MatchCard', () => {
       const dashes = within(earlyRow)
         .getAllByRole('cell')
         .filter((cell) => cell.textContent === '—');
-      // K/D, TK, ранения, поднятия — четыре ненаписанных показателя.
       expect(dashes).toHaveLength(4);
     },
     TEST_TIMEOUT_MS,

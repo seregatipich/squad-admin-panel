@@ -55,8 +55,7 @@ function describeLoadFailure(error: Error): string {
 }
 
 export default function BackupPage() {
-  // A 403 stops the poll (every later tick would repeat it); a hidden tab has
-  // nobody to show the list to, so the bridge is not hit for it either (#675).
+  // A 403 stops the poll; a hidden tab has nobody to show the list to, so the bridge is not hit.
   const { data, error, refresh } = useApiResource<BackupList>('/api/v1/host/backups', {
     intervalMs: POLL_MS,
     pauseWhenHidden: true,
@@ -65,7 +64,7 @@ export default function BackupPage() {
 
   const state = useMemo<Load>(() => {
     if (isForbidden(error)) return { kind: 'forbidden' };
-    // A failed background refresh keeps the last good list (#675).
+    // A failed background refresh keeps the last good list.
     if (data) {
       // The bridge/restic contract for a taggless snapshot plausibly omits
       // `tags` or sends null; normalize so `.length`/`.map` never throws.

@@ -1,8 +1,4 @@
-/**
- * Pure helpers for the VIPSUB-5 self-service page. Kept out of the component
- * so the wire shapes, the money/date formatting and the error mapping are
- * testable without a DOM.
- */
+/** Pure helpers for the self-service page: wire shapes, money/date formatting and error mapping, testable without a DOM. */
 
 export interface MeBalance {
   player_id: string;

@@ -1,9 +1,4 @@
-/**
- * Pure, browser-safe helpers for the ALT-1 alt-detection settings page.
- * Duplicates the shape of `apps/api/src/lib/ip-cidr.ts`'s validation (same
- * PostgreSQL `cidr`-column semantics: host bits under the mask must be zero)
- * without a `node:net` dependency, since this module runs client-side.
- */
+/** Pure, browser-safe CIDR validation mirroring `apps/api/src/lib/ip-cidr.ts` (host bits under the mask must be zero) without `node:net`. */
 
 const IPV4_OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d|0)';
 const IPV4_PATTERN = new RegExp(`^${IPV4_OCTET}(\\.${IPV4_OCTET}){3}$`);
@@ -115,14 +110,9 @@ const ALT_DETECTION_SETTINGS_FORM_KEYS = [
 ] as const satisfies readonly (keyof AltDetectionSettingsForm)[];
 
 /**
- * Validates the scoring-settings form before submit: every form field must be
- * a non-negative integer, and `medium_threshold` must not exceed
- * `high_threshold` (mirrors the API's `alt_detection_settings_thresholds_chk`
- * check constraint, so a client-side rejection never needs a round trip).
- *
- * Only the form fields are checked, by an explicit key list: the page passes
- * the whole settings view from the API, which also carries non-numeric
- * metadata (`updated_at`, `updated_by_player_id`) that is never submitted.
+ * Validates the scoring-settings form before submit: every field a non-negative integer and `medium_threshold` <= `high_threshold`
+ * (mirrors `alt_detection_settings_thresholds_chk`). Only the form fields are checked: the page passes the whole settings view,
+ * which also carries non-numeric metadata.
  */
 export function validateAltDetectionSettingsForm(form: AltDetectionSettingsForm): string | null {
   for (const key of ALT_DETECTION_SETTINGS_FORM_KEYS) {

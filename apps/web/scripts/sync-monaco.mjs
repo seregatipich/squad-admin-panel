@@ -1,20 +1,10 @@
 /**
- * Vendors the installed `monaco-editor` AMD build into `public/monaco/vs`.
+ * Vendors the installed `monaco-editor` AMD build into `public/monaco/vs`, so the config
+ * editor loads it from our own origin (no CDN, CDN-free CSP). The copy is pruned to what
+ * the panel uses (see {@link pruneUnused}); the full bundle is 25 MB.
  *
- * The config editor used to pull this bundle from `cdn.jsdelivr.net` (#242).
- * That made the editor unusable for anyone whose network cannot reach the
- * CDN — the panel rendered fine but the Monaco pane hung on "Loading..."
- * forever, because the AMD loader never resolved and `@monaco-editor/react`
- * has no timeout to surface. Serving the bundle from our own origin removes
- * the third-party dependency entirely and lets the page keep a CDN-free CSP.
- *
- * The copy is pruned to what the panel's editors use (see {@link pruneUnused}):
- * the full bundle is 25 MB, almost all of it language workers and grammars the
- * `.cfg` editor never opens.
- *
- * Run before `next dev` and `next build` (see the `dev`/`build` scripts in
- * `package.json`). pnpm does not run `pre*` lifecycle scripts by default, so
- * the call is wired explicitly rather than as `prebuild`.
+ * Run before `next dev` and `next build`; pnpm does not run `pre*` scripts, so the call is
+ * wired explicitly in the `dev`/`build` scripts.
  *
  * @module scripts/sync-monaco
  */
@@ -28,11 +18,7 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const TARGET_DIR = path.join(WEB_ROOT, 'public', 'monaco');
 const TARGET_VS = path.join(TARGET_DIR, 'vs');
 const STAMP = path.join(TARGET_DIR, '.version');
-/**
- * Names the pruning rules the vendored copy was made with. Bump it when
- * {@link pruneUnused} changes so an existing copy of the same monaco version is
- * rebuilt instead of kept.
- */
+/** Names the pruning rules; bump it when {@link pruneUnused} changes so an existing copy is rebuilt. */
 const PRUNE_STAMP = path.join(TARGET_DIR, '.pruned');
 const PRUNE_VERSION = 'ini-only-1';
 
@@ -42,12 +28,8 @@ const KEPT_LANGUAGES = ['ini'];
 const CORE_WORKER_ASSET_PREFIX = 'editor.worker-';
 
 /**
- * Locates the installed `monaco-editor` package root and reads its version.
- *
- * `monaco-editor/package.json` is not importable — the package's `exports`
- * map only exposes `.` and `./*.js`, and Node's encapsulation rejects the
- * rest — so resolve the real entry point and walk up to the package root
- * instead of hardcoding a `node_modules` layout (pnpm's is not flat).
+ * Locates the installed `monaco-editor` package root and reads its version. Its `package.json`
+ * is not importable (the `exports` map hides it), so resolve the entry point and walk up.
  *
  * @returns {{ root: string, version: string }} Package root and version.
  * @throws {Error} If the package root cannot be located.
@@ -69,19 +51,10 @@ function resolveMonacoEditor() {
 }
 
 /**
- * Removes what the panel never loads from the vendored copy.
- *
- * - The css/html/json/typescript language workers, as both the `assets/` files
- *   `editor.main` starts through `MonacoEnvironment` and the `language/<name>/`
- *   AMD twins (the typescript one alone is 6.7 MB). The core editor worker
- *   (`assets/editor.worker-*`) stays, and so do the small wrapper and
- *   `monaco.contribution` modules that `editor.main` depends on, so it still
- *   resolves; a language worker is only started when such a language is opened.
- * - `nls/lang`: the UI translations, which `vs/nls.messages-loader` fetches only
- *   when `require.config` sets `availableLanguages`; the panel never does.
- * - Every basic-language grammar except {@link KEPT_LANGUAGES}. The grammars are
- *   lazy chunks that `basic-languages/monaco.contribution` loads on first use of
- *   their language, listed there as `a(["../<chunk>"])`.
+ * Removes what the panel never loads from the vendored copy: the css/html/json/typescript
+ * language workers (keeping the core editor worker and the wrapper modules `editor.main`
+ * needs), `nls/lang` translations, and every basic-language grammar except
+ * {@link KEPT_LANGUAGES}.
  *
  * @param {string} vsDir The vendored `vs` directory.
  * @returns {Promise<number>} How many files and directories were removed.
@@ -111,8 +84,8 @@ async function pruneUnused(vsDir) {
 }
 
 /**
- * Copies the installed monaco AMD bundle into `public/monaco/vs`, skipping
- * the copy when the vendored version already matches.
+ * Copies the installed monaco AMD bundle into `public/monaco/vs`, skipping when the
+ * vendored version already matches.
  *
  * @returns {Promise<void>}
  */

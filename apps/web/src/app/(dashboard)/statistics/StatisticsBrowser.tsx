@@ -84,18 +84,11 @@ export function StatisticsBrowser() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Guards against out-of-order responses (#729): each `load()` call gets the
-  // next id, and a response is applied only if no newer call has started
-  // since — an overlapping older request (a fast preset click, a keystroke
-  // inside the custom date inputs, or a Retry click) can otherwise resolve
-  // after a newer one and overwrite fresher data, or clear `loading` early.
+  // Guards against out-of-order responses: each `load()` gets the next id and a response is applied only if no newer call started.
   const requestIdRef = useRef(0);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
-  // `presetRange` reads the clock. Computing it during render makes the
-  // server-rendered HTML and the first client render disagree (the CSV href
-  // carries a `to=<now>` timestamp), which React reports as a hydration
-  // mismatch. Defer the clock read to after mount.
+  // `presetRange` reads the clock; computing it in render would make server and client HTML disagree (hydration mismatch), so it is read after mount.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   // A custom range the API would silently rewrite is explained instead of sent.
   const rangeProblem = preset === 'custom' ? customRangeProblem(customFrom, customTo) : null;

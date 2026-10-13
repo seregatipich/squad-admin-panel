@@ -33,10 +33,8 @@ export function trustLevelLabel(level: string): string {
 }
 
 /**
- * Determines whether a count declines as prepositional-singular
- * («банлисте») or prepositional-plural («банлистах») in Russian: singular
- * applies only when the last digit is 1 and the last two digits aren't 11
- * (11, 111, 211… stay plural).
+ * Whether a count declines as prepositional-singular («банлисте») or plural («банлистах»):
+ * singular only when the last digit is 1 and the last two are not 11.
  */
 function isSingularDeclension(n: number): boolean {
   const lastTwo = n % 100;
@@ -45,9 +43,8 @@ function isSingularDeclension(n: number): boolean {
 }
 
 /**
- * Player-card badge label for the "found in N external banlists" indicator
- * (CBAN-3, #108). n=0 renders the green "not found" phrase instead of
- * "found in 0 banlists".
+ * Player-card badge label for "found in N external banlists"; n=0 renders the green
+ * "not found" phrase.
  */
 export function foundBadgeLabel(n: number): string {
   if (n <= 0) return 'Не найден во внешних банлистах';
@@ -61,11 +58,8 @@ export interface BanStatusLike {
 }
 
 /**
- * Подпись статуса одного внешнего бана: перманентный, временный или снятый.
- *
- * Возвращается только текст: цвет пилюли выбирает разметка через тон `Badge`,
- * потому что оттенок в дизайн-системе — это состояние, а не строка классов,
- * которую помощник таскает за собой (§5).
+ * Подпись статуса одного внешнего бана: перманентный, временный или снятый. Только текст:
+ * цвет выбирает разметка через тон `Badge`.
  */
 export function banStatusBadge(ban: BanStatusLike): { label: string } {
   if (!ban.is_active) return { label: 'Неактивен' };

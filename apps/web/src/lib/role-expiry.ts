@@ -86,13 +86,13 @@ export function formatVipExpiry(expiresAt: string | null | undefined): string {
   return `через ${diffDays} дн.`;
 }
 
-/** Server-side default for `vip_expiry_windows_days` (migration 0092, VIPSUB-4 #170). */
+/** Server-side default for `vip_expiry_windows_days`. */
 export const DEFAULT_VIP_EXPIRY_WINDOWS_DAYS = [7, 3, 1];
 
 /**
  * True when a time-limited grant is inside the largest configured reminder
  * window: `0 < expiresAt - now <= max(windows)` days. Drives the «истекает»
- * badges on `/vips` and the player card (VIPSUB-4, #170). Permanent grants
+ * badges on `/vips` and the player card. Permanent grants
  * (`null`), invalid timestamps, already-expired grants, and an empty windows
  * list are all "not soon".
  */

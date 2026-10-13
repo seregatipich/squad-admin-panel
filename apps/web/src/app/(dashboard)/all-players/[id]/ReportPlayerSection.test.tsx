@@ -56,8 +56,7 @@ describe('ReportPlayerSection', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // Regression (#465): the server list (three Redis reads per server) was
-  // fetched on every card open, although only the modal needs it.
+  // Regression: the server list (three Redis reads per server) was fetched on every card open.
   it(
     'loads the server list only when the modal opens',
     async () => {
@@ -76,7 +75,7 @@ describe('ReportPlayerSection', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // Regression (#465): any failure used to hide the button for good.
+  // Regression: any failure hid the button for good.
   it(
     'keeps the button and offers a retry in the modal when the server list fails',
     async () => {
@@ -100,7 +99,7 @@ describe('ReportPlayerSection', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // Regression (#466): the raw `server_not_found` code reached the banner.
+  // Regression: the raw `server_not_found` code reached the banner.
   it(
     'translates a report rejection into Russian',
     async () => {
@@ -127,7 +126,7 @@ describe('ReportPlayerSection', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // Regression (#464): removed attachments stayed in the media library.
+  // Regression: removed attachments stayed in the media library.
   it(
     'deletes an uploaded attachment from the media library when it is removed',
     async () => {

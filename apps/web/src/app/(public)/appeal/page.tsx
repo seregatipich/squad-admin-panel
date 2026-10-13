@@ -54,19 +54,11 @@ function trackingUrl(token: string): string {
 }
 
 /**
- * Ban-appeal portal (MOD-5, #62).
+ * Ban-appeal portal. Only the owner of the banned account may appeal: the visitor signs in through Steam and the appeal is
+ * filed for that login's SteamID64, shown read-only, so nobody can open an appeal in a victim's name.
  *
- * Only the owner of the banned account may appeal (#40, finding #234): the
- * visitor first signs in through Steam — a banned player without a panel
- * role gets a self-service session — and the appeal is filed for that
- * login's SteamID64, which the page shows read-only. Before this the form
- * took any SteamID64 anonymously, so anyone could open an appeal in a
- * victim's name and block the victim's own.
- *
- * The tracking link shown after a successful submission is the applicant's
- * only handle on their appeal — the API returns the token exactly once — so
- * it is rendered prominently as an absolute, clickable URL and paired with an
- * explicit "save this link".
+ * The tracking link shown after submission is the applicant's only handle (the API returns the token exactly once), so it is
+ * rendered prominently as an absolute, clickable URL with an explicit "save this link".
  */
 export default function PublicAppealPage() {
   const [identity, setIdentity] = useState<IdentityState>({ kind: 'loading' });

@@ -35,8 +35,7 @@ function periodValue(months: number | null): string {
 }
 
 /**
- * DOSSIER-6 (#193) «Скилл» tab: the twelve combat KPIs, the period selector
- * driving the block's single request, the donut + month-trend chart, and the
+ * «Скилл» tab: the twelve combat KPIs, the period selector driving the block's single request, the donut + month-trend chart and the
  * RNSquadJS sub-section.
  *
  * @param skill Aggregates for the selected window; `damage_dealt` is

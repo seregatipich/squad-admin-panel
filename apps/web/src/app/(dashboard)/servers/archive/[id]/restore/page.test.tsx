@@ -15,7 +15,6 @@ vi.mock('@/components/LogConsole', () => ({ LogConsole: () => null }));
 
 import RestorePage from './page';
 
-/** Minimal synchronous WebSocket stand-in for the install-progress socket. */
 class MockWebSocket {
   static instances: MockWebSocket[] = [];
   onmessage: ((ev: { data: string }) => void) | null = null;
@@ -126,8 +125,7 @@ describe('RestorePage', () => {
   });
 });
 
-// #662: the 409 handler previously always said "slug taken" regardless of
-// which of the three distinct 409 causes the API actually returned.
+// The 409 handler must distinguish the three 409 causes the API returns.
 describe('#662 409 restore errors are distinguished by response body', () => {
   async function submitRestoreExpecting(errorCode: string, expectedText: string) {
     vi.stubGlobal(
@@ -315,8 +313,7 @@ describe('#660 install socket closing without a done/error frame', () => {
   });
 });
 
-// #664: the error stage used to be terminal, and rights were only discovered
-// halfway through the wizard.
+// The error stage must be retryable, and rights are checked before the wizard starts.
 describe('#664 retry, open server and permission pre-check', () => {
   const json = (body: unknown, status = 200) =>
     Promise.resolve(new Response(JSON.stringify(body), { status }));

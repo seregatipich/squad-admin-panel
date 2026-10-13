@@ -6,7 +6,6 @@ import { REASON_MAX, type ReportActionType, type ReporterNotifyTemplate } from '
 import { describeReportError } from './report-errors';
 import type { BanAltWarning, LinkedModerationAction } from './report-types';
 
-/** State and handlers of the "Связанные действия" list under one report card. */
 export function useLinkedActions(reportId: string) {
   const [open, setOpen] = useState(false);
   const [actions, setActions] = useState<LinkedModerationAction[] | null>(null);
@@ -173,7 +172,6 @@ export function useReportActionModal(report: ReportListItem, onSubmitted: () => 
 
 export type ReportActionModalState = ReturnType<typeof useReportActionModal>;
 
-/** State and handler of the "Уведомить репортёра" control of one report card. */
 export function useReporterNotify(reportId: string) {
   const [template, setTemplate] = useState<ReporterNotifyTemplate>('in_review');
   const [busy, setBusy] = useState(false);

@@ -2,7 +2,7 @@ import { ApiError, ApiResponseError, apiFetch, type RequestOptions } from '@/lib
 import { describeServerApiError } from '../../server-errors';
 
 /**
- * SRV-6 (#45): License.cfg is a `requires_restart` config — Squad reads it at
+ * License.cfg is a `requires_restart` config — Squad reads it at
  * boot, so a saved license only takes effect once the container (re)starts
  * after the save. Mirrors the API's `restart_required` derivation so the badge
  * can be recomputed client-side from GET /servers/:id state.
@@ -26,7 +26,7 @@ export function licenseRestartRequired(
 }
 
 /**
- * STATS-4 (#71): shapes and labels behind the «Интеграция SquadJS» section.
+ * Shapes and labels behind the «Интеграция SquadJS» section.
  * Mirrors the payload of `GET /api/v1/servers/:id/rnsquadjs` field for field.
  */
 export type SidecarMode = 'production' | 'shadow' | 'legacy';

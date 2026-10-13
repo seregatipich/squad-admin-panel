@@ -28,9 +28,8 @@ const HEALTH_STATE: Record<HealthLevel, StatusState> = {
 };
 
 /**
- * `thresholdTone` живёт в `lib/host-health` и говорит на языке палитры
- * (`emerald`/`amber`/`red`), а плитка — на языке состояний дизайн-системы.
- * Перевод делается здесь, чтобы не менять общую библиотеку ради одной страницы.
+ * `thresholdTone` говорит на языке палитры (`emerald`/`amber`/`red`), плитка — на языке состояний
+ * дизайн-системы; перевод здесь, чтобы не менять общую библиотеку ради одной страницы.
  */
 const THRESHOLD_TILE_TONE: Record<ReturnType<typeof thresholdTone>, StatTileTone> = {
   emerald: 'good',
@@ -63,10 +62,8 @@ export const HostBlock = memo(function HostBlock({
   const [openMetric, setOpenMetric] = useState<MetricKey | null>(null);
   const bridgeConnected = bridge?.connected === true;
   /*
-   * `bridge === null` — статус ещё не пришёл, `connected: false` — пришёл и
-   * говорит, что метрик не будет. Без этого различия карточка вечно крутила
-   * четыре скелетона: агент лежит, данные не придут никогда, а панель делает
-   * вид, что вот-вот загрузит.
+   * `bridge === null` — статус ещё не пришёл, `connected: false` — пришёл и метрик не будет: иначе
+   * карточка вечно крутила бы скелетоны.
    */
   const bridgeDown = bridge !== null && !bridgeConnected;
   const noMetrics = info === null || metrics === null;
@@ -148,9 +145,7 @@ export const HostBlock = memo(function HostBlock({
               description="Агент panel-host-bridge не отвечает, поэтому CPU, память, диск и сеть панели неоткуда взять. Запустите агент на хосте — плитки заполнятся сами."
             />
           ) : metricsError ? (
-            // Без отдельного баннера 403 от отсутствующего host:metrics выглядел
-            // как вечная загрузка: bridge подключён, а метрики всё равно не
-            // появляются (DASH-545).
+            // Без отдельного баннера 403 от отсутствующего host:metrics выглядел бы как вечная загрузка.
             <InlineBanner
               tone="crit"
               title={

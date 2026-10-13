@@ -13,8 +13,7 @@ export interface PresenceDay {
 /**
  * Дополняет серию активности нулевыми днями: ровно `dayCount` суток, заканчивая
  * сегодняшними. Ключи дней — UTC, как у API (`YYYY-MM-DD`): локальные
- * `setDate`/`toISOString` в одном выражении сдвигали день у восточных часовых
- * поясов, и бар уезжал в соседнюю ячейку.
+ * `setDate`/`toISOString` сдвигали бы день у восточных часовых поясов.
  *
  * @param series Строки, которые вернул API; отсутствующие дни считаются нулевыми.
  * @param dayCount Сколько суток показывает график.
@@ -54,7 +53,6 @@ export function formatKd(kd: number | null, deaths: number): string {
   return kd.toFixed(2);
 }
 
-/** Строка журнала модерации — только поля, нужные для поиска активного бана. */
 export interface ModerationActionRow {
   id: string;
   action_type: string;
@@ -62,7 +60,6 @@ export interface ModerationActionRow {
   server: { id: string; name: string } | null;
 }
 
-/** Активный (не отменённый) бан — цель кнопки «Разбанить». */
 export interface ActiveBan {
   id: string;
   action_type: string;

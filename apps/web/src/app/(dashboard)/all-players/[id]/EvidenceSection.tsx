@@ -34,20 +34,20 @@ interface EvidenceMedia {
   original_filename: string;
   external_url: string | null;
   title: string | null;
-  /** Non-null when the file arrived through a one-time link (VIDEO-3, #159). */
+  /** Non-null when the file arrived through a one-time link. */
   upload_token_id: string | null;
 }
 
 interface EvidenceItem {
   link: EvidenceLink;
   media: EvidenceMedia;
-  /** The file's publications, embedded so the card needs no per-file request (#444). */
+  /** The file's publications, embedded so the card needs no per-file request. */
   publications: MediaPublication[];
 }
 
 interface EvidenceListResponse {
   items: Array<Omit<EvidenceItem, 'publications'> & { publications?: MediaPublication[] }>;
-  /** The viewer's `can_manage_media` flag, which gates «Опубликовать» (#440). */
+  /** The viewer's `can_manage_media` flag, which gates «Опубликовать». */
   can_manage_media?: boolean;
 }
 
@@ -64,26 +64,19 @@ function evidenceLabel(media: EvidenceMedia): string {
 }
 
 /**
- * "Доказательства" player-card section (VIDEO-2, #158): lists media evidence
- * attached to this player directly (`entity_type='player'`) or via a
- * moderation action taken against them, backed by the union endpoint
- * `GET /api/v1/players/:id/media`. Stored files (video or image) play/render
- * inline through the existing Range-streaming route
- * (`/api/v1/media/:id/stream`, VIDEO-1 #157); external links open in a new
- * tab. Hidden entirely for viewers without panel access, matching the other
- * player-card sections.
+ * "Доказательства" player-card section: media evidence attached to this player directly
+ * (`entity_type='player'`) or via a moderation action against them, from
+ * `GET /api/v1/players/:id/media`. Stored files play inline through the Range-streaming route
+ * (`/api/v1/media/:id/stream`); external links open in a new tab. Hidden for viewers without
+ * panel access.
  *
- * VIDEO-3 (#159) adds the mint half of delegated upload: "Получить ссылку для
- * загрузки" issues a one-time, pre-bound link whose raw token the API returns
- * exactly once, so it is rendered once and never refetched. Files that arrived
- * through such a link are labelled as anonymous, and the `media.uploaded` live
- * event — which the API delivers only to the admin who minted the link —
- * refreshes the list in place.
+ * "Получить ссылку для загрузки" mints a one-time, pre-bound link whose raw token the API returns
+ * exactly once, so it is rendered once and never refetched. Files that arrived through such a
+ * link are labelled anonymous, and the `media.uploaded` live event (delivered only to the admin
+ * who minted the link) refreshes the list in place.
  *
- * Each file's publications and the viewer's `can_manage_media` flag come with
- * the listing and are handed to {@link MediaPublishControl} (#440, #444).
- * `refreshKey` lets the page reload the list after a change made elsewhere on
- * the card — a detach in «История модерации» (#446).
+ * Publications and `can_manage_media` come with the listing and go to {@link MediaPublishControl}.
+ * `refreshKey` lets the page reload the list after a change made elsewhere on the card.
  */
 export function EvidenceSection({
   playerId,

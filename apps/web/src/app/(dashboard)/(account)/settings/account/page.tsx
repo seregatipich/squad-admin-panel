@@ -61,32 +61,22 @@ export default function AccountSettings() {
   const [revokingAll, setRevokingAll] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<PendingRevoke | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  // Bumped by every session-list mutation (revokeOne). loadSessions captures
-  // the revision it started with and discards its response if a mutation
-  // landed in the meantime, so a poll started before revokeOne can never
-  // repopulate a row it just removed (#427).
+  // Растёт при каждой мутации списка сессий; loadSessions отбрасывает ответ, если ревизия сменилась.
   const sessionsRevisionRef = useRef(0);
-  // Which request last failed, so the error banner's "Повторить" retries
-  // that request instead of always reloading everything (#426).
+  // Какой запрос упал последним: «Повторить» повторяет именно его.
   const lastFailedRef = useRef<'profile' | 'sessions' | null>(null);
 
   const onSessionRevoked = useCallback((event: SessionRevokedEvent) => {
-    // Redirecting *this* tab when its own session is the one revoked is
-    // <ForcedLogout />'s job — it is mounted once in the dashboard layout and
-    // already handles every session.revoked event globally. Duplicating that
-    // check here only served to remove the row from the table (#428).
+    // Редирект своей вкладки делает <ForcedLogout /> в layout; здесь только убираем строку.
     setSessions((prev) => prev.filter((s) => s.id !== event.data.session_id));
   }, []);
   useLiveSubscription('session.revoked', onSessionRevoked);
 
-  // История ников не меняется в пределах визита: опрашивать её повторно
-  // незачем, она загружается один раз при монтировании (#426).
+  // История ников не меняется в пределах визита: грузится один раз.
   const loadProfile = useCallback(async () => {
     try {
       setNames(await apiFetch<AccountNames>('/api/v1/me/names'));
-      // Снимается только сообщение об ошибке от ЭТОГО же запроса: удачный
-      // опрос профиля не должен стирать ошибку сессий (и наоборот), а
-      // подтверждение «Сессия завершена» опрос вообще не имеет права стереть.
+      // Снимается только ошибка ЭТОГО же запроса; «Сессия завершена» опрос не стирает.
       if (lastFailedRef.current === 'profile') {
         lastFailedRef.current = null;
         setMsg((prev) => (prev?.kind === 'err' ? null : prev));
@@ -128,8 +118,7 @@ export default function AccountSettings() {
 
   useEffect(() => {
     const t = setInterval(() => {
-      // Списко сессий и так обновляется событием session.revoked; опрос в
-      // скрытой вкладке — трата запроса без наблюдателя (#426).
+      // Список обновляется событием session.revoked; опрос в скрытой вкладке не нужен.
       if (document.visibilityState !== 'visible') return;
       void loadSessions();
     }, POLL_MS);

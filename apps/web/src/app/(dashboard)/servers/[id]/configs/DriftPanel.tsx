@@ -8,7 +8,6 @@ const MonacoDiff = dynamic(
   { ssr: false },
 );
 
-/** Файл, содержимое которого на диске разошлось с последней версией панели. */
 export interface DriftItem {
   name: string;
   state: 'in_sync' | 'drift' | 'missing' | 'unreachable' | 'unknown';
@@ -17,7 +16,6 @@ export interface DriftItem {
   tip_version_id: string | null;
 }
 
-/** Открытое сравнение «версия панели → диск» для одного файла. */
 export interface DriftDiff {
   name: string;
   tip: string;

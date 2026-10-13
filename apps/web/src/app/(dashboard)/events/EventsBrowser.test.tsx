@@ -169,8 +169,7 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
 
-    // Time is faked only after the first load, so the wait below is a clock
-    // advance past the whole LIVE_REFRESH_MS throttle window, not a real sleep.
+    // Time is faked only after the first load, so the wait is a clock advance past LIVE_REFRESH_MS.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       await act(async () => {
@@ -198,8 +197,6 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
 
-    // Time is faked only after the first load; the burst is followed by a
-    // clock advance past the whole LIVE_REFRESH_MS throttle window.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       await act(async () => {
@@ -226,9 +223,8 @@ describe('EventsBrowser — живая лента', () => {
   });
 
   /*
-   * EVENTS-551: без сброса `liveTimerRef.current` в колбэке повторного
-   * таймера первый же кадр «again» навсегда блокирует дальнейшие живые
-   * обновления через `onEventsAppended`.
+   * EVENTS-551: без сброса `liveTimerRef.current` в колбэке повторного таймера первый кадр «again»
+   * навсегда блокирует дальнейшие живые обновления.
    */
   it('продолжает живые обновления после кадра, пришедшего во время первого перечитывания', async () => {
     let resolveFirst: (() => void) | undefined;
@@ -239,8 +235,7 @@ describe('EventsBrowser — живая лента', () => {
         call += 1;
         if (call === 1) return pageOf([eventItem('evt00001')]);
         if (call === 2) {
-          // The refresh triggered by the first live frame: stays in flight
-          // long enough for a second frame to arrive while it is pending.
+          // The refresh triggered by the first live frame stays in flight while a second frame arrives.
           return new Promise<Response>((resolve) => {
             resolveFirst = () => resolve(pageOf([eventItem('evt00002'), eventItem('evt00001')]));
           });
@@ -251,8 +246,6 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByText('evt00001');
 
-    // The live refresh is throttled to one per LIVE_REFRESH_MS, so the test
-    // drives the throttle timers with a fake clock instead of real waits.
     const LIVE_REFRESH_MS = 5000;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
@@ -269,36 +262,27 @@ describe('EventsBrowser — живая лента', () => {
           });
         });
 
-      // First frame: starts the in-flight refresh (call === 2, held pending).
       await frame('2026-09-25T10:00:01.000Z');
       await advance(1);
       expect(call).toBe(2);
 
-      // Second frame while the refresh above is still in flight: this schedules
-      // its *own* timer (liveTimerRef.current was already reset to null right
-      // before refreshHead's call above started).
+      // Second frame while the refresh is in flight: schedules its own timer.
       await frame('2026-09-25T10:00:01.500Z');
 
-      // Let that second timer fire *before* the first refresh resolves: it
-      // calls refreshHead reentrantly while `live.inFlight` is still true,
-      // which is what actually sets `live.again = true` (a plain, early
-      // return — it never touches liveTimerRef.current itself).
+      // Let that timer fire before the first refresh resolves: it calls refreshHead reentrantly while
+      // `live.inFlight` is true, which sets `live.again = true`.
       await advance(LIVE_REFRESH_MS + 1);
       expect(call).toBe(2);
 
-      // The in-flight refresh (call #2) now resolves; its `finally` block sees
-      // `live.again` and schedules the buggy, never-reset retry timer.
       await act(async () => {
         resolveFirst?.();
         await Promise.resolve();
       });
       expect(screen.getByText('evt00002')).toBeInTheDocument();
-      // Let the "again" retry timer fire.
       await advance(LIVE_REFRESH_MS + 1);
       expect(call).toBe(3);
 
-      // A further frame after the retry fired must still trigger a refresh —
-      // before the fix, liveTimerRef.current was left non-null forever here.
+      // A further frame after the retry fired must still trigger a refresh.
       await frame('2026-09-25T10:00:03.000Z');
       await advance(LIVE_REFRESH_MS + 1);
       expect(call).toBeGreaterThan(3);
@@ -325,16 +309,13 @@ describe('EventsBrowser — живая лента', () => {
     });
 
     await screen.findByText('evt00002');
-    // One event was added on top of the count already reported by
-    // /events/count (1) — never doubled by a StrictMode-style re-invoke of
-    // the setItems updater that used to carry this side effect.
+    // One event was added on top of the reported count, never doubled by a StrictMode re-invoke.
     expect(await screen.findByText('Всего: 2')).toBeInTheDocument();
   });
 });
 
 /*
- * EVENTS-553: `loadMore`/`refreshHead` не защищены счётчиком поколений от
- * своего же старого запроса, начатого под старыми фильтрами.
+ * EVENTS-553: `loadMore`/`refreshHead` не защищены счётчиком поколений от своего старого запроса.
  */
 describe('EventsBrowser — EVENTS-553 устаревшие ответы после смены фильтра', () => {
   it('отбрасывает ответ подгрузки, начатой до смены фильтра', async () => {
@@ -344,8 +325,6 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
       eventsFetch(
         (url) => {
           if (url.includes('cursor=cursor-1')) {
-            // The stale loadMore: held pending until the test resolves it,
-            // after the filter has already changed.
             return new Promise<Response>((resolve) => {
               resolveStaleLoadMore = () => resolve(pageOf([eventItem('evtstale')]));
             });
@@ -365,14 +344,11 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() => expect(resolveStaleLoadMore).toBeDefined());
 
-    // Filter changes while the loadMore above is still in flight: a new
-    // first page loads and replaces the list.
     mockSearchParams = new URLSearchParams('kinds=player.disconnected');
     rerender(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByText('evtfltrd');
 
-    // The stale loadMore now resolves — it must not be spliced onto the
-    // filtered list.
+    // The stale loadMore resolves: it must not be spliced onto the filtered list.
     await act(async () => {
       resolveStaleLoadMore?.();
       await Promise.resolve();
@@ -384,9 +360,8 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
 });
 
 /*
- * EVENTS-1336: одно живое перечитывание запрашивает только первую страницу
- * (PAGE_LIMIT=50); больше 50 новых событий между обновлениями раньше
- * пропадали безвозвратно.
+ * EVENTS-1336: живое перечитывание запрашивает только первую страницу (PAGE_LIMIT=50); больше 50
+ * новых событий между обновлениями пропадали.
  */
 describe('EventsBrowser — EVENTS-1336 догонка более одной страницы', () => {
   it('запрашивает следующую страницу, если первая страница не пересекается с уже известными строками', async () => {
@@ -395,11 +370,8 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
       if (url.includes('cursor=page-2')) {
         return pageOf([eventItem('evtnew51'), eventItem('evt00001')]);
       }
-      // No cursor: the initial mount request, then every refreshHead call
-      // (which always starts from the first page). The first one seeds a
-      // single known row; every one after that is the live catch-up,
-      // returning a page full of brand-new rows that doesn't overlap the
-      // known row yet, forcing a second (cursor=page-2) page.
+      // No cursor: the initial mount, then every refreshHead call. The first seeds one known row; later
+      // ones return a page of brand-new rows without it, forcing a second (cursor=page-2) page.
       firstPageCalls += 1;
       if (firstPageCalls === 1) return pageOf([eventItem('evt00001')]);
       return pageOf(
@@ -419,19 +391,14 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
       });
     });
 
-    // The catch-up walked a second page and found the previously-known row,
-    // so the burst of 50 new rows is not lost.
     expect(await screen.findByText('evtnew51')).toBeInTheDocument();
     expect(screen.getByText('evt00001')).toBeInTheDocument();
   });
 });
 
 /*
- * EVENTS-552: `loadMore` used to list `loadingMore` in its own dependency
- * array, so every toggle recreated it — and with it, the IntersectionObserver
- * effect that depends on it — while a stuck-visible sentinel could refire the
- * (recreated) callback immediately, busy-retrying a persistently failing
- * `loadMore` with no backoff.
+ * EVENTS-552: `loadMore` держал `loadingMore` в своих зависимостях, и каждое переключение пересоздавало
+ * его и IntersectionObserver, а видимый sentinel сразу перезапускал упавший `loadMore` без паузы.
  */
 describe('EventsBrowser — EVENTS-552 без бесконечного авто-повтора после ошибки', () => {
   it('не переустанавливает наблюдатель при каждом переключении loadingMore и не повторяет провалившуюся подгрузку сама', async () => {
@@ -462,12 +429,9 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByText('evt00001');
-    // The observer is created in a passive effect that can run after the item
-    // is already in the DOM, so wait for it instead of asserting immediately.
+    // The observer is created in a passive effect that may run after the item is in the DOM, so wait for it.
     await waitFor(() => expect(observerCtorCalls).toBe(1));
 
-    // The sentinel "intersects": loadMore runs, fails, and toggles
-    // loadingMore true→false without ever recreating the observer.
     await act(async () => {
       latestCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
       await Promise.resolve();
@@ -475,10 +439,8 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
     await waitFor(() => expect(loadMoreCalls).toBe(1));
     expect(observerCtorCalls).toBe(1);
 
-    // The sentinel is still (or again) visible: without the fix, the
-    // recreated `loadMore`/observer would fire again immediately with no
-    // backoff. The failed-load flag must block this until the visible
-    // "Показать ещё" button is used instead.
+    // The sentinel is still visible: without the fix the recreated observer would fire again at once;
+    // the failed-load flag must block this until the visible «Показать ещё» button is used.
     await act(async () => {
       latestCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as never);
       await Promise.resolve();
@@ -486,7 +448,6 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
     await new Promise((r) => setTimeout(r, 50));
     expect(loadMoreCalls).toBe(1);
 
-    // The visible button clears the failed flag and retries once more.
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() => expect(loadMoreCalls).toBe(2));
   });
@@ -720,8 +681,7 @@ describe('EventsBrowser — живое обновление и смена фил
       });
     });
     expect(await screen.findByText('pg01-00', {}, { timeout: 3000 })).toBeInTheDocument();
-    // Ten pages were walked without meeting the old head: it is dropped, not
-    // left behind a hole, and paging resumes after the last fetched page.
+    // Ten pages were walked without meeting the old head: it is dropped and paging resumes after the last fetched page.
     expect(screen.queryByText('evt00001')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() =>

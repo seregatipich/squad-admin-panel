@@ -38,7 +38,7 @@ const CONFIDENCE_LABELS_RU: Record<AltCandidate['confidence'], string> = {
   low: 'низкая',
 };
 
-/** Уверенность — состояние оценки, а не украшение: слово рядом с числом несёт тот же смысл (§5). */
+/** Уверенность — состояние оценки: слово рядом с числом несёт тот же смысл. */
 const CONFIDENCE_TONE: Record<AltCandidate['confidence'], BadgeTone> = {
   high: 'crit',
   medium: 'warn',
@@ -56,9 +56,8 @@ function formatElapsed(seconds: number | null): string {
 }
 
 /**
- * Lazy ALT-6 player-card section. It does not request IP-derived data until
- * the operator expands the section, and disappears when either protected
- * endpoint denies the viewer.
+ * Lazy player-card section: requests IP-derived data only after expand and disappears when
+ * either protected endpoint denies the viewer.
  */
 export function AltsSection({ playerId }: { playerId: string }) {
   const [open, setOpen] = useState(false);
@@ -66,7 +65,6 @@ export function AltsSection({ playerId }: { playerId: string }) {
   const [showAll, setShowAll] = useState(false);
   const [savingCandidate, setSavingCandidate] = useState<string | null>(null);
 
-  // IP-derived data is not requested until the operator expands the section.
   const altsRead = usePolledResource(
     `alts:${playerId}`,
     async (signal) => {

@@ -149,8 +149,7 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
     return { from: subtractDays(to, range - 1), to };
   }, [range]);
 
-  // The window is part of the key: an answer for a superseded period (7/30/90)
-  // never overwrites the current one.
+  // The window is part of the key: an answer for a superseded period never overwrites the current one.
   const query = new URLSearchParams({ from: statsWindow.from, to: statsWindow.to });
   const stats = useApiResource<ClanStatsResponse>(`/api/v1/clans/${clanId}/stats?${query}`, {
     parse: (body) => (isClanStatsResponse(body) ? body : null),

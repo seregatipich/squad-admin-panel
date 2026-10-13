@@ -4,9 +4,8 @@ import { ApiError } from '@/lib/api';
 export const POLL_MS = 8000;
 
 /**
- * A 404 (no such route) or 409 (`external_server`: no config tree at all)
- * answers the same way on every later poll, so polling stops instead of
- * re-bannering every POLL_MS forever (#609).
+ * A 404 (no such route) or 409 (`external_server`: no config tree at all) answers the same
+ * way on every later poll, so polling stops instead of re-bannering every POLL_MS forever.
  */
 export function isHardFailure(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 404 || error.status === 409);
@@ -40,7 +39,6 @@ export interface BlameResponse {
  *  reset-to-depot-default button for them. */
 export const RESET_EXCLUDED_FILES = ['License.cfg', 'Admins.cfg', 'LayerRotation.cfg'];
 
-/** Line terminator style of a config file. */
 export type Eol = 'LF' | 'CRLF';
 
 /**
@@ -59,7 +57,6 @@ export interface FileFormat {
   mixed: boolean;
 }
 
-/** Format of a freshly loaded, still empty editor. */
 export const PLAIN_FORMAT: FileFormat = { hasBom: false, eol: 'LF', mixed: false };
 
 const BOM = '\uFEFF';
@@ -107,7 +104,6 @@ function normalizeEol(text: string, eol: Eol): string {
   return text.replace(LINE_BREAK, eol === 'CRLF' ? '\r\n' : '\n');
 }
 
-/** Notice shown for a file with mixed line terminators: what saving will do to it. */
 export function mixedEolNotice(eol: Eol): { title: string; description: string } {
   return {
     title: 'В файле смешанные переводы строк',
@@ -124,11 +120,8 @@ export const TABS = [
 ];
 
 /**
- * Вопрос, на который оператор ещё не ответил.
- *
- * Раньше это был `window.confirm`, и вся ветка была синхронной. Диалог
- * подтверждения асинхронный, поэтому намерение приходится хранить: пока окно
- * открыто, страница помнит, что именно она собиралась сделать.
+ * Вопрос, на который оператор ещё не ответил. Диалог подтверждения асинхронный, поэтому
+ * намерение хранится: пока окно открыто, страница помнит, что собиралась сделать.
  */
 export type Confirmation =
   | { kind: 'switch-file'; name: string }
@@ -145,7 +138,6 @@ export const PANEL_MANAGED_FILE = 'License.cfg';
 /** Предупреждение для действий, которые перечитывают открытый файл поверх правок в редакторе. */
 export const UNSAVED_EDITS_WARNING = ' Несохранённые правки в редакторе будут потеряны.';
 
-/** Текст диалога подтверждения: что произойдёт и как называется само действие. */
 export function confirmationText(c: Confirmation): {
   title: string;
   body: string;
@@ -213,10 +205,9 @@ export function confirmationText(c: Confirmation): {
 }
 
 /**
- * Права, которых запись в файл требует сверх `config:edit` / `config:rollback`.
- * Зеркало `FILE_WRITE_PERMISSION` из `apps/api/src/lib/server-configs/common.ts`:
- * сервер проверяет их сам, здесь они нужны только чтобы не предлагать оператору
- * действие, которое закончится ответом 403.
+ * Права, которых запись в файл требует сверх `config:edit` / `config:rollback`. Зеркало
+ * `FILE_WRITE_PERMISSION` из `apps/api/src/lib/server-configs/common.ts`: сервер проверяет их
+ * сам, здесь они нужны, чтобы не предлагать действие, которое закончится ответом 403.
  */
 const FILE_WRITE_PERMISSION: Record<string, string> = {
   'Bans.cfg': 'mod:ban_perm',

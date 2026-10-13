@@ -123,7 +123,6 @@ interface CombatRow {
 export type CombatKind = 'frags' | 'deaths' | 'teamkills';
 
 const COMBAT_PATH: Record<CombatKind, (id: string) => string> = {
-  // «Фраги» — свои убийства без тимкиллов; у тимкиллов своя вкладка.
   frags: (id) =>
     `/api/v1/combat-events?attackerPlayerId=${id}&type=death&excludeTeamkills=true&limit=50`,
   deaths: (id) => `/api/v1/combat-events?victimPlayerId=${id}&type=death&limit=50`,

@@ -1,8 +1,4 @@
-/**
- * Date-range presets shared by the matches, combat-log, events and votes
- * filters. Keeping the preset semantics (local-time day boundaries, rolling
- * windows) in one module means a change to them lands on every page at once.
- */
+/** Date-range presets shared by the matches, combat-log, events and votes filters. */
 
 /** Presets every date-filtered page offers. */
 export type CommonDatePreset =

@@ -45,17 +45,15 @@ interface MutationError {
 }
 
 /**
- * «Заметки» player-card section: newest-first list with keyset paging, a
- * composer, and author-only edit / author-or-`role:edit` delete.
+ * «Заметки» player-card section: newest-first list with keyset paging, a composer, author-only
+ * edit and author-or-`role:edit` delete.
  *
- * Other moderators' changes arrive live — `note.created`, `note.updated` and
- * `note.deleted` (#449). Live notes and deletions that land while the first
- * page is in flight are remembered and merged into that page, so the answer
- * of a request sent before them cannot undo them.
+ * Other moderators' changes arrive live (`note.created`/`updated`/`deleted`). Live notes and
+ * deletions that land while the first page is in flight are merged into it, so the answer of
+ * an earlier request cannot undo them.
  *
- * A failed load and a failed mutation are separate states (#448): only the
- * load banner offers «Повторить» (which reloads the list); a failed send,
- * edit or delete says which action failed and leaves the list as it is.
+ * A failed load and a failed mutation are separate states: only the load banner offers
+ * «Повторить»; a failed send, edit or delete says which action failed and keeps the list.
  */
 export function NotesSection({ playerId, me }: { playerId: string; me: Viewer | null }) {
   const [notes, setNotes] = useState<PlayerNote[]>([]);

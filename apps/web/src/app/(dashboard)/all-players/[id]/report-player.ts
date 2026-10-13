@@ -9,8 +9,7 @@ export interface ReportSubmitPayload {
 }
 
 /**
- * Builds the `POST /api/v1/reports` request body: trims the report text and
- * de-duplicates the attached evidence ids (submission order is preserved).
+ * Builds the `POST /api/v1/reports` request body: trims the text and de-duplicates evidence ids.
  */
 export function buildReportPayload(
   serverId: string,
@@ -68,8 +67,7 @@ const REPORT_ERROR_TEXT: Record<string, string> = {
 };
 
 /**
- * Maps a `POST /api/v1/reports` failure to a Russian message (#466), the
- * counterpart of {@link mapUploadError} for the submission itself.
+ * Maps a `POST /api/v1/reports` failure to a Russian message, counterpart of {@link mapUploadError}.
  */
 export function mapReportError(status: number, errorCode?: string): string {
   if (status === 401) return 'Сессия истекла, перезайдите в панель';

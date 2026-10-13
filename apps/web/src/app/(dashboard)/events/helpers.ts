@@ -18,7 +18,6 @@ export const EXPORT_ROW_LIMIT = 50_000;
 /** API limit for `playerQuery` (apps/api/src/routes/events.ts). */
 export const PLAYER_QUERY_MAX_LENGTH = 128;
 
-/** API limit for one `kind` value (apps/api/src/routes/events.ts). */
 const KIND_MAX_LENGTH = 64;
 
 type OrderDir = 'asc' | 'desc';
@@ -61,12 +60,11 @@ export interface EventFilters extends PeriodFilters<CommonDatePreset> {
   servers: string[];
   kinds: string[];
   playerQuery: string;
-  /** Filters events whose payload carries this `rule_id` (BANNAME-3 «Срабатывания» link). */
+  /** Filters events whose payload carries this `rule_id` («Срабатывания» link). */
   ruleId: string;
   order: OrderDir;
 }
 
-/** Russian labels of every event type in `EVENT_TYPES`; the kind filter always offers these. */
 const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'server.ready', label: 'Сервер готов' },
   { value: 'server.stopped', label: 'Сервер остановлен' },

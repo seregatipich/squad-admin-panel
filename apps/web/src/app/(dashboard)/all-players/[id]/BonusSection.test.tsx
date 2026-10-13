@@ -81,12 +81,10 @@ describe('BonusSection — race between loadMore() and a filter-driven load() (#
     fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
     await vi.waitFor(() => expect(listCalls).toBe(2));
 
-    // Apply a new filter while loadMore() is still in flight.
     fireEvent.click(screen.getByRole('button', { name: /применить/i }));
     await screen.findByText('filtered comment');
     expect(screen.queryByText('initial comment')).not.toBeInTheDocument();
 
-    // Now the stale loadMore() response finally arrives.
     staleLoadMore.resolve(
       new Response(
         JSON.stringify({ items: [{ ...firstPage.items[0], id: 99 }], next_cursor: null }),

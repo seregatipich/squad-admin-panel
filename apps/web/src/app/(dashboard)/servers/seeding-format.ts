@@ -1,8 +1,4 @@
-/**
- * Pure formatting helpers for the seeding progress shown on the servers list
- * (`page.tsx`) (SEED-1, #140). Kept free of React/DOM so the "N / live_at"
- * string logic is unit-testable on its own.
- */
+/** Pure formatting helpers for the seeding progress on the servers list; free of React/DOM so they are unit-testable. */
 
 export interface SeedingSummary {
   state: 'seeding' | 'live' | 'unknown';

@@ -57,8 +57,7 @@ describe('ClanSettingsPanel', () => {
   });
 
   it('keeps unsaved edits when the parent re-renders with an equal but new initial object', () => {
-    // Страница клана перерисовывается каждую секунду (тикер длительности сессий)
-    // и передаёт `initial` свежим литералом.
+    // Страница клана перерисовывается каждую секунду и передаёт `initial` свежим литералом.
     vi.stubGlobal('fetch', mockFetch({}));
     const { rerender } = render(
       <ClanSettingsPanel clanId="clan-1" initial={INITIAL} servers={[]} onSaved={vi.fn()} />,

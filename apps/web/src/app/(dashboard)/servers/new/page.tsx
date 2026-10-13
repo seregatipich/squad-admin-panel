@@ -44,11 +44,7 @@ interface CreateResponse {
   status: string;
 }
 
-/**
- * Числовые поля мастера хранят сырую строку: `Number('')` равно 0, и пустое
- * поле уходило бы в API нулём. В число строки превращает {@link readNumbers}
- * при отправке.
- */
+/** Числовые поля мастера хранят сырую строку (`Number('')` равно 0); в числа её превращает {@link readNumbers} при отправке. */
 const DEFAULT_PORTS = {
   game_port: '7787',
   query_port: '27165',
@@ -180,8 +176,7 @@ export default function NewServerWizard() {
   const [submitting, setSubmitting] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Closes a still-open install-progress socket on unmount (route change,
-  // back navigation) so it does not keep running against an unmounted page.
+  // Closes a still-open install-progress socket on unmount.
   useEffect(() => {
     return () => {
       wsRef.current?.close();
@@ -255,9 +250,7 @@ export default function NewServerWizard() {
       setError('Потеряно соединение с API');
       setStep('error');
     };
-    // A close without a prior `done`/`error` frame (dropped connection, or the
-    // backend replaying only a terminal snapshot) must not leave the wizard
-    // stuck on "Установка…" with no way forward (#660).
+    // A close without a prior `done`/`error` frame (dropped connection, terminal-only replay) must not leave the wizard stuck on "Установка…".
     ws.onclose = () => {
       if (done || wsRef.current !== ws) return;
       setError('Соединение с установкой закрылось раньше отчёта о завершении');
@@ -581,12 +574,7 @@ export default function NewServerWizard() {
   );
 }
 
-/**
- * Числовое поле мастера: порт или предел игроков.
- *
- * Отдельный компонент остаётся ради пяти одинаковых полей подряд — вместе они
- * держат один формат ввода, и разъехаться им нельзя.
- */
+/** Числовое поле мастера: порт или предел игроков. Пять одинаковых полей держат один формат ввода. */
 function PortField({
   label,
   value,

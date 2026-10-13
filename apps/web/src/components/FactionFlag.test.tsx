@@ -25,8 +25,7 @@ describe('FactionFlag', () => {
     expect(fills(faction)).toHaveLength(rects);
   });
 
-  // "us" hides in «Australian» and "uk" in «Ukrainian»; both factions used to be
-  // matched by the US and UK abbreviations that sit earlier in the list.
+  // "us" hides in «Australian» and "uk" in «Ukrainian»: neither must match the earlier US/UK abbreviations.
   it('does not give Ukrainian Ground Forces the British flag', () => {
     expect(fills('Ukrainian Ground Forces')).toEqual(['#4a7ab8', '#d8b848']);
   });

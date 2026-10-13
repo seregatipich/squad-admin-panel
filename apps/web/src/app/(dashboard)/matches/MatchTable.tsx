@@ -34,9 +34,7 @@ import {
 } from './helpers';
 
 /**
- * Исход команды подкрашивает бейдж с тикетами. Цвет здесь только ускоряет
- * просмотр: кто победил, сказано словами в колонке «Победитель», поэтому строка
- * без подсветки ничего не теряет (дизайн-система, §5).
+ * Исход команды подкрашивает бейдж; кто победил, сказано словами в колонке «Победитель» (§5).
  */
 const TEAM_TONE: Record<PillTone, BadgeTone> = {
   winner: 'good',
@@ -44,7 +42,6 @@ const TEAM_TONE: Record<PillTone, BadgeTone> = {
   neutral: 'neutral',
 };
 
-/** Как читается направление сортировки колонок списка матчей. */
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
   asc: 'по возрастанию',
   desc: 'по убыванию',
@@ -71,7 +68,6 @@ function TicketBadge({
   );
 }
 
-/** Sortable match table with its loading and empty states. */
 export function MatchTable({
   items,
   loading,
@@ -85,7 +81,6 @@ export function MatchTable({
 }: {
   items: MatchListItem[];
   loading: boolean;
-  /** The list request failed: an empty list then means "unknown", not "no matches". */
   failed: boolean;
   filters: MatchFilters;
   filtersApplied: boolean;
@@ -165,10 +160,8 @@ export function MatchTable({
 }
 
 /**
- * One row of {@link MatchTable}, split out and memoized so the once-a-second
- * `now` tick (kept alive while any match is still open) only re-renders the
- * open match's own row instead of the whole table — a closed match's row
- * never reads `now`, so its rendered output cannot change when it ticks.
+ * One row of {@link MatchTable}, memoized so the once-a-second `now` tick only re-renders the
+ * open match's row: a closed match's row never reads `now`.
  */
 const MatchRow = memo(
   function MatchRow({

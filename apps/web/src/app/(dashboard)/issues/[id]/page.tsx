@@ -56,11 +56,8 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
     // request may write state.
     const requestId = ++loadRequestId.current;
     setError(null);
-    // Route params are decoded by Next.js before this ever runs — a route
-    // segment can smuggle an encoded slash, so a raw `id` must never reach a
-    // fetch path (it could then address an unrelated same-origin API route).
-    // The API rejects anything but a UUID here anyway (`idParam` in
-    // apps/api/src/routes/issues.ts), so an invalid id is refused up front.
+    // Route params arrive decoded, so an id with an encoded slash could address an unrelated
+    // same-origin API route; refuse non-UUIDs up front (the API rejects them too).
     if (!UUID_RE.test(id)) {
       setError('Некорректный идентификатор тикета');
       return;
@@ -156,10 +153,7 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
   }
 
   const canManage = me?.can_manage_issues ?? false;
-  // The state (open/closed) can be changed by the ticket's own author too —
-  // matches the API's `isAuthor || canManage` check in
-  // apps/api/src/routes/issues.ts (PATCH /api/v1/issues/:id). Only assignee
-  // changes require canManage there.
+  // The author may also change the state (API: `isAuthor || canManage`); only assignee changes need canManage.
   const isAuthor = me?.player_id === issue.author_player_id;
   const canChangeState = canManage || isAuthor;
   const viewer = me ? { player_id: me.player_id, can_manage_issues: canManage } : null;
@@ -288,10 +282,7 @@ export default function IssueTicketPage({ params }: { params: Promise<{ id: stri
   );
 }
 
-/**
- * Метка тикета: цвет приходит из базы, поэтому `Badge` с его перечисленными
- * тонами здесь не подходит — форма и кегль всё равно повторяют пилюлю (§1).
- */
+/** Метка тикета: цвет приходит из базы, поэтому `Badge` с фиксированными тонами не подходит. */
 function IssueLabelChip({ label }: { label: IssueLabel }) {
   return (
     <span

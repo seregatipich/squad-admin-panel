@@ -17,11 +17,9 @@ export interface RequestOptions<T = unknown> extends Omit<RequestInit, 'body'> {
    */
   json?: unknown;
   /**
-   * Abort the request after this many milliseconds, in addition to the
-   * caller's `signal` when there is one. Without it a read (GET/HEAD) is
-   * bounded by {@link API_TIMEOUT_MS} unless the caller passes its own
-   * `signal`, and any other method is not bounded at all; `null` removes the
-   * bound from a read too.
+   * Abort after this many ms, in addition to the caller's `signal`. Without it a read (GET/HEAD) is bounded by
+   * {@link API_TIMEOUT_MS} unless the caller passes its own `signal`; other methods are unbounded; `null` removes
+   * the bound from a read too.
    */
   timeoutMs?: number | null;
   /**
@@ -148,9 +146,8 @@ function requestSignal(opts: RequestOptions<unknown>): AbortSignal | undefined {
 }
 
 /**
- * Issues the request and throws {@link ApiError} for a non-2xx answer. The
- * credentials default (`include`) matches what every panel call has always
- * sent; it is a no-op for the server-side fetch.
+ * Issues the request and throws {@link ApiError} for a non-2xx answer. Credentials default to `include`
+ * (a no-op for the server-side fetch).
  */
 async function request(path: string, opts: RequestOptions<unknown>): Promise<Response> {
   const headers = new Headers(opts.headers ?? {});
@@ -202,11 +199,8 @@ async function decodeBody<T>(res: Response, path: string, opts: RequestOptions<T
 /**
  * Fetches a JSON API endpoint.
  *
- * Server-side (Server Components, route handlers) this targets `API_URL`
- * directly. Client-side (`'use client'` components running in the browser)
- * it issues a same-origin relative request instead: the browser cannot
- * resolve the internal `API_URL` host, but a relative path is forwarded to
- * the API by the Next.js rewrite in `next.config.mjs`.
+ * Server-side this targets `API_URL` directly. Client-side it issues a same-origin relative request, forwarded to
+ * the API by the Next.js rewrite in `next.config.mjs` (the browser cannot resolve the internal `API_URL` host).
  *
  * A read is aborted after {@link API_TIMEOUT_MS} unless the caller passes its
  * own `signal` or `timeoutMs`; a mutation is not time-bounded by default.

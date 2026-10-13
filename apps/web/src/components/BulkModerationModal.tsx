@@ -44,11 +44,7 @@ const ACTION_LABEL: Record<BulkActionType, string> = {
   kick: 'Кик',
   ban: 'Бан',
 };
-/**
- * Ban-length choices live in `BanLengthField` (добавлен «свой срок» и
- * часовые пресеты); импорт из этого модуля остаётся рабочим для старых
- * вызывающих.
- */
+/** Ban-length choices live in `BanLengthField`; this keeps old imports working. */
 
 /**
  * Human-readable per-target failure reasons returned in `results[].error`,
@@ -82,20 +78,13 @@ const STEP_LABEL: Record<Step, string> = {
 };
 
 /**
- * Bulk warn/kick/ban over a set of players picked from the live roster
- * (MOD-4, #61). `targets` is null while the modal is closed.
+ * Bulk warn/kick/ban over players picked from the live roster. `targets` is null while the modal is closed.
  *
- * Enforcement sits behind two deliberate steps: a form, then a confirmation
- * screen listing every target. A ban additionally demands the operator type
- * the target count back — the client half of the server's `confirm_bulk`
- * requirement, and the guard against an accidental mass ban. Because the
- * operation is not transactional, the outcome is shown as a modal result
- * screen with the per-target failure reasons rather than a toast.
+ * Enforcement takes two steps: a form, then a confirmation screen listing every target; a ban also demands the operator type the
+ * target count back (the client half of the server's `confirm_bulk`). The operation is not transactional, so the outcome is a modal
+ * result screen with per-target failure reasons.
  *
- * Три экрана живут в одном окне, поэтому шаг назван в его шапке: без этого
- * оператор не понимает, форму он видит, вопрос или уже отчёт. Пока в форме есть
- * набранная причина или идёт запрос, окно не закрывается ни Escape, ни кликом
- * мимо панели — раньше промах мышью бесследно стирал причину и срок.
+ * Три экрана живут в одном окне, поэтому шаг назван в шапке. Пока в форме есть причина или идёт запрос, окно не закрывается ни Escape, ни кликом мимо панели.
  *
  * @param permissions - The caller's `mod:*` catalog keys (from
  *   `GET /api/v1/me`). Action types and ban durations the caller cannot use
@@ -163,10 +152,7 @@ export function BulkModerationModal({
     setBatch([]);
   }, [open]);
 
-  // The caller's keys can arrive after mount (`/api/v1/me` races the roster
-  // on the server page), so the defaults are re-derived whenever they change —
-  // otherwise the state stays pinned to the empty-permission fallback and the
-  // form submits an action or ban length the <select> does not even show.
+  // The caller's keys can arrive after mount (`/api/v1/me` races the roster), so the defaults are re-derived whenever they change.
   useEffect(() => {
     if (!open) return;
     setActionType(defaultActionType);

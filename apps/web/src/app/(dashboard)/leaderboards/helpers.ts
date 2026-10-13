@@ -49,7 +49,7 @@ export interface LeaderboardRow {
 
 type SeasonStatus = 'upcoming' | 'active' | 'closed';
 
-/** A named leaderboard season as returned by `GET /api/v1/seasons` (LEAD-7). */
+/** A named leaderboard season as returned by `GET /api/v1/seasons`. */
 export interface Season {
   id: string;
   name: string;
@@ -59,7 +59,6 @@ export interface Season {
   finalized: boolean;
 }
 
-/** Russian text for the error codes `GET /api/v1/leaderboards` and the auth hooks return. */
 const LEADERBOARD_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла, войдите заново.',
   forbidden: 'Недостаточно прав для просмотра лидербордов.',
@@ -70,10 +69,8 @@ const LEADERBOARD_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Message for a failed leaderboard request: the Russian text of the API's error
- * code (a bare string or a `{ code }` object) when it is known, else the
- * generic status or connection message.
- *
+ * Message for a failed leaderboard request: the Russian text of a known API error code,
+ * else the generic status or connection message.
  * @param error Value caught from the request.
  * @returns Text for the error banner; never a raw API code.
  */
@@ -286,8 +283,7 @@ export function currentPeriodStart(period: Period, now: Date = new Date()): stri
     case 'month':
       return `${today.slice(0, 7)}-01`;
     default:
-      // `season` has no clock-derivable start: it is a named interval stored
-      // server-side, resolved from GET /api/v1/seasons (LEAD-7, #178).
+      // `season` has no clock-derivable start: it is resolved from GET /api/v1/seasons.
       return '';
   }
 }
@@ -412,7 +408,6 @@ export function visibleColumns(combatAvailable: boolean, economyAvailable = fals
   });
 }
 
-/** Тон бейджа для призовых мест: 1 — акцент, 2 — тёплый, 3 — нейтральный. */
 export function rankBadgeTone(rank: number): 'accent' | 'warn' | 'neutral' | null {
   if (rank === 1) return 'accent';
   if (rank === 2) return 'warn';
@@ -478,7 +473,7 @@ export function periodRangeLabel(period: Period, periodStart: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Seasons (LEAD-7, #178)
+// Seasons
 // ---------------------------------------------------------------------------
 
 const seasonDateFmt = new Intl.DateTimeFormat('ru-RU', {

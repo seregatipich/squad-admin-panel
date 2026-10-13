@@ -26,7 +26,7 @@ import {
 import { apiResult } from '@/lib/api';
 import { useSectionResource } from '@/lib/use-section-resource';
 
-/** Mirrors the `Season` payload of `GET /api/v1/seasons` (LEAD-7, #178). */
+/** Mirrors the `Season` payload of `GET /api/v1/seasons`. */
 export interface Season {
   id: string;
   name: string;
@@ -99,13 +99,8 @@ function formatRange(season: Season): string {
 }
 
 /**
- * Season management (LEAD-7, #178).
- *
- * Mutations are gated on the `can_edit_roles` capability, which
- * `GET /api/v1/me` does not expose. The page therefore follows the
- * self-hide-on-403 idiom used by `reports/ReportsAnalytics.tsx` and
- * `settings/ban-sources/PublicationSection.tsx`: the management controls render
- * optimistically and disappear for good the first time the API answers 403.
+ * Season management. Mutations are gated on `can_edit_roles`, which `GET /api/v1/me` does not expose, so the controls render
+ * optimistically and disappear for good the first time the API answers 403 (as in `reports/ReportsAnalytics.tsx`).
  */
 const NO_SEASONS: Season[] = [];
 
@@ -130,10 +125,7 @@ export default function SeasonsSettingsPage() {
   }
 
   function startEdit(season: Season) {
-    // A closed season isn't editable through this form (see the "Изменить"
-    // button's condition below): the status Select only offers
-    // Запланирован/Активный, so silently coercing 'closed' to 'upcoming'
-    // here would reopen the season the moment its name was edited (#721).
+    // A closed season is not editable here: the status Select offers only Запланирован/Активный, so coercing 'closed' to 'upcoming' would reopen it on rename.
     if (season.status === 'closed') return;
     setEditingId(season.id);
     setError(null);

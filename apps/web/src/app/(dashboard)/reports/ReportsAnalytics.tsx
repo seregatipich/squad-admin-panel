@@ -64,7 +64,7 @@ interface AppliedQuery {
 }
 
 /**
- * REPORT-5 (#115) reports analytics view: SLA/status breakdowns, trend,
+ * Reports analytics view: SLA/status breakdowns, trend,
  * top targets/reporters, CSV export. Gated by `can_handle_reports` on the
  * server; this component self-hides (renders nothing) on 401/403 so
  * non-handlers never see it, matching the other player-card/panel sections.

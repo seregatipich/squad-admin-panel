@@ -186,8 +186,7 @@ describe('period navigation', () => {
     expect(currentPeriodStart('day', NOW)).toBe('2026-07-05');
     expect(currentPeriodStart('week', NOW)).toBe(isoWeekStart('2026-07-05'));
     expect(currentPeriodStart('month', NOW)).toBe('2026-07-01');
-    // LEAD-7 (#178): a season is a named interval stored server-side, so it has
-    // no clock-derivable start. It used to be faked as the calendar year.
+    // A season is a named interval stored server-side, so it has no clock-derivable start.
     expect(currentPeriodStart('season', NOW)).toBe('');
     expect(currentPeriodStart('alltime', NOW)).toBe('');
   });

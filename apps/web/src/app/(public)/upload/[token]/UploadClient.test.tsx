@@ -203,7 +203,7 @@ describe('UploadClient', () => {
     expect(FakeXhr.aborted).toBe(1);
   });
 
-  // #756: the token is single-use, so a second file must never race the first.
+  // The token is single-use, so a second file must never race the first.
   it('ignores a second dropped file while an upload is in flight', async () => {
     render(<UploadClient token="tok-1" />);
     await userEvent.upload(screen.getByTestId('upload-input'), pngFile());

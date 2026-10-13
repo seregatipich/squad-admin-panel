@@ -26,9 +26,8 @@ import {
 } from '../../moderation/teamkills/helpers';
 
 /**
- * «Тимкиллы» player-card block: counters, moderation summary and the latest
- * events. The body is validated before rendering (#456) and a retry re-runs
- * the load effect, whose cleanup aborts the previous request (#451).
+ * «Тимкиллы» player-card block: counters, moderation summary and latest events. The body is
+ * validated before rendering and a retry re-runs the load effect, whose cleanup aborts the previous request.
  */
 export function PlayerTeamkillsSection({ playerId }: { playerId: string }) {
   const { data, loading, hidden, errorMessage, refresh } = useSectionResource(
