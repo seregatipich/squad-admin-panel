@@ -17,7 +17,7 @@ import {
   createRoleExpiryDeps,
   type RoleExpiryTickDeps,
   runRoleExpiryTick,
-} from '../../../workers/role-expirer/src/tick.js';
+} from '../../../workers/src/role-expirer/tick.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { auditLogMark, waitForAuditRows } from '../helpers/audit-since.js';
