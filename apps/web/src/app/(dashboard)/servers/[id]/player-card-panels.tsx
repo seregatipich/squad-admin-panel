@@ -74,6 +74,51 @@ function PanelBody<T extends readonly unknown[]>({
 
 const fmt = (iso: string) => formatAbsolute(iso, 'ru-RU') ?? iso;
 
+/* -------------------- Кастомные сводки вкладок -------------------- */
+
+/**
+ * Частотный разбор по произвольному полю строк — «кастом логика» вкладок:
+ * список событий один, а вопросы к нему разные (чем убивает, кто убивает,
+ * в каком канале пишет). Агрегация считается на клиенте из уже загруженных
+ * строк, лишних запросов вкладка не делает.
+ */
+function topCounts<T>(
+  rows: readonly T[],
+  pick: (row: T) => string | null,
+): Array<[string, number]> {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = pick(row) ?? '—';
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/** Бар-чарт топ-значений: подпись слева, полоска и счётчик справа. */
+function TopBreakdown({ title, entries }: { title: string; entries: Array<[string, number]> }) {
+  if (entries.length === 0) return null;
+  const max = entries[0][1];
+  return (
+    <div className="min-w-0 flex-1 rounded-ctl border border-line bg-raised/50 p-2.5">
+      <p className="mb-1.5 text-2xs font-medium uppercase tracking-[0.08em] text-ink-3">{title}</p>
+      <ul className="space-y-1">
+        {entries.slice(0, 5).map(([label, count]) => (
+          <li key={label} className="flex items-center gap-2 text-xs">
+            <span className="min-w-0 flex-1 truncate text-ink-2" title={label}>
+              {label}
+            </span>
+            <span
+              className="h-1.5 shrink-0 rounded-sm bg-accent/70"
+              style={{ width: `${Math.max(8, Math.round((count / max) * 72))}px` }}
+            />
+            <span className="shrink-0 tabular-nums text-ink-3">{count}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /* ------------------------------ Чат ------------------------------ */
 
 interface ChatItem {
@@ -91,28 +136,69 @@ const SCOPE_LABEL: Record<string, string> = {
   admin: 'админам',
 };
 
+/** Чипы фильтра чата: '' — все сообщения, иначе конкретный канал. */
+const CHAT_SCOPE_FILTERS = [
+  { value: '', label: 'Все' },
+  { value: 'all', label: 'Общий' },
+  { value: 'team', label: 'Командный' },
+  { value: 'squad', label: 'Отрядный' },
+  { value: 'admin', label: 'Админский' },
+] as const;
+
 export function ChatPanel({ playerId }: { playerId: string }) {
+  const [scope, setScope] = useState('');
   const state = usePanelData(
     playerId,
     `/api/v1/chat/messages?playerId=${playerId}&limit=50`,
     (body) => (body as { items?: ChatItem[] }).items ?? [],
   );
   return (
-    <PanelBody state={state} emptyText="Сообщений нет.">
-      {(items) => (
-        <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Сообщения игрока">
-          {items.map((m) => (
-            <li key={m.id} className="rounded-ctl border border-line bg-raised px-2.5 py-1.5">
-              <p className="text-sm text-ink">{m.message}</p>
-              <p className="mt-0.5 text-2xs text-ink-4">
-                {fmt(m.sentAt)} · {SCOPE_LABEL[m.scope] ?? m.scope}
-                {m.source === 'panel' ? ' · из панели' : ''}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </PanelBody>
+    <div className="space-y-2">
+      <fieldset className="flex flex-wrap gap-1">
+        <legend className="sr-only">Фильтр каналов чата</legend>
+        {CHAT_SCOPE_FILTERS.map((filter) => {
+          const active = scope === filter.value;
+          return (
+            <button
+              key={filter.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setScope(active ? '' : filter.value)}
+              className={`rounded-sm border px-2 py-0.5 text-2xs font-medium transition-colors ${
+                active
+                  ? 'border-accent bg-accent-dim text-accent-ink'
+                  : 'border-line bg-raised text-ink-3 hover:border-line-2 hover:text-ink-2'
+              }`}
+            >
+              {filter.label}
+            </button>
+          );
+        })}
+      </fieldset>
+      <PanelBody state={state} emptyText="Сообщений нет.">
+        {(items) => {
+          const filtered = scope === '' ? items : items.filter((m) => m.scope === scope);
+          if (filtered.length === 0) {
+            return (
+              <p className="py-6 text-center text-xs text-ink-3">В этом канале сообщений нет.</p>
+            );
+          }
+          return (
+            <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Сообщения игрока">
+              {filtered.map((m) => (
+                <li key={m.id} className="rounded-ctl border border-line bg-raised px-2.5 py-1.5">
+                  <p className="text-sm text-ink">{m.message}</p>
+                  <p className="mt-0.5 text-2xs text-ink-4">
+                    {fmt(m.sentAt)} · {SCOPE_LABEL[m.scope] ?? m.scope}
+                    {m.source === 'panel' ? ' · из панели' : ''}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          );
+        }}
+      </PanelBody>
+    </div>
   );
 }
 
@@ -154,45 +240,67 @@ export function CombatPanel({ playerId, kind }: { playerId: string; kind: Combat
   return (
     <PanelBody state={state} emptyText={COMBAT_EMPTY[kind]}>
       {(rows) => (
-        <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Боевые события">
-          {rows.map((row) => {
-            const icon = weaponIconSrc(row.weapon);
-            return (
-              <li
-                key={row.id}
-                className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
-              >
-                <span className="flex min-w-0 items-center gap-2 text-sm text-ink">
-                  {icon ? (
-                    // biome-ignore lint/performance/noImgElement: static icon from public/
-                    <img
-                      src={icon}
-                      alt={row.weapon ?? ''}
-                      title={row.weapon ?? ''}
-                      width={32}
-                      height={16}
-                      className="h-4 w-8 shrink-0 object-contain"
-                    />
-                  ) : null}
-                  <span className="min-w-0 truncate">
-                    {kind === 'deaths'
-                      ? `убил ${row.attacker?.current_name ?? '—'}`
-                      : `жертва ${row.victim?.current_name ?? '—'}`}
-                    {row.weapon && !icon ? (
-                      <span className="text-ink-3"> · {row.weapon}</span>
+        <div className="space-y-2">
+          {/* Сводка по уже загруженным строкам: фраги — чем убивает, смерти
+              — кто чаще убивает и из чего, тимкиллы — по жертвам. */}
+          <div className="flex flex-wrap gap-2">
+            <TopBreakdown
+              title={kind === 'deaths' ? 'Из чего убивают' : 'Оружие'}
+              entries={topCounts(rows, (row) => row.weapon)}
+            />
+            {kind === 'deaths' ? (
+              <TopBreakdown
+                title="Кто убивает"
+                entries={topCounts(rows, (row) => row.attacker?.current_name ?? null)}
+              />
+            ) : null}
+            {kind === 'teamkills' ? (
+              <TopBreakdown
+                title="Жертвы"
+                entries={topCounts(rows, (row) => row.victim?.current_name ?? null)}
+              />
+            ) : null}
+          </div>
+          <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Боевые события">
+            {rows.map((row) => {
+              const icon = weaponIconSrc(row.weapon);
+              return (
+                <li
+                  key={row.id}
+                  className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-sm text-ink">
+                    {icon ? (
+                      // biome-ignore lint/performance/noImgElement: static icon from public/
+                      <img
+                        src={icon}
+                        alt={row.weapon ?? ''}
+                        title={row.weapon ?? ''}
+                        width={32}
+                        height={16}
+                        className="h-4 w-8 shrink-0 object-contain"
+                      />
                     ) : null}
-                    {row.isTeamkill && kind !== 'teamkills' ? (
-                      <span className="text-crit-ink"> · тимкилл</span>
-                    ) : null}
+                    <span className="min-w-0 truncate">
+                      {kind === 'deaths'
+                        ? `убил ${row.attacker?.current_name ?? '—'}`
+                        : `жертва ${row.victim?.current_name ?? '—'}`}
+                      {row.weapon && !icon ? (
+                        <span className="text-ink-3"> · {row.weapon}</span>
+                      ) : null}
+                      {row.isTeamkill && kind !== 'teamkills' ? (
+                        <span className="text-crit-ink"> · тимкилл</span>
+                      ) : null}
+                    </span>
                   </span>
-                </span>
-                <span className="shrink-0 text-2xs tabular-nums text-ink-4">
-                  {fmt(row.occurredAt)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                  <span className="shrink-0 text-2xs tabular-nums text-ink-4">
+                    {fmt(row.occurredAt)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </PanelBody>
   );
