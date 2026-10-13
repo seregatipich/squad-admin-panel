@@ -27,10 +27,8 @@ let viewerRoleId: string;
 const TEST_PLAYER_A = testSteamId(800001);
 const TEST_PLAYER_B = testSteamId(800002);
 const TEST_PLAYER_C = testSteamId(800003);
-// A dedicated, always-Owner backup player: migration 0107's last-Owner guard
-// trigger means the "Owner-lockout invariant" tests below (and this suite's
-// own afterEach, which unconditionally clears every test player's role) can
-// no longer assume the target DB happens to already host a real Owner.
+// A dedicated, always-Owner backup player: migration 0107's last-Owner guard trigger means the
+// "Owner-lockout invariant" tests and the afterEach that clears every test player's role cannot assume a real Owner exists.
 const BACKUP_OWNER_STEAM = testSteamId(800099);
 const createdRoleIds: string[] = [];
 const playerIds = new Map<bigint, string>();
@@ -77,12 +75,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // BACKUP_OWNER_STEAM is intentionally never deleted: by the time this runs
-  // it is the DB's only remaining Owner, and migration 0107's guard trigger
-  // rejects both role_id changes and deletes of the last Owner. Harmless to
-  // leave behind — every environment that runs this suite (CI's ephemeral
-  // service containers, scripts/new-test-db.sh) provisions a disposable
-  // database per run.
+  // BACKUP_OWNER_STEAM is never deleted: it is the DB's only remaining Owner and migration 0107's
+  // guard trigger rejects deleting the last Owner; harmless, since every environment provisions a disposable database.
   if (sql) await sql.end({ timeout: 5 });
 });
 
@@ -185,8 +179,7 @@ describeIfDb('Owner-lockout invariant', () => {
     expect(row[0]?.roleId).toBeNull();
   });
 
-  // regression: last-Owner guard counted ALL owners globally → test failed when real Owner present
-  // Fix: snapshot the baseline owner count before mutation and compare relative to it
+  // regression: the last-Owner guard counted ALL owners globally; the test snapshots the baseline owner count and compares relative to it
   it('last-Owner check: count uses live DB state, including any real Owner', async () => {
     // Snapshot the live Owner count BEFORE the test mutates anything. The
     // suite runs against the dev/staging DB which may already host a real

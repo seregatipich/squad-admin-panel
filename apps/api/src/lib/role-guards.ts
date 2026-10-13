@@ -4,12 +4,9 @@ import { eq } from 'drizzle-orm';
 import type { PermissionContext } from './rbac.js';
 
 /**
- * Privilege ceiling for role management, shared by `routes/roles.ts`,
- * `routes/role-members.ts` and `routes/players.ts`: an actor may only grant
- * capabilities they hold themselves, so `can_assign_roles` /
- * `can_edit_roles` can no longer be turned into "everything except Owner" by
- * assigning or editing a stronger role (issue #41, findings #259 and #1237).
- * The system Owner is exempt.
+ * Privilege ceiling for role management, shared by `routes/roles.ts`, `routes/role-members.ts`
+ * and `routes/players.ts`: an actor may only grant capabilities they hold themselves. The system
+ * Owner is exempt.
  */
 
 /**
@@ -20,7 +17,6 @@ import type { PermissionContext } from './rbac.js';
  */
 export type RoleCapability = string;
 
-/** The capability-bearing columns of a `roles` row. */
 interface RoleGrantRow {
   panelAccess: boolean;
   canViewIps: boolean;
@@ -36,17 +32,15 @@ interface RoleGrantRow {
   combatView: boolean;
 }
 
-/** Everything a role grants its members. */
 export interface RoleGrant extends RoleGrantRow {
   squadPermissions: readonly string[];
   permissionKeys: readonly string[];
 }
 
 /**
- * Maps a role flag onto its capability name and the value it takes in a
- * member's {@link PermissionContext}. Flags that `loadUserPermissions` only
- * honours together with `panel_access` are gated the same way here, so a flag
- * that would have no effect is not counted as a grant.
+ * Maps a role flag onto its capability name and the value it takes in a member's
+ * {@link PermissionContext}. Flags that `loadUserPermissions` only honours together with
+ * `panel_access` are gated the same way, so a flag with no effect is not counted as a grant.
  */
 const FLAG_CAPABILITIES: ReadonlyArray<{
   capability: RoleCapability;
@@ -177,10 +171,9 @@ function actorHolds(actor: PermissionContext | undefined, capability: RoleCapabi
 }
 
 /**
- * Privilege ceiling: the capabilities in `capabilities` the actor does not
- * hold. The system Owner holds everything, so the result is always empty for
- * an Owner actor. API-token actors are compared against their token-narrowed
- * context, so a token can never grant more than its scopes.
+ * Privilege ceiling: the capabilities in `capabilities` the actor does not hold. The system Owner holds
+ * everything; API-token actors are compared against their token-narrowed context, so a token can
+ * never grant more than its scopes.
  *
  * @param capabilities - what is about to be granted.
  * @param actor - the acting user's (possibly token-narrowed) context;
@@ -200,9 +193,8 @@ export function capabilitiesBeyondActor(
 }
 
 /**
- * Response body for a request refused by the privilege ceiling. The offending
- * capabilities are listed under `capabilities` and, for clients of the role
- * hierarchy refusals (`role-hierarchy.ts`), under `missing` as well.
+ * Response body for a request refused by the privilege ceiling. The offending capabilities are
+ * listed under `capabilities` and, like role-hierarchy refusals (`role-hierarchy.ts`), under `missing`.
  */
 export function roleCeilingError(beyond: readonly RoleCapability[]): {
   error: 'role_exceeds_actor_permissions';

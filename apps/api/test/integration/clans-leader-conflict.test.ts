@@ -7,7 +7,7 @@ import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
 /**
- * #29 (follow-up D of #14): a check_violation (23514) raised by the deferred
+ * A check_violation (23514) raised by the deferred
  * clan_members_single_leader trigger while adding a member is answered with a
  * 409 leader_conflict, not a 500. No HTTP input can reach the trigger (the
  * body forbids member_role 'leader'), so the violation is injected at the

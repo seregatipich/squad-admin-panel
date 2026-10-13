@@ -141,7 +141,7 @@ describe('install/delete routes reset the progress buffer (#72)', () => {
 
     // The route answers 200 while the install keeps running in the background
     // and writes to the database. Let it reach its final line before the test
-    // ends, or it is still querying when afterAll closes the client (#114).
+    // ends, or it is still querying when afterAll closes the client.
     await awaitInstallFinished(id);
   });
 

@@ -12,13 +12,10 @@ export function requestAuditActor(req: FastifyRequest): AuditActor {
 }
 
 /**
- * Builds and appends the `audit_log` row of one request from its
- * `config.audit` declaration and `req.auditSnapshots`.
- *
- * Both the declarative `onResponse` hook (`plugins/audit.ts`) and the handlers
- * that must commit the row atomically with their change
- * ({@link auditRequestInTransaction}) write through this one function, so a
- * route's row has the same shape wherever it was written.
+ * Builds and appends the `audit_log` row of one request from its `config.audit`
+ * declaration and `req.auditSnapshots`. Both the `onResponse` hook
+ * (`plugins/audit.ts`) and {@link auditRequestInTransaction} write through this
+ * function, so a route's row has the same shape wherever it was written.
  *
  * @param db - The database client, or the mutating transaction.
  * @param req - Request of a route that declares `config.audit: { action, resource }`.
@@ -44,8 +41,7 @@ export async function writeRequestAudit(
     actionType: req.auditSnapshots?.action ?? auditCfg.action,
     targetType: auditCfg.resource,
     targetId: req.auditSnapshots?.targetId ?? extractTargetId(req.params),
-    // Routes opt in by assigning `req.auditSnapshots` in the handler; when
-    // they don't, these stay undefined and writeAuditEntry stores null.
+    // Routes opt in by assigning `req.auditSnapshots`; otherwise these stay undefined and null is stored.
     before: req.auditSnapshots?.before,
     after: req.auditSnapshots?.after,
     context: {

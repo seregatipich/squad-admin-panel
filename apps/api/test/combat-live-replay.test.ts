@@ -76,7 +76,7 @@ async function connect(combatView?: boolean): Promise<{ ws: WebSocket; received:
     if (frame.type === 'combat.event') received.push(frame);
   });
   await new Promise<void>((resolve) => ws.on('open', () => resolve()));
-  // combat.event is opt-in (#69): the client subscribes, and the tail is replayed then.
+  // combat.event is opt-in: the client subscribes, and the tail is replayed then.
   ws.send(JSON.stringify({ type: 'subscribe', events: ['combat.event'] }));
   await waitFor(() => subscribed);
   return { ws, received };
@@ -182,8 +182,6 @@ describe('/api/v1/ws/live combat replay buffer', () => {
     };
     const denied = await connectRecordingTypes(false);
     const allowed = await connectRecordingTypes(true);
-    // `combat.vehicle` is an opt-in frame (routes/live.ts, #40): both sockets ask for it,
-    // and only the combat:view one may get it.
     const subscribe = JSON.stringify({ type: 'subscribe', events: ['combat.vehicle'] });
     denied.ws.send(subscribe);
     allowed.ws.send(subscribe);

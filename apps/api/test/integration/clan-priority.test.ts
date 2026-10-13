@@ -239,8 +239,6 @@ describeIfDb('PUT /api/v1/clans/:id/members/:playerId/priority', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  // Audit #125 — like adding and removing members, a deputy may act on
-  // rank-and-file members only: not on the leader, another deputy or itself.
   it('lets a deputy toggle only rank-and-file members', async () => {
     const clan = await seedClan({ leaderHasPriority: true });
     const deputy = await seedPlayer('ЗаместительПриоритета');

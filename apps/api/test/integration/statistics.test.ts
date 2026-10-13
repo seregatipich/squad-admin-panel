@@ -317,7 +317,6 @@ describeIfDb('GET /api/v1/statistics', () => {
   it('regroups the daily rows into ISO weekday buckets', async () => {
     const res = await fetchStatistics(`?from=${FROM}&to=${TO}&servers=${SERVER_A}`);
     const body = res.json() as StatisticsBody;
-    // 2026-06-01 is a Monday, 2026-06-02 a Tuesday.
     expect(valueAt(body.population.by_weekday, SERVER_A, '1')).toBe(10);
     expect(valueAt(body.population.by_weekday, SERVER_A, '2')).toBe(20);
     expect(valueAt(body.population.by_weekday, SERVER_A, '3')).toBe(0);
@@ -474,13 +473,9 @@ describeIfDb('GET /api/v1/statistics', () => {
     const serverD = '019e0000-0000-7000-8000-0000000980c4';
     await seedClippedSessions(serverD, 'stats-server-d');
 
-    // Last case of the file: dropping the pool's connections leaves dead ones in
-    // it, which fail the next statement that picks one up.
-    // Pooled connections take the database default only when they connect, so
-    // an admin connection drops every one of them (the pool's own connection
-    // would exclude itself and be reused). A burst of parallel statements then
-    // makes the pool discard the dead ones and reconnect, and the zone every
-    // pooled connection reports is asserted before the request runs.
+    // Last case of the file: a pooled connection takes the database default only when it connects, so
+    // an admin connection drops every pooled one; a burst of parallel statements then makes the pool
+    // reconnect, and the zone each connection reports is asserted before the request runs.
     const databaseRows = (await h.db.execute(
       sql`SELECT current_database() AS name`,
     )) as unknown as Array<{ name: string }>;

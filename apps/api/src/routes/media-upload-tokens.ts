@@ -9,14 +9,13 @@ import { requestUser } from '../lib/request-user.js';
 import { entityExists } from './media-links.js';
 
 /**
- * VIDEO-3 (#159) — minting half of the delegated-upload flow. Issues a
- * one-time credential that lets an outside player upload a single file with no
- * panel session at all, optionally pre-bound to the evidence target so the
- * upload files itself into the right case.
+ * Minting half of the delegated-upload flow. Issues a one-time credential that lets an outside
+ * player upload a single file with no panel session at all, optionally pre-bound to the evidence
+ * target so the upload files itself into the right case.
  *
- * The raw token leaves the process exactly once, in this response body: it is
- * hashed on the way into the database and deliberately kept out of the audit
- * trail, which records only the token's id.
+ * The raw token leaves the process exactly once, in this response body: it is hashed on the way
+ * into the database and deliberately kept out of the audit trail, which records only the token's
+ * id.
  */
 const mediaUploadTokensRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

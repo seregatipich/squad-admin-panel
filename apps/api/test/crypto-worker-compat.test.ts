@@ -16,7 +16,6 @@ import { encrypt, serialize } from '../src/lib/crypto.js';
  * `@squad/shared-config`. The package's own tests encrypt with a local copy of
  * the cipher; this file pins the real `encrypt()` + `serialize()` of the API
  * against the shared reader, the path ban-sync, rcon, discord and log-ingest take:
- * `bytea` column -> `deserializeBlob` -> `decryptString`.
  */
 const key = randomBytes(32);
 

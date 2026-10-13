@@ -13,9 +13,7 @@ const READY_CHECK_TIMEOUT_MS = 1_000;
 const READY_CACHE_TTL_MS = 2_000;
 
 interface HealthPluginOptions {
-  /** Per-check timeout for `/ready`; defaults to {@link READY_CHECK_TIMEOUT_MS}. */
   readyCheckTimeoutMs?: number;
-  /** How long a `/ready` verdict is reused; defaults to {@link READY_CACHE_TTL_MS}. */
   readyCacheTtlMs?: number;
 }
 
@@ -23,7 +21,6 @@ interface HealthPluginOptions {
 type ReadyStatus = 'ok' | 'degraded' | 'unavailable';
 
 interface ReadyVerdict {
-  /** False only when a hard dependency (Postgres, Redis) failed. */
   ready: boolean;
   body: { status: ReadyStatus; checks: Record<'postgres' | 'redis' | 'bridge', CheckResult> };
 }
@@ -37,7 +34,7 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
   /**
    * Runs one dependency probe bounded by the timeout. `/ready` is public, so
    * the caller only learns `ok`/`fail`; the reason (connection errors, the
-   * bridge socket path, …) goes to the log, never into the response (#70).
+   * bridge socket path, …) goes to the log, never into the response.
    */
   const probe = async (name: string, check: () => Promise<boolean>): Promise<CheckResult> => {
     let timer: NodeJS.Timeout | undefined;
@@ -71,7 +68,7 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
 
   /**
    * Probes Postgres, Redis and the bridge. Reports only ok/fail per check; the
-   * reason for a failure goes to the log, never to the caller (#47).
+   * reason for a failure goes to the log, never to the caller.
    *
    * The panel needs Postgres and Redis for every request, so their failure
    * makes it unavailable. The bridge is only used by host-level operations
@@ -103,7 +100,7 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
   }
 
   // Dependency probe for the reverse proxy's upstream health check and the
-  // deploy gate. The proxy never exposes it to clients (#47). 200 while
+  // deploy gate. The proxy never exposes it to clients. 200 while
   // Postgres and Redis answer (even with the bridge down), 503 otherwise.
   app.get(
     '/ready',

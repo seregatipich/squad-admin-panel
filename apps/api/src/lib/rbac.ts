@@ -13,10 +13,8 @@ import { intersectScopes } from './api-tokens.js';
 
 /**
  * The role capability flags a {@link PermissionContext} carries, in the order
- * `grantsBeyond` reports them. Adding a flag starts here: the context, the
- * `roles` columns the auth query reads, the role-hierarchy check and the token
- * narrowing all derive from this list. `can_manage_infrastructure` is not in
- * it: it only gates catalogue keys and never reaches `req.user`.
+ * `grantsBeyond` reports them. Adding a flag starts here. `can_manage_infrastructure`
+ * is not in it: it only gates catalogue keys and never reaches `req.user`.
  */
 const ROLE_FLAGS = [
   'panelAccess',
@@ -89,20 +87,15 @@ interface CacheEntry {
 }
 
 /**
- * Process-local auth cache keyed by player id: the player's identity
- * ({@link AuthPlayer}) and permission context, read by one query. Entries live
- * {@link TTL_MS}; changes made outside this process (workers editing
- * `players.role_id`, log-ingest renaming a player, a manual row delete) are
- * therefore picked up within that window, while routes that change a role in
- * this process invalidate the entry at once. Session and API-token revocation
- * never wait on this cache: the auth hook resolves the session (Redis, backed
- * by Postgres) and the token row (Postgres) on every request before reading it.
+ * Process-local auth cache keyed by player id: identity ({@link AuthPlayer}) plus
+ * permission context. Entries live {@link TTL_MS}, so changes made outside this
+ * process are picked up within that window; routes that change a role here
+ * invalidate at once. Session and API-token revocation never wait on it.
  *
- * Bounded twice so it cannot grow with every player who ever logged in:
- * expired entries are swept when an entry is stored, and past
- * {@link PERMISSION_CACHE_MAX_ENTRIES} the oldest entry is evicted. Every store
- * re-inserts its key, so Map iteration order (insertion order) is also expiry
- * order and both sweeps stop at the first live entry.
+ * Bounded: expired entries are swept on store and, past
+ * {@link PERMISSION_CACHE_MAX_ENTRIES}, the oldest is evicted. Every store
+ * re-inserts its key, so insertion order is expiry order and both sweeps stop at
+ * the first live entry.
  */
 const cache = new Map<string, CacheEntry>();
 
@@ -139,18 +132,14 @@ const gatedKeys = (...keys: PermissionKey[]): ReadonlySet<PermissionKey> => new 
 const PANEL_PERMS_GATED_BY_ASSIGN = gatedKeys('user:manage_roles');
 const PANEL_PERMS_GATED_BY_EDIT = gatedKeys('role:create', 'role:edit', 'role:delete');
 /**
- * Automation rules run RCON actions as the system actor on every server
- * (#111), so `trigger:edit` is never handed to every `panel_access` user.
- * Role editors keep it (the rules used to be gated by `role:edit`); any other
- * role gets it only through an explicit `role_permissions` row, and an API
- * token only when `trigger:edit` itself is a delegated scope.
+ * Automation rules run RCON actions as the system actor on every server, so
+ * `trigger:edit` goes only to role editors, an explicit `role_permissions` row,
+ * or an API token that delegates it.
  */
 const PANEL_PERMS_GATED_BY_TRIGGER_EDIT = gatedKeys('trigger:edit');
 /**
- * Message templates were edited under `role:edit` before they had their own
- * key, so a role holds `message_template:manage` implicitly only while it may
- * edit roles; any other role gets it through an explicit `role_permissions`
- * grant, without receiving role management with it.
+ * `message_template:manage` is held implicitly only while the role may edit roles;
+ * any other role needs an explicit `role_permissions` grant.
  */
 const PANEL_PERMS_GATED_BY_EDIT_OR_GRANT = gatedKeys('message_template:manage');
 const PANEL_PERMS_GATED_BY_INTEGRATIONS = gatedKeys('integration:manage');
@@ -163,10 +152,9 @@ const PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT = gatedKeys('player:manage_alt_dete
 const PANEL_PERMS_GATED_BY_SQUAD_KICK = gatedKeys('mod:kick', 'mod:warn');
 const PANEL_PERMS_GATED_BY_SQUAD_BAN = gatedKeys('mod:ban_temp', 'mod:ban_perm', 'mod:unban');
 /**
- * Keys that change the host or the servers' files rather than moderate
- * players: the privileged host daemon, the server lifecycle, config and
- * Admins.cfg writes, and API-token minting. `panel_access` alone does not
- * grant them; the role also needs `can_manage_infrastructure` (#36).
+ * Keys that change the host or the servers' files rather than moderate players.
+ * `panel_access` alone does not grant them; the role also needs
+ * `can_manage_infrastructure`.
  */
 export const PANEL_PERMS_GATED_BY_INFRASTRUCTURE = gatedKeys(
   'host:manage',
@@ -231,12 +219,9 @@ type RoleFlagGates = Pick<
  * of the key (derived from `panel_access` or an explicit `role_permissions`
  * row).
  *
- * The live-Squad gate closes the RBAC gap where `mod:kick`/`mod:warn`/
- * `mod:ban_temp`/`mod:ban_perm`/`mod:unban` would otherwise be handed to
- * every `panel_access` user: those five keys additionally require the
- * role's live-Squad `kick`/`ban` permission (`role_squad_permissions`),
- * mirroring the enforcement already applied to `POST
- * /api/v1/external-bans` (`localBanGuard` in `external-bans.ts`).
+ * The live-Squad gate: `mod:kick`/`mod:warn`/`mod:ban_temp`/`mod:ban_perm`/
+ * `mod:unban` additionally require the role's live-Squad `kick`/`ban` permission
+ * (`role_squad_permissions`), mirroring `localBanGuard` in `external-bans.ts`.
  */
 function keyPassesFlagGates(key: PermissionKey, flags: RoleFlagGates): boolean {
   return FLAG_GATES.every(([keys, passes]) => !keys.has(key) || passes(flags));
@@ -311,8 +296,7 @@ export async function loadAuthContext(
 
 /**
  * Returns the cached entry, or loads it. Concurrent misses for one player share
- * a single query: a page load fires a dozen parallel requests, and without this
- * each of them ran its own copy of the query when the entry expired.
+ * a single query.
  */
 async function loadCacheEntry(db: DatabaseClient, playerId: string): Promise<CacheEntry> {
   const hit = cache.get(playerId);
@@ -454,11 +438,8 @@ export function buildRolePermissionContext(
   };
 
   const permissions = derivePanelPermissions(panelAccess, isOwner, gates);
-  // Explicit rows pass the same flag gates as the derived set, so a stray row
-  // can never grant a key the role's flags withhold (#36). The two keys whose
-  // gate is documented as "or an explicit grant" — `trigger:edit` (#111) and
-  // `message_template:manage` (#70) — are the exception: an explicit row is
-  // their intended way to reach a role without also handing it role editing.
+  // Explicit rows pass the same flag gates as the derived set. Only `trigger:edit`
+  // and `message_template:manage` may be granted explicitly without the role editing flag.
   for (const key of explicitKeys) {
     if (!isPermissionKey(key)) continue;
     if (EXPLICITLY_GRANTABLE_GATED_KEYS.has(key) || keyPassesFlagGates(key, gates)) {
@@ -504,9 +485,8 @@ const HIERARCHY_FLAGS: ReadonlyArray<readonly [RoleFlag | 'isOwner', string]> = 
 
 /**
  * Lists every grant `target` carries that `actor` lacks — the role-hierarchy
- * check behind role assignment and role editing (#30): a non-Owner may only
- * hand out, edit or take away a role that fits entirely inside their own
- * permissions, so no chain of assignments or edits can widen what they hold.
+ * check behind role assignment and editing: a non-Owner may only hand out, edit
+ * or take away a role that fits entirely inside their own permissions.
  *
  * @param actor - The acting user's context (token-narrowed when applicable).
  * @param target - The role's context, e.g. from {@link loadRolePermissions}.
@@ -528,27 +508,20 @@ export function grantsBeyond(actor: PermissionContext, target: PermissionContext
 }
 
 /**
- * Narrows a token owner's live role context to what an API token delegates
- * (issue #7). The effective permission set is `role ∩ token.scopes`
- * (`intersectScopes`); every other capability in the context is derived from
- * that narrowed set rather than copied from the role, because ~70 route
- * guards authorise on these fields instead of `config.permissions`:
+ * Narrows a token owner's live role context to what an API token delegates:
+ * `role ∩ token.scopes` (`intersectScopes`). Route guards authorise on the context
+ * fields rather than `config.permissions`, so every capability is re-derived
+ * from the narrowed set instead of copied from the role:
  *
- * - a role flag that `derivePanelPermissions` maps onto catalogue keys
- *   survives only when the token was delegated every one of those keys
- *   (`canAssignRoles` ← `user:manage_roles`, `canEditRoles` ←
- *   `role:create`+`role:edit`+`role:delete`, `canManageIntegrations` ←
- *   `integration:manage`, `canViewIps` ← `player:view_ips`);
- * - live-Squad `kick` survives only with `mod:kick`+`mod:warn`, and `ban`
- *   only with `mod:ban_temp`+`mod:ban_perm`+`mod:unban`; every other Squad
- *   permission (`chat`, `changemap`, …) has no catalogue key, so a token
- *   never carries it;
- * - flags with no catalogue key (`isOwner`, `canManageIssues`,
- *   `canManageBanSources`, `canManageClans`, `canManageEconomy`,
- *   `canManageMedia`, `canHandleReports`, `combatView`) are never delegated;
- * - `panelAccess` survives only while the token carries at least one
- *   effective scope, so a `scopes: []` introspection token reaches `/me` but
- *   no `panel_access`-guarded route.
+ * - a role flag mapped onto catalogue keys survives only when the token holds
+ *   every one of those keys;
+ * - live-Squad `kick` needs `mod:kick`+`mod:warn`, `ban` needs
+ *   `mod:ban_temp`+`mod:ban_perm`+`mod:unban`; other Squad permissions are never
+ *   carried;
+ * - flags with no catalogue key (`isOwner`, `canManageIssues`, …) are never
+ *   delegated;
+ * - `panelAccess` survives only while at least one effective scope remains, so a
+ *   `scopes: []` introspection token reaches `/me` but no guarded route.
  *
  * A flag is only ever narrowed, never raised: each result is ANDed with the
  * role's own value.

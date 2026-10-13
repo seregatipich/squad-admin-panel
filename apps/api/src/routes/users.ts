@@ -107,7 +107,7 @@ const usersRoutes: FastifyPluginAsync = async (app) => {
         assigned_by: null,
         role_expires_at: r.role_expires_at ? new Date(r.role_expires_at).toISOString() : null,
         role_comment: r.role_comment,
-        // DISCORD-4 (#151): a boolean only — the raw `discord_user_id` is
+        // A boolean only — the raw `discord_user_id` is
         // served exclusively by GET /api/v1/players/:playerId/discord.
         discord_linked: r.discord_linked === true,
       }));

@@ -14,7 +14,7 @@ export function testDatabaseNamePattern(runId: string): RegExp {
  * i.e. carrying this run's own `runId` — leaving any concurrently running
  * session's databases (a different `runId`) untouched. `pg_database` and
  * `DROP DATABASE` are cluster-wide, so an unscoped sweep here would otherwise
- * race and destroy another local session's still-live databases (#212).
+ * race and destroy another local session's still-live databases.
  */
 export async function dropTestDatabases(runId: string): Promise<void> {
   const pattern = testDatabaseNamePattern(runId).source;

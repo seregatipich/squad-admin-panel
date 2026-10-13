@@ -1,4 +1,4 @@
-// #10: config secrets must never leave the host file. The RCON password in
+// Config secrets must never leave the host file. The RCON password in
 // Rcon.cfg and the license key in License.cfg are masked in every API
 // response and in every `config_versions` row the panel writes (the table is
 // append-only, so a plaintext row could never be removed again), while the
@@ -100,7 +100,7 @@ async function createServer(): Promise<string> {
 /**
  * A server whose panel RCON credentials are `RCON_SECRET` on port 21114 — the
  * values `rconCfg()` renders — so writes that keep `Password=`/`Port=` pass
- * the credential guard (#280).
+ * the credential guard.
  */
 async function createRconServer(): Promise<string> {
   const id = await createServer();

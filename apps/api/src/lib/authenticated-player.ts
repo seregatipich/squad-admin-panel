@@ -18,7 +18,7 @@ export interface PlayerIdentity {
   /**
    * The name is a stand-in (the profile lookup failed or is disabled), not one
    * the provider reported. It names a brand-new player but never replaces the
-   * name an existing player already has (#115).
+   * name an existing player already has.
    */
   nameIsPlaceholder?: boolean;
 }
@@ -76,9 +76,8 @@ export async function establishAuthenticatedPlayerSession(
     return { ok: false, error: 'owner_role_missing' };
   }
 
-  // The upsert above may have renamed the player and `claimFirstOwner` may
-  // have granted a role: drop the cached identity/role so the new session
-  // starts from the rows just written.
+  // The upsert may have renamed the player and `claimFirstOwner` granted a role:
+  // drop the cached identity/role so the new session starts from the written rows.
   invalidatePermissionCache(playerId);
   const permissions = await loadUserPermissions(app.db, playerId);
   const scope = permissions.panelAccess ? 'panel' : 'self_service';

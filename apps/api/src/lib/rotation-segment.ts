@@ -1,11 +1,9 @@
 /**
- * ROT-2 (#145): managed-segment mechanics for `LayerRotation.cfg`.
+ * Managed-segment mechanics for `LayerRotation.cfg`.
  *
- * The generic marker handling (`findManagedSegment`/`spliceManagedSegment`,
- * marker strings, CRLF joining) is shared with the SYNC-3 `Admins.cfg` writer
- * through `@squad/shared-config/admins-config`, so both files round-trip the
- * same managed segment. This module adds only the rotation-specific parsing,
- * building and validation, and re-exports the shared helpers for its callers.
+ * The generic marker handling is shared with the `Admins.cfg` writer through
+ * `@squad/shared-config/admins-config`; this module adds only the rotation-specific parsing,
+ * building and validation, and re-exports the shared helpers.
  */
 
 import {
@@ -20,7 +18,6 @@ export { BEGIN_MARKER, END_MARKER, findManagedSegment, spliceManagedSegment };
 const BEGIN_LINE = `${BEGIN_MARKER} — не редактировать вручную`;
 const SEGMENT_NEWLINE = '\r\n';
 
-/** Upper bound enforced by {@link validateLayerName}. */
 const MAX_LAYER_NAME_LENGTH = 128;
 
 export interface ParsedRotationSegment {
@@ -28,10 +25,8 @@ export interface ParsedRotationSegment {
 }
 
 /**
- * Parses the layer names out of the managed segment of a `LayerRotation.cfg`
- * file's full content. Lines are trimmed; blank lines and lines starting
- * with `//` (operator comments) are skipped. Returns `{ layers: [] }` when
- * the file has no managed segment yet.
+ * Parses the layer names out of the managed segment of a `LayerRotation.cfg`. Blank lines and
+ * `//` operator comments are skipped; a file without a managed segment gives `{ layers: [] }`.
  */
 export function parseRotationSegment(content: string): ParsedRotationSegment {
   const located = findManagedSegment(content);
@@ -46,9 +41,7 @@ export function parseRotationSegment(content: string): ParsedRotationSegment {
 }
 
 /**
- * Builds the managed-segment body (markers included, one layer name per
- * line, CRLF-joined) from an ordered list of layer names. Pass the result to
- * {@link spliceManagedSegment} to write it back into the file.
+ * Builds the managed-segment body (markers included, CRLF-joined) from ordered layer names.
  */
 export function buildRotationSegmentBody(layerNames: readonly string[]): string {
   return [BEGIN_LINE, ...layerNames, END_MARKER].join(SEGMENT_NEWLINE);
@@ -65,7 +58,7 @@ export function buildRotationSegmentBody(layerNames: readonly string[]): string 
  *   - no `//` anywhere — a leading one would be read back as an operator
  *     comment, and one mid-name can carry {@link BEGIN_MARKER} or
  *     {@link END_MARKER}, which {@link findManagedSegment} would match inside
- *     the name and so truncate the segment (#36).
+ *     the name and so truncate the segment.
  */
 export function validateLayerName(name: string): boolean {
   if (name.length < 1 || name.length > MAX_LAYER_NAME_LENGTH) return false;

@@ -136,12 +136,7 @@ function expectCloseTo(actual: Date | null | undefined, expectedMs: number, tole
   expect(Math.abs((actual as Date).getTime() - expectedMs)).toBeLessThan(tolerance);
 }
 
-/**
- * Wraps `real` in a Proxy that recursively re-wraps the result of every method
- * call, so no matter which link of a fluent, thenable query-builder chain the
- * caller finally `await`s, that `await` is the one intercepted: `onSettled`
- * runs after the real query resolves and before the value reaches the caller.
- */
+/** Wraps `real` in a Proxy that recursively re-wraps every method result, so whichever link of a thenable query-builder chain is `await`ed, `onSettled` runs after the real query resolves and before the value reaches the caller. */
 function wrapThenable(real: unknown, onSettled: () => Promise<unknown>): unknown {
   if (real === null || typeof real !== 'object') return real;
   return new Proxy(real as object, {
@@ -170,25 +165,12 @@ function wrapThenable(real: unknown, onSettled: () => Promise<unknown>): unknown
  * Runs `body` with the `vip_subscriptions` race window forced open, from inside
  * `createSubscription`'s own `app.db.transaction(async (tx) => {...})`.
  *
- * The naive port of the insert-hook pattern used by `marks.test.ts` and
- * `mark-types.test.ts` — commit the conflicting row from inside the route's own
- * `tx.insert(vipSubscriptions)` call, right before it executes — deadlocks here
- * (verified: the test hangs to its 10s timeout). `createSubscription` calls
- * `applyVipGrant(tx, ...)` before its own insert, which takes `SELECT ... FOR
- * UPDATE` on the player row; `vip_subscriptions_player_id_fkey` makes any insert
- * referencing that player (including the conflicting one, wherever it runs)
- * acquire a `FOR KEY SHARE` lock on the same row, which conflicts with the
- * already-held `FOR UPDATE` and blocks until that transaction ends — which it
- * never does, because it is itself awaiting the (blocked) conflicting insert.
- *
- * Hooking the pre-check `SELECT` instead of the `INSERT` sidesteps this: the
- * conflicting row is committed, on its own connection, immediately after the
- * route's pre-check reports "no active subscription" but strictly before
- * `applyVipGrant` takes its lock, so there is no lock held yet to conflict
- * with. By the time the route reaches its own `tx.insert(vipSubscriptions)`,
- * the conflicting row is already committed, so that insert raises a real
- * `23505` — the same outcome the mirror pattern targets, reached via a hook
- * point this route's own locking makes safe.
+ * Hooking `INSERT` from inside the route's `tx.insert(vipSubscriptions)` deadlocks: `createSubscription` calls
+ * `applyVipGrant` first, which holds `SELECT ... FOR UPDATE` on the player row, and the conflicting insert's
+ * `vip_subscriptions_player_id_fkey` needs `FOR KEY SHARE` on that row, so it blocks forever. Instead the
+ * pre-check `SELECT` is hooked: the conflicting row is committed on its own connection right after the
+ * pre-check reports no active subscription but before `applyVipGrant` locks, so the route's own insert
+ * raises a real `23505`.
  */
 async function withRacingDuplicateInsert<T>(
   insertConflictingRow: () => Promise<unknown>,
@@ -510,7 +492,7 @@ describeIfDb('VIPSUB-5 self-service subscriptions', () => {
     const stored = await storedPlayer(playerId);
     expect(stored.roleId).toBe(vipRoleId);
     expectCloseTo(stored.roleExpiresAt, Date.now() + TIER_DAYS * DAY_MS);
-    // #364: billed ahead of the role expiry, derived from it — never trailing it.
+    // billed ahead of the role expiry, derived from it — never trailing it.
     expect(new Date(body.subscription.next_renewal_at).getTime()).toBe(
       (stored.roleExpiresAt as Date).getTime() - VIP_RENEWAL_LEAD_MS,
     );

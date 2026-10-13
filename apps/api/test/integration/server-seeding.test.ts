@@ -88,11 +88,7 @@ afterEach(async () => {
   if (h.seed.ownerPlayerId) invalidatePermissionCache(h.seed.ownerPlayerId);
 });
 
-/**
- * Repurposes the seeded owner's role to a fresh non-system role granting
- * exactly `keys` squad permissions (mirrors the pattern in
- * server-messaging.test.ts). Returns a fresh session cookie for that role.
- */
+/** Repurposes the seeded owner's role to a fresh role granting exactly `keys` squad permissions; returns a session cookie for it. */
 async function asRoleWithSquadPermissions(keys: string[]): Promise<string> {
   const roleId = uuidv7();
   await h.db.transaction(async (tx) => {
@@ -206,7 +202,7 @@ describeIfDb('PUT /api/v1/servers/:id/seeding-settings', () => {
     expect(resp.statusCode).toBe(400);
   });
 
-  // #328: worker-rcon's live→seeding transition needs
+  // worker-rcon's live→seeding transition needs
   // `playerCount < liveAt - hysteresis`; hysteresis >= live_at makes that
   // threshold <= 0, so the server can never drop back into seeding.
   it('rejects seed_hysteresis >= seed_live_at even though both pass their own bounds (400)', async () => {

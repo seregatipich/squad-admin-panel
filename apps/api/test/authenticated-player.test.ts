@@ -172,7 +172,7 @@ describe('establishAuthenticatedPlayerSession', () => {
     expect(player[0]?.avatarUrl).toBe('https://cdn.example/keep.jpg');
   });
 
-  // #115: a failed profile lookup supplies a stand-in name, which must not
+  // A failed profile lookup supplies a stand-in name, which must not
   // replace the real nickname an existing player already has.
   it('keeps an existing name when the identity name is only a placeholder', async () => {
     await resetSetupState(h.db, { firstOwnerClaimed: true });

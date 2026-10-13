@@ -116,15 +116,13 @@ function toJsonEntry(entry: BanlistEntry): JsonBanEntry {
 }
 
 /**
- * Outbound banlist federation (CBAN-5): read-only, API-token-gated endpoint
- * publishing this panel's active bans so another instance can subscribe to
- * it as an `external_ban_sources` entry (CBAN-1/CBAN-2, `format=squad_bans_cfg`
- * or `json_generic`). Never publishes IP addresses or admin notes — only
- * `steam_id64`/`eos_id`/`nickname`/`reason`/`issued_at`/`expires_at`/`admin`.
- * Gated on the `banlist:read` scope (a normal `PermissionKey`, grantable to a
- * role or intersected into an API token like any other scope) and the
- * `banlist_publication_settings` master switch; the publish scope
- * (`all_active` vs `permanent_only`) is also read from that singleton row.
+ * Outbound banlist federation: read-only, API-token-gated endpoint publishing this panel's active
+ * bans so another instance can subscribe to it as an `external_ban_sources` entry
+ * (`format=squad_bans_cfg` or `json_generic`). Never publishes IP addresses or admin notes, only
+ * `steam_id64`/`eos_id`/`nickname`/`reason`/`issued_at`/`expires_at`/`admin`. Gated on the
+ * `banlist:read` scope (a normal `PermissionKey`, grantable to a role or intersected into an API
+ * token like any other scope) and the `banlist_publication_settings` master switch; the publish
+ * scope (`all_active` vs `permanent_only`) is also read from that singleton row.
  */
 /** Lets the authorised caller cache and revalidate the list, never a shared cache. */
 const BANLIST_CACHE_CONTROL = 'private, no-cache';

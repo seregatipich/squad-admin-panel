@@ -267,7 +267,7 @@ describeIfDb('POST /api/v1/public/appeals (Steam-verified submission)', () => {
       .where(eq(banAppeals.steamId64, steamId64))
       .limit(1);
     expect(row?.status).toBe('pending');
-    // Only the sha256 of the bearer token is at rest (#1084).
+    // Only the sha256 of the bearer token is at rest.
     expect(row?.trackingToken).toBeNull();
     expect(row?.trackingTokenHash).toBe(
       createHash('sha256').update(body.tracking_token).digest('hex'),
@@ -297,7 +297,7 @@ describeIfDb('POST /api/v1/public/appeals (Steam-verified submission)', () => {
     expect(row?.moderationActionId).toBe(actionId);
   });
 
-  // Regression (#40, #234): the portal accepted any steam_id64 anonymously,
+  // Regression: the portal accepted any steam_id64 anonymously,
   // so anyone could open (and hold the tracking token of) a victim's appeal,
   // block the victim's own submission with 409 and burn their daily quota.
   it('rejects a submission without a Steam login with 401 and stores nothing', async () => {
@@ -849,8 +849,6 @@ describeIfDb('PATCH /api/v1/appeals/:id (status transitions)', () => {
     expect(cfg).toContain(`Banned:${otherSteam}:`);
   });
 
-  // Regression (#40, #206): an unreadable Bans.cfg used to count as empty,
-  // so approval unbanned in the ledger while the player stayed banned in game.
   it('approving answers 502 and keeps the appeal open when Bans.cfg cannot be read', async () => {
     const steamId64 = testSteamId(987195);
     const appealId = await openAppeal(steamId64, 'AppealTarget195');

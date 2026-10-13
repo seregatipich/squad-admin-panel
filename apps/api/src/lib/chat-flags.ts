@@ -40,8 +40,8 @@ export interface ReindexSummary {
 }
 
 /**
- * Redis key that serialises reindex runs across API replicas and double
- * submits (#345). Held with a TTL so a crashed run cannot wedge the feature.
+ * Redis key that serialises reindex runs across API replicas and double submits.
+ * Held with a TTL so a crashed run cannot wedge the feature.
  */
 export const CHAT_FLAG_REINDEX_LOCK_KEY = 'chat-flags:reindex:lock';
 const REINDEX_LOCK_TTL_SECONDS = 30 * 60;
@@ -91,10 +91,9 @@ interface ReindexRow {
  * `days` days and rewrites `is_flagged`/`matched_rule_id` where they differ.
  *
  * Walks `chat_messages` with a keyset on `(sent_at, id)`, served by
- * `chat_messages_sent_id_idx` (migration 0128), and applies each page's
- * changes with a single `UPDATE … FROM (VALUES …)` in its own transaction
- * instead of one statement per row (#36). Callers must not run two reindexes
- * at once; the route serialises them with a Redis lock.
+ * `chat_messages_sent_id_idx`, and applies each page's changes with a single
+ * `UPDATE … FROM (VALUES …)` in its own transaction. Callers must not run two
+ * reindexes at once; the route serialises them with a Redis lock.
  *
  * @returns Counts of scanned, flagged and changed messages.
  */
@@ -173,9 +172,9 @@ export async function reindexChatFlags(
 }
 
 /**
- * Clears the flag from every message a rule matched (#346). Called when the
- * rule is deleted, disabled, or re-patterned: those matches no longer reflect
- * the rule set. Newly matching history is only picked up by a reindex.
+ * Clears the flag from every message a rule matched. Called when the rule is
+ * deleted, disabled, or re-patterned. Newly matching history is only picked up
+ * by a reindex.
  */
 export async function clearChatFlagsForRule(
   db: Pick<DatabaseClient, 'update'>,

@@ -153,8 +153,8 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
-      // One MGET for the three status keys of every server (#339 issued 3·N
-      // GETs); MGET rejects an empty key list, hence the guard.
+      // One MGET for the three status keys of every server; MGET rejects an empty key list, hence
+      // the guard.
       const statusKeys = rows.flatMap((r) => [
         `rcon:status:${r.id}`,
         `a2s:status:${r.id}`,
@@ -217,7 +217,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) return reply.code(404).send({ error: 'not_found' });
-      // #339: these four reads (two DB, two Redis) are independent of each
+      // These four reads (two DB, two Redis) are independent of each
       // other — fetching them sequentially only adds latency.
       const [settingsRow, credsRow, rconRaw, a2sRaw] = await Promise.all([
         app.db.query.serverSettings.findFirst({
@@ -307,7 +307,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         .filter((entry): entry is unknown => entry !== null);
       const crash_loop = row.status === 'failed';
 
-      // SRV-6 (#45): license *state* only — the key itself never leaves the
+      // License *state* only — the key itself never leaves the
       // API. License.cfg is requires_restart, so the license is live only if
       // the container (re)started after license_updated_at.
       const licenseUpdatedAt = credsRow?.licenseUpdatedAt ?? null;

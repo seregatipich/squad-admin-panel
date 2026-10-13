@@ -3,14 +3,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Regression test (#207): `apps/api/src/routes/index.ts` is the single place
- * route plugins are wired into the app (both `server.ts` and
- * `test/integration/harness.ts` call its exported `registerRoutes()`). Before
- * this file existed, `server.ts` and `harness.ts` each hand-maintained their
- * own ~115-entry import/registration list and silently drifted —
- * an authentication route was once registered in `server.ts` but missing
- * from `harness.ts`. This test turns any future drift between `src/routes/` and
- * `routes/index.ts` into a hard failure instead of a silent gap.
+ * `apps/api/src/routes/index.ts` is the single place route plugins are wired into the app (both
+ * `server.ts` and `test/integration/harness.ts` call its `registerRoutes()`), so this test turns any
+ * drift between `src/routes/` and `routes/index.ts` into a hard failure instead of a silent gap.
  */
 
 const ROUTES_DIR = resolve(__dirname, '../src/routes');

@@ -39,11 +39,8 @@ function inspectReturning(fields: Partial<ContainerInspectResult>): FakeBridge['
   });
 }
 
-// The start/restart routes relaunch the per-server rnsquadjs sidecar via
-// relaunchSidecar, which performs real fs writes under /run and consults
-// redis/bridge. Stub the whole helper so these route tests assert the call
-// contract (invoked on success, non-fatal on failure) without touching the
-// host runtime dir. The helper's own behaviour is covered in lib/rnsquadjs.test.
+// Stub relaunchSidecar (real fs writes under /run, redis/bridge) so route tests assert only the call
+// contract: invoked on success, non-fatal on failure. Its own behaviour is covered in lib/rnsquadjs.test.
 vi.mock('../../src/lib/rnsquadjs.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/rnsquadjs.js')>()),
   relaunchSidecar: vi.fn().mockResolvedValue({ containerId: 'rnsquadjs-test', mode: 'shadow' }),
@@ -619,7 +616,7 @@ describe('launch settings reach an existing container (#30, finding #320)', () =
     expect(runs[0]).toMatchObject({ game_port: 7797, max_players: 64, tickrate: 40 });
   });
 
-  // #157: a server without limits must start exactly as before; the limit
+  // a server without limits must start exactly as before; the limit
   // fields are left out of the request, not sent as null.
   it('starts a server without limits with no limit fields in container_run', async () => {
     const { id, cookie, runs } = await createServerWithStoppedContainer('limits-none');
@@ -866,7 +863,7 @@ describe('POST /api/v1/servers/:id/stop', () => {
 
 describe('POST /api/v1/servers/:id/restart', () => {
   it('issues stop+recreate via bridge and flips status to starting', async () => {
-    // Restart recreates the container (#30, finding #320) so settings changed
+    // Restart recreates the container so settings changed
     // since it was created take effect; containerStart is never used.
     let startCalls = 0;
     let runCalls = 0;
@@ -944,7 +941,7 @@ describe('POST /api/v1/servers/:id/restart', () => {
   });
 });
 
-// Regression (#43 finding 335): restart swallowed a failed container_stop and
+// Regression: restart swallowed a failed container_stop and
 // then called container_start, which is a no-op on a still-running container
 // and throws on a removed one.
 describe('POST /api/v1/servers/:id/restart — container state', () => {
@@ -1028,7 +1025,7 @@ describe('POST /api/v1/servers/:id/restart — container state', () => {
   });
 });
 
-// Regression (#43 finding 336): a taken slug on the container-server create
+// Regression: a taken slug on the container-server create
 // route fell through to a 500 carrying the driver's constraint message.
 describe('POST /api/v1/servers — slug already in use', () => {
   it('answers 409 slug_in_use', async () => {
@@ -1115,7 +1112,6 @@ describe('DELETE /api/v1/servers/:id', () => {
         payload: createBody,
       })
     ).json<{ id: string }>();
-    // Seed at least one config file so the backup phase has something to read.
     h.bridge.files.set(
       `/var/lib/squad-panel/configs/${id}/ServerConfig/Admins.cfg`,
       Buffer.from('Admin=76561198000000999:Owner\n', 'utf-8'),
@@ -1140,7 +1136,6 @@ describe('DELETE /api/v1/servers/:id', () => {
 describe('RBAC enforcement on /api/v1/servers', () => {
   it('viewer role cannot create servers', async () => {
     const ownerCookie = await login();
-    // Demote the owner by replacing their Owner role with Viewer.
     const viewerRoleRows = await h.db
       .select({ id: roles.id })
       .from(roles)

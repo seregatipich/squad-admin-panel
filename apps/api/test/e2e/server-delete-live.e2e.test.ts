@@ -4,10 +4,6 @@
  * container) against the LIVE Postgres. Does not use the in-process
  * harness or any fake — the whole request round-trips through the
  * deployed stack.
- *
- * Prerequisite: docker compose stack running + panel-host-bridge
- * socket up. This test seeds its own test user directly in the
- * admin database, runs the scenario, and cleans up after itself.
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';

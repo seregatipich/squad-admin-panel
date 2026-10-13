@@ -78,13 +78,10 @@ type RegistryRow = {
 };
 
 /**
- * External-ban aggregation and enforcement surface over `external_bans`.
- * CBAN-3 provides two reads gated on `panel_access`:
- *  - per-player aggregate for the "Внешние банлисты" player-card section
- *  - a registry-wide search/browse list for the `/external-bans` page
- * CBAN-4 adds an explicit local-ban mutation for active player matches. That
- * mutation additionally requires the Squad `ban` permission and records its
- * own audit entry after successful RCON enforcement.
+ * External-ban aggregation and enforcement surface over `external_bans`: two reads gated on
+ * `panel_access` (per-player aggregate for the player-card section, registry-wide search/browse
+ * list) and an explicit local-ban mutation for active player matches, which additionally requires
+ * the Squad `ban` permission and records its own audit entry after successful RCON enforcement.
  */
 const externalBansRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -199,12 +196,11 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * Converts one active external-ban match into an explicit local AdminBan.
-   * The moderator chooses the target server and can edit the prefilled reason
-   * in the player-card form. Enforcement runs through the shared
-   * {@link enforceModerationAction} pipeline (source `external_ban`, so the
-   * ledger row carries `expires_at` like every other ban); the envelope's
-   * `correlation_id` is the external ban, and the route adds its audit entry.
+   * Converts one active external-ban match into an explicit local AdminBan. The moderator chooses
+   * the target server and can edit the prefilled reason. Enforcement runs through the shared {@link
+   * enforceModerationAction} pipeline (source `external_ban`, so the ledger row carries
+   * `expires_at` like every other ban); the envelope's `correlation_id` is the external ban, and
+   * the route adds its audit entry.
    */
   fast.post(
     '/api/v1/players/:playerId/external-bans/:externalBanId/local-ban',

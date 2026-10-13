@@ -190,7 +190,7 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       return {
         id: row.id,
         filename: req.params.filename,
-        // #10: backup rows written before masking hold plaintext secrets.
+        // Backup rows written before masking hold plaintext secrets.
         content: maskConfigSecrets(req.params.filename, row.content),
         sha256_hex: row.sha256.toString('hex'),
         created_at: row.created_at,

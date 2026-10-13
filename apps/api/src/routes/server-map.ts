@@ -13,7 +13,7 @@ const mapActionBody = z.object({
   confirm_deprecated: z.boolean().optional(),
 });
 
-// #307: the worker-rcon status blob is untrusted input read back out of
+// The worker-rcon status blob is untrusted input read back out of
 // Redis — validate its shape instead of an unchecked `as RconStatus`, so a
 // malformed value can't reach `eq(layers.name, …)` or patchNextLayer as a
 // non-string.
@@ -47,12 +47,12 @@ async function readRconStatus(redis: Redis, serverId: string): Promise<RconStatu
 }
 
 /**
- * ROT-3 (#146): current/next-map widget backing the server detail page.
+ * current/next-map widget backing the server detail page.
  *
  * `GET /map` is read-only (panelAccess gate) and joins the live RCON status
  * cached in redis (`rcon:status:<serverId>`, refreshed every ~30s by
  * worker-rcon's `ShowNextMap`/`ShowServerInfo` poll — see
- * apps/workers/rcon/src/supervisor.ts) against the ROT-1 layer catalog for
+ * apps/workers/rcon/src/supervisor.ts) against the layer catalog for
  * map/gamemode/deprecated metadata.
  *
  * The three POST actions require the `changemap` squad permission, enqueue
@@ -246,7 +246,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
   );
 };
 
-// #304: a plain GET, patch-in-JS, SET raced worker-rcon's own status writes
+// A plain GET, patch-in-JS, SET raced worker-rcon's own status writes
 // (a status written between our GET and SET was clobbered by our stale
 // snapshot) and always reset the TTL to 300s — extending a dead worker's
 // stale 'connected' status instead of letting it expire. The Lua script

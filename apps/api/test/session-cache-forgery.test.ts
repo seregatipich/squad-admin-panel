@@ -15,12 +15,10 @@ import authRoutes from '../src/routes/auth.js';
 import { createIsolatedSchema, makeFakeBridge, runMigrations } from './integration/harness.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
-// Regression tests for #32 (findings #1025, #1032, #1263): anything that can
-// reach Redis (a host-network game server, mod or sidecar) could write
-// `session:<sha256(token)>` for a token of its choosing, or rewrite the
-// playerId of an existing entry, and the API trusted the cache over the
-// database. A cache entry must now carry a MAC the attacker cannot compute;
-// one without it is ignored and the session is resolved from Postgres.
+// Regression: anything that can reach Redis (a host-network game server, mod or sidecar) could write
+// `session:<sha256(token)>` for a token of its choosing, or rewrite the playerId of an existing entry,
+// and the API trusted the cache over the database. A cache entry must carry a MAC the attacker cannot
+// compute; one without it is ignored and the session is resolved from Postgres.
 
 async function buildApp(dbUrl: string) {
   const app = Fastify({ logger: false });

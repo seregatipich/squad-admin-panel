@@ -6,19 +6,14 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { isAllowed } from './common.js';
 
-/** Managed-segment files (SYNC-3/4, ROT-2) — their drift story is owned by
- *  the dedicated machinery, not the generic CFG-2 sweep. */
+/** Managed-segment files: their drift story is owned by dedicated machinery, not the generic sweep. */
 const MANAGED_SEGMENT_FILES: readonly string[] = ['Admins.cfg', 'LayerRotation.cfg'];
 
-/**
- * The generic drift sweep set (CFG-2, #64): every allowlisted config file
- * except the managed-segment files and the panel-managed `License.cfg` (#45).
- */
+/** The generic drift sweep set: every allowlisted file except managed-segment files and the panel-managed `License.cfg`. */
 export const DRIFT_SWEEP_FILES: readonly AllowedConfigFile[] = ALLOWED_CONFIG_FILES.filter(
   (f) => f !== 'License.cfg' && !MANAGED_SEGMENT_FILES.includes(f),
 );
 
-/** Drift state of one config file in the drift sweep. */
 export type DriftState = 'in_sync' | 'drift' | 'missing' | 'unreachable' | 'unknown';
 
 /** Why a file is excluded from generic drift resolution (not allowlisted, panel-managed, or owned by the managed-segment machinery), or `null` when it takes part. */

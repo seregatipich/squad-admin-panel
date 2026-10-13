@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { acquireDepotLock, DEPOT_LOCK_KEY, depotLockStartedAt } from '../src/lib/depot-lock.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
-// #136: the depot lock must outlive a long update and only ever be released by
+// The depot lock must outlive a long update and only ever be released by
 // the run that holds it.
 const redis = new Redis(hostRedisUrl());
 

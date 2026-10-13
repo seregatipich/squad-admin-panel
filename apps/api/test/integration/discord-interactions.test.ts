@@ -11,7 +11,7 @@ import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, makeFakeBridge } from './harness.js';
 
 /**
- * DISCORD-6 (#153): the slash-command half. Interactions arrive over Discord's
+ * The slash-command half. Interactions arrive over Discord's
  * HTTP transport, so the whole path — Ed25519 signature, link + panel_access
  * gate, ephemeral answers, audit — is exercised here against the real route.
  */
@@ -105,7 +105,7 @@ describeIfDb('POST /api/v1/integrations/discord/interactions', () => {
     targetPlayerId = target?.id as string;
 
     // A panel-access role whose grant already lapsed but that the role-expirer
-    // tick has not stripped yet: RBAC treats it as no role at all (#140).
+    // tick has not stripped yet: RBAC treats it as no role at all.
     const expiredRoleId = uuidv7();
     await h.db.insert(roles).values({
       id: expiredRoleId,

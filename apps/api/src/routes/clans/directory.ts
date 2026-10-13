@@ -28,7 +28,6 @@ const clanListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 
-/** Clan directory, detail and live-online reads. */
 const clanDirectoryRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   const { loadActiveClan } = clanAccess(app);

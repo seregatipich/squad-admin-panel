@@ -45,7 +45,7 @@ function emptyActivity(from: string, to: string): PublicActivityPoint[] {
 }
 
 /**
- * Public, unauthenticated clan pages (CLAN-10): every query is deliberately
+ * Public, unauthenticated clan pages: every query is deliberately
  * projected into a PII-free response. In particular, this route never selects
  * player identifiers, platform identifiers, priority state, last-seen state,
  * or server identifiers.

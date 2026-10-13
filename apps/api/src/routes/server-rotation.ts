@@ -34,11 +34,11 @@ interface CatalogInfo {
 }
 
 /**
- * ROT-2 (#145): rotation editor for `LayerRotation.cfg`. Reads/writes only
+ * Rotation editor for `LayerRotation.cfg`. Reads/writes only
  * the `//SQUAD-PANEL BEGIN`/`//SQUAD-PANEL END` managed segment (see
  * `../lib/rotation-segment.ts`) — content outside the segment (operator
  * comments, manually added lines) is preserved byte-for-byte. Reuses the
- * CFG-1 `config_versions` history via `writeVersion` and the ROT-1 layer
+ * `config_versions` history via `writeVersion` and the layer
  * catalog (`layers` table) to flag entries unknown to the catalog.
  *
  * Read gate: `panel_access`. Write gate: squad permission `changemap` (an

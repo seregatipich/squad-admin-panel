@@ -30,7 +30,6 @@ const patchBody = z.object({
 const appellant = alias(players, 'appeal_player');
 const handler = alias(players, 'appeal_handler');
 
-/** The appeal row joined with its appellant, moderation action and handler. */
 function baseSelection(db: FastifyInstance['db']) {
   return db
     .select({
@@ -62,7 +61,7 @@ function baseSelection(db: FastifyInstance['db']) {
     .leftJoin(handler, eq(handler.id, banAppeals.handlerPlayerId));
 }
 
-/** One row of {@link baseSelection}, typed from the schema (#97). */
+/** One row of {@link baseSelection}, typed from the schema. */
 type AppealRow = Awaited<ReturnType<typeof baseSelection>>[number];
 
 /** Ids of what an approval reverted, across every server it reached. */
@@ -114,21 +113,18 @@ function isAppealStatus(value: string): value is AppealStatus {
 }
 
 /**
- * Panel half of the ban-appeal portal (MOD-5, #62): the review queue and the
- * status transitions that resolve it. Gated on the `mod:unban` catalogue key,
- * which MOD-2 (#59) put behind the role's live-Squad `ban` permission — so a
- * panel user who may not ban may not lift a ban through an appeal either.
+ * Panel half of the ban-appeal portal: the review queue and the status transitions that resolve it.
+ * Gated on the `mod:unban` catalogue key, which sits behind the role's live-Squad `ban` permission,
+ * so a panel user who may not ban may not lift a ban through an appeal either.
  *
- * Approving an appeal *is* an unban and reuses the MOD-2 revert path
- * verbatim through {@link unbanPlayerOnServer}: `Bans.cfg` line removal,
- * `moderation_actions.reverted_at`/`reverted_by`, an `unban` ledger row and
- * the `moderation.unban` EVT-1 envelope that discord-notify renders. Because
- * the ledger is what `GET /api/v1/public/banlist` reads, an approved appeal
- * also drops the player out of outbound ban federation.
+ * Approving an appeal *is* an unban and reuses the revert path through {@link unbanPlayerOnServer}:
+ * `Bans.cfg` line removal, `moderation_actions.reverted_at`/`reverted_by`, an `unban` ledger row and
+ * the `moderation.unban` envelope that discord-notify renders. The ledger feeds
+ * `GET /api/v1/public/banlist`, so an approved appeal also drops the player out of outbound ban
+ * federation.
  *
- * Audit is declarative (`config.audit` plus `req.auditSnapshots`): every
- * transition, and every denied or rejected attempt, writes exactly one row,
- * with before/after snapshots on a transition.
+ * Audit is declarative (`config.audit` plus `req.auditSnapshots`): every transition, and every denied
+ * or rejected attempt, writes exactly one row, with before/after snapshots on a transition.
  */
 const appealsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -181,12 +177,9 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * Moves an appeal through the status graph. Approving additionally reverts
-   * every active ban the appellant still holds, one call to
-   * {@link unbanPlayerOnServer} per server they are banned on — Squad appends
-   * a fresh `Banned:` line per `AdminBan`, and the appellant may be banned on
-   * more than one server, so anything less would leave them banned after a
-   * decision that says otherwise.
+   * Moves an appeal through the status graph. Approving additionally reverts every active ban the
+   * appellant still holds, one {@link unbanPlayerOnServer} call per server they are banned on (Squad
+   * appends a fresh `Banned:` line per `AdminBan`), so none is left banned after an approval.
    */
   fast.patch(
     '/api/v1/appeals/:id',
@@ -217,7 +210,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
       // Claim the transition with a compare-and-set on the status read above:
       // of two concurrent decisions only one UPDATE matches, so an approve
       // can never lift bans while a racing reject records the opposite
-      // outcome (#37). The bans are reverted only after the claim succeeds.
+      // outcome. The bans are reverted only after the claim succeeds.
       const claimed = await app.db
         .update(banAppeals)
         .set({
@@ -266,7 +259,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
             })
             .where(and(eq(banAppeals.id, existing.id), eq(banAppeals.status, 'approved')));
           // Servers before the conflicting one are already unbanned and stay
-          // so (#93): record that partial state in the hash chain and report
+          // so: record that partial state in the hash chain and report
           // it, instead of implying the approval changed nothing.
           const partial = outcome.partial;
           const partialRevert = partial.unban_action_ids.length > 0 ? partial : null;
@@ -292,8 +285,6 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
       if (!updated) throw new Error('ban_appeals row missing immediately after update');
       const after = serializeAppeal(updated);
 
-      // One row per request: the transition, with the bans an approval reverted
-      // in its context.
       req.auditSnapshots = {
         targetId: existing.id,
         before: { status: before.status, decision_note: before.decision_note },
@@ -321,19 +312,17 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * Reverts every active ban the appellant still holds, one shared MOD-2
-   * unban per server they are banned on, and reports what changed.
+   * Reverts every active ban the appellant still holds, one shared unban per server they are banned
+   * on, and reports what changed.
    *
-   * An appeal whose SteamID64 never resolved to a player, or whose player
-   * holds no active ban, is a no-op that still succeeds: the decision belongs
-   * to the moderator and there is simply nothing left to lift.
+   * An appeal whose SteamID64 never resolved to a player, or whose player holds no active ban, is a
+   * no-op that still succeeds: there is simply nothing left to lift.
    *
-   * Servers are processed in ban order and each unban commits on its own, so
-   * a `bans_cfg_conflict` or `bans_cfg_unavailable` stops the loop but does **not** undo the servers
-   * already unbanned (#93). The failure carries those ids in `partial` and
-   * the conflicting server, so the caller can answer `409`, audit the partial
-   * state and roll the appeal back to its previous status — a retry then reaches only the servers
-   * still holding an active ban.
+   * Servers are processed in ban order and each unban commits on its own, so a `bans_cfg_conflict` or
+   * `bans_cfg_unavailable` stops the loop but does **not** undo servers already unbanned. The failure
+   * carries those ids in `partial` and the conflicting server, so the caller can answer `409`, audit
+   * the partial state and roll the appeal back; a retry then reaches only the servers still holding an
+   * active ban.
    */
   async function revertAppellantBans(
     appeal: AppealRow,
@@ -385,7 +374,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
     // `Bans.cfg` it mirrors are scoped to a single server's config. A ban whose
     // server was deleted (server_id set NULL) has no Bans.cfg left to edit,
     // but it is still active in the ledger and in the public banlist, so it is
-    // reverted in the ledger alone below (#37).
+    // reverted in the ledger alone below.
     const targetBanPerServer = new Map<string, string>();
     const serverlessBanIds: string[] = [];
     for (const ban of activeBans) {
@@ -409,7 +398,6 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
         extraContext: { appeal_id: appeal.id, appeal_number: Number(appeal.number) },
       });
       if (!result.ok) {
-        // A ban reverted concurrently (player card) needs no second unban.
         if (result.error === 'already_reverted') continue;
         return { ok: false, error: result.error, partial: summary, conflictServerId: serverId };
       }

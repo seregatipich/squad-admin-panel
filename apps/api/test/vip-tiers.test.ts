@@ -150,7 +150,7 @@ describeIfDb('vip-tiers API (VIPSUB-3)', () => {
   });
 
   it('refuses to create a tier on a panel-access or system role (403)', async () => {
-    // Regression (#31, finding 362): the renewal tick grants vip_tiers.role_id
+    // Regression: the renewal tick grants vip_tiers.role_id
     // without the purchase-path escalation guard, so the catalog itself must
     // never point at a role that opens the panel or is a system role.
     for (const opts of [{ panelAccess: true }, { isSystemRole: true }]) {
@@ -249,7 +249,7 @@ describeIfDb('vip-tiers API (VIPSUB-3)', () => {
   });
 
   it('deactivating a tier hides it from the shop without touching issued roles', async () => {
-    // Grant the tier's role to a player (as VIPSUB-1 would).
+    // Grant the tier's role to a player.
     const holder = await seedPlayer(h.db, tierRoleId);
 
     const created = await h.app.inject({
@@ -322,9 +322,8 @@ describeIfDb('vip-tiers API (VIPSUB-3)', () => {
   });
 
   it('refuses to delete a role referenced by a VIP tier (409) and keeps the role', async () => {
-    // Regression (#169, VIPSUB-3): vip_tiers.role_id is ON DELETE RESTRICT
-    // (migration 0035). Deleting a referenced role used to surface the raw
-    // Postgres FK violation as a 500; it must be a clean 409 instead.
+    // Regression: vip_tiers.role_id is ON DELETE RESTRICT (migration 0035); deleting a referenced role must be a
+    // clean 409, not a raw Postgres FK violation surfacing as a 500.
     const referencedRoleId = await seedRole(h.db);
     const created = await h.app.inject({
       method: 'POST',

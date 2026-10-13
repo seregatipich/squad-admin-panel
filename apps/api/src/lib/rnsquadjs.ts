@@ -18,7 +18,6 @@ const SIDECAR_DIR_MODE = 0o770;
 /** Owner read-write, sidecar group read-only, nothing for others: the file holds the RCON password. */
 const SIDECAR_CONFIG_MODE = 0o640;
 
-/** Host directory holding a server's rendered sidecar config. */
 export function sidecarConfigDir(serverId: string): string {
   return `${RNSQUADJS_ROOT}/${serverId}`;
 }
@@ -129,13 +128,10 @@ const realFsOps: FsOps = {
  * Renders the server's sidecar config and atomically replaces
  * `/run/squad-panel/rnsquadjs/<serverId>/config.json` (tmp file + rename).
  *
- * The bridge owns the tree's permissions: `container_run_rnsquadjs`, which always runs after this
- * write, hands the directories to `root:panel 0770` and the file to `root:1001 0640` (see
- * docs/components/bridge/api.md). So this works whether the api runs as uid 0 or as an
- * unprivileged uid in the panel group. The file is written `0640` and, where the process may,
- * group-owned by the sidecar gid already, so a bridge older than that change (which leaves
- * config.json as it finds it) still hands the sidecar a readable file from a uid-0 api. An
- * unprivileged api cannot change the group (EPERM); the bridge then sets it at launch.
+ * The bridge owns the tree's permissions (`container_run_rnsquadjs` re-owns it at launch, see
+ * docs/components/bridge/api.md), so this works for a uid-0 api and for an unprivileged one in the
+ * panel group. The file is written `0640` and group-owned by the sidecar gid where permitted; an
+ * unprivileged api gets EPERM on the group change and the bridge sets it at launch.
  *
  * @param app - database, bridge (reads Rcon.cfg) and logger.
  * @param serverId - the server whose sidecar config is rendered.
@@ -183,7 +179,6 @@ export interface SidecarLaunchContext extends RnsquadjsContext {
   bridge: RnsquadjsContext['bridge'] & Pick<BridgeClient, 'containerRm' | 'containerRunRnsquadjs'>;
 }
 
-/** Create-or-recreate the per-server sidecar in the mode dictated by the cutover set. */
 export async function relaunchSidecar(
   app: SidecarLaunchContext,
   serverId: string,

@@ -41,7 +41,7 @@ function toNumber(value: string | null): number | null {
 
 /** Raw SQL aggregates bypass drizzle's column mapping: normalise Date-or-text timestamps. */
 /**
- * DOSSIER-5 (#192): one consolidated read-only dossier payload per player.
+ * One consolidated read-only dossier payload per player.
  *
  * Assembles every dossier section in a single response:
  * - `skill` aggregates live over `match_players ⋈ matches`, **excluding seed

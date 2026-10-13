@@ -289,11 +289,9 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
       const price = tier.priceBonuses;
       const grantDays = tier.defaultDays;
 
-      // Ledger + timed grant live in `@squad/db` (`applyVipGrant`) so the
-      // privilege shop, VIPSUB-5 self-service and the subscription renewal tick
-      // share one implementation of the balance floor, the role-collision rules
-      // and the "extend from the later of now and the current expiry" rule.
-      // The worker cannot import `apps/api/src/lib/`, hence `packages/db`.
+      // Ledger and timed grant live in `@squad/db` (`applyVipGrant`), shared with the privilege
+      // shop, self-service and the subscription renewal tick (the worker cannot import
+      // `apps/api/src/lib/`).
       const outcome = await app.db.transaction(async (tx) => {
         const applied = await applyVipGrant(tx, {
           playerId,

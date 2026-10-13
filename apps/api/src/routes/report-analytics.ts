@@ -121,7 +121,7 @@ function toCsv(payload: ReportAnalytics): string {
 }
 
 /**
- * REPORT-5 (#115) report analytics: SLA/status/handler breakdowns, trend,
+ * Report analytics: SLA/status/handler breakdowns, trend,
  * top targets (fixed 30/90d windows), and the reporter ranking for the
  * requested server/window with each reporter's trust flags from
  * `reporter_stats`. Modeled on GET /api/v1/analytics/votes

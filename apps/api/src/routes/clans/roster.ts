@@ -36,7 +36,6 @@ type RosterRow = {
   reserve_from_role: boolean;
 };
 
-/** Paginated clan roster and its CSV export. */
 const clanRosterRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   const { loadActiveClan, clanManageLevel } = clanAccess(app);
@@ -116,11 +115,9 @@ const clanRosterRoutes: FastifyPluginAsync = async (app) => {
       `);
       const priorityCount = priorityCountRows[0]?.priority_count ?? 0;
 
-      // The viewer's own manage level, computed server-side the same way the
-      // mutating routes below gate themselves — never derived by the client
-      // from searching this same paginated/sorted page for the viewer's own
-      // row, which can (and, once searched/sorted/paged, routinely does) fall
-      // off it (#509).
+      // The viewer's own manage level, computed server-side the same way the mutating routes below gate
+      // themselves — never derived by the client from searching this paginated page, which the viewer's
+      // own row can fall off.
       const viewerManageLevel = await clanManageLevel(clan.id, requestUser(req));
 
       return {

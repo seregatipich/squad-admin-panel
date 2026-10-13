@@ -223,7 +223,7 @@ describeIfDb('automation-rules validation', () => {
     expect(body.action_type).toBe('rcon_command');
   });
 
-  // #53 (#1168): worker-rcon refuses these commands, yet each firing was
+  // worker-rcon refuses these commands, yet each firing was
   // recorded as executed; they must be rejected when the rule is saved.
   it('rejects a kick action with an empty reason (400)', async () => {
     const { statusCode } = await createRule(editorCookie, {
@@ -243,7 +243,7 @@ describeIfDb('automation-rules validation', () => {
     expect(statusCode).toBe(400);
   });
 
-  // #53 (#1177): an unknown zone saved fine and the rule silently never fired.
+  // An unknown zone saved fine and the rule silently never fired.
   it('rejects a time_of_day condition with an unknown timezone (400)', async () => {
     const { statusCode, body } = await createRule(editorCookie, {
       condition_type: 'time_of_day',

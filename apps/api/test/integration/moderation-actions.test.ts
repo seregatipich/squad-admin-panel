@@ -621,8 +621,8 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(unrelatedContent);
   });
 
-  // Regression (#40, #206): any bridge read failure was treated as an empty
-  // Bans.cfg, so the ledger said "unbanned" (and EVT-1 fired) while the
+  // Regression: any bridge read failure was treated as an empty
+  // Bans.cfg, so the ledger said "unbanned" while the
   // Banned: line stayed in the file and the player stayed banned in game.
   it('answers 502 and leaves the ledger alone when Bans.cfg cannot be read', async () => {
     const targetId = await seedPlayer(testSteamId(977126), 'BridgeDownTarget');
@@ -750,8 +750,6 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(reverted?.revertedAt).not.toBeNull();
   });
 
-  // #157: the route declares `mod:unban`, so an API token needs that scope
-  // (not just a ban-capable owner) before the handler runs.
   it('refuses a token without the mod:unban scope through the route permission', async () => {
     const targetId = await seedPlayer(testSteamId(977129), 'ScopeTarget');
     const [action] = await h.db

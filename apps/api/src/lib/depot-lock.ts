@@ -16,9 +16,9 @@ const DEPOT_LOCK_TTL_SECONDS = 3600;
 /** How often a held lock pushes its expiry forward again. */
 const DEPOT_LOCK_RENEW_INTERVAL_MS = 60_000;
 
-// Compare-and-delete / compare-and-expire: the key is only touched while it
-// still holds this holder's token, so a run whose lock was lost can never
-// release or extend the lock another run acquired afterwards.
+// Compare-and-delete / compare-and-expire: the key is only touched while it holds
+// this holder's token, so a run whose lock was lost can never release or extend
+// another run's lock.
 const RELEASE_SCRIPT = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
 const RENEW_SCRIPT = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end`;
 
@@ -44,9 +44,8 @@ export interface DepotLock {
 }
 
 /**
- * Reads the start timestamp out of a stored lock value (`<iso> <token>`).
- * Values written before the token was added are a bare ISO timestamp and
- * come back unchanged.
+ * Reads the start timestamp out of a stored lock value (`<iso> <token>`); a bare
+ * ISO timestamp (the older format) comes back unchanged.
  */
 export function depotLockStartedAt(value: string): string {
   return value.split(' ', 1)[0] ?? value;
