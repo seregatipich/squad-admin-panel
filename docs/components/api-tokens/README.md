@@ -1,55 +1,81 @@
 # `api-tokens` — programmatic access via Bearer
 
-Long-lived per-user API tokens for scripts, CI, monitoring, and Discord integrations that need to call the panel's REST API without a browser session.
+Long-lived per-user API tokens for scripts, CI, monitoring and Discord integrations that call the REST API without a browser session. Authentication lives in [`apps/api/src/plugins/auth.ts`](../../../apps/api/src/plugins/auth.ts); the audit actor is wired in [`plugins/audit.ts`](../../../apps/api/src/plugins/audit.ts).
 
-## Responsibilities
+## Scope
 
-- Mint, list, and revoke per-user tokens (`/api/v1/me/tokens*`).
-- Authenticate inbound requests via `Authorization: Bearer sqp_…` for owners who still hold `panel_access`, and narrow the owner's whole permission context — catalogue permissions, role flags, Squad permissions and `panel_access` — to the token's `scopes` (`narrowToTokenScopes`).
-- Wire the token id into the audit-log actor field (`audit_log.actor_token_id`).
-
-## Non-responsibilities
-
-- Admins do **not** manage other users' tokens. Each user mints their own.
-- No TTL / `expires_at` — explicit revoke only.
-- No per-token IP allowlist, refresh tokens, or scope groups.
-- Token-managing routes (`/me/tokens*`) reject Bearer auth (cookie session only) so a stolen token cannot rotate itself.
+- Each user mints, lists and revokes their own tokens (`/api/v1/me/tokens*`); admins cannot manage other users' tokens.
+- No TTL (`expires_at`), IP allowlist, refresh tokens or scope groups: explicit revoke only.
+- `/me/tokens*` rejects Bearer auth (cookie session only), so a stolen token cannot rotate itself.
 
 ## Code locations
 
 | Concern | File |
 |---|---|
 | Format, hash, scope helpers | [`apps/api/src/lib/api-tokens.ts`](../../../apps/api/src/lib/api-tokens.ts) |
-| Bearer authentication | [`apps/api/src/plugins/auth.ts`](../../../apps/api/src/plugins/auth.ts) |
+| `narrowToTokenScopes` | [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) |
 | CRUD routes | [`apps/api/src/routes/me-tokens.ts`](../../../apps/api/src/routes/me-tokens.ts) |
-| Audit actor wiring | [`apps/api/src/plugins/audit.ts`](../../../apps/api/src/plugins/audit.ts) |
-| Database table | [`packages/db/src/schema/player-api-tokens.ts`](../../../packages/db/src/schema/player-api-tokens.ts) |
-| Web UI | [`apps/web/src/app/(dashboard)/settings/tokens/page.tsx`](../../../apps/web/src/app/(dashboard)/settings/tokens/page.tsx) |
-| Tests | [`apps/api/test/{api-tokens,me-tokens,auth-bearer}.test.ts`](../../../apps/api/test/) |
+| Table | [`packages/db/src/schema/player-api-tokens.ts`](../../../packages/db/src/schema/player-api-tokens.ts) |
+| Web UI | `apps/web/src/app/(dashboard)/settings/tokens/page.tsx` |
 
-## Token format
+## Token format and storage
 
 ```
 sqp_<uuidv7>_<24 random bytes, base64url>
 ```
 
-- `sqp_` prefix lets gitleaks / GitHub secret scanning recognise the token.
-- The uuid is also stored in the DB row's `id` column and ends up as `audit_log.actor_token_id`.
-- The DB stores **only** `sha256(plaintext)` (column `token_hash`) — same approach as session tokens. Plaintext is shown to the user once, at creation.
+- The `sqp_` prefix lets gitleaks / GitHub secret scanning recognise the token.
+- The uuid is the row `id` and appears as `audit_log.actor_token_id`.
+- The DB stores only `sha256(plaintext)` as base64url (`token_hash`); plaintext is shown once, at creation.
+- Table `player_api_tokens`: `id` (uuid PK), `steam_id64` (FK `players` ON DELETE CASCADE, indexed), `name` (not unique), `token_hash`, `scopes text[]` (application-validated subset of `PERMISSION_KEYS`, no DB CHECK), `last_used_at`, `created_at`, `revoked_at`.
+- Revocation is soft (`revoked_at = now()`): the row must outlive its use because `audit_log.actor_token_id` references it.
+- Limit: 25 non-revoked tokens per user (revoked rows do not count).
 
-## Dependencies
+## Effective permissions
 
-- `players.steam_id64` — the FK owner.
-- `@squad/shared-config#PERMISSION_KEYS` — the closed set of scope values.
-- `loadAuthContext()` from [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) — invoked on every Bearer request after the token row lookup. The token row itself is read from Postgres on every request (never cached), so setting `revoked_at` takes effect on the next request; the owner's identity and role come from the 30 s auth cache.
+On every Bearer request the token row is read from Postgres (never cached, so revocation applies on the next request) and the owner's role context is loaded via `loadAuthContext()` (30 s auth cache). `narrowToTokenScopes(rolePerms, token.scopes)` then narrows the whole context:
 
-## Components depending on it
+- Catalogue permissions are `rolePerms ∩ token.scopes`, recomputed per request, so a demotion shrinks the token immediately (within the 30 s cache).
+- A role flag or live-Squad permission survives only when every catalogue key it gates is delegated: `canEditRoles` needs `role:create`+`role:edit`+`role:delete`, `canAssignRoles` needs `user:manage_roles`, `canManageIntegrations` needs `integration:manage`, `canViewIps` needs `player:view_ips`, Squad `kick` needs `mod:kick`+`mod:warn`, Squad `ban` needs `mod:ban_temp`+`mod:ban_perm`+`mod:unban`.
+- Flags and Squad permissions with no catalogue key (`isOwner`, `canManageIssues`, `canManageBanSources`, `canManageClans`, `canManageEconomy`, `canManageMedia`, `canHandleReports`, `combatView`, Squad `chat`/`changemap`, ...) are never delegated, so such routes (media, ban sources, economy, map/rotation, broadcasts, ...) are unreachable with a token (403).
+- `panelAccess` holds only while at least one scope is effective. If the owner no longer holds `panel_access`, the token does not authenticate (401); the row stays unrevoked, so restoring the role restores the token.
 
-- All RBAC-gated routes — Bearer is just another way to populate `req.user`. Routes that authorise on a role flag or Squad permission with no catalogue key (media management, ban sources, economy, map/rotation control, broadcasts, …) are therefore unreachable with a token.
-- `audit_log.actor_token_id` — first becomes non-null with this feature.
+## Routes
 
-## Related docs
+All three are cookie-only (Bearer gets 401).
 
-- [`api/api.md`](../api/api.md) — Bearer mention in the Conventions section, route table entries.
-- [`db/README.md`](../db/README.md) — `player_api_tokens` schema overview.
-- [`docs/architecture/decisions.md`](../../architecture/decisions.md) — the original schema-only deferral.
+| Route | Behaviour |
+|---|---|
+| `GET /api/v1/me/tokens` | Lists the caller's tokens: `id, name, scopes, last_used_at, created_at, revoked_at`; never plaintext or hash. |
+| `POST /api/v1/me/tokens` | Body `{name (trimmed, 1..100), scopes: PermissionKey[]}`; `scopes` must be `⊆ caller.permissions` (empty allowed). 201 returns `{id, name, scopes, created_at, plaintext}` once. Audit `user.api_token.create` / `api_token`. |
+| `DELETE /api/v1/me/tokens/:id` | Soft revoke; 200 `{ok: true}`, repeat call `{ok: true, already_revoked: true}`. Audit `user.api_token.revoke`. |
+
+Errors: 401 `unauthenticated`; `POST` 409 `{error: "too_many_active_tokens", limit: 25}`, 422 `{error: "invalid_scopes", unknown: [...], not_granted: [...]}`; `DELETE` 404 `token_not_found` (also for another user's token, to prevent enumeration).
+
+## Bearer authentication
+
+1. If the `__Host-sid` cookie is present, the cookie path runs and the Bearer header is ignored.
+2. Otherwise a header matching `/^Bearer\s+(\S+)$/` whose token passes `looksLikeApiToken` (shape check, skips the DB for garbage) is looked up by `token_hash` with `revoked_at IS NULL`.
+3. The owner's permissions are loaded and narrowed as above; `req.user` and `req.apiTokenId` (forwarded to `audit_log.actor_token_id`) are set.
+4. `last_used_at` is updated at most once per 60 s per token (Redis `SETNX api-token-touch:{id} EX 60`).
+5. The normal RBAC gate runs on `req.user.permissions`.
+
+A revoked or unknown token, or one whose owner lost `panel_access`, leaves `req.user` unset (RBAC-gated routes return 401); a route needing a role flag or Squad permission the token was not delegated returns 403.
+
+Helpers in `lib/api-tokens.ts`: `mintApiToken`, `hashApiToken`, `looksLikeApiToken`, `extractBearerToken`, `validateScopesSubset`, `intersectScopes`, `API_TOKEN_PREFIX = 'sqp_'`, `API_TOKEN_TOUCH_THROTTLE_SECONDS = 60`.
+
+## Troubleshooting
+
+- **401 with a valid-looking token**: the `__Host-sid` cookie is also sent (cookie wins; if it is expired there is no auth at all); the token is revoked (`SELECT revoked_at FROM player_api_tokens WHERE id = ...`); the header is malformed or the prefix mistyped; or the owner lost `panel_access`.
+- **403 right after a demotion**: scopes are intersected with the owner's current role permissions; mint a new token after the role is restored.
+- **`last_used_at` not updating**: throttled to once per 60 s per token by design.
+- **Audit trail**: `SELECT created_at, action_type, target_id, actor_token_id, status_code FROM audit_log WHERE actor_token_id = '<id>' ORDER BY created_at DESC`. Plaintext and hash are never logged.
+
+## Testing
+
+Unit tests in `apps/api/test/api-tokens.test.ts`; integration (real Postgres + Redis) in `me-tokens.test.ts`, `auth-bearer.test.ts` and `security/api-token-scope.test.ts`. See [testing](../../development/testing.md) and [local test setup](../../development/local-test-setup.md). The 30 s permission-cache lag after a demotion is accepted and matches cookie sessions.
+
+## Related
+
+- [rbac](../rbac/README.md) and [architecture/rbac.md](../../architecture/rbac.md) — permission model.
+- [api](../api/README.md) — Bearer mention in the conventions.
