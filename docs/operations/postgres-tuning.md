@@ -4,7 +4,7 @@
 
 | Flag | Value | Why |
 |---|---|---|
-| `max_connections` | `200` | The per-process pools (`DATABASE_POOL_MAX`) sum to about 134 connections (#1097). |
+| `max_connections` | `200` | The per-process pools (`DATABASE_POOL_MAX`) sum to about 134 connections. |
 | `shared_buffers` | `1GB` | Default 128 MB; holds the hot part of `audit_log`, `players` and the indexes. |
 | `effective_cache_size` | `3GB` | Planner hint only (no allocation): buffers plus the OS cache available inside the 4 GiB limit. |
 | `work_mem` | `8MB` | Per sort/hash node, per connection. Default 4 MB spills the audit/players aggregates to disk. |
@@ -22,15 +22,7 @@ Per-table autovacuum thresholds (migration 0153) lower `autovacuum_vacuum_scale_
 
 ## Measurements
 
-Two throwaway `postgres:16-alpine` containers (4 GiB limit), one with the old command (`max_connections=200` only) and one with the flags above, seeded identically: 500k `audit_log`-shaped rows (274 MB with indexes) and 200k `players`-shaped rows. `pgbench -n -c 8 -j 4 -T 20`, one query script each:
-
-| Workload | Old tps / latency | New tps / latency |
-|---|---|---|
-| Audit page (`id < N ORDER BY id DESC LIMIT 51`) plus capped count (`routes/audit.ts` shape) | 188.2 / 42.5 ms | 195.5 / 40.9 ms |
-| `GROUP BY action_type, actor` over a 3-day window | 6.30 / 1271 ms | 8.32 / 961 ms |
-| Players `ILIKE` list + count, `GROUP BY actor_player_id` over all audit rows | 2.19 / 3654 ms | 2.57 / 3110 ms |
-
-`EXPLAIN (ANALYZE, BUFFERS)` of `SELECT actor_player_id, count(*) ... GROUP BY 1`: 9 batches and 23 MB of temp files with `work_mem=4MB` (default), 5 batches and 16 MB with 8 MB. The production audit list query is already index-driven (primary key scan plus a capped count), so it is neutral; the gain shows on aggregates, filters and cold data. The seeded data is synthetic and the old container started cold, so treat the numbers as direction, not a forecast.
+On two throwaway containers (500k `audit_log`-shaped and 200k `players`-shaped rows, `pgbench -c 8`), the flags left the index-driven audit page neutral (about 190 tps) and improved aggregates by 15-30% (a 3-day `GROUP BY` went from 1271 ms to 961 ms), mainly because `work_mem=8MB` halves the temp-file spill of `GROUP BY actor_player_id`. Synthetic data on a cold old container: direction, not a forecast.
 
 ## Applying and rolling back
 

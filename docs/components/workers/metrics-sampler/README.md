@@ -1,53 +1,26 @@
 # worker-metrics-sampler
 
-## Purpose
-
-Polls the host bridge for system metrics every 15 s and appends a packed 8-integer tuple to the `host:metrics` Redis Stream. The API reads this stream to serve the 24-hour host metrics history endpoint.
+Polls the host bridge every 15 s and appends a packed 8-integer host sample to the `host:metrics` Redis Stream; every second tick it also samples per-container CPU and memory. The API reads these streams for the 24-hour host metrics history and for server container numbers. The worker writes nothing to Postgres and does not decode or aggregate metrics.
 
 ## Responsibilities
 
-- Call `bridge.hostMetrics()` every 15 s.
-- Pack the result into `[cpu_x100, ram_used_bytes, disk_used_bytes, net_rx_bps, net_tx_bps, la1_x100, la5_x100, la15_x100]` using `packHostMetrics`.
-- `XADD host:metrics MAXLEN ~ 5760 * v <packed>`.
-- Publish `worker:heartbeat:metrics-sampler` every 5 s.
-- Log each sample as `debug` and any bridge failure as `warn`.
+- `bridge.hostMetrics()` every 15 s, packed with `packHostMetrics`, then `XADD host:metrics MAXLEN ~ 5760 * v <json>`.
+- Container metrics every 2nd tick (see [flows.md](./flows.md)).
+- Redis memory watch every 4th tick, wired by the entry point (`redis.memory.high` diag event, see [api.md](./api.md)).
+- Heartbeat `worker:heartbeat:metrics-sampler` every 5 s. Samples log at `debug`, bridge failures at `warn`.
 
-## What it does not do
+## Code
 
-- Does not write to Postgres.
-- Does not read Redis Streams.
-- Does not decode or aggregate metrics — that is the API's responsibility.
+`apps/workers/metrics-sampler/src/`: `index.ts` (setup, heartbeat, shutdown), `sampler.ts` (`runSampler` timer loop), `redis-memory.ts`, `lifecycle.ts` (started/stopped diag events). Tests in `test/`.
 
-## Code location
-
-```
-apps/workers/metrics-sampler/
-  src/
-    index.ts      — entry point, bridge + Redis setup, heartbeat, shutdown
-    sampler.ts    — runSampler() — timer loop, XADD
-  test/
-    sampler.test.ts
-```
-
-## Dependencies
-
-- `@squad/bridge-client` — `hostMetrics` RPC
-- `@squad/shared-config` — `startHeartbeat`, `redisSinkStream`, `HOST_METRICS_STREAM`, `HOST_METRICS_MAXLEN`, `packHostMetrics`
-- `ioredis` — Redis client
+Uses `@squad/bridge-client`, `@squad/shared-config` (`startHeartbeat`, `redisSinkStream`, `HOST_METRICS_STREAM`, `HOST_METRICS_MAXLEN`, `packHostMetrics`) and `ioredis`.
 
 ## Bridge socket requirement
 
-Requires primary GID `panel` (`user: "0:${PANEL_GID:-987}"` in `compose.yml`). `group_add: panel` does not work because the bridge's `SO_PEERCRED` check only sees the peer's primary GID in the host user namespace.
+Runs as `user: "0:${PANEL_GID:-987}"` in `compose.yml`. `group_add: panel` does not work: the bridge's `SO_PEERCRED` check sees only the peer's primary GID.
 
-## Components that depend on it
+## Consumers
 
-- API — `GET /api/v1/host/metrics/history` reads `XRANGE host:metrics`.
+API `GET /api/v1/host/metrics/history` (`XRANGE host:metrics`) and `GET /api/v1/servers/:id`.
 
-## Related docs
-
-- [api.md](./api.md)
-- [data-model.md](./data-model.md)
-- [flows.md](./flows.md)
-- [configuration.md](./configuration.md)
-- [testing.md](./testing.md)
-- [troubleshooting.md](./troubleshooting.md)
+Related: [api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md), [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md)

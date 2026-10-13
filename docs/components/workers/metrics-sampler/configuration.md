@@ -1,29 +1,11 @@
-# worker-metrics-sampler — Configuration
-
-## Environment variables
+# worker-metrics-sampler - Configuration
 
 | Name | Required | Default | Description | Sensitive |
 |---|---:|---|---|---|
-| `REDIS_URL` | yes | — | ioredis connection string | yes |
-| `BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` | Path to the host bridge Unix socket | no |
+| `REDIS_URL` | yes | - | ioredis connection string | yes |
+| `BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` | Host bridge Unix socket | no |
 | `LOG_LEVEL` | no | `info` | Pino log level | no |
 
-## Hard-coded constants
+Hard-coded: sample interval 15 000 ms (`runSampler` `intervalMs`), `host:metrics` MAXLEN 5760 (`HOST_METRICS_MAXLEN`), heartbeat 5 s / TTL 30 s, Redis memory check every 4th tick (`REDIS_MEMORY_CHECK_EVERY_TICKS`).
 
-| Constant | Value | Source |
-|---|---|---|
-| Sample interval | 15 000 ms | `runSampler` default (`intervalMs`) |
-| Stream MAXLEN | 5 760 | `HOST_METRICS_MAXLEN` in `packages/shared-config/src/metrics-pack.ts` |
-| Stream name | `host:metrics` | `HOST_METRICS_STREAM` |
-| Heartbeat interval | 5 000 ms | `startHeartbeat` |
-| Heartbeat TTL | 30 s | `HEARTBEAT_TTL_SECONDS` |
-
-## Compose user requirement
-
-`user: "0:${PANEL_GID:-987}"` — primary GID `panel` is required for the host bridge `SO_PEERCRED` check. `group_add: panel` is not sufficient.
-
-## Redis retry strategy
-
-```
-delay = min(2000, 200 * 2^min(attempt, 6))  ms
-```
+Compose requires `user: "0:${PANEL_GID:-987}"` (primary GID `panel`, see [README](./README.md)). Redis retry delay is `min(2000, 200 * 2^min(attempt, 6))` ms.
