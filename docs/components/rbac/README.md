@@ -1,74 +1,60 @@
 # `rbac` — role-based access control for the panel
 
-Controls which Steam users can log into the panel and what they can do once inside. A player gets access by having a non-NULL `role_id`; the role carries a bag of permission keys that gate every API route and UI element.
+Controls which Steam users can log into the panel and what they can do. A player has access by holding a non-NULL `role_id`; the role carries access flags and permission keys that gate every API route and UI element. The model, enforcement hook, narrowing to token scopes, data-visibility rules and audit gate are in [architecture/rbac.md](../../architecture/rbac.md); the design choice is in [decisions.md](../../architecture/decisions.md).
 
 ## Responsibilities
 
-- Define the permission registry (keys, categories, labels, danger/unimplemented flags).
-- Provide the seeded roles at DB migration time: Owner (the only system role), Admin, Moderator, QueuePriority, Cameraman and Intern (migrations `0009`, `0015`, `0016`).
-- Enforce single-role assignment per player (`players.role_id uuid NULL`).
-- Load and cache a player's effective permissions on every authed request (TTL 30 s, point-invalidated on role changes).
-- Guard the Owner role against deletion and protect against last-Owner removal.
-- Run the first-login Owner trick so the first Steam login on a fresh panel automatically becomes Owner.
-- Expose CRUD endpoints for role management and a `/users` list of players who have a role.
+- Permission registry (keys, categories, labels, `dangerous` / `unimplemented` flags): code, not data.
+- Seeded roles; single role per player (`players.role_id`).
+- Load and cache a player's effective permissions per authed request (process-local `Map`, TTL 30 s, max 5,000 entries, point-invalidated on role changes; no Redis).
+- Owner role protection (immutable, last Owner cannot be removed) and the first-login Owner claim.
+- Role CRUD and `/users` list ([api](api.md)).
 
-## Non-responsibilities
-
-- In-game Squad admin groups (Admins.cfg) — that is Epic 3; only the `admin_group:view` and `admin_group:edit` permission stubs live here.
-- Per-server permission scoping — `role_server_scopes` was dropped. All permissions are global.
-- Multi-tenancy / organisations — `organizations` and `organization_members` were dropped.
-- Setup wizard — replaced by the first-login Owner trick.
-- Role hierarchy, clearance levels, or role composition.
-- Expiring role assignments.
-- UI for managing the permission registry — the registry is code, not data.
+Out of scope: Squad in-game admin groups (`Admins.cfg`; only the `admin_group:*` keys live here), per-server permission scoping (all permissions are global), multi-tenancy, role hierarchy, expiring assignments.
 
 ## Code locations
 
 | Concern | File |
 |---|---|
-| Permission registry | [`packages/shared-config/src/permissions.ts`](../../../packages/shared-config/src/permissions.ts) |
-| Role-color palette | [`packages/shared-config/src/role-colors.ts`](../../../packages/shared-config/src/role-colors.ts) |
+| Permission registry, role colors | [`packages/shared-config/src/permissions.ts`](../../../packages/shared-config/src/permissions.ts), [`role-colors.ts`](../../../packages/shared-config/src/role-colors.ts) |
 | Permission loading + cache | [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) |
-| First-login Owner trick | [`apps/api/src/lib/first-owner.ts`](../../../apps/api/src/lib/first-owner.ts) |
-| Roles CRUD | [`apps/api/src/routes/roles.ts`](../../../apps/api/src/routes/roles.ts) |
-| Users list | [`apps/api/src/routes/users.ts`](../../../apps/api/src/routes/users.ts) |
-| Player role assign/read | [`apps/api/src/routes/players.ts`](../../../apps/api/src/routes/players.ts) |
-| DB schema — roles | [`packages/db/src/schema/roles.ts`](../../../packages/db/src/schema/roles.ts) |
-| DB schema — players | [`packages/db/src/schema/players.ts`](../../../packages/db/src/schema/players.ts) |
-| DB schema — panel_meta | [`packages/db/src/schema/panel-meta.ts`](../../../packages/db/src/schema/panel-meta.ts) |
-| Web — roles list + editor | [`apps/web/src/app/(dashboard)/roles/`](../../../apps/web/src/app/(dashboard)/roles/) |
-| Web — users table | [`apps/web/src/app/(dashboard)/users/page.tsx`](../../../apps/web/src/app/(dashboard)/users/page.tsx) |
-| Web — role color dot | [`apps/web/src/components/RoleColorDot.tsx`](../../../apps/web/src/components/RoleColorDot.tsx) |
+| First-login Owner claim | [`apps/api/src/lib/first-owner.ts`](../../../apps/api/src/lib/first-owner.ts) |
+| Routes | [`routes/roles.ts`](../../../apps/api/src/routes/roles.ts), [`routes/users.ts`](../../../apps/api/src/routes/users.ts), [`routes/players.ts`](../../../apps/api/src/routes/players.ts) |
+| Schema | [`roles.ts`](../../../packages/db/src/schema/roles.ts), [`role-permissions.ts`](../../../packages/db/src/schema/role-permissions.ts), [`players.ts`](../../../packages/db/src/schema/players.ts), [`panel-meta.ts`](../../../packages/db/src/schema/panel-meta.ts) |
+| Web | `apps/web/src/app/(dashboard)/roles/`, `.../users/page.tsx`, `apps/web/src/components/RoleColorDot.tsx` |
 
-## Dependencies
+`apps/api/src/plugins/auth.ts` calls `loadAuthContext` (player identity plus the `loadUserPermissions` context, one cache entry) on every authed request; a warm entry costs no query. API tokens intersect their scopes with these permissions ([api-tokens](../api-tokens/README.md)).
 
-- `@squad/db` — `roles`, `role_permissions`, `players`, `panel_meta` tables.
-- `@squad/shared-config` — `PERMISSIONS`, `PERMISSION_KEYS`, `PermissionKey`, `ROLE_COLORS`.
-- `apps/api/src/plugins/auth.ts` — calls `loadAuthContext` (the player's `id`/`steam_id64`/`canonical_name` plus the `loadUserPermissions` context, one cache entry) on every authed request; a warm entry costs no Postgres query.
-- No Redis dependency: the permission cache is a process-local `Map` in `apps/api/src/lib/rbac.ts` (TTL 30 s, at most 5,000 entries).
+## Data model
 
-## Components depending on this
+- `roles`: `name` unique; `color` CHECK `roles_color_format` (one of the 16 `ROLE_COLORS` slugs or `#RRGGBB`; `packages/shared-config/test/role-colors.test.ts` keeps the TS list and the migration in sync); `is_system_role` true only for Owner (API blocks PUT/DELETE on it).
+- `role_permissions (role_id FK CASCADE, permission_key)`, unique pair. `permission_key` has no DB CHECK; the API validates with `isPermissionKey()` on every write. Adding a key is a one-line append to the registry, no migration.
+- `players.role_id` nullable FK `roles` ON DELETE SET NULL (partial index `players_role_id_idx`). `NULL` means no panel access, and it is the sole access gate (no parallel state in session claims or Redis). Deleting a role strips its carriers; their cache entries are invalidated before the DELETE.
+- `panel_meta`: singleton (`id = 1` CHECK). `first_owner_claimed` is set in the same transaction that assigns Owner and disables the claim permanently; `roles_seeded` is written only by the seeding migration.
+- Seeded roles (a fresh install has six): Owner (system; every key including `unimplemented` ones), Admin and Moderator (`panel_access` only), QueuePriority (Squad `reserve` only), Cameraman, Intern (no panel access). Non-Owner seeded roles have no `role_permissions` rows: panel permissions derive from the role's access flags at runtime, plus `role_squad_permissions` for in-game permissions. They are ordinary roles and can be deleted; nothing re-seeds them.
 
-- Every RBAC-gated API route — relies on `req.user.permissions` populated by `loadUserPermissions`.
-- `apps/api/src/lib/api-tokens.ts` — intersects token scopes with the player's current role permissions; see [`docs/components/api-tokens/`](../api-tokens/README.md).
-- Web nav — top-bar items filtered by `user.permissions`.
+Cache constants (`apps/api/src/lib/rbac.ts`): `TTL_MS = 30000` (safety net), `PERMISSION_CACHE_MAX_ENTRIES = 5000` (oldest evicted). `config.permissions` is typed `readonly PermissionKey[]`, so a misspelt key fails typecheck; `audit-coverage.test.ts` and `apps/api/test/security/permission-matrix.*` guard the rest.
 
-## Basic example
+## Flows
 
-```ts
-// Check if caller may start a server (enforced by the global onRequest hook)
-app.route({
-  method: 'POST',
-  url: '/api/v1/servers/:id/start',
-  config: { permissions: ['server:start'], audit: { action: 'server.start', resource: 'server' } },
-  handler: async (req, reply) => { /* ... */ },
-});
-// the onRequest hook in auth.ts calls loadUserPermissions and returns 403 if 'server:start' is absent.
-```
+**First-login Owner claim.** In `GET /api/v1/auth/steam/callback`, after the `players` upsert, `claimFirstOwner(db, steam_id64)` runs in one transaction under `pg_advisory_xact_lock(hashtextextended('panel_meta_first_owner', 0))`: if `first_owner_claimed` is false and no player holds the Owner role, it assigns Owner to this player and sets the flag; otherwise it is a no-op (a race loser sees the flag or an existing Owner). With no seeded Owner role it returns `no_owner_role` and the callback answers `500 owner_role_missing`. After a claim the bridge writes `/var/lib/squad-panel/.first-owner-claimed` (`{steam_id64, claimed_at}`); it is informational only and never read back, since the DB is authoritative.
 
-## Related docs
+**Login.** A role with `panel_access` gets a `panel`-scoped `__Host-sid` cookie and redirects to `/`; anyone else gets a `self_service`-scoped cookie and redirects to `/me` (own VIP subscription). `auth.ts` downgrades a `self_service` request to anonymous (401) on every route without `config.selfService`; the downgrade stops as soon as the player holds `panel_access`, no re-login needed.
 
-- [`docs/architecture/rbac.md`](../../architecture/rbac.md) — architecture-level overview of the permission model.
-- [`docs/architecture/decisions.md`](../../architecture/decisions.md) — decision record for single-role, registry-objects, and multi-tenancy removal.
-- [`docs/components/api/api.md`](../api/api.md) — RBAC reference section with all route signatures.
-- [`docs/components/api-tokens/README.md`](../api-tokens/README.md) — Bearer token scope intersection.
+**Permission load.** `loadUserPermissions(playerId)`: cache hit returns the context; a miss loads role and flags in one query (no role caches an empty context), derives the effective keys from flags plus `role_permissions`, and caches for 30 s.
+
+**Invalidation.** `PUT /players/:steamId/role` calls `invalidatePermissionCache(playerId)`; `PUT`/`DELETE /roles/:id` call `invalidatePermissionCacheForRole(db, roleId)` (all carriers; for DELETE before the row is removed). The cache is per API process, so changes from another process (the `role-expirer` worker) or a direct DB edit show up only after the TTL or an api restart.
+
+**Guards.** `PUT`/`DELETE` on the role with `is_system_role AND name = 'Owner'` returns `400 owner_role_immutable`; a role change that would leave zero Owners returns `409 cannot_remove_last_owner`.
+
+## Troubleshooting
+
+See [troubleshooting](troubleshooting.md) (no Owner, first-login wedge, stale permissions, missing Owner role).
+
+## Testing
+
+Unit: `packages/shared-config/test/permissions.test.ts` (unique keys, valid categories, `dangerous`/`unimplemented` are `true | undefined`) and `role-colors.test.ts`. Integration (`buildIntegrationApp`, real Postgres): `apps/api/test/roles-crud.test.ts`, `player-role-assign.test.ts`, `users-list.test.ts`, `first-owner.test.ts` (including the advisory-lock race), plus `audit-coverage.test.ts`. E2E against a live panel: `test/e2e/panel-rbac.e2e.test.ts` (needs `PANEL_TEST_URL`, `PANEL_TEST_COOKIE`). Not covered: multi-instance cache invalidation (cache is per process) and role-editor UI. See [testing](../../development/testing.md).
+
+## Related
+
+[architecture/rbac.md](../../architecture/rbac.md), [api-tokens](../api-tokens/README.md), [api reference](../api/README.md).

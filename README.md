@@ -211,7 +211,7 @@ See [`.env.example`](.env.example) for all variables. Key ones:
 
 Start at [`docs/README.md`](docs/README.md) for the full index:
 
-- [`docs/architecture/`](docs/architecture/) — system overview, data flow, RBAC, security, ADRs
+- [`docs/architecture/`](docs/architecture/) — map, data flow, RBAC, security, decisions
 - [`docs/components/`](docs/components/) — per-component docs (API, web, bridge, workers, DB)
 - [`docs/operations/`](docs/operations/) — setup, env vars, deployment, troubleshooting
 - [`docs/development/`](docs/development/) — local dev, testing, conventions

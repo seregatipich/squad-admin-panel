@@ -2,132 +2,67 @@
 
 ```ts
 import {
-  fetchSteamProfile,
-  fetchSteamProfiles,
-  fetchSteamBans,
-  fetchSteamOwnedGames,
-  STEAM_BATCH_SIZE,
-  STEAM_REQUEST_TIMEOUT_MS,
-  SQUAD_APP_ID,
-  type SteamApiDeps,
-  type SteamProfile,
-  type SteamBanInfo,
-  type SteamOwnedGames,
+  fetchSteamProfile, fetchSteamProfiles, fetchSteamBans, fetchSteamOwnedGames,
+  STEAM_BATCH_SIZE, STEAM_REQUEST_TIMEOUT_MS, SQUAD_APP_ID,
+  type SteamApiDeps, type SteamProfile, type SteamBanInfo, type SteamOwnedGames,
 } from '@squad/steam-api';
 ```
 
-[`src/index.ts`](../../../packages/steam-api/src/index.ts) is the only source file; it exports 4 functions, 4 constants and 4 types.
-
 ## Types
 
-### `SteamApiDeps`
-
-| Field | Type | Notes |
-|---|---|---|
-| `apiKey` | `string` | Steam Web API key. An empty string makes every fetcher return `null` without any Redis or network call |
-| `redis` | `Pick<Redis, 'get' \| 'set'>` | ioredis-compatible; `get(key)` and `set(key, value, 'EX', seconds)` are used |
-| `fetch` | `typeof fetch` (optional) | Defaults to the global `fetch`; injectable for tests |
-| `timeoutMs` | `number` (optional) | Per-request deadline, default `STEAM_REQUEST_TIMEOUT_MS` |
-
-### `SteamProfile`
-
-| Field | Type | Source field | Fallback |
-|---|---|---|---|
-| `persona` | `string` | `personaname` | `''` |
-| `avatarUrl` | `string` | `avatarfull` | `''` |
-| `visibility` | `number \| null` | `communityvisibilitystate` | `null` when not a finite number |
-| `createdAt` | `number \| null` | `timecreated` (Unix seconds) | `null` when not a finite number |
-
-### `SteamBanInfo`
-
-| Field | Type | Source field | Fallback |
-|---|---|---|---|
-| `steamId64` | `string` | `SteamId` | entry is skipped when absent |
-| `communityBanned` | `boolean` | `CommunityBanned` | `false` unless exactly `true` |
-| `vacBanned` | `boolean` | `VACBanned` | `false` unless exactly `true` |
-| `vacBanCount` | `number` | `NumberOfVACBans` | `0` |
-| `gameBanCount` | `number` | `NumberOfGameBans` | `0` |
-| `daysSinceLastBan` | `number \| null` | `DaysSinceLastBan` | `null` |
-| `economyBan` | `string \| null` | `EconomyBan` | `null` when not a string |
-
-### `SteamOwnedGames`
-
-| Field | Type | Meaning |
-|---|---|---|
-| `ownsSquad` | `boolean \| null` | `true`/`false` when Steam returned a `games` array; `null` when it did not (private game list) |
-| `playtimeMinutes` | `number \| null` | `playtime_forever` of the Squad entry; `null` when the entry or the number is missing |
+- `SteamApiDeps`: `apiKey` (empty makes every fetcher return `null` with no Redis or network call), `redis` (`get` and `set(key, value, 'EX', seconds)`), optional `fetch` (injectable), `timeoutMs` (default `STEAM_REQUEST_TIMEOUT_MS`), `bypassCache` (skip the Redis read, still write the fresh result; no caller uses it yet).
+- `SteamProfile`: `persona` (`personaname`, default `''`), `avatarUrl` (`avatarfull`, `''`), `visibility` (`communityvisibilitystate`, `null` if not finite), `createdAt` (`timecreated` Unix seconds, `null` if not finite).
+- `SteamBanInfo`: `steamId64`, `communityBanned`/`vacBanned` (true only when exactly `true`), `vacBanCount`, `gameBanCount` (default 0), `daysSinceLastBan` (`null`), `economyBan` (`null` if not a string). An entry without `SteamId` is skipped.
+- `SteamOwnedGames`: `ownsSquad` (`true`/`false` when Steam returned a `games` array, `null` for a private list) and `playtimeMinutes` (`playtime_forever` of the Squad entry, else `null`).
 
 ## Constants
 
-| Export | Value | Meaning |
-|---|---|---|
-| `STEAM_BATCH_SIZE` | `100` | Max SteamIDs per `GetPlayerSummaries` / `GetPlayerBans` request |
-| `SQUAD_APP_ID` | `393380` | App id sent in `appids_filter[0]` and matched in the response |
-| `STEAM_REQUEST_TIMEOUT_MS` | `10_000` | Default per-request deadline |
-
-The package `SQUAD_APP_ID` is `393380`; [`shared-config`](../shared-config/api.md) exports a different `SQUAD_APP_ID` (`403240`) used for the dedicated-server depot. They are separate constants for separate purposes; do not import one in place of the other.
+`STEAM_BATCH_SIZE` 100 (also `STEAM_BANS_BATCH_SIZE`), `STEAM_REQUEST_TIMEOUT_MS` 10 000, `SQUAD_APP_ID` 393380 (the game; `@squad/shared-config` exports a different `SQUAD_APP_ID`, 403240, for the dedicated-server depot, so never swap them).
 
 ## Functions
 
-### `fetchSteamProfiles(steamIds, deps)`
+- `fetchSteamProfiles(steamIds: readonly bigint[], deps): Promise<Map<string, SteamProfile> | null>`: map keyed by decimal SteamID64. Ids are deduplicated, cache hits come from Redis, cold ids are requested in sequential batches of 100. An id Steam does not return is absent and not cached.
+- `fetchSteamProfile(steamId64, deps)`: `fetchSteamProfiles([id])` for one entry; `null` for both failure and unknown account.
+- `fetchSteamBans(steamIds, deps)`: same shape as `fetchSteamProfiles`.
+- `fetchSteamOwnedGames(steamId64, deps): Promise<SteamOwnedGames | null>`: one id per call.
 
-```ts
-fetchSteamProfiles(steamIds: readonly bigint[], deps: SteamApiDeps): Promise<Map<string, SteamProfile> | null>
-```
-
-Returns a map keyed by the SteamID64 as a decimal string. Ids are deduplicated; cache hits are served from Redis; the cold ids are requested in batches of `STEAM_BATCH_SIZE`, one batch at a time. An id Steam does not return (unknown account) is absent from the map and is not cached.
-
-### `fetchSteamProfile(steamId64, deps)`
-
-```ts
-fetchSteamProfile(steamId64: bigint, deps: SteamApiDeps): Promise<SteamProfile | null>
-```
-
-Calls `fetchSteamProfiles([steamId64], deps)` and returns that id's entry. `null` both when the call failed and when Steam does not know the account; the two cases are not distinguishable.
-
-### `fetchSteamBans(steamIds, deps)`
-
-```ts
-fetchSteamBans(steamIds: readonly bigint[], deps: SteamApiDeps): Promise<Map<string, SteamBanInfo> | null>
-```
-
-Same shape as `fetchSteamProfiles`, keyed by SteamID64 string, batches of `STEAM_BATCH_SIZE`.
-
-### `fetchSteamOwnedGames(steamId64, deps)`
-
-```ts
-fetchSteamOwnedGames(steamId64: bigint, deps: SteamApiDeps): Promise<SteamOwnedGames | null>
-```
-
-One id per call. Returns a fresh or cached `SteamOwnedGames`, or `null` on failure.
+A partial result is indistinguishable from a complete one in the return value, so callers needing every id compare `result.size` (the worker marks a candidate failed when its id is missing). 250 cold ids cost 3 sequential requests; a failing batch does not discard earlier batches or cached entries.
 
 ## Error contract
 
-| Condition | `fetchSteamProfiles` / `fetchSteamBans` | `fetchSteamOwnedGames` |
+| Condition | Profiles / bans | Owned games |
 |---|---|---|
-| `apiKey` is empty | `null`, no Redis/network call | `null`, no Redis/network call |
-| HTTP status not 2xx, network error, timeout, non-JSON body, a body whose shape is wrong (JSON `null`, `players`/`games` not a list) | That batch is skipped and flagged as failed (nothing is cached) | `null` |
-| Some batches fail, others (or the cache) yield entries | The map of recovered entries is returned (partial result) | n/a |
-| Failures and nothing recovered at all | `null` | n/a |
-| Every id served from cache | Map returned, no request issued | Cached value returned, no request issued |
-| `redis.get` rejects | **Propagates** (rejects the call) | **Propagates** |
-| `redis.set` rejects | Inside the batch `try`: the batch counts as failed; entries already collected are still returned (`null` only if the map is empty) | **Propagates** |
+| `apiKey` empty | `null`, no Redis/network call | same |
+| Non-2xx, network error, timeout, non-JSON or wrongly shaped body (JSON `null`, `players`/`games` not a list) | that batch is skipped and flagged failed, nothing cached | `null` |
+| Some batches fail, others or the cache yield entries | partial map returned | n/a |
+| Failures and nothing recovered | `null` | n/a |
+| Everything served from cache | map returned, no request | cached value, no request |
+| `redis.get` rejects | propagates | propagates |
+| `redis.set` rejects | the batch counts as failed; collected entries are still returned (`null` only if empty) | propagates |
 
-Callers must therefore treat `null` as "do not trust, try later" and wrap calls in `try/catch` if Redis can be down; `auth-steam.ts` does so, because a Steam login must not fail on enrichment.
+Treat `null` as "do not trust, try later" and wrap calls in `try/catch` if Redis can be down (`auth-steam.ts` does).
 
 ## Request details
 
-| Property | Value |
-|---|---|
-| Method | `GET` |
-| Host | `https://api.steampowered.com` |
-| Auth | `key` query parameter (the API key is part of the URL) |
-| Deadline | `AbortSignal.timeout(deps.timeoutMs ?? 10_000)` on every request; also cuts a stalled response body read |
-| Retries | none |
-| Concurrency | batches run sequentially; a call issues at most one request at a time |
+`GET https://api.steampowered.com` with the key as the `key` query parameter. Every request carries `AbortSignal.timeout(deps.timeoutMs ?? 10_000)`, which also cuts a stalled body read. No retries; a call issues at most one request at a time.
 
-| Fetcher | Path | Query parameters besides `key` |
+| Fetcher | Path | Extra query parameters |
 |---|---|---|
-| `fetchSteamProfiles` | `/ISteamUser/GetPlayerSummaries/v0002/` | `steamids` (comma-joined, up to 100) |
-| `fetchSteamBans` | `/ISteamUser/GetPlayerBans/v1/` | `steamids` (comma-joined, up to 100) |
-| `fetchSteamOwnedGames` | `/IPlayerService/GetOwnedGames/v1/` | `steamid`, `include_appinfo=false`, `include_played_free_games=true`, `appids_filter[0]=393380` |
+| profiles | `/ISteamUser/GetPlayerSummaries/v0002/` | `steamids` (comma-joined, up to 100) |
+| bans | `/ISteamUser/GetPlayerBans/v1/` | `steamids` (up to 100) |
+| owned games | `/IPlayerService/GetOwnedGames/v1/` | `steamid`, `include_appinfo=false`, `include_played_free_games=true`, `appids_filter[0]=393380` |
+
+## Redis cache
+
+Three JSON string keys per SteamID64, written with `SET key value EX ttl`; nothing else is stored, and the API key never goes to Redis.
+
+| Key | Value | TTL |
+|---|---|---|
+| `steam-profile:<steamId64>` | `SteamProfile` | 3 600 s |
+| `steam-bans:<steamId64>` | `SteamBanInfo` | 21 600 s |
+| `steam-owned-games:<steamId64>` | `SteamOwnedGames` | 86 400 s (`OWNED_GAMES_CACHE_TTL_SECONDS`); 3 600 s when `ownsSquad` is `null` (`OWNED_GAMES_UNKNOWN_CACHE_TTL_SECONDS`) |
+
+- Only successful results are cached; a failed batch, non-2xx, timeout or omitted id leaves no key.
+- Entries are validated on read and a bad one is treated as cold (refetched and overwritten): profiles must be a JSON object (missing fields are defaulted); bans and owned games must match the full shape (`isSteamBanInfo`, `isSteamOwnedGames`).
+- Reads for a whole id list are issued together with `Promise.all` so ioredis pipelines them.
+- The cache is shared by the API process and `worker-steam-refresh`.

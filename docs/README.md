@@ -6,13 +6,11 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 
 ### Architecture
 
-- [**Architecture map**](architecture/map.md) — short verified overview: repository layout, privilege boundary, API, workers, messaging, database
-- [Architecture summary](architecture/README.md) — three privilege zones, component diagram, constraints
-- [System overview](architecture/system-overview.md) — privilege zones, components, bird's-eye view
-- [Data flow](architecture/data-flow.md) — install flow, event pipeline, RCON loop
+- [**Architecture map**](architecture/map.md) — layout, privilege zones, privilege boundary, API, workers, messaging, database
+- [Data flow](architecture/data-flow.md) — install, external-server, delete/restore flows, event pipeline, live bus
 - [RBAC](architecture/rbac.md) — permission keys, system roles, enforcement
 - [Security](architecture/security.md) — threat model, secrets, attack surface, dependency scans, SBOM ([reporting policy](../.github/SECURITY.md))
-- [Decisions](architecture/decisions.md) — meaningful architectural choices
+- [Decisions](architecture/decisions.md) — standing architectural choices and why
 
 ### Components
 
@@ -22,7 +20,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [`web`](components/web/README.md) — Next.js dashboard ([design system](components/web/design-system.md))
 - [`bridge`](components/bridge/README.md) — Go host daemon (the only privileged component)
 - [`rbac`](components/rbac/README.md) — permission registry, roles, enforcement
-- [`workers`](components/workers/README.md) — the worker fleet, one directory per worker under `apps/workers/` (21), each with the standard 7-file doc set
+- [`workers`](components/workers/README.md) — the worker fleet, one directory per worker under `apps/workers/`
 - [`db`](components/db/README.md) — Drizzle schema + Postgres migrations
 - [`diag`](components/diag/README.md) — `@squad/diag` panel-internal diagnostic event emitter (Redis Stream `diag:queue`)
 - [`shared-types`](components/shared-types/README.md) — Zod schemas + `EventEnvelope`

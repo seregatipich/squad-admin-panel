@@ -56,9 +56,9 @@ RUN --mount=type=bind,from=deps,source=/pnpm/store,target=/pnpm/store,rw \
 # dist/<worker>/); one turbo run builds it and its workspace packages in
 # dependency order, in parallel where the graph allows. Only the workspace
 # packages the workers depend on are copied (the closure of
-# apps/workers/package.json, kept in step by
-# scripts/infra-contracts/node-image-dockerfiles.test.ts), so a change to any
-# other package leaves this layer cached. Turbo's cache sits
+# apps/workers/package.json; one left out fails this build, and the image
+# invariants live in scripts/images.test.ts), so a change to any other
+# package leaves this layer cached. Turbo's cache sits
 # in a BuildKit cache mount, which outlives the stage: a rebuild after a source
 # change recompiles only the packages whose inputs changed. /out gathers every
 # dist at the path the runtime runs it from.
