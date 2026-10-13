@@ -1,94 +1,35 @@
 # `live-bus` — flows
 
-## Topology
+Producers (`status-reconciler`, `bridge-heartbeat`, server delete/restore routes, `events-feed`) call `app.liveBus.publish`; `worker-rcon` publishes `rcon:status:changed` to Redis.
 
-```
-┌──────────────────────┐  publish    ┌─────────────┐  subscribe   ┌──────────────────────┐
-│ status-reconciler    │────────────▶│             │             ▶│ /api/v1/ws/live      │
-│ bridge-heartbeat     │             │  liveBus    │              │ (per-socket handler) │
-│ (server-delete)      │  (in-proc)  │ EventEmitter│   in-proc    │                      │
-│ (server-restore)     │             │             │              └──────────────────────┘
-└──────────────────────┘             └──────┬──────┘                         ▲
-                                            │ PUBLISH live-bus               │
-                                            ▼                                │
-                                     ┌─────────────┐                         │
-                                     │   Redis     │                         │
-                                     └──────┬──────┘                         │
-                              SUBSCRIBE ────┴─────── SUBSCRIBE               │
-                                       (this replica + other replicas)       │
-                                            │                                │
-                                            ▼                                │
-                                  ┌────────────────────┐                     │
-                                  │ live-bus subscriber│─────────────────────┘
-                                  │  (re-emit local)   │
-                                  └────────────────────┘
-                                            ▲
-                       ┌────────────────────┴────────────────────┐
-                       │ PUBLISH rcon:status:changed             │
-                       │     {server_id, state, player_count?}   │
-                       └─────────────────────────────────────────┘
-                                            ▲
-                                            │
-                                ┌─────────────────────────┐
-                                │  worker-rcon            │
-                                │  PerServerSupervisor    │
-                                └─────────────────────────┘
-```
+## Publish and cross-replica fan-out
 
-## 1. In-process publish (main flow)
+1. `publish(event)` fires the local `EventEmitter` synchronously: every WS handler subscribed via `liveBus.subscribe` writes the frame to its socket.
+2. The plugin then publishes the JSON on Redis `live-bus` (fire-and-forget; failure is logged, in-process subscribers were already served).
+3. Every replica's subscriber, including the originating one, receives it and re-emits locally. The originating replica therefore delivers the event twice, which is benign because UI updates are last-writer-wins on primitives.
+4. Every frame read from Redis is validated first (`type`/`ts` strings, `data` object; `rcon:status:changed` needs `server_id` and `state`); malformed frames are logged and dropped.
 
-1. A producer (e.g. `status-reconciler`) calls `app.liveBus.publish(event)`.
-2. The plugin's local `EventEmitter` fires `'event'` synchronously — every WS handler that called `app.liveBus.subscribe(cb)` runs `cb(event)` and writes the JSON frame to its socket.
-3. The plugin then `void`-publishes the JSON to Redis on the `live-bus` channel for other replicas. Failure is logged and discarded; in-process subscribers were already served.
+Without Redis (outage), publishes still reach in-process subscribers; events emitted while Redis was down are lost cross-replica (no replay), so the UI treats the WS as best-effort and refreshes REST on focus. ioredis reconnects with backoff and re-subscribes automatically.
 
-Latency budget: < 1 ms in-process; 1–5 ms cross-process via Redis on a healthy host.
+## RCON status
 
-## 2. Cross-replica fan-out
+`StatusPublisher.writeStatus` `SET`s `rcon:status:{server_id}` (TTL 300 s, source of truth) and publishes `{server_id, state, player_count?}` to `rcon:status:changed`; each replica wraps it as `rcon.status`. A failed publish leaves the SET intact; the UI's REST fallback poll (every 120 s) catches drift.
 
-1. Replica A calls `liveBus.publish(event)` — local subs served.
-2. Redis broadcasts to every subscriber, including Replica A's own `subscriber` connection AND Replica B's.
-3. Replica A's subscriber sees its own message and re-emits it locally; the route handler dedupes by being already-served (the in-process emit happens BEFORE the publish, so listeners may receive the same event twice — acceptable for idempotent UI updates: setting `status: 'running'` twice is a no-op).
-4. Replica B's subscriber sees the message, re-emits to its own listeners. Every frame read from Redis is validated first (`type`/`ts` strings, `data` object; `rcon:status:changed` needs `server_id` and `state`); a malformed frame is logged and dropped, never fanned out.
+## Bridge connectivity
 
-> Trade-off: we accept the double-delivery on the originating replica in exchange for keeping the publish path async. UI updates are CRDT-safe (last-writer-wins on a primitive status string) so this is benign.
+`bridge-heartbeat` pings every 5 s and emits only on edges: `down` with `down_for_s: 0`, then `up` with `down_for_s = round((now - lastDownAt)/1000)`.
 
-## 3. RCON status fan-out (worker → API)
+## Events appended
 
-1. `StatusPublisher.writeStatus(state, extra)` runs after every state edge AND every successful poll.
-2. It `SET`s `rcon:status:{server_id}` with TTL 300 s (existing behavior, source of truth).
-3. It additionally `PUBLISH`es to `rcon:status:changed` with `{server_id, state, player_count?}`.
-4. Every API replica's `live-bus` subscriber sees the publish, wraps it as `{type: 'rcon.status', ts: <fresh>, data: {...}}`, and emits it locally so attached WS clients see it.
+`events-feed` LISTENs on Postgres `events_appended` and emits `server.events.appended {server_id, kinds}`, coalesced per server over 250 ms.
 
-If the publish fails (Redis blip), the SET still succeeded — the next REST `/api/v1/servers/:id/rcon` call returns the up-to-date value. The UI's REST fallback poll (every 120 s in Bundle F) catches drift.
+## Socket lifecycle
 
-## 4. Bridge connectivity fan-out
+1. Upgrade passes the `auth` plugin's `onRequest` hook (401 without session, 403 without `server:view`).
+2. The route subscribes to `liveBus`, starts the 10 s ping and the 30 s revalidation timers, and forwards events through the access filter.
+3. Pong, pong-timeout (`4000`), own-session revocation (`4001`) and revalidation (`4001`/`4003`) behave as in [api](api.md#heartbeat-slow-clients-revocation).
+4. On `close` the route clears both timers and calls the unsubscribe handle.
 
-1. `bridge-heartbeat` pings every 5 s.
-2. On `up`→`down` edge: emits `{type: 'bridge.connection', data: {state: 'down', down_for_s: 0}}`.
-3. On `down`→`up` edge: computes `down_for_s = round((now - lastDownAt)/1000)` and emits `{state: 'up', down_for_s}`.
-4. Steady-state ticks (still up, still down) emit nothing — only edges.
+## Shutdown
 
-## 5. WebSocket lifecycle
-
-1. Client opens `wss://.../api/v1/ws/live` with the session cookie.
-2. `auth` plugin's `onRequest` hook runs even for the upgrade request; missing/invalid session → 401, no `server:view` permission → 403, neither produces a 101 upgrade.
-3. On accept, the route registers a subscriber on `liveBus`, schedules a 10 s ping interval, and starts forwarding events.
-4. Server pings every 10 s with `{"type":"ping","ts":"..."}`.
-5. Client must reply with `{"type":"pong"}`. The handler updates `lastPongAt`. Any other JSON / non-JSON is ignored.
-6. If `lastPongAt` is older than 30 s when the next ping fires, the server closes the socket (code 4000, reason `pong timeout`).
-7. A `session.revoked` event for this socket's own session is forwarded and the server then closes the socket (code 4001, reason `session revoked`).
-8. Every 30 s the route re-resolves the session / API token and reloads the player's permissions: a vanished or revoked session/token closes with 4001, a lost `server:view` with 4003 (reason `forbidden`); otherwise the per-event access filter (`canReceiveLiveEvent`) is refreshed from the new permissions (#12).
-9. On `close`, the route clears the ping and revalidation intervals and calls the unsubscribe handle returned by `liveBus.subscribe`.
-
-## 6. Redis disconnect / reconnect
-
-`ioredis` auto-reconnects with the project's exponential backoff (`apps/api/src/plugins/redis.ts`). The dedicated subscriber connection inherits the same retry policy. While disconnected, `app.liveBus.publish()` still serves in-process subscribers; the Redis publish silently fails and is logged at warn. After reconnect, a fresh `SUBSCRIBE live-bus rcon:status:changed` is issued automatically by ioredis (it tracks active subscriptions).
-
-> No replay buffer: events emitted while Redis was down are lost cross-replica. UI handles this by treating WS as best-effort and refreshing REST on focus.
-
-## 7. Plugin shutdown
-
-`onClose` hook:
-1. `UNSUBSCRIBE live-bus rcon:status:changed`.
-2. `subscriber.quit()`.
-3. `emitter.removeAllListeners()` — defensive against late callbacks.
+`onClose`: `UNSUBSCRIBE live-bus rcon:status:changed`, `subscriber.quit()`, `emitter.removeAllListeners()`.

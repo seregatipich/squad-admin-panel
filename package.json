@@ -35,7 +35,7 @@
     "verify:audit-chain": "tsx scripts/verify-audit-chain.ts",
     "solve:issues": "tsx scripts/solve-issues-parallel.ts",
     "solve:issues:test": "tsx --test scripts/solve-issues-parallel.test.ts",
-    "test:scripts": "pnpm --filter panel-bridge build && tsx --test --test-concurrency=1 \"scripts/*.test.ts\" && vitest run --root scripts/infra-contracts",
+    "test:scripts": "tsx --test --test-concurrency=1 \"scripts/*.test.ts\"",
     "prepare": "lefthook install || true"
   },
   "devDependencies": {

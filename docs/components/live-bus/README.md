@@ -1,48 +1,27 @@
 # `live-bus` — typed WebSocket push channel
 
-Process-local `EventEmitter` plus a Redis `PUB`/`SUB` fan-out, exposed to UI clients via a single authenticated WebSocket: `GET /api/v1/ws/live`. Every panel screen that needs near-real-time state (server status, RCON connectivity, bridge liveness) subscribes here instead of polling REST.
+Process-local `EventEmitter` plus a Redis `PUB`/`SUB` fan-out, exposed to UI clients via a single authenticated WebSocket: `GET /api/v1/ws/live`. Screens that need near-real-time state (server status, RCON connectivity, bridge liveness) subscribe here instead of polling REST.
 
 ## Responsibilities
 
-- Decorate the Fastify app with `app.liveBus.publish(event)` and `app.liveBus.subscribe(cb)`.
-- Re-emit local publishes so same-process subscribers see them without round-tripping through Redis.
-- Subscribe to the Redis channels `live-bus` and `rcon:status:changed` and re-emit any envelope they carry as `LiveEvent` frames so other API replicas and external workers can broadcast.
-- Serve a single multiplexed WebSocket route that forwards every emitted event to every connected, authenticated client.
-- Heartbeat the socket: server-side ping every 10 s, drop the socket if no client pong arrives within 30 s.
-- Keep each socket's authorization current (#12): close it server-side (code `4001`) when its own session is revoked, and re-check the session / API token and the player's permissions every 30 s — a vanished session or token closes with `4001`, a lost `server:view` with `4003`, and the per-event access filter follows the fresh permissions.
+- Decorate the Fastify app with `app.liveBus.publish(event)` / `app.liveBus.subscribe(cb)`.
+- Re-emit local publishes in-process, and re-emit envelopes arriving on the Redis channels `live-bus` and `rcon:status:changed` so other API replicas and workers can broadcast.
+- Serve one multiplexed WebSocket route with per-event access filtering, heartbeat (ping every 10 s, drop after 30 s without pong) and continuous re-authorization (see [api](api.md)).
 
-## What this component does NOT do
+## Limits
 
-- It does NOT persist events. The event stream is a transient hot path; durable history lives in `events:server:{id}` Redis Streams + Postgres `events` table (see the [shared-types](../shared-types/README.md) component).
-- It does NOT push every event to every socket: high-volume and consumer-less types (`chat.message`, `combat.event`, `rcon.roster`, `externalban.matched`, and any worker type the API union does not model) are opt-in per socket via a `subscribe` frame (see [API reference](api.md#event-subscriptions-69)).
-- It does NOT replay missed events on reconnect, **except** `chat.message` and `combat.event`: the route keeps an in-memory `ServerRingBuffer` per type (last 100 per server, dropped on `server.deleted`) and replays its tail when a socket subscribes to that type. Every other event type starts from the next published event onward; the web client falls back to a single REST refresh on connect for those.
-- It does NOT let `server:view` alone see privileged data: every frame (live and replayed) needs the permission the REST route serving the same data requires — notes, reports and marks `player:view`, issues `issue:view`, appeals `mod:unban`, chat and votes `events:view` (chat speaker `steam_id64`/`eos_id` are nulled without `player:view`), rule alerts `trigger:view`, external-ban matches `ban_source:view`, every `combat.*` frame `combat:view` (see [Per-event access](api.md#per-event-access)).
+- No persistence: durable history lives in `events:server:{id}` Redis Streams and the Postgres `events` table ([shared-types](../shared-types/README.md)).
+- No replay on reconnect, except `chat.message` and `combat.event`: the route keeps an in-memory `ServerRingBuffer` per type (last 100 per server, dropped on `server.deleted`) and replays it when a socket subscribes. For other types the web client does one REST refresh on connect.
+- Not every event goes to every socket: high-volume types are opt-in via `subscribe` frames, and every frame needs the permission of the REST route serving the same data ([api](api.md#event-subscriptions), [per-event access](api.md#per-event-access)).
 
 ## Code location
 
-- Plugin: [`apps/api/src/plugins/live-bus.ts`](../../../apps/api/src/plugins/live-bus.ts)
-- Route: [`apps/api/src/routes/live.ts`](../../../apps/api/src/routes/live.ts)
-- Per-event access filter: [`apps/api/src/lib/live-event-access.ts`](../../../apps/api/src/lib/live-event-access.ts)
-- Producers (server-side):
-  - [`apps/api/src/plugins/status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) — `server.status` on every reconciled state edge.
-  - [`apps/api/src/plugins/bridge-heartbeat.ts`](../../../apps/api/src/plugins/bridge-heartbeat.ts) — `bridge.connection` on `up`↔`down` edges.
-  - [`apps/api/src/plugins/events-feed.ts`](../../../apps/api/src/plugins/events-feed.ts) — `server.events.appended` `{server_id, kinds}` whenever rows land in `events` (Postgres `LISTEN events_appended`, coalesced per server over 250 ms).
-- Producers (worker-side):
-  - [`apps/workers/src/rcon/supervisor.ts`](../../../apps/workers/src/rcon/supervisor.ts) — Redis `PUBLISH rcon:status:changed` on every status write; the API plugin re-wraps it as `rcon.status`.
-- Test: [`apps/api/test/live-bus.test.ts`](../../../apps/api/test/live-bus.test.ts)
+- Plugin [`apps/api/src/plugins/live-bus.ts`](../../../apps/api/src/plugins/live-bus.ts), route [`routes/live.ts`](../../../apps/api/src/routes/live.ts), access filter [`lib/live-event-access.ts`](../../../apps/api/src/lib/live-event-access.ts).
+- API-side producers: [`status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) (`server.status` on each reconciled edge), [`bridge-heartbeat.ts`](../../../apps/api/src/plugins/bridge-heartbeat.ts) (`bridge.connection` on up/down edges), [`events-feed.ts`](../../../apps/api/src/plugins/events-feed.ts) (`server.events.appended`, see [flows](flows.md)); server delete/restore routes emit `server.deleted` / `server.restored`.
+- Worker producer: [`apps/workers/src/rcon/supervisor.ts`](../../../apps/workers/src/rcon/supervisor.ts) publishes `rcon:status:changed`, which the plugin re-wraps as `rcon.status`.
+- The `LiveEvent` union lives in `packages/shared-types/src/live-events.ts` (shared with the web client, `apps/web/src/lib/live-bus.ts`). Adding a variant is backward compatible (clients ignore unknown `type`); removing or renaming one is breaking.
 
-## Dependencies
-
-- In: [`api`](../api/README.md) (registers the plugin and route), [`workers/rcon`](../workers/rcon/README.md) (publishes status changes).
-- Out: Redis (pub/sub), `node:events`, `@fastify/websocket`.
-
-## Components that depend on it
-
-- [`web`](../web/README.md) — the UI subscribes through the WS for instant status updates and renders a connection banner from `bridge.connection`.
-
-## Basic usage
-
-Server-side:
+## Usage
 
 ```ts
 app.liveBus.publish({
@@ -52,22 +31,25 @@ app.liveBus.publish({
 });
 ```
 
-Client-side (browser):
+`ts` is informational; receivers must not use it for ordering (Redis pub/sub gives no cross-replica order guarantee).
 
-```ts
-const ws = new WebSocket('wss://admin.example/api/v1/ws/live');
-ws.addEventListener('message', (msg) => {
-  const event = JSON.parse(msg.data);
-  if (event.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
-  else router.dispatch(event);
-});
-```
+## Troubleshooting
 
-## See also
+- **Connected but no events**: look for `live-bus: redis subscribe failed; cross-process fan-out disabled` in the API log (Redis unreachable at startup); check `REDIS_URL`; `docker compose restart api` reattaches the subscriber.
+- **Close code 4000 every 30 s**: the client is not answering `ping` with `{"type":"pong"}`.
+- **Close code 4001 / 4003**: intended; session or token revoked, or `server:view` lost. The client must log in again.
+- **Warning `redis client lacks duplicate(); running in single-process mode`**: expected in tests; in production it means `redisPlugin` is no longer registered before `liveBusPlugin`.
+- **Event delivered twice on the originating replica**: by design (local emit, then own Redis subscriber); UI updates are last-writer-wins.
+- **Bridge banner stuck red**: bridge-heartbeat polls every 5 s; check for `recovered after Ns` in the API log, and that the socket itself did not die.
+- **Listener-count warnings**: a consumer subscribed without calling its unsubscribe handle.
+- Inspect traffic: `docker compose exec redis redis-cli SUBSCRIBE live-bus` (or `rcon:status:changed`).
 
-- [API reference](api.md) — wire format for every `LiveEvent` variant.
-- [Data model](data-model.md) — envelope shape, channel layout.
-- [Flows](flows.md) — producer → bus → consumer paths.
-- [Configuration](configuration.md) — Redis channel names, ping/timeout constants.
-- [Testing](testing.md) — the vitest suite + manual WS verification.
-- [Troubleshooting](troubleshooting.md) — banner stuck red, missed events, dropped sockets.
+## Testing
+
+`apps/api/test/live-bus.test.ts` builds a minimal Fastify app with `app.redis = {}` (single-process fallback), `@fastify/websocket`, `liveBusPlugin` and `liveRoutes` on port 0 and drives real `ws` clients; no DB or Redis needed. Upgrade rejection is covered by `test/security/ws-auth-boundary.test.ts`. Cross-process Redis fan-out and the 30 s pong timeout are not covered. See [testing](../../development/testing.md).
+
+## Dependencies
+
+[`api`](../api/README.md) (registers plugin and route), [`workers/rcon`](../workers/rcon/README.md); Redis, `@fastify/websocket`. Consumed by [`web`](../web/README.md).
+
+See also: [api](api.md), [flows](flows.md), [configuration](configuration.md).

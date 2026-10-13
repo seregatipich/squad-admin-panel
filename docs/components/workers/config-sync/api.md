@@ -1,22 +1,10 @@
 # worker-config-sync — API surface
 
-The worker has no inbound HTTP/RPC. It reads `events:admins-cfg-sync:<server_id>`,
-and for new outbox messages it confirms the file and the exact worker-rcon result,
-without using the old `rcon:status` as the source of the lifecycle decision.
+No inbound HTTP/RPC. The worker consumes `events:admins-cfg-sync:<server_id>`; for outbox messages it confirms the file and the exact worker-rcon result (never the old `rcon:status`).
 
-## Inputs (Redis Streams) — what the worker consumes
+## Input: `events:admins-cfg-sync:<server_id>`
 
-### `events:admins-cfg-sync:<server_id>`
-
-Per-server stream. The API publishes one entry on every relevant DB mutation (role create/update/delete, player role assign/unassign, force-sync request).
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `event` | JSON string | ✅ | Encoded `AdminsCfgSyncEvent` payload (see below). |
-
-The relay writes with `XADD ... MAXLEN ~ 10000` (`ADMINS_CFG_SYNC_STREAM_MAX_LEN` in `@squad/db`), so a stalled consumer cannot grow the stream without bound; the consumer deletes each entry once applied, and an event trimmed during a long outage is recovered by the next drift sweep.
-
-`AdminsCfgSyncEvent`:
+Per-server stream, consumer group `config-sync`. One field `event` (JSON of `AdminsCfgSyncEvent`). The API and mutation workers write one PostgreSQL outbox row per server; only the post-commit relay does `XADD ... MAXLEN ~ 10000` (`ADMINS_CFG_SYNC_STREAM_MAX_LEN` in `@squad/db`) and adds `_outbox_id`. An event trimmed during a long outage is recovered by the next drift sweep.
 
 ```ts
 interface AdminsCfgSyncEvent {
@@ -24,117 +12,64 @@ interface AdminsCfgSyncEvent {
                                  // | 'player.role.assign' | 'player.role.unassign'
                                  // | 'role.member.add' | 'role.member.remove'
                                  // | 'force_sync' | 'drift_check' | 'unknown'
-  actor_player_id: string|null;  // internal player id or null for system
-  enqueued_at: string;           // ISO timestamp
+  actor_player_id: string|null;  // null for system
+  enqueued_at: string;           // ISO
   request_id?: string;
   forceWrite?: boolean;          // alternative to reason='force_sync'
-  _outbox_id?: string;           // stable UUID added by the post-commit relay
+  _outbox_id?: string;           // stable UUID added by the relay
 }
 ```
 
-Consumer group: `config-sync`. The new `_outbox_id` links the Redis entry with
-PostgreSQL. A success first gets `applied_at`, then a single Lua script performs
-`XACK` and an exact `XDEL`. An error stays unacked for reclaim; a corrupted or
-old, already successfully processed message is also deleted so that the ACKed tail does not grow.
+Success first sets `applied_at` in PostgreSQL, then one Lua script does `XACK` + exact `XDEL`. An error stays unacked for reclaim; a corrupted or already-applied old message is also deleted so the ACKed tail does not grow.
 
-A separate `XAUTOCLAIM` pass runs every `ADMINS_CFG_RECLAIM_INTERVAL_MS` (default 30s) per active server with `MIN-IDLE-TIME = ADMINS_CFG_RECLAIM_MIN_IDLE_MS` (default 60s) and a `COUNT 50` cap. It takes ownership of any messages stuck in another consumer's PEL — typically left behind by:
-- a previous worker process that crashed before XACK,
-- a previous worker process whose `consumer-${pid}-${rand}` name is now defunct,
-- the `state='unreachable'` branch where the current consumer left the message intentionally pending until the bridge recovers.
+Reclaim: `XAUTOCLAIM` every `ADMINS_CFG_RECLAIM_INTERVAL_MS` (30 s) and once at boot, per active server, `MIN-IDLE-TIME = ADMINS_CFG_RECLAIM_MIN_IDLE_MS` (60 s), `COUNT 50`. It takes over entries left by a crashed or renamed (`consumer-${pid}-${rand}`) consumer and entries intentionally left pending while the bridge is `unreachable`. Reclaimed entries follow the normal path.
 
-The reclaim pass is invoked once at boot (catches messages orphaned across restarts) and on the periodic interval. Reclaimed messages take the same code path as freshly-delivered ones — successful sync acks; unreachable leaves them in the (now this-consumer's) PEL for the next cycle.
+## Output: `rcon:commands:<server_id>`
 
-The API and mutation workers write one PostgreSQL outbox row per server. Only the
-post-commit relay moves it to Redis and adds `_outbox_id`.
-
-## Outputs (Redis streams / keys) — what the worker writes
-
-### `rcon:commands:<server_id>` (worker-rcon command stream)
-
-For a new outbox of a live server, the worker sends the command even if the
-file hash already matches: a byte match does not prove that Squad re-read the file.
+For an outbox of a live server the command is sent even if the file hash already matches (a byte match does not prove Squad re-read the file):
 
 ```
 XADD rcon:commands:<server_id> MAXLEN ~ 500 * request <json>
 ```
 
-where `<json>` is a `rconCommandRequestSchema` document with deterministic
-`request_id = admins-cfg-sync:<outbox_id>` and
-`command = AdminReloadServerConfig`.
+`<json>` is a `rconCommandRequestSchema` document with `request_id = admins-cfg-sync:<outbox_id>`, `command = AdminReloadServerConfig`. The worker waits up to 4 s and accepts only an `rconCommandResultSchema` with exact `server_id`, `request_id`, `command` and `ok=true`. `rejected|timeout|invalid_result|unavailable` are stored as a safe code in the outbox, leave `applied_at=NULL` and block `XACK`/`XDEL`.
 
-The worker waits up to 4 seconds and accepts only an `rconCommandResultSchema` with exact
-`server_id`, `request_id`, `command=AdminReloadServerConfig` and `ok=true`.
-`rejected|timeout|invalid_result|unavailable` are saved as a safe code in the
-outbox, leave `applied_at=NULL` and do not allow `XACK`/`XDEL`. Old
-messages without `_outbox_id` keep the previous best-effort mode.
+## Output: `admins-cfg:status:<server_id>`
 
-### `admins-cfg:status:<server_id>`
-
-Per-server JSON document with the worker's view of sync state. TTL 24h, refreshed on every cycle.
+JSON, TTL 24 h, refreshed every cycle. Read by `GET /api/v1/admins-cfg/drift?server_id=<uuid>` and `<AdminsCfgDriftBanner>`.
 
 ```ts
 interface AdminsCfgStatus {
   state: 'unknown' | 'in_sync' | 'drift' | 'unreachable' | 'syncing';
-  last_synced_at: string | null;     // ISO; null if never synced
+  last_synced_at: string | null;
   last_segment_hash: string | null;  // sha256 of the segment last seen in the file
   last_db_hash: string | null;       // sha256 of the DB-derived segment
   groups_count?: number;
   admins_count?: number;
   error?: string | null;
+  unreachable_since?: string | null; // start of the current outage
 }
 ```
 
-Consumed by `GET /api/v1/admins-cfg/drift?server_id=<uuid>` and the `<AdminsCfgDriftBanner>` component on the server detail page.
+## Output: `audit_log` rows
 
-### `audit_log` rows (Postgres)
-
-On every successful write, the worker appends a chained-hash audit row using `appendWorkerAuditInSavepoint` (`apps/workers/src/config-sync/audit.ts`), as the last statement of the per-server lease transaction (see [flows.md](./flows.md)):
+Appended with `appendWorkerAuditInSavepoint` (`src/audit.ts`) as the last statement of the per-server lease transaction ([flows.md](./flows.md)); the hash chain (`row_hash = sha256(prev_hash || canonical_json(payload))`) is shared with API-appended rows.
 
 ```jsonc
 {
-  "actor_kind": "system",            // or "steam" if a user triggered the sync
+  "actor_kind": "system",            // "steam" if a user triggered the sync
   "actor_system_label": "worker-config-sync",
   "action_type": "admins_cfg.synced", // or "admins_cfg.force_synced"
   "target_type": "server",
   "target_id": "<server_uuid>",
   "before_snapshot": { "segment_hash": "<sha256-hex|null>" },
   "after_snapshot":  { "segment_hash": "<sha256-hex>" },
-  "context": {
-    "reason": "...",
-    "groups_count": 5,
-    "admins_count": 247,
-    "reload": "enqueued"        // 'enqueued' | 'skipped_rcon_disconnected' | 'failed'
-  }
+  "context": { "reason": "...", "groups_count": 5, "admins_count": 247, "reload": "enqueued" }
 }
 ```
 
-On every **failed** sync attempt (bridge fileRead or fileAtomicWrite error), the worker appends `admins_cfg.sync_failed` per spec §2.7.7:
+A failed attempt appends `admins_cfg.sync_failed` with `after_snapshot: null` and `context: { reason, phase: "file_read" | "file_atomic_write", error, groups_count, admins_count }`.
 
-```jsonc
-{
-  "actor_kind": "steam | system",
-  "action_type": "admins_cfg.sync_failed",
-  "target_type": "server",
-  "target_id": "<server_uuid>",
-  "before_snapshot": { "segment_hash": "<sha256-hex|null>" },
-  "after_snapshot":  null,
-  "context": {
-    "reason": "...",
-    "phase": "file_read" | "file_atomic_write",
-    "error": "<bridge error message>",
-    "groups_count": 5,
-    "admins_count": 247
-  }
-}
-```
+## Bridge methods
 
-The hash chain (`row_hash = sha256(prev_hash || canonical_json(payload))`) is preserved across worker- and API-appended rows.
-
-## Bridge methods used
-
-The worker calls only two methods from `@squad/bridge-client`:
-
-- `bridge.fileRead({ path })` — read the current `Admins.cfg`. `not_found` is treated as empty-file (first sync after install).
-- `bridge.fileAtomicWrite({ path, content })` — atomic write (`.tmp` → `fsync` → `rename` → `fsync` directory).
-
-The path is hard-derived as `/var/lib/squad-panel/configs/{server_id}/ServerConfig/Admins.cfg`; the bridge's allowlist already permits this path under the existing `file_read` / `file_atomic_write` rules — no Go-side changes were needed.
+Only `bridge.fileRead({ path })` (`not_found` = empty file, the first sync after install) and `bridge.fileAtomicWrite({ path, content })` (`.tmp`, fsync, rename, fsync dir). Path: `/var/lib/squad-panel/configs/{server_id}/ServerConfig/Admins.cfg`, already allowed by the bridge.
