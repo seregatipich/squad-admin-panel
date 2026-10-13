@@ -1,19 +1,22 @@
 name: Set up Node and pnpm
-description: Node (from .nvmrc) and pnpm (from package.json packageManager) with the pnpm store cached, then `pnpm install --frozen-lockfile`. The caller checks the repository out first.
+description: >-
+  Node (from .nvmrc) and pnpm (from package.json packageManager), then
+  `pnpm install --frozen-lockfile`. On the self-hosted runners the pnpm store
+  and the Turbo cache (TURBO_CACHE_DIR, set by the workflow outside the
+  checkout that actions/checkout cleans) persist between runs; Turbo entries
+  unused for a week are pruned. The caller checks the repository out first.
 runs:
   using: composite
   steps:
-    # Put the requested Node version on PATH before pnpm/action-setup so pnpm
-    # bootstraps through Node rather than a platform-specific standalone exe.
-    # The second setup-node call stays because `cache: pnpm` needs pnpm already
-    # available to resolve its cache key (#269).
     - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
         node-version-file: .nvmrc
     - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-      with:
-        node-version-file: .nvmrc
-        cache: pnpm
-    - run: pnpm install --frozen-lockfile
+    - name: Install the workspace
       shell: bash
+      run: |
+        if [[ -n "${TURBO_CACHE_DIR:-}" ]]; then
+          mkdir -p "${TURBO_CACHE_DIR}"
+          find "${TURBO_CACHE_DIR}" -type f -atime +7 -delete
+        fi
+        pnpm install --frozen-lockfile
