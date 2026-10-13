@@ -324,7 +324,7 @@ export type PayloadValidation<D> =
  *
  * Only the log-ingest alt-ban handler calls it; the other worker consumers
  * still narrow `event.payload` with assertions (see
- * `docs/components/shared-types/flows.md`).
+ * `docs/components/shared-types/api.md`).
  */
 export function validatePayload<T extends ValidatedEventType>(
   type: T,
