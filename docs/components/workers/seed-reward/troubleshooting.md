@@ -1,15 +1,4 @@
 # Troubleshooting
 
-## Rewards Do Not Change
-
-Check `worker:heartbeat:seed-reward`, then inspect `seed_reward.run_failed`
-diagnostics. Confirm the reward role is configured, has no panel access, the
-monthly threshold is above 0, and `player_daily_presence.seed_seconds` contains
-rows inside the last 30 UTC days. A player who already holds any other role
-never receives the reward.
-
-## Admins.cfg Does Not Update
-
-This worker only enqueues sync events. Check `worker-config-sync` and the
-`events:admins-cfg-sync:{serverId}` stream if database roles changed but the
-server configuration did not.
+- **Rewards do not change:** check `worker:heartbeat:seed-reward`, then `seed_reward.run_failed` diagnostics. Confirm the reward role is set and has no panel access, the threshold is above 0, `player_daily_presence.seed_seconds` has rows in the last 30 UTC days, and the player holds no other role (it blocks the reward).
+- **Admins.cfg does not update:** this worker only enqueues sync events; check `worker-config-sync` and the `events:admins-cfg-sync:{serverId}` stream.

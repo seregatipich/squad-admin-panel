@@ -111,7 +111,8 @@ pnpm exec biome check .                           # --write <file> to fix
 pnpm --filter <pkg> exec vitest run <path>        # one test file (add -t '<name>' for one case)
 pnpm turbo run test:unit                          # only the suites that need no Postgres/Redis
 pnpm test:cov                                     # the full JS suite with coverage (what ci's test job runs)
-pnpm test:scripts                                 # operations-script contracts; needs DB + Redis URLs
+pnpm test:scripts                                 # every scripts/*.test.ts: ops scripts, compose/Dockerfile/toolchain contracts; needs DB + Redis URLs
+bash scripts/test-repo-contracts.sh               # git-harness shell suites (branch guard, verify-done, pre-push, migration lint); needs gitleaks
 pnpm --filter @squad/api test:e2e                 # live panel only (PANEL_TEST_URL, PANEL_TEST_COOKIE)
 pnpm db:generate <slug> [--custom]                # new migration from a schema edit (or an empty one for hand-written DDL); see docs/operations/migrations.md
 pnpm db:migrate                                   # apply the SQL migrations

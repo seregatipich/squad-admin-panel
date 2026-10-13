@@ -38,7 +38,7 @@ There are no shards, artifacts or gate job: each package's coverage thresholds a
 
 **Caches** (all on the host, outside the checkout): the pnpm store; Turbo's cache in `TURBO_CACHE_DIR=/var/lib/gha-ci/.cache/turbo`, whose entries unused for 7 days are pruned by [`.github/actions/setup-node-pnpm`](../../.github/actions/setup-node-pnpm/action.yml); the Go module and build caches; and Docker's BuildKit layer cache, shared with the deploy — the release images of a commit the stand already deployed are normally a cache hit. The `squad-ci/` images are removed at the end of `checks`, so the deploy's image pruning never sees them.
 
-**Adding a package needs no registration.** Every workspace package whose `test` script runs vitest is found by [`scripts/vitest-packages.mjs`](../../scripts/vitest-packages.mjs), which `test:cov` uses. A new repository contract suite goes into the `SUITES` list of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
+**Adding a package needs no registration.** Every workspace package whose `test` script runs vitest is found by [`scripts/vitest-packages.mjs`](../../scripts/vitest-packages.mjs), which `test:cov` uses. Neither does a script contract: `pnpm test:scripts` runs every `scripts/*.test.ts`. Only the shell suites of the git harness (branch guard, `verify-done.sh`, the pre-push checklist with real gitleaks, the migration lint) are listed, in the `SUITES` of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
 
 ## A red run
 
@@ -65,7 +65,7 @@ Merge only when the dispatched `ci` is green. A major bump of the runtime or a d
 ## Pins and supply chain
 
 - Every remote `uses:` (workflows and the local composite action) is pinned to a 40-hex commit SHA; zizmor and actionlint enforce this and the rest of the workflow hygiene.
-- Every `actions/checkout` sets `persist-credentials: false`, and the CI service images use the stand's digests ([`scripts/test-dependency-pins.sh`](../../scripts/test-dependency-pins.sh)).
+- Every `actions/checkout` sets `persist-credentials: false` (zizmor's `artipacked` audit fails the run otherwise), and the CI service images use the stand's digests ([`scripts/toolchain.test.ts`](../../scripts/toolchain.test.ts)).
 - Pins Dependabot cannot follow are bumped by hand with their checksum: `GITLEAKS_VERSION`/`GITLEAKS_SHA256`, the actionlint and zizmor image digests, `govulncheck@v1.7.0`, `RUNNER_VERSION`/`RUNNER_SHA256` in `install-ci-runner.sh`, and `RNSQUADJS_SHA` in `docker/rnsquadjs.Dockerfile`.
 
 ## Type-aware lint
@@ -80,7 +80,7 @@ The lefthook `pre-push` hook runs [`scripts/pre-push-checklist.sh`](../../script
 2. `biome check --error-on-warnings` over the source tree; fix with `pnpm exec biome check --write <file>`.
 3. gitleaks over `origin/dev..HEAD` (only if `gitleaks` is installed).
 4. `turbo run typecheck` for the changed packages and their dependents.
-5. Tests of the changed packages only. Suites that need `DATABASE_URL`/`REDIS_URL` run against `DATABASE_URL` or a database provisioned for the worktree, and are skipped with a warning when neither is available. For `apps/api`, the touched test files run when a database is available; otherwise, and when no api test file is touched, the service-free half runs in full (`pnpm --filter @squad/api test:unit`, see [testing.md](testing.md#the-apis-service-free-set)).
+5. Tests of the changed packages only. Suites that need `DATABASE_URL`/`REDIS_URL` run against `DATABASE_URL` or a database provisioned for the worktree, and are skipped with a warning when neither is available. For `apps/api`, the touched test files run when a database is available; otherwise, and when no api test file is touched, the service-free half runs in full (`pnpm --filter @squad/api test:unit`, see [testing.md](testing.md#tier-1-unit)).
 6. `pnpm test:scripts`, only when `scripts/` or `.github/` changed.
 
 At most two affected-package suites run at a time (`PREPUSH_TURBO_CONCURRENCY`, default `2`). `FULL=1 bash scripts/pre-push-checklist.sh` runs the full gate (full typecheck, build, `test:scripts`, `test:cov`, mutation tests). Not run locally: the Go bridge (Linux only: `go vet ./... && go test -race ./...`) and image builds. The branch model is enforced independently by the git-guard hooks ([agent-harness.md](agent-harness.md)).

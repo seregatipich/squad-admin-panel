@@ -1,72 +1,43 @@
 # `diag` — panel-internal diagnostic event emitter
 
-Tiny TypeScript package (`@squad/diag`) that lets every Node-side panel component (api, workers) push structured diagnostic events into a Redis Stream (`diag:queue`). A separate consumer worker (`worker-diag-flush`, shipped in a follow-up task) batches the stream into the `diagnostic_events` Postgres partitioned table; this package is the producer half only.
+`@squad/diag` ([`packages/diag`](../../../packages/diag/src/index.ts)) is the producer half of the panel's diagnostic trail: any Node component (api, workers) calls `diag.emit()` to push a structured event into the Redis Stream `diag:queue`. [`worker-diag-flush`](../workers/worker-diag-flush/README.md) batches the stream into the partitioned Postgres table `diagnostic_events` (owned by [`db`](../db/README.md)). `pino` logs are not queryable and `audit_log` is for human-actor mutations (and its hash chain is too costly for high-volume events), so internal state changes (lifecycle steps, reconciler decisions, RCON state, ping failures) go here.
 
-## Why it exists
-
-A diagnostic-bundle endpoint (planned as `GET /api/v1/host/diagnostics/bundle`, not implemented yet) would need a panel-wide, queryable, time-bounded record of "what was the panel doing" — server lifecycle steps, reconciler decisions, RCON state changes, WS connect/disconnect, db/redis ping failures. `pino` logs alone are not queryable, can be split across files, and rotate. `audit_log` is for human-actor decisions, not internal state changes, and its append-only hash chain would be too expensive for high-volume diagnostics.
-
-`@squad/diag` is therefore a thin write path: producers do not need to know how the rows reach Postgres or what the bundle endpoint will do with them — they call `emit()`, and either the row reaches Redis or it falls back to `pino.warn` so it is not silently lost.
-
-## What it does NOT do
-
-- **Does not write to Postgres.** Inserts are the consumer's responsibility (`worker-diag-flush`, separate package).
-- **Does not own the Postgres schema.** `diagnostic_events` is owned by the [`db`](../db/README.md) component; see migration `0017_diagnostic_events.sql`.
-- **Does not throw on Redis failure.** The `emit()` contract is fire-and-best-effort: callers must NOT wrap it in try/catch, must NOT await it on the request critical path. A failure falls back to `pino.warn`.
-- **Does not deduplicate, aggregate, or rate-limit.** The bundle endpoint's section §2 dedupes; producers should not.
-- **Does not mirror to pino at the same severity in this package.** That's a planned design choice (see spec §3.2) but is intentionally NOT implemented here — only the warn fallback is. If we add severity-mirroring it goes in a follow-up.
-- **Does not replace `audit_log`.** Use `audit_log` for human-actor mutations; use `diag` for internal panel state.
-
-## Code location
-
-- [`packages/diag/src/index.ts`](../../../packages/diag/src/index.ts) — `createDiag({ redis, log })` factory.
-- [`packages/diag/src/types.ts`](../../../packages/diag/src/types.ts) — `DiagEvent`, `DiagSeverity`, `DIAG_STREAM_KEY`, `DIAG_STREAM_MAXLEN`.
-- [`packages/diag/test/emit.test.ts`](../../../packages/diag/test/emit.test.ts) — unit tests (XADD shape + pino fallback).
-
-`DIAG_STREAM_KEY` and `DIAG_STREAM_MAXLEN` are also re-exported from [`@squad/shared-config`](../shared-config/README.md) (`packages/shared-config/src/diag.ts`) so consumers that only need the key (the wipe endpoint, the flush worker) do not have to take a runtime dep on `@squad/diag`.
-
-## Dependencies
-
-| Direction | Package | Why |
-|---|---|---|
-| Depends on | `ioredis` | `XADD` to `diag:queue` |
-| Depends on | `pino` | Type-only; the `Logger` is injected by the consumer |
-| Depends on | `uuid` | UUIDv7 for the per-event id |
-| Used by (planned) | `@squad/api` | per-request `Diag` decorator |
-| Used by (planned) | every `@squad/worker-*` | startup + per-tick instrumentation |
-| Used by (planned) | `@squad/worker-diag-flush` | imports types only; consumes via `XREADGROUP` |
-
-## Basic usage
+## API
 
 ```ts
-import IORedis from 'ioredis';
-import { pino } from 'pino';
-import { createDiag } from '@squad/diag';
-
-const redis = new IORedis(process.env.REDIS_URL!);
-const log = pino();
-const diag = createDiag({ redis, log });
-
+const diag = createDiag({ redis, log }); // redis: Pick<Redis,'xadd'>, log: Pick<Logger,'warn'|'debug'>; no side effects
 await diag.emit({
-  component: 'api',
-  kind: 'server.start.requested',
-  severity: 'info',
-  serverId: '019dbaa5-...',
-  actorSteamId64: '76561198000000000',
-  requestId: req.id,
-  message: 'manual start via REST',
-  payload: { reason: 'manual' },
+  component: 'reconciler',        // producer name
+  kind: 'container.unexpected_exit', // dotted event kind
+  severity: 'error',              // 'info' | 'warn' | 'error' | 'fatal'
+  serverId, actorPlayerId, requestId, // optional
+  message: 'container exited without preceding stop request',
+  payload: { exit_code: 137 },    // optional, default {}
 });
 ```
 
-## Related docs
+Types and constants are in [`types.ts`](../../../packages/diag/src/types.ts); `DIAG_STREAM_KEY` and `DIAG_STREAM_MAXLEN` are also re-exported from `@squad/shared-config` (`packages/shared-config/src/diag.ts`) so consumers need no runtime dependency on `@squad/diag`. The API app wires it in `apps/api/src/lib/diag.ts`.
 
-- [`api.md`](api.md) — `createDiag`, `emit`, types
-- [`data-model.md`](data-model.md) — Redis Stream entry shape; partitioned Postgres table is documented in [`db/data-model.md`](../db/data-model.md)
-- [`flows.md`](flows.md) — happy path + Redis-failure fallback
-- [`configuration.md`](configuration.md) — env vars and constants
-- [`testing.md`](testing.md) — vitest layout
-- [`troubleshooting.md`](troubleshooting.md) — what to check when events are missing
+## Contract
 
-## Cross-references
+- **Best effort, never rejects.** If `xadd` rejects, `emit()` logs `log.warn({ diag_event, err }, 'diag emit failed; using pino fallback')` with the full event and resolves. Callers must not wrap it in try/catch nor couple the request path to Redis liveness. There is no retry, buffering, batching, runtime validation, dedupe or rate limit on the producer side; one `emit` is one `XADD`. A synchronously throwing `xadd` is not caught.
+- On success it logs `diag emitted` at debug.
+- Never put secrets or PII (RCON passwords, cookies, tokens) in `payload`; the caller controls it.
+- No env vars, feature flags or kill switch: the Redis client and logger are injected, so connection settings (typically `REDIS_URL`) live with the consumer.
 
+## Stream `diag:queue`
+
+- `XADD diag:queue MAXLEN ~ 100000 * ...` on every call (`DIAG_STREAM_MAXLEN`; approximate trim, a safety net bounding Redis memory if the flush worker stalls). The consumer group is `diag-flush`.
+- Entry fields in order: `id` (UUIDv7 generated client-side; the Postgres row reuses it, so replays are idempotent), `ts` (ISO 8601 UTC at emit time; picks the daily partition), `component`, `severity`, `kind`, optional `server_id` / `actor_player_id` / `request_id` (omitted entirely when undefined, never empty strings; absence becomes SQL `NULL`), `message`, `payload` (`JSON.stringify(payload ?? {})`).
+- The producer uses camelCase (`serverId`, `actorPlayerId`, `requestId`); stream and table use snake_case; `emit()` translates.
+- Unlike `audit_log`, `diagnostic_events` allows UPDATE/DELETE: the wipe path truncates it and `worker-event-partition` drops old daily partitions. Schema: [`db`](../db/data-model.md).
+
+## Troubleshooting
+
+- **Events missing in `diagnostic_events`**: check `worker-diag-flush` first (`docker compose ps worker-diag-flush`, `redis-cli XLEN diag:queue` climbing toward 100000 means nothing consumes it). Then grep for the fallback: `docker compose logs api worker-rcon worker-log-ingest --since 1h | grep 'diag emit failed'` (Redis was unreachable; the warn line carries the full event). Otherwise the component may simply not call `emit` there.
+- **Empty `server_id` / `actor_player_id` / `request_id` in the stream**: the call site passes `''` instead of `undefined`.
+- **Queue inspection**: `redis-cli XLEN diag:queue`, `XREVRANGE diag:queue + - COUNT 10`, `XINFO STREAM diag:queue`, `XPENDING diag:queue diag-flush`. `XTRIM diag:queue MAXLEN 0` is destructive (wipe only).
+
+## Testing
+
+`packages/diag/test/emit.test.ts` uses `vi.fn()` stubs for `xadd` and the logger (no Redis): it asserts the stream key, `MAXLEN`, field serialization (payload as JSON) and that a rejecting `xadd` results in `log.warn` without throwing. Real-Redis and flush coverage live in `apps/workers/diag-flush/test/`. Run: `pnpm --filter @squad/diag test`. See [testing](../../development/testing.md).
