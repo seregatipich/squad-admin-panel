@@ -67,7 +67,7 @@ describeIfDb('players repository', () => {
 
 Import it by relative path; workers and the API do so already for the other helpers in that directory. `packages/db/test/describe-if.test.ts` covers the helper.
 
-Every worker or package test file that opens its own Postgres or Redis connection (`createDatabaseClient(`, `postgres(`, `new Redis(`) must import the gate: [`scripts/infra-contracts/worker-suite-gates.test.ts`](../../scripts/infra-contracts/worker-suite-gates.test.ts) fails on a file that does not (`contract.test.ts` files are exempt: their shared harness spawns the built worker and gates its suite itself with `describeIfRedis`). A skipped suite must not touch a service while it is collected, so a module-scope `new Redis(` uses `lazyConnect: true`, and a module-scope `createDatabaseClient(` is lazy by construction. The worker setup files (`load-env.ts`, `redis-per-worker.ts`) never invent a `REDIS_URL` (the stack's Redis needs a password, so a made-up default could not work), so in a worker package the Redis gate skips locally when you have not exported one and refuses to skip under `CI`; the Postgres gate is real, because `DATABASE_URL` is only filled in from the repo `.env` or the environment. `scripts/infra-contracts/worker-redis-env.test.ts` pins this. `pnpm --filter @squad/bridge test:unit` (the Go unit tests) skips with a message when `go` is missing or not Linux, and fails under `CI` instead of skipping (`apps/bridge/scripts/test-unit.sh`). The shared worker test code in `apps/workers/_test-shared/` is a hashed input of every `test` task in `turbo.json`, guarded by `scripts/test-turbo-test-inputs.sh`.
+Every worker or package test file that opens its own Postgres or Redis connection (`createDatabaseClient(`, `postgres(`, `new Redis(`) must import the gate: [`scripts/toolchain.test.ts`](../../scripts/toolchain.test.ts) fails on a file that does not (`contract.test.ts` files are exempt: their shared harness spawns the built worker and gates its suite itself with `describeIfRedis`). A skipped suite must not touch a service while it is collected, so a module-scope `new Redis(` uses `lazyConnect: true`, and a module-scope `createDatabaseClient(` is lazy by construction. The worker setup files (`load-env.ts`, `redis-per-worker.ts`) never invent a `REDIS_URL` (the stack's Redis needs a password, so a made-up default could not work), so in a worker package the Redis gate skips locally when you have not exported one and refuses to skip under `CI`; the Postgres gate is real, because `DATABASE_URL` is only filled in from the repo `.env` or the environment. `scripts/toolchain.test.ts` checks both. `pnpm --filter @squad/bridge test:unit` (the Go unit tests) skips with a message when `go` is missing or not Linux, and fails under `CI` instead of skipping (`apps/bridge/scripts/test-unit.sh`). The shared worker test code in `apps/workers/_test-shared/` is a hashed input of every `test` task in `turbo.json`; `scripts/toolchain.test.ts` checks that editing it changes a worker's test hash.
 
 ### Tier 2 — integration
 
@@ -101,8 +101,8 @@ The operations-script contracts are laid out one file per script
 `rebuild.test.ts`, `restore.test.ts`, `uninstall.test.ts`, `verify-bridge.test.ts`,
 `pre-push-checklist.test.ts`, `new-test-db.test.ts` and others). The shared scaffolding
 (`run`, `runAsync`, host-command shims, temporary directories) lives in
-`scripts/test-helpers/ops.ts`. A new file must be added to the `test:scripts` command
-in `package.json`: `scripts/static-contracts.test.ts` checks that list.
+`scripts/test-helpers/ops.ts`. `test:scripts` runs every `scripts/*.test.ts`, so a new
+file needs no registration.
 The files run strictly one after another (`--test-concurrency=1`): every script
 invocation in them is limited to 15 seconds, and inside the files the `deploy` and
 `rollback` blocks already run in parallel, so running the files in parallel would make
@@ -135,11 +135,13 @@ editing them, because `pnpm typecheck` only covers the Turbo workspaces.
 
 ### Repository contract tests
 
-`scripts/infra-contracts/*.test.ts` are vitest suites that read repository files — `docker/compose.yml` and the stand compose files, the Dockerfiles, the Caddyfile, every workspace `package.json` — and assert the hardening, image-pinning, Redis-auth, bridge-permission and runtime-dependency contracts. They are not API tests and need no database, which is why they live outside `apps/api/test`: there they were collected by the API suite behind the Postgres-cloning global setup. They run as the last step of `pnpm test:scripts` (`vitest run --root scripts/infra-contracts`, with `vitest` a root dev dependency), so `ci`'s `test` job runs them; `scripts/static-contracts.test.ts` fails when that step disappears from the command. Run them alone, without any service:
+Three more `scripts/*.test.ts` suites read repository files instead of running a script, and need no database:
 
-```bash
-pnpm exec vitest run --root scripts/infra-contracts
-```
+- `scripts/infra.test.ts` — the compose files (parsed as YAML, merge keys resolved) and the Caddyfiles: container hardening, required secrets, the least-privilege database login, Redis authentication and the sidecar ACL, AOF persistence, backup dumps, Postgres sizing, stop grace periods, stand parity and release images, the checkout-isolation variables (rendered with `docker compose config`, skipped without the compose plugin), the operator-only Caddy paths and the access-log redaction;
+- `scripts/images.test.ts` — the Dockerfiles: digest-pinned bases, the `panel.preserve=true` label, unprivileged Node runtimes, the rnsquadjs runtime copy, and that every package the api and worker images run declares its runtime imports under `dependencies`;
+- `scripts/toolchain.test.ts` — the pnpm dependency policy, the CI service image digests, the `@squad/bridge` package scripts, the worker test gates and the turbo inputs above.
+
+They check invariants, not wording: a check that only repeats the text of the file it reads guards nothing and does not belong here. Run one alone with `pnpm exec tsx --test scripts/infra.test.ts`. The shell suites of the git harness (branch guard, `verify-done.sh`, the pre-push checklist with real gitleaks, the migration lint) run through `bash scripts/test-repo-contracts.sh` in `ci`'s `checks` job instead ([ci.md](ci.md)).
 
 A change under `docker/` is therefore checked by `pnpm test:scripts`, not by the API suite. There is no test that pins prose in `docs/`: a documentation sentence is reviewed, not asserted (the former `security-md-audit-claim` test also failed on any legitimate `pnpm audit` step in CI).
 

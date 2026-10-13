@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# test-repo-contracts.sh — run every repository-contract shell suite (the
-# harness, workflow, pin and policy tests) in one go. The `checks` job in
-# .github/workflows/ci.yml calls this instead of one step per suite; locally it
-# is the way to run them all: `bash scripts/test-repo-contracts.sh`.
+# test-repo-contracts.sh — run the shell suites of the repository harness in one
+# go: the branch guard, the completion verifier, the pre-push checklist with real
+# gitleaks, and the migration lint. Every other script contract is a TypeScript
+# suite of `pnpm test:scripts`. The `checks` job in .github/workflows/ci.yml
+# calls this; locally: `bash scripts/test-repo-contracts.sh`.
 #
 # Every suite runs even after another failed, so one run reports every broken
 # contract; the failures are listed at the end and the exit status is 1 if there
 # was any. The suites run in the order below. scripts/test-pre-push-checklist.sh
 # needs `gitleaks` on PATH (the ci job installs it before calling this script).
-#
-# Environment:
-#   REPO_CONTRACTS_SUITES  space-separated suite names (without `.sh`, resolved next to
-#                          this script) replacing the list below; used by the tests
 #
 # Exit 0 = every suite passed; 1 = at least one suite failed or is missing.
 set -uo pipefail
@@ -23,21 +20,8 @@ SUITES=(
   test-git-guard
   test-verify-done
   test-pre-push-checklist
-  test-dependency-pins
   test-migration-lint
-  test-gitignore-patterns
-  test-codeql-default-setup
-  test-rnsquadjs-runtime-copy
-  test-bridge-package-scripts
-  test-compose-env-passthrough
-  test-postgres-max-connections
-  test-local-dev-isolation
-  test-turbo-test-inputs
 )
-if [ -n "${REPO_CONTRACTS_SUITES:-}" ]; then
-  # shellcheck disable=SC2206
-  SUITES=($REPO_CONTRACTS_SUITES)
-fi
 
 failed=()
 for suite in "${SUITES[@]}"; do

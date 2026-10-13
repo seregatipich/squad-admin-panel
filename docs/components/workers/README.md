@@ -58,7 +58,7 @@ functions) and ends with one `runWorker({ name, log, entrypoint: import.meta.url
   Postgres and quits Redis. Keep `shutdownTickWaitMs` below the container's `stop_grace_period`
   (30 s for every worker in `docker/compose.yml` and `docker/compose.stand.yml`, 130 s for the
   scheduler, whose own loop waits up to 120 s for a running tick; Docker's default of 10 s
-  would SIGKILL mid side effect). `scripts/infra-contracts/compose-stop-grace.test.ts` enforces it.
+  would SIGKILL mid side effect). `scripts/infra.test.ts` enforces it.
   Importing a worker's entry file from a test does not start it.
 
 `positiveIntEnv(name, fallback)`, `integerEnv(name, fallback, { min, max })` (both fail fast on a
@@ -137,5 +137,5 @@ Every directory under `apps/workers/` (except `_test-shared`) has a row here, 19
 2. Build `src/index.ts` on [`@squad/worker-kit`](#worker-kit): `createWorkerLog` and `runWorker`. A worker that cannot use `runWorker` must call `startHeartbeat` from [`shared-config`](../shared-config/README.md) and register `createGracefulShutdownController()` before asynchronous startup, calling `markReady()` before it reports readiness.
 3. Add `@squad/worker-kit` to the worker's `package.json` dependencies.
 4. Cover heartbeat and repeated `SIGTERM` through the shared worker contract test.
-5. Add it to both `docker/compose.yml` and `docker/compose.stand.yml` (`scripts/infra-contracts/compose-stand-parity.test.ts` fails when the two disagree). Its tests join `pnpm test:cov`, and so `ci`, on their own ([ci.md](../../development/ci.md#jobs)). If the worker needs the bridge socket, set `user: "0:${PANEL_GID:-987}"` (primary GID `panel`) — the bridge's `SO_PEERCRED` check looks at the peer's primary GID; supplementary groups added via `group_add` are not visible to the bridge across the user-namespace boundary.
+5. Add it to both `docker/compose.yml` and `docker/compose.stand.yml` (`scripts/infra.test.ts` fails when the two disagree). Its tests join `pnpm test:cov`, and so `ci`, on their own ([ci.md](../../development/ci.md#jobs)). If the worker needs the bridge socket, set `user: "0:${PANEL_GID:-987}"` (primary GID `panel`) — the bridge's `SO_PEERCRED` check looks at the peer's primary GID; supplementary groups added via `group_add` are not visible to the bridge across the user-namespace boundary.
 6. Create a `docs/components/workers/<name>/` directory with the standard 7-file set (`README.md`, `api.md`, `configuration.md`, `data-model.md`, `flows.md`, `testing.md`, `troubleshooting.md`), add a row to the table above and link it from [`docs/README.md`](../../README.md).
