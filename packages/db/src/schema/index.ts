@@ -7,6 +7,7 @@ export * from './balancer-decisions.js';
 export * from './balancer-proposals.js';
 export * from './balancer-settings.js';
 export * from './ban-appeals.js';
+export * from './ban-extension-requests.js';
 export * from './banlist-publication-settings.js';
 export * from './banned-ip-rules.js';
 export * from './banned-name-rules.js';
