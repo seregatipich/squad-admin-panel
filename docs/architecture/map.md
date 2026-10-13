@@ -99,4 +99,4 @@ Squad's own `.cfg` files on the host remain the source of truth for live server 
 
 ## Delivery
 
-Pushes to `dev` deploy the development stand; `master` is fast-forwarded from `dev` and runs the full `ci` workflow. Procedures: [deploy.md](../development/deploy.md), [ci.md](../development/ci.md), [agent-harness.md](../development/agent-harness.md). Local setup and tests: [local-development.md](../development/local-development.md), [testing.md](../development/testing.md).
+Pushes to `dev` deploy the development stand; `master` is fast-forwarded from `dev` and runs the full `ci` workflow. Procedures: [ci.md](../development/ci.md) (pipeline, runners, promotion), [deployment.md](../operations/deployment.md#dev-stand) (stand deploy, rollback). Local setup and tests: [local-development.md](../development/local-development.md), [testing.md](../development/testing.md).

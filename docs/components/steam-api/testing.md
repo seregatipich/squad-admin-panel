@@ -18,7 +18,7 @@ pnpm --filter @squad/steam-api test
 pnpm --filter @squad/steam-api typecheck
 ```
 
-In CI the package runs in the `packages` shard of `test:cov`;
+In CI the package runs through `test:cov` in `ci`'s `test` job.
 
 ## Test files
 

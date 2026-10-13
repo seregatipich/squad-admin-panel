@@ -111,7 +111,7 @@ Defaults: `credentials: 'include'`, `cache: 'no-store'`, `accept: application/js
 
 ### Raw-fetch ratchet
 
-`apps/web/src/raw-fetch-ratchet.test.ts` (it runs with the rest of the web suite, locally and in the `test-web` job) counts `fetch(` calls in non-test source, outside `src/lib/api.ts`, and compares them per file with `apps/web/raw-fetch-baseline.tsv` (`path<TAB>count`, sorted, one line per file). It fails when a file has more raw fetches than its baseline or a new file has any, and also when the baseline is higher than reality, so every migration commits its gain. After moving calls to the helpers above, regenerate the baseline and commit it with the change:
+`apps/web/src/raw-fetch-ratchet.test.ts` (it runs with the rest of the web suite, locally and in `ci`'s `test` job) counts `fetch(` calls in non-test source, outside `src/lib/api.ts`, and compares them per file with `apps/web/raw-fetch-baseline.tsv` (`path<TAB>count`, sorted, one line per file). It fails when a file has more raw fetches than its baseline or a new file has any, and also when the baseline is higher than reality, so every migration commits its gain. After moving calls to the helpers above, regenerate the baseline and commit it with the change:
 
 ```bash
 pnpm --filter @squad/web fetch-baseline:update

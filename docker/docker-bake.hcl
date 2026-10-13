@@ -24,7 +24,7 @@ group "release" {
 # No provenance or SBOM attestation: BuildKit stamps each with the build's start
 # time, so a rebuild of an unchanged tree would get a new image-index digest and
 # the stand would recreate every container. Without them a fully cached rebuild
-# reproduces the same digest (docs/development/deploy.md).
+# reproduces the same digest (docs/operations/deployment.md).
 target "_release" {
   attest = ["type=provenance,disabled=true", "type=sbom,disabled=true"]
 }

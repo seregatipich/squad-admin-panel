@@ -14,138 +14,68 @@ The `scripts/install-host-bridge.sh` script handles all one-time host setup. Run
 
 ## dev stand
 
-The development stand (its origin is `vars.STAND_URL` of the `stand` environment) is not production:
-every push to `dev` runs there within minutes, **without tests** — `ci` verifies
-the code only once `dev` is fast-forwarded to `master` (see [`deploy.md`](../development/deploy.md)). A broken
-stand is fixed forward on `dev` or rolled back (below).
+The development stand (its origin is `vars.STAND_URL` of the `stand` environment) is not production: every push to `dev` runs there within minutes, **without tests** — `ci` verifies the code only once `dev` is fast-forwarded to `master` ([ci.md](../development/ci.md)). A broken stand is fixed forward on `dev` or rolled back (below).
 
-[`docker/compose.stand.yml`](../../docker/compose.stand.yml) is a standalone compose file for
-the host — it does not extend `docker/compose.yml`. It mirrors the same service
-topology (api/web/caddy + all workers + bridge socket mount on `api`/workers that
-need it), adapted to the stand host's Caddy DNS-01 Caddyfile and named-volume storage
-instead of `${DATA_DIR}`-bind-mounted volumes for postgres/redis/caddy. `scripts/infra-contracts/compose-stand-parity.test.ts` compares the two files service by service
-(same services, hardening, user, volumes and environment variable names, and the same worker behind
-each shared image) and fails on any difference that is not listed in it as intended, so a change
-to a worker in `docker/compose.yml` has to be made in `docker/compose.stand.yml` too. The host's secrets live in `.env.stand` (from
-`.env.example`, `chmod 600`), which additionally needs `PANEL_GID` and `DATA_DIR`
-set to match the host's `panel` group and the data tree created by
-`install-host-bridge.sh`.
-
-A push builds nothing on the stand host. The panel services run the images the deploy
-workflow pushed to GHCR, pinned by digest; `scripts/deploy-stand.sh`
-records them in `.release.env` next to the compose file (the release before it in
-`.release.prev.env`). Every compose command on the host therefore reads both env
-files, which needs Compose 2.17+ (the stand host runs 2.40; the deploy refuses an older
-one before changing anything):
+[`docker/compose.stand.yml`](../../docker/compose.stand.yml) is a standalone compose file — it does not extend `docker/compose.yml` but mirrors its topology, adapted to the stand's DNS-01 Caddyfile and named volumes for postgres/redis/caddy. `scripts/infra-contracts/compose-stand-parity.test.ts` fails on any difference between the two that it does not list as intended, so a worker change in one file has to be made in the other. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
 
 ```bash
 cd ~/apps/squad-admin-panel
 docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml ps
 ```
 
-### How a push reaches the stand host
+### How a push reaches the stand
 
-1. **Build.** [`deploy.yml`](../../.github/workflows/deploy.yml) builds
-   the `api`, `web`, `workers` and `caddy` targets of
-   [`docker/docker-bake.hcl`](../../docker/docker-bake.hcl) in parallel on GitHub-hosted runners
-   and pushes them as `ghcr.io/seregatipich/squad-panel-<image>:<sha>`, with a
-   registry layer cache in `…:buildcache`. Pushes that only touch Markdown or
-   `docs/` do not deploy.
-2. **Hand-over.** The `deploy` job (environment `stand`) resolves the four
-   digests and runs one SSH command with a key that can do nothing else:
+[`deploy.yml`](../../.github/workflows/deploy.yml) runs one `deploy` job on the self-hosted `squad-deploy` runner on the stand host, in the `stand` environment, one at a time and never cancelled mid-flight (GitHub keeps only the newest pending run, so a merge wave deploys its last commit once). Pushes that only touch Markdown or `docs/` do not deploy. No registry and no SSH are involved:
 
-   ```bash
-   ssh "$STAND_SSH_TARGET" \
-     "deploy <40-hex sha> api=sha256:<digest> web=sha256:<digest> workers=sha256:<digest> caddy=sha256:<digest>"
-   ```
-
-3. **Entry.** sshd runs the key's forced command, `~/bin/panel-deploy` — the
-   installed copy of [`scripts/deploy-entry.sh`](../../scripts/deploy-entry.sh).
-   It refuses anything but exactly that request (exit 2, before git, rsync or
-   Docker run), fetches the commit from the private repository over ssh with a read-only deploy key (`~/.ssh/panel_repo_deploy`) into
-   `~/apps/squad-admin-panel-src` (`--depth=1`, detached), rsyncs it into
-   `~/apps/squad-admin-panel` — leaving `.env*`, `.release*`, `data`, `.git`,
-   `node_modules`, `.next` and `dist` alone on the host — and runs that commit's
-   `scripts/deploy-stand.sh` with the images
-   `ghcr.io/seregatipich/squad-panel-<image>@sha256:<digest>`.
-4. **Deploy.** [`scripts/deploy-stand.sh`](../../scripts/deploy-stand.sh) compares
-   the release with `.release.env` and touches only what differs:
+1. **Resolve the commit.** A push deploys its SHA; a dispatch's `sha` must be a full 40-hex SHA contained in `dev`.
+2. **Build.** `TAG=<sha> docker buildx bake --file docker/docker-bake.hcl --load release` builds `api`, `web`, `workers` and `caddy` with the host's Docker, so BuildKit's layer cache stays warm between deploys (the first deploy on this model, api and web cold: 3 min 08 s end to end).
+3. **Release.** [`scripts/deploy-release.sh`](../../scripts/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `.git`, `node_modules`, `.next` and `dist`) and execs that commit's `scripts/deploy-stand.sh`.
+4. **Deploy.** [`scripts/deploy-stand.sh`](../../scripts/deploy-stand.sh) compares the release with `.release.env` and touches only what differs:
 
    | Differs from the running release | What the deploy does |
    |---|---|
-   | nothing — same image digests, migrations, Caddyfile, compose file and `.env.stand` | records the commit and exits before any Docker call |
-   | an image digest | pulls that image, unless the host already has it |
-   | `packages/db/drizzle` | `pg_dump -Fc` into `~/backups/panel-<UTC time>-<12-hex sha>.dump` (mode `0600`; the newest 5 are kept), then `compose run --rm -e MIGRATE_LOCK_TIMEOUT_MS=10000 migrator` (the migrator's `lock_timeout`, overridable through `MIGRATE_LOCK_TIMEOUT_MS` in the deploy environment); a failed dump or migration, including one that waited longer than the lock timeout behind a running transaction, stops the deploy before any app container is replaced |
-   | `docker/Caddyfile.stand` | recreates `caddy` (compose sees the file's hash as `CADDYFILE_SHA`; the panel is unreachable for the few seconds it takes to restart) |
+   | nothing — same images, migrations, Caddyfile, compose file and `.env.stand` | records the commit and exits before any Docker call |
+   | an image | uses it; it must already be on the host (nothing is pulled), else the deploy fails before changing anything |
+   | `packages/db/drizzle` | `pg_dump -Fc` into `~/backups/panel-<UTC time>-<12-hex sha>.dump` (mode `0600`, newest 5 kept), then the migrator with `MIGRATE_LOCK_TIMEOUT_MS` (default 10000); a failed dump or migration stops the deploy before any app container is replaced |
+   | `docker/Caddyfile.stand` | recreates `caddy` (`CADDYFILE_SHA`; a few seconds unreachable) |
    | `docker/compose.stand.yml`, `.env.stand` | compose recreates the services whose configuration changed |
 
-   It then runs `compose up -d --remove-orphans`, polls every recreated service
-   each second until it is running and, where it has a healthcheck (`api`, `web`,
-   `postgres`, `redis`), healthy — `HEALTH_TIMEOUT`, default 180 s; the
-   `media-permissions` one-shot is skipped, since `up` already failed unless it
-   exited successfully — probes
-   `$STAND_URL/health` through Caddy on `127.0.0.1` until it
-   answers with the expected version (the probe verifies Caddy's publicly issued
-   certificate for the host name; it does not use `curl -k`), prints which services it recreated, moves
-   `.release.env` to `.release.prev.env` and writes the new one, and removes panel
-   images other than those of the running and the previous release. A deploy that
-   fails at any step keeps `.release.env` untouched, so the next one redoes
-   whatever is missing.
+   It then runs `compose up -d --remove-orphans`, waits up to `HEALTH_TIMEOUT` (180 s) for every recreated service to run and pass its healthcheck (a recreated api must also answer `/ready`), probes `$STAND_URL/health` through Caddy on `127.0.0.1` with the public certificate, writes the release files, and removes panel images other than those of the running and the previous release. A failed deploy leaves `.release.env` untouched, so the next one redoes whatever is missing. It refuses Docker Engine older than 25 (healthcheck `start_interval`).
+5. **Public health check.** The job polls `$STAND_URL/health` for about 60 s until it reports `"status":"ok"`.
 
-`/health` reports `APP_VERSION`: the commit that introduced the **running api
-image**. A push that leaves the api image alone does not recreate the api just to
-report a new SHA, so `/health` keeps the older commit; the workflow's external
-check therefore only requires `status: "ok"`. The deploy log's last line names
-both the deployed commit and the reported version.
+`/health` reports `APP_VERSION`, the commit that introduced the **running api image**; a push that leaves the api image alone keeps the older SHA there, which is why the check only requires `status: "ok"`. The deploy log's last line names both.
 
-The forced command is the only thing the deploy key can run, and it only accepts
-a commit of this repository and image digests from the
-`ghcr.io/seregatipich/squad-panel-*` repositories. The deploy script it starts
-comes from that commit, so the key is still a secret of the `stand`
-environment, whose deployment branch policy admits `dev` alone.
+Release images: `docker/docker-bake.hcl` disables the BuildKit provenance and SBOM attestations, which embed the build time and would make every rebuild a new image. The `web` image ships Next's `output: 'standalone'` trace instead of a production `node_modules`; the `runtime` stages of the api, web and worker images start from the pinned Node image without corepack, pnpm, npm or setuid bits; builders keep turbo's (and Next's) cache in BuildKit cache mounts. Every release image carries `LABEL panel.preserve=true`, so the panel's «очистить docker» (Prune Docker) action spares them — it does clear the BuildKit cache, so the next deploy builds cold.
 
-### Rollback
+Contracts (`pnpm test:scripts`): `scripts/deploy-workflow.test.ts`, `deploy-release.test.ts`, `deploy-stand.test.ts`, `rebuild.test.ts`, `restore.test.ts`, `uninstall.test.ts`, and `scripts/infra-contracts/compose-stand-*.test.ts`.
 
-Redeploy an earlier commit from GitHub — the usual way back:
+### Deploy failures
+
+The failed step of the `deploy` run names the cause:
+
+- **Resolve the release commit** — the dispatched SHA is not 40-hex or not on `dev`.
+- **Build the release images** — a Dockerfile or bake problem; `ci` builds the same targets after promotion.
+- **Deploy the release** — `deploy-release.sh` or `deploy-stand.sh` refused or failed; the reason is the `fatal:` line of the step log.
+- **Public health check** — the release started but the public `/health` did not answer `ok`; roll back (below).
+- **Queued forever** — the `stand-deploy` runner is offline: `systemctl status actions-runner-stand-deploy` on the host.
+
+### Rollback and redeploy
+
+From GitHub, any commit on `dev`:
 
 ```bash
 gh workflow run deploy.yml --ref dev -f sha=<40-hex sha on dev>
 ```
 
-The workflow refuses a commit that is not on `dev`, reuses its images from GHCR
-(every deployed SHA stays there), and the host deploys that commit's tree and
-images like any push. The deploy script comes from that commit too, so only
-commits from this deploy model onward can be deployed this way: an older one
-stops before touching a container, leaving its tree in the app directory until
-the next deploy syncs a newer one. Migrations are never undone: when the older commit has
-fewer migrations, its `packages/db/drizzle` differs from the recorded one, so the
-deploy takes a backup and runs the migrator, which applies nothing because the
-database is already ahead. That is why every migration must stay compatible with
-the release before it (see [`deploy.md`](../development/deploy.md)).
-
-On the host, without GitHub — the release before the running one:
+The workflow rebuilds that commit from the layer cache and deploys it like a push. On the host, without GitHub, the release before the running one:
 
 ```bash
 cd ~/apps/squad-admin-panel && bash scripts/rollback-stand.sh
 ```
 
-[`scripts/rollback-stand.sh`](../../scripts/rollback-stand.sh) hands the images
-recorded in `.release.prev.env` to `deploy-stand.sh`, which pulls any the host
-already pruned, recreates only what differs, and swaps the two release files —
-running it twice returns to where you started. The panel's «очистить docker» (Prune Docker)
-action (`POST /api/v1/host/docker-prune`) does not remove them: every release
-image carries `LABEL panel.preserve=true`, which the prune filters out. The compose file, the Caddyfile
-and the schema stay those of the synced tree, and the next push to `dev`
-replaces the rollback.
+[`scripts/rollback-stand.sh`](../../scripts/rollback-stand.sh) hands the images recorded in `.release.prev.env` (kept on the host by every deploy) to `deploy-stand.sh` and swaps the two release files — running it twice returns to where you started. The compose file, Caddyfile and schema stay those of the synced tree, and the next push to `dev` replaces the rollback.
 
-Residual risk: a host-side `system prune -a` (the bridge `SystemPrune` RPC) also
-removes the previous release's `api`/`web`/`workers` images, because only the
-locally built `--pull never` images carry `panel.preserve=true`. Rollback
-still works, since those images stay in GHCR and `deploy-stand.sh` re-pulls
-them, but it needs registry access from the host.
-
-Only when a migration itself destroyed data, restore the dump taken before it
-(this overwrites the whole database; stop the api and workers first):
+Neither way undoes migrations: an older commit runs against the newer schema, which is why **every migration must stay compatible with the release before it** (add first, drop in a later release). Only when a migration itself destroyed data, restore the dump taken before it (this overwrites the whole database; stop the api and workers first):
 
 ```bash
 docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml \
@@ -153,112 +83,31 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
   < ~/backups/panel-<UTC time>-<12-hex sha>.dump
 ```
 
-### One-time setup
+### Runners
 
-**On the stand host** (Docker with Compose 2.17+, `git`, `rsync`, `curl`, and
-`~/apps/squad-admin-panel/.env.stand` in place — besides the secrets it names the
-stand itself: `APP_DOMAIN=<host name>` and `PANEL_PUBLIC_URL=https://<host name>`,
-which compose, Caddy and the deploy's health probe all read):
-
-1. The repository is private, so the host needs its own read-only credential to
-   fetch it. Create a key on the host and register its public half as a **read-only
-   deploy key** of the repository (never one with write access; it only ever
-   fetches):
-
-   ```bash
-   ssh-keygen -t ed25519 -N '' -C tk104-panel-deploy-readonly -f ~/.ssh/panel_repo_deploy
-   gh repo deploy-key add ~/.ssh/panel_repo_deploy.pub --repo seregatipich/squad-admin-panel \
-     --title tk104-panel-deploy-readonly
-   ```
-
-   `panel-deploy` uses `~/.ssh/panel_repo_deploy` (override with `PANEL_REPO_KEY`)
-   with `IdentitiesOnly`, so no other identity on the host is ever offered to GitHub.
-   `github.com` must already be in `~/.ssh/known_hosts` (the fetch runs with
-   `StrictHostKeyChecking=yes`).
-
-2. Install the forced command from the tip of `dev`. The same checkout is the
-   one every deploy fetches into:
-
-   ```bash
-   git init -q ~/apps/squad-admin-panel-src
-   GIT_SSH_COMMAND='ssh -i ~/.ssh/panel_repo_deploy -o IdentitiesOnly=yes' \
-     git -C ~/apps/squad-admin-panel-src fetch -q --depth=1 \
-     git@github.com:seregatipich/squad-admin-panel.git dev
-   git -C ~/apps/squad-admin-panel-src checkout -q --detach FETCH_HEAD
-   install -D -m 0755 ~/apps/squad-admin-panel-src/scripts/deploy-entry.sh ~/bin/panel-deploy
-   ```
-
-   A deploy never updates the installed copy: the gate changes only when someone
-   reinstalls it. When a deploy warns that `~/bin/panel-deploy` differs from
-   `scripts/deploy-entry.sh`, review the change and reinstall it with the
-   `install` line above (the checkout then holds the deployed commit).
-
-3. Generate the deploy key on a workstation, not on the stand host:
-
-   ```bash
-   ssh-keygen -t ed25519 -N '' -C deploy -f ./stand_deploy
-   ```
-
-   and bind its public half to the forced command with one line in the stand host's
-   `~/.ssh/authorized_keys`:
-
-   ```text
-   restrict,command="$HOME/bin/panel-deploy" ssh-ed25519 AAAA… deploy
-   ```
-
-   `restrict` turns off terminal allocation, `~/.ssh/rc` and port, agent and X11
-   forwarding; `command=`
-   makes sshd run `panel-deploy` whatever the client asked for and pass the
-   request in `SSH_ORIGINAL_COMMAND`. Remove the line of any older, unrestricted
-   deploy key. A shell request must now be refused:
-
-   ```bash
-   ssh -i ./stand_deploy "$STAND_SSH_TARGET" uptime   # refused: expected 'deploy <40-hex sha> …', exit 2
-   ```
-
-**On GitHub:**
-
-1. Create the environment `stand` (Settings → Environments) with the
-   deployment branch policy *Selected branches* → `dev`, its variables:
-   - `STAND_SSH_TARGET` — `user@host` the deploy logs in as;
-   - `STAND_URL` — the stand's public origin, `https://<host name>`;
-
-   and its secrets:
-   - `STAND_SSH_KEY` — the private half, `./stand_deploy`; delete the local file
-     afterwards.
-   - `STAND_SSH_KNOWN_HOSTS` — the `known_hosts` line(s) for the stand's host (the part of `STAND_SSH_TARGET` after `@`).
-     Compare the fingerprint with one read over an independent trusted channel
-     (for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host
-     console) before saving it. The workflow never scans host keys at run time and
-     connects with `StrictHostKeyChecking=yes`; when the host key is rotated,
-     verify the new fingerprint the same way, then replace the secret.
-2. Make the four GHCR packages public once the first `build` run has pushed them:
-   for each of `squad-panel-api`, `squad-panel-web`, `squad-panel-workers` and
-   `squad-panel-caddy`, open the package → *Package settings* → *Change
-   visibility* → *Public*. the stand host pulls anonymously and holds no registry
-   credential, so the very first deploy fails at its pull until then; re-run it
-   afterwards, and check with `docker logout ghcr.io` and a `docker pull` there.
-
-**Moving a host from the image-artifact deploy:** the first new deploy finds no
-`.release.env`, so it pulls all four images, backs up the database, runs the
-migrator (a no-op on an up-to-date schema) and recreates every panel service.
-After it is green, delete `.release`, `.release.prev` and the `PANEL_IMAGE_TAG=` /
-`APP_VERSION=` lines the old deploy appended to `.env.stand` (nothing reads them;
-`.release.env` wins for `APP_VERSION`), and remove the images it loaded — but
-keep `squad-panel/depot-init` and `squad-panel/rnsquadjs`, which the bridge runs:
+[`scripts/install-ci-runner.sh`](../../scripts/install-ci-runner.sh) installs or reinstalls one runner: it downloads the pinned official actions runner (version and sha256 in the script), registers it with `--replace` using a one-hour token minted by `gh`, and writes the systemd unit `actions-runner-<name>.service` in `actions-runners.slice` (CPUQuota 500 %, MemoryMax 8G — override with `RUNNER_CPU_QUOTA`/`RUNNER_MEMORY_MAX` — Nice 10). Run it on the stand host as the stand owner (not root; it uses sudo), with `gh` authenticated as a repository admin and Docker installed:
 
 ```bash
-for image in api web workers caddy; do
-  docker image ls -q "squad-panel/${image}" | xargs -r docker image rm
-done
+bash scripts/install-ci-runner.sh deploy     # stand-deploy, label squad-deploy, runs as the stand owner
+bash scripts/install-ci-runner.sh ci 1       # stand-ci-1, label squad-ci, runs as system user gha-ci
+bash scripts/install-ci-runner.sh ci 2       # stand-ci-2
 ```
 
-The self-hosted `stand-deploy` runner and the `production` environment are no
-longer used; unregister the runner and delete the environment with its secrets.
+The `ci` role creates the `gha-ci` system user (home `/var/lib/gha-ci`) and adds it to the `docker` group; the trust model behind that is in [ci.md](../development/ci.md#runners-and-trust-model). Re-running the same command upgrades or repairs a runner in place; check one with `systemctl status actions-runner-<name>` and `journalctl -u actions-runner-<name>`. To remove a runner, stop and disable its unit, run `./config.sh remove --token <token>` in `/opt/actions-runner/<name>` as its user (token: `gh api -X POST repos/seregatipich/squad-admin-panel/actions/runners/remove-token --jq .token`), and delete the directory.
 
-Contracts: `scripts/deploy-stand.test.ts`, `scripts/deploy-entry.test.ts`, `scripts/rebuild.test.ts`,
-`scripts/restore.test.ts` and `scripts/uninstall.test.ts` (part of `pnpm test:scripts`) and
-`scripts/infra-contracts/compose-stand-*.test.ts`.
+### One-time setup
+
+**On the stand host:** Docker Engine 25+ with Compose 2.17+, `git`, `rsync`, `curl`, `jq`, `gh`; the host bridge (`install-host-bridge.sh`); and `~/apps/squad-admin-panel/.env.stand`, which besides the secrets names the stand itself — `APP_DOMAIN=<host name>` and `PANEL_PUBLIC_URL=https://<host name>` (compose, Caddy and the deploy's health probe read them). Then install the three runners (above).
+
+**On GitHub:** create the environment `stand` (Settings → Environments) with the deployment branch policy *Selected branches* → `dev` and the variable `STAND_URL` (the stand's public origin, `https://<host name>`). It needs no secrets.
+
+**Migrating from the SSH deploy.** A host that was deployed through the old forced-command SSH key and GHCR keeps leftovers nothing uses any more; remove them once the first runner deploy is green:
+
+- the `restrict,command="$HOME/bin/panel-deploy" …` line in the stand owner's `~/.ssh/authorized_keys`;
+- `~/bin/panel-deploy` and the fetch checkout `~/apps/squad-admin-panel-src`;
+- the read-only repository deploy key (`~/.ssh/panel_repo_deploy*` on the host and its entry under the repository's Settings → Deploy keys);
+- the `STAND_SSH_TARGET` variable and the `STAND_SSH_KEY` / `STAND_SSH_KNOWN_HOSTS` secrets of the `stand` environment;
+- optionally the `squad-panel-*` packages in GHCR and the `ghcr.io/seregatipich/squad-panel-*` images on the host (`docker image ls 'ghcr.io/seregatipich/*'`).
 
 ### Redis crash loop on `XADD` (stream listpack assertion, #149)
 
@@ -313,37 +162,6 @@ it is also the only source of the `vip_lifecycle_events` history, which 0115
 dropped without an archive.
 
 Two more migrations need a step when you roll back past them or apply them late: 0141 makes server delete fail on a release older than #137 until its constraint is dropped, and 0117 locks the default partitions of `chat_messages`, `bonus_transactions` and `combat_events` on a database that lacks months. See "Rollback and lock notes for specific migrations" in [`migrations.md`](./migrations.md).
-
-## CI/CD runners
-
-Everything runs on GitHub-hosted VMs; there is no self-hosted runner:
-
-```yaml
-# .github/workflows/ci.yml — every job
-runs-on: ubuntu-24.04
-# .github/workflows/deploy.yml — every job; the deploy job binds `environment: stand`
-runs-on: ubuntu-24.04
-```
-
-- **`ci` verifies `master`.** It runs for pushes to `master` — the fast-forward
-  promotion from `dev` — and explicit dispatches (`gh workflow run ci.yml --ref dev`
-  checks a `dev` commit before promoting it), never for `pull_request`. Superseded
-  runs are cancelled. The jobs and their gates are described in
-  [`ci.yml`](../../.github/workflows/ci.yml) itself.
-- **`deploy` deploys `dev`.** It runs for pushes to `dev` and dispatches
-  (rollback), builds on hosted runners and reaches the stand host only through the forced
-  command above. The deploy key lives only in the `stand` environment, whose
-  branch policy admits `dev` alone, and a deploy already in flight is never
-  cancelled. Every job is skipped outside `seregatipich/squad-admin-panel`, so a
-  fork never tries to deploy, and every referenced action is SHA-pinned — this
-  workflow writes the deploy key to disk (#248). Workflows from outside
-  collaborators require approval (repository setting), because a fork's pull
-  request can carry its own workflow file.
-
-The repository is private on a personal account: hosted minutes count against the
-plan's quota and runner groups do not exist. `scripts/test-ci-runner-strategy.sh` fails CI if a job
-leaves the hosted image, the deploy leaves the `stand` environment, or any
-workflow selects a runner group or a self-hosted runner.
 
 ## Container topology
 
@@ -700,9 +518,9 @@ docker compose up -d postgres redis                # fresh, empty databases
 scripts/restore.sh --apply                          # restore from the restic repository
 ```
 
-Because the panel's volumes are host bind mounts (`type=none, o=bind`), `down -v` removes the volume definitions but leaves `${DATA_DIR}/{postgres,redis}` on disk; the `rm -rf` step is required to genuinely simulate data loss. The automated equivalent — build the image, dump, snapshot, `down -v`, restore, assert the seeded row and key survive — runs on every CI push via [`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh) in the `docker` job.
+Because the panel's volumes are host bind mounts (`type=none, o=bind`), `down -v` removes the volume definitions but leaves `${DATA_DIR}/{postgres,redis}` on disk; the `rm -rf` step is required to genuinely simulate data loss. The automated equivalent — build the image, dump, snapshot, `down -v`, restore, assert the seeded row and key survive — runs in every `ci` run via [`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh) in the `checks` job.
 
-The full-stack version of this procedure is scripted in [`scripts/test-fullstack-down-v.sh`](../../scripts/test-fullstack-down-v.sh): it brings the **whole** compose stack up, seeds a canary, snapshots, runs the literal `down -v`, restores with `scripts/restore.sh --apply`, then asserts the api `/health` endpoint returns 200 (panel operational) and the seeded Postgres row + Redis key survived. It is **run-deferred** — the destructive whole-stack cycle exceeds the standard hosted runner's 2 vCPU / 8 GB / 14 GB envelope (see #219) — so it is **not** wired into CI and refuses to run unless explicitly opted in on a scratch host with Docker and ample RAM:
+The full-stack version of this procedure is scripted in [`scripts/test-fullstack-down-v.sh`](../../scripts/test-fullstack-down-v.sh): it brings the **whole** compose stack up, seeds a canary, snapshots, runs the literal `down -v`, restores with `scripts/restore.sh --apply`, then asserts the api `/health` endpoint returns 200 (panel operational) and the seeded Postgres row + Redis key survived. It is **run-deferred** — a destructive whole-stack cycle does not belong on the CI runners, which share the stand host (see #219) — so it is **not** wired into CI and refuses to run unless explicitly opted in on a scratch host with Docker and ample RAM:
 
 ```bash
 RUN_FULLSTACK_DOWN_V=1 bash scripts/test-fullstack-down-v.sh
