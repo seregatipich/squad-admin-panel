@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-repo-contracts.sh — run every repository-contract shell suite (the
-# harness, workflow, pin and policy tests) in one go. The `branch-guard` job in
+# harness, workflow, pin and policy tests) in one go. The `checks` job in
 # .github/workflows/ci.yml calls this instead of one step per suite; locally it
 # is the way to run them all: `bash scripts/test-repo-contracts.sh`.
 #
@@ -23,21 +23,15 @@ SUITES=(
   test-git-guard
   test-verify-done
   test-pre-push-checklist
-  test-workflow-pins
   test-dependency-pins
   test-migration-lint
   test-gitignore-patterns
-  test-workflow-security
   test-codeql-default-setup
-  test-ci-runner-strategy
-  test-ci-test-shard
-  test-ci-merge-coverage
   test-rnsquadjs-runtime-copy
   test-bridge-package-scripts
   test-compose-env-passthrough
   test-postgres-max-connections
   test-local-dev-isolation
-  test-ci-reuse-deploy-images
   test-turbo-test-inputs
 )
 if [ -n "${REPO_CONTRACTS_SUITES:-}" ]; then

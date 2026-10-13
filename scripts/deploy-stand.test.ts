@@ -47,8 +47,9 @@ function releaseImages(
  * Stand-ins for the host's tools. `docker` answers the handful of queries the
  * deploy makes: `compose ps -a` reports DOCKER_IDS_BEFORE until `up -d
  * --remove-orphans` has run and DOCKER_IDS_AFTER afterwards (a changed ID is a
- * recreated container), `compose ps` reports DOCKER_HEALTH, `image inspect`
- * succeeds only for references in DOCKER_PRESENT, and `image ls <repo>` lists
+ * recreated container), `compose ps` reports DOCKER_HEALTH, a plain `image
+ * inspect` (is it on the host?) fails only for references in DOCKER_MISSING,
+ * `image inspect --format` resolves only references in DOCKER_PRESENT, and `image ls <repo>` lists
  * the IDs in DOCKER_REPO_IDS that belong to <repo>. `curl` answers /health with
  * the APP_VERSION the deploy is rolling out, as the recreated api would.
  */
@@ -71,8 +72,9 @@ function hostShims(): string {
       `  *'ps --format'*) printf '%s\\n' "\${DOCKER_HEALTH:-$health}" | tr ',' '\\n' ;;`,
       `  *pg_dump*) printf 'PGDMP' ;;`,
       `  'image inspect'*)`,
+      `    if [[ "$*" != *--format* ]]; then case ",\${DOCKER_MISSING:-}," in *",$last,"*) exit 1 ;; esac; exit 0; fi`,
       `    case ",\${DOCKER_PRESENT:-}," in *",$last,"*) ;; *) exit 1 ;; esac`,
-      `    if [[ "$*" == *--format* ]]; then printf 'id:%s\\n' "$last"; fi ;;`,
+      `    printf 'id:%s\\n' "$last" ;;`,
       `  'image ls'*)`,
       `    for id in \${DOCKER_REPO_IDS//,/ }; do if [[ "$id" == "id:$last"[@:]* ]]; then printf '%s\\n' "$id"; fi; done ;;`,
       'esac',
@@ -200,8 +202,8 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       [{ RELEASE_SHA: 'bad sha' }, /RELEASE_SHA must name the release/],
       [{ RELEASE_SHA: '-leading-dash' }, /RELEASE_SHA must name the release/],
       [{ API_IMAGE: '' }, /API_IMAGE must be an image reference/],
-      [{ WEB_IMAGE: `${IMAGE_REPO}-web` }, /WEB_IMAGE must be an image reference/],
-      [{ WORKERS_IMAGE: `${IMAGE_REPO}-workers@sha256:abc` }, /WORKERS_IMAGE must be/],
+      [{ WEB_IMAGE: `${IMAGE_REPO}/web` }, /WEB_IMAGE must be an image reference/],
+      [{ WORKERS_IMAGE: `${IMAGE_REPO}/workers@sha256:abc` }, /WORKERS_IMAGE must be/],
       [{ CADDY_IMAGE: `$(touch ${fixture.root}/pwned)@sha256:${'1'.repeat(64)}` }, /CADDY_IMAGE/],
       [{ API_IMAGE: `GHCR.IO/x/api@sha256:${'1'.repeat(64)}` }, /API_IMAGE must be/],
     ];
@@ -436,7 +438,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     }
   });
 
-  it('first release: pulls every image, backs up and migrates, starts, waits, records', async () => {
+  it('first release: checks every image is on the host, backs up and migrates, starts, waits, records', async () => {
     const fixture = deployFixture();
     const result = await deploy(fixture, {
       DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2',
@@ -446,10 +448,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.deepEqual(dockerCommands(fixture.log), [
       'docker|compose|version|--short',
       'docker|version|--format|{{.Server.Version}}',
-      ...IMAGES.flatMap(([key]) => [
-        `docker|image|inspect|${images[key]}`,
-        `docker|pull|--quiet|${images[key]}`,
-      ]),
+      ...IMAGES.map(([key]) => `docker|image|inspect|${images[key]}`),
       `${COMPOSE}|up|-d|postgres`,
       `${COMPOSE}|ps|--format|{{.Service}} {{.State}} {{.Health}}`,
       `${COMPOSE}|exec|-T|postgres|pg_dump|-U|admin|-d|admin|-Fc`,
@@ -461,7 +460,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       `${COMPOSE}|exec|-T|api|wget|-qO-|http://localhost:3000/ready`,
       `${COMPOSE}|ps`,
       ...IMAGES.map(([key]) => `docker|image|inspect|--format|{{.Id}}|${images[key]}`),
-      ...IMAGES.map(([, name]) => `docker|image|ls|--quiet|--no-trunc|${IMAGE_REPO}-${name}`),
+      ...IMAGES.map(([, name]) => `docker|image|ls|--quiet|--no-trunc|${IMAGE_REPO}/${name}`),
     ]);
     assert.equal(
       logLines(fixture.log).some((line) => line.includes('|build')),
@@ -512,7 +511,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.equal(existsSync(path.join(fixture.root, '.release.prev.env')), false);
   });
 
-  it('pulls and recreates only what changed, keeping APP_VERSION while the api image stays', async () => {
+  it('checks and recreates only what changed, keeping APP_VERSION while the api image stays', async () => {
     const fixture = deployFixture();
     assert.equal((await deploy(fixture)).status, 0);
     const first = releaseFile(fixture);
@@ -526,8 +525,10 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.equal(result.status, 0, result.stderr);
     const commands = dockerCommands(fixture.log);
     assert.deepEqual(
-      commands.filter((line) => line.startsWith('docker|pull|')),
-      [`docker|pull|--quiet|${webImage}`],
+      commands.filter(
+        (line) => line.startsWith('docker|image|inspect|') && !line.includes('--format'),
+      ),
+      [`docker|image|inspect|${webImage}`],
     );
     assert.equal(
       commands.some((line) => /pg_dump|migrator|\|up\|-d\|postgres/.test(line)),
@@ -573,10 +574,6 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     );
     const up = commands.indexOf(`${COMPOSE}|up|-d|--remove-orphans`);
     assert.ok(dump >= 0 && migrate > dump && up > migrate, commands.join('\n'));
-    assert.equal(
-      commands.some((line) => line.startsWith('docker|pull|')),
-      false,
-    );
     // The newest five dumps survive: this deploy's, the first deploy's, and
     // the three most recent of the older ones.
     const dumps = readdirSync(fixture.backups).sort();
@@ -678,7 +675,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       const commands = dockerCommands(fixture.log);
       assert.ok(commands.includes(`${COMPOSE}|up|-d|--remove-orphans`), edited);
       assert.equal(
-        commands.some((line) => line.startsWith('docker|pull|') || line.includes('migrator')),
+        commands.some((line) => line.includes('migrator')),
         false,
       );
       const recorded = releaseFile(fixture);
@@ -810,6 +807,22 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.equal(existsSync(path.join(fixture.root, '.release.next.env')), false);
   });
 
+  it('stops before touching any container when a changed image is not on the host', async () => {
+    const fixture = deployFixture();
+    const images = releaseImages();
+    const result = await deploy(fixture, { DOCKER_MISSING: images.WORKERS_IMAGE });
+    assert.notEqual(result.status, 0);
+    assert.match(
+      result.stderr,
+      /workers image .* is not on this host; redeploy the commit with deploy\.yml/u,
+    );
+    assert.equal(
+      dockerCommands(fixture.log).some((line) => line.includes('|up|') || line.includes('pg_dump')),
+      false,
+    );
+    assert.equal(existsSync(path.join(fixture.root, '.release.env')), false);
+  });
+
   it('removes panel images other than the running and the previous release', async () => {
     const fixture = deployFixture();
     const first = releaseImages('1');
@@ -833,11 +846,6 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       .filter((line) => line.startsWith('docker|image|rm|'))
       .map((line) => line.split('|').at(-1));
     assert.deepEqual(removed.sort(), [`id:${staleApi}`, `id:${staleWeb}`].sort());
-    // Already on the host, so nothing was pulled.
-    assert.equal(
-      dockerCommands(fixture.log).some((line) => line.startsWith('docker|pull|')),
-      false,
-    );
   });
 });
 
@@ -859,7 +867,7 @@ describe('the stand host rollback', { concurrency: true }, () => {
     const current = releaseFile(fixture);
     assert.equal(current.APP_VERSION, NEXT_SHA);
 
-    // Only the current images are still on the host: the previous ones are pulled.
+    // deploy-stand.sh keeps the previous release's images, so the rollback finds them.
     const result = await deploy(
       fixture,
       { DOCKER_PRESENT: Object.values(second).join(','), RELEASE_SHA: 'ignored' },
@@ -871,8 +879,10 @@ describe('the stand host rollback', { concurrency: true }, () => {
     assert.deepEqual(releaseFile(fixture, '.release.prev.env'), current);
     const commands = dockerCommands(fixture.log);
     assert.deepEqual(
-      commands.filter((line) => line.startsWith('docker|pull|')),
-      IMAGES.map(([key]) => `docker|pull|--quiet|${releaseImages('1')[key]}`),
+      commands.filter(
+        (line) => line.startsWith('docker|image|inspect|') && !line.includes('--format'),
+      ),
+      IMAGES.map(([key]) => `docker|image|inspect|${releaseImages('1')[key]}`),
     );
     assert.equal(
       commands.some((line) => line.includes('pg_dump') || line.includes('migrator')),

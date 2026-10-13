@@ -72,21 +72,21 @@ When an orchestrator integrates many parallel work branches serially, a task age
 
 **`ci` on `master` is the source of truth**; local green is not proof. After every promotion, `bash scripts/verify-done.sh --wait` waits for the result, and a red run is fixed forward on `dev`. Hard rules (reasons, commands and the guard scripts behind them: [ci.md](docs/development/ci.md)):
 
-- Everything runs on GitHub-hosted VMs (`runs-on: ubuntu-24.04`), including the deploy; never a self-hosted runner and never `runs-on: group:`.
-- Workflows run only on trusted pushes and explicit dispatches — never `pull_request`.
-- Every `uses:` line under `.github/workflows/` must be pinned to a 40-hex commit SHA.
-- A workspace package whose `test` script runs vitest is picked up by `test:cov` and the CI shards automatically (`scripts/vitest-packages.mjs`); nothing to register. The Go bridge has its own `go` job.
+- Every job runs on the self-hosted runners on the stand host (`runs-on: [self-hosted, squad-ci]`, the deploy on `[self-hosted, squad-deploy]`; installed by `scripts/install-ci-runner.sh`), never on GitHub-hosted VMs: they cost money and lose every cache between runs.
+- Workflows run only on trusted pushes and explicit dispatches — never `pull_request`: a runner on the stand host must never execute code from outside the repository.
+- Every `uses:` line under `.github/workflows/` must be pinned to a 40-hex commit SHA; `actionlint` and `zizmor` enforce this and the rest of the workflow hygiene in the `checks` job.
+- A workspace package whose `test` script runs vitest is picked up by `test:cov` automatically (`scripts/vitest-packages.mjs`); nothing to register. The Go bridge runs in the `checks` job.
 
 ## Dev stand and promotion
 
 - Every push to `dev` deploys the development stand (nothing is tested on that path); promote by **fast-forwarding `master`** only (`git push origin origin/dev:master`) — never merge commits, cherry-picks, or direct commits onto `master`.
 - Roll back or redeploy with `gh workflow run deploy.yml --ref dev -f sha=<sha>`. That never undoes migrations, so every migration must stay compatible with the release before it.
 
-Full procedure: [deploy.md](docs/development/deploy.md).
+Full procedure: [deployment.md](docs/operations/deployment.md#dev-stand); CI pipeline and runners: [ci.md](docs/development/ci.md).
 
 ## Enforcement harness
 
-The branch model is machine-enforced (Claude Code `PreToolUse` hook, lefthook `branch-guard`, GitHub rulesets, the `branch-guard` CI job); setup and caveats are in [agent-harness.md](docs/development/agent-harness.md). If the guard denies a command, do not work around it — follow the workflow above; `bash scripts/git-guard.sh doctor` checks your clone's wiring.
+The branch model is machine-enforced (Claude Code `PreToolUse` hook, lefthook `branch-guard`, GitHub rulesets, the master-ancestry step of `ci`); setup and caveats are in [agent-harness.md](docs/development/agent-harness.md). If the guard denies a command, do not work around it — follow the workflow above; `bash scripts/git-guard.sh doctor` checks your clone's wiring.
 
 ## Documentation
 
@@ -110,7 +110,7 @@ pnpm turbo run typecheck
 pnpm exec biome check .                           # --write <file> to fix
 pnpm --filter <pkg> exec vitest run <path>        # one test file (add -t '<name>' for one case)
 pnpm turbo run test:unit                          # only the suites that need no Postgres/Redis
-pnpm test:cov                                     # the full JS suite with coverage (ci shards api/web/packages)
+pnpm test:cov                                     # the full JS suite with coverage (what ci's test job runs)
 pnpm test:scripts                                 # operations-script contracts; needs DB + Redis URLs
 pnpm --filter @squad/api test:e2e                 # live panel only (PANEL_TEST_URL, PANEL_TEST_COOKIE)
 pnpm db:generate <slug> [--custom]                # new migration from a schema edit (or an empty one for hand-written DDL); see docs/operations/migrations.md
@@ -135,7 +135,7 @@ A self-hosted control plane for Squad game servers on **one Linux host**, deploy
 
 - [docs/README.md](docs/README.md) — table of contents for all docs (architecture, components, operations, development).
 - [local-test-setup.md](docs/development/local-test-setup.md), [testing.md](docs/development/testing.md), [local-development.md](docs/development/local-development.md) — databases, test tiers, running the stack.
-- [ci.md](docs/development/ci.md), [deploy.md](docs/development/deploy.md), [agent-harness.md](docs/development/agent-harness.md) — CI gate and pre-check, stand and promotion, enforcement and runners.
+- [ci.md](docs/development/ci.md), [deployment.md](docs/operations/deployment.md#dev-stand), [agent-harness.md](docs/development/agent-harness.md) — CI pipeline, runners and pre-check; stand deploy and rollback; branch-model enforcement.
 - [completion-evidence.md](docs/development/completion-evidence.md) — issue evidence comments and the parallel-wave handoff.
 - [conventions.md](docs/development/conventions.md) (bridge-RPC checklist, commit style `<type>(<scope>): <subject>`) and [code-style.md](docs/development/code-style.md).
 - [solve-issues-parallel.md](docs/development/solve-issues-parallel.md) — fanning the issue backlog out to Managed Agents.

@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+
+const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
+const SCRIPT = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/deploy-release.sh'), 'utf8');
+const roots: string[] = [];
+
+after(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+function git(cwd: string, ...args: string[]): string {
+  const result = spawnSync(
+    'git',
+    ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
+    { cwd, encoding: 'utf8' },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+/**
+ * A checkout holding deploy-release.sh and a fake deploy-stand.sh that records
+ * its environment, an app directory with state that must survive the sync, and
+ * a `docker` stub whose image ids come from STUB_IDS ("<image>=<id> …").
+ */
+function setup() {
+  const root = mkdtempSync(path.join(tmpdir(), 'deploy-release-'));
+  roots.push(root);
+  const src = path.join(root, 'src');
+  const app = path.join(root, 'app');
+  const bin = path.join(root, 'bin');
+  for (const directory of [path.join(src, 'scripts'), app, bin])
+    mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(src, 'scripts/deploy-release.sh'), SCRIPT);
+  writeFileSync(
+    path.join(src, 'scripts/deploy-stand.sh'),
+    'env | grep -E "^(APP_DIR|RELEASE_SHA|[A-Z]+_IMAGE)=" | sort > "$STAND_ENV"\n',
+  );
+  writeFileSync(path.join(src, 'README.md'), 'release\n');
+  git(src, 'init', '--quiet');
+  git(src, 'add', '.');
+  git(src, 'commit', '--quiet', '-m', 'release');
+  writeFileSync(path.join(app, '.env.stand'), 'SECRET=kept\n');
+  writeFileSync(path.join(app, '.release.env'), 'RELEASE_SHA=old\n');
+  writeFileSync(path.join(app, 'stale-file'), 'removed by the sync\n');
+  const docker = path.join(bin, 'docker');
+  writeFileSync(
+    docker,
+    [
+      '#!/usr/bin/env bash',
+      'printf "%s\\n" "$*" >> "$DOCKER_LOG"',
+      'if [ "$1 $2" = "image inspect" ]; then',
+      '  ref=${@: -1}; name=${ref#squad-panel/}; name=${name%%:*}',
+      '  for pair in $STUB_IDS; do [ "${pair%%=*}" = "$name" ] && { echo "${pair#*=}"; exit 0; }; done',
+      '  exit 1',
+      'fi',
+    ].join('\n'),
+  );
+  chmodSync(docker, 0o755);
+  return { root, src, app, bin, sha: git(src, 'rev-parse', 'HEAD') };
+}
+
+const id = (character: string) => `sha256:${character.repeat(64)}`;
+const ALL_IDS = `api=${id('a')} web=${id('b')} workers=${id('c')} caddy=${id('d')}`;
+
+function release(env: { sha?: string; ids?: string }) {
+  const context = setup();
+  const result = spawnSync('bash', [path.join(context.src, 'scripts/deploy-release.sh')], {
+    cwd: context.src,
+    encoding: 'utf8',
+    env: {
+      PATH: `${context.bin}:/usr/bin:/bin`,
+      HOME: context.root,
+      PANEL_APP_DIR: context.app,
+      RELEASE_SHA: env.sha ?? context.sha,
+      STUB_IDS: env.ids ?? ALL_IDS,
+      DOCKER_LOG: path.join(context.root, 'docker.log'),
+      STAND_ENV: path.join(context.root, 'stand.env'),
+    },
+  });
+  const read = (file: string) => {
+    try {
+      return readFileSync(path.join(context.root, file), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  return {
+    ...context,
+    status: result.status,
+    output: `${result.stdout}${result.stderr}`,
+    docker: read('docker.log').trim().split('\n').filter(Boolean),
+    standEnv: read('stand.env'),
+  };
+}
+
+describe('deploy-release.sh', () => {
+  it('tags every image by its content and hands content tags to deploy-stand.sh', () => {
+    const run = release({});
+    assert.equal(run.status, 0, run.output);
+    assert.equal(
+      run.standEnv,
+      [
+        `API_IMAGE=squad-panel/api:img-${'a'.repeat(20)}`,
+        `APP_DIR=${run.app}`,
+        `CADDY_IMAGE=squad-panel/caddy:img-${'d'.repeat(20)}`,
+        `RELEASE_SHA=${run.sha}`,
+        `WEB_IMAGE=squad-panel/web:img-${'b'.repeat(20)}`,
+        `WORKERS_IMAGE=squad-panel/workers:img-${'c'.repeat(20)}`,
+        '',
+      ].join('\n'),
+    );
+    assert.ok(run.docker.includes(`tag ${id('a')} squad-panel/api:img-${'a'.repeat(20)}`));
+    assert.ok(run.docker.includes(`image rm squad-panel/caddy:${run.sha}`));
+  });
+
+  it('syncs the checkout but keeps the env files and release records', () => {
+    const run = release({});
+    assert.equal(run.status, 0, run.output);
+    assert.equal(readFileSync(path.join(run.app, 'README.md'), 'utf8'), 'release\n');
+    assert.equal(readFileSync(path.join(run.app, '.env.stand'), 'utf8'), 'SECRET=kept\n');
+    assert.equal(readFileSync(path.join(run.app, '.release.env'), 'utf8'), 'RELEASE_SHA=old\n');
+    assert.throws(() => readFileSync(path.join(run.app, 'stale-file')));
+    assert.throws(() => readFileSync(path.join(run.app, '.git/HEAD')));
+  });
+
+  it('refuses a release commit other than the checkout', () => {
+    const run = release({ sha: 'f'.repeat(40) });
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /the checkout is at/u);
+    assert.equal(run.standEnv, '');
+  });
+
+  it('refuses a malformed release commit', () => {
+    const run = release({ sha: 'dev' });
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /full 40-character SHA/u);
+  });
+
+  it('stops before the stand when an image was not built', () => {
+    const run = release({ ids: `api=${id('a')} web=${id('b')} caddy=${id('d')}` });
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /squad-panel\/workers:[0-9a-f]{40} is not on this host/u);
+    assert.equal(run.standEnv, '');
+  });
+});
