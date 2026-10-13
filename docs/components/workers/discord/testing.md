@@ -3,10 +3,10 @@
 ## Running tests
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/worker-discord test
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project discord
 ```
 
-The package is picked up by the root `pnpm test:cov` from the workspace, so these tests run
+The workers package is picked up by the root `pnpm test:cov` from the workspace, so these tests run
 in CI.
 
 ## Test files
@@ -15,7 +15,7 @@ All tests live under `apps/workers/test/discord/`.
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/discord/index.js`).
 
 | Test | What it verifies |
 |---|---|

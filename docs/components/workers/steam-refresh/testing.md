@@ -1,12 +1,12 @@
 # Testing
 
-Run the package checks:
+Run the worker's checks:
 
 ```bash
 pnpm --filter @squad/steam-api test
-pnpm --filter @squad/worker-steam-refresh typecheck
-pnpm --filter @squad/worker-steam-refresh build
-pnpm --filter @squad/worker-steam-refresh test
+pnpm --filter @squad/workers typecheck
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project steam-refresh
 ```
 
 `tick.test.ts` covers disabled mode, bounded selection, shared batch reads,
@@ -21,7 +21,7 @@ and clean repeated `SIGTERM` handling.
 ## Infrastructure needs
 
 `tick.test.ts` uses injected dependencies and needs neither Postgres
-nor Redis; `deps.integration.test.ts` needs `DATABASE_URL`. `contract.test.ts` (2 tests) spawns `dist/index.js`, so build first,
+nor Redis; `deps.integration.test.ts` needs `DATABASE_URL`. `contract.test.ts` (2 tests) spawns `dist/steam-refresh/index.js`, so build first,
 and needs Redis (`TEST_REDIS_URL` or `REDIS_URL`, default
 `redis://127.0.0.1:6379`, database `TEST_REDIS_DB`, default 14). It runs the
 worker with an empty `STEAM_API_KEY`, so the process never queries Postgres or

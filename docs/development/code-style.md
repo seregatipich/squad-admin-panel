@@ -58,11 +58,11 @@ The strict compiler config is defined in `packages/tsconfig.base.json`. Key rule
 - `verbatimModuleSyntax`: write `import type { Foo }` when Foo is only used as a type.
 - `exactOptionalPropertyTypes`: `false` in the base, `true` per package. An optional property (`x?: T`) then rejects an explicit `undefined`; write `x?: T | undefined` where callers pass a possibly-undefined value.
 
-Worker test code is type-checked as well: every worker has a `tsconfig.test.json` (see [testing.md](testing.md)).
+Worker test code is type-checked as well: `apps/workers/tsconfig.json` covers `src` and `test` together (see [testing.md](testing.md)).
 
 ### `exactOptionalPropertyTypes` status
 
-Enabled (the package's `tsconfig.json` sets `"exactOptionalPropertyTypes": true`; test files are checked with it too): `@squad/db`, `@squad/diag`, `@squad/shared-types`, `@squad/shared-config`, `@squad/steam-api`, `@squad/chat-ingest`, `@squad/bridge-client`, `@squad/worker-kit` and every worker except the two below (the workers inherit it from `apps/workers/tsconfig.base.json`).
+Enabled (the package's `tsconfig.json` sets `"exactOptionalPropertyTypes": true`; test files are checked with it too): `@squad/db`, `@squad/diag`, `@squad/shared-types`, `@squad/shared-config`, `@squad/steam-api`, `@squad/chat-ingest`, `@squad/bridge-client`, `@squad/worker-kit` and `@squad/workers` (every worker; `apps/workers/tsconfig.json` and `tsconfig.build.json`).
 
 Remaining debt, left at an explicit `false` — errors the flag would add (`tsc --exactOptionalPropertyTypes`, `src` and tests together):
 
@@ -70,8 +70,6 @@ Remaining debt, left at an explicit `false` — errors the flag would add (`tsc 
 |---|---|---|
 | `@squad/api` | 109 | `apps/api/tsconfig.json` |
 | `@squad/web` | 75 | not set (`apps/web/tsconfig.json` does not extend the base) |
-| `@squad/worker-rcon` | 22 | `apps/workers/src/rcon/tsconfig.json`, `tsconfig.test.json` |
-| `@squad/worker-log-ingest` | 12 | `apps/workers/src/log-ingest/tsconfig.json`, `tsconfig.test.json` |
 
 Remove the `false` override and fix what the flag reports to retire an entry; widen the optional property to `x?: T | undefined` when a caller legitimately passes `undefined`, or build the object without the key.
 

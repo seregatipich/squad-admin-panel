@@ -43,7 +43,7 @@ Compose refuses to start any service, `postgres` alone included, while one of th
 
 **3. Create a migrated test database.** [`scripts/new-test-db.sh`](../../scripts/new-test-db.sh) creates `test_<slug>` in the compose Postgres, applies the migrations, and prints three `export` lines that `eval` puts into your shell:
 
-- `DATABASE_URL` and `TEST_DATABASE_URL` — the same database. The worker packages and `pnpm db:migrate` read the first, the api integration harness the second; if they differ, tests silently hit another database.
+- `DATABASE_URL` and `TEST_DATABASE_URL` — the same database. The workers and `pnpm db:migrate` read the first, the api integration harness the second; if they differ, tests silently hit another database.
 - `TEST_REDIS_URL` — Redis with the `REDIS_PASSWORD` from `.env` and a logical database in 8–15 derived from the slug. The api harness throws when it is unset, because it flushes logical databases.
 
 The variables live in that shell only, so run step 4 and `pnpm dev:app` in the same terminal. Re-running with the same slug reuses the database. Remove it with `bash scripts/new-test-db.sh --drop <slug>`.
@@ -76,7 +76,7 @@ It reads `.env`, then your own `.env.local`; the layers are, from lowest to high
 Hot reload covers the api (`tsx watch --conditions=development`), the web (Next dev) and the workspace packages they import: `--conditions=development` and the `.js` → `.ts` alias in `apps/web/next.config.mjs` make `@squad/*` resolve to `src/`. Changes under `packages/*` restart the api and recompile the web. Not covered:
 
 - The bridge, RCON, log ingestion and the game servers — there is no host bridge on macOS and `dev:app` starts no workers, so the features that depend on them do not work.
-- Workers: `pnpm --filter @squad/worker-<name> dev` still resolves the `@squad/*` packages from `dist/` (run `pnpm build` once) and loads no `.env`, so export its variables yourself.
+- Workers: `WORKER=<name> pnpm --filter @squad/workers dev` (`<name>` is a directory under `apps/workers/src/`) still resolves the `@squad/*` packages from `dist/` (run `pnpm build` once) and loads no `.env`, so export its variables yourself.
 - Steam login: Steam OpenID needs a public HTTPS return URL. Mint a session with `pnpm --silent mint:owner-session` (see the table below) instead.
 
 `pnpm dev` is the same command as `pnpm dev:app`. The old `turbo run dev --parallel`, which started about 23 watchers, with api and web both on port 3000 and no `.env`, remains as `pnpm dev:all`.

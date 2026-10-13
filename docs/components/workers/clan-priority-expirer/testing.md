@@ -2,20 +2,20 @@
 
 ## Running tests
 
-The package is `@squad/worker-clan-priority-expirer`. Two of its four files need infrastructure:
+The worker is `clan-priority-expirer` in `@squad/workers` (Vitest project `clan-priority-expirer`). Two of its four files need infrastructure:
 
-- `tick.integration.test.ts` and `tick-atomicity.integration.test.ts` use Postgres through `DATABASE_URL` (skipped with a warning when it is unset, and a hard error when `CI` is set). `_test-shared/load-env.ts` fills `DATABASE_URL` from the repo `.env` when it is absent, which points at the shared `admin` database, so provision an isolated migrated database first.
-- `contract.test.ts` spawns `dist/index.js`, so the package must be built, and needs Redis.
+- `tick.integration.test.ts` and `tick-atomicity.integration.test.ts` use Postgres through `DATABASE_URL` (skipped with a warning when it is unset, and a hard error when `CI` is set). `test/_shared/load-env.ts` fills `DATABASE_URL` from the repo `.env` when it is absent, which points at the shared `admin` database, so provision an isolated migrated database first.
+- `contract.test.ts` spawns `dist/clan-priority-expirer/index.js`, so the workers package must be built, and needs Redis.
 
 ```bash
 eval "$(bash scripts/new-test-db.sh clan-priority-expirer)"
-pnpm --filter @squad/worker-clan-priority-expirer build
-pnpm --filter @squad/worker-clan-priority-expirer exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project clan-priority-expirer
 ```
 
-Run a single file with `pnpm --filter @squad/worker-clan-priority-expirer exec vitest run test/tick.test.ts` (that file needs no database). See [local-test-setup.md](../../../development/local-test-setup.md).
+Run a single file with `pnpm --filter @squad/workers exec vitest run test/clan-priority-expirer/tick.test.ts` (that file needs no database). See [local-test-setup.md](../../../development/local-test-setup.md).
 
-`vitest.config.ts` spreads `workerTestBase` (40 s test timeout, `load-env.ts` setup file) and sets `fileParallelism: false`: a tick enqueues a sync for every active server, which would race another file deleting its own server.
+Its project in `apps/workers/vitest.config.ts` uses the plain worker setup (40 s test timeout, `load-env.ts` setup file) and sets `fileParallelism: false`: a tick enqueues a sync for every active server, which would race another file deleting its own server.
 
 ## Test files
 
@@ -56,7 +56,7 @@ Shared `workerContract` from `apps/workers/test/_shared/contract.ts`.
 | Publishes heartbeat within 30 s of start | `worker:heartbeat:clan-priority-expirer` has a TTL of at most 30 s. |
 | Exits 0 on repeated SIGTERM | Two SIGTERMs 25 ms apart end in exit code 0 within 8 s. |
 
-The contract test uses Redis database `TEST_REDIS_DB` (default `14`) derived from `TEST_REDIS_URL` or `REDIS_URL`; this package's Vitest config does not include `redis-per-worker.ts`.
+The contract test uses Redis database `TEST_REDIS_DB` (default `14`) derived from `TEST_REDIS_URL` or `REDIS_URL`; this worker's Vitest project does not include `redis-per-worker.ts`.
 
 ## Test data
 

@@ -19,8 +19,8 @@ compatible with the previous best-effort behavior.
 ## Code location
 
 ```
-apps/workers/src/config-sync/
-  src/
+apps/workers/
+  src/config-sync/
     index.ts        main loop: stream consumer + drift sweep
     syncer.ts       per-server reconcile (bridge round-trip, RCON reload, audit, status)
     delivery.ts     outbox state, server-state checks, ACK/XDEL order
@@ -28,7 +28,7 @@ apps/workers/src/config-sync/
     segment.ts      pure generator/parser/splicer for the managed segment
     db-snapshot.ts  read roles + players + role_squad_permissions for synth
     audit.ts        chained-hash audit_log append from the worker side
-  test/
+  test/config-sync/
     contract.test.ts   subprocess contract tests (heartbeat, SIGTERM)
     segment.test.ts    unit coverage of generator/parser/splicer
     rcon-reload.test.ts unit coverage of the reload enqueue + gating

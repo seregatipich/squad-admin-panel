@@ -85,9 +85,9 @@ See [`.env.example`](../../../../.env.example) for the annotated originals.
 ## Testing
 
 ```bash
-pnpm --filter @squad/worker-media-publisher exec vitest run
+pnpm --filter @squad/workers exec vitest run --project media-publisher
 ```
 
-`test/tick.test.ts` drives the state machine with injected publishers; `test/telegram.test.ts` and `test/youtube.test.ts` drive the real publisher code against an injected `fetch` double (including the secret-leak assertions); `test/deps.integration.test.ts` exercises the actual SQL against Postgres, including the concurrent-claim guarantee and the `storage_path` → `external_url` swap; `test/contract.test.ts` is the shared heartbeat/SIGTERM contract.
+`test/media-publisher/tick.test.ts` drives the state machine with injected publishers; `test/media-publisher/telegram.test.ts` and `test/media-publisher/youtube.test.ts` drive the real publisher code against an injected `fetch` double (including the secret-leak assertions); `test/media-publisher/deps.integration.test.ts` exercises the actual SQL against Postgres, including the concurrent-claim guarantee and the `storage_path` → `external_url` swap; `test/media-publisher/contract.test.ts` is the shared heartbeat/SIGTERM contract.
 
 **Not covered by automated tests:** a real upload to YouTube or Telegram. That requires third-party credentials which cannot be synthesised, and no test fakes a pass for it — the live publish is verified by hand against a test channel when credentials are available.

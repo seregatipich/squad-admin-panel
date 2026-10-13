@@ -2,24 +2,24 @@
 
 ## Running tests
 
-The package is `@squad/worker-clan-guard`. All files except the pure unit file need infrastructure, and `contract.test.ts` spawns the built worker:
+The worker is `clan-guard` in `@squad/workers` (Vitest project `clan-guard`). All files except the pure unit file need infrastructure, and `contract.test.ts` spawns the built worker:
 
 ```bash
-pnpm --filter @squad/worker-clan-guard build
-pnpm --filter @squad/worker-clan-guard exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project clan-guard
 ```
 
 The package runs its files in parallel on isolated resources (see [testing.md](../../../development/testing.md)):
 
-- `test/global-setup.ts` calls `setupPackageTemplateDatabase(project, 'clan_guard')`, which migrates one template database per run on the Postgres server named by `TEST_DATABASE_URL` or `DATABASE_URL`; `packages/db/test/helpers/clone-per-worker.ts` gives every Vitest worker slot its own clone. No `new-test-db.sh` call is needed, but Postgres must be reachable. `_test-shared/load-env.ts` fills `DATABASE_URL` from the repo `.env` (see [local-test-setup.md](../../../development/local-test-setup.md)).
-- `_test-shared/redis-per-worker.ts` gives each slot its own Redis logical database (1 to 7), so the worker the contract test spawns never shares a heartbeat key with another file.
+- `test/clan-guard/global-setup.ts` calls `setupPackageTemplateDatabase(project, 'clan_guard')`, which migrates one template database per run on the Postgres server named by `TEST_DATABASE_URL` or `DATABASE_URL`; `packages/db/test/helpers/clone-per-worker.ts` gives every Vitest worker slot its own clone. No `new-test-db.sh` call is needed, but Postgres must be reachable. `test/_shared/load-env.ts` fills `DATABASE_URL` from the repo `.env` (see [local-test-setup.md](../../../development/local-test-setup.md)).
+- `test/_shared/redis-per-worker.ts` gives each slot its own Redis logical database (1 to 7), so the worker the contract test spawns never shares a heartbeat key with another file.
 - `VITEST_MAX_FORKS` (default 4) bounds the number of slots.
-- `vitest.config.ts` also includes `apps/workers/test/_shared/database-isolation.regression.test.ts`.
+- Its project in `apps/workers/vitest.config.ts` also includes `apps/workers/test/_shared/database-isolation.regression.test.ts`.
 
 Run only the unit file, which needs no database or Redis for its tests:
 
 ```bash
-pnpm --filter @squad/worker-clan-guard exec vitest run test/tick.test.ts
+pnpm --filter @squad/workers exec vitest run test/clan-guard/tick.test.ts
 ```
 
 (The global setup still runs and skips the template when no database URL is configured.)
@@ -55,7 +55,7 @@ Shared `workerContract`: the worker publishes `worker:heartbeat:clan-guard` with
 
 ### `database-isolation.regression.test.ts` (2 tests, shared)
 
-Checks that this package's `DATABASE_URL` points at the slot's clone of the run template and that `REDIS_URL`, `TEST_REDIS_URL` and `TEST_REDIS_DB` point at the slot's Redis database.
+Checks that this project's `DATABASE_URL` points at the slot's clone of the run template and that `REDIS_URL`, `TEST_REDIS_URL` and `TEST_REDIS_DB` point at the slot's Redis database.
 
 Total: 27 tests.
 

@@ -26,4 +26,4 @@ The worker reads and writes these tables (schema in `packages/db/src/schema/auto
 | `dedup:automation-dispatch:v1:<event_id>` | read/write | Consumer-side idempotency: written only after the rule hook finished; an entry whose key exists is ack'd without re-dispatching |
 | `worker:heartbeat:automation` | write | Liveness heartbeat (`@squad/shared-config`'s `startHeartbeat`) |
 
-The `EventEnvelope` shape consumed from those streams is defined once in `packages/shared-types/src/events.ts` (`EVT-1`). The `chat_keyword` condition is evaluated in `@squad/worker-log-ingest` (chat is not on the event stream), not here.
+The `EventEnvelope` shape consumed from those streams is defined once in `packages/shared-types/src/events.ts` (`EVT-1`). The `chat_keyword` condition is evaluated in `worker-log-ingest` (chat is not on the event stream), not here.

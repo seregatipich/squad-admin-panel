@@ -3,9 +3,9 @@
 ## Running tests
 
 ```bash
-pnpm --filter @squad/worker-log-ingest test
+pnpm --filter @squad/workers exec vitest run --project log-ingest
 # or from the repo root:
-pnpm turbo run test --filter=@squad/worker-log-ingest
+pnpm turbo run test --filter=@squad/workers
 ```
 
 ## Test files
@@ -88,7 +88,7 @@ Alert-rule runtime against the real test database and Redis ([#19](https://githu
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/log-ingest/index.js`).
 
 | Test | What it verifies |
 |---|---|

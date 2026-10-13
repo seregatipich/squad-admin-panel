@@ -234,7 +234,7 @@ Errors:
 
 ## Server scheduled tasks
 
-AUTO-2 (#73) task definitions run out-of-band by `@squad/worker-scheduler`
+AUTO-2 (#73) task definitions run out-of-band by `worker-scheduler`
 (`runScheduledTaskTick`); this route only manages definitions and surfaces run
 history. A task fires on a one-off `scheduled_at` instant or a recurring 5-field
 UTC cron `recurrence`. Reads are gated on panel access; mutations are gated per

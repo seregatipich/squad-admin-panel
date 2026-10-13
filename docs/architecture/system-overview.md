@@ -13,7 +13,7 @@
 | `worker-event-partition` | `apps/workers/src/event-partition` | Partition rotation for the partitioned tables (`events`, `diagnostic_events`, `player_sessions`, `chat_messages`, `bonus_transactions`, `combat_events`) and retention of the journal tables. |
 | `worker-metrics-sampler` | `apps/workers/src/metrics-sampler` | Polls `bridge.host_metrics` and writes packed samples into the `host:metrics` Redis Stream. Powers the dashboard's 24 h history chart. |
 | `worker-discord` | `apps/workers/src/discord` | Three loops: relays Squad server events to Discord webhooks, syncs panel roles to a Discord guild, and renames a live status channel plus serves read-only slash commands. |
-| Other workers | `apps/workers/*` | The rest of the fleet (config-sync, scheduler, automation, discord, aggregation, moderation and integration workers) is listed in the [architecture map](map.md) and [components/workers](../components/workers/README.md). Backups run in the `restic` compose service, not in a worker. |
+| Other workers | `apps/workers/src/*` | The rest of the fleet (config-sync, scheduler, automation, discord, aggregation, moderation and integration workers) is listed in the [architecture map](map.md) and [components/workers](../components/workers/README.md). Backups run in the `restic` compose service, not in a worker. |
 | `packages/db` | Drizzle schema + SQL migrations + seed data. |
 | `packages/shared-types` | Zod schemas, including the canonical [EventEnvelope](../components/shared-types/data-model.md). |
 | `packages/shared-config` | Permission keys, bridge-method allowlist, heartbeat util. |

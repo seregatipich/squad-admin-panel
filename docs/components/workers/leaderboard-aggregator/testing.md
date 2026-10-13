@@ -3,16 +3,16 @@
 ## Running tests
 
 ```bash
-pnpm --filter @squad/worker-leaderboard-aggregator build
-pnpm --filter @squad/worker-leaderboard-aggregator exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project leaderboard-aggregator
 # one file
-pnpm --filter @squad/worker-leaderboard-aggregator exec vitest run test/tick.test.ts
+pnpm --filter @squad/workers exec vitest run test/leaderboard-aggregator/tick.test.ts
 ```
 
-Vitest uses the shared worker config (`apps/workers/test/_shared/vitest.base.ts`: 40 s test timeout, `dist` excluded, and the `load-env.ts` setup file that fills `DATABASE_URL` and `REDIS_URL` from the repo `.env` when unset).
+The `leaderboard-aggregator` project in `apps/workers/vitest.config.ts` uses the plain worker setup (40 s test timeout, `dist` excluded, and the `load-env.ts` setup file that fills `DATABASE_URL` and `REDIS_URL` from the repo `.env` when unset).
 
-- `test/tick.test.ts` needs neither Postgres nor Redis: `@squad/db`, `ioredis`, `postgres`, `pino`, `@squad/diag` and `@squad/shared-config` are mocked.
-- `test/contract.test.ts` spawns `dist/index.js`, so the package must be built first. It needs a reachable Redis (database 14 by default, `TEST_REDIS_DB`; URL from `TEST_REDIS_URL` or `REDIS_URL`) and a `DATABASE_URL` for the child process. See [local test setup](../../../development/local-test-setup.md).
+- `test/leaderboard-aggregator/tick.test.ts` needs neither Postgres nor Redis: `@squad/db`, `ioredis`, `postgres`, `pino`, `@squad/diag` and `@squad/shared-config` are mocked.
+- `test/leaderboard-aggregator/contract.test.ts` spawns `dist/leaderboard-aggregator/index.js`, so the workers package must be built first. It needs a reachable Redis (database 14 by default, `TEST_REDIS_DB`; URL from `TEST_REDIS_URL` or `REDIS_URL`) and a `DATABASE_URL` for the child process. See [local test setup](../../../development/local-test-setup.md).
 
 ## Test files
 
@@ -35,6 +35,6 @@ The shared `workerContract` from `apps/workers/test/_shared/contract.ts`.
 
 ## Coverage gaps
 
-- The SQL in `recomputeLeaderboardPeriod`, `recomputeBonusAccruals` and `loadActiveSeasonTarget` is not exercised by this package: its tests mock `@squad/db`.
+- The SQL in `recomputeLeaderboardPeriod`, `recomputeBonusAccruals` and `loadActiveSeasonTarget` is not exercised by this worker: its tests mock `@squad/db`.
 - `invalidateLeaderboardCache` is tested with a stub that exposes only `scanStream` and `unlink`, not against a real Redis.
 - The `runWorker` wiring (backfill before the first tick, overlap guard, throttle state) is covered only indirectly by the contract test.

@@ -3,9 +3,9 @@
 ## Running tests
 
 ```bash
-pnpm --filter @squad/worker-metrics-sampler test
+pnpm --filter @squad/workers exec vitest run --project metrics-sampler
 # or from the repo root:
-pnpm turbo run test --filter=@squad/worker-metrics-sampler
+pnpm turbo run test --filter=@squad/workers
 ```
 
 ## Test files
@@ -30,7 +30,7 @@ Unit tests for MAXLEN enforcement in `runSampler`.
 
 ### `contract.test.ts`
 
-Subprocess contract tests (Redis DB 14, spawns `dist/index.js`).
+Subprocess contract tests (Redis DB 14, spawns `dist/metrics-sampler/index.js`).
 
 | Test | What it verifies |
 |---|---|

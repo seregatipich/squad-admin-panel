@@ -1,11 +1,33 @@
 # Workers
 
-All workers live under [`apps/workers/`](../../../apps/workers/). Each is a standalone Node 26 process that:
+All workers live in one workspace package, `@squad/workers` ([`apps/workers/`](../../../apps/workers/)), and ship as one `workers` image. Each is a standalone Node 26 process that:
 
 - reports liveness via `worker:heartbeat:{name}` (TTL 30 s) using [`packages/shared-config/src/heartbeat.ts`](../../../packages/shared-config/src/heartbeat.ts),
 - shuts down gracefully on `SIGINT`/`SIGTERM`, including a signal received during the first call to the database, Redis or the bridge.
 
 Heartbeat keys are aggregated by the API at `/api/v1/health/workers`.
+
+## Package layout
+
+| Path | Holds |
+|---|---|
+| `src/<worker>/` | One worker's code; the entry point is `src/<worker>/index.ts` |
+| `test/<worker>/` | That worker's tests |
+| `test/_shared/` | The shared heartbeat/`SIGTERM` contract (`contract.ts`), the Vitest setup files and the database-isolation regression test |
+| `dist/<worker>/index.js` | Build output (`tsconfig.build.json`, `src` only); the workers image runs it from `/app/apps/workers` with `WORKER=<worker>` |
+
+One `package.json`, one `tsconfig.json` (type-checks `src` and `test` without emitting) and one
+[`vitest.config.ts`](../../../apps/workers/vitest.config.ts). The Vitest config declares a project per
+worker, named after its directory, with that worker's setup (global setup and per-slot database
+clone, Redis database per slot, timeouts, `fileParallelism`); coverage thresholds are keyed by
+`src/<worker>/**`. Run one worker's suite with
+`pnpm --filter @squad/workers exec vitest run --project <worker>`. Coverage is global, so combine
+`--coverage` with the whole suite: a single project leaves the other thresholded workers at 0 %.
+
+Workers do not depend on each other: a file under `src/<a>/` never imports from `src/<b>/`.
+[`test/worker-boundaries.test.ts`](../../../apps/workers/test/worker-boundaries.test.ts) enforces it and
+also requires every worker to have an entry point, a test directory and a Vitest project. Code two
+workers need goes into a workspace package such as [`@squad/worker-kit`](#worker-kit).
 
 ## Startup and shutdown contract
 
@@ -66,11 +88,7 @@ malformed value), `requiredEnv(name, log?)` (exits 1 when unset), `createWorkerR
 (the shared ioredis options; its reconnect delay is exponential from 400 ms to 2 s with half of each
 step randomised so workers do not reconnect in lockstep) are exported for workers that run their own loops, and so is `BoundedChain(maxDepth, onDrop)`: a
 serialized promise chain that drops (and reports) new work past `maxDepth` instead of growing
-without bound (worker-rcon's per-server chat queue). `publishEnvelope(redis, envelope)` appends a domain event to `events:server:<id>` (or `events:global`) capped at `EVENT_STREAM_MAXLEN`; `publishEnvelopeOnce(redis, envelope, dedupGroup)` adds the producer-side `dedup:<group>:<event_id>` key, written only after the XADD so a failed publish can be retried. Worker `tsconfig.json` files extend
-[`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json), and the plain
-worker `vitest.config.ts` files spread
-[`_test-shared/vitest.base.ts`](../../../apps/workers/test/_shared/vitest.base.ts).
-
+without bound (worker-rcon's per-server chat queue). `publishEnvelope(redis, envelope)` appends a domain event to `events:server:<id>` (or `events:global`) capped at `EVENT_STREAM_MAXLEN`; `publishEnvelopeOnce(redis, envelope, dedupGroup)` adds the producer-side `dedup:<group>:<event_id>` key, written only after the XADD so a failed publish can be retried.
 Workers with a different lifecycle (a supervisor, a stream consumer, several loops with an ordered
 teardown) keep their own `main()`.
 
@@ -102,7 +120,7 @@ deliveries (see [data flow](../../architecture/data-flow.md#reclaim-and-retries)
 
 ## Implemented workers
 
-Every directory under `apps/workers/` (except `_test-shared`) has a row here, 19 in total, each with a `worker-<name>` service in `docker/compose.yml`.
+Every directory under `apps/workers/src/` has a row here, 19 in total, each with a `worker-<name>` service in `docker/compose.yml`.
 
 | Worker | Purpose | Directory |
 |---|---|---|
@@ -133,9 +151,9 @@ Every directory under `apps/workers/` (except `_test-shared`) has a row here, 19
 
 ## Adding a worker
 
-1. Create `apps/workers/<name>/` with `package.json`, `tsconfig.json` (`{ "extends": "../tsconfig.base.json" }`), `src/index.ts`.
-2. Build `src/index.ts` on [`@squad/worker-kit`](#worker-kit): `createWorkerLog` and `runWorker`. A worker that cannot use `runWorker` must call `startHeartbeat` from [`shared-config`](../shared-config/README.md) and register `createGracefulShutdownController()` before asynchronous startup, calling `markReady()` before it reports readiness.
-3. Add `@squad/worker-kit` to the worker's `package.json` dependencies.
-4. Cover heartbeat and repeated `SIGTERM` through the shared worker contract test.
-5. Add it to both `docker/compose.yml` and `docker/compose.stand.yml` (`scripts/infra-contracts/compose-stand-parity.test.ts` fails when the two disagree). Its tests join `pnpm test:cov` and the CI shards on their own: any workspace package whose `test` script runs vitest is found by `scripts/vitest-packages.mjs`. If the worker needs the bridge socket, set `user: "0:${PANEL_GID:-987}"` (primary GID `panel`) — the bridge's `SO_PEERCRED` check looks at the peer's primary GID; supplementary groups added via `group_add` are not visible to the bridge across the user-namespace boundary.
+1. Create `apps/workers/src/<name>/index.ts` and `apps/workers/test/<name>/`.
+2. Build `src/<name>/index.ts` on [`@squad/worker-kit`](#worker-kit): `createWorkerLog` and `runWorker`. A worker that cannot use `runWorker` must call `startHeartbeat` from [`shared-config`](../shared-config/README.md) and register `createGracefulShutdownController()` before asynchronous startup, calling `markReady()` before it reports readiness.
+3. Add any new dependency to `apps/workers/package.json`, and a project named `<name>` to `apps/workers/vitest.config.ts` (`test/worker-boundaries.test.ts` fails without one).
+4. Cover heartbeat and repeated `SIGTERM` through the shared worker contract test (`test/_shared/contract.ts`, spawning `dist/<name>/index.js`).
+5. Add it to both `docker/compose.yml` and `docker/compose.stand.yml` with `WORKER: <name>` (`scripts/infra-contracts/compose-stand-parity.test.ts` fails when the two disagree). Its tests run with the rest of `@squad/workers` in `pnpm test:cov` and the CI shards. If the worker needs the bridge socket, set `user: "0:${PANEL_GID:-987}"` (primary GID `panel`) — the bridge's `SO_PEERCRED` check looks at the peer's primary GID; supplementary groups added via `group_add` are not visible to the bridge across the user-namespace boundary.
 6. Create a `docs/components/workers/<name>/` directory with the standard 7-file set (`README.md`, `api.md`, `configuration.md`, `data-model.md`, `flows.md`, `testing.md`, `troubleshooting.md`), add a row to the table above and link it from [`docs/README.md`](../../README.md).

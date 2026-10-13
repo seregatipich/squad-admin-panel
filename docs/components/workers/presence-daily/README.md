@@ -24,12 +24,12 @@ Every hour, rebuilds the daily rollups derived from `player_sessions` for the tw
 ## Code location
 
 ```
-apps/workers/src/presence-daily/
-  src/
+apps/workers/
+  src/presence-daily/
     index.ts            - tick, economy accrual, co-play full rebuild, runWorker wiring
-  test/
+  test/presence-daily/
     tick.test.ts        - unit tests with @squad/db mocked
-    contract.test.ts    - shared worker contract (heartbeat, SIGTERM) against dist/index.js
+    contract.test.ts    - shared worker contract (heartbeat, SIGTERM) against dist/presence-daily/index.js
 ```
 
 The worker source is [`apps/workers/src/presence-daily/index.ts`](../../../../apps/workers/src/presence-daily/index.ts). The SQL lives in `packages/db`: [`presence/daily.ts`](../../../../packages/db/src/presence/daily.ts), [`statistics/daily.ts`](../../../../packages/db/src/statistics/daily.ts), [`coplay/aggregate.ts`](../../../../packages/db/src/coplay/aggregate.ts) and [`economy/accrual.ts`](../../../../packages/db/src/economy/accrual.ts).

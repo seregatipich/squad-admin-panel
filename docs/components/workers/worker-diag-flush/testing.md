@@ -13,7 +13,7 @@
 ## How to run
 
 ```sh
-pnpm --filter @squad/worker-diag-flush test
+pnpm --filter @squad/workers exec vitest run --project diag-flush
 ```
 
 The unit files need no infrastructure — they mock `sql.unsafe` and `redis.xack` with `vi.fn()`. `flush-batch.integration.test.ts` needs a migrated database in `DATABASE_URL` (see `scripts/new-test-db.sh`) and is skipped without one.

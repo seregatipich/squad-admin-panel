@@ -34,7 +34,7 @@ A diagnostic-bundle endpoint (planned as `GET /api/v1/host/diagnostics/bundle`, 
 | Depends on | `uuid` | UUIDv7 for the per-event id |
 | Used by (planned) | `@squad/api` | per-request `Diag` decorator |
 | Used by (planned) | every `@squad/worker-*` | startup + per-tick instrumentation |
-| Used by (planned) | `@squad/worker-diag-flush` | imports types only; consumes via `XREADGROUP` |
+| Used by (planned) | `worker-diag-flush` | imports types only; consumes via `XREADGROUP` |
 
 ## Basic usage
 

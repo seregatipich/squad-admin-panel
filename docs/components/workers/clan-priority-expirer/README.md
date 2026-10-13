@@ -23,17 +23,16 @@ Detects clans whose reserved-slot priority window (`clans.priority_expires_at`) 
 ## Code location
 
 ```
-apps/workers/src/clan-priority-expirer/
-  src/
+apps/workers/
+  src/clan-priority-expirer/
     index.ts    - runWorker() wiring: env, tick interval, overlap guard
     env.ts      - re-exports positiveIntEnv from @squad/worker-kit
     tick.ts     - runClanPriorityExpiryTick(), find/expire queries, audit entry builder
-  test/
+  test/clan-priority-expirer/
     contract.test.ts
     tick.test.ts
     tick.integration.test.ts
     tick-atomicity.integration.test.ts
-  vitest.config.ts
 ```
 
 ## Dependencies

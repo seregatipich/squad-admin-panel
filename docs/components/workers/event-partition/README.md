@@ -37,8 +37,8 @@ Every rotation is fully implemented and idempotent (`CREATE TABLE IF NOT EXISTS`
 ## Code location
 
 ```
-apps/workers/src/event-partition/
-  src/
+apps/workers/
+  src/event-partition/
     index.ts      — hourly loop, Postgres connection, heartbeat, partition rotation
     retention.ts  — journal-table retention (`pruneJournalTables`, `JOURNAL_RETENTION`)
 ```

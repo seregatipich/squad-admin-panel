@@ -26,17 +26,14 @@ Drains the `diag:queue` Redis Stream into the partitioned Postgres table `diagno
 ## Code location
 
 ```
-apps/workers/src/diag-flush/
-  src/
+apps/workers/
+  src/diag-flush/
     index.ts                — entry point + flushBatch() / emitStarted / emitStopped exports
     journald-bridge.ts      — journalctl subprocess + XADD forwarder (parseJournaldLine, handleJournaldLine)
-  test/
+  test/diag-flush/
     contract.test.ts        — flushBatch() unit tests (parse, INSERT shape, XACK behaviour)
     diag-lifecycle.test.ts  — emitStarted / emitStopped
     journald.test.ts        — parseJournaldLine + handleJournaldLine
-  package.json
-  tsconfig.json
-  vitest.config.ts
 ```
 
 ## Dependencies

@@ -125,7 +125,7 @@ unique key, and adding one to a partitioned table of this size cannot be done in
 migration), the match-end roster reads kills, deaths, wounds and revives back from
 it (`src/match-roster/combat.ts`), and the events journal shows combat kinds.
 
-Cost of 95 damage lines of one server (`test/combat-batch.integration.test.ts`): one
+Cost of 95 damage lines of one server (`test/log-ingest/combat-batch.integration.test.ts`): one
 line at a time, 760 SQL statements (BEGIN/COMMIT included) and 190 Redis commands (a
 roster GET and a PUBLISH per line); as one batch, 20 statements and 96 Redis
 commands (one roster GET, a PUBLISH per line).

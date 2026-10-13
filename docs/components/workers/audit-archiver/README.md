@@ -23,8 +23,8 @@ Phase 1 will implement:
 ## Code location
 
 ```
-apps/workers/src/audit-archiver/
-  src/
+apps/workers/
+  src/audit-archiver/
     index.ts    — P0 stub: heartbeat only
 ```
 
