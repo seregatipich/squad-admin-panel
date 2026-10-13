@@ -354,8 +354,8 @@ describeIfDb('combat aggregation (DOSSIER-4)', () => {
   });
 
   it('players without combat rows keep zero metrics', async () => {
-    // match_players combat columns are nullable; a row with no recorded combat
-    // must COALESCE to zero, and presence-only players must stay at zero too.
+    // match_players combat columns are nullable; a row with no recorded combat must COALESCE to
+    // zero, and presence-only players must stay at zero too.
     await seedPresence(PLAYER_B, SERVER_2, '2026-07-05', 900);
     await seedMatch(SERVER_1, '2026-07-05T08:00:00.000Z', [PLAYER_A]);
 
@@ -409,15 +409,15 @@ describeIfDb('bonus/boost accrual (LEAD-4)', () => {
     const rollup = rows.find((r) => r.server_id === null && r.player_id === PLAYER_A);
 
     expect(server1?.boost_seconds).toBe(600);
-    // bonus_points mirrors the real ledger's units (accrual.ts:
-    // round(k * seconds / 3600), k in points-per-hour), not raw
-    // points-per-second: round((1*3600 + 2*600) / 3600) = round(4800/3600) = 1.
+    // bonus_points mirrors the real ledger's units (accrual.ts: round(k * seconds / 3600), k in
+    // points-per-hour), not raw points-per-second: round((1*3600 + 2*600) / 3600) =
+    // round(4800/3600) = 1.
     expect(server1?.bonus_points).toBe(1);
     // round((1*1800 + 2*300) / 3600) = round(2400/3600) = 1.
     expect(server2?.bonus_points).toBe(1);
 
-    // rollup sums the seconds first, then applies the same hourly formula —
-    // round((1*5400 + 2*900) / 3600) = round(7200/3600) = 2.
+    // rollup sums the seconds first, then applies the same hourly formula — round((1*5400 + 2*900)
+    // / 3600) = round(7200/3600) = 2.
     expect(rollup?.boost_seconds).toBe(900);
     expect(rollup?.bonus_points).toBe(2);
   });
@@ -432,8 +432,8 @@ describeIfDb('bonus/boost accrual (LEAD-4)', () => {
     // round((1*1000 + 2*100) / 3600) = round(1200/3600) = 0.
     expect(beforeRow?.bonus_points).toBe(0);
 
-    // Owner raises the boost multiplier. Until the period is recomputed, the stored
-    // bonus stays frozen — closed periods are never re-passed to the aggregator.
+    // Owner raises the boost multiplier. Until the period is recomputed, the stored bonus stays
+    // frozen — closed periods are never re-passed to the aggregator.
     await setEconomyCoefficients(1, 10);
     const frozen = await statRows('day', '2026-07-05');
     expect(frozen.find((r) => r.server_id === SERVER_1)?.bonus_points).toBe(0);
@@ -576,8 +576,8 @@ describeIfDb('seeding contribution (LEAD-6)', () => {
 
 describeIfDb('top-N query uses the metric index', () => {
   it('EXPLAIN of a top-100 online query hits the index without a seq scan', async () => {
-    // Rolled back instead of deleted: removing 3000 players cascades through
-    // every table that references them and took ~10 s, a third of the timeout.
+    // Rolled back instead of deleted: removing 3000 players cascades through every table that
+    // references them and took ~10 s, a third of the timeout.
     class Rollback extends Error {}
     let planText = '';
     await sql
@@ -610,18 +610,15 @@ describeIfDb('top-N query uses the metric index', () => {
         if (!(error instanceof Rollback)) throw error;
       });
 
-    // The leaderboard page query (routes/leaderboards.ts) orders by the metric
-    // and the player id: migration 0146 makes that an index walk with no sort.
+    // The leaderboard page query (routes/leaderboards.ts) orders by the metric and the player id:
+    // migration 0146 makes that an index walk with no sort.
     expect(planText).toMatch(/player_stat_periods_online_idx/);
     expect(planText).not.toMatch(/Seq Scan on player_stat_periods/);
     expect(planText).not.toMatch(/^\s*(->\s+)?(Incremental )?Sort\s/m);
   }, 30_000);
 });
 
-// LEAD-7 (#178). A season is an arbitrary named interval, so its window cannot
-// be derived from `period_start` the way day/week/month can — `periodDayRange`
-// returns null for 'season', which would silently widen the slice to all time.
-// The caller therefore passes the window explicitly via `range`.
+// LEAD-7.
 describeIfDb('season periods recompute over an explicit range (LEAD-7)', () => {
   const SEASON_START = '2026-06-10';
   const SEASON_RANGE = { fromDay: '2026-06-10', toDay: '2026-06-20' };
@@ -671,16 +668,13 @@ describeIfDb('season periods recompute over an explicit range (LEAD-7)', () => {
     expect(rollup?.kills).toBe(8);
     expect(rollup?.deaths).toBe(4);
     expect(rollup?.revives).toBe(3);
-    // toDay is inclusive to the end of the day, so 23:30 on the last day counts
-    // while 00:30 on the following day does not.
+    // toDay is inclusive to the end of the day, so 23:30 on the last day counts while 00:30 on the
+    // following day does not.
     expect(rollup?.kd_ratio).toBeCloseTo(2, 5);
   });
 
-  // Regression: the match window was built as `started_at < toDay::date + 1 day`,
-  // whose result is a *local-time* timestamp. On any deployment whose Postgres
-  // session TimeZone is not UTC the window silently slid by the UTC offset,
-  // while presence (a `date` column filled from UTC days) did not — so the two
-  // halves of the same period covered different spans. Pinned in UTC here.
+  // Regression: the match window was built as `started_at < toDay::date + 1 day`, whose result is a
+  // *local-time* timestamp.
   it('anchors the match window to UTC days regardless of the session TimeZone', async () => {
     // Both of these are inside the UTC window [2026-06-10, 2026-06-20].
     await seedMatch(SERVER_1, '2026-06-10T00:15:00Z', [{ playerId: PLAYER_A, kills: 1 }]);
@@ -759,9 +753,8 @@ describeIfDb('season periods recompute over an explicit range (LEAD-7)', () => {
     await seedPresence(PLAYER_A, SERVER_1, '2020-01-01', 111);
     await seedPresence(PLAYER_A, SERVER_1, '2026-06-15', 222);
 
-    // periodDayRange('season', ...) returns null, so the recompute falls back to
-    // an unbounded window. This is exactly the bug the `range` option exists to
-    // prevent, pinned here so the fallback cannot be mistaken for correct.
+    // periodDayRange('season', ...) returns null, so the recompute falls back to an unbounded
+    // window.
     await recomputeLeaderboardPeriod(sql, {
       periodType: 'season',
       periodStart: SEASON_START,

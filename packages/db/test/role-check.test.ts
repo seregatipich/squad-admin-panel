@@ -7,9 +7,8 @@ import { describeIfDb } from './helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from './helpers/isolated-database.js';
 
 /**
- * A process connected as a superuser, or as the owner of `audit_log` /
- * `config_versions`, can disable their append-only triggers. The client says so
- * once per process and stays silent for the least-privilege application role.
+ * A process connected as a superuser, or as the owner of `audit_log` / `config_versions`, can
+ * disable their append-only triggers.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;

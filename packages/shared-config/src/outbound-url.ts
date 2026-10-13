@@ -1,6 +1,6 @@
 /**
  * Outbound-request policy for URLs an operator stores and a panel service
- * later fetches on its own (external ban sources — audit #100). Such a URL
+ * later fetches on its own (external ban sources). Such a URL
  * must not reach the panel's own network: loopback, the private ranges the
  * Docker Compose network lives in (`redis`, `postgres`, `api`, …), link-local
  * cloud metadata (`169.254.169.254`) or any other non-public address.
@@ -15,7 +15,6 @@
 
 import { parseIpv6Groups } from '@squad/shared-types';
 
-/** Why {@link checkOutboundUrl} refused a URL. */
 export type OutboundUrlRejection =
   | 'invalid_url'
   | 'unsupported_scheme'
@@ -48,12 +47,10 @@ const NON_PUBLIC_IPV4_CIDRS: ReadonlyArray<readonly [number, number]> = [
   [ipv4('240.0.0.0'), 4], // reserved + limited broadcast
 ];
 
-/** Converts a compile-time-constant dotted quad; the constants above are all valid. */
 function ipv4(dotted: string): number {
   return parseIpv4(dotted) as number;
 }
 
-/** Parses a dotted-quad IPv4 (1-3 digit octets, leading zeros tolerated) into its octets, or `null`. */
 function parseIpv4Octets(text: string): number[] | null {
   const parts = text.split('.');
   if (parts.length !== 4) return null;
@@ -67,7 +64,6 @@ function parseIpv4Octets(text: string): number[] | null {
   return octets;
 }
 
-/** Parses a dotted-quad IPv4 into an unsigned 32-bit integer, or `null`. */
 function parseIpv4(text: string): number | null {
   const octets = parseIpv4Octets(text);
   return octets === null ? null : octets.reduce((value, octet) => value * 256 + octet, 0);

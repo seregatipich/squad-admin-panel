@@ -49,14 +49,14 @@ describe('PERMISSIONS registry', () => {
     expect(def?.dangerous).toBeUndefined();
   });
 
-  // #20: server:update rewrites the depot shared by every server on the host,
+  // server:update rewrites the depot shared by every server on the host,
   // exactly like depot/update under the dangerous server:install.
   it('marks server:update as dangerous', () => {
     const def = PERMISSIONS.find((p) => p.key === 'server:update') as PermissionDef | undefined;
     expect(def?.dangerous).toBe(true);
   });
 
-  // #36: these keys stop riding on panel_access alone — rbac.ts gates them
+  // These keys do not ride on panel_access alone: rbac.ts gates them
   // behind the role's can_manage_infrastructure flag.
   it('marks the infrastructure keys as dangerous', () => {
     const byKey = new Map<string, PermissionDef>(PERMISSIONS.map((p) => [p.key, p]));
@@ -92,7 +92,7 @@ describe('PERMISSIONS registry', () => {
     expect(byKey.get('balancer:edit')?.unimplemented).toBeUndefined();
   });
 
-  // Audit #101: the automation-rule and ban-source reads authorise on these
+  // The automation-rule and ban-source reads authorise on these
   // keys, so an API token reaches them only when delegated the scope.
   it('exposes production-active read keys for automation rules and ban sources', () => {
     const byKey = new Map<string, PermissionDef>(PERMISSIONS.map((p) => [p.key, p]));
@@ -110,7 +110,7 @@ describe('PERMISSIONS registry', () => {
     expect(byKey.get('trigger:edit')?.dangerous).toBe(true);
   });
 
-  // Issue #99: the issue tracker had no catalogue key, so any API token with
+  // The issue tracker needs its own catalogue key, otherwise any API token with
   // one unrelated scope could read and file issues.
   it('exposes a production-active issue:view key in its own category', () => {
     const byKey = new Map<string, PermissionDef>(PERMISSIONS.map((p) => [p.key, p]));

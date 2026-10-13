@@ -9,13 +9,9 @@ import {
 } from './helpers/isolated-database.js';
 
 /**
- * Issue #6: `chat_messages` (0025) and `bonus_transactions` (0026) had only the
- * monthly partitions their migrations created and no DEFAULT partition, so on
- * production every insert starts failing the first day past that window. The
- * fix migration must remove that risk on its own, before worker-event-partition
- * ever runs: DEFAULT partitions for both, plus the current month and three
- * months ahead for all three monthly tables — moving any rows `combat_events`
- * already parked in its DEFAULT partition for those months.
+ * Issue : `chat_messages` (0025) and `bonus_transactions` (0026) had only the monthly partitions
+ * their migrations created and no DEFAULT partition, so on production every insert starts failing
+ * the first day past that window.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -44,8 +40,8 @@ describeIfDb('migration 0117 monthly_partition_defaults', () => {
     );
     const sql = postgres(isolated.url, { max: 1, onnotice: () => undefined });
     try {
-      // Production's shape on the last day of its window: the bootstrap
-      // partitions stop at the current month.
+      // Production's shape on the last day of its window: the bootstrap partitions stop at the
+      // current month.
       for (const table of TABLES) {
         for (const offset of [1, 2, 3]) {
           await sql.unsafe(`DROP TABLE IF EXISTS ${partitionName(table, monthStart(offset))};`);
@@ -93,8 +89,8 @@ describeIfDb('migration 0117 monthly_partition_defaults', () => {
         SELECT tableoid::regclass::text AS part FROM combat_events WHERE occurred_at = ${parkedAt}`;
       expect(parked?.part).toBe(partitionName('combat_events', monthStart(2)));
 
-      // Inside the look-ahead a row lands in its month; beyond it, in DEFAULT
-      // instead of failing the insert.
+      // Inside the look-ahead a row lands in its month; beyond it, in DEFAULT instead of failing
+      // the insert.
       const farFuture = monthStart(24).toISOString();
       await sql`
         INSERT INTO chat_messages (player_id, server_id, sent_at, scope, message)

@@ -11,7 +11,7 @@ import { asc, eq } from 'drizzle-orm';
 const DEFAULT_TTL_MS = 5_000;
 
 /**
- * Matches chat lines against the enabled `chat_flag_rules` (CHATLOG-5).
+ * Matches chat lines against the enabled `chat_flag_rules`.
  *
  * The compiled rule set is cached for `ttlMs` and reloaded lazily on the next
  * `detect()`. Concurrent callers that find the cache stale share one in-flight

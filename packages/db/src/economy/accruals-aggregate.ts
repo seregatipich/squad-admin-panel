@@ -2,7 +2,7 @@ import type postgres from 'postgres';
 import { ACCRUAL_TX_TYPES } from './accrual.js';
 
 /**
- * Rebuild the `player_bonus_accruals` aggregate (ECON-5 #165): the rolling
+ * Rebuild the `player_bonus_accruals` aggregate: the rolling
  * 30-day bonus accrual window per player, backing
  * `GET /api/v1/leaderboards/bonuses?period=30d`.
  *

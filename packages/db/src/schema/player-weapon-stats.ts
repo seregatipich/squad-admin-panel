@@ -13,12 +13,8 @@ import {
 import { players } from './players.js';
 
 /**
- * Per-player, per-weapon dossier aggregate (DOSSIER-2, issue #189).
- *
- * Keyed on `players.id` (uuid), not steam_id64, so EOS-only players aggregate
- * correctly. `damage` is nullable: when the source log line carries no damage
- * magnitude the aggregate keeps only counters and the UI renders "—". Retention
- * is indefinite — the table survives the 24-month `combat_events` partition drops.
+ * Per-player, per-weapon dossier aggregate. Keyed on `players.id` (uuid), not steam_id64, so
+ * EOS-only players aggregate correctly.
  */
 export const playerWeaponStats = pgTable(
   'player_weapon_stats',

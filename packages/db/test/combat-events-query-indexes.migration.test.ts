@@ -3,10 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0144: the combat-log list orderings and the weapon substring filter
- * are served by indexes on the partitioned `combat_events`. Before it, `sort=damage`
- * and the unfiltered newest-first log read and sorted every partition, and the
- * weapon `ILIKE '%x%'` scanned them all.
+ * Migration 0144: the combat-log list orderings and the weapon substring filter are served by
+ * indexes on the partitioned `combat_events`.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 

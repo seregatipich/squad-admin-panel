@@ -2,26 +2,13 @@ import postgres from 'postgres';
 import { NO_SESSION_TIMEOUTS, sessionTimeoutParameters } from './client.js';
 
 /**
- * Key of the session-level advisory lock that serializes migrator runs
- * ("SQMIGRAT" in ASCII). It is a single `bigint`, so it cannot collide with
- * the two-`int` keys the test helpers use.
+ * Key of the session-level advisory lock that serializes migrator runs ("SQMIGRAT" in ASCII). It is
+ * a single `bigint`, so it cannot collide with the two-`int` keys the test helpers use.
  */
 export const MIGRATION_ADVISORY_LOCK_KEY = 0x5351_4d49_4752_4154n;
 
 /**
  * Runs `run` while holding the migrator's advisory lock.
- *
- * `drizzle-orm`'s `migrate()` takes no lock and its journal table has no
- * unique constraint, so two migrators started at once (a manual
- * `docker compose run --rm migrator` overlapping a deploy) race: measured on an
- * empty database they fail with `duplicate key … pg_extension_name_index` or
- * `deadlock detected` (40P01). With the lock the second run waits for the first
- * to finish and then finds nothing pending.
- *
- * The lock lives on its own connection so it is independent of the migration
- * transaction, and it carries no `lock_timeout`: waiting out another
- * migrator's long migration is the point. If this process dies, Postgres drops
- * the session and with it the lock.
  *
  * @param url - PostgreSQL connection URL (the same database the migrations target).
  * @param run - The work to serialize, typically `migrate()` plus role provisioning.

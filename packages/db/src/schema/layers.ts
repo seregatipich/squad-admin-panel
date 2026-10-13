@@ -1,9 +1,8 @@
 import { boolean, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /**
- * Squad's built-in rotation gamemodes. Kept as a plain string column (not a
- * DB enum) so a depot-sync job can ingest gamemodes Squad adds in future
- * updates without a migration.
+ * Squad's built-in rotation gamemodes. Kept as a plain string column (not a DB enum) so a
+ * depot-sync job can ingest gamemodes Squad adds in future updates without a migration.
  */
 export const LAYER_GAMEMODES = [
   'RAAS',
@@ -31,21 +30,8 @@ export interface LayerTeams {
 }
 
 /**
- * layers (ROT-1): catalog of RCON-addressable Squad layers used by the
- * rotation editor (ROT-2), the current/next-map widget (ROT-3), and the
- * rotation calendar (ROT-4).
- *
- * `name` is the exact layer identifier as Squad's RCON expects it for
- * `AdminChangeLayer` / `AdminSetNextLayer` (e.g. "Yehorivka RAAS v11") and is
- * the join key used everywhere else in the panel — there is deliberately no
- * numeric/opaque ID exposed to callers beyond the row's own uuid.
- *
- * Populated by the layer-catalog INSERT in migration 0042
- * (`drizzle/0042_layers_catalog.sql`) so the catalog works without a live depot sync. The depot-sync worker described in
- * the 2026-07-09 map-rotation ADR (docs/architecture/decisions.md) is a
- * follow-up: it will upsert rows by `name`, refresh
- * `depot_version`, and flip `deprecated = true` for layers that disappear
- * from the installed server's layer list after an update.
+ * layers: catalog of RCON-addressable Squad layers used by the rotation editor, the
+ * current/next-map widget, and the rotation calendar.
  */
 export const layers = pgTable('layers', {
   id: uuid('id').primaryKey().notNull(),

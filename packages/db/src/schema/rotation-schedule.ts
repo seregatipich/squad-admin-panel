@@ -48,8 +48,8 @@ export type RotationScheduleRow = typeof rotationSchedule.$inferSelect;
 export type NewRotationSchedule = typeof rotationSchedule.$inferInsert;
 
 /**
- * Named managed-segment variants. `weekday` is UTC-independent server-local
- * weekday 0..6 (Sunday..Saturday); null is the default profile.
+ * Named managed-segment variants. `weekday` is UTC-independent server-local weekday 0..6
+ * (Sunday..Saturday); null is the default profile.
  */
 export const rotationProfiles = pgTable(
   'rotation_profiles',

@@ -5,10 +5,8 @@ import { describe, expect, it } from 'vitest';
 import * as schema from '../src/schema/index.js';
 
 /**
- * The Drizzle snapshot (`drizzle/meta/<idx>_snapshot.json`) is what `pnpm db:generate` diffs
- * the TypeScript schema against. These tests keep it honest: a schema edit without a
- * migration run through `db:generate` (or `db:generate <slug> --custom` for hand-written SQL)
- * leaves the snapshot behind and makes the next generated migration contain an unrelated diff.
+ * The Drizzle snapshot (`drizzle/meta/<idx>_snapshot.json`) is what `pnpm db:generate` diffs the
+ * TypeScript schema against.
  */
 const META_DIR = join(import.meta.dirname, '..', 'drizzle', 'meta');
 

@@ -1,5 +1,5 @@
 /**
- * GAME-1 (#80) pure map auto-selection rule, shared by the API preview route
+ * Pure map auto-selection rule, shared by the API preview route
  * and the scheduler tick so both always agree on the same decision. "Automatic
  * voting" is panel-driven candidate selection + `AdminSetNextLayer`.
  */
@@ -63,7 +63,7 @@ function seededRandom(seed: string): number {
  *
  * The weighted draw walks the pool in order, so candidates are sorted by
  * layer first: callers load them in different orders (the preview sorted, the
- * scheduler in table order), and the same seed must give the same pick (#301).
+ * scheduler in table order), and the same seed must give the same pick.
  * `eligible` and `excluded` come back in that layer order too.
  */
 export function selectNextLayer(input: MapVoteSelectionInput): MapVoteSelectionResult {

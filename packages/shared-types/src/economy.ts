@@ -40,10 +40,8 @@ export const vipTierResponse = z.object({
 });
 export type VipTierResponse = z.infer<typeof vipTierResponse>;
 
-/** Body of GET `/api/v1/vip-tiers`. */
 export const vipTierListResponse = z.object({ rows: z.array(vipTierResponse) });
 
-/** The role fields the tier role picker needs from GET `/api/v1/roles`. */
 export const roleOptionResponse = z.object({
   id: z.string(),
   name: z.string(),
@@ -52,5 +50,4 @@ export const roleOptionResponse = z.object({
 });
 export type RoleOptionResponse = z.infer<typeof roleOptionResponse>;
 
-/** Body of GET `/api/v1/roles`. */
 export const roleOptionListResponse = z.array(roleOptionResponse);

@@ -539,8 +539,8 @@ describeIfDb('recomputeServerDailyStats write semantics', () => {
       now: NOW,
     });
     const rows = await statsRows();
-    // Two fixture servers × two days; other suites may leave servers behind, so compare
-    // against the reported write count rather than a hard-coded total.
+    // Two fixture servers × two days; other suites may leave servers behind, so compare against the
+    // reported write count rather than a hard-coded total.
     expect(written).toBe(rows.length);
     expect(rows.filter((r) => r.server_id === SERVER_1).map((r) => r.day)).toEqual([
       FROM_DAY,

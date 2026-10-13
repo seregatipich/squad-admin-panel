@@ -459,7 +459,6 @@ describeIfDb('recomputeCoplayWindow rewrites only what changed', () => {
     expect(changed[1]?.xmin).not.toBe(first[1]?.xmin);
     expect(changed[1]?.overlap_seconds).toBe('5400');
 
-    // A bucket the sessions no longer produce is removed.
     await sql`DELETE FROM player_sessions WHERE connected_at >= '2026-07-01T00:00:00Z' AND connected_at < '2026-07-02T00:00:00Z'`;
     expect(await recomputeCoplayWindow(sql, window)).toBe(1);
     expect((await rowVersions()).map((row) => row.window_start)).toEqual(['2026-07-02']);

@@ -16,16 +16,15 @@ import { players } from './players.js';
 import { servers } from './servers.js';
 
 /**
- * Selection rules for GAME-1 (#80) panel-driven map auto-selection ("automatic
- * voting" is reframed as candidate selection + `AdminSetNextLayer`).
+ * Selection rules for GAME-1 panel-driven map auto-selection ("automatic voting" is reframed as
+ * candidate selection + `AdminSetNextLayer`).
  */
 export const MAP_VOTE_SELECTIONS = ['weighted_random', 'least_recently_played'] as const;
 export type MapVoteSelection = (typeof MAP_VOTE_SELECTIONS)[number];
 
 /**
- * Per-server candidate pool for the GAME-1 auto-selection tick. `layer` is a
- * `layers.name` catalog value validated at write time by the API; `weight`
- * (1..100) drives the weighted-random rule.
+ * Per-server candidate pool for the GAME-1 auto-selection tick. `layer` is a `layers.name` catalog
+ * value validated at write time by the API; `weight` (1..100) drives the weighted-random rule.
  */
 export const mapVoteCandidates = pgTable(
   'map_vote_candidates',
@@ -52,11 +51,8 @@ export type MapVoteCandidateRow = typeof mapVoteCandidates.$inferSelect;
 export type NewMapVoteCandidate = typeof mapVoteCandidates.$inferInsert;
 
 /**
- * One auto-selection decision per match (GAME-1). The unique `match_id` index
- * is the tick's idempotency guard: `INSERT ... ON CONFLICT DO NOTHING
- * RETURNING` returning no row means another tick already owns the match.
- * `candidate_snapshot` records the pool the rule saw; `rng_seed` makes the
- * weighted-random pick reproducible.
+ * One auto-selection decision per match. The unique `match_id` index is the tick's idempotency
+ * guard: `INSERT ...
  */
 export const mapVotePicks = pgTable(
   'map_vote_picks',

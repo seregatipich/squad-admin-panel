@@ -410,7 +410,7 @@ describe('bypassCache', () => {
   });
 });
 
-// #53 (#1188): a hung api.steampowered.com used to hold Steam login (and the
+// A hung api.steampowered.com must not hold Steam login (and the
 // steam-refresh tick) for undici's 300 s default.
 describe('Steam request deadline', () => {
   /** A fetch that never answers on its own — it settles only when aborted. */
@@ -445,7 +445,7 @@ describe('Steam request deadline', () => {
   it.each(calls)('%s aborts a hung request after timeoutMs', async (_name, call) => {
     const request = hangingFetch();
     const started = Date.now();
-    // A timed-out request is a failed batch (#80 partial-batch contract): the
+    // A timed-out request is a failed batch: the
     // call resolves null when nothing was recovered, well before undici's 300 s.
     await expect(
       call({

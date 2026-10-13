@@ -9,7 +9,7 @@ const altBanAlertRuleConfigSchema = z.object({
   severity: z.enum(['info', 'warning', 'critical']).optional(),
 });
 
-/** Minimal publisher contract used by the shared ALT-7 alert emitter. */
+/** Minimal publisher contract used by the shared alert emitter. */
 export interface AltBanAlertPublisher {
   publish(channel: string, message: string): Promise<unknown>;
 }
@@ -78,7 +78,7 @@ export async function findConfirmedAltLinks(
 const ALT_BAN_EVENT_KIND = 'alt.ban_evasion_suspected';
 
 /**
- * Raises one AUTO-3 alert per enabled custom ALT-7 rule and publishes it live.
+ * Raises one alert per enabled custom alt-ban rule and publishes it live.
  *
  * Each matching rule's `alert_events` row is stored before its frame is
  * published, and a failing rule (invalid config, insert or publish error) is
@@ -106,8 +106,7 @@ export async function raiseAltBanAlert(
   for (const rule of rules) {
     // A malformed or malicious `config` (e.g. an invalid `severity` that would
     // violate `alert_events_severity_chk`) must skip only this rule, never
-    // abort the loop and silently drop every other enabled rule's alert
-    // (#1094).
+    // abort the loop and silently drop every other enabled rule's alert.
     const parsed = altBanAlertRuleConfigSchema.safeParse(rule.config);
     if (!parsed.success) continue;
     const config = parsed.data;

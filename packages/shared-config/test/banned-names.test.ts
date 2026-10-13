@@ -71,7 +71,7 @@ describe('validateBannedNamePattern', () => {
   });
 });
 
-// Audit #115 — a regex with nested or alternating repetition backtracks
+// A regex with nested or alternating repetition backtracks
 // exponentially on a crafted nickname and blocks the API event loop.
 describe('isSafeBannedNameRegex', () => {
   it.each([

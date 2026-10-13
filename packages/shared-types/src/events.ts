@@ -90,7 +90,6 @@ export const playerDisconnectedPayload = z.strictObject({
 });
 export type PlayerDisconnectedPayload = z.infer<typeof playerDisconnectedPayload>;
 
-/** Payload emitted when an in-game or panel report is recorded. */
 export const playerReportPayload = z.strictObject({
   report_id: z.guid(),
   reporter_player_id: z.guid().nullable(),
@@ -103,7 +102,6 @@ export const playerReportPayload = z.strictObject({
 });
 export type PlayerReportPayload = z.infer<typeof playerReportPayload>;
 
-/** Payload shared by moderation ban/kick/warn/unban event envelopes. */
 export const moderationActionPayload = z.strictObject({
   moderation_action_id: z.guid(),
   action_type: z.enum(['ban', 'kick', 'warn', 'unban']),
@@ -154,7 +152,6 @@ export const externalBanMatchedPayload = z.strictObject({
 });
 export type ExternalBanMatchedPayload = z.infer<typeof externalBanMatchedPayload>;
 
-/** Payload emitted when a confirmed alt of an actively banned player connects. */
 export const altBanEvasionSuspectedPayload = z.strictObject({
   target_player_id: z.guid(),
   confirmed_alt_ids: z.array(z.guid()).min(1),
@@ -176,12 +173,9 @@ export const seedCallSentPayload = z.strictObject({
 export type SeedCallSentPayload = z.infer<typeof seedCallSentPayload>;
 
 /**
- * `rcon.players_polled`: one successful RCON poll of a server. Producers now
- * send only `player_count`: the full roster (~16-20 KB per event at 80
- * players, every 30 s) made the 10000-entry `events:server:<id>` stream hold
- * ~170 MB, and the only consumer that reads the payload (automation) needs
- * the count. `players` is the earlier shape, still present in stream entries
- * written before that change, so it stays accepted; one of the two is required.
+ * `rcon.players_polled`: one successful RCON poll of a server. Producers send only `player_count`
+ * (the full roster made the 10000-entry stream hold ~170 MB). `players` is the older shape, still
+ * accepted for entries written before; one of the two is required.
  */
 export const rconPlayersPolledPayload = z
   .strictObject({
@@ -225,11 +219,7 @@ export const serverLifecyclePayload = z.strictObject({
 });
 export type ServerLifecyclePayload = z.infer<typeof serverLifecyclePayload>;
 
-/**
- * Payload for `server.seeding_started` / `server.seeding_ended` transitions
- * emitted by worker-rcon's per-server seeding state machine (SEED-1, #140).
- * See `apps/workers/rcon/src/seeding.ts` for the state machine itself.
- */
+/** Payload for `server.seeding_started` / `server.seeding_ended`, emitted by worker-rcon's seeding state machine. */
 export const seedingTransitionPayload = z.strictObject({
   player_count: z.number().int().nonnegative(),
   layer: z.string().nullable(),
@@ -241,7 +231,6 @@ export const seedingTransitionPayload = z.strictObject({
 });
 export type SeedingTransitionPayload = z.infer<typeof seedingTransitionPayload>;
 
-/** A player as squad history names them: EOS id always, SteamID64 when linked. */
 export const squadPlayerRef = z.strictObject({
   eos_id: z.string().regex(/^[a-f0-9]{32}$/),
   steam_id64: z
@@ -272,11 +261,9 @@ const squadBase = {
   creator: squadPlayerRef,
 };
 
-/** `squad.created` — emitted by worker-rcon (`apps/workers/rcon/src/squad-tracker.ts`). */
 export const squadCreatedPayload = z.strictObject(squadBase);
 export type SquadCreatedPayload = z.infer<typeof squadCreatedPayload>;
 
-/** `squad.leader_changed` — leadership moved from `from` to `to`. */
 export const squadLeaderChangedPayload = z.strictObject({
   ...squadBase,
   from: squadPlayerRef,
@@ -324,7 +311,6 @@ export const PAYLOAD_SCHEMAS = {
   'squad.disbanded': squadDisbandedPayload,
 } satisfies Partial<Record<EventType, z.ZodType>>;
 
-/** Event types that have a registered payload schema. */
 export type ValidatedEventType = keyof typeof PAYLOAD_SCHEMAS;
 
 export type PayloadValidation<D> =
@@ -364,12 +350,10 @@ export const DEDUP_KEY = (group: string, eventId: string) => `dedup:${group}:${e
 export const DEDUP_TTL_SECONDS = 86_400;
 
 /**
- * DISCORD-5 (#152): panel-role → Discord-role sync requests. Deliberately a
- * stream of its own rather than an `EventEnvelope` on `events:*`: the payload
- * is a work item ("re-derive this player's Discord roles"), not a domain event,
- * and worker-discord's notify loop must not see it. Delivery is best-effort —
- * the hourly reconcile tick re-derives everything, so a lost XADD self-heals
- * within an hour instead of needing a transactional outbox.
+ * Panel-role to Discord-role sync requests. A stream of its own rather than an `EventEnvelope` on
+ * `events:*`: the payload is a work item, not a domain event, and worker-discord's notify loop
+ * must not see it. Best-effort: the hourly reconcile tick re-derives everything, so a lost XADD
+ * self-heals without a transactional outbox.
  */
 export const DISCORD_ROLE_SYNC_STREAM = 'discord:role-sync';
 export const DISCORD_ROLE_SYNC_GROUP = 'discord-role-sync:v1';

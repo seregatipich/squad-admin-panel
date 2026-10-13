@@ -4,23 +4,7 @@ import { playerReports } from './player-reports.js';
 import { players } from './players.js';
 import { servers } from './servers.js';
 
-/**
- * Per-player moderation ledger. Records enforcement actions taken against a
- * player — automated (banned-name / external-ban / clan-tag kicks) or manual
- * (moderator kicks, warns, report resolutions) — and powers the "moderation
- * history" surfaced on the player card.
- *
- * The author is either a panel user ({@link authorPlayerId}) or the system
- * ({@link authorSystemLabel}, e.g. `banname-worker`); the check constraint
- * guarantees at least one is present. Reversible actions (e.g. a name-ban that
- * was later lifted) are marked with {@link revertedAt}/{@link revertedBy}
- * rather than deleted, preserving history. {@link reportId} links an action
- * taken from a report's card (REPORT-3, #113) back to the `player_reports`
- * row it enforced, so the report card can display its own linked actions and
- * the player card can cross-reference them; it is nullable since most
- * actions are not report-driven. Other free-form details (rule_id,
- * source_id, external_ban_id, ban_length, …) still live in {@link context}.
- */
+/** Per-player moderation ledger. */
 export const moderationActions = pgTable(
   'moderation_actions',
   {

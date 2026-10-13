@@ -16,25 +16,7 @@ import { vipTiers } from './vip-tiers.js';
 export const VIP_SUBSCRIPTION_STATUSES = ['active', 'cancelled', 'expired'] as const;
 export type VipSubscriptionStatus = (typeof VIP_SUBSCRIPTION_STATUSES)[number];
 
-/**
- * Recurring VIP subscriptions (VIPSUB-5, #171).
- *
- * A subscription is the panel-side billing record for a {@link vipTiers} tier
- * paid for in internal ECON bonus points — there is no payment provider in
- * this system, and integrating one is explicitly out of scope. Each period the
- * `role-expirer` renewal tick charges {@link vipSubscriptions.priceBonuses} and
- * pushes `players.role_expires_at` forward by
- * {@link vipSubscriptions.renewsEveryDays}; when the balance is short the row
- * flips to `expired` and the existing role-expiry tick removes the role once
- * the paid period runs out.
- *
- * `price_bonuses` and `renews_every_days` are **snapshots** taken when the
- * subscription is created, deliberately not read back from `vip_tiers`: editing
- * the catalog must never silently reprice a live subscription.
- *
- * Cancelling only sets `status`/`cancelled_at` — the paid period is never
- * clawed back, so the role and its expiry are left alone.
- */
+/** Recurring VIP subscriptions. */
 export const vipSubscriptions = pgTable(
   'vip_subscriptions',
   {
