@@ -27,11 +27,17 @@ export function TemplatePicker({
   context,
   onSelect,
   emptyLabel = 'Нет доступных шаблонов.',
+  compact = false,
 }: {
   templates: MessageTemplate[];
   context: TokenContext;
   onSelect: (text: string) => void;
   emptyLabel?: string;
+  /**
+   * Компактный вид для узких окон (предупреждение): меньше отступы и
+   * подписи, список короче — больше шаблонов помещается на экран.
+   */
+  compact?: boolean;
 }) {
   const pickable = useMemo(() => pickableTemplates(templates), [templates]);
   const [query, setQuery] = useState('');
@@ -54,7 +60,7 @@ export function TemplatePicker({
 
   return (
     <div className="space-y-2">
-      <p id={hintId} className="text-xs text-ink-3">
+      <p id={hintId} className={`${compact ? 'text-2xs' : 'text-xs'} text-ink-3`}>
         Нажмите шаблон — его текст сразу подставится в поле сообщения.
       </p>
       <SearchField
@@ -68,7 +74,7 @@ export function TemplatePicker({
       {/* Список увеличен и ограничен по высоте с собственной прокруткой:
           десяток шаблонов иначе уводит поле ввода под нижний край окна. */}
       <ul
-        className="max-h-96 space-y-2 overflow-y-auto pr-1"
+        className={`${compact ? 'max-h-60 space-y-1' : 'max-h-96 space-y-2'} overflow-y-auto pr-1`}
         aria-label="Шаблоны сообщений"
         aria-describedby={hintId}
       >
@@ -79,13 +85,19 @@ export function TemplatePicker({
               <button
                 type="button"
                 onClick={() => onSelect(preview)}
-                className="block w-full rounded-ctl border border-line bg-raised px-4 py-3 text-left transition-colors duration-150 hover:bg-line-2"
+                className={`block w-full rounded-ctl border border-line bg-raised text-left transition-colors duration-150 hover:bg-line-2 ${
+                  compact ? 'px-2.5 py-1.5' : 'px-4 py-3'
+                }`}
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-ink">{template.title}</span>
+                  <span className={`${compact ? 'text-xs' : 'text-sm'} font-medium text-ink`}>
+                    {template.title}
+                  </span>
                   <Badge size="sm">{CATEGORY_LABELS[template.category]}</Badge>
                 </span>
-                <span className="mt-1.5 line-clamp-3 block text-sm leading-snug text-ink-3">
+                <span
+                  className={`${compact ? 'mt-1 line-clamp-2 text-2xs' : 'mt-1.5 line-clamp-3 text-sm'} block leading-snug text-ink-3`}
+                >
                   {preview}
                 </span>
               </button>
