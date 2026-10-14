@@ -4,8 +4,8 @@ import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.j
 import {
   runPartitionTick,
   SCHEDULED_TASK_RUNS_MAX_PER_TASK,
-  SCHEDULED_TASK_RUNS_RETENTION_DAYS,
 } from '../../src/event-partition/index.js';
+import { DEFAULT_RETENTION } from '../../src/event-partition/retention-config.js';
 
 /**
  * Issue #52: `scheduled_task_runs` gained one row per scheduler attempt (every
@@ -56,7 +56,7 @@ describeIfDb('scheduled_task_runs retention', () => {
     await sql`
       INSERT INTO scheduled_task_runs (task_id, executed_at, status)
       VALUES
-        (${taskId}, ${new Date(now - (SCHEDULED_TASK_RUNS_RETENTION_DAYS + 1) * DAY_MS)}, 'failed'),
+        (${taskId}, ${new Date(now - (DEFAULT_RETENTION.scheduledTaskRunsDays + 1) * DAY_MS)}, 'failed'),
         (${taskId}, ${new Date(now - DAY_MS)}, 'executed')`;
 
     await tick();
