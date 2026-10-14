@@ -7,7 +7,7 @@ import {
   roles,
   vipTiers,
 } from '@squad/db/schema';
-import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, lt, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -40,11 +40,6 @@ const historyQuery = z.object({
   to: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).optional(),
   before: z.coerce.number().int().positive().optional(),
-});
-const countQuery = z.object({
-  type: z.enum(BONUS_TX_TYPES).optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
 });
 
 function serializeTransaction(row: BonusTransactionRow) {
@@ -109,26 +104,6 @@ const economyRoutes: FastifyPluginAsync = async (app) => {
         items: page.map(serializeTransaction),
         next_cursor: hasMore && last ? Number(last.id) : null,
       };
-    },
-  );
-
-  fast.get(
-    '/api/v1/players/:playerId/bonus-transactions/count',
-    {
-      schema: { params: playerIdParams, querystring: countQuery },
-      config: { permissions: ['player:view'], audit: false },
-    },
-    async (req) => {
-      const { playerId } = req.params;
-      const conditions = [eq(bonusTransactions.playerId, playerId)];
-      if (req.query.type) conditions.push(eq(bonusTransactions.type, req.query.type));
-      if (req.query.from) conditions.push(gte(bonusTransactions.createdAt, req.query.from));
-      if (req.query.to) conditions.push(lte(bonusTransactions.createdAt, req.query.to));
-      const rows = await app.db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(bonusTransactions)
-        .where(and(...conditions));
-      return { count: rows[0]?.count ?? 0 };
     },
   );
 

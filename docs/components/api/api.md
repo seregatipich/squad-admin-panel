@@ -175,8 +175,8 @@ Invariant: auto-selection never stays on over a pool without an enabled candidat
 
 Every save is versioned into `config_versions` under the filename `map-vote.json` (same chain, author columns and sha256 as the config editor); the name is not in `ALLOWED_CONFIG_FILES`, so `/configs` never lists, edits or drift-sweeps it. An unchanged save writes no row.
 
-- `GET /api/v1/servers/:serverId/map-vote/versions` (`limit` 1..100, default 20) → `{ filename, can_restore, versions[] }`; `GET …/versions/:versionId` → raw `content` plus parsed `snapshot` (`null` if unreadable), 404 `version_not_found` for another server's or file's id.
-- `POST …/versions/:versionId/restore`: restores settings + pool and records the rollback as a new version. 409 `unknown_layers_in_version` (with `layers`) when a candidate left the layer catalog; repeat with `{ drop_unknown_layers: true }`. Returns `{ ok, count, dropped_layers, auto_pick_disabled }`; 422 `version_unreadable`. Audit `server.map_vote.restore`.
+- `GET /api/v1/servers/:serverId/map-vote/versions` (`limit` 1..100, default 20) → `{ filename, can_restore, versions[] }`.
+- `POST …/versions/:versionId/restore`: restores settings + pool and records the rollback as a new version. 409 `unknown_layers_in_version` (with `layers`) when a candidate left the layer catalog; repeat with `{ drop_unknown_layers: true }`. Returns `{ ok, count, dropped_layers, auto_pick_disabled }`; 422 `version_unreadable`. 404 `version_not_found` for another server's or file's id. Audit `server.map_vote.restore`.
 
 ## Bulk moderation
 
@@ -242,7 +242,6 @@ Approving an appeal **is an unban**: it reuses `unbanPlayerOnServer` (`routes/mo
 
 | Method | Path | Behaviour | Permissions |
 |---|---|---|---|
-| GET | `/api/v1/depot` | Volume populated?, `build_id` from `appmanifest_403240.acf`, `last_update` JSON from Redis. | `server:view` |
 | POST | `/api/v1/depot/update` | Background `bridge.depot_update`, optionally stopping `server_ids` first and restarting them afterwards (a stopped server is restarted even if the update fails). Sets the `depot:updating` lock; concurrent calls (incl. `POST /servers/:id/update`) return `{status:'already_in_progress'}`. Output goes to the `depot:progress` stream ([`lib/depot-progress.ts`](../../../apps/api/src/lib/depot-progress.ts)). | `server:install` |
 | WS | `/api/v1/depot/progress/ws` | Replays the last 500 entries of `depot:progress`, sends `{backfill_complete:true}`, then tails live. A terminal `{done:true, final:'done'\|'error', error?}` frame ends each run; a client connecting between runs gets one synthesized from `depot:last_update`. Consumers must ignore any `done` seen before `backfill_complete` (a previous run replayed as history). Uses its own blocking `XREAD` on a `redis.duplicate()` connection per socket (a blocking command on the shared client would stall every other route); capped at 4 sockets per caller and 32 per process, then `{error:'too_many_streams'}` and close 1013. | `server:view` |
 
