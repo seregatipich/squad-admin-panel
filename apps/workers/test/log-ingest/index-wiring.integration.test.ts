@@ -8,7 +8,7 @@ import {
   serverSettings,
   servers,
 } from '@squad/db';
-import { RCON_REFRESH_CHANNEL } from '@squad/shared-config';
+import { RCON_REFRESH_CHANNEL, startHeartbeat } from '@squad/shared-config';
 import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
 import { and, eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
@@ -325,6 +325,21 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     expect(harness.diagEmit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'parser_error', serverId: liveId, severity: 'warn' }),
     );
+  });
+
+  it('keeps the heartbeat only while the reconcile pass and both stream consumers make progress', async () => {
+    const options = vi.mocked(startHeartbeat).mock.calls.at(-1)?.[0];
+    expect(options?.name).toBe('log-ingest');
+    expect(options?.shouldPublish?.()).toBe(true);
+
+    // The gates compare against the clock, so an hour later every one of them is silent.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60 * 1000 });
+    try {
+      expect(options?.shouldPublish?.()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(options?.shouldPublish?.()).toBe(true);
   });
 
   it('stops tails, the bridge and the stream consumers on SIGTERM and exits cleanly', async () => {

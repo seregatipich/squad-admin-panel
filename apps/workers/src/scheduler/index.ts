@@ -1,6 +1,6 @@
 import { BridgeClient } from '@squad/bridge-client';
 import { intervalMsFromEnv } from '@squad/shared-config';
-import { createWorkerLog, integerEnv, runWorker } from '@squad/worker-kit';
+import { integerEnv, runWorker } from '@squad/worker-kit';
 import {
   createMapVoteDeps,
   createRotationProfileDeps,
@@ -19,8 +19,6 @@ import { runScheduledTaskTick } from './scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from './season-finalize-tick.js';
 import { createSubTickRunner } from './sub-ticks.js';
 
-const log = createWorkerLog('scheduler');
-
 const TICK_INTERVAL_MS = intervalMsFromEnv(process.env.SCHEDULER_INTERVAL_MS, 30_000);
 
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
@@ -38,10 +36,9 @@ const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
  */
 runWorker({
   name: 'scheduler',
-  log,
   entrypoint: import.meta.url,
   postgres: { drizzle: true },
-  setup: ({ db, redis, diag }) => {
+  setup: ({ log, db, redis, diag }) => {
     /** When the last tick finished; shown as the heartbeat status. */
     let lastTickAt: string | null = null;
     const bridge = new BridgeClient({
