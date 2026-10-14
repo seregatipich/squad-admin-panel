@@ -1,7 +1,13 @@
 import type { Diag } from '@squad/diag';
 import { createWorkerLog, LONG_JOB_SESSION_TIMEOUTS, runWorker } from '@squad/worker-kit';
 import type postgres from 'postgres';
+import { dropExpiredMonthlyPartitions, pruneMonthlyTable } from './monthly-retention.js';
 import { pruneJournalTables } from './retention.js';
+import {
+  DEFAULT_RETENTION,
+  loadRetentionConfig,
+  type RetentionConfig,
+} from './retention-config.js';
 
 const log = createWorkerLog('event-partition');
 
@@ -21,9 +27,15 @@ export function utcDayBound(date: Date): string {
  * Hourly cron replacement for pg_partman's run_maintenance on the
  * `diagnostic_events` table. Creates day partitions for yesterday through
  * two days ahead so writes never land without a partition, and drops
- * partitions older than 24 hours.
+ * partitions older than the retention window.
+ *
+ * @param sql - Connection to the panel database.
+ * @param retentionDays - Days of history kept; the default is one day (24 h).
  */
-export async function ensureDiagPartitions(sql: postgres.Sql): Promise<void> {
+export async function ensureDiagPartitions(
+  sql: postgres.Sql,
+  retentionDays: number = DEFAULT_RETENTION.diagnosticEventsDays,
+): Promise<void> {
   // Bounds are explicit UTC timestamps (see utcDayBound), so the session TimeZone does not matter.
   for (const offset of [-1, 0, 1, 2]) {
     const date = new Date(Date.now() + offset * 86_400_000);
@@ -37,7 +49,10 @@ export async function ensureDiagPartitions(sql: postgres.Sql): Promise<void> {
     log.info({ partname }, 'ensured diag partition');
   }
 
-  const cutoff = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10).replace(/-/g, '');
+  const cutoff = new Date(Date.now() - retentionDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+    .replace(/-/g, '');
   const cutoffName = `diagnostic_events_${cutoff}`;
   const stale = await sql<{ partname: string }[]>`
     SELECT p.relname AS partname
@@ -52,9 +67,6 @@ export async function ensureDiagPartitions(sql: postgres.Sql): Promise<void> {
     log.info({ partname }, 'dropped stale diag partition');
   }
 }
-
-/** Months of history kept on the `events` table before a partition is dropped. */
-const EVENTS_RETENTION_MONTHS = 24;
 
 /**
  * How many months past the current one every monthly table gets a partition.
@@ -73,40 +85,24 @@ export const MONTHS_AHEAD = 3;
  */
 const PARTITION_LOCK_TIMEOUT = '5s';
 
-function monthPartitionName(date: Date): string {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  return `events_${year}_${month}`;
-}
-
 /**
  * Hourly cron replacement for pg_partman's run_maintenance on the `events`
  * table. Ensures the current month and {@link MONTHS_AHEAD} months ahead have
  * partitions (so writes never land without one, see
  * {@link ensureDefaultBackedMonthlyPartitions}) and drops partitions entirely
- * older than the 24-month retention window. Mirrors ensureDiagPartitions()
- * above — no pg_partman.
+ * older than the retention window. Mirrors ensureDiagPartitions() above — no
+ * pg_partman. `events_default` is never retention-dropped.
+ *
+ * @param sql - Connection to the panel database.
+ * @param retentionMonths - Months of history kept; the default is 24.
  */
-export async function ensureMonthlyPartitions(sql: postgres.Sql): Promise<void> {
+export async function ensureMonthlyPartitions(
+  sql: postgres.Sql,
+  retentionMonths: number = DEFAULT_RETENTION.eventsMonths,
+): Promise<void> {
   await ensureDefaultBackedMonthlyPartitions(sql, EVENTS_TABLE);
 
-  const now = new Date();
-  const cutoff = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - EVENTS_RETENTION_MONTHS, 1),
-  );
-  const cutoffName = monthPartitionName(cutoff);
-  // Only the monthly partitions: `events_default` is never retention-dropped.
-  const stale = await sql<{ partname: string }[]>`
-    SELECT p.relname AS partname
-    FROM pg_inherits
-    JOIN pg_class p  ON p.oid = inhrelid
-    JOIN pg_class pp ON pp.oid = inhparent
-    WHERE pp.relname = 'events'
-      AND p.relname ~ '^events_[0-9]{4}_[0-9]{2}$'
-      AND p.relname < ${cutoffName}
-  `;
-  for (const { partname } of stale) {
-    await sql.unsafe(`DROP TABLE IF EXISTS ${partname};`);
+  for (const partname of await dropExpiredMonthlyPartitions(sql, 'events', retentionMonths)) {
     log.info({ partname }, 'dropped stale events partition');
   }
 }
@@ -121,9 +117,9 @@ export async function ensureMonthlyPartitions(sql: postgres.Sql): Promise<void> 
  * player_sessions found" the moment the window is passed — and with it the
  * match rosters and the whole dossier that are assembled from those sessions.
  *
- * Unlike {@link ensureMonthlyPartitions}, nothing is dropped: sessions are the
- * source of lifetime playtime and are not subject to the `events` retention
- * window.
+ * Unlike {@link ensureMonthlyPartitions}, nothing is dropped here: sessions are
+ * the source of lifetime playtime, so they are pruned only when an operator
+ * sets `PLAYER_SESSIONS_RETENTION_MONTHS` (see {@link runPartitionTick}).
  */
 export async function ensurePlayerSessionPartitions(sql: postgres.Sql): Promise<void> {
   await ensureDefaultBackedMonthlyPartitions(sql, PLAYER_SESSIONS_TABLE);
@@ -140,24 +136,34 @@ export interface DefaultBackedMonthlyTable {
 /** `events`: DEFAULT partition from migration 0144; retention in {@link ensureMonthlyPartitions}. */
 const EVENTS_TABLE: DefaultBackedMonthlyTable = { name: 'events', keyColumn: 'occurred_at' };
 
-/** `player_sessions`: DEFAULT partition from migration 0144; never dropped. */
+/** `player_sessions`: DEFAULT partition from migration 0144; kept unless a window is configured. */
 const PLAYER_SESSIONS_TABLE: DefaultBackedMonthlyTable = {
   name: 'player_sessions',
   keyColumn: 'connected_at',
+};
+
+const CHAT_MESSAGES_TABLE: DefaultBackedMonthlyTable = {
+  name: 'chat_messages',
+  keyColumn: 'sent_at',
+};
+const COMBAT_EVENTS_TABLE: DefaultBackedMonthlyTable = {
+  name: 'combat_events',
+  keyColumn: 'occurred_at',
 };
 
 /**
  * Monthly tables whose partitions exist only thanks to this worker. Their
  * migrations created a fixed window of months (the pg_partman rotation their
  * SQL files assumed was never installed), and migration 0117 gave each a
- * DEFAULT partition. Nothing is dropped: no retention policy has been adopted
- * for the chat log, the bonus ledger or the combat feed. `events` and
+ * DEFAULT partition. Nothing is dropped by default: `chat_messages` and
+ * `combat_events` have an opt-in window (`CHAT_MESSAGES_RETENTION_MONTHS`,
+ * `COMBAT_EVENTS_RETENTION_MONTHS`), the bonus ledger none. `events` and
  * `player_sessions` use the same rotation from their own steps.
  */
 export const DEFAULT_BACKED_MONTHLY_TABLES: readonly DefaultBackedMonthlyTable[] = [
-  { name: 'chat_messages', keyColumn: 'sent_at' },
+  CHAT_MESSAGES_TABLE,
   { name: 'bonus_transactions', keyColumn: 'created_at' },
-  { name: 'combat_events', keyColumn: 'occurred_at' },
+  COMBAT_EVENTS_TABLE,
 ];
 
 /**
@@ -221,8 +227,6 @@ export async function ensureDefaultBackedMonthlyPartitions(
   }
 }
 
-/** Age past which a `scheduled_task_runs` history row is deleted. */
-export const SCHEDULED_TASK_RUNS_RETENTION_DAYS = 90;
 /**
  * Most history rows kept per scheduled task. A task whose dispatch keeps
  * failing is retried every scheduler tick (30 s) and logs a run each time, so
@@ -232,11 +236,17 @@ export const SCHEDULED_TASK_RUNS_MAX_PER_TASK = 1000;
 
 /**
  * Bounds the append-only `scheduled_task_runs` history: drops rows older than
- * {@link SCHEDULED_TASK_RUNS_RETENTION_DAYS}, then all but the newest
- * {@link SCHEDULED_TASK_RUNS_MAX_PER_TASK} rows of each task.
+ * `retentionDays`, then all but the newest {@link SCHEDULED_TASK_RUNS_MAX_PER_TASK}
+ * rows of each task.
+ *
+ * @param sql - Connection to the panel database.
+ * @param retentionDays - Age limit in days; the default is 90.
  */
-export async function pruneScheduledTaskRuns(sql: postgres.Sql): Promise<void> {
-  const cutoff = new Date(Date.now() - SCHEDULED_TASK_RUNS_RETENTION_DAYS * 86_400_000);
+export async function pruneScheduledTaskRuns(
+  sql: postgres.Sql,
+  retentionDays: number = DEFAULT_RETENTION.scheduledTaskRunsDays,
+): Promise<void> {
+  const cutoff = new Date(Date.now() - retentionDays * 86_400_000);
   const expired = await sql`DELETE FROM scheduled_task_runs WHERE executed_at < ${cutoff}`;
   const overflow = await sql`
     DELETE FROM scheduled_task_runs r
@@ -255,27 +265,46 @@ export async function pruneScheduledTaskRuns(sql: postgres.Sql): Promise<void> {
 export interface PartitionTickDeps {
   sql: postgres.Sql;
   diag: Diag;
+  /** Retention windows; defaults to {@link DEFAULT_RETENTION}. */
+  retention?: RetentionConfig;
 }
 
 /**
  * One hourly maintenance pass: rotates every partitioned table and applies the
- * journal-table retention ({@link pruneJournalTables}). The steps run
+ * journal-table retention ({@link pruneJournalTables}) and the opt-in windows of
+ * `chat_messages`, `combat_events` and `player_sessions`
+ * ({@link pruneMonthlyTable}; a window of 0 keeps everything). The steps run
  * independently; failures are collected into one `event_partition.run_failed`
  * diag event.
  */
 export async function runPartitionTick(deps: PartitionTickDeps): Promise<void> {
-  const { sql, diag } = deps;
+  const { sql, diag, retention = DEFAULT_RETENTION } = deps;
   const failures: string[] = [];
 
+  const optionalWindows: [DefaultBackedMonthlyTable, number][] = [
+    [CHAT_MESSAGES_TABLE, retention.chatMessagesMonths],
+    [COMBAT_EVENTS_TABLE, retention.combatEventsMonths],
+    [PLAYER_SESSIONS_TABLE, retention.playerSessionsMonths],
+  ];
+
   const results = await Promise.allSettled([
-    ensureMonthlyPartitions(sql),
-    ensureDiagPartitions(sql),
+    ensureMonthlyPartitions(sql, retention.eventsMonths),
+    ensureDiagPartitions(sql, retention.diagnosticEventsDays),
     ensurePlayerSessionPartitions(sql),
     ...DEFAULT_BACKED_MONTHLY_TABLES.map((table) =>
       ensureDefaultBackedMonthlyPartitions(sql, table),
     ),
-    pruneScheduledTaskRuns(sql),
-    pruneJournalTables(sql).then((pruned) => log.info({ pruned }, 'journal retention applied')),
+    pruneScheduledTaskRuns(sql, retention.scheduledTaskRunsDays),
+    pruneJournalTables(sql, retention).then((pruned) =>
+      log.info({ pruned }, 'journal retention applied'),
+    ),
+    ...optionalWindows.map(([table, months]) =>
+      pruneMonthlyTable(sql, table.name, table.keyColumn, months).then((pruned) => {
+        if (pruned.droppedPartitions.length > 0 || pruned.deletedDefaultRows > 0) {
+          log.info({ table: table.name, ...pruned }, 'monthly retention applied');
+        }
+      }),
+    ),
   ]);
   for (const r of results) {
     if (r.status === 'rejected') {
@@ -311,14 +340,17 @@ runWorker({
   postgres: { options: { max: 1 }, timeouts: LONG_JOB_SESSION_TIMEOUTS },
   redis: { optional: true },
   heartbeatStatus: 'idle',
-  setup: ({ sql, diag }) => ({
-    ticks: [
-      {
-        intervalMs: 60 * 60 * 1000,
-        overlap: 'allow',
-        failureMessage: 'partition failed',
-        run: () => runPartitionTick({ sql, diag }),
-      },
-    ],
-  }),
+  setup: ({ sql, diag }) => {
+    const retention = loadRetentionConfig();
+    return {
+      ticks: [
+        {
+          intervalMs: 60 * 60 * 1000,
+          overlap: 'allow',
+          failureMessage: 'partition failed',
+          run: () => runPartitionTick({ sql, diag, retention }),
+        },
+      ],
+    };
+  },
 });
