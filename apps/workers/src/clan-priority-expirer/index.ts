@@ -1,5 +1,4 @@
-import { createWorkerLog, runWorker } from '@squad/worker-kit';
-import { positiveIntEnv } from './env.js';
+import { createWorkerLog, positiveIntEnv, runWorker } from '@squad/worker-kit';
 import { createClanPriorityExpiryDeps, runClanPriorityExpiryTick } from './tick.js';
 
 const log = createWorkerLog('clan-priority-expirer');
