@@ -64,7 +64,7 @@ Browser flows that need no live stack have Playwright specs against a mocked API
 
 ## Coverage
 
-Every TS package with a `vitest.config.ts` has a `coverage.thresholds` block (floors, not targets; ratchet upward). The Go bridge uses `go test -race`.
+Every TS package with a `vitest.config.ts` has a `coverage.thresholds` block (floors, not targets; ratchet upward). Except `@squad/web` and `@squad/workers`, they build it with `packageTestConfig(thresholds, overrides)` from the root [`vitest.shared.ts`](../../vitest.shared.ts), which holds the shared defaults (`clearMocks: false`, `exclude`, 10 s timeout, the v8 coverage block); `FULL_COVERAGE` is the 100 % floor of `@squad/shared-config`, `@squad/shared-types`, `@squad/bridge-client` and `@squad/worker-kit`. The Go bridge uses `go test -race`.
 
 ```bash
 DATABASE_URL=<...> pnpm test:cov                                        # all packages
@@ -91,7 +91,7 @@ Database-heavy package suites (`@squad/db` and the workers `automation`, `clan-g
 ### Vitest settings the suites depend on
 
 - Each config reads `VITEST_MAX_FORKS` into top-level `maxWorkers` (the API config caps it at 8); `VITEST_POOL_ID` is the slot `1..maxWorkers`, and per-slot databases are keyed on it.
-- `clearMocks: false` is set explicitly (Vitest 5 defaults it to `true`) because the suites record calls outside test bodies; `@squad/workers` sets it in every worker project of its `vitest.config.ts`.
+- `clearMocks: false` is set explicitly (Vitest 5 defaults it to `true`) because the suites record calls outside test bodies; `@squad/workers` sets it in every worker project of its `vitest.config.ts`. Packages without a `vitest.config.ts` (`@squad/chat-ingest`, `@squad/diag`, `@squad/steam-api`, `panel-bridge`) run on Vitest's defaults, `clearMocks: true` included.
 - `@squad/shared-config` alone pins `vitest` and `@vitest/coverage-v8` to `4.1.11` (with its own `@fast-check/vitest`) because `@stryker-mutator/vitest-runner` 9.6.1 and 10.0.0 kill no mutants on Vitest 5. It is the only package with mutation tests (`pnpm turbo run test:mutation --filter=@squad/shared-config`, score about 75.8, break threshold 70). When a Stryker release supports Vitest 5: bump the Stryker packages, restore `^5.0.3` for both Vitest packages, drop the package's own `@fast-check/vitest`, `pnpm install`, and confirm the score (0 with "Ran 0.00 tests per mutant" means the runner still matches nothing).
 
 ### Harness lifetime
@@ -128,12 +128,13 @@ pnpm typecheck:scripts                                  # scripts/*.ts; not part
 cd apps/bridge && GOOS=linux GOARCH=amd64 go vet ./...
 ```
 
-Packages with a `tsconfig.test.json` typecheck `src` and `test` in one incremental `tsc -p tsconfig.test.json`. `@squad/workers` has none: its `tsconfig.json` is the non-emitting typecheck over `src` and `test` (`typecheck` runs `tsc -p tsconfig.json`), and `tsconfig.build.json` emits `src` alone into `dist/<worker>/`. Build info goes to the git-ignored `.cache/typecheck.tsbuildinfo`, a Turbo output.
+Every package's `typecheck` is one incremental `tsc -p tsconfig.json` over `src`, `test` and `*.config.ts` (`@squad/web`: `next typegen && tsc --noEmit` over `src`, `test`, `e2e` and its configs); `build` emits `src` alone through `tsconfig.build.json` (`dist/<worker>/` for `@squad/workers`). Build info goes to the git-ignored `.cache/typecheck.tsbuildinfo`, the default Turbo output of `typecheck` (the Go bridge writes none, so Turbo warns about it). The pair is described in [conventions.md](conventions.md#config-files).
 
 ### Turbo caching
 
-- `build` hashes the package except test files and test-only configs; `@squad/db` also excludes `drizzle/`, `sql/` and `drizzle.config.ts`, so a test-only edit or a new migration does not rebuild dependents.
-- `test`, `test:unit` and `test:integration` hash the package plus `packages/db/test/helpers` and `packages/db/drizzle`, and depend on `^build`. Only `@squad/workers` also depends on its own `build` (contract tests start `dist/<worker>/index.js`); other suites resolve `@squad/*` to source through the `development` export condition. A new package inherits the safe default; list it in its own `turbo.json` to drop the own build once its tests never execute `dist/`.
+- `build` hashes the package except test files and test-only configs; the same list leaves out `@squad/db`'s `drizzle/` and `drizzle.config.ts` and `@squad/web`'s test setup, so a test-only edit or a new migration does not rebuild dependents.
+- `test`, `test:unit` and `test:integration` hash the package plus the root `vitest.shared.ts`, `packages/db/test/helpers`, `apps/workers/test/_shared` and `packages/db/drizzle`, and depend on `^build`. Only `@squad/workers` also depends on its own `build` (contract tests start `dist/<worker>/index.js`), through its root `"@squad/workers#test"` entry; other suites resolve `@squad/*` to source through the `development` export condition. A package whose tests execute `dist/` needs such an entry too.
+- The other package-specific entries in the root `turbo.json`: `@squad/api#typecheck` (also waits for `@squad/worker-kit#build`) and `@squad/web#build` (hashes `API_URL`). There is no per-package `turbo.json` ([conventions.md](conventions.md#config-files)).
 
 ## Definition of "fixed"
 
