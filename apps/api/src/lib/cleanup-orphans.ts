@@ -38,9 +38,6 @@ export interface CleanupContext {
     'listPanelDirs' | 'directoryDelete' | 'listSquadContainers' | 'containerStop' | 'containerRm'
   >;
   log: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error' | 'debug'>;
-  /** Set to a player id to attribute audit rows; null for periodic sweep. */
-  actorPlayerId: string | null;
-  actorIp: string | null;
 }
 
 /**
@@ -189,10 +186,8 @@ export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult
     result.removed_sidecar_dirs.length > 0
   ) {
     await writeAuditEntry(ctx.db, {
-      actor: ctx.actorPlayerId
-        ? { kind: 'steam', playerId: ctx.actorPlayerId, tokenId: null }
-        : { kind: 'system', label: 'periodic-orphan-sweep' },
-      actorIp: ctx.actorIp,
+      actor: { kind: 'system', label: 'periodic-orphan-sweep' },
+      actorIp: null,
       actionType: 'host.cleanup_orphans',
       targetType: 'host',
       targetId: 'localhost',

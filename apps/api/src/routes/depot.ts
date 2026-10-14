@@ -1,5 +1,4 @@
 import { serverSettings, servers } from '@squad/db/schema';
-import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
 import { parseJson } from '@squad/shared-types';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -31,9 +30,6 @@ import {
  */
 const LIVE_STATUSES = ['installing', 'starting', 'running', 'stopping'];
 
-const DEPOT_MARKER = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/SquadGameServer.sh`;
-const DEPOT_MANIFEST = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/steamapps/appmanifest_403240.acf`;
-
 const depotUpdateBody = z
   .strictObject({
     server_ids: z.array(z.guid()).optional().default([]),
@@ -57,11 +53,6 @@ const depotLastUpdateSchema = z.object({
   error: z.string().optional(),
 });
 
-function parseBuildId(manifest: string): string | null {
-  const m = /"buildid"\s+"(\d+)"/.exec(manifest);
-  return m?.[1] ?? null;
-}
-
 const depotRoutes: FastifyPluginAsync = async (app) => {
   // Each progress socket owns a duplicate Redis connection for its blocking
   // XREAD, so the socket count is capped.
@@ -69,34 +60,6 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
     perCaller: DEPOT_STREAMS_PER_CALLER,
     total: DEPOT_STREAMS_TOTAL,
   });
-  app.get('/api/v1/depot', { config: { permissions: ['server:view'], audit: false } }, async () => {
-    let populated = false;
-    try {
-      await app.bridge.fileRead({ path: DEPOT_MARKER });
-      populated = true;
-    } catch {
-      populated = false;
-    }
-    // The build id Redis holds wins over the manifest's, so the manifest (a
-    // second bridge RPC) is only read when Redis has none.
-    let buildId = await app.redis.get('depot:build_id');
-    if (populated && buildId === null) {
-      try {
-        const { content } = await app.bridge.fileRead({ path: DEPOT_MANIFEST });
-        buildId = parseBuildId(content);
-      } catch {
-        buildId = null;
-      }
-    }
-    const lastUpdateRaw = await app.redis.get('depot:last_update');
-    return {
-      volume: DEPOT_VOLUME_NAME,
-      populated,
-      build_id: buildId,
-      last_update: lastUpdateRaw ? (JSON.parse(lastUpdateRaw) as unknown) : null,
-    };
-  });
-
   app.post(
     '/api/v1/depot/update',
     {
@@ -279,23 +242,12 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           if (steamCmdStreamWriteErrors.length > 0) throw steamCmdStreamWriteErrors[0];
           if (exitCode !== 0) throw new Error(`steamcmd failed with exit code ${exitCode}`);
 
-          // ── Phase 3: store build ID from manifest ──
-          try {
-            const { content } = await app.bridge.fileRead({ path: DEPOT_MANIFEST });
-            const bid = parseBuildId(content);
-            if (bid) {
-              await app.redis.set('depot:build_id', bid);
-            }
-          } catch {
-            // Non-fatal: manifest may not be readable yet.
-          }
-
           await app.redis.set(
             'depot:last_update',
             JSON.stringify({ finished_at: new Date().toISOString(), status: 'ok' }),
           );
 
-          // ── Phase 4: restart previously stopped servers ──
+          // ── Phase 3: restart previously stopped servers ──
           await restartServers(stoppedIds);
         } catch (err) {
           finalStatus = 'error';

@@ -555,7 +555,7 @@ describeIfDb('map-vote history in config_versions', () => {
     expect(configHistory.statusCode).not.toBe(200);
   });
 
-  it('serves one version and restores it, re-versioning the rollback', async () => {
+  it('restores a version, re-versioning the rollback', async () => {
     const cookie = await loginAsOwner(h);
     await putCandidates(cookie, [
       { layer: LAYER_A, weight: 3, enabled: true },
@@ -566,15 +566,6 @@ describeIfDb('map-vote history in config_versions', () => {
 
     await putSettings(cookie, { layer_cooldown: 1, enabled: false });
     await putCandidates(cookie, [{ layer: LAYER_B, weight: 9, enabled: false }]);
-
-    const one = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${serverId}/map-vote/versions/${original}`,
-      headers: { cookie },
-    });
-    expect(one.statusCode).toBe(200);
-    expect(one.json().snapshot).toMatchObject({ layer_cooldown: 7, enabled: true });
-    expect(one.json().snapshot.candidates).toHaveLength(2);
 
     const restored = await h.app.inject({
       method: 'POST',
@@ -690,13 +681,14 @@ describeIfDb('map-vote history in config_versions', () => {
     });
   });
 
-  it('404s for a version id that belongs to another server or file', async () => {
+  it('404s when restoring a version id that belongs to another server or file', async () => {
     const cookie = await loginAsOwner(h);
     await putCandidates(cookie, [{ layer: LAYER_A, weight: 1, enabled: true }]);
     const missing = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${serverId}/map-vote/versions/${uuidv7()}`,
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/map-vote/versions/${uuidv7()}/restore`,
       headers: { cookie },
+      payload: {},
     });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toMatchObject({ error: 'version_not_found' });
