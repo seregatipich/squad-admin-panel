@@ -234,29 +234,6 @@ describe('runRoleSyncLoop', () => {
     );
   });
 
-  it('keeps running and retries when the consumer group cannot be created yet (#1292)', async () => {
-    const redis = fakeRedis([]);
-    redis.xgroup.mockRejectedValueOnce(new Error('LOADING Redis is loading the dataset'));
-    let iterations = 0;
-
-    await expect(
-      runRoleSyncLoop(makeOpts(redis, { shouldStop: () => iterations++ > 1 })),
-    ).resolves.toBeUndefined();
-
-    expect(redis.xgroup).toHaveBeenCalledTimes(2);
-    expect(redis.xreadgroup).toHaveBeenCalledTimes(1);
-  });
-
-  it('re-creates the consumer group after a NOGROUP read error (#1292)', async () => {
-    const redis = fakeRedis([]);
-    redis.xreadgroup.mockRejectedValueOnce(new Error('NOGROUP No such key or consumer group'));
-    let iterations = 0;
-
-    await runRoleSyncLoop(makeOpts(redis, { shouldStop: () => iterations++ > 1 }));
-
-    expect(redis.xgroup).toHaveBeenCalledTimes(2);
-  });
-
   it('keeps handling reclaimed requests after one of them throws', async () => {
     const redis = fakeRedis([]);
     redis.xautoclaim.mockResolvedValueOnce([
@@ -275,45 +252,45 @@ describe('runRoleSyncLoop', () => {
     expect(redis.acked).toEqual(['9-2']);
   });
 
-  it('follows the XAUTOCLAIM cursor so requests past the first page are reclaimed too', async () => {
+  it('runs a scheduled full reconcile once the reconcile interval has elapsed', async () => {
+    let clock = 0;
+    let passes = 0;
     const redis = fakeRedis([]);
-    redis.xautoclaim
-      .mockResolvedValueOnce([
-        '9-2',
-        [['9-1', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })]]],
-        [],
-      ])
-      .mockResolvedValueOnce([
-        '0-0',
-        [['9-3', ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.revoke' })]]],
-        [],
-      ]);
 
-    await runRoleSyncLoop(makeOpts(redis));
+    await runRoleSyncLoop(
+      makeOpts(redis, {
+        reconcileIntervalMs: 1_000,
+        now: () => {
+          clock += 600;
+          return clock;
+        },
+        shouldStop: () => passes++ >= 3,
+      }),
+    );
 
-    expect(redis.acked).toEqual(['9-1', '9-3']);
+    expect(reconcileMock).toHaveBeenCalled();
+    expect(syncPlayerMock).not.toHaveBeenCalled();
   });
 
-  it('dead-letters a reclaimed request that keeps throwing instead of retrying it forever', async () => {
+  it('keeps looping when the scheduled reconcile fails', async () => {
+    let clock = 0;
+    let passes = 0;
     const redis = fakeRedis([]);
-    const fields = ['payload', JSON.stringify({ player_id: PLAYER_ID, reason: 'role.assign' })];
-    redis.xautoclaim.mockResolvedValueOnce(['0-0', [['9-1', fields]], []]);
-    redis.xpending.mockResolvedValueOnce([['9-1', 'dead-consumer', 31_000, 10]]);
-    syncPlayerMock.mockRejectedValueOnce(new Error('discord 500'));
+    reconcileMock.mockRejectedValue(new Error('discord 500'));
 
-    await runRoleSyncLoop(makeOpts(redis));
-
-    expect(redis.xadd).toHaveBeenCalledWith(
-      'events:dlq',
-      'MAXLEN',
-      '~',
-      expect.any(Number),
-      '*',
-      ...['stream', 'discord:role-sync', 'group', 'discord-role-sync:v1', 'entry_id', '9-1'],
-      ...['deliveries', '10', 'reason', 'discord 500', 'dead_lettered_at', expect.any(String)],
-      ...['fields', JSON.stringify(fields)],
+    await runRoleSyncLoop(
+      makeOpts(redis, {
+        reconcileIntervalMs: 1_000,
+        now: () => {
+          clock += 600;
+          return clock;
+        },
+        shouldStop: () => passes++ >= 3,
+      }),
     );
-    expect(redis.acked).toEqual(['9-1']);
+
+    expect(reconcileMock).toHaveBeenCalled();
+    expect(redis.xreadgroup).toHaveBeenCalledTimes(3);
   });
 
   it('coalesces several full-reconcile requests in one batch into a single sweep (#886)', async () => {

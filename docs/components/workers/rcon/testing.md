@@ -8,6 +8,7 @@ Tests live in `apps/workers/test/rcon/`. General test tiers and local setup: [te
 
 - `*.integration.test.ts` files need real Postgres and Redis (persist, kit time, sessions, status publisher, roster format change, squad history, chat broadcast); the rest are unit tests.
 - `supervisor*.test.ts` and `supervisor-diag.test.ts` drive the connect loop against an in-process `net.createServer()` fixture that speaks the Squad two-packet AUTH dance.
+- `index-credentials.test.ts` loads the entry with the runner and the supervisor mocked: the reconcile pass decrypts the credential blobs the API wrote (a blob that cannot be decrypted is skipped and logged without the secret), refresh hints reach the supervisor, the heartbeat follows `isPolling`, cleanup stops the supervisor.
 - `contract.test.ts` is the shared heartbeat/SIGTERM subprocess contract (Redis DB 14, spawns `dist/rcon/index.js`, so build first).
 - Parser tests use hardcoded Squad v10 output samples; the new (`Party ID` / `Vehicle` / `Tickets`) and old layouts are both pinned.
 - `rcon.disconnected` and `rcon.reconnect_attempt` diag emits are not asserted in unit tests because the backoff sleep makes timing brittle under fake timers.

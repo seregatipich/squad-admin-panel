@@ -2,17 +2,16 @@
 
 ## Startup
 
-`main()` in `src/index.ts`:
+`src/index.ts` hands a spec to `runWorker` from `@squad/worker-kit`, which:
 
-1. Require `DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY` (missing: fatal, exit 1).
-2. Open the Postgres pool and Drizzle; connect Redis with `maxRetriesPerRequest: null` plus a duplicate (`manualRedis`) reserved for the blocking stream read.
-3. Create the diag emitter and sync dependencies (`createSyncSourceDeps` decodes the key; wrong length throws, exit 1) and start the heartbeat.
-4. Install SIGINT/SIGTERM handlers, emit `ban_sync.started`, run the first tick (errors are logged as `ban-sync tick failed` and do not stop the worker).
-5. If a signal arrived meanwhile, shut down now; otherwise start the interval and the manual-queue loop.
+1. Requires `DATABASE_URL` and `REDIS_URL` (missing: fatal, exit 1) and opens the Postgres pool with Drizzle and the Redis client (command timeout 15 s, above the manual-queue block); `setup` requires `APP_ENCRYPTION_KEY`.
+2. In `setup`: a duplicate Redis connection (`manualRedis`) reserved for the blocking stream read, the sync dependencies (`createSyncSourceDeps` decodes the key; wrong length throws, exit 1).
+3. Starts the heartbeat, emits `ban_sync.started`, runs the first tick (errors are logged as `ban-sync tick failed` and do not stop the worker).
+4. If a signal arrived meanwhile, shuts down now; otherwise arms the interval and starts the manual-queue loop. The heartbeat stops when the tick has not completed for `3 × interval + 10 min` or the manual-queue loop completes no iteration for `3 × 5 s + 10 min` (a manual sync runs inside an iteration).
 
 ## Scheduled tick
 
-`runBanSyncTick` walks enabled sources sequentially (a slow source must not consume another's timeout budget). For each: stop on shutdown; skip if not due; skip (`skippedBackoff`) while its in-memory backoff entry is in the future; run `syncSource` through `syncExclusively` (silently skipped if this process is already syncing that source). Success deletes the backoff entry; failure sets it to `now + min(60 min, 1 min * 2^(consecutive_failures + 1))` using the failure count before this attempt. The tick logs `ban-sync tick` `{ synced, failed, skippedBackoff }`; an interval firing during a running tick logs `previous ban-sync tick still running; this tick skipped` (warn).
+`runBanSyncTick` walks enabled sources sequentially (a slow source must not consume another's timeout budget). For each: stop on shutdown; skip if not due; skip (`skippedBackoff`) while its in-memory backoff entry is in the future; run `syncSource` through `syncExclusively` (silently skipped if this process is already syncing that source). Success deletes the backoff entry; failure sets it to `now + min(60 min, 1 min * 2^(consecutive_failures + 1))` using the failure count before this attempt. The tick logs `ban-sync tick` `{ synced, failed, skippedBackoff }`; an interval firing during a running tick logs `previous ban-sync tick still running; this tick skipped` (warn). On shutdown the loop's `stop` closes `manualRedis` so the blocked read ends at once, the tick stops between sources and the runner waits for the source in progress.
 
 ## Syncing one source (`syncSource`)
 

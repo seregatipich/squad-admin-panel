@@ -4,6 +4,7 @@ import {
   discoverEventStreams,
   ensureConsumerGroup,
   parseStreamEnvelope,
+  scanStreams,
 } from '../src/event-streams.js';
 
 const ENVELOPE = {
@@ -87,5 +88,25 @@ describe('discoverEventStreams', () => {
     expect(streams).toEqual(['events:global', 'events:server:aaa', 'events:server:bbb']);
     expect(scan).toHaveBeenNthCalledWith(1, '0', 'MATCH', 'events:server:*', 'COUNT', 100);
     expect(scan).toHaveBeenNthCalledWith(2, '17', 'MATCH', 'events:server:*', 'COUNT', 100);
+  });
+});
+
+describe('scanStreams', () => {
+  it('returns every key of every SCAN page by default', async () => {
+    const scan = vi
+      .fn()
+      .mockResolvedValueOnce(['9', ['rcon:chat:a']])
+      .mockResolvedValueOnce(['0', ['rcon:chat:b']]);
+    await expect(scanStreams({ scan } as unknown as Redis, 'rcon:chat:*')).resolves.toEqual([
+      'rcon:chat:a',
+      'rcon:chat:b',
+    ]);
+  });
+
+  it('keeps only the keys the filter accepts', async () => {
+    const scan = vi.fn().mockResolvedValue(['0', ['rcon:chat:a', 'rcon:chat:a:shadow']]);
+    await expect(
+      scanStreams({ scan } as unknown as Redis, 'rcon:chat:*', (key) => !key.endsWith(':shadow')),
+    ).resolves.toEqual(['rcon:chat:a']);
   });
 });

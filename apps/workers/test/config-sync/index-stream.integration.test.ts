@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, expect, it, type MockInstance, vi } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -25,17 +26,20 @@ const harness = vi.hoisted(() => ({
   servers: [] as Array<{ id: string }>,
 }));
 
-vi.mock('@squad/db', () => ({
+vi.mock('@squad/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/db')>()),
   createDatabaseClient: vi.fn(() => ({
     select: vi.fn(() => ({
       from: vi.fn(() => ({ where: vi.fn(async () => harness.servers) })),
     })),
+    $client: { end: vi.fn().mockResolvedValue(undefined) },
   })),
-  getAdminsCfgSyncOutboxState: vi.fn(),
-  markAdminsCfgSyncApplied: vi.fn(),
-  markAdminsCfgSyncFailed: vi.fn(),
   relayAdminsCfgSyncOutbox: vi.fn(async () => ({ relayed: 0 })),
-  servers: { id: 'id', deletedAt: 'deletedAt', runtime: 'runtime' },
+}));
+// Only the entry is captured: the runner itself is the real one, started below.
+vi.mock('@squad/worker-kit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/worker-kit')>()),
+  runWorker: vi.fn(),
 }));
 vi.mock('@squad/bridge-client', () => ({
   BridgeClient: vi.fn(function BridgeClient() {
@@ -47,18 +51,7 @@ vi.mock('@squad/bridge-client', () => ({
 }));
 vi.mock('@squad/shared-config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@squad/shared-config')>()),
-  redisSinkStream: vi.fn(() => ({ write: vi.fn() })),
   startHeartbeat: vi.fn(() => vi.fn()),
-}));
-vi.mock('drizzle-orm', () => ({
-  and: vi.fn(() => ({})),
-  eq: vi.fn(() => ({})),
-  isNull: vi.fn(() => ({})),
-  sql: vi.fn(() => ({})),
-}));
-vi.mock('pino', () => ({
-  default: vi.fn(() => harness.log),
-  multistream: vi.fn(() => ({})),
 }));
 vi.mock('../../src/config-sync/syncer.js', () => ({
   syncServerAdminsCfg: vi.fn(),
@@ -112,6 +105,8 @@ describeIfRedis('config-sync stream consumer against Redis', () => {
     // The failure backoff reads Date.now(); only the clock is faked so Redis I/O is untouched.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     await import('../../src/config-sync/index.js');
+    const spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
+    await startWorker({ ...spec, log: harness.log as never });
     await waitUntil(async () => (await redis.exists(stream(unreachableServer))) === 1);
   });
 
