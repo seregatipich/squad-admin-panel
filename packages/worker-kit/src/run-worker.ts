@@ -1,4 +1,5 @@
 import {
+  createDatabaseClient,
   type DatabaseClient,
   type SessionTimeouts,
   sessionTimeoutParameters,
@@ -79,6 +80,13 @@ export interface PostgresSpec {
   timeouts?: SessionTimeouts;
   /** Also build a Drizzle client over the pool as `ctx.db`. */
   drizzle?: boolean;
+  /**
+   * Open the database the way the long-running services do, through `createDatabaseClient`: the
+   * pool is sized by `DATABASE_POOL_MAX` (default 16), idle and connect timeouts are set and a
+   * superuser connection is warned about. Replaces `options` and implies `drizzle`; `timeouts`
+   * still applies.
+   */
+  service?: boolean;
 }
 
 export interface RedisSpec {
@@ -107,7 +115,7 @@ type SqlOf<P extends PostgresSpec | undefined> = P extends undefined
     ? postgres.Sql | null
     : postgres.Sql;
 
-type DbOf<P extends PostgresSpec | undefined> = P extends { drizzle: true }
+type DbOf<P extends PostgresSpec | undefined> = P extends { drizzle: true } | { service: true }
   ? P extends { optional: true }
     ? DatabaseClient | null
     : DatabaseClient
@@ -250,6 +258,7 @@ export interface WorkerRuntime {
   createRedis: (url: string, log: Logger, commandTimeoutMs: number) => Redis;
   createPostgres: (url: string, options: PostgresOptions) => postgres.Sql;
   createDatabase: (sql: postgres.Sql) => DatabaseClient;
+  createServiceDatabase: (url: string, timeouts: SessionTimeouts) => DatabaseClient;
   signalTarget?: ShutdownSignalTarget;
 }
 
@@ -260,6 +269,7 @@ const defaultRuntime: WorkerRuntime = {
     createWorkerRedis(url, { commandTimeout: commandTimeoutMs, log }),
   createPostgres: (url, options) => postgres(url, options),
   createDatabase: (sql): DatabaseClient => drizzle(sql, { schema }),
+  createServiceDatabase: (url, timeouts) => createDatabaseClient(url, { timeouts }),
 };
 
 /**
@@ -323,20 +333,24 @@ export async function startWorker<
   };
 
   let sql: postgres.Sql | null = null;
+  let db: DatabaseClient | null = null;
   if (spec.postgres) {
     const url = rt.env.DATABASE_URL;
-    if (url) {
+    const timeouts = spec.postgres.timeouts ?? WORKER_SESSION_TIMEOUTS;
+    if (!url) {
+      if (!spec.postgres.optional) failMissing('DATABASE_URL');
+    } else if (spec.postgres.service) {
+      db = rt.createServiceDatabase(url, timeouts);
+      sql = db.$client;
+    } else {
       const options = spec.postgres.options ?? DEFAULT_POSTGRES_OPTIONS;
       sql = rt.createPostgres(url, {
         ...options,
-        connection: {
-          ...sessionTimeoutParameters(spec.postgres.timeouts ?? WORKER_SESSION_TIMEOUTS),
-          ...options.connection,
-        },
+        connection: { ...sessionTimeoutParameters(timeouts), ...options.connection },
       });
-    } else if (!spec.postgres.optional) failMissing('DATABASE_URL');
+      if (spec.postgres.drizzle) db = rt.createDatabase(sql);
+    }
   }
-  const db = sql && spec.postgres?.drizzle ? rt.createDatabase(sql) : null;
 
   let redis: Redis | null = null;
   const redisUrl = rt.env.REDIS_URL;
