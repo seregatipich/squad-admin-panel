@@ -4,6 +4,7 @@ import type { DatabaseClient } from '@squad/db';
 import type { FastifyInstance } from 'fastify';
 import type Redis from 'ioredis';
 import type { AppConfig } from '../../../src/config.js';
+import type { TrustProxySetting } from '../../../src/lib/trust-proxy.js';
 import type { FakeBridge } from './fake-bridge.js';
 
 export interface BuildAppOptions {
@@ -35,7 +36,7 @@ export interface BuildAppOptions {
   /** Overrides on top of the harness's default config (for example `PANEL_SETUP_TOKEN`). */
   config?: Partial<AppConfig>;
   /** Fastify's `trustProxy` for the app; defaults to false (peers are never trusted). */
-  trustProxy?: boolean | string | number;
+  trustProxy?: TrustProxySetting;
 }
 
 export interface IntegrationHarness {

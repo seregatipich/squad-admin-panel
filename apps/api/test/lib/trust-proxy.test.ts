@@ -18,9 +18,18 @@ describe('parseTrustProxy', () => {
     expect(parseTrustProxy(raw)).toBe(false);
   });
 
-  it('reads a whole number as a hop count', () => {
-    expect(parseTrustProxy('1')).toBe(1);
-    expect(parseTrustProxy(' 2 ')).toBe(2);
+  it('reads a whole number as a hop count: only the nearest N peers are trusted', () => {
+    const oneHop = parseTrustProxy('1');
+    const twoHops = parseTrustProxy(' 2 ');
+    if (typeof oneHop !== 'function' || typeof twoHops !== 'function') {
+      throw new Error('a hop count must parse to a predicate');
+    }
+    expect([oneHop('172.18.0.5', 0), oneHop('203.0.113.9', 1)]).toEqual([true, false]);
+    expect([twoHops('172.18.0.5', 0), twoHops('10.0.0.2', 1), twoHops('203.0.113.9', 2)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   it('accepts keywords, addresses and CIDR blocks and normalizes the spacing', () => {

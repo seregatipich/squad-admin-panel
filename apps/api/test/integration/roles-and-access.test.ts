@@ -222,15 +222,16 @@ describeIfDb('Owner immutability + uniqueness', () => {
       .from(roles)
       .where(and(eq(roles.name, 'Owner'), eq(roles.isSystemRole, true)))
       .limit(1);
+    const ownerRoleId = owner[0]?.id ?? '';
     const res = await h.app.inject({
       method: 'PUT',
-      url: `/api/v1/roles/${owner[0]?.id}`,
+      url: `/api/v1/roles/${ownerRoleId}`,
       headers: {
         cookie: await loginAsSteam(OWNER_STEAM),
         'content-type': 'application/json',
       },
       payload: JSON.stringify({
-        expected_etag: await currentRoleEtag(h, owner[0]?.id),
+        expected_etag: await currentRoleEtag(h, ownerRoleId),
         name: 'NotOwner',
       }),
     });
