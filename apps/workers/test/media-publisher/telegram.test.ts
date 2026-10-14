@@ -5,35 +5,10 @@ import {
   TELEGRAM_MAX_UPLOAD_BYTES,
   telegramMessageUrl,
 } from '../../src/media-publisher/publishers/telegram.js';
-import type { MediaPublicationJob } from '../../src/media-publisher/tick.js';
+import { jsonResponse, makeJob } from './fixtures.js';
 
 const BOT_TOKEN = '1234567:AAHfake-telegram-bot-token-value';
 const CHAT_ID = '-1001234567890';
-
-function makeJob(overrides: Partial<MediaPublicationJob> = {}): MediaPublicationJob {
-  return {
-    id: '018f0000-0000-7000-8000-000000000001',
-    mediaId: '018f0000-0000-7000-8000-0000000000aa',
-    destination: 'telegram',
-    attempts: 0,
-    storagePath: '2026/07/clip.mp4',
-    mimeType: 'video/mp4',
-    sizeBytes: 1024,
-    title: 'Нарушение на Yehorivka',
-    description: null,
-    originalFilename: 'clip.mp4',
-    interrupted: false,
-    uploadSessionUrl: null,
-    ...overrides,
-  };
-}
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}
 
 function makePublisher(
   fetchImpl: typeof fetch,
