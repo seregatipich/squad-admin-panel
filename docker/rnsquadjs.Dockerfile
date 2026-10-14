@@ -83,7 +83,7 @@ WORKDIR /app
 # reads its settings from ../config.json relative to lib/ (src/utils.ts), which
 # the bridge bind-mounts at /app/config.json; every other path it touches comes
 # from that config. The source tree, the full .git history and build tooling
-# stay in the upstream stage. scripts/test-rnsquadjs-runtime-copy.sh guards the
+# stay in the upstream stage. scripts/images.test.ts guards the
 # copy list.
 COPY --from=upstream /src/lib /app/lib
 COPY --from=upstream /src/node_modules /app/node_modules
