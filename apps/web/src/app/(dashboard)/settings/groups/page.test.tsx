@@ -48,7 +48,7 @@ function makeRole(f: RoleFixture) {
     can_handle_reports: false,
     squad_permissions: f.squad_permissions,
     assigned_users_count: f.assigned_users_count ?? 0,
-    ...(f.etag === undefined ? {} : { etag: f.etag }),
+    etag: f.etag ?? `etag-${f.id}`,
   };
 }
 
@@ -289,7 +289,7 @@ describe('access flags — real switches (§6)', () => {
     expect(flag).toHaveAttribute('aria-checked', 'true');
     await passTime();
     expect(puts).toHaveLength(1);
-    expect(puts[0]).toEqual({ panel_access: true });
+    expect(puts[0]).toEqual({ panel_access: true, expected_etag: expect.any(String) });
   });
 
   it('disables the dependent flags while panel access is off', async () => {
@@ -388,7 +388,10 @@ describe('overlapping saves do not lose an interleaved edit (#694)', () => {
         await vi.advanceTimersByTimeAsync(500);
       });
       expect(puts).toHaveLength(1);
-      expect(puts[0]).toEqual({ squad_permissions: ['startvote'] });
+      expect(puts[0]).toEqual({
+        squad_permissions: ['startvote'],
+        expected_etag: expect.any(String),
+      });
 
       fireEvent.click(scope.getByLabelText('pause'));
       await act(async () => {
@@ -412,7 +415,10 @@ describe('overlapping saves do not lose an interleaved edit (#694)', () => {
         await vi.advanceTimersByTimeAsync(10);
       });
       expect(puts).toHaveLength(2);
-      expect(puts[1]).toEqual({ squad_permissions: ['startvote', 'pause'] });
+      expect(puts[1]).toEqual({
+        squad_permissions: ['startvote', 'pause'],
+        expected_etag: expect.any(String),
+      });
 
       await act(async () => {
         resolvers[1]?.({ ...role, squad_permissions: ['startvote', 'pause'] });
@@ -445,7 +451,7 @@ describe('infrastructure flag (#36)', () => {
 
     await passTime();
     expect(puts).toHaveLength(1);
-    expect(puts[0]).toEqual({ can_manage_infrastructure: true });
+    expect(puts[0]).toEqual({ can_manage_infrastructure: true, expected_etag: expect.any(String) });
   });
 
   it('clears it together with panel access', async () => {
@@ -520,7 +526,7 @@ describe('role name editing (#695)', () => {
 
     await passTime();
     expect(puts).toHaveLength(1);
-    expect(puts[0]).toEqual({ name: 'Moderator' });
+    expect(puts[0]).toEqual({ name: 'Moderator', expected_etag: expect.any(String) });
   });
 });
 
@@ -539,7 +545,7 @@ describe('role color editing (#703)', () => {
 
     await passTime();
     expect(puts).toHaveLength(1);
-    expect(puts[0]).toEqual({ color: 'red' });
+    expect(puts[0]).toEqual({ color: 'red', expected_etag: expect.any(String) });
   });
 });
 
@@ -664,7 +670,7 @@ describe('media flag (#157)', () => {
 
     await passTime();
     expect(puts).toHaveLength(1);
-    expect(puts[0]).toEqual({ can_manage_media: true });
+    expect(puts[0]).toEqual({ can_manage_media: true, expected_etag: expect.any(String) });
   });
 
   it('is disabled without panel access and cleared together with it', async () => {
@@ -825,20 +831,5 @@ describe('concurrent role edits — etag (#157)', () => {
     expect(scope.getByLabelText('pause')).not.toBeChecked();
     await passTime(50);
     expect(puts).toHaveLength(1);
-  });
-
-  it('keeps sending no etag to an API that does not return one', async () => {
-    const puts: Record<string, unknown>[] = [];
-    stubFetch({
-      roles: [makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: [] })],
-      onPut: (b) => puts.push(b),
-    });
-    render(<GroupsPage />);
-    const panelAccess = await screen.findByRole('switch', { name: 'Доступ к панели' });
-    fakeAutosaveClock();
-    fireEvent.click(panelAccess);
-    await passTime();
-    expect(puts).toHaveLength(1);
-    expect(puts[0]).not.toHaveProperty('expected_etag');
   });
 });

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches, loadUserPermissions } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, makeFakeBridge } from './harness.js';
 
@@ -228,7 +229,10 @@ describeIfDb('Owner immutability + uniqueness', () => {
         cookie: await loginAsSteam(OWNER_STEAM),
         'content-type': 'application/json',
       },
-      payload: JSON.stringify({ name: 'NotOwner' }),
+      payload: JSON.stringify({
+        expected_etag: await currentRoleEtag(h, owner[0]?.id),
+        name: 'NotOwner',
+      }),
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ error: 'owner_role_immutable' });
@@ -343,12 +347,12 @@ describeIfDb('flag dependency — panel_access=false ⇒ flags off', () => {
     });
     expect(created.statusCode).toBe(201);
     const { id } = created.json() as { id: string };
-    const put = (payload: Record<string, unknown>) =>
+    const put = async (payload: Record<string, unknown>) =>
       h.app.inject({
         method: 'PUT',
         url: `/api/v1/roles/${id}`,
         headers: { cookie, 'content-type': 'application/json' },
-        payload: JSON.stringify(payload),
+        payload: JSON.stringify({ ...payload, expected_etag: await currentRoleEtag(h, id) }),
       });
 
     const keepsClans = await put({ panel_access: false });
@@ -437,7 +441,10 @@ describeIfDb('ALT-8 (#126): can_view_ips role flag gating player:view_ips', () =
         cookie: await loginAsSteam(OWNER_STEAM),
         'content-type': 'application/json',
       },
-      payload: JSON.stringify({ can_view_ips: true }),
+      payload: JSON.stringify({
+        expected_etag: await currentRoleEtag(h, roleId),
+        can_view_ips: true,
+      }),
     });
     expect(patched.statusCode).toBe(200);
     expect((patched.json() as { can_view_ips: boolean }).can_view_ips).toBe(true);

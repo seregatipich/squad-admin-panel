@@ -87,7 +87,7 @@ describe.skipIf(!BASE_URL || !COOKIE || !SECONDARY_STEAM_ID)('panel RBAC e2e', (
       }),
     });
     expect(res.status).toBe(201);
-    const role = (await res.json()) as { id: string };
+    const role = (await res.json()) as { id: string; etag: string };
 
     try {
       res = await fetchOwner(`/api/v1/players/${SECONDARY_STEAM_ID}/role`, {
@@ -105,7 +105,7 @@ describe.skipIf(!BASE_URL || !COOKIE || !SECONDARY_STEAM_ID)('panel RBAC e2e', (
       res = await fetchOwner(`/api/v1/roles/${role.id}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ permissions: [] }),
+        body: JSON.stringify({ permissions: [], expected_etag: role.etag }),
       });
       expect(res.status).toBe(200);
 

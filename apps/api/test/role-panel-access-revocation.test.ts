@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
+import { currentRoleEtag } from './helpers/role-etag.js';
 import {
   buildIntegrationApp,
   type IntegrationHarness,
@@ -80,7 +81,7 @@ describeIfDb('role loses panel_access: member sessions', () => {
       method: 'PUT',
       url: `/api/v1/roles/${roleId}`,
       headers: { cookie: ownerCookie },
-      payload: { panel_access: false },
+      payload: { expected_etag: await currentRoleEtag(h, roleId), panel_access: false },
     });
     expect(patch.statusCode).toBe(200);
 

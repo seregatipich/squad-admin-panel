@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { waitForBlockedBackendOn } from '../helpers/row-lock.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
@@ -251,7 +252,11 @@ describeIfDb('role management guards (#41)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${weakRoleId}`,
         headers: { cookie },
-        payload: { can_view_ips: true, can_assign_roles: true },
+        payload: {
+          expected_etag: await currentRoleEtag(h, weakRoleId),
+          can_view_ips: true,
+          can_assign_roles: true,
+        },
       });
       expect(res.statusCode).toBe(403);
       expect((res.json() as { capabilities: string[] }).capabilities).toEqual([
@@ -272,7 +277,11 @@ describeIfDb('role management guards (#41)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${editorRoleId}`,
         headers: { cookie },
-        payload: { can_view_ips: true, can_assign_roles: true },
+        payload: {
+          expected_etag: await currentRoleEtag(h, editorRoleId),
+          can_view_ips: true,
+          can_assign_roles: true,
+        },
       });
       expect(res.statusCode).toBe(403);
       expect(res.json()).toMatchObject({ error: 'cannot_edit_own_role' });
@@ -288,7 +297,10 @@ describeIfDb('role management guards (#41)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${weakRoleId}`,
         headers: { cookie },
-        payload: { squad_permissions: ['ban', 'changemap'] },
+        payload: {
+          expected_etag: await currentRoleEtag(h, weakRoleId),
+          squad_permissions: ['ban', 'changemap'],
+        },
       });
       expect(res.statusCode).toBe(403);
       expect((res.json() as { capabilities: string[] }).capabilities).toEqual([
@@ -326,7 +338,11 @@ describeIfDb('role management guards (#41)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${strongRoleId}`,
         headers: { cookie },
-        payload: { color: 'green', can_view_ips: true },
+        payload: {
+          expected_etag: await currentRoleEtag(h, strongRoleId),
+          color: 'green',
+          can_view_ips: true,
+        },
       });
       expect(res.statusCode).toBe(403);
       expect(res.json()).toMatchObject({ error: 'role_exceeds_actor_permissions' });
@@ -341,7 +357,11 @@ describeIfDb('role management guards (#41)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${weakRoleId}`,
         headers: { cookie },
-        payload: { can_handle_reports: true, squad_permissions: ['kick'] },
+        payload: {
+          expected_etag: await currentRoleEtag(h, weakRoleId),
+          can_handle_reports: true,
+          squad_permissions: ['kick'],
+        },
       });
       expect(res.statusCode).toBe(200);
       // Earlier cases wrote refused role.update rows for this role; only rows

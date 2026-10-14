@@ -87,12 +87,12 @@ const updateBody = z.object({
   can_handle_reports: z.boolean().optional(),
   can_manage_infrastructure: z.boolean().optional(),
   /**
-   * Optimistic concurrency: the `etag` the editor loaded. When it no
-   * longer matches the stored role the update is refused with 409
-   * `role_changed`. Optional, so a client that does not send it keeps the old
-   * last-writer-wins behaviour.
+   * Optimistic concurrency precondition: the `etag` of the role as the editor
+   * loaded it (`GET /api/v1/roles/:id`). Required, so an edit can never
+   * overwrite a change it has not seen: when it no longer matches the stored
+   * role the update is refused with 409 `role_changed`.
    */
-  expected_etag: z.string().min(1).max(64).optional(),
+  expected_etag: z.string().min(1).max(64),
 });
 
 /** A role as the roles routes return it. */
@@ -500,13 +500,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       const memberIds = await listMemberIds(req.params.id);
       try {
         await app.db.transaction(async (tx) => {
-          if (req.body.expected_etag !== undefined) {
-            // The row lock makes check-then-write atomic: a concurrent PUT
-            // waits here and then compares against the state this one wrote.
-            await tx.execute(sql`SELECT 1 FROM roles WHERE id = ${req.params.id} FOR UPDATE`);
-            const [current] = await listRolesWithCounts(tx, req.params.id);
-            if (current?.etag !== req.body.expected_etag) throw new RoleChangedError();
-          }
+          // The row lock makes check-then-write atomic: a concurrent PUT
+          // waits here and then compares against the state this one wrote.
+          await tx.execute(sql`SELECT 1 FROM roles WHERE id = ${req.params.id} FOR UPDATE`);
+          const [current] = await listRolesWithCounts(tx, req.params.id);
+          if (current?.etag !== req.body.expected_etag) throw new RoleChangedError();
           const updates: Partial<typeof roles.$inferInsert> = {};
           if (req.body.name !== undefined) updates.name = req.body.name;
           if (req.body.color !== undefined) updates.color = req.body.color;
