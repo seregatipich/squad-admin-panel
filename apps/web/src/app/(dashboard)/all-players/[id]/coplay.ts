@@ -11,9 +11,8 @@ export interface CoplayPartner {
 }
 
 /**
- * The card's request: exactly {@link COPLAY_CARD_LIMIT} partners and no
- * per-server breakdown, which the API computes only for `?include=by_server`
- * (#453).
+ * The card's request: exactly {@link COPLAY_CARD_LIMIT} partners and no per-server breakdown,
+ * which the API computes only for `?include=by_server`.
  */
 export function coplayUrl(playerId: string): string {
   return `/api/v1/players/${encodeURIComponent(playerId)}/coplay?limit=${COPLAY_CARD_LIMIT}`;
@@ -29,7 +28,7 @@ function isCoplayPartner(value: unknown): value is CoplayPartner {
   );
 }
 
-/** The partners of a decoded coplay body, or `null` when its shape is wrong (#456). */
+/** The partners of a decoded coplay body, or `null` when its shape is wrong. */
 export function parseCoplayPartners(json: unknown): CoplayPartner[] | null {
   if (!isRecord(json) || !Array.isArray(json.partners)) return null;
   if (!json.partners.every(isCoplayPartner)) return null;

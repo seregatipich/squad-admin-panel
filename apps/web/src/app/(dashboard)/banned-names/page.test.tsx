@@ -209,8 +209,7 @@ describe('BannedNamesPage loading', () => {
 describe('BannedNamesPage paging', () => {
   const rule = (index: number) => ({ ...RULE, id: `rule-${index}`, pattern: `Pattern${index}` });
 
-  // Regression: deleting the only row of the last page left «Правил пока нет»
-  // with «Стр. 2 из 1» instead of stepping back.
+  // Regression: deleting the only row of the last page left «Стр. 2 из 1» instead of stepping back.
   it('steps back to the last page when a delete empties the current one', async () => {
     let deleted = false;
     const listUrls: string[] = [];

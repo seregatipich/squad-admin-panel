@@ -8,10 +8,9 @@ import {
   makeFakeBridge,
 } from './integration/harness.js';
 
-// Regression test for finding #338: a malformed `a2s:status:<id>` or
-// `crashes:<id>` redis entry used to 500 the whole GET /api/v1/servers list
-// and GET /api/v1/servers/:id detail, because the JSON.parse calls for those
-// keys were not wrapped in try/catch (unlike the adjacent rcon:status parse).
+// Regression: a malformed `a2s:status:<id>` or `crashes:<id>` redis entry must not 500 the whole
+// GET /api/v1/servers list and GET /api/v1/servers/:id detail (the JSON.parse calls need try/catch
+// like the adjacent rcon:status parse).
 
 interface SeededServer {
   id: string;

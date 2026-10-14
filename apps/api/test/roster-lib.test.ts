@@ -94,12 +94,9 @@ describe('parseStoredRoster', () => {
     expect(parseStoredRoster(raw)).toBeNull();
   });
 
-  // #318: a bare `JSON.parse(raw) as StoredRoster` accepted any shape; the
-  // route reads `stored.players.length` immediately and
-  // collectRosterLookups calls `BigInt(steam_id64)`, so a snapshot missing
-  // `players` (unlike parseStoredSquads, which checks Array.isArray on
-  // `squads`) or with a non-numeric steam_id64 used to 500 instead of
-  // degrading to an empty roster.
+  // A bare `JSON.parse(raw) as StoredRoster` accepted any shape: a snapshot missing `players` or with a
+  // non-numeric steam_id64 would 500 (the route reads `stored.players.length`, collectRosterLookups calls
+  // `BigInt(steam_id64)`) instead of degrading to an empty roster.
   it('returns null when players is missing', () => {
     expect(parseStoredRoster(JSON.stringify({ server_id: 'srv' }))).toBeNull();
   });

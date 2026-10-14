@@ -45,23 +45,16 @@ interface Section {
 }
 
 /**
- * Global Ctrl+K / Cmd+K command palette.
- *
- * Opens over any panel page and lets the user jump straight to a page (from
- * {@link NAV_GROUPS}, gated by `permissions`), a player (debounced search
- * once the query is at least `PLAYER_SEARCH_MIN_LENGTH` characters), or a
- * server (fetched once and filtered client-side).
- *
- * The window is a {@link Modal} (native `<dialog>`), so Tab stays inside it and
- * Escape or a click on the backdrop closes it. Focus returns to the element that
- * had it before the palette opened.
+ * Global Ctrl+K / Cmd+K command palette: jump to a page (from {@link NAV_GROUPS}, gated by `permissions`), a player (debounced search
+ * from `PLAYER_SEARCH_MIN_LENGTH` characters) or a server (fetched once, filtered client-side).
+ * The window is a {@link Modal} (native `<dialog>`): Tab stays inside, Escape/backdrop closes, focus returns to the opener.
  */
 export function CommandPalette({
   permissions,
   economyEnabled = false,
 }: {
   permissions: string[];
-  /** ECON-5 (#165): pages with `requiresEconomy` are hidden while false. */
+  /** Pages with `requiresEconomy` are hidden while false. */
   economyEnabled?: boolean;
 }) {
   const router = useRouter();
@@ -69,7 +62,6 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [players, setPlayers] = useState<PlayerSearchResult[]>([]);
-  // The list is read each time the palette opens; a failed read leaves it empty.
   const servers =
     useApiResource<ServersResponse>(open ? '/api/v1/servers' : null).data?.items ?? NO_SERVERS;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,7 +99,6 @@ export function CommandPalette({
     return () => window.removeEventListener(PALETTE_OPEN_EVENT, handleOpenRequest);
   }, []);
 
-  // Reset transient state each time the palette opens.
   useEffect(() => {
     if (!open) return;
     setQuery('');
@@ -116,7 +107,6 @@ export function CommandPalette({
     inputRef.current?.focus();
   }, [open]);
 
-  // Debounced player search, fired once the query is long enough.
   useEffect(() => {
     if (!open || !shouldSearchPlayers(query)) {
       setPlayers([]);

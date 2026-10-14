@@ -103,7 +103,7 @@ describeIfDb('loadUserPermissions', () => {
     expect(ctx.permissions.has('server:view')).toBe(true);
     expect(ctx.permissions.has('player:view')).toBe(true);
     // The Viewer fixture holds panel_access, which derives every key outside
-    // the role-flag gates; infrastructure keys still need the flag (#36).
+    // the role-flag gates; infrastructure keys still need the flag.
     expect(ctx.permissions.has('server:install')).toBe(false);
     expect(ctx.permissions.has('host:manage')).toBe(false);
   });

@@ -23,8 +23,8 @@ import { describeIfDb } from './helpers/describe-if.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-// Every row this file writes carries this prefix so a shared test database
-// stays usable for sibling suites.
+// Every row this file writes carries this prefix so a shared test database stays usable for sibling
+// suites.
 const NAME_PREFIX = 'lead7-test-';
 
 const UNIQUE_VIOLATION = '23505';
@@ -184,8 +184,8 @@ describeIfDb('seasons table constraints', () => {
   });
 
   it('allows many upcoming and many closed seasons', async () => {
-    // Each fixture gets its own start day: seasons_start_day_key (#576) would
-    // otherwise reject the second same-status row here.
+    // Each fixture gets its own start day: seasons_start_day_key would otherwise reject the second
+    // same-status row here.
     for (const [i, status] of (['upcoming', 'upcoming', 'closed', 'closed'] as const).entries()) {
       await db.insert(seasons).values({
         id: uuidv7(),
@@ -287,9 +287,8 @@ describeIfDb('seasons table constraints', () => {
     const err = await captureViolation(() =>
       db.insert(seasons).values({
         id: uuidv7(),
-        // A later time on the *same* UTC day still collides — the leaderboards
-        // route and the web UI both key a season by its UTC start day, not
-        // its exact timestamp.
+        // A later time on the *same* UTC day still collides — the leaderboards route and the web UI
+        // both key a season by its UTC start day, not its exact timestamp.
         name: `${NAME_PREFIX}start-day-second`,
         startsAt: new Date('2026-06-10T18:00:00.000Z'),
         endsAt: new Date('2026-08-10T00:00:00.000Z'),
@@ -389,8 +388,8 @@ describeIfDb('loadActiveSeasonTarget', () => {
   });
 
   it('derives the window in UTC, not in the session time zone', async () => {
-    // 23:30Z on 2026-06-10 is already 2026-06-11 in a UTC+2 session; the target
-    // must still report the UTC day.
+    // 23:30Z on 2026-06-10 is already 2026-06-11 in a UTC+2 session; the target must still report
+    // the UTC day.
     await insertSeason('utc-edge', 'active', '2026-06-10T23:30:00Z', '2026-07-20T23:30:00Z');
 
     const target = await loadActiveSeasonTarget(pgsql);
@@ -399,8 +398,8 @@ describeIfDb('loadActiveSeasonTarget', () => {
   });
 
   it('treats ends_at as an exclusive instant: a midnight ends_at excludes that day (#1110)', async () => {
-    // The UI sends `D T00:00Z` and the scheduler freezes the season the moment
-    // the clock reaches it, so day D never has data inside the season.
+    // The UI sends `D T00:00Z` and the scheduler freezes the season the moment the clock reaches
+    // it, so day D never has data inside the season.
     await insertSeason('exclusive', 'active', '2026-06-10T00:00:00Z', '2026-07-20T00:00:00Z');
 
     const target = await loadActiveSeasonTarget(pgsql);

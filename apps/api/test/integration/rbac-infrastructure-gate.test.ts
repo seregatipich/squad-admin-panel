@@ -20,7 +20,7 @@ import {
 } from './harness.js';
 
 /**
- * #36 findings 40 and 41: `panel_access` alone must not hand out the
+ * `panel_access` alone must not hand out the
  * infrastructure keys (host daemon, server install/delete/force-stop/update,
  * config and Admins.cfg edits, API-token minting), and a legacy
  * `role_permissions` row must not bypass the role's flag gates.

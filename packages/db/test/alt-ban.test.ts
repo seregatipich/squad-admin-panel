@@ -54,10 +54,9 @@ describeIfDb('raiseAltBanAlert (#1094)', () => {
   const publisher = { publish: async () => undefined };
 
   it('skips a rule whose config has an invalid severity instead of aborting the whole batch', async () => {
-    // Before the fix, an unchecked `rule.config as AltBanAlertRuleConfig`
-    // cast let an invalid severity reach the INSERT, where
-    // `alert_events_severity_chk` throws and — with no per-rule try/catch —
-    // aborts the loop, silently dropping every rule after the bad one.
+    // Before the fix, an unchecked `rule.config as AltBanAlertRuleConfig` cast let an invalid
+    // severity reach the INSERT, where `alert_events_severity_chk` throws and — with no per-rule
+    // try/catch — aborts the loop, silently dropping every rule after the bad one.
     await insertRule({ eventKind: 'alt.ban_evasion_suspected', severity: 'high' });
     const goodRuleId = await insertRule({
       eventKind: 'alt.ban_evasion_suspected',

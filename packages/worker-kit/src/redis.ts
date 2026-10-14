@@ -1,7 +1,6 @@
 import Redis from 'ioredis';
 import type { Logger } from 'pino';
 
-/** Lowest and highest reconnect delay before jitter. */
 const RECONNECT_BASE_MS = 200;
 const RECONNECT_CEILING_MS = 2_000;
 

@@ -58,8 +58,8 @@ const BACK_TO_LIST = { backHref: '/all-players', backLabel: 'К списку и�
 
 export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id: playerId } = use(params);
-  // The route segment arrives URL-decoded and every section builds API paths
-  // from it; anything but a UUID is refused before a single request (#472).
+  // The route segment arrives URL-decoded and every section builds API paths from it:
+  // anything but a UUID is refused before a single request.
   const validPlayerId = isUuid(playerId);
   const {
     data,
@@ -69,10 +69,8 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const { me, refresh: refreshMe } = useMe({ enabled: validPlayerId });
   const [banTarget, setBanTarget] = useState<string | null>(null);
   const [nickBanRefreshKey, setNickBanRefreshKey] = useState(0);
-  // WhitelistQuickAction and PanelAccessSection each show the same player role
-  // from their own independent fetch; bumping this after either one mutates
-  // the role makes both refetch it, so neither shows a stale role/whitelist
-  // status after the other one changes it (#477).
+  // WhitelistQuickAction and PanelAccessSection each fetch the same player role; bumping this
+  // after either mutates it makes both refetch, so neither shows a stale role.
   const [roleRefreshKey, setRoleRefreshKey] = useState(0);
   const onRoleChanged = useCallback(() => setRoleRefreshKey((key) => key + 1), []);
   const [evidenceRefreshKey, setEvidenceRefreshKey] = useState(0);
@@ -161,8 +159,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         title={
           <span className="flex items-center gap-3">
             {player.avatar_url ? (
-              // INT-1 (#76): the manual route or periodic worker replaces the
-              // initials placeholder once a Steam avatar has been stored.
+              // The manual route or periodic worker replaces the initials placeholder once a Steam avatar is stored.
               // Аватар декоративен — имя игрока стоит рядом в том же заголовке.
               // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
               <img

@@ -55,11 +55,7 @@ import {
 } from '../helpers';
 import { describeMatchError, MATCH_NOT_FOUND_MESSAGE, parseMatchDetail } from '../response-parsers';
 
-/**
- * Исход команды красит значение плитки. Цвет здесь только ускоряет просмотр:
- * что именно случилось с командой, сказано словом в подсказке под тикетами
- * (дизайн-система, §5).
- */
+/** Исход команды красит плитку; цвет лишь ускоряет просмотр, смысл несёт слово в подсказке (§5). */
 const TEAM_TONE: Record<PillTone, StatTileTone> = {
   winner: 'good',
   loser: 'crit',
@@ -72,16 +68,12 @@ const TEAM_OUTCOME: Record<PillTone, string> = {
   neutral: 'Исход не определён',
 };
 
-/** Как читается направление сортировки колонок состава. */
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
   asc: 'по возрастанию',
   desc: 'по убыванию',
 };
 
-/**
- * Тип боевого события. Оттенки здесь различают соседние категории, а не
- * состояние системы: смысл несёт подпись внутри бейджа (§5).
- */
+/** Тип боевого события: оттенки различают соседние категории, смысл несёт подпись бейджа (§5). */
 const EVENT_TONE: Record<string, BadgeTone> = {
   revive: 'good',
   wound: 'warn',
@@ -103,10 +95,6 @@ export function MatchCard({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState<Date>(() => new Date());
-  /**
-   * Номер последнего запроса матча: «Повторить» ходит тем же путём, что и
-   * первая загрузка, а ответ на отменённый запрос в состояние не попадает.
-   */
   const requestRef = useRef(0);
   const listHref = safeMatchBackHref(backHref);
 
@@ -128,11 +116,8 @@ export function MatchCard({
         setLoading(true);
         setError(null);
       }
-      // Route params are decoded by Next.js before this ever runs — a route
-      // segment can smuggle an encoded slash, so a raw `matchId` must never
-      // reach a fetch path (it could then address an unrelated same-origin API
-      // route). The API rejects anything but a UUID here anyway (`idParam` in
-      // apps/api/src/routes/matches.ts), so an invalid id is refused up front.
+      // Route params arrive decoded, so a `matchId` with an encoded slash could address an unrelated
+      // same-origin API route; refuse non-UUIDs up front (the API rejects them too).
       if (!UUID_RE.test(matchId)) {
         setError('Некорректный идентификатор матча');
         setLoading(false);
@@ -171,11 +156,9 @@ export function MatchCard({
     return () => clearInterval(timer);
   }, [match]);
 
-  // Without this, a match that ends while its own card is open keeps showing
-  // "Идёт" (only the local `now` ticker runs) until a manual reload. The API
-  // announces a match end as a `match.ended` kind inside `server.events.appended`
-  // (#1315), which names the server but not the match, so refetch on this
-  // match's server only.
+  // A match that ends while its card is open would keep showing "Идёт" until a manual reload.
+  // `match.ended` arrives inside `server.events.appended`, which names the server but not the
+  // match, so refetch on this match's server only.
   const serverId = match?.server_id;
   const onEventsAppended = useCallback(
     (event: { data: { server_id: string | null; kinds?: string[] } }) => {
@@ -303,7 +286,6 @@ export function MatchCard({
   );
 }
 
-/** Служебный ярлык над значением — единственное место, где разрешён капслок (§1). */
 function Field({ label, value, title }: { label: string; value: string; title?: string | null }) {
   return (
     <div className="flex flex-col gap-1">
@@ -475,7 +457,6 @@ function nextRosterSort(
   return { field, order: field === 'player' || field === 'squad' ? 'asc' : 'desc' };
 }
 
-/** Служебный ярлык над значением — капслок допустим только здесь (§1). */
 function StatBlock({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">

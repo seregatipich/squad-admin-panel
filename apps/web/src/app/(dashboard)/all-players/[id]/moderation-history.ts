@@ -34,8 +34,8 @@ export const MODERATION_HISTORY_PAGE_SIZE = 50;
 /**
  * One page of `GET /api/v1/players/:playerId/moderation-actions`.
  *
- * The API has no total and no next-cursor field, so the card asks for one row
- * more than it shows: the extra row only proves another page exists (#441).
+ * The API has no total and no next-cursor field, so the card asks for one row more than it
+ * shows: the extra row only proves another page exists.
  *
  * @param playerId Player UUID; encoded, since it comes from the route segment.
  * @param cursor Id of the last row already shown, or `null` for the first page.
@@ -68,13 +68,10 @@ export function detachEvidenceUrl(mediaId: string, actionId: string): string {
 /**
  * Whether to offer «Открепить» on an evidence link.
  *
- * `DELETE /api/v1/media/:id/links` accepts your own link unconditionally and
- * someone else's only with the `can_manage_media` role flag — but that flag is
- * not on `GET /api/v1/me`, which is frozen for this batch, so the panel cannot
- * know it client-side. Offering the button only on your own link is therefore
- * the conservative choice: it never renders an action the server will refuse.
- * A `can_manage_media` holder can still detach through the API, and this
- * predicate is the single place to widen once `/api/v1/me` exposes the flag.
+ * `DELETE /api/v1/media/:id/links` accepts your own link always and someone else's only with the
+ * `can_manage_media` role flag, which `GET /api/v1/me` does not expose, so the panel offers the
+ * button only on your own link: it never renders an action the server will refuse. Widen this
+ * predicate once `/api/v1/me` exposes the flag.
  */
 export function canDetachEvidence(
   linkedByPlayerId: string | null,

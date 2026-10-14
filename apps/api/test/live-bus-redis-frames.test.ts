@@ -4,9 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
-// Regression for #37 finding #1314: frames arriving on the Redis `live-bus`
-// channel were cast to LiveEvent without any check, so a worker's
-// undocumented type (or a malformed frame) reached every subscriber.
+// Frames on the Redis `live-bus` channel must be validated before reaching subscribers: an
+// undocumented type or malformed frame must not be cast to LiveEvent and forwarded.
 
 let app: FastifyInstance;
 let publisher: Redis;

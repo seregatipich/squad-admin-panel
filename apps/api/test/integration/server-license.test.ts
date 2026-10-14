@@ -1,4 +1,4 @@
-// SRV-6 (#45): the stored license becomes real — PATCH /servers/:id writes
+// the stored license becomes real — PATCH /servers/:id writes
 // License.cfg to disk (plaintext ONLY on disk), history and the config editor
 // only ever see a masked copy, the server API exposes license *state* (never
 // the key), and `restart_required` derives from container start time vs
@@ -188,7 +188,6 @@ describeIfDb('server license (SRV-6 #45)', () => {
     });
     expect(resp.statusCode).toBe(422);
     expect(resp.json<{ error: string }>().error).toBe('license_incomplete');
-    // Nothing changed on disk.
     expect(h.bridge.files.get(licensePath)?.toString('utf-8')).toBe(
       `LicenseId=${LICENSE_ID}\nLicenseKey=${LICENSE_KEY}\n`,
     );

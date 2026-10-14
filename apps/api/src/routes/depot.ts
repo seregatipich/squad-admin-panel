@@ -19,17 +19,15 @@ import {
 } from '../lib/ws-stream-limit.js';
 
 /**
- * Manages the shared `squad-depot` Docker volume that holds Squad game
- * binaries. One-time initial population and subsequent upgrades both go
- * through the bridge's depot_update RPC, which spawns a transient
- * steamcmd container. Progress streams through a Redis pub/sub channel
- * so multiple UI tabs can watch the same update.
+ * Manages the shared `squad-depot` Docker volume that holds Squad game binaries. Initial population
+ * and upgrades go through the bridge's depot_update RPC (a transient steamcmd container); progress
+ * streams through a Redis pub/sub channel so several UI tabs can watch one update.
  */
 
 /**
  * Statuses in which a container server has (or is about to have) the shared
  * depot volume mounted by a live process, mirroring server-update.ts's
- * per-server guard (#20 follow-up).
+ * per-server guard.
  */
 const LIVE_STATUSES = ['installing', 'starting', 'running', 'stopping'];
 
@@ -49,12 +47,11 @@ const depotUpdateBody = z
  * keep down.
  */
 const RESTARTABLE_STATUSES = new Set(['running', 'starting']);
-/** Depot progress sockets one caller may hold open at once (#1298). */
+/** Depot progress sockets one caller may hold open at once. */
 export const DEPOT_STREAMS_PER_CALLER = 4;
-/** Depot progress sockets this API process holds open at once (#1298). */
+/** Depot progress sockets this API process holds open at once. */
 const DEPOT_STREAMS_TOTAL = 32;
 
-/** The `depot:last_update` record written when an update run finishes. */
 const depotLastUpdateSchema = z.object({
   status: z.enum(['ok', 'failed']),
   error: z.string().optional(),
@@ -67,7 +64,7 @@ function parseBuildId(manifest: string): string | null {
 
 const depotRoutes: FastifyPluginAsync = async (app) => {
   // Each progress socket owns a duplicate Redis connection for its blocking
-  // XREAD, so the socket count is capped (#1298).
+  // XREAD, so the socket count is capped.
   const progressStreams = createStreamLimiter({
     perCaller: DEPOT_STREAMS_PER_CALLER,
     total: DEPOT_STREAMS_TOTAL,
@@ -115,7 +112,6 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
       }
       const { server_ids: serverIds } = parsed.data;
 
-      // Validate that all requested server IDs exist and are not deleted.
       const serversToStop: string[] = [];
       const serversSkipped: string[] = [];
       if (serverIds.length > 0) {
@@ -147,11 +143,9 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
         };
       }
 
-      // The depot is one volume mounted into every Squad container (#20
-      // follow-up, same hazard as server-update.ts): a container server not
-      // listed in server_ids keeps its live process mounted on the volume
-      // while phase 2 below rewrites it. Refuse unless every other live
-      // container server is explicitly included in server_ids.
+      // The depot is one volume mounted into every Squad container (same hazard as server-update.ts): a
+      // container server not listed in server_ids keeps its live process mounted while phase 2 rewrites
+      // it. Refuse unless every other live container server is explicitly included in server_ids.
       const requestedIds = new Set(serverIds);
       const liveServers = await app.db
         .select({ id: servers.id })
@@ -171,14 +165,13 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: 'servers_running', server_ids: unlistedLive.map((r) => r.id) });
       }
 
-      // Background orchestration: stop servers → update depot → restart servers.
       (async () => {
         const dedicated = app.makeBridgeClient();
         const stoppedIds: string[] = [];
 
         /**
          * Logs a per-server failure and mirrors it onto depot:progress as a
-         * stderr line (#143), so the operator watching the update sees which
+         * stderr line, so the operator watching the update sees which
          * server was left running or down. Publishing is best-effort.
          */
         async function reportServerFailure(sid: string, action: string, error: unknown) {
@@ -200,7 +193,7 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
          * Restart each stopped server by recreating its container from the
          * current server_settings. A server is marked `starting` only once one of them
          * actually launched it; otherwise it stays `stopped` and the failure
-         * is reported (#143).
+         * is reported.
          */
         async function restartServers(ids: string[]) {
           for (const sid of ids) {
@@ -225,7 +218,7 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
                 .containerInspect({ name: `squad-${sid}` })
                 .catch(() => null);
               // Recreated from the current settings: a plain `containerStart`
-              // would keep the ports and slots the container was created with (#320).
+              // would keep the ports and slots the container was created with.
               await runFreshServerContainer(app.bridge, sid, settings, existing !== null);
               await app.db
                 .update(servers)
@@ -246,8 +239,6 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           // ── Phase 1: stop the requested servers that are running ──
           for (const sid of serversToStop) {
             try {
-              // Best-effort: a dropped progress line must not skip the actual
-              // stop below, so its failure is logged, not thrown.
               await publishDepotProgressLine(
                 app.redis,
                 'stdout',
@@ -272,9 +263,8 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           }
 
           // ── Phase 2: run SteamCMD depot update ──
-          // Each progress line is awaited (not fired-and-forgotten): a silently
-          // dropped xadd would leave depot:last_update=ok even though a
-          // progress frame never made it to the stream.
+          // Each progress line is awaited: a silently dropped xadd would leave depot:last_update=ok though a
+          // progress frame never reached the stream.
           const steamCmdStreamWrites: Promise<void>[] = [];
           const steamCmdStreamWriteErrors: unknown[] = [];
           const { exit_code: exitCode } = await dedicated.depotUpdate((frame) => {
@@ -287,7 +277,6 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           });
           await Promise.all(steamCmdStreamWrites);
           if (steamCmdStreamWriteErrors.length > 0) throw steamCmdStreamWriteErrors[0];
-          // The bridge reports a failed SteamCMD run as a normal reply.
           if (exitCode !== 0) throw new Error(`steamcmd failed with exit code ${exitCode}`);
 
           // ── Phase 3: store build ID from manifest ──
@@ -362,23 +351,18 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
       }
       let closed = false;
       let lastId = '0';
-      // A blocking XREAD occupies the connection it runs on until data
-      // arrives or the block times out — issuing it on the shared app.redis
-      // singleton would queue every other route's Redis command behind it
-      // for up to 5s at a time. Each connection gets its own duplicate,
-      // matching the pattern in plugins/live-bus.ts.
-      // XREAD BLOCK 5000 outlives the shared client's command timeout, so
-      // this connection waits for replies without one.
+      // A blocking XREAD occupies its connection until data arrives or the block times out, so issuing it
+      // on the shared app.redis singleton would queue every other route's commands behind it. Each socket
+      // gets its own duplicate (as in plugins/live-bus.ts); XREAD BLOCK 5000 outlives the shared client's
+      // command timeout, so this connection waits for replies without one.
       const redis = app.redis.duplicate({ commandTimeout: undefined });
       redis.on('error', () => {
         // connection lost; the read loop's catch block ends the socket.
       });
 
-      // Sends one stream entry. Entries written by publishDepotProgressDone
-      // (`stream: 'event'`) carry a pre-encoded {done,final,error?} object and
-      // are forwarded verbatim; returns true for those so the caller can tell
-      // a terminal frame was sent. Ordinary stdout/stderr lines are wrapped
-      // and always return false.
+      // Sends one stream entry. Entries from publishDepotProgressDone (`stream: 'event'`) carry a
+      // pre-encoded {done,final,error?} object and are forwarded verbatim (returns true: a terminal frame
+      // was sent); stdout/stderr lines are wrapped and return false.
       function sendEntry(kv: string[]): boolean {
         const idx = kv.indexOf('text');
         if (idx < 0) return false;
@@ -389,7 +373,7 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           return true;
         }
         // A watcher that stops reading is dropped rather than buffering the
-        // SteamCMD output in the API process (#1297).
+        // SteamCMD output in the API process.
         sendUnlessStalled(
           socket,
           JSON.stringify({ ts: new Date().toISOString(), stream, message: text }),
@@ -399,13 +383,10 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
 
       void (async () => {
         try {
-          // Backfill may span a prior, already-finished run followed by the
-          // run the client just triggered — a 'done' seen here isn't
-          // necessarily current, so it's forwarded (for context) but never
-          // treated as terminal. Only 'done' frames seen live, after
-          // `backfill_complete`, end the connection.
-          // Newest 500 entries (XREVRANGE, restored to chronological order) so
-          // a long history never resumes the live tail from an old run.
+          // Backfill may span a prior, finished run followed by the run the client just triggered, so a 'done'
+          // seen here is forwarded for context but never terminal; only 'done' frames seen live, after
+          // `backfill_complete`, end the connection. Newest 500 entries (XREVRANGE, restored to chronological
+          // order) so a long history never resumes the live tail from an old run.
           const newestFirst = (await redis.xrevrange(
             DEPOT_PROGRESS_STREAM,
             '+',
@@ -420,11 +401,9 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
           }
           socket.send(JSON.stringify({ backfill_complete: true }));
 
-          // If no update is running right now, the run the client just
-          // triggered may have already finished (or none is in flight at
-          // all) between their POST and this WS connecting — synthesize a
-          // terminal frame from the last known result instead of blocking
-          // on a live event that will never arrive.
+          // If no update is running, the run the client just triggered may have finished between their POST
+          // and this WS connecting: synthesize a terminal frame from the last known result instead of
+          // blocking on an event that will never arrive.
           const updating = await redis.get(DEPOT_LOCK_KEY);
           if (!updating) {
             const lastUpdateRaw = await redis.get('depot:last_update');
@@ -469,7 +448,6 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
             }
           }
         } catch {
-          // socket gone
         } finally {
           redis.disconnect();
         }

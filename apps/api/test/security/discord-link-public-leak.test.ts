@@ -1,5 +1,5 @@
 /**
- * DISCORD-4 (#151) regression guard: the Discord identity captured by the
+ * Regression guard: the Discord identity captured by the
  * OAuth link flow is panel-only data. It must never reach an unauthenticated
  * or federation-facing surface — `public-stats`, `public-clans`, or
  * `public-banlist`. The runtime half drives the real routes with a linked

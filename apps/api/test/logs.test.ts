@@ -327,7 +327,7 @@ describe('GET /api/v1/logs — sources and tail cursor', () => {
     return id;
   }
 
-  // #781: config-sync writes source code C; the route used to drop it from src=.
+  // config-sync writes source code C; the route must not drop it from src=.
   it('filters by the config-sync source code (src=C)', async () => {
     await append(
       encodeLogEntry({ source: 'config-sync', level: 'info', msg: 'admins.cfg synced' }),
@@ -344,7 +344,7 @@ describe('GET /api/v1/logs — sources and tail cursor', () => {
     expect(entries.every((e) => e.source === 'config-sync')).toBe(true);
   });
 
-  // #778/#779: the cursor must follow the scanned stream, not the filtered
+  // The cursor must follow the scanned stream, not the filtered
   // result, or a filter that matches nothing in a window stalls the tail.
   it('returns a cursor that advances past entries the filter drops', async () => {
     const token = `cursor-probe-${Date.now()}`;

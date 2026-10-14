@@ -220,11 +220,8 @@ describeIfDb('GET /api/v1/users — HTTP integration', () => {
     expect(found).toBeUndefined();
   });
 
-  // Regression tests for finding #358: the `q` search used to compare a
-  // merely lower-cased/trimmed query against canonical_name_normalized
-  // (which strips clan tags via normalizePlayerName) and never escaped `%`/
-  // `_` for LIKE, so `_` matched "any character" and clan-tag-prefixed names
-  // never matched.
+  // Regression: the `q` search must normalise like canonical_name_normalized (clan tags stripped) and escape
+  // `%`/`_` for LIKE; otherwise `_` matched any character and clan-tag-prefixed names never matched.
   it('matches a clan-tag-prefixed name via a plain-nickname query', async () => {
     const cookie = await loginAsOwner(h);
     const steamId = testSteamId(710011);
@@ -270,12 +267,11 @@ describeIfDb('GET /api/v1/users — HTTP integration', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json() as Array<{ steam_id64: string }>;
     expect(body.some((u) => u.steam_id64 === String(underscoreSteam))).toBe(true);
-    // Before the fix, "_" matched any character, so "clanXtag" would also
-    // match a "clan_tag" query — it must not.
+    // `_` must not match any character: "clanXtag" must not match a "clan_tag" query.
     expect(body.some((u) => u.steam_id64 === String(otherSteam))).toBe(false);
   });
 
-  // #357: the list used to return every role-holder in one response.
+  // The list must be paginated, not return every role-holder in one response.
   it('pages through role-holders with limit and a keyset cursor header', async () => {
     const cookie = await loginAsOwner(h);
     const pagedRoleId = uuidv7();

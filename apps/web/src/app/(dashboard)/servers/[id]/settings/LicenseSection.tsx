@@ -35,7 +35,6 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
     container?.started_at ?? null,
   );
 
-  // Каждое перечитывание сервера приносит актуальный ID лицензии.
   useEffect(() => {
     setLicenseId(license?.license_id ?? '');
   }, [license]);

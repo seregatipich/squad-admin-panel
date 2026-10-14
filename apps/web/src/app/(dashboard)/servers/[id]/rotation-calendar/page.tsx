@@ -60,7 +60,6 @@ const WEEKDAY_LABELS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 /** Mirrors the scheduled-tasks API: an instant older than this is "in the past". */
 const PAST_TOLERANCE_MS = 60_000;
 
-/** Служебный ярлык над значением — единственное место, где §1 допускает капслок. */
 const CHIP_LABEL = 'text-2xs uppercase tracking-[0.06em] text-ink-3';
 
 function emptyForm(date: Date, layer: string): FormState {
@@ -126,8 +125,6 @@ export default function RotationCalendarPage({ params }: { params: Promise<{ id:
     return end;
   }, [weekStart]);
 
-  // The layer catalog does not vary per week: fetched once on mount, not on
-  // every week switch or mutation.
   useEffect(() => {
     const controller = new AbortController();
     apiFetch<{ rows: LayerOption[] }>('/api/v1/layers', { signal: controller.signal })
@@ -310,7 +307,6 @@ export default function RotationCalendarPage({ params }: { params: Promise<{ id:
     }
   }
 
-  /** Every edit to the profiles draft goes through here so it marks the draft dirty. */
   function updateProfiles(updater: (current: ProfileDraft[]) => ProfileDraft[]) {
     profilesDirtyRef.current = true;
     setProfiles(updater);

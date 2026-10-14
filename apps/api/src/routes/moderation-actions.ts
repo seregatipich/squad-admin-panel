@@ -55,10 +55,9 @@ const actionBody = z.object({
   ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').default('0'),
   source: z.enum(['player_card', 'live_players']).default('player_card'),
   /**
-   * Evidence (MOD-3, #60): ids of existing, non-deleted `media_files` rows to
-   * attach to the resulting ledger row. Stored as `media_links` — the
-   * canonical polymorphic evidence store (VIDEO-2, #158) — never as a column
-   * on `moderation_actions`.
+   * Ids of existing, non-deleted `media_files` rows to attach as evidence to the resulting ledger
+   * row. Stored as `media_links` (the canonical polymorphic evidence store), never as a column on
+   * `moderation_actions`.
    */
   evidence_media_ids: z.array(z.guid()).max(EVIDENCE_MAX).default([]),
 });
@@ -252,7 +251,7 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * server's `Bans.cfg` (read-verify-write, retried up to
  * {@link MAX_BANS_CFG_ATTEMPTS} times against a racing concurrent edit before
  * giving up), marks every active ban row for that player+server reverted,
- * inserts an `unban` ledger row and publishes its EVT-1 envelope.
+ * inserts an `unban` ledger row and publishes its event envelope.
  *
  * A file with no matching line, or no `Bans.cfg` at all, is left untouched —
  * no write is attempted — but the ledger is still updated, since the
@@ -264,10 +263,10 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * including the read that verifies a write, aborts with
  * `bans_cfg_unavailable` before the ledger is touched: an unreadable file is
  * not an empty one, and reverting the ledger then would leave the player
- * banned in game while the panel reports them unbanned (#40, #206).
+ * banned in game while the panel reports them unbanned.
  *
  * Shared by the player-card revert route below and the appeal-approval path
- * (MOD-5, `appeals.ts`) — an approved appeal *is* an unban, and there must be
+ * (`appeals.ts`) — an approved appeal *is* an unban, and there must be
  * exactly one implementation of this `Bans.cfg` surgery.
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`, `app.bridge`).
@@ -378,19 +377,15 @@ export async function unbanPlayerOnServer(
 }
 
 /**
- * Moderation history and enforcement routes: the per-player ledger
- * (`moderation_actions`) that backs the "moderation history" block on the
- * player card, plus (MOD-2, #59) the write path that actually performs
- * warn/kick/ban from the panel and the revert path that unbans a player —
- * removing their line(s) from `Bans.cfg` and marking their ban rows
- * reverted. Gated on `panel_access`; the write and revert routes
- * additionally require the role's live-Squad `kick`/`ban` permission.
+ * Moderation history and enforcement routes: the per-player ledger (`moderation_actions`) that
+ * backs the "moderation history" block on the player card, the write path that performs
+ * warn/kick/ban from the panel, and the revert path that unbans a player by removing their line(s)
+ * from `Bans.cfg` and marking their ban rows reverted. Gated on `panel_access`; the write and
+ * revert routes additionally require the role's live-Squad `kick`/`ban` permission.
  *
- * Evidence (MOD-3, #60) rides along on the write path — `evidence_media_ids`
- * in the body becomes `media_links` rows with `entity_type='moderation_action'`
- * — and comes back out on every read as `evidence[]`/`evidence_count`. The
- * link table is the canonical store (VIDEO-2, #158); `moderation_actions`
- * itself carries no evidence column.
+ * Evidence rides along on the write path: `evidence_media_ids` in the body becomes `media_links`
+ * rows with `entity_type='moderation_action'` and comes back out on every read as
+ * `evidence[]`/`evidence_count`. `moderation_actions` itself carries no evidence column.
  */
 const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -441,7 +436,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Enforces a warn/kick/ban from the player card (or, per `source`, the
    * live-players list) through `enforceModerationAction`: an RCON command
-   * via worker-rcon, then the ledger row and EVT-1 publish, only once the
+   * via worker-rcon, then the ledger row and event publish, only once the
    * command is confirmed applied.
    */
   fast.post(
@@ -558,7 +553,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Unbans a player from the player card, delegating the whole operation to
    * {@link unbanPlayerOnServer}: `Bans.cfg` line removal, ledger revert,
-   * `unban` row and EVT-1 publish. Answers `409 bans_cfg_conflict` when a
+   * `unban` row and event publish. Answers `409 bans_cfg_conflict` when a
    * concurrent editor kept winning the read-verify-write race.
    */
   fast.post(
@@ -593,7 +588,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         targetId: target.playerId,
         before: { moderation_action_id: target.id },
       };
-      // Rule bans (`name_ban`/`ip_ban`, BANIP-1) never wrote a Bans.cfg line,
+      // Rule bans (`name_ban`/`ip_ban`) never wrote a Bans.cfg line,
       // so `unbanPlayerOnServer` does not apply: reverting means deactivating
       // the rule named by `context.rule_id` plus the usual ledger marks.
       const isRuleBan = target.actionType === 'name_ban' || target.actionType === 'ip_ban';

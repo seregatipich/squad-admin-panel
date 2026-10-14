@@ -3,19 +3,8 @@ import { boolean, check, integer, pgTable, smallint, timestamp, uuid } from 'dri
 import { players } from './players.js';
 
 /**
- * balancer_settings (GAME-2, #81): the singleton rules row for the team
- * balancer review surface. One row, `id = 1`, modelled on `economy_settings`.
- *
- * The three `*_threshold` columns are the imbalance triggers the panel
- * evaluates against an ingested snapshot's `signals` blob (see
- * `evaluateBalancerSignals` in `@squad/shared-types`). `quorum`,
- * `pass_threshold_pct` and `require_moderator_veto` describe the runtime vote
- * model that SquadJS owns — the panel stores and displays them so operators
- * configure one place, but does not run a vote itself. `prefer_squad_grouping`
- * and `player_level_enabled` control which proposal granularity the review UI
- * offers.
- *
- * Nothing here enables a live team change: #81 is review/configuration only.
+ * balancer_settings: the singleton rules row for the team balancer review surface. One row, `id =
+ * 1`, modelled on `economy_settings`.
  */
 export const balancerSettings = pgTable(
   'balancer_settings',

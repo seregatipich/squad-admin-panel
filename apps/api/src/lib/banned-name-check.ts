@@ -8,9 +8,8 @@ import {
 /**
  * Wall-clock budget for one regex rule against one nickname. Same value as the
  * log-ingest matcher (`apps/workers/src/log-ingest/banname/matcher.ts`): stored
- * patterns are operator-supplied and the nickname is caller-supplied, so a
- * pattern the safety check still accepts can spend ~100 ms backtracking, and the
- * check route would stall the event loop once per such rule.
+ * patterns are operator-supplied, so a pattern the safety check accepts can
+ * still spend ~100 ms backtracking and stall the event loop once per such rule.
  */
 export const REGEX_MATCH_TIMEOUT_MS = 50;
 
@@ -57,11 +56,11 @@ export interface BoundedBannedNameMatchOptions {
 
 /**
  * {@link findBannedNameRuleMatch} with the regex tier run under a time limit:
- * the same evaluation order (exact, substring, then regex, first match wins,
- * unsafe or invalid regex rules never match), but every regex rule is evaluated
- * with a per-rule and a total wall-clock budget, like the log-ingest matcher.
- * A rule that exceeds its budget counts as not matching and is reported through
- * `onRegexTimeout`, so one pathological rule never hides the rules after it.
+ * same evaluation order (exact, substring, then regex, first match wins, unsafe
+ * or invalid regex rules never match), but every regex rule gets a per-rule and
+ * a total wall-clock budget. A rule that exceeds it counts as not matching and
+ * is reported through `onRegexTimeout`, so one pathological rule never hides the
+ * rules after it.
  *
  * @param rules - Active rules, pre-sorted by `created_at` then `id`.
  * @param nickname - The nickname to check.

@@ -47,7 +47,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
   fast.post(
     '/api/v1/auth/logout',
     {
-      // VIPSUB-5 (#171): a self-service session must always be able to end itself.
+      // A self-service session must always be able to end itself.
       config: { audit: { action: 'user.logout', resource: 'session' }, selfService: true },
     },
     async (req, reply) => {
@@ -68,16 +68,15 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  // VIPSUB-5 (#171): `selfService` because the web DAL's `requireSession()`
-  // reads this route on every render, including the `(me)` self-service layout.
-  // The response is entirely self-scoped and its capability set is frozen for
-  // this batch — a self-service player simply sees their (empty) permissions.
+  // `selfService` because the web DAL's `requireSession()` reads this route on every render,
+  // including the `(me)` self-service layout. The response is entirely self-scoped: a self-service
+  // player simply sees their (empty) permissions.
   fast.get(
     '/api/v1/me',
     { schema: { response: { 200: meResponse } }, config: { audit: false, selfService: true } },
     async (req) => {
       const user = requestUser(req);
-      // ECON-5 (#165): the web nav hides economy-gated pages on this flag.
+      // The web nav hides economy-gated pages on this flag.
       const economyRow = await loadEconomySettings(app.db);
       return {
         player_id: user.playerId,
@@ -91,10 +90,10 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         can_manage_issues: user.permissions.canManageIssues,
         can_manage_economy: user.permissions.canManageEconomy,
         can_handle_reports: user.permissions.canHandleReports,
-        // The media settings switch is disabled up front without it (#157).
+        // The media settings switch is disabled up front without it.
         can_manage_media: user.permissions.canManageMedia,
-        // Combat routes gate on this role flag, not a catalogue key; the player
-        // card skips its combat tabs (and their requests) without it (#157).
+        // Combat routes gate on this role flag, not a catalogue key; the player card skips its combat tabs
+        // (and their requests) without it.
         combat_view: user.permissions.combatView,
         economy_enabled: economyRow?.economyEnabled ?? false,
       };

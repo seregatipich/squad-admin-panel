@@ -228,19 +228,12 @@ describe('match combat-log links', () => {
   });
 
   /*
-   * MATCHES-590 regression: combat-log's `custom` preset parses `from`/`to`
-   * as *local* calendar dates (`parseDateInput` → `new Date(y, m-1, d)`), so
-   * the href must be built from the viewer's local date, not the UTC one. A
-   * viewer in UTC+3 opening a match that runs 2026-09-25T22:30Z–23:40Z (i.e.
-   * locally 2026-09-26, 01:30–02:40) must get `from=to=2026-09-26`, not the
-   * UTC date `2026-09-25` — that range would exclude the match's own events
-   * entirely (they all occurred after 2026-09-26T00:00 local).
+   * combat-log's `custom` preset parses `from`/`to` as *local* calendar dates, so the href must
+   * use the viewer's local date, not the UTC one: a UTC+3 viewer opening a match that ends
+   * 23:40Z must get the next local day, otherwise the range excludes the match's own events.
    *
-   * A UTC+3 viewer is simulated independently of the machine's timezone: the
-   * `Date` constructor is replaced by a subclass whose local calendar getters
-   * report the UTC calendar fields of the instant shifted three hours forward,
-   * which is exactly what a genuine UTC+3 viewer's local getters return. The
-   * epoch itself is untouched, so the result does not depend on `process.env.TZ`.
+   * UTC+3 is simulated independently of the machine timezone by a `Date` subclass whose local
+   * getters report the UTC fields shifted three hours forward; the epoch is untouched.
    */
   it('uses the viewer local date, not the UTC date, for a match crossing local midnight', () => {
     const RealDate = Date;

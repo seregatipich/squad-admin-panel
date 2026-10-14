@@ -7,9 +7,6 @@ import alertRulesRoutes from '../src/routes/alert-rules.js';
 /**
  * The per-type config checks of POST/PUT /api/v1/alert-rules must mirror what
  * worker-log-ingest accepts (`apps/workers/src/log-ingest/alerts/store.ts`):
- * a stored rule the worker's schema rejects is skipped and silently never
- * fires. The database stub answers the PUT's type lookup and fails the test
- * if a write is attempted, so every case here must be refused before storage.
  */
 async function buildApp(storedType = 'unusual_activity'): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });

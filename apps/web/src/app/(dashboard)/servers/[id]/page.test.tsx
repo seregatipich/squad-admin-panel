@@ -66,7 +66,6 @@ function serverResponseFixture(status: string, extra: Record<string, unknown> = 
   };
 }
 
-/** Отдаёт сервер (по умолчанию остановленный) и пустые права; всё остальное — ошибка теста. */
 function stubServerFetch(
   status = 'stopped',
   extra: Record<string, unknown> = {},
@@ -116,7 +115,6 @@ describe('ServerDetailPage', () => {
   });
 
   it('puts the live roster below the alert banners', async () => {
-    // Баннер аварии обязан остаться выше списка на сто строк.
     stubServerFetch('running', { crash_loop: true });
 
     await act(async () => {
@@ -136,8 +134,6 @@ describe('ServerDetailPage', () => {
   });
 
   it('не показывает карточку «Состояние»: ни статусов, ни кнопок жизненного цикла', async () => {
-    // Сидинг, «виден в Steam», аптайм и прочие статусы с обзора убраны, а
-    // старт/стоп/удаление переехали в «Настройки».
     stubServerFetch('stopped', {
       crash_loop: false,
       seeding: {
@@ -202,7 +198,6 @@ describe('ServerDetailPage', () => {
   });
 
   it('не показывает ряд плиток со сводкой (игроки, тикрейт, CPU/RAM)', async () => {
-    // Те же числа читаются в ростере — дублирующий ряд убран.
     stubServerFetch('running');
 
     await act(async () => {
@@ -294,7 +289,6 @@ describe('ServerDetailPage — внешний сервер', () => {
         throw new Error(`unexpected fetch: ${url}`);
       }),
     );
-    // Никакого WebSocket к docker logs у внешнего сервера быть не должно.
     const wsCtor = vi.fn();
     vi.stubGlobal('WebSocket', wsCtor);
 
@@ -430,7 +424,6 @@ describe('ServerDetailPage — живой лог контейнера (#1239)', 
   });
 });
 
-/** Lets the panel's frame batch (250 ms) reach state. */
 async function flushLogFrames() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -492,9 +485,8 @@ describe('ServerDetailPage — поток журнала контейнера', 
     await flushLogFrames();
     expect(logConsoleProps.current?.lines).toHaveLength(2);
 
-    // A reconnect always re-backfills the last 200 lines server-side; the
-    // client buffer must reset to empty rather than append on top of what
-    // is already there, or every reconnect would duplicate up to 200 lines.
+    // A reconnect re-backfills the last 200 lines server-side, so the client buffer must reset
+    // to empty rather than append on top of them.
     vi.useFakeTimers();
     try {
       await act(async () => {
@@ -551,11 +543,9 @@ describe('ServerDetailPage — поток журнала контейнера', 
     });
     expect(logConsoleProps.current?.live).toBe(true);
 
-    // The stale socket's own handlers, captured before the switch, must be
-    // no-ops now that `wsRef.current` points at `fresh` — otherwise its
-    // eventual onclose would flip `live` back off and schedule a second,
-    // redundant reconnect, and its onmessage would keep appending duplicate
-    // lines from a connection the operator can no longer see.
+    // The stale socket's own handlers, captured before the switch, must be no-ops now that
+    // `wsRef.current` points at `fresh`: its eventual onclose would otherwise flip `live` off and
+    // schedule a redundant reconnect, and its onmessage would append duplicate lines.
     await act(async () => {
       staleOnMessage?.({ data: JSON.stringify({ message: 'from stale socket' }) });
       staleOnClose?.({ code: 1000, wasClean: true });
@@ -672,8 +662,6 @@ describe('ServerDetailPage — опрос состояния сервера (#63
       await act(async () => {
         await vi.advanceTimersByTimeAsync(9000);
       });
-      // Three POLL_INTERVAL_MS ticks elapsed with the tab hidden: none of
-      // them should have reached the network.
       expect(serverFetches(fetchMock)).toBe(before);
 
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
@@ -704,9 +692,8 @@ describe('ServerDetailPage — опрос состояния сервера (#63
           json: async () => serverResponseFixture('running'),
         } as Response);
       }
-      // The second tick's request never resolves within this test, modeling
-      // a slow docker-stats call the poller must not pile another request
-      // behind.
+      // The second tick's request never resolves, modeling a slow docker-stats call the poller
+      // must not pile another request behind.
       return new Promise<Response>((resolve) => {
         resolveSecond = () =>
           resolve({ ok: true, json: async () => serverResponseFixture('running') } as Response);
@@ -728,8 +715,6 @@ describe('ServerDetailPage — опрос состояния сервера (#63
       });
       expect(calls).toBe(2);
 
-      // A further two ticks must not start a third request while the second
-      // is still in flight.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(6000);
       });

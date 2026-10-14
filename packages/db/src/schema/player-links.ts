@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
-/** Admin-decided classification of a confirmed/rejected `player_links` pair (ALT-2, issue #120). */
+/** Admin-decided classification of a confirmed/rejected `player_links` pair. */
 export const PLAYER_LINK_TYPES = ['alt', 'family_share', 'same_household', 'unrelated'] as const;
 export type PlayerLinkType = (typeof PLAYER_LINK_TYPES)[number];
 
@@ -19,17 +19,13 @@ export const PLAYER_LINK_STATUSES = ['confirmed', 'rejected'] as const;
 export type PlayerLinkStatus = (typeof PLAYER_LINK_STATUSES)[number];
 
 /**
- * Manually confirmed/rejected relationships between two player accounts —
- * the durable verdict layer on top of the ALT-1 candidate engine
- * (`apps/api/src/routes/player-alt-candidates.ts`), which only ever produces
- * ephemeral, re-computed suggestions. An undirected edge with no duplicates:
- * `player_a_id`/`player_b_id` are stored in canonical order
- * (`player_a_id < player_b_id`, enforced by `player_links_pair_order_chk`)
- * so a confirmation made from either side of the pair lands on the same
- * row, and `player_links_pair_key` rejects a second decision for the same
- * pair with a unique-violation the route surfaces as 409. There is no
- * DELETE — rejecting a previously confirmed pair (or vice versa) is a
- * `status` update via PATCH, keeping the decision history intact.
+ * Manually confirmed/rejected relationships between two player accounts — the durable verdict layer
+ * on top of the candidate engine (`apps/api/src/routes/player-alt-candidates.ts`), which only ever
+ * produces ephemeral, re-computed suggestions. An undirected edge with no duplicates:
+ * `player_a_id`/`player_b_id` are stored in canonical order (`player_a_id < player_b_id`, enforced
+ * by `player_links_pair_order_chk`) so a confirmation made from either side of the pair lands on
+ * the same row, and `player_links_pair_key` rejects a second decision for the same pair with a
+ * unique-violation the route surfaces as 409.
  */
 export const playerLinks = pgTable(
   'player_links',
@@ -43,7 +39,10 @@ export const playerLinks = pgTable(
       .references(() => players.id, { onDelete: 'cascade' }),
     linkType: text('link_type').notNull(),
     status: text('status').notNull(),
-    /** Signals snapshot from the ALT-1 candidate row at decision time (score, confidence, shared IPs/names). */
+    /**
+     * Signals snapshot from the candidate row at decision time (score, confidence, shared
+     * IPs/names).
+     */
     evidenceSnapshot: jsonb('evidence_snapshot'),
     note: text('note'),
     createdBy: uuid('created_by').references(() => players.id, { onDelete: 'set null' }),

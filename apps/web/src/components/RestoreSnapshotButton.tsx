@@ -23,10 +23,6 @@ interface Props {
  * so it is gated by a strong typed confirmation: the operator must type the
  * snapshot's short id, which is then sent as the `confirm` token the API
  * re-checks. Modeled on {@link DockerPruneButton}'s modal state machine.
- *
- * Ввод строки теперь ведёт сам {@link AlertDialog} (`challenge`), поэтому
- * барьер здесь ровно тот же, что у остальных необратимых операций панели, а
- * окно получило ловушку фокуса и Escape нативного `<dialog>`.
  */
 export function RestoreSnapshotButton({
   shortId,

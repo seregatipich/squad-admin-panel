@@ -9,13 +9,9 @@
  * - a one-off row never fires again once the cursor is set.
  */
 export interface ScheduleEdit {
-  /** The start time or the recurrence actually changed. */
   scheduleChanged: boolean;
-  /** The row goes from disabled to enabled. */
   reenabled: boolean;
-  /** The row is recurring after the edit. */
   recurring: boolean;
-  /** Time of the edit. */
   now: Date;
 }
 

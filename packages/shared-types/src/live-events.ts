@@ -5,7 +5,6 @@
  * defined once, here. A change to a payload is a change to both sides at compile time.
  */
 
-/** Chat channels the panel archives. */
 export type ChatChannel = 'ChatAll' | 'ChatTeam' | 'ChatSquad' | 'ChatAdmin';
 
 /** One chat line, as pushed in `chat.message` and returned by the chat archive routes. */
@@ -23,7 +22,6 @@ export interface ChatMessageLiveView {
   source: 'log' | 'rcon' | 'panel';
 }
 
-/** A staff note on a player, as pushed in `player.note.*`. */
 export interface PlayerNoteLiveView {
   id: string;
   player_id: string;
@@ -111,7 +109,7 @@ export type LiveEvent =
       };
     }
   | {
-      /** A note was edited; carries the whole edited note (#449). */
+      /** A note was edited; carries the whole edited note. */
       type: 'note.updated';
       ts: string;
       data: {
@@ -120,7 +118,7 @@ export type LiveEvent =
       };
     }
   | {
-      /** A note was (soft-)deleted (#449). */
+      /** A note was (soft-)deleted. */
       type: 'note.deleted';
       ts: string;
       data: { player_id: string; note_id: string };
@@ -283,9 +281,8 @@ export type LiveEvent =
     }
   | {
       /**
-       * A file arrived through a one-time delegated-upload link (VIDEO-3,
-       * #159). `player_id` is the admin who minted the token, and `live.ts`
-       * delivers the frame only to that admin's own sockets.
+       * A file arrived through a one-time delegated-upload link. `player_id` is the admin who minted
+       * the token; `live.ts` delivers the frame only to that admin's own sockets.
        */
       type: 'media.uploaded';
       ts: string;

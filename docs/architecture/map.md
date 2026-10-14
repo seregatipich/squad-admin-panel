@@ -38,7 +38,7 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 16)
 | `apps/workers` | One package (`@squad/workers`): one deployable per `src/<worker>/`, its tests in `test/<worker>/`; `test/_shared` holds the shared contract test |
 | `apps/bridge` | Go host daemon (`cmd/panel-host-bridge`, `internal/{auth,fsx,handlers,metrics,rpc,runner,sysd,validate}`) |
 | `packages/` | `db`, `shared-types`, `shared-config`, `diag`, `bridge-client`, `chat-ingest`, `steam-api` |
-| `docker/` | Dockerfiles (`api`, `web`, `worker`, `restic`, ...), `compose.yml` and `compose.stand.yml`, Caddy configs, `rnsquadjs/` sidecar overlay |
+| `docker/` | Dockerfiles (`api`, `web`, `worker`, `restic`, ...), `compose.base.yml` (every service) extended by `compose.yml` (install) and `compose.stand.yml` (dev stand), `compose.local.yml` (local dev overlay), the `Caddyfile` of both, `rnsquadjs/` sidecar overlay ([deployment.md](../operations/deployment.md#compose-files)) |
 | `scripts/` | Operations scripts (install, deploy, restore, verify) and their contract tests |
 | `docs/` | This documentation tree; table of contents in [docs/README.md](../README.md) |
 

@@ -1,7 +1,6 @@
 /**
  * Reading the domain event streams (`events:global`, `events:server:<id>`) as a Redis consumer
- * group: the helpers every stream consumer needs, kept in one place so a fix reaches all of them
- * (the sidecar shadow stream bug, #16, once had to be fixed in several copies).
+ * group: the helpers every stream consumer needs, kept in one place so a fix reaches all of them.
  */
 import { type EventEnvelope, eventEnvelope, STREAM_NAME } from '@squad/shared-types';
 import type { Redis } from 'ioredis';
@@ -9,8 +8,7 @@ import type { Redis } from 'ioredis';
 /**
  * A live per-server stream is exactly `events:server:<id>`. The SCAN pattern `events:server:*`
  * also matches the RNSquadJS sidecar's shadow copy `events:server:<id>:shadow`, which must never
- * be consumed: it duplicates events the live stream already carries under different `event_id`s
- * (#16).
+ * be consumed: it duplicates events the live stream already carries under different `event_id`s.
  */
 export const LIVE_SERVER_STREAM = /^events:server:[^:]+$/;
 

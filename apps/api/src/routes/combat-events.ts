@@ -32,7 +32,6 @@ const filterShape = {
   victimName: z.string().trim().min(1).max(128).optional(),
   weapon: z.string().trim().min(1).max(128).optional(),
   teamkillsOnly: boolFlag.optional(),
-  /** `true` drops teamkill events (the "kills" view; teamkills have their own). */
   excludeTeamkills: boolFlag.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -277,7 +276,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           : null,
         // The count is the same for every page of one filter set, so it is
         // computed for the first page only; cursor pages answer null and the
-        // client keeps the first page's value (#144).
+        // client keeps the first page's value.
         approxTotal: query.cursor ? null : await approxTotal(query, baseWhere),
       };
     },

@@ -164,7 +164,6 @@ describe('RotationCalendarPage', () => {
     if (!addEntryButton) throw new Error('add entry button not found');
     fireEvent.click(addEntryButton);
     expect(await screen.findByText('Новая смена')).toBeInTheDocument();
-    // The default time sits on a day of the current week, which may be past.
     fireEvent.change(screen.getByLabelText('Время (UTC)'), {
       target: { value: '2099-01-01T10:00' },
     });
@@ -320,8 +319,7 @@ describe('RotationCalendarPage', () => {
     fireEvent.change(screen.getByLabelText('Название профиля'), {
       target: { value: 'Unsaved edit' },
     });
-    // Toggling an entry re-runs load(), which used to always overwrite the
-    // profiles draft from the server response.
+    // Toggling an entry re-runs load(), which must not overwrite the profiles draft.
     fireEvent.click(screen.getByRole('button', { name: 'выключить' }));
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true),
@@ -350,9 +348,8 @@ describe('RotationCalendarPage', () => {
     expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
 
     cleanup();
-    // The layer catalog is fetched independently of the calendar (#638), so a
-    // layers failure must surface without a healthy calendar response being
-    // mistaken for one.
+    // The layer catalog is fetched independently of the calendar, so a layers failure must
+    // surface without a healthy calendar response being mistaken for one.
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
@@ -503,8 +500,7 @@ describe('RotationCalendarPage — disabled entries stay visible (#634)', () => 
     fireEvent.click(screen.getByRole('button', { name: 'выключить' }));
     await waitFor(() => expect(enabled).toBe(false));
 
-    // Disabled — must still be on the grid, labelled and re-enableable, not
-    // silently gone (entriesInRange used to drop it here entirely).
+    // Disabled — must still be on the grid, labelled and re-enableable.
     expect(await screen.findByText('Выключено')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Yehorivka RAAS v11/ })).toBeInTheDocument();
     const enableButton = await screen.findByRole('button', { name: 'включить' });

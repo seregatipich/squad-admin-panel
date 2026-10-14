@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
-// LEAD-7 (#178): season management. Mutations are gated on can_edit_roles,
-// which GET /api/v1/me does not expose, so the page self-hides its controls on
-// a 403 instead of reading a capability boolean.
+// Mutations are gated on can_edit_roles, which GET /api/v1/me does not expose, so the page self-hides its controls on a 403.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -36,9 +34,7 @@ const FROZEN = {
   finalized: true,
 };
 
-// Closed but not yet finalized: `worker-scheduler`'s finalization tick only
-// picks up `status='active'` seasons, so a manually closed season can stay
-// `finalized: false` indefinitely (#721).
+// Closed but not finalized: `worker-scheduler` only finalizes `status='active'` seasons, so a manually closed season can stay `finalized: false`.
 const CLOSED_NOT_FINALIZED = {
   id: 'season-closed',
   name: 'Весна 2026',

@@ -1,17 +1,16 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /**
- * HMAC signing for the GAME-2 (#81) inbound balancer-proposal webhook.
+ * HMAC signing for the inbound balancer-proposal webhook.
  *
  * The producer signs `"<timestamp>.<canonical JSON of the body>"` with a shared
- * secret and sends the digest in `x-balancer-signature` alongside `x-balancer-timestamp`.
- * Canonicalisation (recursively sorted object keys, array order preserved)
- * makes the digest independent of the producer's JSON key ordering. Binding
- * the timestamp into the MAC means a captured signature cannot be moved onto a
- * different timestamp, and {@link verifyBalancerProposalSignature} rejects a
- * timestamp outside {@link BALANCER_SIGNATURE_TOLERANCE_SECONDS} of the
- * receiver's clock, so a captured request can only be replayed within that
- * window (where a redelivery is idempotent on `source_snapshot_id` anyway).
+ * secret and sends the digest in `x-balancer-signature` alongside
+ * `x-balancer-timestamp`. Canonicalisation (recursively sorted object keys, array
+ * order preserved) makes the digest independent of the producer's key ordering.
+ * The timestamp is bound into the MAC and
+ * {@link verifyBalancerProposalSignature} rejects one outside
+ * {@link BALANCER_SIGNATURE_TOLERANCE_SECONDS}, so a captured request can only be
+ * replayed within that window (redelivery is idempotent on `source_snapshot_id`).
  */
 
 export function canonicalJson(value: unknown): string {
@@ -40,7 +39,7 @@ const BALANCER_SIGNATURE_TOLERANCE_SECONDS = 300;
 
 /**
  * Constant-time check of a received signature that also enforces timestamp
- * freshness (replay protection, #36). Accepts the digest with or without the
+ * freshness. Accepts the digest with or without the
  * `sha256=` prefix and returns `false` — never throws — for a missing header,
  * an unparseable timestamp, a timestamp more than `toleranceSeconds` away from
  * `now`, a malformed hex string or a length mismatch.

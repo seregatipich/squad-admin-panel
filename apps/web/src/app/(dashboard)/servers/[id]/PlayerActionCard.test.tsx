@@ -180,7 +180,6 @@ describe('PlayerActionCard — клавиатура вкладок (APG Tabs)', 
     ).getAllByRole('tab');
     const first = tabs[0] as HTMLElement;
     const second = tabs[1] as HTMLElement;
-    // «История» — последняя вкладка и открыта по умолчанию.
     const history = tabs[tabs.length - 1] as HTMLElement;
     expect(history).toHaveAccessibleName('История');
 
@@ -290,7 +289,6 @@ describe('PlayerActionCard — разбан', () => {
       (url) => url.includes('/moderation-actions?limit=50') && !url.includes('active_bans'),
     );
     expect(historyLookups.length).toBeGreaterThanOrEqual(2);
-    // Бан без сервера остаётся действующим: «Разбанить» не исчезает.
     expect(await screen.findByText('второй')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Разбанить' })).toBeInTheDocument();
   });

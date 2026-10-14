@@ -414,8 +414,6 @@ describeIfDb('GET /api/v1/clans/:id/stats', () => {
     expect(body.primetime.histogram).toEqual(expected);
   });
 
-  // Audit #126 — the histogram was built from the OLDEST 5000 sessions of the
-  // window, so for a busy clan the most recent activity silently dropped out.
   it('counts every session of a busy clan, the most recent included', async () => {
     const busyMember = await seedPlayer('Статист Активный', 873010);
     const busyClanId = uuidv7();

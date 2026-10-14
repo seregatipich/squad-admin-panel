@@ -68,10 +68,6 @@ export interface SquadMessageTarget {
  * Modal for warning every current member of one squad (RCON `AdminWarn`,
  * one call per player). `target` is null when the modal is closed. Template
  * previews substitute `{player}` with the squad leader's nickname, if known.
- *
- * Отправку подтверждает `AlertDialog`, а не системный `confirm()`: последний
- * останавливает поток выполнения, не даёт ловушки фокуса и выглядит по-разному
- * в разных браузерах.
  */
 export function SquadMessageModal({
   target,

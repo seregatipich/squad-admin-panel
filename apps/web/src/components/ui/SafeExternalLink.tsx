@@ -8,9 +8,7 @@ export interface SafeExternalLinkProps
 }
 
 /**
- * `<a>` for an operator-supplied URL (evidence links, external-ban Discord
- * links, publication links) that only ever came through `z.string().url()`
- * on the API before scheme allowlisting existed there too (#445).
+ * `<a>` for an operator-supplied URL (evidence, external-ban Discord and publication links).
  *
  * Renders the link only when `href` is an absolute `http:`/`https:` URL;
  * otherwise renders the raw value as plain text, so a `javascript:`/`data:`

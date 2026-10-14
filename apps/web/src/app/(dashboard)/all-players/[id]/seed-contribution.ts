@@ -68,10 +68,8 @@ function isSeriesPoint(value: unknown): value is SeedContributionSeriesPoint {
 }
 
 /**
- * Validates and narrows a decoded JSON response body from the
- * seed-contribution API into a {@link SeedContributionResponse}, or returns
- * `null` when the shape doesn't match (defensively — the API is trusted but
- * this keeps a malformed/partial response from crashing the section).
+ * Validates and narrows a decoded seed-contribution response body, or returns `null` on shape
+ * mismatch so a malformed response cannot crash the section.
  */
 export function parseSeedContribution(json: unknown): SeedContributionResponse | null {
   if (!json || typeof json !== 'object') return null;

@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe('PrimetimeSection', () => {
-  // Regression (#456): a null histogram threw inside Math.max during render.
+  // Regression: a null histogram threw inside Math.max during render.
   it('reports a malformed response instead of crashing', async () => {
     stub({ ...VALID, histogram: null });
     render(<PrimetimeSection playerId="player-1" />);
@@ -41,7 +41,7 @@ describe('PrimetimeSection', () => {
     expect(await screen.findByText('Не удалось загрузить праймтайм')).toBeInTheDocument();
   });
 
-  // Regression (#458): each hour was a focusable <button> with no action.
+  // Regression: each hour was a focusable <button> with no action.
   it('draws the 24 hours as labelled images, not as action-less buttons', async () => {
     stub(VALID);
     render(<PrimetimeSection playerId="player-1" />);

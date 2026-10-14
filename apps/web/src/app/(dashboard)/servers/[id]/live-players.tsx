@@ -67,7 +67,6 @@ function useOpenedOnce(active: boolean): boolean {
   return opened;
 }
 
-/** Метка игрока в сводке `GET /api/v1/marks/active-summary`. */
 export interface RosterMark {
   slug: string;
   label_ru: string;
@@ -89,10 +88,9 @@ export const LivePlayers = memo(function LivePlayers({
   canViewCombat = false,
 }: {
   serverId: string;
-  /** Shows the per-squad "message" button. Hidden without the 'chat' squad permission. */
   canChat?: boolean;
   /**
-   * The caller's `mod:*` catalog keys from `GET /api/v1/me` (MOD-4, #61).
+   * The caller's `mod:*` catalog keys from `GET /api/v1/me`.
    * Multi-select and the bulk action bar stay hidden unless at least one of
    * them is present; the API enforces the same keys independently.
    */
@@ -102,21 +100,13 @@ export const LivePlayers = memo(function LivePlayers({
    * card reads `player:set_flags` (marks editor) and `events:view` (chat tab).
    */
   panelPermissions?: readonly string[];
-  /** The `combat_view` role flag from `GET /api/v1/me`: the player card's combat tabs. */
   canViewCombat?: boolean;
 }) {
-  // Никакого опроса по таймеру: список ведёт шина. worker-rcon публикует
-  // `rcon.roster` сразу после каждого обновления состава, и строка появляется
-  // ровно тогда, когда игрок зашёл, а не на следующем тике часов.
+  // Никакого опроса по таймеру: список ведёт шина (`rcon.roster` публикуется после каждого
+  // обновления состава). Остаётся перечитать список после обрыва шины и при возврате на
+  // вкладку, которую браузер усыпил вместе с сокетом.
   //
-  // Событий достаточно, пока сокет жив, поэтому единственное, что здесь
-  // остаётся, — перечитать список после обрыва: за время, пока шина
-  // переподключалась, события потерялись. То же самое при возврате на вкладку,
-  // которую браузер усыпил вместе с сокетом.
-  //
-  // Загрузки идут из шины, возврата на вкладку и после модерации и могут
-  // завершиться не по порядку: хук применяет только ответ самого свежего
-  // запроса, а после смены сервера или размонтирования прежний отбрасывает.
+  // Загрузки могут завершиться не по порядку: хук применяет только ответ самого свежего запроса.
   const rosterPath = `/api/v1/servers/${serverId}/roster`;
   const {
     data: roster = null,
@@ -181,8 +171,6 @@ export const LivePlayers = memo(function LivePlayers({
   );
   useLiveSubscription('rcon.roster', onRoster);
 
-  // `played_seconds` приходит прямо в ответе ростера (`players.total_time_played_seconds`),
-  // поэтому отдельных запросов за часами игры нет.
   const players = useMemo(() => (roster ? sortRoster(roster.players) : []), [roster]);
   const { teams, unaffiliated } = useMemo(
     () =>
@@ -283,12 +271,8 @@ export const LivePlayers = memo(function LivePlayers({
       ) : null}
 
       {players.length > 0 ? (
-        // Команды слева в две колонки (как экран отрядов в игре), легенда —
-        // колонкой справа: подписи значков не уезжают под сотню строк ростера.
-        // Ниже `xl` колонка с действиями не помещается в половину ширины, и
-        // команды встают друг под другом вместе с легендой. `items-start`
-        // снимает растягивание по высоте: колонка меньшей команды заканчивается
-        // на своём последнем игроке, а не тянется пустотой до соседней.
+        // Команды слева в две колонки (как экран отрядов в игре), легенда справа. Ниже `xl` всё встаёт
+        // друг под другом; `items-start` не тянет колонку меньшей команды до высоты соседней.
         <CardBody className="flex flex-col items-start gap-4 xl:flex-row">
           <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-2">
             {teams.map((team) => (

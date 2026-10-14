@@ -127,8 +127,6 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
   );
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Closes a still-open install-progress socket on unmount (route change,
-  // back navigation) so it does not keep running against an unmounted page.
   useEffect(() => {
     return () => {
       wsRef.current?.close();
@@ -277,9 +275,8 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
       setError('Потеряно соединение с API во время установки');
       setStage('error');
     };
-    // A close without a prior `done`/`error` frame (dropped connection, or the
-    // backend replaying only a terminal snapshot) must not leave the wizard
-    // stuck on "Установка…" with no way forward (#660).
+    // A close without a prior `done`/`error` frame (dropped connection, or a replayed terminal
+    // snapshot) must not leave the wizard stuck on "Установка…".
     ws.onclose = () => {
       if (done) return;
       setError('Соединение с установкой закрылось раньше отчёта о завершении');
@@ -314,9 +311,8 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
     setError(null);
     setRetryStep('restart');
     setStage('starting');
-    // /restart, not /start: install() already starts the container, and
-    // overlayConfigs() has since written the archived Server.cfg/Admins.cfg
-    // over it — only a restart (stop + start) picks those up (#659).
+    // /restart, not /start: install() already starts the container and overlayConfigs() has since
+    // written the archived Server.cfg/Admins.cfg over it; only a restart picks those up.
     const r = await apiResult<unknown>(`/api/v1/servers/${newServerId}/restart`, {
       method: 'POST',
       json: {},

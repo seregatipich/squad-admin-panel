@@ -1,7 +1,6 @@
 /**
- * The docker-logs WebSocket on /servers/[id] used to silently bail after 3
- * reconnects, leaving users staring at "Подключение к логу контейнера…"
- * indefinitely. This spec pins:
+ * The docker-logs WebSocket on /servers/[id] must keep reconnecting, not give up after 3 attempts and leave users on
+ * "Подключение к логу контейнера…" indefinitely. This spec pins:
  *   - logs arrive within 12 s for a running server,
  *   - the page never enters a "gave up" state — there's always either a
  *     live pill or a visible error banner explaining what happened,
@@ -69,9 +68,8 @@ test.describe('docker-logs WS resilience', () => {
     const livePill = page.locator('span:has-text("live")').first();
     await expect(livePill).toBeVisible({ timeout: 8_000 });
 
-    // Область журнала объявлена как role="log" и названа своим заголовком:
-    // прежний путь через родителя и класс `font-mono` ломался от любой правки
-    // вёрстки.
+    // Область журнала объявлена как role="log" и названа своим заголовком; путь через родителя и класс `font-mono`
+    // ломался бы от любой правки вёрстки.
     const logViewport = page.getByRole('log', { name: /Лог контейнера/ });
     await expect(logViewport).toBeVisible({ timeout: 8_000 });
 

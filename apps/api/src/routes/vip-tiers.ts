@@ -77,7 +77,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
    * subscription renewal tick (`apps/workers/src/role-expirer/renewal.ts`)
    * grants `vip_tiers.role_id` as-is and would otherwise let a
    * `can_edit_roles` holder hand out Owner-level roles without
-   * `can_assign_roles` (#31).
+   * `can_assign_roles`.
    *
    * @param roleId the requested `vip_tiers.role_id`
    * @returns `null` when the role is grantable, otherwise the HTTP status and error code
@@ -237,7 +237,7 @@ const vipTiersRoutes: FastifyPluginAsync = async (app) => {
 
       // vip_subscriptions.tier_id is ON DELETE RESTRICT: a tier anyone ever
       // subscribed to (even a cancelled or expired subscription) is kept for
-      // that history and can only be deactivated (#365).
+      // that history and can only be deactivated.
       const [subscription] = await app.db
         .select({ id: vipSubscriptions.id })
         .from(vipSubscriptions)

@@ -10,13 +10,11 @@ import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates'
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource } from '@/lib/use-polled-resource';
 
-/** Действие модерации над одним игроком прямо из строки ростера. */
 type QuickAction = 'warn' | 'kick' | 'ban';
 
 export interface QuickRequest {
   action: QuickAction;
   target: BulkModerationTarget;
-  /** Предвыбранный вид бана (карточка открывает окно сразу с «ником»). */
   banSubject?: BanSubject;
 }
 
@@ -40,7 +38,7 @@ const QUICK_EXPLANATION: Record<QuickAction, string> = {
 };
 
 /**
- * К чему привязан бан (BANIP-1): EOS и Steam идут через `AdminBan` в
+ * К чему привязан бан: EOS и Steam идут через `AdminBan` в
  * `Bans.cfg` на выбранный срок; ник и IP в `Bans.cfg` не ложатся, поэтому
  * работают как правила `banned_*_rules` + кик при каждом заходе — «до смены
  * ника» / «до смены IP». Виды можно отметить сразу несколько: на каждый
@@ -70,7 +68,6 @@ interface BulkResponse {
 
 export { quickAbilities } from './quick-abilities';
 
-/** Максимальная длина причины — как у `reason` в схеме API (UTF-16 единицы). */
 const REASON_MAX_LENGTH = 300;
 
 /**
@@ -88,7 +85,6 @@ export function truncateReason(text: string): string {
   return endsInHighSurrogate ? cut.slice(0, -1) : cut;
 }
 
-/** Русские подписи ошибок уровня запроса; всё остальное — общий текст с кодом HTTP. */
 const REQUEST_ERROR_LABEL: Record<string, string> = {
   forbidden: 'Недостаточно прав для этого действия',
   server_not_found: 'Сервер не найден',
@@ -97,15 +93,12 @@ const REQUEST_ERROR_LABEL: Record<string, string> = {
 /**
  * Одиночное действие модерации из строки ростера (предупреждение, кик, бан).
  *
- * Ходит в тот же `POST /api/v1/moderation-actions/bulk`, что и массовое окно,
- * со списком из одной цели, — сознательно: этот путь охраняется ключами `mod:*`,
- * которые есть у страницы, тогда как одиночный `POST /api/v1/players/:id/moderation-actions`
- * требует squad-права `kick`/`ban`. Из-за этого в журнале аудита такое действие
- * записывается как `moderation.bulk_action` с `bulk_size=1`, а клиент шлёт
- * `confirm_bulk: true` как серверную половину подтверждения. Челленджа с количеством целей тут
- * нет — он охраняет массовый бан, где ошибка стоит десятков игроков; здесь
- * достаточно подтверждения и обязательной причины, которую всё равно требует
- * схема запроса.
+ * Ходит в тот же `POST /api/v1/moderation-actions/bulk`, что и массовое окно, со списком из одной
+ * цели: этот путь охраняется ключами `mod:*`, которые есть у страницы, тогда как одиночный
+ * `POST /api/v1/players/:id/moderation-actions` требует squad-права `kick`/`ban`. В аудите такое
+ * действие пишется как `moderation.bulk_action` с `bulk_size=1`, а клиент шлёт
+ * `confirm_bulk: true`. Челленджа с количеством целей нет — он охраняет массовый бан; здесь
+ * достаточно подтверждения и обязательной причины.
  */
 export function QuickModerationDialog({
   serverId,
@@ -115,7 +108,6 @@ export function QuickModerationDialog({
   onApplied,
 }: {
   serverId: string;
-  /** `null`, пока окно закрыто. */
   request: QuickRequest | null;
   permissions: readonly string[];
   onClose: () => void;
@@ -185,8 +177,6 @@ export function QuickModerationDialog({
     // после него, иначе чтение посреди действия показало бы состояние «до».
     invalidateReadCache();
     try {
-      // Видов бана может быть отмечено несколько: на каждый уходит свой
-      // запрос — и своё действие в журнале модерации.
       const subjectsToApply = action === 'ban' ? subjects : (['account'] as const);
       const failures: string[] = [];
       for (const subject of subjectsToApply) {
@@ -239,7 +229,6 @@ export function QuickModerationDialog({
         }
       }
       if (failures.length === subjectsToApply.length) {
-        // Провалились все выбранные виды — действия не применились вовсе.
         setError(failures.join(' '));
         return;
       }

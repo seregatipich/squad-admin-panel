@@ -33,11 +33,8 @@ import {
 } from './roster-model';
 
 /**
- * Ростер клана: состав, роли, слоты приоритета и действия над участниками.
- *
- * Удаление участника и передача лидерства подтверждаются `AlertDialog`, а не
- * нативным `confirm()`: диалог называет игрока по имени, ставит подтверждающую
- * кнопку справа и возвращает фокус на строку, из которой был вызван.
+ * Ростер клана: состав, роли, слоты приоритета и действия над участниками. Удаление и передача
+ * лидерства подтверждаются `AlertDialog` (называет игрока, возвращает фокус на строку).
  */
 export default function RosterPanel({
   clanId,
@@ -46,20 +43,17 @@ export default function RosterPanel({
 }: {
   clanId: string;
   /**
-   * The viewer's global `can_manage_clans` flag when the parent already knows
-   * it (`null` while the parent is still loading it). When omitted the panel
-   * fetches `/api/v1/me` itself.
+   * The viewer's global `can_manage_clans` flag when the parent knows it (`null` while loading);
+   * when omitted the panel fetches `/api/v1/me` itself.
    */
   canManageClans?: boolean | null;
   /**
-   * Called with the viewer's clan-level manage rights (`viewer_manage_level` of
-   * the roster answer) whenever the roster loads, so siblings on the page can
-   * gate their controls the way the API does: a clan leader or deputy may act
-   * without the global `can_manage_clans` flag.
+   * Called with the viewer's clan-level manage rights (`viewer_manage_level`) whenever the roster
+   * loads, so siblings can gate controls like the API: a leader or deputy may act without
+   * `can_manage_clans`.
    */
   onViewerManageLevel?: (level: RosterResponse['viewer_manage_level']) => void;
 }) {
-  // The parent usually knows the flag already; without it the panel asks for the session itself.
   const { me: session } = useMe({ enabled: canManageClans === undefined });
   const viewerCanManageClans =
     typeof canManageClans === 'boolean' ? canManageClans : (session?.can_manage_clans ?? false);
@@ -117,7 +111,7 @@ export default function RosterPanel({
       const body = await apiFetch<RosterResponse>(
         `/api/v1/clans/${clanId}/members?${query.toString()}`,
       );
-      // Ответ на устаревший запрос (другой поиск, сортировка, страница) не применяем.
+      // Ответ на устаревший запрос не применяем.
       if (requestId !== latestRosterRequestRef.current) return;
       const lastPage = Math.max(1, Math.ceil(body.total / PAGE_LIMIT));
       if (page > lastPage) {
@@ -229,8 +223,7 @@ export default function RosterPanel({
           }),
         priorityErrorMessage,
       );
-      // Mirrors SQSTAT: briefly lock the row after a successful toggle so
-      // rapid re-clicks can't race the pool-limit check on the server.
+      // Briefly lock the row after a successful toggle so rapid re-clicks cannot race the server's pool-limit check.
       if (ok) lockRow(member.player_id);
     },
     [clanId, mutate, lockRow],
@@ -251,10 +244,8 @@ export default function RosterPanel({
           }),
         undefined,
         (body) => {
-          // #14 follow-up: the first member of an empty clan is always
-          // forced to 'leader' regardless of the requested role — the API
-          // flags this with role_overridden so the operator isn't left
-          // thinking their chosen role was honored.
+          // The first member of an empty clan is forced to 'leader'; the API flags this with role_overridden
+          // so the operator is not left thinking their chosen role was honored.
           if ((body as { role_overridden?: boolean }).role_overridden) {
             setInfo(
               'Первый участник клана всегда становится главой — выбранная роль не применена.',
@@ -267,8 +258,7 @@ export default function RosterPanel({
     [clanId, mutate],
   );
 
-  // Повторное нажатие по активной колонке разворачивает порядок, переход на
-  // другую — начинает с возрастания.
+  // Повторное нажатие по активной колонке разворачивает порядок, другая колонка начинает с возрастания.
   const changeSort = useCallback(
     (key: string) => {
       const field = key as SortField;

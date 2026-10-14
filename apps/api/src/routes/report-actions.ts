@@ -100,15 +100,13 @@ interface ReportRow {
 }
 
 /**
- * Report-scoped moderation actions (REPORT-3, #113). Lets a moderator warn,
- * kick, or ban a report's target directly from the report card. Each target
- * is enforced through the shared MOD-2 pipeline
- * ({@link enforceModerationAction}, `source: 'report'`), which records the
- * `moderation_actions` row with `report_id` set — so the enforcement shows up
- * both in the player's moderation history and on the report card — plus the
- * same `context` (`expires_at`, `rcon_request_id`, `target`) as every other
- * moderation surface. Also exposes reporter notification and a bulk-resolve
- * shortcut for closing every pending report against one target at once.
+ * Report-scoped moderation actions: lets a moderator warn, kick, or ban a report's target directly
+ * from the report card. Each target is enforced through the shared pipeline ({@link
+ * enforceModerationAction}, `source: 'report'`), which records the `moderation_actions` row with
+ * `report_id` set, so the enforcement shows up both in the player's moderation history and on the
+ * report card, with the same `context` (`expires_at`, `rcon_request_id`, `target`) as every other
+ * moderation surface. Also exposes reporter notification and a bulk-resolve shortcut for closing
+ * every pending report against one target at once.
  */
 const reportActionsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -239,9 +237,9 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       const actor = requestUser(req);
       const actorPlayerId = actor.playerId;
 
-      // Not transactional, like MOD-4 bulk moderation (moderation-bulk.ts): an
+      // Not transactional, like bulk moderation (moderation-bulk.ts): an
       // applied RCON command has no inverse, so each target is persisted
-      // (ledger + EVT-1 inside enforceModerationAction, then its audit row)
+      // (ledger + event publish inside enforceModerationAction, then its audit row)
       // as soon as its command is confirmed. A later failure stops the loop
       // and reports what was already applied instead of leaving it untraced.
       const applied: Array<{ player_id: string; moderation_action_id: string }> = [];
@@ -327,7 +325,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       }
 
       // Linking a moderation action to the report changes its reporter's
-      // "confirmed" count (REPORT-5, #115) — recompute their trust metrics.
+      // "confirmed" count — recompute their trust metrics.
       // Best-effort: a stats failure must never fail the enforcement action.
       if (applied.length > 0 && report.reporterPlayerId) {
         await recomputeReporterStats(app.db, app.redis, report.reporterPlayerId).catch(
@@ -576,9 +574,8 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
         });
       }
 
-      // Notify each distinct reporter once, concurrently: every notify can
-      // wait up to the RCON command timeout, so a sequential loop made the
-      // request last N x that timeout. Best-effort.
+      // Notify each distinct reporter once, concurrently: every notify can wait up to the RCON
+      // command timeout. Best-effort.
       const reporterServer = new Map<string, string>();
       for (const report of updated) {
         if (report.reporterPlayerId && !reporterServer.has(report.reporterPlayerId)) {
@@ -597,7 +594,7 @@ const reportActionsRoutes: FastifyPluginAsync = async (app) => {
       );
 
       // Recompute reporter trust metrics once per distinct reporter among the
-      // bulk-resolved reports (REPORT-5, #115). Best-effort.
+      // bulk-resolved reports. Best-effort.
       const distinctReporters = new Set(
         updated.map((report) => report.reporterPlayerId).filter((id): id is string => id != null),
       );

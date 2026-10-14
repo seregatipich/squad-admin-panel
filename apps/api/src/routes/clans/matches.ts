@@ -20,14 +20,13 @@ const matchesQuery = z.object({
  * Keyset cursor of the clan matches feed: `v` is the page boundary's
  * `started_at` in epoch ms, bounded to the range `Date` can represent so an
  * absurd value is an `invalid_cursor` rather than an Invalid Date that fails
- * serialisation with a 500 (#132).
+ * serialisation with a 500.
  */
 const matchesCursorSchema = z.object({
   v: z.number().int().min(0).max(8.64e15),
   id: z.guid(),
 });
 
-/** Keyset-paginated match feed of a clan. */
 const clanMatchesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   const { loadActiveClan } = clanAccess(app);

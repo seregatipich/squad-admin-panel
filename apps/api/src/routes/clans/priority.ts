@@ -21,7 +21,6 @@ class PriorityPoolLimitError extends Error {
   }
 }
 
-/** Per-member reserve-slot (priority) toggle. */
 const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   const { loadActiveClan, clanManageLevel } = clanAccess(app);
@@ -53,7 +52,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       if (!member) return reply.code(404).send({ error: 'member_not_found' });
       // Like adding and removing members, a deputy acts on rank-and-file
-      // members only — never on the leader, another deputy or itself (#125).
+      // members only — never on the leader, another deputy or itself.
       if (level === 'deputy' && member.memberRole !== 'member') {
         return reply.code(403).send({ error: 'forbidden' });
       }
@@ -99,7 +98,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
             // Serialize concurrent toggles against the same clan so the
             // pool-limit check below can't race past max_priority_slots, and
             // re-read the limit under that lock: a concurrent PATCH may have
-            // lowered it since the clan was loaded (#130).
+            // lowered it since the clan was loaded.
             const [locked] = await tx
               .select({ maxPrioritySlots: clans.maxPrioritySlots })
               .from(clans)

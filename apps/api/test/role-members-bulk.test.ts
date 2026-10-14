@@ -140,7 +140,6 @@ describeIfDb('role-members bulk toolkit', () => {
     expect(bySteam.get(PLAYER_A.toString())?.comment).toBe('сезонный VIP');
     expect(bySteam.get(PLAYER_B.toString())?.comment).toBeNull();
 
-    // Sync was enqueued exactly once for the active server.
     expect(await syncTaskCount()).toBe(before + 1);
   });
 

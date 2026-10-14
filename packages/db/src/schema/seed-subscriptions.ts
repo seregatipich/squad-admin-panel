@@ -4,9 +4,8 @@ import { players } from './players.js';
 import { servers } from './servers.js';
 
 /**
- * Per-player opt-in channels for SEED-4 notifications on a server.
- * A composite primary key makes the toggle operation idempotent without
- * introducing an otherwise-unused surrogate identifier.
+ * Per-player opt-in channels for SEED-4 notifications on a server. A composite primary key makes
+ * the toggle operation idempotent without introducing an otherwise-unused surrogate identifier.
  */
 export const seedSubscriptions = pgTable(
   'seed_subscriptions',

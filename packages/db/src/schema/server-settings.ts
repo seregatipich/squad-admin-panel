@@ -23,39 +23,42 @@ export const serverSettings = pgTable(
     cpuAffinity: text('cpu_affinity'),
     cpuWeight: integer('cpu_weight'),
     niceness: integer('niceness'),
-    /** Soft memory limit in MiB (`docker run --memory-reservation`); null = none. Applied on the next container (re)creation. */
+    /**
+     * Soft memory limit in MiB (`docker run --memory-reservation`); null = none. Applied on the
+     * next container (re)creation.
+     */
     memoryHighMb: integer('memory_high_mb'),
-    /** Hard memory limit in MiB (`docker run --memory`); null = unlimited. Applied on the next container (re)creation. */
+    /**
+     * Hard memory limit in MiB (`docker run --memory`); null = unlimited. Applied on the next
+     * container (re)creation.
+     */
     memoryMaxMb: integer('memory_max_mb'),
-    /** Cap on the container's processes and threads (`docker run --pids-limit`); null = unlimited. Applied on the next container (re)creation. */
+    /**
+     * Cap on the container's processes and threads (`docker run --pids-limit`); null = unlimited.
+     * Applied on the next container (re)creation.
+     */
     pidsLimit: integer('pids_limit'),
     ioWeight: integer('io_weight'),
-    /** Player count at which the server is considered "live" (out of seeding). See SEED-1 (#140). */
+    /** Player count at which the server is considered "live" (out of seeding). See SEED-1. */
     seedLiveAt: integer('seed_live_at').notNull().default(60),
-    /** Hysteresis band (players) around seedLiveAt to avoid flapping at the boundary. See SEED-1 (#140). */
+    /** Hysteresis band (players) around seedLiveAt to avoid flapping at the boundary. See SEED-1. */
     seedHysteresis: integer('seed_hysteresis').notNull().default(5),
     /**
-     * Whether AUTO-4 in-game chat commands (`!stats`/`!rules`/`!report`) are
-     * answered for this server. Lets operators disable panel-owned chat commands
-     * where an RNSquadJS sidecar runs its own `chatCommands`. See AUTO-4 (#75).
+     * Whether AUTO-4 in-game chat commands (`!stats`/`!rules`/`!report`) are answered for this
+     * server.
      */
     chatCommandsEnabled: boolean('chat_commands_enabled').notNull().default(true),
-    /** Text returned in-game for the `!rules` command; null = not configured. See AUTO-4 (#75). */
+    /** Text returned in-game for the `!rules` command; null = not configured. See AUTO-4. */
     rulesText: text('rules_text'),
     /**
-     * When true, a rotated `SquadGame*.log` about to be deleted by the LOG-1
-     * 10-day retention sweep is first copied into the restic backup staging tree
-     * so the next snapshot archives it under the existing 7d/4w/6m retention.
-     * Default false keeps the server on the current delete-only path. See LOG-3 (#51).
+     * When true, a rotated `SquadGame*.log` about to be deleted by the LOG-1 10-day retention sweep
+     * is first copied into the restic backup staging tree so the next snapshot archives it under
+     * the existing 7d/4w/6m retention.
      */
     archiveLogsToBackup: boolean('archive_logs_to_backup').notNull().default(false),
-    /** Master switch for the GAME-1 (#80) map auto-selection tick. */
+    /** Master switch for the GAME-1 map auto-selection tick. */
     mapVoteEnabled: boolean('map_vote_enabled').notNull().default(false),
-    /**
-     * GAME-1 selection rule applied by the scheduler tick. The allowed values
-     * are enforced by `server_settings_map_vote_selection_check` in migration
-     * 0090 (not declared here: it was added by hand and is a known gap of the schema-DDL parity test).
-     */
+    /** GAME-1 selection rule applied by the scheduler tick. */
     mapVoteSelection: text('map_vote_selection')
       .$type<MapVoteSelection>()
       .notNull()

@@ -60,14 +60,12 @@ function isAccessDenied(status: number): boolean {
 }
 
 /**
- * Role card of the player detail page: shows the single panel role with its
- * expiry and comment, and lets a role manager assign, change or remove it.
- * `roleRefreshKey` is bumped by the whitelist action so both cards agree on
- * the role (#477).
+ * Role card of the player detail page: the single panel role with its expiry and comment; a
+ * role manager can assign, change or remove it. `roleRefreshKey` is bumped by the whitelist
+ * action so both cards agree on the role.
  *
- * A refused read is shown as such: without `user:view` the card says it has
- * no access instead of a false «Роль не выдана», and without `role:view` the
- * editor explains why the role list is empty.
+ * A refused read is shown as such: without `user:view` the card says it has no access instead
+ * of a false «Роль не выдана»; without `role:view` the editor explains the empty role list.
  */
 export function PanelAccessSection({
   playerId,
@@ -109,8 +107,7 @@ export function PanelAccessSection({
     setComment(current?.role_comment ?? '');
   }, [editing, current?.role_expires_at, current?.role_comment]);
 
-  // 2.6.4 — dropdown excludes Owner and the player's current role; the
-  // backend also rejects Owner assignment with 403 owner_assignment_forbidden.
+  // Dropdown excludes Owner and the current role; the backend also rejects Owner assignment with 403 owner_assignment_forbidden.
   const assignableRoles = allRoles.filter(
     (r) => !(r.is_system_role && r.name === 'Owner') && r.id !== current?.id,
   );

@@ -21,7 +21,6 @@ import {
   type VersionRow,
 } from './helpers';
 
-/** Banner for a block whose request failed: an empty block would read as "nothing there". */
 function SectionLoadError({ title, onRetry }: { title: string; onRetry: () => void }) {
   return (
     <div className="p-4">

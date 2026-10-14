@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MediaSizeLimitExceededError, storeMediaUpload } from '../src/lib/media-storage.js';
 
 /**
- * #36 finding 38: busboy stops a file part at exactly `limits.fileSize` bytes,
+ * Busboy stops a file part at exactly `limits.fileSize` bytes,
  * sets `file.truncated` and ends the stream without an error. When the
  * multipart cap equals `storeMediaUpload`'s own `maxBytes` (production:
  * both `MEDIA_MAX_UPLOAD_BYTES`), the byte count never exceeds `maxBytes`, so

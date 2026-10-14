@@ -64,9 +64,7 @@ describe('transferLeadershipMessage', () => {
   });
 
   it('never claims an admin without a clan role will be demoted', () => {
-    // Regression for #513: an admin with can_manage_clans who is not a
-    // clan member must not be told that *they* become deputy — the server
-    // demotes the current leader, not the viewer.
+    // Regression: an admin with can_manage_clans who is not a member must not be told *they* become deputy.
     expect(transferLeadershipMessage(false, 'Ветеран')).toBe(
       'Ветеран станет главой клана. Текущий глава станет заместителем.',
     );
@@ -157,8 +155,7 @@ describe('deriveCapabilities', () => {
   });
 
   it('grants a leader full control even when their own row is off the loaded/paginated members page (#509)', () => {
-    // The server computes viewer_manage_level independently of `items` — a
-    // leader whose row fell off the current search/sort/page still gets it.
+    // The server computes viewer_manage_level independently of `items`: a leader whose row fell off the page still gets it.
     const caps = deriveCapabilities({ player_id: 'p-leader', can_manage_clans: false }, 'full');
     expect(caps.canManageFull).toBe(true);
   });
@@ -269,7 +266,7 @@ describe('RosterRow', () => {
     expect(html).not.toContain('из клана');
   });
 
-  // Audit #125 — mirrors the API: a deputy toggles priority for members only.
+  // Mirrors the API: a deputy toggles priority for members only.
   it.each(['leader', 'deputy'] as const)(
     'shows a deputy the priority of a %s read-only',
     (memberRole) => {
@@ -381,8 +378,7 @@ describe('RosterPanel', () => {
   it('renders the empty roster state without crashing', () => {
     const html = renderToStaticMarkup(<RosterPanel clanId="clan-1" />);
     expect(html).toContain('Ростер');
-    // #817: the loading announcement is filled in after mount, so the
-    // server-rendered markup carries the empty live region.
+    // The loading announcement is filled in after mount, so the server markup carries the empty live region.
     expect(html).toContain('<span role="status" class="sr-only"></span>');
   });
 });
@@ -461,9 +457,7 @@ describe('RosterPanel (rendered)', () => {
           new Response(
             JSON.stringify({
               clan_id: 'clan-1',
-              // The leader's own row (p-leader) is not on this page — a
-              // search, sort or later page pushed it off — yet the server
-              // still reports the leader's real manage level.
+              // The leader's own row is not on this page (search/sort/page pushed it off), yet the server still reports their manage level.
               items: [member({ player_id: 'p-other', member_role: 'member' })],
               total: 2,
               page: 1,
@@ -502,9 +496,7 @@ describe('RosterPanel (rendered)', () => {
   });
 
   it('locks the priority checkbox for 3s after a successful toggle, then re-enables it', async () => {
-    // The lock is a 3 s setTimeout; fake timers step over it instead of the
-    // test sleeping. shouldAdvanceTime keeps the fake clock moving with real
-    // time, which Testing Library's waitFor needs to settle.
+    // The lock is a 3 s setTimeout; fake timers step over it, and shouldAdvanceTime keeps the clock moving for waitFor.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.stubGlobal('fetch', mockFetch({ priorityOk: true }));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -517,8 +509,6 @@ describe('RosterPanel (rendered)', () => {
     await screen.findByRole('checkbox', { name: 'Приоритет в очереди', checked: true });
     expect(screen.getByRole('checkbox', { name: 'Приоритет в очереди' })).toBeDisabled();
 
-    // Two seconds in the row is still locked, and no longer merely busy: the
-    // toggle request finished long ago.
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(screen.getByRole('checkbox', { name: 'Приоритет в очереди' })).toBeDisabled();
 
@@ -659,8 +649,7 @@ describe('RosterPanel — подтверждение удаления', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Удалить Боец из клана' }));
 
-    // Отказаться можно и крестиком, и кнопкой подвала — у обоих доступное имя
-    // «Отмена», поэтому запрос делается внутри самого диалога и берёт первый.
+    // «Отмена» есть и у крестика, и у кнопки подвала, поэтому запрос делается внутри диалога и берёт первый.
     const dialog = await screen.findByRole('dialog', { name: 'Удалить участника?' });
     await user.click(within(dialog).getAllByRole('button', { name: 'Отмена' })[0]!);
 

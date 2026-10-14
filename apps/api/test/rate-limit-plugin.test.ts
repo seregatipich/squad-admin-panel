@@ -5,10 +5,9 @@ import authPlugin, { SESSION_COOKIE } from '../src/plugins/auth.js';
 import { registerRateLimits } from '../src/plugins/rate-limit.js';
 
 /**
- * #1234 — the per-route limiter runs after the global auth hook, which answers
- * 401 on its own, so anonymous or forged-credential traffic was never counted
- * while each request still cost a Redis GET and a Postgres SELECT. The
- * pre-auth limiter must throttle it before any session lookup.
+ * The per-route limiter runs after the global auth hook, which answers 401 itself, so anonymous or
+ * forged-credential traffic would go uncounted while each request still costs a Redis GET and a Postgres
+ * SELECT; the pre-auth limiter must throttle it before any session lookup.
  */
 
 let app: FastifyInstance;

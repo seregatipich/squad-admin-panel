@@ -82,24 +82,16 @@ function EvidenceBody({ item }: { item: ModerationEvidence }) {
 }
 
 /**
- * «История модерации» player-card section (MOD-3, #60): the per-player
- * `moderation_actions` ledger — action type, reason, author (panel user or
- * worker system label), server and time — with the media evidence attached to
- * each action rendered inline. Uploaded video and image files play/render
- * through the Range-streaming route (`/api/v1/media/:id/stream`, VIDEO-1 #157);
- * external links open in a new tab.
+ * «История модерации» player-card section: the per-player `moderation_actions` ledger (action
+ * type, reason, author, server, time) with the media evidence of each action rendered inline
+ * (Range-streaming route `/api/v1/media/:id/stream`; external links open in a new tab).
  *
- * The ledger is paged by the API (#441): the first page is loaded on mount
- * and «Показать ещё» follows the cursor of the last row shown. The header count
- * carries a «+» while more rows exist, so a page is never passed off as the
- * whole history.
+ * The ledger is paged by the API: «Показать ещё» follows the cursor of the last row shown, and
+ * the header count carries a «+» while more rows exist.
  *
- * «Открепить» is offered only on evidence the viewer linked themselves — see
- * `canDetachEvidence` for why the `can_manage_media` case cannot be gated
- * client-side today — and asks for confirmation first (#446). A successful
- * detach calls `onEvidenceDetached` so the page can refresh the «Доказательства»
- * section, which lists the same links. The section self-hides on `401`/`403`,
- * matching the other player-card sections.
+ * «Открепить» is offered only on evidence the viewer linked themselves (see
+ * `canDetachEvidence`) and asks for confirmation; a successful detach calls
+ * `onEvidenceDetached` so the page refreshes «Доказательства». Self-hides on `401`/`403`.
  */
 export function ModerationHistorySection({
   playerId,

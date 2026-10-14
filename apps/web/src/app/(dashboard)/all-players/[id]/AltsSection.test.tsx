@@ -82,7 +82,6 @@ describe('AltsSection', () => {
     const row = screen.getByRole('link', { name: 'Alt-1' }).closest('tr');
     if (!row) throw new Error('candidate row not found');
     const cells = within(row).getAllByRole('cell');
-    // Ник, уверенность, общих IP, разница во времени.
     expect(cells[1]).toHaveTextContent('высокая (100)');
     expect(cells[2]).toHaveTextContent('2');
     expect(cells[3]).toHaveTextContent('1 мин');

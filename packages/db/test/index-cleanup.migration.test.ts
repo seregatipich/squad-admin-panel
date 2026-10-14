@@ -3,8 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0136 (issue #78, findings 1117/1124/1125/1136/1141): indexes
- * nothing reads are gone, and `balancer_proposals` carries a partial unique
+ * Migration 0136: indexes nothing reads are gone, and `balancer_proposals` carries a partial unique
  * index so at most one snapshot per (server_id, mode) is `open`.
  */
 const DATABASE_URL = process.env.DATABASE_URL;

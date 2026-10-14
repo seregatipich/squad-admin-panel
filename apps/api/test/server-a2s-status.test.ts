@@ -10,7 +10,7 @@ import {
 } from './integration/harness.js';
 
 /**
- * #127: an A2S query that got no answer is "query unavailable", not a server
+ * An A2S query that got no answer is "query unavailable", not a server
  * that hides itself. The routes hand the panel the cached `a2s:status:<id>`
  * entry; the entry of a worker that predates the fix (`visible: false`,
  * `reason: 'timeout'`) is normalised so the two never read differently.

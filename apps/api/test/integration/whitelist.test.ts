@@ -358,11 +358,8 @@ describeIfDb('GET /api/v1/whitelist/export', () => {
   });
 });
 
-// WL-2: the "apply a whitelist group to every server in one action" criterion is
-// satisfied by the global-role model — a whitelist mutation fans out to every
-// active server's Admins.cfg via `publishAdminsCfgSyncForAllServers`. These cases
-// lock that fan-out invariant for the whitelist path so a future refactor cannot
-// silently regress it (see docs/architecture/decisions.md WL-2 ADR).
+// The global-role model fans a whitelist mutation out to every active server's Admins.cfg via
+// `publishAdminsCfgSyncForAllServers`; these cases lock that invariant (docs/architecture/decisions.md).
 describeIfDb('whitelist mutations fan out to every active server (WL-2)', () => {
   const FANOUT_ADD_STEAM = testSteamId(165030);
   const FANOUT_REMOVE_STEAM = testSteamId(165031);

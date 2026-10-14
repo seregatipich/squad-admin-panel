@@ -23,7 +23,7 @@ import { serverIdParams } from '../../lib/servers/common.js';
 
 /**
  * Whether an external server's RCON host passes the private-LAN allowlist
- * (`EXTERNAL_HOST_PRIVATE_ALLOWLIST`, audit #333). Unset keeps every LAN
+ * Unset keeps every LAN
  * address reachable; a hostname is checked by worker-rcon once it resolves.
  */
 function isRconHostPermitted(allowlistSetting: string | undefined, host: string): boolean {
@@ -87,7 +87,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             tickrate: body.tickrate,
             multihome: body.multihome,
             extraArgs: body.extra_args ?? '',
-            // The request schema accepts only null for these (#53, #157): creation
+            // The request schema accepts only null for these: creation
             // never stores a launch-arg or cgroup knob.
             launchArgsOverride: null,
             cpuAffinity: null,
@@ -206,7 +206,6 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
    * Edits how the panel reaches an external server. Ports of panel-hosted
    * servers go through `PUT /settings` (they also drive UFW and the container
    * launch), so a container row is refused here with 409 `not_external_server`.
-   * The stored password is replaced only when `rcon_password` is present.
    */
   fast.put(
     '/api/v1/servers/:id/external-connection',

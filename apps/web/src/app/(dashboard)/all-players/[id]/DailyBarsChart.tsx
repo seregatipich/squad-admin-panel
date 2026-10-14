@@ -11,9 +11,8 @@ import {
 import { niceHourMax, yTickHours } from './presence-chart';
 
 /*
- * Fixed viewBox keeps the proportions at any scale (unlike
- * `preserveAspectRatio="none"`, which squashes the labels); the left margin
- * holds the hour labels of the grid.
+ * Fixed viewBox keeps proportions at any scale (`preserveAspectRatio="none"` squashes labels);
+ * the left margin holds the hour labels.
  */
 const VIEW_W = 720;
 const VIEW_H = 200;
@@ -29,10 +28,9 @@ export interface DailyBarSegment {
 }
 
 /**
- * Pure-SVG stacked bar chart of seconds per day, shared by the player profile
- * and the live-roster card: hour grid on the Y axis (`niceHourMax` picks a
- * round top), a day label every few bars, and a hover readout above the plot.
- * The chart fetches nothing — the caller owns the data and its error state.
+ * Pure-SVG stacked bar chart of seconds per day, shared by the player profile and the
+ * live-roster card: hour grid on the Y axis (`niceHourMax` picks a round top), a day label
+ * every few bars, and a hover readout above the plot. The caller owns the data.
  *
  * @param days Days from the oldest to the newest; a day without seconds draws no bar.
  * @param segmentsOf The stacked segments of a day, bottom first.

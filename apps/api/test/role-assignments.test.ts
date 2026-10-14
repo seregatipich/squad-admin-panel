@@ -27,10 +27,8 @@ describeIfDb('GET /api/v1/role-assignments', () => {
   let ownerRoleId: string;
 
   beforeAll(async () => {
-    // The file gets its own freshly migrated, isolated database (see
-    // buildIntegrationApp), which already seeds the "Viewer" fixture role
-    // (helpers/viewer-fixture.ts) — look it up from *this* harness's db,
-    // not a shared connection, since the role id differs per database.
+    // The file gets its own isolated database, which already seeds the "Viewer" fixture role
+    // (helpers/viewer-fixture.ts); look it up from this harness's db, since the role id differs per database.
     h = await buildIntegrationApp({
       seedOwner: { steamId64: OWNER_STEAM },
       seedOwnerGuard: true,

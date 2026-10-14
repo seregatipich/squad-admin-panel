@@ -39,9 +39,8 @@ function parseRange(value: unknown): PrimetimeRange | null | undefined {
 }
 
 /**
- * Validates a decoded primetime body, returning `null` on any shape mismatch
- * so a drifted response renders as an error instead of throwing inside
- * `Math.max(...histogram)` and taking the «Присутствие» card down (#456).
+ * Validates a decoded primetime body; `null` on shape mismatch so a drifted response renders as
+ * an error instead of throwing inside `Math.max(...histogram)`.
  */
 export function parsePrimetime(json: unknown): PrimetimeResponse | null {
   if (!isRecord(json)) return null;

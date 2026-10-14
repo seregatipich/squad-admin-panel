@@ -51,19 +51,15 @@ function evidenceLabelFromMedia(media: MediaResponse): string {
 }
 
 /**
- * «Пожаловаться» — panel-side report submission (REPORT-4). Renders a button
- * on the player card that opens a modal to file a `player_reports` row with
- * `source='ui'`, optionally attaching evidence (uploaded files or external
- * links) reusing the MOD-3 media library. Hidden entirely for viewers who
- * lack the `server:view` permission needed to populate the server select
+ * «Пожаловаться» — panel-side report submission: a button on the player card opens a modal that
+ * files a `player_reports` row with `source='ui'`, optionally attaching evidence (uploaded files
+ * or external links). Hidden without `server:view`, needed to populate the server select
  * (POST /api/v1/reports itself only requires `panel_access`).
  *
- * The server list is fetched when the modal first opens, not with the card
- * (#465); a failure there is shown in the modal with «Повторить» and never
- * hides the button. Evidence uploaded in this modal belongs to the report
- * being written: removing it, or closing the modal without sending, deletes
- * it from the media library again (#464). Rejections are shown in Russian
- * (#466).
+ * The server list is fetched when the modal first opens; a failure is shown in the modal with
+ * «Повторить» and never hides the button. Evidence uploaded here belongs to the report being
+ * written: removing it, or closing without sending, deletes it from the media library.
+ * Rejections are shown in Russian.
  */
 export function ReportPlayerSection({
   playerId,
@@ -126,9 +122,8 @@ export function ReportPlayerSection({
   }
 
   /**
-   * Deletes media uploaded for this report from the library. Best effort: a
-   * failure leaves an orphaned file, which is no worse than before and must
-   * not block closing the modal.
+   * Deletes media uploaded for this report from the library. Best effort: a failure leaves an
+   * orphaned file and must not block closing the modal.
    */
   function discardMedia(ids: string[]) {
     for (const id of ids) {

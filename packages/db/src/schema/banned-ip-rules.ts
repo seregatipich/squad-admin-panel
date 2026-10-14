@@ -11,17 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
-/**
- * IP ban rules (BANIP-1): the "по IP" arm of the player-card ban subject
- * picker. Squad's `AdminBan` only takes EOS/Steam identifiers, so an IP ban
- * is enforced by worker-log-ingest: a `player.connected` event whose IP
- * matches an active rule is kicked, mirroring `banned_name_rules`.
- *
- * `pattern` stores a bare address (`203.0.113.7`) or a CIDR (`203.0.113.0/24`);
- * the column is `text`, not `inet`, because Postgres `inet`/`cidr` normalize
- * input (`10.1.2.3/24` would silently become the network address) while the
- * panel must keep the operator's exact notation for display.
- */
+/** IP ban rules: the "по IP" arm of the player-card ban subject picker. */
 export const bannedIpRules = pgTable(
   'banned_ip_rules',
   {

@@ -1,13 +1,11 @@
 /**
- * Discord OAuth2 authorization-code helpers for the account-link flow
- * (DISCORD-4, issue #151). The repository talks to Discord over raw `fetch`
- * (see `apps/workers/src/discord/sender.ts`), so this module only shapes the
- * two HTTP calls the callback needs and validates what Discord answers with.
+ * Discord OAuth2 authorization-code helpers for the account-link flow. Talks to
+ * Discord over raw `fetch` and only shapes the two HTTP calls the callback
+ * needs and validates the answers.
  *
- * Endpoints and the credential-passing scheme follow the current Discord
- * documentation (https://docs.discord.com/developers/topics/oauth2): the token
- * exchange is a form-encoded POST authenticated with **HTTP Basic**, never with
- * the client secret in the body.
+ * The token exchange follows https://docs.discord.com/developers/topics/oauth2:
+ * a form-encoded POST authenticated with **HTTP Basic**, never with the client
+ * secret in the body.
  */
 import { parseResponseJson } from '@squad/shared-types';
 import { z } from 'zod';
@@ -89,10 +87,9 @@ export function buildAuthorizeUrl(input: BuildAuthorizeUrlInput): string {
 /**
  * Trades an authorization code for an access token.
  *
- * Returns `null` — without contacting Discord at all — when the deployment has
- * no client credentials configured, mirroring `fetchSteamProfile`'s
- * `if (!deps.apiKey) return null` guard so an unconfigured panel degrades
- * instead of emitting a doomed request.
+ * Returns `null` without contacting Discord when no client credentials are
+ * configured, so an unconfigured panel degrades instead of emitting a doomed
+ * request.
  *
  * @throws when Discord answers non-2xx, answers with a body that is not JSON or
  *   carries no `access_token` ({@link JsonBoundaryError}), or does not answer

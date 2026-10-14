@@ -15,9 +15,7 @@ interface AdminsCfgStatus {
   groups_count?: number;
   admins_count?: number;
   error?: string | null;
-  /** ISO timestamp of when the bridge first failed in the current
-   *  outage window. Used to compute "Server X не получил последние
-   *  изменений Admins.cfg" alert per spec §2.7.7. */
+  /** ISO timestamp of when the bridge first failed in the current outage window; drives the long-outage alert (spec §2.7.7). */
   unreachable_since?: string | null;
 }
 
@@ -38,10 +36,8 @@ const SYNC_ERROR_MESSAGES: Record<string, string> = {
 const TERMINAL_STATUSES = new Set([401, 403, 404]);
 // Spec §2.7.7 — surface long-outage alert after this duration.
 const LONG_OUTAGE_MS = 60 * 60_000;
-// Suppress the unreachable banner for short outages — bridge-client retries
-// transport errors transparently and the worker reclaim loop replays unacked
-// messages within ~60s. Showing the banner before that just produces flicker
-// during routine bridge restarts.
+// Suppress the unreachable banner for short outages: bridge-client retries transport errors and the worker reclaim loop replays
+// unacked messages within ~60s, so an earlier banner would flicker on routine bridge restarts.
 const UNREACHABLE_DEBOUNCE_MS = 30_000;
 
 function formatOutageDuration(unreachableSince: string): string {

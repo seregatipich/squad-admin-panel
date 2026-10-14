@@ -5,11 +5,9 @@ import { z } from 'zod';
 import { csvCell } from '../lib/csv.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 
-/** Default lookback window (in days) applied when a caller omits `from`. */
 const DEFAULT_WINDOW_DAYS = 7;
 /** Hard cap (in days) on the `from`..`to` span any caller may request. */
 export const MAX_WINDOW_DAYS = 92;
-/** Default row cap for the popular-maps/popular-layers breakdowns. */
 export const POPULAR_LIMIT_DEFAULT = 10;
 /** Hard cap on the `limit` query parameter for popular-maps/popular-layers. */
 export const POPULAR_LIMIT_MAX = 50;
@@ -50,7 +48,6 @@ export const analyticsAggregatesSchema = z.object({
   popular_layers: z.array(popularLayerSchema),
 });
 
-/** Aggregate metrics (no server_id/window framing) computed by {@link computeAnalyticsAggregates}. */
 export type AnalyticsAggregates = z.infer<typeof analyticsAggregatesSchema>;
 
 const dashboardResponse = z.object({
@@ -67,7 +64,6 @@ export interface ResolvedWindow {
   to: Date;
 }
 
-/** Default length and hard cap, in days, of an analytics window. */
 export interface WindowBounds {
   defaultDays: number;
   maxDays: number;
@@ -161,18 +157,15 @@ export async function computeAnalyticsAggregates(
         LIMIT ${limit}
       `);
 
-  // Peak concurrent players per hour-of-day, sampled at every whole UTC hour
-  // ("tick") in the window: a session is concurrent at tick t when
-  // connected_at <= t AND (disconnected_at IS NULL OR disconnected_at > t).
+  // Peak concurrent players per hour-of-day, sampled at every whole UTC hour ("tick") in the
+  // window: a session is concurrent at tick t when connected_at <= t AND (disconnected_at IS NULL OR
+  // disconnected_at > t).
   //
-  // Computed as a sweep line in ONE pass over player_sessions: each session
-  // that overlaps the window emits +1 at the first tick at/after it connected
-  // and -1 at the first tick at/after it disconnected (never before it
-  // connected, so corrupt rows net to zero); the running sum of those deltas
-  // over the ticks is the concurrent count. The previous correlated subquery
-  // re-scanned the whole session history once per tick (~2 200 times for a
-  // 92-day window), which let the anonymous /api/v1/public/stats route pin
-  // Postgres (#9).
+  // Computed as a sweep line in ONE pass over player_sessions: each session overlapping the window
+  // emits +1 at the first tick at/after it connected and -1 at the first tick at/after it
+  // disconnected (never before it connected, so corrupt rows net to zero); the running sum over the
+  // ticks is the concurrent count. A per-tick correlated subquery would re-scan the whole history
+  // ~2 200 times for a 92-day window and let the anonymous public stats route pin Postgres.
   const peakQuery = app.db.execute<{ hour: number; peak: number }>(sql`
         WITH bounds AS (
           SELECT date_trunc('hour', ${fromIso}::timestamptz AT TIME ZONE 'UTC') AS first_tick,

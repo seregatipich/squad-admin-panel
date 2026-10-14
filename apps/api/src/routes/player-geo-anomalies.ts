@@ -46,8 +46,8 @@ function toObservations(rows: IpRow[]): GeoObservation[] {
 
 /**
  * Whether the caller may see raw IPs and the per-IP coordinates derived from
- * them. Mirrors `players.ts` (ALT-8, #126): panel access alone does not imply
- * IP visibility, and an API token needs the `player:view_ips` scope (#10).
+ * them. Mirrors `players.ts`: panel access alone does not imply
+ * IP visibility, and an API token needs the `player:view_ips` scope.
  */
 function canViewIps(req: FastifyRequest): boolean {
   return requestUser(req).permissions.permissions.has('player:view_ips');
@@ -171,7 +171,7 @@ const playerGeoAnomaliesRoutes: FastifyPluginAsync = async (app) => {
             .limit(FEED_CANDIDATE_CAP);
 
           // One windowed query for every candidate's newest IP_HISTORY_CAP rows,
-          // instead of one query per candidate (#40, #225).
+          // instead of one query per candidate.
           const ranked = app.db
             .select({
               playerId: playerIpHistory.playerId,

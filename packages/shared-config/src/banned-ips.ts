@@ -1,15 +1,4 @@
-/**
- * BANIP-1: validation and matching for `banned_ip_rules` patterns.
- *
- * A pattern is a bare IPv4/IPv6 address (`203.0.113.7`, `2001:db8::1`) or a
- * CIDR (`203.0.113.0/24`, `2001:db8::/32`). Matching is pure bigint math so
- * worker-log-ingest needs no dependency and Postgres stays out of the hot
- * path — the worker caches compiled rules and tests `player.connected`
- * payloads in-process.
- *
- * Both families are supported; an IPv4 address never matches an IPv6 rule and
- * vice versa (mixed-family numerics differ in width).
- */
+/** BANIP-1: validation and matching for `banned_ip_rules` patterns. */
 
 import { ipv6GroupsToBigInt, parseIpv6Groups } from '@squad/shared-types';
 
@@ -37,15 +26,18 @@ function parseIpv4(text: string): bigint | null {
     const segment = m[i] as string;
     const octet = Number(segment);
     if (octet > 255) return null;
-    // Reject octets with a leading zero ("01") — inet rejects them too, and
-    // accepting them would split one address into two textual forms.
+    // Reject octets with a leading zero ("01") — inet rejects them too, and accepting them would
+    // split one address into two textual forms.
     if (segment.length > 1 && segment.startsWith('0')) return null;
     value = (value << 8n) | BigInt(octet);
   }
   return value;
 }
 
-/** Parses an IPv6 literal (RFC 4291, `::` compression allowed) into a 128-bit bigint; a dotted IPv4 tail is refused. */
+/**
+ * Parses an IPv6 literal (RFC 4291, `::` compression allowed) into a 128-bit bigint; a dotted IPv4
+ * tail is refused.
+ */
 function parseIpv6(text: string): bigint | null {
   const groups = parseIpv6Groups(text, () => null);
   return groups === null ? null : ipv6GroupsToBigInt(groups);
@@ -61,8 +53,8 @@ export function parseIpAddress(text: string): { family: 4 | 6; value: bigint } |
 }
 
 /**
- * Parses a rule pattern: bare address or `address/prefix`. `null` on any
- * deviation (bad octet, `::` twice, out-of-range prefix, mixed family).
+ * Parses a rule pattern: bare address or `address/prefix`. `null` on any deviation (bad octet, `::`
+ * twice, out-of-range prefix, mixed family).
  */
 export function parseIpPattern(pattern: string): ParsedIpPattern | null {
   const trimmed = pattern.trim();
@@ -87,9 +79,8 @@ export function parseIpPattern(pattern: string): ParsedIpPattern | null {
 }
 
 /**
- * True when `ip` (a bare address) falls inside the parsed pattern's range.
- * A malformed IP or a family mismatch is simply not a match — the connect
- * pipeline treats both as "no rule hit".
+ * True when `ip` (a bare address) falls inside the parsed pattern's range. A malformed IP or a
+ * family mismatch is simply not a match — the connect pipeline treats both as "no rule hit".
  */
 export function ipMatchesPattern(ip: string, pattern: ParsedIpPattern): boolean {
   const addr = parseIpAddress(ip.trim());
@@ -101,9 +92,9 @@ const KICK_MESSAGE_MAX_CHARS = 280;
 const KICK_REASON_MAX_CHARS = 120;
 
 /**
- * RU+EN kick message shown to a player kicked by a banned-IP rule,
- * interpolating the rule's reason. Shared by worker-log-ingest (rule
- * enforcement) and the API's "бан по IP" bulk subject (immediate kick).
+ * RU+EN kick message shown to a player kicked by a banned-IP rule, interpolating the rule's reason.
+ * Shared by worker-log-ingest (rule enforcement) and the API's "бан по IP" bulk subject (immediate
+ * kick).
  */
 export function buildBannedIpKickMessage(reason: string | null): string {
   const clean = reason

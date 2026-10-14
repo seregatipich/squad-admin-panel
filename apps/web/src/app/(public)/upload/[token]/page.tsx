@@ -14,11 +14,9 @@ interface UploadPageProps {
 }
 
 /**
- * Public, no-session upload page behind a one-time link (VIDEO-3, #159). The
- * token stays entirely client-side — it is handed to `UploadClient`, which
- * passes it straight to `POST /api/v1/public/media`; the server component does
- * not validate it, so an invalid link fails at upload time with the same `410`
- * as a spent one and the page leaks nothing about which tokens exist.
+ * Public, no-session upload page behind a one-time link. The token stays client-side — it goes to `UploadClient` and straight
+ * to `POST /api/v1/public/media`; this server component does not validate it, so an invalid link fails at upload time with
+ * the same `410` as a spent one and nothing leaks about which tokens exist.
  */
 export default async function UploadPage({ params }: UploadPageProps) {
   const { token } = await params;

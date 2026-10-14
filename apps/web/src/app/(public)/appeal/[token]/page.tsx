@@ -54,15 +54,9 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Applicant-facing status page for one ban appeal (MOD-5, #62), reached only
- * through the tracking token handed out at submission. The panel has no way
- * to notify a banned player — there is no mail channel and an in-game
- * `AdminWarn` cannot reach someone who is banned — so this pull page *is* the
- * decision channel.
- *
- * It renders exactly what `GET /api/v1/public/appeals/:token` returns: number,
- * status, timestamps and the moderator's public reply. An unknown token and
- * somebody else's token are indistinguishable here, as they are in the API.
+ * Applicant-facing status page for one ban appeal, reached only through the tracking token. The panel cannot notify a banned
+ * player (no mail channel, in-game `AdminWarn` cannot reach them), so this pull page is the decision channel.
+ * Renders exactly what `GET /api/v1/public/appeals/:token` returns; an unknown token and somebody else's are indistinguishable.
  */
 export default function AppealStatusPage() {
   const params = useParams();

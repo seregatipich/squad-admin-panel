@@ -120,8 +120,6 @@ describe('softDeleteServer (orchestrator)', () => {
           directoryDelete: typeof directoryDelete;
         },
         log: silentLogger,
-        // beforeAll always calls buildIntegrationApp with seedOwner, so
-        // ownerPlayerId is defined for every test in this file.
         actorPlayerId: h.seed.ownerPlayerId as string,
         actorIp: '127.0.0.1',
         actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -172,7 +170,7 @@ describe('softDeleteServer (orchestrator)', () => {
     expect(row?.deletedAt).toBeInstanceOf(Date);
     expect(row?.deletionBackupMarkerId).toBe(result.backup_marker_id);
     expect(row?.deletedByPlayerId).toBe(h.seed.ownerPlayerId);
-    // A deleted row must not keep the live status it was seeded with (#137).
+    // A deleted row must not keep the live status it was seeded with.
     expect(row?.status).toBe('stopped');
   });
 
@@ -194,8 +192,6 @@ describe('softDeleteServer (orchestrator)', () => {
           db: h.db,
           bridge: bridge as unknown as FakeBridge,
           log: silentLogger,
-          // beforeAll always calls buildIntegrationApp with seedOwner, so
-          // ownerPlayerId is defined for every test in this file.
           actorPlayerId: h.seed.ownerPlayerId as string,
           actorIp: null,
           actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -231,8 +227,6 @@ describe('softDeleteServer (orchestrator)', () => {
         db: h.db,
         bridge: bridge as unknown as FakeBridge,
         log: silentLogger,
-        // beforeAll always calls buildIntegrationApp with seedOwner, so
-        // ownerPlayerId is defined for every test in this file.
         actorPlayerId: h.seed.ownerPlayerId as string,
         actorIp: null,
         actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -248,11 +242,9 @@ describe('softDeleteServer (orchestrator)', () => {
     const fileReadErrors = result.errors.filter((e) => e.phase === 'config_backup');
     expect(fileReadErrors).toHaveLength(0);
 
-    // Row is soft-deleted.
     const row = await h.db.query.servers.findFirst({ where: eq(servers.id, seeded.id) });
     expect(row?.deletedAt).toBeInstanceOf(Date);
 
-    // No config_versions inserted as backup markers.
     const versions = await h.db.query.configVersions.findMany({
       where: and(
         eq(configVersions.serverId, seeded.id),
@@ -312,8 +304,6 @@ describe('softDeleteServer (orchestrator)', () => {
           db: h.db,
           bridge: bridge as unknown as FakeBridge,
           log: silentLogger,
-          // beforeAll always calls buildIntegrationApp with seedOwner, so
-          // ownerPlayerId is defined for every test in this file.
           actorPlayerId: h.seed.ownerPlayerId as string,
           actorIp: null,
           actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -425,8 +415,6 @@ describe('softDeleteServer (orchestrator)', () => {
         db: h.db,
         bridge: bridge as unknown as FakeBridge,
         log: silentLogger,
-        // beforeAll always calls buildIntegrationApp with seedOwner, so
-        // ownerPlayerId is defined for every test in this file.
         actorPlayerId: h.seed.ownerPlayerId as string,
         actorIp: null,
         actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -593,8 +581,6 @@ describe('softDeleteServer — Redis sync-queue cleanup (SYNC-5)', () => {
         db: h.db,
         bridge: h.bridge as unknown as FakeBridge,
         log: silentLogger,
-        // beforeAll always calls buildIntegrationApp with seedOwner, so
-        // ownerPlayerId is defined for every test in this file.
         actorPlayerId: h.seed.ownerPlayerId as string,
         actorIp: '127.0.0.1',
         actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -635,8 +621,6 @@ describe('softDeleteServer — Redis sync-queue cleanup (SYNC-5)', () => {
         db: h.db,
         bridge: h.bridge as unknown as FakeBridge,
         log: silentLogger,
-        // beforeAll always calls buildIntegrationApp with seedOwner, so
-        // ownerPlayerId is defined for every test in this file.
         actorPlayerId: h.seed.ownerPlayerId as string,
         actorIp: null,
         actorLabel: `player:${h.seed.ownerPlayerId}`,
@@ -685,8 +669,6 @@ describe('softDeleteServer — Redis sync-queue cleanup (SYNC-5)', () => {
         db: h.db,
         bridge: h.bridge as unknown as FakeBridge,
         log: silentLogger,
-        // beforeAll always calls buildIntegrationApp with seedOwner, so
-        // ownerPlayerId is defined for every test in this file.
         actorPlayerId: h.seed.ownerPlayerId as string,
         actorIp: null,
         actorLabel: `player:${h.seed.ownerPlayerId}`,

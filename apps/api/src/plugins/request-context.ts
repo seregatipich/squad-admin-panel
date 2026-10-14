@@ -20,7 +20,7 @@ function isSafeRequestId(value: unknown): value is string {
  * caller's id (cut to 128 characters) when it is made of word characters and
  * dashes, otherwise a fresh UUIDv7. Used as Fastify's `genReqId`, so `req.id`
  * — which routes, logs and queued events carry — never holds unvalidated
- * client input (#84).
+ * client input.
  *
  * @param req - The raw incoming request.
  * @returns A request id safe to log, echo and enqueue.

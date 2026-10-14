@@ -12,9 +12,8 @@ import { z } from 'zod';
 import { verifyBalancerProposalSignature } from '../lib/balancer-proposal-signature.js';
 
 /**
- * How long a `superseded` or `dismissed` snapshot is kept after the panel
- * received it (#108). Pruned on the ingest of the next snapshot for the same
- * server.
+ * How long a `superseded` or `dismissed` snapshot is kept after the panel received it; pruned on
+ * the ingest of the next snapshot for the same server.
  */
 const BALANCER_PROPOSAL_RETENTION_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -57,39 +56,30 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * GAME-2 (#81) inbound webhook: the SquadJS exporter pushes one signed dry-run
- * balance snapshot per call.
+ * Inbound webhook: the SquadJS exporter pushes one signed dry-run balance snapshot per call. A push
+ * webhook is the only transport the panel already operates cross-repo (the VIP lifecycle endpoint)
+ * and assumes nothing about the exporter sharing the panel's Redis or credentials. Disabled
+ * outright without `BALANCER_WEBHOOK_SECRET`, so an unconfigured deployment cannot be written to.
  *
- * A push webhook was chosen over a Redis-stream consumer or outbound polling
- * because it is the only transport the panel already operates cross-repo (the
- * VIP lifecycle endpoint) and it assumes nothing about the exporter sharing the
- * panel's Redis or credentials. Disabled outright without
- * `BALANCER_WEBHOOK_SECRET`, so an unconfigured deployment cannot be written to.
+ * A signed delivery is accepted only while `x-balancer-timestamp` (ISO-8601 or unix seconds) is
+ * within ±5 minutes of the panel clock; a stale one fails the signature check (401
+ * `invalid_signature`), so a captured request cannot be replayed later.
  *
- * A signed delivery is accepted only while `x-balancer-timestamp` (ISO-8601 or
- * unix seconds) is within ±5 minutes of the panel clock; a stale one fails the
- * signature check (401 `invalid_signature`), so a captured request cannot be
- * replayed later — e.g. after its row was purged.
+ * Delivery is idempotent on `source_snapshot_id`: a redelivered snapshot only refreshes
+ * `received_at` of a still-`open` row and never rewrites its content, so an operator's decision
+ * keeps matching what they reviewed; a redelivery naming a different `(server_id, mode)` is refused
+ * with 409. A new snapshot marks the previous still-`open` one for the same `(server_id, mode)` as
+ * `superseded` (or is itself stored `superseded` when generated before the open one, i.e. a late
+ * delivery), so the review UI never shows two competing current proposals (a partial unique index
+ * backs this), and prunes that server's `superseded` and `dismissed` snapshots received more than
+ * {@link BALANCER_PROPOSAL_RETENTION_DAYS} days ago. `open` and `reviewed` rows are kept.
+ * Deliveries for one pair are serialised with a transaction-scoped advisory lock, so concurrent
+ * snapshots cannot both stay `open`.
  *
- * Delivery is idempotent on `source_snapshot_id`: a redelivered snapshot only
- * refreshes `received_at` of a still-`open` row and never rewrites its content,
- * so an operator's decision keeps matching what they reviewed; a redelivery
- * that names a different `(server_id, mode)` is refused with 409. A genuinely
- * new snapshot additionally marks the previous still-`open` snapshot for the
- * same `(server_id, mode)` pair as `superseded` — unless it was generated before
- * the open one (late delivery), in which case the new row itself is stored as
- * `superseded` — so the review UI never shows two competing "current"
- * proposals (a partial unique index backs this), and prunes that server's `superseded` and
- * `dismissed` snapshots received more than {@link BALANCER_PROPOSAL_RETENTION_DAYS}
- * days ago (#108) — the table otherwise grows by one row per snapshot forever.
- * `open` and `reviewed` rows are kept: they are either current or carry a
- * decision. Deliveries for one pair are serialised with a transaction-scoped
- * advisory lock, so concurrent snapshots cannot both stay `open`.
- *
- * `config: { audit: false }` matches the VIP lifecycle precedent — this is a
- * machine-to-machine ingestion endpoint carrying no operator action, and its
- * URL is listed in `test/audit-coverage.test.ts`'s allowlist. Nothing ingested
- * here is ever executed: the balancer writes database rows only.
+ * `config: { audit: false }` matches the VIP lifecycle precedent: this is a machine-to-machine
+ * ingestion endpoint carrying no operator action, and its URL is listed in
+ * `test/audit-coverage.test.ts`'s allowlist. Nothing ingested here is ever executed; the balancer
+ * writes database rows only.
  */
 const integrationsBalancerRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

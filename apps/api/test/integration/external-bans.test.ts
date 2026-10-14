@@ -730,8 +730,6 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
       target: STEAM_TWO_SOURCES,
       rcon_request_id: 'cban4-local-ban',
     });
-    // #149: a temporary local ban records its expiry, so the alt-candidate
-    // query does not mistake it for a permanent ban.
     const expiresAt = Date.parse(String((ledger?.context as { expires_at?: unknown }).expires_at));
     expect(expiresAt - Date.now()).toBeGreaterThan(29 * 86_400_000);
     expect(expiresAt - Date.now()).toBeLessThanOrEqual(30 * 86_400_000);

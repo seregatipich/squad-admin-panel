@@ -61,10 +61,8 @@ describe('formatTrendDay', () => {
   });
 
   it('formats in UTC, so a negative-offset local timezone cannot shift the day back (#547)', () => {
-    // `process.env.TZ` does not reliably affect Intl inside a vitest worker
-    // thread, so this asserts the implementation detail directly: the `day`
-    // string is a UTC calendar date and must be rendered with `timeZone:
-    // 'UTC'`, not the host's local zone.
+    // `process.env.TZ` does not reliably affect Intl inside a vitest worker, so assert the detail directly:
+    // the `day` string is a UTC calendar date and must render with `timeZone: 'UTC'`.
     const spy = vi.spyOn(Date.prototype, 'toLocaleDateString');
     formatTrendDay('2026-09-20');
     expect(spy).toHaveBeenCalledWith('ru-RU', expect.objectContaining({ timeZone: 'UTC' }));

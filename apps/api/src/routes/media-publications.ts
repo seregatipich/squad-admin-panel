@@ -211,7 +211,7 @@ const mediaPublicationsRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(asc(mediaPublications.destination));
       // Readable by every panel user, but only a `can_manage_media` holder
       // may queue or cancel: the flag lets the UI offer «Опубликовать» only
-      // to them instead of failing on submit (#440).
+      // to them instead of failing on submit.
       return {
         items: rows.map(serializeMediaPublication),
         can_manage_media: requestUser(req).permissions.canManageMedia,

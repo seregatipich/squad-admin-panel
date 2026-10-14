@@ -138,8 +138,7 @@ export default function BannedNamesPage() {
     setActiveFilter('');
   }
 
-  // Слот сброса у `Toolbar` — это пара «обработчик + подпись» или ничего:
-  // объект собирается заранее, чтобы union не разъехался при раскрытии в JSX.
+  // Слот сброса у `Toolbar` — пара «обработчик + подпись» или ничего; объект собирается заранее.
   const resetProps: ToolbarProps = filtersApplied
     ? { onReset: resetFilters, resetLabel: 'Сбросить фильтр' }
     : {};

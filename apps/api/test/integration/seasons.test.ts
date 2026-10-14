@@ -1,4 +1,4 @@
-// LEAD-7 (#178): seasons CRUD + the season resolution the leaderboards route
+// seasons CRUD + the season resolution the leaderboards route
 // performs when `period=season` arrives without an explicit `period_start`.
 //
 // The mutating routes are gated on the `can_edit_roles` capability flag (Owner
@@ -73,7 +73,7 @@ async function createSeason(
 // uuidv7's leading characters encode the timestamp, so slicing it does not
 // yield a unique name within a single test run — use a counter instead. The
 // same counter also spaces out the default `starts_at` by a day per call:
-// seasons_start_day_key (#576) rejects two seasons starting the same UTC day,
+// seasons_start_day_key rejects two seasons starting the same UTC day,
 // and several tests here create more than one default-payload season.
 let seasonNameCounter = 0;
 

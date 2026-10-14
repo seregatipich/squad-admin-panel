@@ -42,7 +42,7 @@ interface UserRow {
   role: { id: string; name: string; color: RoleColor; is_system_role: boolean };
   role_expires_at: string | null;
   role_comment: string | null;
-  /** DISCORD-4 (#151): boolean only — the raw Discord id never reaches this list. */
+  /** Boolean only — the raw Discord id never reaches this list. */
   discord_linked?: boolean;
 }
 interface RoleOption {

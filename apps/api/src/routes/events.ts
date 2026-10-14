@@ -171,9 +171,8 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
       clauses.push(byName ?? sql`false`);
     }
 
-    // BANNAME-3: lets /banned-names link a rule's row to «its» events (e.g.
-    // banname.matched hits), filtering on the rule_id carried in the event
-    // payload rather than a dedicated column.
+    // Lets /banned-names link a rule's row to its events (e.g. banname.matched hits) by the rule_id
+    // carried in the event payload, without a dedicated column.
     if (query.ruleId) {
       clauses.push(sql`(${events.payload} ->> 'rule_id') = ${query.ruleId}`);
     }

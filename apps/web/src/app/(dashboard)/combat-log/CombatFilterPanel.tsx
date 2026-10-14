@@ -119,10 +119,8 @@ function PlayerAutocomplete({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => {
-            // Only commit when the draft actually changed. A deep link sets
-            // attackerPlayerId/victimPlayerId with an empty query — a blur
-            // with nothing typed (e.g. Tab past the field) must not fire
-            // onCommit and silently clear that id-based filter (#530).
+            // Commit only when the draft changed: a deep link sets attackerPlayerId/victimPlayerId with an empty
+            // query, and a blur with nothing typed must not clear that id-based filter.
             const trimmed = draft.trim();
             if (trimmed !== value) onCommit(trimmed);
           }}

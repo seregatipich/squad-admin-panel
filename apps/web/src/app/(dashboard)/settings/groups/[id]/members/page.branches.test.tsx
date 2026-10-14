@@ -430,7 +430,6 @@ describe('MembersPage — branch coverage', () => {
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' }));
     const input = await screen.findByPlaceholderText('Ник или SteamID64…');
-    // Debounced search fires after 250ms.
     await typeSearchAndWaitForDebounce(input, 'New');
     const assign = await screen.findByRole('button', { name: 'Назначить' });
     expect(callsMatching((u) => u === '/api/v1/players/search?q=New').length).toBe(1);
@@ -601,7 +600,6 @@ describe('MembersPage — branch coverage', () => {
     await renderPage();
     expect(screen.queryByRole('button', { name: 'Импорт CSV' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Добавить игрока' })).not.toBeInTheDocument();
-    // Export stays available to everyone.
     expect(screen.getByRole('button', { name: 'Экспорт CSV' })).toBeInTheDocument();
   });
 

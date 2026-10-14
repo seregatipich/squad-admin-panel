@@ -1,11 +1,7 @@
-// Intentionally thin proxy (Next.js 16's name for middleware). It does *not* authorise; that is the
-// DAL's job via requireSession(). CVE-2025-29927 showed that using
-// middleware as an auth gate is unsafe, and this repo's design
-// consistently uses server-side session checks in (dashboard)/layout.tsx.
-//
-// It does two things: a cookie-presence redirect to /login for the protected
-// prefixes, and the per-request Content-Security-Policy with a fresh script
-// nonce (see src/lib/csp.ts), which is why it runs on every page.
+// Intentionally thin proxy (Next.js 16's name for middleware). It does not authorise: that is the
+// DAL requireSession() job, since middleware as an auth gate is unsafe (CVE-2025-29927). It only
+// redirects to /login on a missing session cookie for protected prefixes and sets the per-request
+// Content-Security-Policy nonce (src/lib/csp.ts), which is why it runs on every page.
 import { type NextRequest, NextResponse } from 'next/server';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/csp';
 

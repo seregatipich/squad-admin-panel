@@ -9,7 +9,7 @@
  * announces (squad joins, tickrate).
  *
  * `EVENTS_APPENDED_PG_CHANNEL` is the Postgres `NOTIFY` channel the `events`
- * insert trigger (migration 0116) signals on, with the row's `server_id` (or
+ * insert trigger signals on, with the row's `server_id` (or
  * an empty string for a global event) as the payload. The API listens and
  * turns it into a `server.events.appended` live-bus frame.
  */

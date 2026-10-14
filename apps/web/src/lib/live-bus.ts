@@ -12,7 +12,7 @@ const MATCH_BOUNDARY_KINDS: readonly string[] = ['match.started', 'match.ended']
  * Whether a `server.events.appended` batch announces a match start or end.
  *
  * The API publishes no dedicated match frame: log-ingest stores the boundary
- * in `events`, and the events feed announces it with its kind (#1315).
+ * in `events`, and the events feed announces it with its kind.
  *
  * @param batch `data` of the `server.events.appended` frame.
  * @param serverId When given, the batch must also belong to this server.
@@ -29,7 +29,7 @@ export function announcesMatchBoundary(
 export type { ReportLiveView } from '@squad/shared-types';
 export type ReportStatus = ReportLiveView['status'];
 
-/** A media file (MOD-3/VIDEO-1) attached to a report as evidence (REPORT-4). */
+/** A media file attached to a report as evidence. */
 export interface ReportEvidenceItem {
   id: string;
   kind: 'video' | 'image' | 'external_link';
@@ -50,7 +50,7 @@ export interface ReportListItem extends ReportLiveView {
   evidence: ReportEvidenceItem[];
   evidence_count: number;
   /**
-   * Reporter trust / target-recidivism badges (REPORT-5, #115). Optional
+   * Reporter trust / target-recidivism badges. Optional
    * because `report.updated` live-bus events only carry the reduced
    * {@link ReportLiveView} shape — ReportsBrowser merges those on top of the
    * already-loaded row, so these fields fall back to the prior value.
@@ -89,9 +89,7 @@ export interface LiveBusHandle {
    *  release function — call it in the cleanup of useEffect to allow
    *  idle-close. Calling the release function more than once is harmless. */
   retain(): () => void;
-  /** Tear down the current socket and immediately reopen. Used by the
-   *  ConnectionBanner's manual "Переподключить" button to bypass the
-   *  exponential backoff loop after a long disconnection. */
+  /** Tear down the current socket and reopen at once, bypassing backoff (ConnectionBanner's manual button). */
   forceReconnect(): void;
 }
 

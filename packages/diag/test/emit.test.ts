@@ -24,13 +24,13 @@ describe('diag.emit', () => {
     expect(args).toContain('MAXLEN');
     const flat = args.slice(args.indexOf('*') + 1) as string[];
     const fields: Record<string, string> = {};
-    // flat is a flattened field/value list from the redis XADD args, so it always
-    // has an even length; both flat[i] and flat[i + 1] are in bounds every iteration.
+    // flat is a flattened field/value list from the redis XADD args, so it always has an even
+    // length; both flat[i] and flat[i + 1] are in bounds every iteration.
     for (let i = 0; i < flat.length; i += 2) fields[flat[i] as string] = flat[i + 1] as string;
     expect(fields.component).toBe('api');
     expect(fields.kind).toBe('server.start.requested');
-    // The emitted event above included a payload, serialized by emit() into this
-    // field, so fields.payload is defined.
+    // The emitted event above included a payload, serialized by emit() into this field, so
+    // fields.payload is defined.
     expect(JSON.parse(fields.payload as string)).toEqual({ reason: 'manual' });
   });
 

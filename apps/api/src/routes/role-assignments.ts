@@ -5,7 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 /**
- * VIP/role registry (VIPSUB-2, issue #168): a read-only roster of every
+ * VIP/role registry: a read-only roster of every
  * player that currently holds a role, joined with the role badge so the
  * `/vips` panel page can render who has elevated access, until when, and
  * why — without walking the full `/roles/:id/members` list per role.

@@ -72,7 +72,7 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
 
       - run: pnpm exec biome check . --error-on-warnings
-      - run: pnpm turbo run typecheck --concurrency=4
+      - run: pnpm turbo run typecheck --concurrency=2
       - run: pnpm run lint:types
       - run: pnpm run solve:issues:test
       - run: bash scripts/test-repo-contracts.sh
@@ -171,8 +171,10 @@ jobs:
           --health-interval 2s --health-timeout 5s --health-retries 30
     env:
       POSTGRES_PASSWORD: test_password
+      # Both CI runners share the slice's memory (scripts/install-ci-runner.sh):
+      # two suites with three forks each stay well inside it.
       VITEST_MAX_FORKS: '3'
-      PNPM_WORKSPACE_CONCURRENCY: '3'
+      PNPM_WORKSPACE_CONCURRENCY: '2'
     steps:
       - name: Point the suites at the job's Postgres and Redis
         env:
@@ -198,7 +200,7 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
 
       - name: Build the workers the contract tests start
-        run: pnpm turbo run build --concurrency=4 --filter=@squad/workers
+        run: pnpm turbo run build --concurrency=2 --filter=@squad/workers
       - name: Apply the migrations
         run: pnpm --filter @squad/db migrate
       - name: Run every test suite with coverage

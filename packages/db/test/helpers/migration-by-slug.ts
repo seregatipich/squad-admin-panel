@@ -13,9 +13,9 @@ export interface MigrationBySlug {
 }
 
 /**
- * Looks a migration up by the slug of its file name instead of its number, so a
- * test of one migration keeps working when the file is renumbered while
- * branches that each added a migration are merged.
+ * Looks a migration up by the slug of its file name instead of its number, so a test of one
+ * migration keeps working when the file is renumbered while branches that each added a migration
+ * are merged.
  *
  * @param slug - File name without the `NNNN_` prefix, e.g. `enum_and_port_checks`.
  * @returns The migration's tag, the tag before it in the journal and its SQL.

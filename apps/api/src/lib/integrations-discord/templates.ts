@@ -20,11 +20,10 @@ export const embedTemplateSchema = z.object({
 });
 
 /**
- * The stored jsonb template, validated against the same schema the PUT route
- * enforces. A row that no longer fits (hand-edited, or written by an older
- * migration) falls back to the code default for its event type instead of
- * reaching `renderDiscordTemplate` as an arbitrary object; `null` when there
- * is no default either.
+ * The stored jsonb template, validated against the schema the PUT route enforces.
+ * A row that no longer fits (hand-edited, or from an older migration) falls back
+ * to the code default for its event type instead of reaching
+ * `renderDiscordTemplate` as an arbitrary object; `null` when there is no default.
  */
 export function storedTemplate(row: DiscordMessageTemplateRow): DiscordEmbedTemplate | null {
   const parsed = embedTemplateSchema.safeParse(row.template);

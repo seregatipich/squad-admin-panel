@@ -58,8 +58,7 @@ function subtractDays(day: string, days: number): string {
  * Resolves the inclusive [fromDay, toDay] window for clan stats, defaulting to
  * the trailing 30 days. Returns `null` (answered as 400 `invalid_range`) when
  * the window is inverted or spans more than {@link STATS_MAX_RANGE_DAYS} days:
- * every day in the window becomes a chart point, so an unbounded span is an
- * unbounded response (#9).
+ * every day becomes a chart point, so an unbounded span is an unbounded response.
  */
 export function resolveStatsWindow(
   from: string | undefined,
@@ -79,10 +78,9 @@ function statsWindowDayCount(fromDay: string, toDay: string): number {
 }
 
 /**
- * Lists every `YYYY-MM-DD` day in the inclusive window. The walk is driven by
- * the epoch-millisecond day count, so it always terminates — stepping a date
- * *string* past `9999-12-31` yields `+010000-01`, which sorts before it and
- * once looped forever (#9).
+ * Lists every `YYYY-MM-DD` day in the inclusive window. The walk is driven by the
+ * epoch-millisecond day count so it always terminates: stepping a date *string*
+ * past `9999-12-31` yields `+010000-01`, which sorts before it and would loop.
  */
 function statsWindowDays(fromDay: string, toDay: string): string[] {
   const startMs = Date.parse(`${fromDay}T00:00:00.000Z`);
@@ -170,12 +168,10 @@ function emptyClanStatsPayload(clanId: string, fromDay: string, toDay: string): 
 
 /**
  * Seconds the clan's current roster spent online per UTC hour of day over
- * [windowStart, windowEnd): the SQL port of `bucketSessionsByLocalHour`
- * with offset 0 (a session is clipped to the window, an open session runs
- * to the window end, and each session-hour slice is floored to whole
- * seconds). Aggregating in Postgres covers every session of the window;
- * the handler used to load at most the oldest 5000 into Node, which
- * silently dropped a busy clan's recent activity (audit #126).
+ * [windowStart, windowEnd): the SQL port of `bucketSessionsByLocalHour` with
+ * offset 0 (sessions are clipped to the window, an open session runs to the
+ * window end, each session-hour slice is floored to whole seconds). Aggregating
+ * in Postgres covers every session of the window.
  */
 async function primetimeHistogram(
   db: DatabaseClient,

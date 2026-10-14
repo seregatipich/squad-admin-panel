@@ -75,7 +75,7 @@ async function connect(): Promise<{ ws: WebSocket; received: ChatFrame[] }> {
     if (frame.type === 'chat.message') received.push(frame);
   });
   await new Promise<void>((resolve) => ws.on('open', () => resolve()));
-  // chat.message is opt-in (#69): the client subscribes, and the tail is replayed then.
+  // chat.message is opt-in: the client subscribes, and the tail is replayed then.
   ws.send(JSON.stringify({ type: 'subscribe', events: ['chat.message'] }));
   await waitFor(() => subscribed);
   return { ws, received };

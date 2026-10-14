@@ -50,8 +50,7 @@ export interface FacetApiParams {
 
 export function facetToApiParams(facet: CombatFacet): FacetApiParams {
   switch (facet) {
-    // Убийства — это смерти без тимкиллов (у них свой фасет); «Смерти» —
-    // все смерти, включая тимкиллы. Так два переключателя не дублируют друг друга.
+    // Убийства — смерти без тимкиллов (у них свой фасет); «Смерти» — все смерти, чтобы переключатели не дублировались.
     case 'kills':
       return { type: ['death'], excludeTeamkills: true };
     case 'deaths':
@@ -75,9 +74,7 @@ export interface EventTypeMeta {
   labelRu: string;
 }
 
-// Badge color (tone) lives in CombatLog.tsx's own EVENT_TONE table, next to
-// the design-system <Badge> it feeds — this table only owns the Russian
-// label, so there is exactly one place that maps an event type to a tone.
+// Badge tone lives in CombatLog.tsx's EVENT_TONE table; this table only owns the Russian label.
 const EVENT_TYPE_META: Record<CombatEventType, EventTypeMeta> = {
   death: { labelRu: 'Смерть' },
   damage: { labelRu: 'Урон' },
@@ -157,9 +154,8 @@ function guidParam(params: ParamsLike, key: string): string {
 }
 
 /**
- * Reads the filters from the page URL. Values the API would reject with a 400
- * for the whole list (a non-guid player or server id, an over-long text) are
- * dropped or cut, so a hand-edited or stale link still opens the log.
+ * Reads the filters from the page URL. Values the API would reject with a 400 (non-guid id,
+ * over-long text) are dropped or cut, so a hand-edited or stale link still opens the log.
  */
 export function parseFilters(params: ParamsLike): CombatFilters {
   const facetRaw = params.get('facet');
@@ -362,11 +358,9 @@ const LIVE_KIND_TO_EVENT_TYPE: Record<CombatLiveEventKind, CombatEventType> = {
 };
 
 /**
- * Deterministic negative id for a live combat.event frame: the live bus
- * payload carries no `combat_events.id` (it is not resolved from the DB row),
- * so we derive a stable one from the event's own fields. Negative so it never
- * collides with a real (positive, bigserial) row id, and stable so the exact
- * same frame delivered twice (e.g. a duplicate publish) dedupes to one row.
+ * Deterministic negative id for a live combat.event frame: the payload carries no
+ * `combat_events.id`, so one is derived from the event's fields. Negative so it never collides
+ * with a real bigserial id, stable so a duplicate publish dedupes to one row.
  */
 function liveRowId(data: CombatLiveEventData): number {
   const key = `${data.server_id}|${data.kind}|${data.occurred_at}|${data.attacker_player_id ?? ''}|${data.victim_player_id ?? ''}|${data.weapon ?? ''}|${data.damage ?? ''}`;
@@ -378,11 +372,9 @@ function liveRowId(data: CombatLiveEventData): number {
 }
 
 /**
- * Maps a `combat.event` live-bus payload to the same row shape the
- * `/api/v1/combat-events` REST endpoint returns, so live rows can be
- * prepended onto the same table the paginated history renders (COMBAT-6).
- * Player names are unavailable on the live payload (only ids), so they are
- * always `null`; the caller resolves them lazily via the player link.
+ * Maps a `combat.event` live-bus payload to the row shape of `/api/v1/combat-events`, so live
+ * rows prepend onto the paginated table. Player names are unavailable (ids only), so they are
+ * `null`; the caller resolves them lazily via the player link.
  */
 export function combatEventToRow(data: CombatLiveEventData): CombatApiRow {
   return {
@@ -403,18 +395,12 @@ export function combatEventToRow(data: CombatLiveEventData): CombatApiRow {
 }
 
 /**
- * Whether a live `combat.event` row belongs under the currently selected
- * facet/filters — `onCombat` used to only check `liveEnabled` and
- * `lockedServerId`, so enabling Live under a narrow facet (e.g. «Тимкиллы»)
- * flooded the table with every other event type from every server (#528).
+ * Whether a live `combat.event` row belongs under the selected facet/filters, so enabling Live
+ * under a narrow facet (e.g. «Тимкиллы») does not flood the table with every other event.
  *
- * Weapon and name-text filters (`filters.weapon`, an unresolved
- * `attackerQuery`/`victimQuery`) can't be checked against the live payload —
- * it carries only ids, not names or weapon strings resolved server-side in
- * the same way the REST filter does — so a row is excluded whenever one of
- * those is active, rather than risk a false match. A `custom`/`yesterday`
- * period has an upper bound in the past, which a live (always "now") row can
- * never fall inside, so no live row ever matches under those presets either.
+ * Weapon and name-text filters cannot be checked against the live payload (ids only), so a row is
+ * excluded whenever one is active. A `custom`/`yesterday` period has a past upper bound that a
+ * live row can never fall inside, so none match under those presets.
  */
 export function matchesLiveFilters(
   row: CombatApiRow,
@@ -446,9 +432,8 @@ export function matchesLiveFilters(
 }
 
 /**
- * Whether live rows are dropped without a trace under these filters: the live
- * payload carries ids only, so a weapon or an unresolved player-name filter
- * cannot be checked against it (see {@link matchesLiveFilters}).
+ * Whether live rows are dropped under these filters: the payload carries ids only, so a weapon or
+ * unresolved player-name filter cannot be checked (see {@link matchesLiveFilters}).
  */
 export function liveFeedBlockedByFilters(filters: CombatFilters): boolean {
   return (

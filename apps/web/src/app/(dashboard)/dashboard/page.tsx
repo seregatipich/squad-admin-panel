@@ -58,8 +58,7 @@ export default function DashboardPage() {
     refreshAll,
   } = useDashboardData();
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
-  // Panel permissions gate the controls and panels whose API route would answer
-  // 403; until `/api/v1/me` answers they stay hidden.
+  // Panel permissions gate controls whose API route would answer 403; hidden until `/api/v1/me` answers.
   const { me } = useMe();
   const canManageHost = hasPermission(me, 'host:manage');
   const canRestartServers = hasPermission(me, 'server:restart');
@@ -100,9 +99,8 @@ export default function DashboardPage() {
   }
 
   const health = useMemo(() => computeHostHealth(info, metrics, bridge), [info, metrics, bridge]);
-  // The 4 s poll replaces `servers` with an equal-by-content array; keying on
-  // the id/name pairs keeps the analytics panels' `servers` prop referentially
-  // stable, so the memoized panels do not re-render on every poll.
+  // The 4 s poll replaces `servers` with an equal-by-content array; keying on id/name pairs keeps the
+  // panels' `servers` prop referentially stable so the memoized panels do not re-render.
   const analyticsServersKey = servers.map((s) => `${s.id}\u0000${s.display_name}`).join('\n');
   // biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt only when an id or name changes, not on every poll
   const analyticsServers = useMemo(
@@ -250,9 +248,7 @@ export default function DashboardPage() {
           } catch (e) {
             if (!(e instanceof ApiError)) throw e;
             const body = e.jsonBody<{ error?: string; server_ids?: string[] }>();
-            // The depot is one volume shared by every server on the host, so
-            // the API refuses unless every other live server is selected too
-            // (#20 follow-up).
+            // The depot is one volume shared by every server, so the API refuses unless every other live server is selected too.
             if (body?.error === 'servers_running') {
               throw new Error(
                 `Отметьте все запущенные серверы для остановки: не выбрано ${body.server_ids?.length ?? 0}.`,

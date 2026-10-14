@@ -35,12 +35,12 @@ type ServerRow = {
 };
 
 /**
- * Co-play graph routes (ALT-3). Serves the "часто играет с" list for a player:
+ * Co-play graph routes. Serves the "часто играет с" list for a player:
  * the top `?limit` (default and maximum {@link TOP_PARTNERS_LIMIT}) co-play
  * partners over the rolling {@link COPLAY_WINDOW_DAYS}-day window, aggregated
  * across all servers and filtered by the configurable noise-floor thresholds.
  * The per-server breakdown (`by_server` on each partner) is a second aggregate
- * and is computed only for `?include=by_server` (#453). Gated on
+ * and is computed only for `?include=by_server`. Gated on
  * `panel_access` — IP data is never involved.
  */
 const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
@@ -104,7 +104,7 @@ const playerCoplayRoutes: FastifyPluginAsync = async (app) => {
       const withServers = include === 'by_server';
 
       // Only the top partners' rows are aggregated per server, and only when
-      // the caller asked for the breakdown (#453); the database never groups
+      // the caller asked for the breakdown; the database never groups
       // the long tail that the response would drop anyway.
       const perServer =
         withServers && topPartnerIds.length

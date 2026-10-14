@@ -45,15 +45,11 @@ export interface DirectMessageTarget {
 }
 
 /**
- * Modal for sending one addressed in-game message (RCON `AdminWarn`) to a
- * single player. `target` is null when the modal is closed. When
- * `target.serverId` is null the modal loads the server list and requires the
- * moderator to pick one before sending. `Записать в карточку` additionally
- * stores the message in the addressee's chat history.
+ * Modal for sending one addressed in-game message (RCON `AdminWarn`) to a single player. `target` is null when closed. When
+ * `target.serverId` is null the modal loads the server list and requires picking one. `Записать в карточку` also stores the
+ * message in the addressee's chat history.
  *
- * Отправку подтверждает `AlertDialog`, а не системный `confirm()`: последний
- * останавливает поток выполнения, не даёт ловушки фокуса и выглядит по-разному
- * в разных браузерах.
+ * Отправку подтверждает `AlertDialog`, а не `confirm()`: тот блокирует поток, не даёт ловушки фокуса и выглядит по-разному в браузерах.
  */
 export function DirectMessageModal({
   target,
@@ -181,9 +177,7 @@ export function DirectMessageModal({
               context={{ player: target.playerName }}
               onSelect={(text) => {
                 setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
-                // Текст уезжает в поле ниже: фокус переводит туда и взгляд, и
-                // курсор, чтобы выбранную заготовку сразу можно было
-                // дописать, а не искать, куда она подставилась.
+                // Текст уезжает в поле ниже: фокус переводит туда взгляд и курсор, чтобы заготовку можно было сразу дописать.
                 inputRef.current?.focus();
               }}
             />

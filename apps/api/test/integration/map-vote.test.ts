@@ -120,8 +120,6 @@ async function asRoleWithSquadPermissions(
   await h.db.transaction(async (tx) => {
     await tx.insert(roles).values({
       id: roleId,
-      // Full uuid, not a slice(0, 8) prefix: uuidv7 prefixes are timestamp-based
-      // and collide for roles created within the same test (#220 flake class).
       name: `MapVote-${keys.join('-') || 'none'}-${roleId}`,
       color: 'blue',
       isSystemRole: false,
@@ -229,7 +227,7 @@ describeIfDb('server map-vote routes', () => {
     ]);
   });
 
-  // #305: unlike PUT /settings and POST /restore, this route used to skip
+  // Unlike PUT /settings and POST /restore, this route used to skip
   // checking the server exists, so an unknown UUID hit the
   // map_vote_candidates.server_id FK and 500ed instead of 404ing cleanly.
   it('PUT candidates for a nonexistent server → 404 settings_not_found, not a 500', async () => {

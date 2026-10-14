@@ -29,8 +29,8 @@ const LOCAL_DATABASE_HOSTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The demo Owner's SteamID. It sits below 76561197960265728, the first
- * individual Steam64 ID, so no real Steam account can ever sign in as it.
+ * The demo Owner's SteamID. It sits below 76561197960265728, the first individual Steam64 ID, so no
+ * real Steam account can ever sign in as it.
  */
 export const DEMO_ADMIN_STEAM_ID = 76561190000000001n;
 const DEMO_PLAYERS: Array<{ steamId: bigint; name: string }> = [
@@ -112,8 +112,8 @@ async function main(url: string) {
     `;
   }
 
-  // status stays 'pending' — a fake "healthy" row would be misleading, and
-  // most server-management code paths assume a live host-bridge connection.
+  // status stays 'pending' — a fake "healthy" row would be misleading, and most server-management
+  // code paths assume a live host-bridge connection.
   await sql`
     INSERT INTO servers (id, display_name, slug, status)
     VALUES (${randomUUID()}, 'Demo Server EU#1', 'demo-server-eu-1', 'pending')

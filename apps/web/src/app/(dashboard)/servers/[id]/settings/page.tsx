@@ -114,9 +114,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   } | null>(null);
   const [sidecar, setSidecar] = useState<SidecarIntegration | null>(null);
 
-  // `resetDraft` is false for a reload triggered by an unrelated save (license
-  // attach/detach) — those must not discard other fields' unsaved edits, only
-  // refresh what the server now reports (#652).
+  // `resetDraft` is false for a reload after an unrelated save (license attach/detach): it must not discard other fields' unsaved edits.
   const load = useCallback(
     async (resetDraft = true) => {
       try {
@@ -154,10 +152,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     void load();
   }, [load]);
 
-  // STATS-4 (#71). Read-only sidecar status, gated on `server:view`; the
-  // section self-hides on 403 rather than rendering an error, matching
-  // SeedContributionSection. Switching mode stays on
-  // POST .../rnsquadjs (`server:stop`) — this section only reports.
+  // Read-only sidecar status, gated on `server:view`; self-hides on 403. Switching mode stays on POST .../rnsquadjs (`server:stop`).
   useEffect(() => {
     let cancelled = false;
     void (async () => {

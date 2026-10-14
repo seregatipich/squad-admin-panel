@@ -53,10 +53,7 @@ async function login(): Promise<string> {
   return loginAsOwner(h);
 }
 
-/**
- * #286: a panel_access role without can_view_ips — used to assert that
- * config-version history hides author_ip for such a caller.
- */
+/** A panel_access role without can_view_ips, to assert config-version history hides author_ip. */
 async function loginAsRoleWithoutViewIps(): Promise<string> {
   const [row] = await h.db
     .insert(players)
@@ -128,12 +125,7 @@ function seedFakeConfig(id: string, name: string, content: string) {
   h.bridge.files.set(`${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/${name}`, Buffer.from(content));
 }
 
-/**
- * Minimal Valve-RCON-speaking TCP server for integration tests. Accepts
- * the AUTH packet, echoes an empty SERVERDATA_RESPONSE_VALUE for each
- * EXECCOMMAND, and remembers the command bodies so the test can assert
- * which RCON commands the panel emitted.
- */
+/** Minimal Valve-RCON TCP server: accepts AUTH, answers each EXECCOMMAND with an empty response and records the command bodies. */
 async function startFakeRcon(): Promise<{
   port: number;
   receivedCommands: string[];
@@ -248,8 +240,8 @@ describe('GET /api/v1/servers/:id/configs/:name', () => {
 });
 
 describe('PUT /api/v1/servers/:id/configs/:name auto-reloads Squad', () => {
-  // These cases exercise the RCON reload path, which now fires only for
-  // hot_reload files (CFG-1, #63) — Admins.cfg is one, so they write it.
+  // These cases exercise the RCON reload path, which fires only for
+  // hot_reload files — Admins.cfg is one, so they write it.
   it('reports reload.applied=false / reason=not_running when server status is pending', async () => {
     const cookie = await login();
     const id = await createServer(cookie);
@@ -270,7 +262,6 @@ describe('PUT /api/v1/servers/:id/configs/:name auto-reloads Squad', () => {
   it('fires AdminReloadServerConfig when the server is running', async () => {
     const cookie = await login();
     const id = await createServer(cookie);
-    // Force status=running so reloadServerConfig gets past the guard.
     await h.db
       .update(servers)
       .set({ status: 'running', updatedAt: new Date() })
@@ -759,8 +750,7 @@ describe('GET /api/v1/servers/:id/configs/:name/history + :vid + /blame', () => 
     expect(body.items[1]?.message).toBe('a');
   });
 
-  // #286: author_ip used to be returned to anyone with config:view; it must
-  // be gated behind player:view_ips like the rest of the panel's IP model.
+  // author_ip must be gated behind player:view_ips, not just config:view.
   it('hides author_ip from a caller without player:view_ips, shows it to one with it', async () => {
     const cookie = await login();
     const id = await createServer(cookie);
@@ -788,10 +778,8 @@ describe('GET /api/v1/servers/:id/configs/:name/history + :vid + /blame', () => 
     });
     expect(owner.statusCode).toBe(200);
     const ownerBody = owner.json<{ items: Array<{ author_ip: string | null }> }>();
-    // The Owner role has every permission including player:view_ips, so the
-    // field is not forced to null (it may still be null if no IP was
-    // recorded for this write, which is fine — the assertion is that the
-    // route does not blanket-null it for a privileged caller).
+    // Owner has player:view_ips, so the route must not blanket-null author_ip
+    // (it may still be null when no IP was recorded).
     expect(ownerBody.items).toHaveLength(1);
   });
 
@@ -850,11 +838,7 @@ describe('GET /api/v1/servers/:id/configs/:name/history + :vid + /blame', () => 
   });
 });
 
-/**
- * Inserts a config version straight into `config_versions` with a
- * microsecond-precise `created_at` literal, the way concurrent saves land.
- * Returns the new version id.
- */
+/** Inserts a config version with a microsecond-precise `created_at`, as concurrent saves land; returns the new id. */
 async function insertVersionAt(
   serverId: string,
   content: string,
@@ -964,7 +948,6 @@ describe('POST /api/v1/servers/:id/configs/:name/restore/:vid', () => {
       .from(configVersions)
       .where(eq(configVersions.serverId, id));
     expect(versions).toHaveLength(3);
-    // toHaveLength(3) above guarantees the array is non-empty, so index 0 is defined.
     const restored = versions.sort(
       (a, b) => +b.createdAt - +a.createdAt,
     )[0] as (typeof versions)[number];
@@ -1008,7 +991,6 @@ describe('POST /api/v1/servers/:id/configs/:name/restore/:vid', () => {
     expect(disk).toBeDefined();
     expect(Buffer.from(crlf, 'utf-8').equals(disk as Buffer)).toBe(true);
 
-    // No duplicate history row on the unchanged path.
     const versions = await h.db
       .select({ id: configVersions.id })
       .from(configVersions)

@@ -7,13 +7,11 @@ import type { PermissionContext } from './rbac.js';
  * The permission a socket needs, on top of the connection's baseline
  * `server:view`, to receive each live event type over `/api/v1/ws/live`.
  *
- * Each entry mirrors the REST route that serves the same data, so a live frame
- * never shows a viewer more than a refetch would; `null` means the frame
- * carries nothing beyond what `server:view` already exposes. Listing every
- * `LiveEvent` type (enforced by `satisfies`) forces a decision for a new type.
- * Types whose audience is decided by something other than a permission key —
- * own session, own upload, `combat:view`, per-kind alerts — are resolved in
- * {@link canReceiveLiveEvent}; their entry here is what applies otherwise.
+ * Each entry mirrors the REST route serving the same data, so a live frame never
+ * shows a viewer more than a refetch would; `null` means nothing beyond
+ * `server:view`. Listing every `LiveEvent` type (enforced by `satisfies`) forces
+ * a decision for a new type. Types whose audience is not a permission key are
+ * resolved in {@link canReceiveLiveEvent}.
  */
 export const LIVE_EVENT_REQUIRED_PERMISSION = {
   // GET /api/v1/alerts
@@ -71,7 +69,7 @@ const PERSONAL_ALERT_KINDS: ReadonlySet<unknown> = new Set([
 /**
  * Alert kinds naming a player whose role is about to lapse, for the admins who
  * may assign roles (mirrors the `role_expiring` filter of GET /api/v1/alerts).
- * VIPSUB-5 (#171): a failed subscription renewal goes to the same audience.
+ * A failed subscription renewal goes to the same audience.
  */
 const ROLE_ASSIGNMENT_ALERT_KINDS: ReadonlySet<unknown> = new Set([
   'role_expiring',
@@ -95,8 +93,7 @@ function hasPermission(viewer: LiveViewer, key: PermissionKey): boolean {
 }
 
 function isCombatType(type: string): boolean {
-  // log-ingest publishes `combat.*` frames outside the modelled union too, so
-  // the prefix is matched as well as the audience table.
+  // log-ingest also publishes `combat.*` frames outside the modelled union.
   return (
     (LIVE_EVENT_AUDIENCE as Record<string, string | undefined>)[type] === 'combat' ||
     type.startsWith('combat.')
@@ -125,8 +122,7 @@ function canReceiveAlert(data: Record<string, unknown>, viewer: LiveViewer): boo
  * - every other modelled type needs its {@link LIVE_EVENT_REQUIRED_PERMISSION}
  *   entry, when it has one.
  *
- * A type outside the modelled union (an in-process publish of a worker type)
- * is not gated here.
+ * A type outside the modelled union (an in-process worker publish) is not gated here.
  *
  * @param event - The frame about to be sent (live or replayed).
  * @param viewer - The receiving connection.
@@ -145,11 +141,10 @@ export function canReceiveLiveEvent(event: LiveEvent, viewer: LiveViewer): boole
 
 /**
  * The frame as this connection may see it, applied after
- * {@link canReceiveLiveEvent} to live and replayed frames alike. A
- * `chat.message` carries the speaker's `steam_id64`/`eos_id`, which are
- * `player:view` data (#157): a socket holding `events:view` without
- * `player:view` gets them nulled, matching `GET /api/v1/chat/messages`, which
- * returns no platform ids at all. Other types are returned unchanged.
+ * {@link canReceiveLiveEvent} to live and replayed frames alike. A `chat.message`
+ * carries the speaker's `steam_id64`/`eos_id` (`player:view` data): a socket
+ * holding `events:view` without `player:view` gets them nulled, matching
+ * `GET /api/v1/chat/messages`. Other types are returned unchanged.
  *
  * @param event - A frame the connection may receive.
  * @param viewer - The receiving connection.

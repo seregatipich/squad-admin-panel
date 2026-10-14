@@ -34,20 +34,11 @@ interface LogConsoleProps {
 }
 
 /**
- * Sticky-to-bottom log console.
+ * Sticky-to-bottom log console. Rows are keyed by `LogEntry.id` when present, otherwise by object identity, so callers must append
+ * new objects rather than rebuild existing ones.
  *
- * Rows are keyed by `LogEntry.id` when present, otherwise by the entry
- * object's identity, so callers must append new objects rather than
- * rebuilding existing ones if they want rows to stay mounted.
- *
- * Scroll behavior:
- *   - If the user is at (or within 24 px of) the bottom when a new line arrives,
- *     the console auto-scrolls to keep them pinned there.
- *   - If the user scrolls up, the console freezes — new lines are appended
- *     without jumping the view. A "↓ Latest" pill appears; clicking it scrolls
- *     to bottom and re-enables auto-stick.
- *   - `useLayoutEffect` runs the decision before the browser paints, so the
- *     viewport never flashes in the wrong place.
+ * At (or within 24 px of) the bottom the console auto-scrolls; once the user scrolls up it freezes and a "↓ Latest" pill re-enables
+ * auto-stick. `useLayoutEffect` decides before paint so the viewport never flashes in the wrong place.
  */
 export function LogConsole({
   lines,
@@ -62,9 +53,7 @@ export function LogConsole({
   const stickToBottomRef = useRef(true);
   const programmaticScrollRef = useRef(false);
   const [atBottom, setAtBottom] = useState(true);
-  // Row keys by entry identity. Callers append parsed frames and cap their
-  // buffer with `slice(-N)`, which keeps the surviving objects but shifts
-  // every index — an index-based key would remount every row per new line.
+  // Row keys by entry identity: callers cap their buffer with `slice(-N)`, which shifts every index and would remount every row.
   const rowKeysRef = useRef(new WeakMap<LogEntry, string>());
   const nextRowKeyRef = useRef(0);
   const rowKey = (line: LogEntry): string => {
@@ -93,10 +82,7 @@ export function LogConsole({
     setAtBottom(pinned);
   }, []);
 
-  // Auto-stick: after every render that changes lines, if the user was pinned
-  // at the bottom, snap to the new bottom before the browser paints. When the
-  // user has scrolled up, leave the viewport alone — new lines land below the
-  // fold and the "↓ к последней" pill shows up.
+  // Auto-stick: after a render that changes lines, snap to the new bottom before paint if the user was pinned there; otherwise leave the viewport alone.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `lines` is the trigger, the effect only reads refs
   useLayoutEffect(() => {
     if (!stickToBottomRef.current) return;

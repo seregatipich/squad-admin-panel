@@ -9,7 +9,7 @@ import {
 } from './integration/harness.js';
 
 /**
- * Issue #78 (finding 1137): notes are historical records. Deleting the player
+ * Notes are historical records. Deleting the player
  * who wrote one must keep the note, and the read routes must render it with a
  * placeholder author instead of dropping it (the old inner join) or removing
  * it (the old ON DELETE CASCADE).

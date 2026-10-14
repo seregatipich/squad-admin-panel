@@ -13,21 +13,7 @@ export const ADMINS_CFG_RELOAD_OUTCOMES = [
 ] as const;
 export type AdminsCfgReloadOutcome = (typeof ADMINS_CFG_RELOAD_OUTCOMES)[number];
 
-/**
- * Durable transactional outbox for Admins.cfg sync tasks (SYNC-1, #34).
- *
- * A row is inserted in the SAME transaction as the domain mutation that
- * triggers a sync (role change, player role change, whitelist/VIP/clan
- * change, …). Because the insert commits or rolls back atomically with the
- * mutation, a committed mutation can never exist without a corresponding
- * pending sync task — closing the "mutation lands but the Redis publish is
- * lost" durability gap that a Redis-only queue leaves open.
- *
- * A relay ({@link relayAdminsCfgSyncOutbox}) moves pending rows onto the
- * `events:admins-cfg-sync:<server_id>` stream at-least-once and stamps
- * {@link relayedAt}. The relay starts only after the mutation commits. Its
- * stable outbox id lets the worker recognize an at-least-once redelivery.
- */
+/** Durable transactional outbox for Admins.cfg sync tasks. */
 export const adminsCfgSyncOutbox = pgTable(
   'admins_cfg_sync_outbox',
   {

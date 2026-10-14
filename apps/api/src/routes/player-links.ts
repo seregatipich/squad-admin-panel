@@ -28,9 +28,8 @@ const createBody = z.object({
   link_type: z.enum(PLAYER_LINK_TYPES),
   status: z.enum(PLAYER_LINK_STATUSES).default('confirmed'),
   note: z.string().trim().max(2000).optional(),
-  // A client-sent `evidence_snapshot` is no longer read (#461): unknown keys
-  // are stripped, so older clients keep working while the stored evidence is
-  // always the server's own ALT-1 computation.
+  // A client-sent `evidence_snapshot` is ignored (unknown keys are stripped): the stored evidence
+  // is always the server's own computation.
 });
 
 const patchBody = z
@@ -83,8 +82,8 @@ function snapshot(row: PlayerLinkRow) {
 }
 
 /**
- * ALT-2 (issue #120): manual confirm/reject verdicts on player pairs, the
- * durable counterpart to the ephemeral ALT-1 candidate engine
+ * Manual confirm/reject verdicts on player pairs, the
+ * durable counterpart to the ephemeral candidate engine
  * (`player-alt-candidates.ts`). Confirming from either side of a pair
  * produces the identical canonical row (`player_a_id < player_b_id`); a
  * second decision for the same pair 409s. There is deliberately no DELETE —
@@ -92,9 +91,9 @@ function snapshot(row: PlayerLinkRow) {
  * (and its `audit_log` trail) is never lost. All three routes are gated on
  * the fine `player:view_ips` permission, same as the candidate engine.
  *
- * `evidence_snapshot` is computed here, from the ALT-1 engine's output for the
+ * `evidence_snapshot` is computed here, from the candidate engine's output for the
  * pair at decision time (`altEvidenceSnapshot`), never taken from the request
- * body — otherwise any link creator could store fabricated «evidence» (#461).
+ * body — otherwise any link creator could store fabricated «evidence».
  */
 const playerLinksRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

@@ -32,36 +32,16 @@ export interface ScheduledTaskParams {
   layer?: string;
   /** Broadcast text for a single-message `broadcast` (legacy/one-message form). */
   message?: string;
-  /**
-   * Ordered rotation of broadcast texts (MSG-4, #187). Present only when a
-   * `broadcast` task carries more than one message; the scheduler fires them in
-   * turn using {@link scheduledTasks.rotationIndex}. A single message is stored
-   * as {@link ScheduledTaskParams.message} instead.
-   */
+  /** Ordered rotation of broadcast texts. */
   messages?: string[];
   /** Optional MSG-1 template ids the rotation `messages` were substituted from. */
   templateIds?: string[];
 }
 
 /**
- * scheduled_tasks (AUTO-2, #73): general server actions run on a schedule by
- * `worker-scheduler` (`apps/workers/src/scheduler/scheduled-task-tick.ts`)
- * and managed via `/api/v1/servers/:id/scheduled-tasks`. Unlike the
- * feature-specific `seed_schedule` / `rotation_schedule` tables, a single row
- * here can perform any of the {@link SCHEDULED_TASK_TYPES} actions — restart
- * (SRV-3 container restart), `set_next_layer` / `change_layer`
- * (`AdminSetNextLayer` / `AdminChangeLayer`), or `broadcast` (`AdminBroadcast`)
- * — with the action's arguments in `params` (see {@link ScheduledTaskParams}).
- *
- * A row schedules either a one-off `scheduled_at` instant or a recurring
- * 5-field cron `recurrence` (evaluated in UTC by `@squad/shared-types`'s
- * `cron5.ts`); the check constraint requires at least one to be set.
- *
- * `lastExecutedAt` is the execution-dedup cursor with the same semantics as
- * `seed_schedule.last_executed_at`: a one-off task fires once it is set; a
- * recurring task fires every cron occurrence strictly after `lastExecutedAt`
- * (or `createdAt` if never yet executed) up to "now". Depot-update overlap
- * skips execution without advancing the cursor, so the occurrence retries.
+ * scheduled_tasks: general server actions run on a schedule by `worker-scheduler`
+ * (`apps/workers/src/scheduler/scheduled-task-tick.ts`) and managed via
+ * `/api/v1/servers/:id/scheduled-tasks`.
  */
 export const scheduledTasks = pgTable(
   'scheduled_tasks',
@@ -79,9 +59,9 @@ export const scheduledTasks = pgTable(
     recurrence: text('recurrence'),
     enabled: boolean('enabled').notNull().default(true),
     /**
-     * Rotation cursor for multi-message `broadcast` tasks (MSG-4, #187): the
-     * index into `params.messages` that fires next, advanced after each
-     * successful broadcast. 0 for single-message and non-broadcast tasks.
+     * Rotation cursor for multi-message `broadcast` tasks: the index into `params.messages` that
+     * fires next, advanced after each successful broadcast. 0 for single-message and non-broadcast
+     * tasks.
      */
     rotationIndex: integer('rotation_index').notNull().default(0),
     createdBy: uuid('created_by').references(() => players.id, { onDelete: 'set null' }),
@@ -105,13 +85,7 @@ export const scheduledTasks = pgTable(
 export type ScheduledTaskRow = typeof scheduledTasks.$inferSelect;
 export type NewScheduledTask = typeof scheduledTasks.$inferInsert;
 
-/**
- * scheduled_task_runs (AUTO-2, #73): append-only execution history for
- * `scheduled_tasks`. One row per attempt the scheduler tick makes — `executed`
- * once the action is dispatched, `skipped_depot_update` when a depot update was
- * in progress, or `failed` when dispatch threw. `detail` carries per-status
- * context (occurrence, resolved command, error message).
- */
+/** scheduled_task_runs: append-only execution history for `scheduled_tasks`. */
 export const scheduledTaskRuns = pgTable(
   'scheduled_task_runs',
   {

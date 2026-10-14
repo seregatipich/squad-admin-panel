@@ -21,9 +21,8 @@ export function voteStatsUrl(playerId: string): string {
 }
 
 /**
- * Validates a decoded vote-stats body (by the pattern of
- * `parseSeedContribution`), returning `null` for any shape mismatch so an
- * unexpected answer renders as an error instead of crashing the card (#468).
+ * Validates a decoded vote-stats body (pattern of `parseSeedContribution`); `null` on shape
+ * mismatch so an unexpected answer renders as an error.
  */
 export function parsePlayerVoteStats(json: unknown): PlayerVoteStats | null {
   if (!isRecord(json)) return null;

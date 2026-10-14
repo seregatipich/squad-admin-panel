@@ -8,7 +8,7 @@ type ReplayableEvent = Extract<LiveEvent, { type: ReplayableEventType }>;
 /**
  * Bounded per-server ring of the most recent live events of one type, so a
  * socket that subscribes to that type (on page load or after a reconnect) can
- * be sent the tail it missed (CHAT-1, COMBAT-6).
+ * be sent the tail it missed.
  *
  * Each server keeps at most `capacity` events. A `server.deleted` event drops
  * that server's bucket, so the map does not keep growing with servers that no
@@ -29,7 +29,6 @@ export class ServerRingBuffer<T extends ReplayableEventType> {
     private readonly capacity: number,
   ) {}
 
-  /** Feed one live-bus event; call it from a `liveBus.subscribe` callback. */
   push(event: LiveEvent): void {
     if (event.type === 'server.deleted') {
       this.byServer.delete(event.data.server_id);
@@ -45,7 +44,6 @@ export class ServerRingBuffer<T extends ReplayableEventType> {
     this.byServer.set(key, bucket);
   }
 
-  /** Every retained event, grouped by server in first-seen server order; a fresh array. */
   tail(): Extract<LiveEvent, { type: T }>[] {
     const all: ReplayableEvent[] = [];
     for (const bucket of this.byServer.values()) all.push(...bucket);

@@ -6,10 +6,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0138 (issue #50, finding 1073): historical combat_events rows get
- * the match they happened in, resolved like log-ingest's resolveMatchId. The
- * migration is re-run here against rows left NULL, which also proves it is
- * idempotent.
+ * Migration 0138: historical combat_events rows get the match they happened in, resolved like
+ * log-ingest's resolveMatchId.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 

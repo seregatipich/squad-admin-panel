@@ -167,7 +167,7 @@ type RelayStep =
  *
  * Rows whose server has been **soft-deleted** (`servers.deleted_at IS NOT
  * NULL`) are never published — an `XADD` would recreate the very stream the
- * delete tore down (SYNC-5). They are terminally completed with `applied_at`
+ * delete tore down. They are terminally completed with `applied_at`
  * and `reload_outcome=server_removed`, and stamped `relayed_at` without a
  * publish so the pending queue drains and the relay never loops on them. The
  * server join uses `FOR UPDATE OF admins_cfg_sync_outbox` so only the outbox
@@ -215,7 +215,7 @@ export async function relayAdminsCfgSyncOutbox(
 
       if (row.serverDeletedAt !== null) {
         // Server soft-deleted: drain the row without publishing so the
-        // torn-down stream is never resurrected (SYNC-5).
+        // torn-down stream is never resurrected.
         await tx
           .update(adminsCfgSyncOutbox)
           .set({
