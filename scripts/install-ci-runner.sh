@@ -19,6 +19,9 @@
 #           equivalent: only commits pushed to this private repository reach
 #           a runner (no workflow has a pull_request trigger).
 #
+# A timer (scripts/runner-maintenance.sh) restarts a runner whose service is
+# down or duplicated, keeps BuildKit's cache bounded and warns about a full disk.
+#
 # Every runner lives in actions-runners.slice, which caps CPU and memory for
 # all of them together so a CI run cannot starve the stand: above
 # RUNNER_MEMORY_HIGH (default 5G) the kernel reclaims and throttles the runners
@@ -139,7 +142,32 @@ TimeoutStopSec=5min
 [Install]
 WantedBy=multi-user.target
 EOF
+echo "==> Installing the maintenance timer (scripts/runner-maintenance.sh, every 10 minutes)"
+sudo install -m 0755 "$(dirname "$0")/runner-maintenance.sh" /usr/local/sbin/runner-maintenance
+sudo tee /etc/systemd/system/runner-maintenance.service >/dev/null <<EOF
+[Unit]
+Description=Self-hosted runner health and disk maintenance
+
+[Service]
+Type=oneshot
+Environment=RUNNER_ROOT=$RUNNER_ROOT
+ExecStart=/usr/local/sbin/runner-maintenance
+Nice=10
+IOSchedulingClass=idle
+EOF
+sudo tee /etc/systemd/system/runner-maintenance.timer >/dev/null <<EOF
+[Unit]
+Description=Run the self-hosted runner maintenance every 10 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
+EOF
 sudo systemctl daemon-reload
+sudo systemctl enable --now runner-maintenance.timer
 sudo systemctl enable --now "$unit"
 systemctl is-active --quiet "$unit" || fatal "$unit did not start (journalctl -u $unit)"
 echo "==> $name is running: $(systemctl show -p MainPID --value "$unit") ($unit)"

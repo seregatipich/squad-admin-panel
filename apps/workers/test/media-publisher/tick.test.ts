@@ -9,26 +9,9 @@ import {
   type PublishOutcome,
   runMediaPublisherTick,
 } from '../../src/media-publisher/tick.js';
+import { makeJob } from './fixtures.js';
 
 const NOW = new Date('2026-07-27T12:00:00.000Z');
-
-function makeJob(overrides: Partial<MediaPublicationJob> = {}): MediaPublicationJob {
-  return {
-    id: '018f0000-0000-7000-8000-000000000001',
-    mediaId: '018f0000-0000-7000-8000-0000000000aa',
-    destination: 'telegram',
-    attempts: 0,
-    storagePath: '2026/07/clip.mp4',
-    mimeType: 'video/mp4',
-    sizeBytes: 1024,
-    title: 'Клип',
-    description: null,
-    originalFilename: 'clip.mp4',
-    interrupted: false,
-    uploadSessionUrl: null,
-    ...overrides,
-  };
-}
 
 interface RecordedDeps extends MediaPublisherTickDeps {
   markPublished: Mock<MediaPublisherTickDeps['markPublished']>;

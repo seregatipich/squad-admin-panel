@@ -18,6 +18,7 @@ import {
   executable,
   loggingShim,
   logLines,
+  plainTemporaryRoot,
   REPOSITORY_ROOT,
   runAsync,
   shimDirectory,
@@ -71,6 +72,8 @@ function hostShims(): string {
       `    printf '%s\\n' "$ids" | tr ',' '\\n' ;;`,
       `  *'ps --format'*) printf '%s\\n' "\${DOCKER_HEALTH:-$health}" | tr ',' '\\n' ;;`,
       `  *pg_dump*) printf 'PGDMP' ;;`,
+      `  *'{{json .Config.Entrypoint}}'*)`,
+      `    case ",\${DOCKER_NO_LOADER:-}," in *",$last,"*) printf 'null\\n' ;; *) printf '["/usr/local/bin/load-secrets"]\\n' ;; esac ;;`,
       `  'image inspect'*)`,
       `    if [[ "$*" != *--format* ]]; then case ",\${DOCKER_MISSING:-}," in *",$last,"*) exit 1 ;; esac; exit 0; fi`,
       `    case ",\${DOCKER_PRESENT:-}," in *",$last,"*) ;; *) exit 1 ;; esac`,
@@ -126,15 +129,34 @@ interface DeployFixture {
   script: string;
   log: string;
   backups: string;
+  /** The secrets directory the deploy writes (SECRETS_DIR). */
+  secrets: string;
+  /** The stand-in for the host bridge's tmpfiles.d snippet (BRIDGE_TMPFILES). */
+  tmpfiles: string;
   env: NodeJS.ProcessEnv;
 }
+
+/** The panel group of the fixture: the deploying user's own, which it may chgrp to. */
+const PANEL_GID = String(process.getgid?.() ?? 0);
+
+/** What `.env.stand` must hold for the deploy to build its secret files from it. */
+const STAND_SECRETS = `PANEL_GID=${PANEL_GID}
+POSTGRES_PASSWORD=pg-secret-value
+APP_ENCRYPTION_KEY=encryption-key-value
+SESSION_SECRET=session-secret-value
+`;
+
+/** The bridge snippet that keeps the sidecar tree writable for the panel group. */
+const CURRENT_TMPFILES = 'd /run/squad-panel/rnsquadjs 0770 root panel -\n';
+/** The snippet of a bridge from before: root-only. */
+const OLD_TMPFILES = 'd /run/squad-panel/rnsquadjs 0755 root root -\n';
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
 function deployFixture(): DeployFixture {
   const { root, script } = copyScript('scripts/deploy-stand.sh');
   writeFileSync(
     path.join(root, '.env.stand'),
-    'SAFE_TEST_VALUE=1\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n',
+    `SAFE_TEST_VALUE=1\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n${STAND_SECRETS}`,
   );
   mkdirSync(path.join(root, 'docker'));
   writeFileSync(path.join(root, 'docker/compose.stand.yml'), 'services: {}\n');
@@ -145,15 +167,22 @@ function deployFixture(): DeployFixture {
   writeFileSync(path.join(root, 'packages/db/drizzle/meta/_journal.json'), '{"entries":[]}\n');
   const log = path.join(root, 'commands.log');
   const backups = path.join(root, 'backups');
+  const secrets = path.join(plainTemporaryRoot('squad-stand-secrets'), 'secrets');
+  const tmpfiles = path.join(root, 'panel-host-bridge.conf');
+  writeFileSync(tmpfiles, CURRENT_TMPFILES);
   return {
     root,
     script,
     log,
     backups,
+    secrets,
+    tmpfiles,
     env: {
       OPS_LOG: log,
       APP_DIR: root,
       BACKUP_DIR: backups,
+      SECRETS_DIR: secrets,
+      BRIDGE_TMPFILES: tmpfiles,
       HEALTH_TIMEOUT: '3',
       PATH: `${hostShims()}:/usr/bin:/bin`,
       RELEASE_SHA,
@@ -245,7 +274,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const envFile = path.join(fixture.root, '.env.stand');
     writeFileSync(
       envFile,
-      'SAFE_TEST_VALUE=1\nREDIS_SIDECAR_PASSWORD=\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example',
+      `${STAND_SECRETS}SAFE_TEST_VALUE=1\nREDIS_SIDECAR_PASSWORD=\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example`,
     );
     const secrets = () =>
       Object.fromEntries(
@@ -278,7 +307,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     // An old stand file: neither key present, no trailing newline.
     writeFileSync(
       envFile,
-      'ACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example',
+      `${STAND_SECRETS}ACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example`,
     );
     const env = { DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2' };
     const read = (key: string) =>
@@ -330,7 +359,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const envFile = path.join(fixture.root, '.env.stand');
     writeFileSync(
       envFile,
-      'JOURNAL_GID=\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n',
+      `${STAND_SECRETS}JOURNAL_GID=\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n`,
     );
     const result = await deploy(fixture, { GETENT_JOURNAL_GID: '77' });
     assert.equal(result.status, 0, result.stderr);
@@ -403,7 +432,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
   });
 
   it('deploys with a complete backup configuration and warns, without failing, when none is set', async () => {
-    const stand = 'APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n';
+    const stand = `APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n${STAND_SECRETS}`;
     const env = { DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2' };
 
     const configured = deployFixture();
@@ -423,6 +452,303 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       withoutBackups.stderr,
       /warning: RESTIC_PASSWORD is empty in .*this stand has no backups/,
     );
+  });
+
+  describe('the stand secrets', () => {
+    /** The value of KEY in the fixture's .env.stand. */
+    function envValue(fixture: DeployFixture, key: string): string {
+      const line = readFileSync(path.join(fixture.root, '.env.stand'), 'utf8')
+        .split('\n')
+        .find((entry) => entry.startsWith(`${key}=`));
+      return line?.slice(key.length + 1) ?? '';
+    }
+
+    function secret(fixture: DeployFixture, name: string): string {
+      return readFileSync(path.join(fixture.secrets, name), 'utf8');
+    }
+
+    it('writes one group-readable file per secret into a private directory outside the synced tree', async () => {
+      const fixture = deployFixture();
+      const result = await deploy(fixture);
+      assert.equal(result.status, 0, result.stderr);
+
+      assert.equal(statSync(fixture.secrets).mode & 0o777, 0o700);
+      assert.ok(!fixture.secrets.startsWith(fixture.root));
+      const dbPassword = envValue(fixture, 'PANEL_DB_PASSWORD');
+      const redisPassword = envValue(fixture, 'REDIS_PASSWORD');
+      const sidecarPassword = envValue(fixture, 'REDIS_SIDECAR_PASSWORD');
+      assert.match(dbPassword, /^[0-9a-f]{64}$/);
+      assert.deepEqual(
+        Object.fromEntries(
+          readdirSync(fixture.secrets).map((name) => [name, secret(fixture, name)]),
+        ),
+        {
+          app_encryption_key: 'encryption-key-value',
+          database_owner_url: 'postgres://admin:pg-secret-value@postgres:5432/admin',
+          database_url: `postgres://panel_app:${dbPassword}@postgres:5432/admin`,
+          database_url_host: `postgres://panel_app:${dbPassword}@127.0.0.1:5432/admin`,
+          panel_db_password: dbPassword,
+          postgres_password: 'pg-secret-value',
+          redis_password: redisPassword,
+          redis_sidecar_password: sidecarPassword,
+          redis_url: `redis://:${redisPassword}@redis:6379`,
+          redis_url_host: `redis://:${redisPassword}@127.0.0.1:6379`,
+          session_secret: 'session-secret-value',
+          sidecar_redis_url: `redis://rnsquadjs:${sidecarPassword}@127.0.0.1:6379`,
+        },
+      );
+      for (const name of readdirSync(fixture.secrets)) {
+        const stats = statSync(path.join(fixture.secrets, name));
+        assert.equal(stats.mode & 0o777, 0o640, name);
+        assert.equal(String(stats.gid), PANEL_GID, name);
+      }
+
+      // The release file names the directory and a hash of the files, never a value.
+      const recorded = releaseFile(fixture);
+      assert.equal(recorded.PANEL_SECRETS_DIR, fixture.secrets);
+      assert.match(recorded.SECRETS_SHA ?? '', /^[0-9a-f]{64}$/);
+      assert.doesNotMatch(
+        readFileSync(path.join(fixture.root, '.release.env'), 'utf8'),
+        /pg-secret/,
+      );
+    });
+
+    it('leaves an unchanged file in place, rewrites a rotated one and recreates what mounts it', async () => {
+      const fixture = deployFixture();
+      assert.equal((await deploy(fixture)).status, 0);
+      const first = releaseFile(fixture);
+      const inode = statSync(path.join(fixture.secrets, 'session_secret')).ino;
+
+      const repeat = await deploy(fixture, { RELEASE_SHA: NEXT_SHA });
+      assert.equal(repeat.status, 0, repeat.stderr);
+      assert.match(repeat.stdout, /nothing to do/);
+      assert.equal(statSync(path.join(fixture.secrets, 'session_secret')).ino, inode);
+
+      const envFile = path.join(fixture.root, '.env.stand');
+      writeFileSync(
+        envFile,
+        readFileSync(envFile, 'utf8').replace('session-secret-value', 'rotated-session-secret'),
+      );
+      const rotated = await deploy(fixture, { RELEASE_SHA: NEXT_SHA });
+      assert.equal(rotated.status, 0, rotated.stderr);
+      assert.equal(secret(fixture, 'session_secret'), 'rotated-session-secret');
+      assert.notEqual(releaseFile(fixture).SECRETS_SHA, first.SECRETS_SHA);
+      assert.ok(dockerCommands(fixture.log).includes(`${COMPOSE}|up|-d|--remove-orphans`));
+    });
+
+    it('refuses a missing required secret or a non-numeric PANEL_GID, before any Docker call', async () => {
+      const cases: Array<[string, RegExp]> = [
+        ['POSTGRES_PASSWORD=\n', /POSTGRES_PASSWORD in .*\.env\.stand must be set/],
+        ['APP_ENCRYPTION_KEY=\n', /APP_ENCRYPTION_KEY in .*\.env\.stand must be set/],
+        ['SESSION_SECRET=\n', /SESSION_SECRET in .*\.env\.stand must be set/],
+        ['PANEL_GID=\n', /PANEL_GID in .*\.env\.stand must be the numeric gid/],
+        ['PANEL_GID=panel\n', /PANEL_GID in .*\.env\.stand must be the numeric gid/],
+      ];
+      for (const [override, message] of cases) {
+        const fixture = deployFixture();
+        const envFile = path.join(fixture.root, '.env.stand');
+        const key = override.slice(0, override.indexOf('='));
+        const kept = readFileSync(envFile, 'utf8')
+          .split('\n')
+          .filter((line) => !line.startsWith(`${key}=`))
+          .join('\n');
+        writeFileSync(envFile, `${kept}\n${override}`);
+        const result = await deploy(fixture);
+        assert.equal(result.status, 1, override);
+        assert.match(result.stderr, message, override);
+        assert.deepEqual(logLines(fixture.log), [], override);
+      }
+    });
+
+    it('refuses a secrets directory with unusual characters', async () => {
+      const fixture = deployFixture();
+      const result = await deploy(fixture, { SECRETS_DIR: '/tmp/secrets with space' });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /SECRETS_DIR must be an absolute path of plain characters/);
+      assert.deepEqual(logLines(fixture.log), []);
+    });
+
+    it('stops the deploy when the secret files cannot be given to the panel group', async () => {
+      const fixture = deployFixture();
+      // A group the deploying user is not in (and which does not exist on most hosts).
+      const envFile = path.join(fixture.root, '.env.stand');
+      writeFileSync(
+        envFile,
+        readFileSync(envFile, 'utf8').replace(`PANEL_GID=${PANEL_GID}`, 'PANEL_GID=64999'),
+      );
+      const result = await deploy(fixture);
+      if (process.getuid?.() === 0) return; // root may chgrp to any group
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /cannot give .* to group 64999.*panel group/);
+      assert.deepEqual(logLines(fixture.log), []);
+    });
+  });
+
+  describe('the least-privilege database login', () => {
+    it('adds PANEL_DB_USER and a generated PANEL_DB_PASSWORD once and keeps operator values', async () => {
+      const fixture = deployFixture();
+      const envFile = path.join(fixture.root, '.env.stand');
+      const lines = (key: string) =>
+        readFileSync(envFile, 'utf8')
+          .split('\n')
+          .filter((line) => line.startsWith(`${key}=`));
+
+      const first = await deploy(fixture);
+      assert.equal(first.status, 0, first.stderr);
+      assert.deepEqual(lines('PANEL_DB_USER'), ['PANEL_DB_USER=panel_app']);
+      assert.match(lines('PANEL_DB_PASSWORD')[0] ?? '', /^PANEL_DB_PASSWORD=[0-9a-f]{64}$/);
+
+      const chosen = readFileSync(envFile, 'utf8')
+        .replace('PANEL_DB_USER=panel_app', 'PANEL_DB_USER=operator_login')
+        .replace(/^PANEL_DB_PASSWORD=.*$/m, 'PANEL_DB_PASSWORD=operator-chosen-password');
+      writeFileSync(envFile, chosen);
+      const second = await deploy(fixture);
+      assert.equal(second.status, 0, second.stderr);
+      assert.equal(readFileSync(envFile, 'utf8'), chosen);
+    });
+
+    it('fills empty PANEL_DB_USER= and PANEL_DB_PASSWORD= lines instead of adding second ones', async () => {
+      const fixture = deployFixture();
+      const envFile = path.join(fixture.root, '.env.stand');
+      writeFileSync(
+        envFile,
+        `${readFileSync(envFile, 'utf8')}PANEL_DB_USER=\nPANEL_DB_PASSWORD=\n`,
+      );
+      const result = await deploy(fixture);
+      assert.equal(result.status, 0, result.stderr);
+      const text = readFileSync(envFile, 'utf8');
+      assert.equal(text.match(/^PANEL_DB_USER=/gm)?.length, 1);
+      assert.equal(text.match(/^PANEL_DB_PASSWORD=/gm)?.length, 1);
+      assert.match(text, /^PANEL_DB_USER=panel_app$/m);
+    });
+
+    it('runs the migrator, after a backup, when only the login changed, before the services are replaced', async () => {
+      const fixture = deployFixture();
+      assert.equal((await deploy(fixture)).status, 0);
+      const first = releaseFile(fixture);
+
+      const envFile = path.join(fixture.root, '.env.stand');
+      writeFileSync(
+        envFile,
+        readFileSync(envFile, 'utf8').replace(
+          /^PANEL_DB_PASSWORD=.*$/m,
+          'PANEL_DB_PASSWORD=a-new-login-password',
+        ),
+      );
+      const result = await deploy(fixture, { RELEASE_SHA: NEXT_SHA });
+      assert.equal(result.status, 0, result.stderr);
+      const commands = dockerCommands(fixture.log);
+      const migrate = commands.indexOf(
+        `${COMPOSE}|run|--rm|-T|-e|MIGRATE_LOCK_TIMEOUT_MS=10000|migrator`,
+      );
+      const dump = commands.findIndex((line) => line.includes('|pg_dump|'));
+      const up = commands.indexOf(`${COMPOSE}|up|-d|--remove-orphans`);
+      assert.ok(dump >= 0 && dump < migrate && migrate < up, commands.join('\n'));
+      const recorded = releaseFile(fixture);
+      assert.equal(recorded.MIGRATIONS_SHA, first.MIGRATIONS_SHA);
+      assert.notEqual(recorded.DB_ROLE_SHA, first.DB_ROLE_SHA);
+      assert.equal(readdirSync(fixture.backups).length, 2);
+    });
+
+    it('does not migrate again when neither the schema nor the login changed', async () => {
+      const fixture = deployFixture();
+      assert.equal((await deploy(fixture)).status, 0);
+      const envFile = path.join(fixture.root, '.env.stand');
+      writeFileSync(envFile, '# edited\n', { flag: 'a' });
+      const result = await deploy(fixture, { RELEASE_SHA: NEXT_SHA });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        dockerCommands(fixture.log).some((line) => line.includes('migrator')),
+        false,
+      );
+    });
+  });
+
+  describe('the unprivileged api and its permission one-shots', () => {
+    it('prepares the media volume and the rnsquadjs tree before any container is touched', async () => {
+      const fixture = deployFixture();
+      const result = await deploy(fixture);
+      assert.equal(result.status, 0, result.stderr);
+      const commands = dockerCommands(fixture.log);
+      const media = commands.indexOf(`${COMPOSE}|run|--rm|--no-deps|-T|media-permissions`);
+      const tree = commands.indexOf(`${COMPOSE}|run|--rm|--no-deps|-T|rnsquadjs-permissions`);
+      const firstChange = commands.findIndex((line) => /\|up\||\|pg_dump\||\|migrator$/.test(line));
+      assert.ok(media >= 0 && tree > media && firstChange > tree, commands.join('\n'));
+    });
+
+    it('stops before recreating anything when a one-shot fails', async () => {
+      for (const failing of ['media-permissions', 'rnsquadjs-permissions']) {
+        const fixture = deployFixture();
+        const result = await deploy(fixture, { FAIL_DOCKER_MATCH: `-T ${failing}` });
+        assert.equal(result.status, 1, failing);
+        assert.match(result.stderr, new RegExp(`${failing} failed; no container was recreated`));
+        const commands = dockerCommands(fixture.log);
+        assert.ok(
+          commands.some((line) => line.endsWith(`|${failing}`)),
+          failing,
+        );
+        assert.equal(
+          commands.some((line) => /\|up\||\|pg_dump\||\|migrator$/.test(line)),
+          false,
+          failing,
+        );
+        assert.equal(existsSync(path.join(fixture.root, '.release.env')), false, failing);
+      }
+    });
+
+    it('refuses a release whose api or workers image cannot read the stand secret files, before any container is touched', async () => {
+      for (const image of ['API_IMAGE', 'WORKERS_IMAGE']) {
+        const fixture = deployFixture();
+        const result = await deploy(fixture, {
+          DOCKER_NO_LOADER: releaseImages()[image as ImageKey],
+        });
+        assert.equal(result.status, 1, image);
+        assert.match(result.stderr, /does not start through \/usr\/local\/bin\/load-secrets/);
+        assert.match(result.stderr, /gh workflow run deploy\.yml --ref dev -f sha=/);
+        const commands = dockerCommands(fixture.log);
+        assert.equal(
+          commands.some((line) => /\|run\||\|up\||\|pg_dump\|/.test(line)),
+          false,
+          image,
+        );
+        assert.equal(existsSync(path.join(fixture.root, '.release.env')), false, image);
+      }
+    });
+
+    it('runs the api as uid 1000 only on a host whose bridge keeps the sidecar tree writable for the panel group', async () => {
+      const current = deployFixture();
+      const ready = await deploy(current);
+      assert.equal(ready.status, 0, ready.stderr);
+      assert.equal(releaseFile(current).API_UID, '1000');
+      assert.doesNotMatch(ready.stderr, /api stays uid 0/);
+
+      for (const content of [OLD_TMPFILES, null]) {
+        const older = deployFixture();
+        if (content === null) rmSync(older.tmpfiles);
+        else writeFileSync(older.tmpfiles, content);
+        const result = await deploy(older);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(releaseFile(older).API_UID, '0');
+        assert.match(
+          result.stderr,
+          /api stays uid 0 until the host runs 'sudo scripts\/install-host-bridge\.sh'/,
+        );
+      }
+    });
+
+    it('switches the api to uid 1000 on the deploy after the host bridge is updated', async () => {
+      const fixture = deployFixture();
+      writeFileSync(fixture.tmpfiles, OLD_TMPFILES);
+      assert.equal((await deploy(fixture)).status, 0);
+      assert.equal(releaseFile(fixture).API_UID, '0');
+
+      writeFileSync(fixture.tmpfiles, CURRENT_TMPFILES);
+      const result = await deploy(fixture, { RELEASE_SHA: NEXT_SHA });
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stdout, /nothing to do/);
+      assert.ok(dockerCommands(fixture.log).includes(`${COMPOSE}|up|-d|--remove-orphans`));
+      assert.equal(releaseFile(fixture).API_UID, '1000');
+    });
   });
 
   it('refuses a Compose too old to merge both env files, before changing anything', async () => {
@@ -461,6 +787,10 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       'docker|compose|version|--short',
       'docker|version|--format|{{.Server.Version}}',
       ...IMAGES.map(([key]) => `docker|image|inspect|${images[key]}`),
+      `docker|image|inspect|--format|{{json .Config.Entrypoint}}|${images.API_IMAGE}`,
+      `docker|image|inspect|--format|{{json .Config.Entrypoint}}|${images.WORKERS_IMAGE}`,
+      `${COMPOSE}|run|--rm|--no-deps|-T|media-permissions`,
+      `${COMPOSE}|run|--rm|--no-deps|-T|rnsquadjs-permissions`,
       `${COMPOSE}|up|-d|postgres`,
       `${COMPOSE}|ps|--format|{{.Service}} {{.State}} {{.Health}}`,
       `${COMPOSE}|exec|-T|postgres|pg_dump|-U|admin|-d|admin|-Fc`,
@@ -492,11 +822,21 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       'CADDYFILE_SHA',
       'MIGRATIONS_SHA',
       'COMPOSE_CONFIG_SHA',
+      'PANEL_SECRETS_DIR',
+      'SECRETS_SHA',
+      'DB_ROLE_SHA',
+      'API_UID',
     ]);
     assert.equal(recorded.RELEASE_SHA, RELEASE_SHA);
     assert.equal(recorded.APP_VERSION, RELEASE_SHA);
     for (const [key] of IMAGES) assert.equal(recorded[key], images[key]);
-    for (const key of ['CADDYFILE_SHA', 'MIGRATIONS_SHA', 'COMPOSE_CONFIG_SHA']) {
+    for (const key of [
+      'CADDYFILE_SHA',
+      'MIGRATIONS_SHA',
+      'COMPOSE_CONFIG_SHA',
+      'SECRETS_SHA',
+      'DB_ROLE_SHA',
+    ]) {
       assert.match(recorded[key] ?? '', /^[0-9a-f]{64}$/, key);
     }
     assert.equal(existsSync(path.join(fixture.root, '.release.prev.env')), false);

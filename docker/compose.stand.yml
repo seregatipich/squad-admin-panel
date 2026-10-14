@@ -15,6 +15,46 @@
 # stand does not read the checkout-isolation *_PORT variables of an install.
 name: squad-admin-panel
 
+# Docker secrets. The stand's secrets reach the containers as files under
+# /run/secrets (bind mounts of ${PANEL_SECRETS_DIR}/<name>, written from
+# .env.stand by scripts/deploy-stand.sh) and are named by NAME_FILE variables,
+# so none of them is part of the rendered compose environment or of
+# `docker inspect`. The api and worker images export NAME from NAME_FILE before
+# they start (docker/load-secrets-entrypoint.sh); postgres reads
+# POSTGRES_PASSWORD_FILE itself; redis reads its passwords in its `sh -c`
+# command. `!reset null` drops the inline NAME that docker/compose.base.yml
+# (which an install still uses) defines. Docker bind-mounts the files as they
+# are, so they carry mode 0640 and the panel group, and every reader runs with
+# the panel group as primary group or has a capability that overrides the mode.
+#
+# Compose does not see a secret's content change, so every service that mounts
+# one carries SECRETS_SHA (a hash of the files, in .release.env) as a label:
+# a rotated secret recreates it.
+x-secrets-label: &secrets-label
+  panel.secrets-sha: ${SECRETS_SHA:-}
+
+# The least-privilege database login, Redis and the encryption key, as files.
+# One flat mapping per combination: Compose drops the `!reset` of a key that
+# arrives through a merge list (`<<: [*a, *b]`) but honours a single merge.
+x-redis-file: &redis-file
+  REDIS_URL: !reset null
+  REDIS_URL_FILE: /run/secrets/redis_url
+x-encryption-key-file: &encryption-key-file
+  APP_ENCRYPTION_KEY: !reset null
+  APP_ENCRYPTION_KEY_FILE: /run/secrets/app_encryption_key
+x-database-redis-files: &database-redis-files
+  DATABASE_URL: !reset null
+  DATABASE_URL_FILE: /run/secrets/database_url
+  REDIS_URL: !reset null
+  REDIS_URL_FILE: /run/secrets/redis_url
+x-database-redis-key-files: &database-redis-key-files
+  DATABASE_URL: !reset null
+  DATABASE_URL_FILE: /run/secrets/database_url
+  REDIS_URL: !reset null
+  REDIS_URL_FILE: /run/secrets/redis_url
+  APP_ENCRYPTION_KEY: !reset null
+  APP_ENCRYPTION_KEY_FILE: /run/secrets/app_encryption_key
+
 services:
   # Not part of `up`: deploy-stand.sh runs it explicitly (`run --rm migrator`)
   # after a database backup, and only when packages/db/drizzle changed, so a
@@ -24,6 +64,13 @@ services:
     extends: { file: compose.base.yml, service: migrator }
     image: ${API_IMAGE:?API_IMAGE_is_required}
     profiles: ['migrate']
+    # The schema owner's URL and the password of the login it provisions.
+    environment:
+      DATABASE_URL: !reset null
+      DATABASE_URL_FILE: /run/secrets/database_owner_url
+      PANEL_DB_PASSWORD: !reset null
+      PANEL_DB_PASSWORD_FILE: /run/secrets/panel_db_password
+    secrets: [database_owner_url, panel_db_password]
 
   # The stand must name its public host: an install's admin.localhost and
   # squad-panel.lan defaults would silently publish wrong links.
@@ -31,9 +78,15 @@ services:
     extends: { file: compose.base.yml, service: api }
     image: ${API_IMAGE:?API_IMAGE_is_required}
     environment:
+      <<: *database-redis-key-files
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN_is_required}
       PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:?PANEL_PUBLIC_URL_is_required}
-      SIDECAR_REDIS_URL: redis://rnsquadjs:${REDIS_SIDECAR_PASSWORD}@127.0.0.1:6379
+      SESSION_SECRET: !reset null
+      SESSION_SECRET_FILE: /run/secrets/session_secret
+      SIDECAR_REDIS_URL: !reset null
+      SIDECAR_REDIS_URL_FILE: /run/secrets/sidecar_redis_url
+    secrets: [database_url, redis_url, app_encryption_key, session_secret, sidecar_redis_url]
+    labels: *secrets-label
     # While the container starts, `start_interval` probes every second, so the
     # deploy sees a recreated api healthy as soon as it listens; after
     # `start_period` (or the first success) the probe drops to the steady-state
@@ -52,6 +105,10 @@ services:
 
   media-permissions:
     extends: { file: compose.base.yml, service: media-permissions }
+    image: ${API_IMAGE:?API_IMAGE_is_required}
+
+  rnsquadjs-permissions:
+    extends: { file: compose.base.yml, service: rnsquadjs-permissions }
     image: ${API_IMAGE:?API_IMAGE_is_required}
 
   caddy:
@@ -89,117 +146,179 @@ services:
     extends: { file: compose.base.yml, service: worker-log-ingest }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-key-files
       WORKER: log-ingest
+    secrets: [database_url, redis_url, app_encryption_key]
+    labels: *secrets-label
 
   worker-config-sync:
     extends: { file: compose.base.yml, service: worker-config-sync }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: config-sync
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-rcon:
     extends: { file: compose.base.yml, service: worker-rcon }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *encryption-key-file
       WORKER: rcon
-      DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@127.0.0.1:5432/admin
-      REDIS_URL: redis://:${REDIS_PASSWORD}@127.0.0.1:6379
+      # Reached on the host loopback, where postgres and redis are published.
+      DATABASE_URL: !reset null
+      DATABASE_URL_FILE: /run/secrets/database_url_host
+      REDIS_URL: !reset null
+      REDIS_URL_FILE: /run/secrets/redis_url_host
+    secrets: [database_url_host, redis_url_host, app_encryption_key]
+    labels: *secrets-label
 
   worker-audit-archiver:
     extends: { file: compose.base.yml, service: worker-audit-archiver }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: audit-archiver
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-event-partition:
     extends: { file: compose.base.yml, service: worker-event-partition }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *redis-file
       WORKER: event-partition
+      DATABASE_URL: !reset null
+      DATABASE_URL_FILE: /run/secrets/database_owner_url
+    secrets: [database_owner_url, redis_url]
+    labels: *secrets-label
 
   worker-presence-daily:
     extends: { file: compose.base.yml, service: worker-presence-daily }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: presence-daily
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-role-expirer:
     extends: { file: compose.base.yml, service: worker-role-expirer }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: role-expirer
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-seed-reward:
     extends: { file: compose.base.yml, service: worker-seed-reward }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: seed-reward
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-steam-refresh:
     extends: { file: compose.base.yml, service: worker-steam-refresh }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: steam-refresh
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-media-publisher:
     extends: { file: compose.base.yml, service: worker-media-publisher }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: media-publisher
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-leaderboard-aggregator:
     extends: { file: compose.base.yml, service: worker-leaderboard-aggregator }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: leaderboard-aggregator
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-diag-flush:
     extends: { file: compose.base.yml, service: worker-diag-flush }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: diag-flush
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-metrics-sampler:
     extends: { file: compose.base.yml, service: worker-metrics-sampler }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *redis-file
       WORKER: metrics-sampler
+    secrets: [redis_url]
+    labels: *secrets-label
 
   worker-clan-guard:
     extends: { file: compose.base.yml, service: worker-clan-guard }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: clan-guard
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-automation:
     extends: { file: compose.base.yml, service: worker-automation }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: automation
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-scheduler:
     extends: { file: compose.base.yml, service: worker-scheduler }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: scheduler
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-ban-sync:
     extends: { file: compose.base.yml, service: worker-ban-sync }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-key-files
       WORKER: ban-sync
+    secrets: [database_url, redis_url, app_encryption_key]
+    labels: *secrets-label
 
   worker-clan-priority-expirer:
     extends: { file: compose.base.yml, service: worker-clan-priority-expirer }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-files
       WORKER: clan-priority-expirer
+    secrets: [database_url, redis_url]
+    labels: *secrets-label
 
   worker-discord:
     extends: { file: compose.base.yml, service: worker-discord }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
+      <<: *database-redis-key-files
       WORKER: discord
+    secrets: [database_url, redis_url, app_encryption_key]
+    labels: *secrets-label
 
   # worker-rcon runs with network_mode: host and reaches Postgres and Redis on
   # the host loopback, so both are published there.
@@ -207,6 +326,11 @@ services:
     extends: { file: compose.base.yml, service: postgres }
     ports:
       - '127.0.0.1:5432:5432'
+    environment:
+      POSTGRES_PASSWORD: !reset null
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    labels: *secrets-label
     volumes:
       - pgdata18:/var/lib/postgresql
 
@@ -228,6 +352,9 @@ services:
       - -c
       - |
         set -e
+        REDISCLI_AUTH="$$(cat /run/secrets/redis_password)"
+        export REDISCLI_AUTH
+        sidecar_password="$$(cat /run/secrets/redis_sidecar_password)"
         if [ ! -d /data/appendonlydir ] && [ -f /data/dump.rdb ]; then
           redis-server --dir /data --dbfilename dump.rdb --appendonly no --save '' --requirepass "$$REDISCLI_AUTH" &
           pid=$$!
@@ -242,15 +369,21 @@ services:
         fi
         exec docker-entrypoint.sh redis-server --appendonly yes --save '' \
           --maxmemory 768mb --maxmemory-policy noeviction \
-          --requirepass '${REDIS_PASSWORD:?REDIS_PASSWORD must be set (see .env.example)}' \
-          --user rnsquadjs on '>${REDIS_SIDECAR_PASSWORD:?REDIS_SIDECAR_PASSWORD must be set (see .env.example)}' \
+          --requirepass "$$REDISCLI_AUTH" \
+          --user rnsquadjs on ">$$sidecar_password" \
           resetchannels '~events:server:*' '~rnsquadjs:status:*' '~worker:heartbeat:rnsquadjs:*' \
           +ping +info +xadd +set +quit
     ports:
       - '127.0.0.1:6379:6379'
+    environment:
+      REDISCLI_AUTH: !reset null
+    secrets: [redis_password, redis_sidecar_password]
+    labels: *secrets-label
     volumes:
       - redisdata:/data
+    # redis-cli authenticates with the password file, not an environment variable.
     healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
       retries: 5
 
   squad-server-image:
@@ -278,6 +411,46 @@ services:
       # configured must still deploy. restic itself refuses an empty password,
       # so an unset one fails the backup, never encrypts with a public secret.
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+
+# Written by scripts/deploy-stand.sh from .env.stand into PANEL_SECRETS_DIR (a
+# directory outside the synced tree, mode 0700); the path comes from
+# .release.env. A missing file fails `up` before any container is created.
+secrets:
+  database_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_url
+  database_url_host:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_url_host
+  database_owner_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_owner_url
+  redis_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_url
+  redis_url_host:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_url_host
+  sidecar_redis_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/sidecar_redis_url
+  app_encryption_key:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/app_encryption_key
+  session_secret:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/session_secret
+  panel_db_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/panel_db_password
+  postgres_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/postgres_password
+  redis_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_password
+  redis_sidecar_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_sidecar_password
+
+# The five networks of docker/compose.base.yml: only the services listed there
+# are attached to each. `app` and `data` are internal (no route out).
+networks:
+  edge: {}
+  app:
+    internal: true
+  data:
+    internal: true
+  egress: {}
+  loopback: {}
 
 volumes:
   geoip_data:

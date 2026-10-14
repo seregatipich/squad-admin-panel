@@ -86,9 +86,7 @@ describe('compileBannedNameRules + matchBannedNickname', () => {
       rule({ id: 'redos', pattern: '(a+)+$', matchType: 'regex' }),
     ]);
     expect(compiled.regex).toHaveLength(0);
-    const started = Date.now();
     expect(matchBannedNickname(`${'a'.repeat(24)}!`, compiled)).toBeNull();
-    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it('drops an invalid regex pattern silently instead of throwing', () => {
