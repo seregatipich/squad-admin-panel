@@ -208,7 +208,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
       schema: { params: playerIdParams },
       config: {
         audit: { action: AUDIT_UNLINK, resource: AUDIT_RESOURCE },
-        // Removing someone else's link needs `can_assign_roles`; `discord:link` has no catalogue key.
+        // Removing someone else's link needs `can_assign_roles`.
         roleFlags: ['canAssignRoles'],
       },
     },

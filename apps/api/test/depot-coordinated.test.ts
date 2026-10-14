@@ -56,7 +56,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   // Cases swap bridge methods and seed fake files on the shared app.
   Object.assign(h.bridge, makeFakeBridge());
-  await h.redis.del('depot:updating', 'depot:build_id', 'depot:last_update', 'depot:progress');
+  await h.redis.del('depot:updating', 'depot:last_update', 'depot:progress');
   // Each case seeds its own 'running'/'starting' container server via
   // seedRunning(); left over from a previous case, one of these would count
   // as a live container server not listed in server_ids and now (#20
@@ -69,7 +69,7 @@ afterEach(async () => {
   // A background update left running by a failed case would otherwise keep
   // writing depot:* keys into the next case.
   await waitForDepotUpdate();
-  await h.redis.del('depot:updating', 'depot:build_id', 'depot:last_update', 'depot:progress');
+  await h.redis.del('depot:updating', 'depot:last_update', 'depot:progress');
 });
 
 afterAll(async () => {
@@ -146,45 +146,6 @@ describe('POST /api/v1/depot/update with server_ids', () => {
   });
 });
 
-describe('GET /api/v1/depot', () => {
-  it('includes build_id from Redis when set', async () => {
-    await h.redis.set('depot:build_id', '12345678');
-    const cookie = await loginAsOwner(h);
-
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json().build_id).toBe('12345678');
-  });
-
-  it('prefers Redis build_id over file-based one', async () => {
-    // Seed the manifest file so the file-based parser would return '9999999'
-    const { DEPOT_VOLUME_NAME } = await import('@squad/shared-config');
-    const manifestPath = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/steamapps/appmanifest_403240.acf`;
-    const markerPath = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/SquadGameServer.sh`;
-    h.bridge.files.set(markerPath, Buffer.from('#!/bin/sh'));
-    h.bridge.files.set(manifestPath, Buffer.from('"AppState"\n{\n  "buildid"\t\t"9999999"\n}\n'));
-
-    // Set a different build ID in Redis
-    await h.redis.set('depot:build_id', '1111111');
-    const cookie = await loginAsOwner(h);
-
-    const res = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-
-    expect(res.statusCode).toBe(200);
-    // Redis value wins over file-based value
-    expect(res.json().build_id).toBe('1111111');
-  });
-});
-
 describe('POST /api/v1/depot/update background orchestration', () => {
   it('stops servers, runs update, and restarts them', async () => {
     const id = await seedRunning(h);
@@ -200,10 +161,6 @@ describe('POST /api/v1/depot/update background orchestration', () => {
       startedNames.push(`squad-${server_id}`);
       return { status: 'started', container_id: 'fresh' };
     };
-    // Make fileRead return a valid manifest so build_id gets stored
-    h.bridge.fileRead = async () => ({
-      content: '"appid"\t\t"403240"\n"buildid"\t\t"99887766"',
-    });
 
     await h.app.inject({
       method: 'POST',
@@ -223,10 +180,6 @@ describe('POST /api/v1/depot/update background orchestration', () => {
       .from(servers)
       .where(eq(servers.id, id));
     expect(row?.status).toBe('starting');
-
-    // Check build_id was stored
-    const buildId = await h.redis.get('depot:build_id');
-    expect(buildId).toBe('99887766');
 
     // A done sentinel lands in depot:progress only after the restart phase
     // completes, so watchers don't see "done" while servers are still down.
