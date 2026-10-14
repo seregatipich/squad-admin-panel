@@ -276,6 +276,8 @@ export async function runStreamConsumer<Entry>(opts: StreamConsumerOptions<Entry
         for (const [id, fields] of entries) await processEntrySafely(opts, stream, id, fields);
       }
     } catch (err) {
+      // Shutdown may close the connection under the blocked read to end it at once.
+      if (shouldStop()) return;
       const message = (err as Error).message;
       log.error({ err: message, group }, 'stream poll iteration failed');
       // A stream was deleted (its group went with it) and maybe re-created by a later XADD: the
