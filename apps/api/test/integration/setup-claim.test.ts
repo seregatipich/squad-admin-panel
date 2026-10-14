@@ -20,7 +20,7 @@ let unconfigured: IntegrationHarness;
 // Becoming Owner is a one-way latch (the last-Owner guard trigger forbids
 // undoing it), so every case gets a fresh pair of panels.
 beforeEach(async () => {
-  configured = await buildIntegrationApp({ setupToken: SETUP_TOKEN });
+  configured = await buildIntegrationApp({ config: { PANEL_SETUP_TOKEN: SETUP_TOKEN } });
   unconfigured = await buildIntegrationApp();
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     async () => new Response('is_valid:true\n', { status: 200 }),

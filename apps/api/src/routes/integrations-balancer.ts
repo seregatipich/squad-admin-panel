@@ -11,11 +11,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { verifyBalancerProposalSignature } from '../lib/balancer-proposal-signature.js';
 
-/**
- * How long a `superseded` or `dismissed` snapshot is kept after the panel received it; pruned on
- * the ingest of the next snapshot for the same server.
- */
-const BALANCER_PROPOSAL_RETENTION_DAYS = 30;
 const DAY_MS = 86_400_000;
 const SNAPSHOT_ID_MAX = 160;
 const LABEL_MAX = 160;
@@ -72,7 +67,7 @@ function headerValue(value: string | string[] | undefined): string | undefined {
  * `superseded` (or is itself stored `superseded` when generated before the open one, i.e. a late
  * delivery), so the review UI never shows two competing current proposals (a partial unique index
  * backs this), and prunes that server's `superseded` and `dismissed` snapshots received more than
- * {@link BALANCER_PROPOSAL_RETENTION_DAYS} days ago. `open` and `reviewed` rows are kept.
+ * `BALANCER_PROPOSAL_RETENTION_DAYS` (default 30) days ago. `open` and `reviewed` rows are kept.
  * Deliveries for one pair are serialised with a transaction-scoped advisory lock, so concurrent
  * snapshots cannot both stay `open`.
  *
@@ -210,7 +205,7 @@ const integrationsBalancerRoutes: FastifyPluginAsync = async (app) => {
               inArray(balancerProposals.status, ['superseded', 'dismissed']),
               lt(
                 balancerProposals.receivedAt,
-                new Date(now.getTime() - BALANCER_PROPOSAL_RETENTION_DAYS * DAY_MS),
+                new Date(now.getTime() - app.config.BALANCER_PROPOSAL_RETENTION_DAYS * DAY_MS),
               ),
             ),
           );

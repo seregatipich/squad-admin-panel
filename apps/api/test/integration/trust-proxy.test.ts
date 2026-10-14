@@ -45,7 +45,7 @@ async function auditedIp(
 describeIfDb('client address behind the proxy (TRUST_PROXY)', () => {
   it('takes the client from X-Forwarded-For when the peer is inside the compose network', async () => {
     h = await buildIntegrationApp({
-      setupToken: SETUP_TOKEN,
+      config: { PANEL_SETUP_TOKEN: SETUP_TOKEN },
       trustProxy: parseTrustProxy(undefined),
     });
 
@@ -55,7 +55,7 @@ describeIfDb('client address behind the proxy (TRUST_PROXY)', () => {
   // regression: `trustProxy: true` believed the header from any peer
   it('ignores X-Forwarded-For from a peer outside the trusted network', async () => {
     h = await buildIntegrationApp({
-      setupToken: SETUP_TOKEN,
+      config: { PANEL_SETUP_TOKEN: SETUP_TOKEN },
       trustProxy: parseTrustProxy(undefined),
     });
 
@@ -66,7 +66,7 @@ describeIfDb('client address behind the proxy (TRUST_PROXY)', () => {
 
   it('resolves to the first untrusted hop, so a client-supplied prefix cannot choose the address', async () => {
     h = await buildIntegrationApp({
-      setupToken: SETUP_TOKEN,
+      config: { PANEL_SETUP_TOKEN: SETUP_TOKEN },
       trustProxy: parseTrustProxy(undefined),
     });
 
@@ -77,7 +77,7 @@ describeIfDb('client address behind the proxy (TRUST_PROXY)', () => {
 
   it('uses the socket address when no header is sent', async () => {
     h = await buildIntegrationApp({
-      setupToken: SETUP_TOKEN,
+      config: { PANEL_SETUP_TOKEN: SETUP_TOKEN },
       trustProxy: parseTrustProxy(undefined),
     });
 
@@ -86,7 +86,7 @@ describeIfDb('client address behind the proxy (TRUST_PROXY)', () => {
 
   it('trusts no peer when TRUST_PROXY=false', async () => {
     h = await buildIntegrationApp({
-      setupToken: SETUP_TOKEN,
+      config: { PANEL_SETUP_TOKEN: SETUP_TOKEN },
       trustProxy: parseTrustProxy('false'),
     });
 
@@ -97,7 +97,7 @@ describeIfDb('client address behind the proxy (TRUST_PROXY)', () => {
 
   it('honours an explicit peer list: only the listed proxy is believed', async () => {
     h = await buildIntegrationApp({
-      setupToken: SETUP_TOKEN,
+      config: { PANEL_SETUP_TOKEN: SETUP_TOKEN },
       trustProxy: parseTrustProxy('10.9.0.0/16'),
     });
 

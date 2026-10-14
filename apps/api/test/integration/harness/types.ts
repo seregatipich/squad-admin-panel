@@ -3,6 +3,7 @@
 import type { DatabaseClient } from '@squad/db';
 import type { FastifyInstance } from 'fastify';
 import type Redis from 'ioredis';
+import type { AppConfig } from '../../../src/config.js';
 import type { FakeBridge } from './fake-bridge.js';
 
 export interface BuildAppOptions {
@@ -31,8 +32,8 @@ export interface BuildAppOptions {
   withOpenApi?: boolean;
   /** Raw Ed25519 public key the interactions route verifies against. */
   discordInteractionsPublicKey?: string;
-  /** `PANEL_SETUP_TOKEN` of the app; unset leaves the first-owner claim unconfigured. */
-  setupToken?: string;
+  /** Overrides on top of the harness's default config (for example `PANEL_SETUP_TOKEN`). */
+  config?: Partial<AppConfig>;
   /** Fastify's `trustProxy` for the app; defaults to false (peers are never trusted). */
   trustProxy?: boolean | string | number;
 }
