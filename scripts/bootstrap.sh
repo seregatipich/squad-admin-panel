@@ -254,8 +254,9 @@ if [[ -f "${REPO}/.env" ]]; then
   set_env_key DATA_DIR "${DATA_DIR}"
   set_env_key PANEL_GID "${PANEL_GID}"
   set_env_key JOURNAL_GID "${JOURNAL_GID}"
-  # Redis requires these since #32; an older .env gets them once, never rotated.
-  for key in REDIS_PASSWORD REDIS_SIDECAR_PASSWORD; do
+  # Redis requires the first two since #32, the first-login code is needed on a
+  # panel nobody has claimed yet; an older .env gets them once, never rotated.
+  for key in REDIS_PASSWORD REDIS_SIDECAR_PASSWORD PANEL_SETUP_TOKEN; do
     grep -qE "^${key}=.+" "${REPO}/.env" || set_env_key "${key}" "$(openssl rand -hex 32)"
   done
 else
@@ -269,6 +270,8 @@ else
   # Hex: both are embedded verbatim (restic env, DATABASE_URL), so no URL escaping.
   RESTIC_PW=$(openssl rand -hex 32)
   APP_DB_PW=$(openssl rand -hex 32)
+  # One-time code the first Steam login must present to become the panel Owner.
+  SETUP_TOKEN=$(openssl rand -hex 32)
   PANEL_GID=$(getent group panel | cut -d: -f3)
   # worker-diag-flush reads the host journal through this group (compose group_add).
   JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)
@@ -288,6 +291,7 @@ PANEL_DB_USER=panel_app
 PANEL_DB_PASSWORD=${APP_DB_PW}
 REDIS_PASSWORD=${REDIS_PW}
 REDIS_SIDECAR_PASSWORD=${REDIS_SIDECAR_PW}
+PANEL_SETUP_TOKEN=${SETUP_TOKEN}
 LOG_LEVEL=info
 PANEL_GID=${PANEL_GID}
 JOURNAL_GID=${JOURNAL_GID}
@@ -307,6 +311,7 @@ fi
 
 APP_DOMAIN=$(awk -F= '/^APP_DOMAIN=/ {print $2}' "${REPO}/.env")
 step_info "APP_DOMAIN = ${APP_DOMAIN}"
+step_info "first-login setup code: PANEL_SETUP_TOKEN in ${REPO}/.env (mode 600); /setup asks for it before the first Steam login"
 
 stage_end
 

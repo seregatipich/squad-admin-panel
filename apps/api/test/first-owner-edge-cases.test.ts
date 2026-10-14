@@ -73,7 +73,7 @@ describeIfDb('claimFirstOwner edge cases', () => {
   it('still claims Owner when writing the host sentinel fails', async () => {
     const bridge = { fileAtomicWrite: vi.fn().mockRejectedValue(new Error('bridge down')) };
 
-    const result = await claimFirstOwner(db, bridge, playerIds.get(FIRST) ?? '', FIRST);
+    const result = await claimFirstOwner(db, bridge, playerIds.get(FIRST) ?? '', FIRST, true);
 
     expect(result).toBe('claimed');
     expect(bridge.fileAtomicWrite).toHaveBeenCalledTimes(1);
@@ -86,7 +86,7 @@ describeIfDb('claimFirstOwner edge cases', () => {
     await sql`UPDATE panel_meta SET first_owner_claimed = false WHERE id = 1`;
     const bridge = { fileAtomicWrite: vi.fn().mockResolvedValue({ status: 'written' }) };
 
-    const result = await claimFirstOwner(db, bridge, playerIds.get(SECOND) ?? '', SECOND);
+    const result = await claimFirstOwner(db, bridge, playerIds.get(SECOND) ?? '', SECOND, true);
 
     expect(result).toBe('already_claimed');
     expect(await roleOf(SECOND)).toBeNull();

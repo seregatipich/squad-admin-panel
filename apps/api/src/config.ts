@@ -51,6 +51,10 @@ const envSchema = z
     DISCORD_CLIENT_ID: z.string().optional(),
     DISCORD_CLIENT_SECRET: z.string().optional(),
     DISCORD_PUBLIC_KEY: z.string().optional(),
+    // One-time secret that lets the first Steam login become the panel Owner.
+    // Unset leaves a panel without an Owner unclaimable through the web (use
+    // `mint:owner-session`); it is ignored once an Owner exists.
+    PANEL_SETUP_TOKEN: optionalSecret(16),
     BALANCER_WEBHOOK_SECRET: optionalSecret(32),
     // Private-LAN allowlist for external-server RCON hosts. Blank or unset keeps
     // every private range reachable; `none` or a CIDR list narrows it.
