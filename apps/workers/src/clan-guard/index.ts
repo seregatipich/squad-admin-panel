@@ -1,6 +1,5 @@
-import { createWorkerLog, runWorker } from '@squad/worker-kit';
+import { createWorkerLog, positiveIntEnv, runWorker } from '@squad/worker-kit';
 import { createClanGuardDeps } from './deps.js';
-import { positiveIntEnv } from './env.js';
 import { runClanGuardTick } from './tick.js';
 
 const log = createWorkerLog('clan-guard');
