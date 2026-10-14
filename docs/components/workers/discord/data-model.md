@@ -1,26 +1,25 @@
 # worker-discord — Data model
 
-Read-only. The worker writes nothing to Postgres.
+Read-only: the worker writes nothing to Postgres.
 
-| Table | Used by | For |
-|---|---|---|
-| `discord_webhooks` | `sender.ts` | Which webhook receives which event type; the URL is AES-256-GCM encrypted at rest |
-| `discord_message_templates` | `sender.ts` | Stored embed template per event type, falling back to the packaged default |
-| `servers` | `sender.ts`, `status-channel.ts` | Server display name for the embed; `status_channel_id` and `deleted_at` to find the status-channel rename targets |
-| `discord_integration` | `role-sync.ts`, `status-channel-loop.ts` (via `loadDiscordBotContext`) | Guild id + encrypted bot token (DISCORD-5), shared by role sync and the status channel |
-| `discord_role_mappings` | `role-sync.ts` | Panel role → Discord role, `enabled` only (DISCORD-5) |
-| `player_discord_links` | `role-sync.ts` | Player → Discord user id (DISCORD-4) |
-| `players` | `role-sync.ts`, `status-channel.ts` | The player's current `role_id` (role sync); `steam_id64` joined to `roles` for the `👮N` admin count (status channel) |
-| `roles` | `status-channel.ts` | `panel_access` (plus the system `Owner` role) — which players count toward the status channel's admin count |
+| Table | Used for |
+|---|---|
+| `discord_webhooks` | Which webhook gets which event type (URL AES-256-GCM encrypted) |
+| `discord_message_templates` | Embed template per event type, falling back to the packaged default |
+| `servers` | Display name for embeds; `status_channel_id` and `deleted_at` select status-channel targets |
+| `discord_integration` | Guild id and encrypted bot token (`loadDiscordBotContext`) |
+| `discord_role_mappings` | Panel role to Discord role, `enabled` rows only |
+| `player_discord_links` | Player to Discord user id |
+| `players`, `roles` | `players.role_id` for role sync; `steam_id64` joined to `roles.panel_access` (plus the system `Owner` role) for the status channel's admin count |
 
 ## Redis
 
 | Key / stream | Direction | Meaning |
 |---|---|---|
 | `events:global`, `events:server:*` | read (group `discord-notify:v1`) | Event envelopes to deliver as embeds |
-| `discord:role-sync` | read (group `discord-role-sync:v1`) | Role-sync requests published by the API |
-| `discord:role-sync:status` | write | Last role-sync outcome, read back by `GET /api/v1/integrations/discord/role-mappings` |
-| `rcon:status:{serverId}` | read | `worker-rcon`'s cached server status (map, player count, queue) the status channel renders into its name |
-| `rcon:roster:{serverId}` | read | `worker-rcon`'s cached player roster the status channel uses to count online admins |
-| `discord:status-channel:{channelId}` | read/write | Per-channel rename budget: last applied name plus the timestamps of renames inside the current ten-minute window (`STATUS_CHANNEL_RENAME_WINDOW_MS`) |
+| `discord:role-sync` | read (group `discord-role-sync:v1`) | Role-sync requests from the API |
+| `discord:role-sync:status` | write | Last role-sync outcome, read by `GET /api/v1/integrations/discord/role-mappings` |
+| `rcon:status:{serverId}`, `rcon:roster:{serverId}` | read | worker-rcon's cached status (map, players, queue) and roster (admin count) |
+| `discord:status-channel:{channelId}` | read/write | Rename budget: last applied name and timestamps of renames in the current ten-minute window (`STATUS_CHANNEL_RENAME_WINDOW_MS`) |
+| `dedup:<group>:<event_id>[:<webhook_id>]`, `discord:notify:attempts:<group>:<event_id>` | read/write | Delivery dedup marks and attempt counter ([flows.md](flows.md#notify)) |
 | `worker:heartbeat:discord` | write | Liveness |

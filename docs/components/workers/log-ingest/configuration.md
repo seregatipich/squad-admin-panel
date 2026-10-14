@@ -15,16 +15,15 @@
 
 | Constant | Value | Location |
 |---|---|---|
-| Reconcile interval | 15 000 ms | `apps/workers/log-ingest/src/index.ts` |
-| Log tail `tail` param | 100 lines | `tail.ts` (bridge `containerLogsFollow`) |
+| Reconcile interval | 15 000 ms | `src/index.ts` |
+| Log tail `tail` param | 100 lines | `tail.ts` |
 | Rate-reporting interval | 60 000 ms | `tail.ts` |
-| Heartbeat interval | 5 000 ms | `startHeartbeat` default |
-| Heartbeat TTL | 30 s | `HEARTBEAT_TTL_SECONDS` |
-| Heartbeat stale-after | 10 min 45 s (reconcile pass), 10 min 3 s (each stream consumer) | `tickStaleAfterMs` in `src/index.ts`; the beat stops past it |
+| Heartbeat interval / TTL | 5 000 ms / 30 s | `startHeartbeat`, `HEARTBEAT_TTL_SECONDS` |
+| Heartbeat stale-after | 10 min 45 s (reconcile pass), 10 min 3 s (each stream consumer); the beat stops past it | `tickStaleAfterMs` in `src/index.ts` |
 | Event stream MAXLEN | ~10 000 | `publish.ts` |
 | Dedup TTL | 86 400 s | `DEDUP_TTL_SECONDS` in `shared-types` |
 | Join-correlation window | 2 500 ms | `LogIngestor` constructor |
 
-## Compose user requirement
+## Compose user
 
-Requires `user: "0:${PANEL_GID:-987}"` (primary GID `panel`) in `compose.yml` so the bridge's `SO_PEERCRED` check passes. `group_add: panel` is insufficient because supplementary groups are not visible across the host user namespace boundary.
+The service needs `user: "0:${PANEL_GID:-987}"` (primary GID `panel`) so the bridge `SO_PEERCRED` check passes; `group_add` is not visible across the host user namespace boundary.

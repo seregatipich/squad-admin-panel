@@ -1,61 +1,47 @@
 # `db` — database schema
 
-Postgres 18+ via Drizzle ORM 0.45. Source of truth for the operational data model. The schema lives in TypeScript ([`packages/db/src/schema/`](../../../packages/db/src/schema/)); migrations are hand-written SQL ([`packages/db/drizzle/`](../../../packages/db/drizzle/)).
+Postgres 18+ via Drizzle ORM. Source of truth for the operational data model. The schema lives in TypeScript ([`packages/db/src/schema/`](../../../packages/db/src/schema/)); migrations are SQL ([`packages/db/drizzle/`](../../../packages/db/drizzle/)). The package owns no business logic; it provides the schema and inferred row types, the client factory, the migration runner and a few shared write helpers.
 
-## Responsibilities
-
-- Schema definition + types (`@squad/db` re-exports inferred row types).
-- Migrations runner ([`packages/db/src/migrate.ts`](../../../packages/db/src/migrate.ts)).
-- System-role seed lives in migration `0009_panel_rbac.sql` (forward-only, in-DB).
-- Drizzle Studio access (`pnpm db:studio`).
-
-## What this component does NOT do
-
-- It does not own any business logic.
-- Drizzle's `generate` (`pnpm db:generate`) is used after schema edits, but the generated SQL is **not** authoritative — the schema also relies on hand-written SQL (audit triggers, monthly partitions, functional indexes) that the generator can't produce. Add it to the generated migration and keep the triggers intact.
-
-## Schema files
-
-| File | Purpose |
-|---|---|
-| `players.ts` | One row per SteamID64. Universal identity anchor — replaces the old `users` table. |
-| `sessions.ts` | Opaque session IDs, keyed on `players.steam_id64`. |
-| `player-api-tokens.ts` | Programmatic API tokens, keyed on `players.steam_id64`. Wired up in [`docs/components/api-tokens/`](../api-tokens/README.md). |
-| `roles.ts` + `role-permissions.ts` | RBAC bag-of-permissions. |
-| `servers.ts` | One row per managed Squad server. Multi-tenancy columns removed in migrations 0009–0010. |
-| `server-credentials.ts` | RCON password (encrypted), Squad license key (encrypted). |
-| `server-settings.ts` | Per-server panel-side preferences (scheduler, discord). |
-| `player-name-history.ts` | Append-only on every poll where the name changes. |
-| `player-ip-history.ts` | Append-only on every connect with a new IP. |
-| `config-versions.ts` | Append-only history of every cfg edit. DB trigger rejects `UPDATE`/`DELETE` (trigger uses `WHEN (pg_trigger_depth() = 0)` to allow cascade deletes from parent `servers` row). |
-| `events.ts` | Partitioned monthly. Mirrors the canonical `EventEnvelope`. |
-| `audit-log.ts` | Append-only, hash-chained. DB trigger rejects `UPDATE`/`DELETE` and writes `row_hash`. Actor is `actorKind: 'steam' \| 'system'` with `actorSteamId64` or `actorSystemLabel`. |
+- [api.md](api.md) — entry points, client, config-file / audit / event write helpers, migration runner.
+- [configuration.md](configuration.md) — `DATABASE_URL`, pool settings, session timeouts.
+- [data-model.md](data-model.md) — table index and non-obvious invariants.
 
 ## Migrations
 
-Apply:
-
 ```bash
 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate
+pnpm db:generate <slug>   # after a schema edit; review packages/db/drizzle/<n>_<slug>.sql
 ```
 
-After editing a schema file:
+The generated SQL is not authoritative: audit triggers, monthly partitions and functional indexes are hand-written into the migration. The runner (`packages/db/src/migrate.ts`) reads `DATABASE_URL`, opens one connection with no session timeouts, applies the files not yet recorded in `__drizzle_migrations`, and prints `migrations applied`. Rules: [operations/migrations.md](../../operations/migrations.md).
 
-```bash
-pnpm db:generate <slug>
-# review packages/db/drizzle/<n>_<slug>.sql, add the hand-written DDL it cannot express
-git add packages/db/drizzle
-```
+## Audit chain
 
-## Hash chain integrity
+`audit_log` rows are hashed by the `audit_log_append()` trigger (SHA-256 of the previous `row_hash` plus the canonical row, see [data-model.md](data-model.md#audit_log)). Verify:
 
 ```bash
 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm verify:audit-chain
 ```
 
-Walks `audit_log` in `id` order, recomputes `sha256(prev_hash || canonical_json(row))`, exits non-zero on the first break with the offending `id`.
+`scripts/verify-audit-chain.ts` walks `id` order, recomputes each hash and exits 1 on the first mismatch, printing the offending `id`. Exit 0 means the chain is intact; use it to tell a trigger-blocked mutation (`audit_log is append-only`, expected) from real corruption. [`architecture/security.md`](../../architecture/security.md) covers the integrity model.
 
-## See also
+## Testing
 
-- [`architecture/data-flow.md`](../../architecture/data-flow.md) for how data is written and read across components.
-- [`architecture/security.md`](../../architecture/security.md) for how `audit_log` integrity is enforced.
+Schema surface tests (`packages/db/test/schema.test.ts`) need no database; `client.test.ts` and the API tests need Postgres. Setup, env vars and per-test databases: [docs/development/local-test-setup.md](../../development/local-test-setup.md) and [testing.md](../../development/testing.md).
+
+```bash
+pnpm --filter @squad/db exec vitest run
+```
+
+- Tests cannot delete from `audit_log` (append-only); they delete their own `players` rows (sessions, tokens and histories cascade, `audit_log` actor columns are `NO ACTION`, so scope assertions by unique `action_type`/`target_id`).
+- Test clients use `postgres(url, { max: 3, onnotice: () => undefined })` to avoid exhausting connections and to silence trigger NOTICEs.
+
+## Troubleshooting
+
+- `EAI_AGAIN postgres` / `ENOTFOUND postgres` in host-side tests: the `postgres` hostname only resolves inside the Compose network. Use `127.0.0.1` (the port is published).
+- `audit_log is append-only` on a DELETE/UPDATE: expected; the trigger refuses it.
+- `config_versions is append-only` on server delete: the delete trigger must have `WHEN (pg_trigger_depth() = 0)`; check with `SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid = 'config_versions'::regclass`.
+- `panel_meta_singleton` violation: only `id = 1` may exist; use `UPDATE`.
+- Requests hang or fail with `connection timeout exceeded`: the pool (`max: 16`) is held by long queries or `idle in transaction` sessions. Find them in `pg_stat_activity` (`state = 'idle in transaction'`), terminate with `pg_terminate_backend(pid)` if safe, and do not hold a transaction across slow I/O (bridge, RCON).
+- SQLSTATE `57014` (statement timeout), `55P03` (lock timeout) or `25P03` (idle-in-transaction): the statement exceeded its [session-timeout profile](configuration.md#session-timeouts). A `55P03` on an `INSERT INTO audit_log` means another transaction held the global audit-chain lock that long, usually one that kept working after its audit insert ([audit insert last](data-model.md#audit_log)). Find the slow statement and lock holder in `pg_stat_activity` (`xact_start`, `wait_event_type`); for a legitimately long query use `SET LOCAL statement_timeout` or `LONG_JOB_SESSION_TIMEOUTS` instead of raising the profile.
+- A migration present in the repo but "already applied" with the column missing: the database was migrated from another branch. Compare `SELECT * FROM __drizzle_migrations ORDER BY created_at` with `drizzle/meta/_journal.json`; fix forward with a new `IF NOT EXISTS` migration rather than resetting a shared database.

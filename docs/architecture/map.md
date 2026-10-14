@@ -2,12 +2,9 @@
 
 A short, verified overview of how `squad-admin-panel` is laid out and which contracts hold it together. It names where things live and links to the documents that go deep; it deliberately carries few numbers, because counts rot faster than structure.
 
-> **Verified against** `origin/dev` at `c41c7547` (2026-10-01). When the code and this page disagree, the code wins and this page is fixed in the same change (see the Documentation rule in [`CLAUDE.md`](../../CLAUDE.md)).
-
 | If you want | Read |
 |---|---|
 | Install / stop / delete / restore sequences | [data-flow.md](data-flow.md) |
-| Privilege zones and what runs where | [README.md](README.md), [system-overview.md](system-overview.md) |
 | Permissions and roles | [rbac.md](rbac.md), [components/rbac](../components/rbac/README.md) |
 | Threat model and secrets | [security.md](security.md) |
 | Why a choice was made | [decisions.md](decisions.md) |
@@ -47,7 +44,7 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 16)
 
 ## Privilege boundary
 
-`apps/bridge` is the only privileged component. Everything else calls it through `packages/bridge-client`. The RPC set is a closed allowlist (`BRIDGE_METHODS`, listed in [shared-config/data-model.md](../components/shared-config/data-model.md#bridge-method-allowlist)) kept in lockstep across three files: `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`. Arguments (paths, images, mounts, config file names) are allowlisted in `apps/bridge/internal/validate/`; the bridge builds `docker run` from structured parameters and never accepts raw flags. Access control is the socket itself: socket activation plus a `SO_PEERCRED` primary-GID check, which is why bridge-consuming containers run as `user: "<uid>:${PANEL_GID}"` and cannot use `group_add`. Details: [components/bridge](../components/bridge/README.md), [components/bridge-client](../components/bridge-client/README.md).
+`apps/bridge` is the only privileged component. Everything else calls it through `packages/bridge-client`. The RPC set is a closed allowlist (`BRIDGE_METHODS`, listed in [shared-config/data-model.md](../components/bridge/api.md)) kept in lockstep across three files: `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`. Arguments (paths, images, mounts, config file names) are allowlisted in `apps/bridge/internal/validate/`; the bridge builds `docker run` from structured parameters and never accepts raw flags. Access control is the socket itself: socket activation plus a `SO_PEERCRED` primary-GID check, which is why bridge-consuming containers run as `user: "<uid>:${PANEL_GID}"` and cannot use `group_add`. Details: [components/bridge](../components/bridge/README.md), [components/bridge-client](../components/bridge-client/README.md).
 
 ## API (`apps/api`)
 
