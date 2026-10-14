@@ -8,6 +8,7 @@
     "start": "next start --port 3000",
     "build": "node scripts/sync-monaco.mjs && next build --webpack",
     "typecheck": "next typegen && tsc --noEmit",
+    "lint:types": "eslint --max-warnings 0 src",
     "test": "vitest run --passWithNoTests",
     "fetch-baseline:update": "UPDATE_FETCH_BASELINE=1 vitest run src/raw-fetch-ratchet.test.ts",
     "test:e2e": "playwright test",

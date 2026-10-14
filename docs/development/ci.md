@@ -32,13 +32,13 @@ All runners share `actions-runners.slice` (CPUQuota 500 %, MemoryMax 8G, Nice 10
 | Job | Steps |
 |---|---|
 | `checks` | on a push, fail unless the SHA is an ancestor of `origin/dev`; gitleaks (pinned version + sha256); actionlint and zizmor (digest-pinned images, `--min-severity medium`) over `.github`; `biome check --error-on-warnings`; `turbo run typecheck`; `lint:types`; `solve:issues:test`; [`scripts/test-repo-contracts.sh`](../../scripts/test-repo-contracts.sh); warn-only `pnpm audit --prod --audit-level=high`; Go bridge `go vet`, `go test -race`, `govulncheck`, static-link check; `docker buildx bake default` tagged `squad-ci/<image>:<sha>` and [`scripts/smoke-test-images.sh`](../../scripts/smoke-test-images.sh); the backup/restore round trip ([`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh)); Stryker on `packages/shared-config` only when it changed in the pushed range (always on a dispatch) |
-| `test` | Postgres and Redis service containers (the digests `docker/compose.stand.yml` deploys, on tmpfs, `fsync` off, CPU/memory capped); builds the workers the contract tests start, applies the migrations, then `pnpm test:cov` and `pnpm test:scripts` |
+| `test` | Postgres and Redis service containers (the digests `docker/compose.stand.yml` deploys, on tmpfs, `fsync` off, CPU/memory capped); applies the migrations, then `pnpm test:cov` and `pnpm test:scripts` |
 
 There are no shards, artifacts or gate job: each package's coverage thresholds apply to its whole suite inside `test:cov`. [`.github/actionlint.yaml`](../../.github/actionlint.yaml) declares the runner labels.
 
 **Caches** (all on the host, outside the checkout): the pnpm store; Turbo's cache in `TURBO_CACHE_DIR=/var/lib/gha-ci/.cache/turbo`, whose entries unused for 7 days are pruned by [`.github/actions/setup-node-pnpm`](../../.github/actions/setup-node-pnpm/action.yml); the Go module and build caches; and Docker's BuildKit layer cache, shared with the deploy — the release images of a commit the stand already deployed are normally a cache hit. The `squad-ci/` images are removed at the end of `checks`, so the deploy's image pruning never sees them.
 
-**Adding a package needs no registration.** Every workspace package whose `test` script runs vitest is found by [`scripts/vitest-packages.mjs`](../../scripts/vitest-packages.mjs), which `test:cov` uses. Neither does a script contract: `pnpm test:scripts` runs every `scripts/*.test.ts`. Only the shell suites of the git harness (branch guard, `verify-done.sh`, the pre-push checklist with real gitleaks, the migration lint) are listed, in the `SUITES` of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
+**Adding a package needs no registration.** `pnpm test:cov` is `turbo run test -- --coverage` over every package with a `test` script (the Go bridge excluded), and `pnpm lint:types` is the `lint:types` Turbo task; both are cached by their inputs in the runner's persistent Turbo cache, so CI re-runs only the packages a push affected. Neither does a script contract: `pnpm test:scripts` runs every `scripts/*.test.ts`. Only the shell suites of the git harness (branch guard, `verify-done.sh`, the pre-push checklist with real gitleaks, the migration lint) are listed, in the `SUITES` of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
 
 ## A red run
 
@@ -70,7 +70,7 @@ Merge only when the dispatched `ci` is green. A major bump of the runtime or a d
 
 ## Type-aware lint
 
-`pnpm run lint:types` runs typescript-eslint with type information over `apps/api`, `apps/web`, `apps/workers` and `packages/*`, four packages at a time (`PNPM_WORKSPACE_CONCURRENCY` overrides), zero warnings. It runs after `typecheck` because it needs the declaration output, and catches what Biome does not (floating promises, async timer callbacks, non-exhaustive `switch`, `any` from `JSON.parse`). Rules and the suppression policy: [code-style.md](code-style.md#type-aware-lint-typescript-eslint). A cold run of one package takes one to six minutes, so the pre-push checklist does not run it; run it locally with `pnpm run lint:types` or `pnpm --filter <pkg> exec eslint src`.
+`pnpm run lint:types` runs typescript-eslint with type information over `src` of `apps/api`, `apps/web`, `apps/workers` and `packages/*` as a cached Turbo task, four packages at a time (`PNPM_WORKSPACE_CONCURRENCY` overrides), zero warnings. It runs after `typecheck` because it needs the declaration output, and catches what Biome does not (floating promises, async timer callbacks, non-exhaustive `switch`, `any` from `JSON.parse`). Rules and the suppression policy: [code-style.md](code-style.md#type-aware-lint-typescript-eslint). A cold run of one package takes one to six minutes, so the pre-push checklist does not run it; run it locally with `pnpm run lint:types` or `pnpm --filter <pkg> exec eslint src`.
 
 ## Local pre-check
 

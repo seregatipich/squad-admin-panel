@@ -211,10 +211,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
 
-      - name: Build the workers the contract tests start
-        run: pnpm turbo run build --concurrency=2 --filter=@squad/workers
       - name: Apply the migrations
         run: pnpm --filter @squad/db migrate
+      # Turbo runs each package's suite with coverage and caches the result by
+      # its inputs (sources, dependencies, migrations), so a package nothing
+      # touched since an earlier green run is replayed instead of re-run.
       - name: Run every test suite with coverage
         run: pnpm test:cov
       - name: Run the operations-script tests

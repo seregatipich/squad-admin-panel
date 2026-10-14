@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.build.json",
     "mint:owner-session": "tsx --conditions=development src/tools/mint-owner-session.ts",
     "typecheck": "tsc -p tsconfig.json",
+    "lint:types": "eslint --max-warnings 0 src",
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --dir test/integration",
