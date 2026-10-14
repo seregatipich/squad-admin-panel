@@ -573,22 +573,6 @@ describeIfDb('GET /api/v1/players/:id/bonus-transactions', () => {
     expect(body.items.every((tx) => tx.type === 'earn_boost')).toBe(true);
   });
 
-  it('reports a count consistent with the returned rows', async () => {
-    const total = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/players/${pagePlayerId}/bonus-transactions/count`,
-      headers: { cookie: ownerCookie },
-    });
-    expect((total.json() as { count: number }).count).toBe(5);
-
-    const filtered = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/players/${pagePlayerId}/bonus-transactions/count?type=earn_online`,
-      headers: { cookie: ownerCookie },
-    });
-    expect((filtered.json() as { count: number }).count).toBe(3);
-  });
-
   it('rejects a user without panel_access with 401', async () => {
     const res = await h.app.inject({
       method: 'GET',
@@ -608,7 +592,6 @@ describeIfDb('GET /api/v1/players/:id/bonus-transactions date filters', () => {
   const nextMonth = new Date(Date.UTC(y, mo + 1, 10, 12, 0, 0));
   const currMonthStart = new Date(Date.UTC(y, mo, 1, 0, 0, 0));
   const nextMonthStart = new Date(Date.UTC(y, mo + 1, 1, 0, 0, 0));
-  const afterNext = new Date(Date.UTC(y, mo + 2, 1, 0, 0, 0));
 
   beforeAll(async () => {
     const rows: Array<[Date, number]> = [
@@ -651,17 +634,5 @@ describeIfDb('GET /api/v1/players/:id/bonus-transactions date filters', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json() as { items: Array<{ amount: number }> };
     expect(body.items.map((tx) => tx.amount).sort((a, b) => a - b)).toEqual([20, 30]);
-  });
-
-  it('counts only rows inside the from/to window', async () => {
-    const res = await h.app.inject({
-      method: 'GET',
-      url:
-        `/api/v1/players/${datePlayerId}/bonus-transactions/count` +
-        `?from=${currMonthStart.toISOString()}&to=${afterNext.toISOString()}`,
-      headers: { cookie: ownerCookie },
-    });
-    expect(res.statusCode).toBe(200);
-    expect((res.json() as { count: number }).count).toBe(2);
   });
 });

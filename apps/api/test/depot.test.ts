@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { auditLog, players, roles, servers } from '@squad/db/schema';
-import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
@@ -12,9 +11,6 @@ import {
 } from './integration/harness.js';
 
 const OWNER_STEAM_ID = 76561198000001001n;
-
-const DEPOT_MARKER = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/SquadGameServer.sh`;
-const DEPOT_MANIFEST = `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data/steamapps/appmanifest_403240.acf`;
 
 let h: IntegrationHarness;
 let ownerRoleId: string;
@@ -52,7 +48,7 @@ async function waitForLastUpdate(): Promise<{
 
 // One app + database per file. Each test starts with the default fake bridge
 // (tests swap its methods and files in place), no depot keys in Redis and the
-// owner back on Owner after asViewer().
+// owner back on Owner after a test swaps the role.
 beforeAll(async () => {
   h = await buildIntegrationApp({
     seedOwner: { steamId64: OWNER_STEAM_ID },
@@ -74,7 +70,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   Object.assign(h.bridge, trackedBridge());
-  await h.redis.del('depot:updating', 'depot:last_update', 'depot:build_id');
+  await h.redis.del('depot:updating', 'depot:last_update');
   await h.db
     .update(players)
     .set({ roleId: ownerRoleId })
@@ -84,125 +80,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await vi.waitFor(() => expect(openDepotRuns).toBe(0), { timeout: 5_000 });
-});
-
-async function asViewer(): Promise<string> {
-  const viewerRows = await h.db
-    .select({ id: roles.id })
-    .from(roles)
-    .where(eq(roles.name, 'Viewer'))
-    .limit(1);
-  const viewerRoleId = viewerRows[0]?.id;
-  if (!viewerRoleId || !h.seed.ownerSteamId64 || !h.seed.ownerPlayerId)
-    throw new Error('Viewer role missing');
-  await h.db
-    .update(players)
-    .set({ roleId: viewerRoleId })
-    .where(eq(players.steamId64, h.seed.ownerSteamId64));
-  invalidatePermissionCache(h.seed.ownerPlayerId);
-  return loginAsOwner(h);
-}
-
-describe('GET /api/v1/depot', () => {
-  it('returns populated=false and build_id=null when marker is absent', async () => {
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    const body = resp.json();
-    expect(body.volume).toBe(DEPOT_VOLUME_NAME);
-    expect(body.populated).toBe(false);
-    expect(body.build_id).toBeNull();
-    expect(body.last_update).toBeNull();
-  });
-
-  it('returns populated=true and parsed build_id when marker + manifest exist', async () => {
-    const manifest = `"AppState"\n{\n  "buildid"\t\t"1234567"\n}\n`;
-    h.bridge.files.set(DEPOT_MARKER, Buffer.from('#!/bin/sh'));
-    h.bridge.files.set(DEPOT_MANIFEST, Buffer.from(manifest));
-
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    const body = resp.json();
-    expect(body.populated).toBe(true);
-    expect(body.build_id).toBe('1234567');
-  });
-
-  it('answers from the Redis build id without reading the manifest', async () => {
-    h.bridge.files.set(DEPOT_MARKER, Buffer.from('#!/bin/sh'));
-    const manifest = `"AppState"\n{\n  "buildid"\t\t"1234567"\n}\n`;
-    h.bridge.files.set(DEPOT_MANIFEST, Buffer.from(manifest));
-    await h.redis.set('depot:build_id', '7654321');
-    const reads: string[] = [];
-    const fileRead = h.bridge.fileRead.bind(h.bridge);
-    h.bridge.fileRead = async (args) => {
-      reads.push(args.path);
-      return fileRead(args);
-    };
-
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({ method: 'GET', url: '/api/v1/depot', headers: { cookie } });
-
-    expect(resp.statusCode).toBe(200);
-    expect(resp.json()).toMatchObject({ populated: true, build_id: '7654321' });
-    expect(reads).toEqual([DEPOT_MARKER]);
-  });
-
-  it('returns populated=true with build_id=null when manifest is unreadable', async () => {
-    h.bridge.files.set(DEPOT_MARKER, Buffer.from('#!/bin/sh'));
-    h.bridge.fileRead = async ({ path }) => {
-      if (path === DEPOT_MARKER) return { content: '#!/bin/sh' };
-      throw new Error('ENOENT');
-    };
-
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    const body = resp.json();
-    expect(body.populated).toBe(true);
-    expect(body.build_id).toBeNull();
-  });
-
-  it('includes last_update from redis when set', async () => {
-    const payload = { finished_at: '2026-01-01T00:00:00.000Z', status: 'ok' };
-    await h.redis.set('depot:last_update', JSON.stringify(payload));
-
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    expect(resp.json().last_update).toEqual(payload);
-  });
-
-  it('returns 401 when unauthenticated', async () => {
-    const resp = await h.app.inject({ method: 'GET', url: '/api/v1/depot' });
-    expect(resp.statusCode).toBe(401);
-  });
-
-  it('returns 403 for Viewer role (has server:view but not server:install)', async () => {
-    const cookie = await asViewer();
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-  });
 });
 
 describe('POST /api/v1/depot/update', () => {

@@ -86,12 +86,6 @@ export const mediaLinkResponse = z.strictObject({
 });
 export type MediaLinkResponse = z.infer<typeof mediaLinkResponse>;
 
-export const mediaLinkedFileResponse = z.strictObject({
-  link: mediaLinkResponse,
-  media: mediaFileResponse,
-});
-export type MediaLinkedFileResponse = z.infer<typeof mediaLinkedFileResponse>;
-
 /** Default lifetime of a delegated upload token: two hours. */
 export const MEDIA_UPLOAD_TOKEN_DEFAULT_TTL_SECONDS = 7200;
 /** Hard ceiling on a mint-time `expires_in_seconds` — seven days. */

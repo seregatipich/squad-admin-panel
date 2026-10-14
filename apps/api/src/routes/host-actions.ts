@@ -1,6 +1,4 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { cleanupOrphans } from '../lib/cleanup-orphans.js';
-import { requestUser } from '../lib/request-user.js';
 
 const hostActionsRoutes: FastifyPluginAsync = async (app) => {
   app.post(
@@ -20,27 +18,6 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
         if (/closed|reset|EPIPE/i.test(message)) return { status: 'restarting' };
         return reply.code(502).send({ error: 'bridge_unreachable', detail: message });
       }
-    },
-  );
-
-  // Removes orphan host directories whose UUID has no row in `servers` (active or soft-deleted).
-  // Audit-logged by cleanupOrphans when at least one removal succeeds.
-  app.post(
-    '/api/v1/host/cleanup-orphans',
-    {
-      config: {
-        permissions: ['host:manage'],
-        audit: { action: 'host.cleanup_orphans', resource: 'host' },
-      },
-    },
-    async (req) => {
-      return cleanupOrphans({
-        db: app.db,
-        bridge: app.bridge,
-        log: req.log,
-        actorPlayerId: requestUser(req).playerId,
-        actorIp: req.ip,
-      });
     },
   );
 

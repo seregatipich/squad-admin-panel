@@ -14,7 +14,6 @@ export const PERMISSION_CATEGORIES = [
   'api_tokens',
   'discord',
   'triggers',
-  'scheduler',
   'balancer',
   'issues',
 ] as const;
@@ -72,18 +71,6 @@ export const PERMISSIONS = [
     category: 'players',
     label: 'Настраивать детект мультиаккаунтов (веса, пороги, игнор-лист IP)',
     dangerous: true,
-  },
-  {
-    key: 'player:view_notes',
-    category: 'players',
-    label: 'Заметки про игрока',
-    unimplemented: true,
-  },
-  {
-    key: 'player:edit_notes',
-    category: 'players',
-    label: 'Редактировать заметки',
-    unimplemented: true,
   },
   {
     key: 'player:set_flags',
@@ -151,7 +138,6 @@ export const PERMISSIONS = [
     dangerous: true,
   },
   { key: 'audit:view', category: 'audit', label: 'Читать audit log' },
-  { key: 'audit:export', category: 'audit', label: 'Export audit в CSV', unimplemented: true },
   { key: 'events:view', category: 'events', label: 'Game events log' },
   { key: 'user:view', category: 'users', label: 'Список пользователей панели' },
   { key: 'user:manage_roles', category: 'users', label: 'Назначать роли', dangerous: true },
@@ -159,8 +145,6 @@ export const PERMISSIONS = [
   { key: 'role:create', category: 'roles', label: 'Создавать роли' },
   { key: 'role:edit', category: 'roles', label: 'Редактировать роли' },
   { key: 'role:delete', category: 'roles', label: 'Удалять роли', dangerous: true },
-  { key: 'backup:view', category: 'backup', label: 'Список backups', unimplemented: true },
-  { key: 'backup:trigger', category: 'backup', label: 'Запустить backup', unimplemented: true },
   {
     key: 'backup:restore',
     category: 'backup',
@@ -183,7 +167,6 @@ export const PERMISSIONS = [
     label: 'Ревокать tokens',
     unimplemented: true,
   },
-  { key: 'discord:link', category: 'discord', label: 'Привязать Discord', unimplemented: true },
   {
     key: 'integration:manage',
     category: 'discord',
@@ -196,18 +179,6 @@ export const PERMISSIONS = [
     category: 'triggers',
     label: 'Редактировать авто-правила',
     dangerous: true,
-  },
-  {
-    key: 'scheduler:view',
-    category: 'scheduler',
-    label: 'Видеть запланированные задачи',
-    unimplemented: true,
-  },
-  {
-    key: 'scheduler:edit',
-    category: 'scheduler',
-    label: 'Редактировать расписание',
-    unimplemented: true,
   },
   { key: 'balancer:view', category: 'balancer', label: 'Видеть балансировщик команд' },
   {

@@ -11,11 +11,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mintApiToken } from '../../src/lib/api-tokens.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
-import {
-  buildIntegrationApp,
-  type IntegrationHarness,
-  makeFakeBridge,
-} from '../integration/harness.js';
+import { buildIntegrationApp, type IntegrationHarness } from '../integration/harness.js';
 import {
   ALL_PERM_KEYS,
   protectedRoutes,
@@ -143,12 +139,6 @@ export function registerPermissionSweep(part: number): void {
     beforeAll(async () => {
       h = await buildIntegrationApp({
         seedOwner: { steamId64: OWNER_STEAM },
-        // POST /host/cleanup-orphans lists panel directories and containers; the
-        // default fake bridge has no such methods and the handler would crash.
-        bridge: Object.assign(makeFakeBridge(), {
-          listPanelDirs: async () => ({ configs: [], saved: [], sidecars: [] }),
-          listSquadContainers: async () => ({ containers: [], sidecars: [] }),
-        }),
       });
 
       sql = postgres(h.url, { max: 10, onnotice: () => undefined });

@@ -23,9 +23,7 @@ export const VIEWER_PERMISSIONS = [
   'user:view',
   'admin_group:view',
   'whitelist:view',
-  'backup:view',
   'trigger:view',
-  'scheduler:view',
 ] as const;
 
 export async function ensureViewerFixture(db: DatabaseClient): Promise<string> {
