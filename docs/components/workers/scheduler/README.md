@@ -10,7 +10,7 @@ Executes time-driven work for Squad servers. Every 30 s (default) it runs five t
 ## Code
 
 ```
-apps/workers/scheduler/src/
+apps/workers/src/scheduler/
   index.ts                    tick loop, heartbeat, shutdown
   rotation-schedule-tick.ts   one-off execution
   rotation-profile-tick.ts    weekly managed-segment application

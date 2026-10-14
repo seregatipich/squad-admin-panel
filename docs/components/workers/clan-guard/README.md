@@ -21,11 +21,11 @@ Enforces clan tag protection. Every `CLAN_GUARD_INTERVAL_MS` (default 120 s) it 
 ## Code location
 
 ```
-apps/workers/clan-guard/
-  src/index.ts  - runWorker() wiring: env, tick interval, overlap guard
-  src/tick.ts   - runClanGuardTick(), matchProtectedTag(), findImpostorMatch(), message builder
-  src/deps.ts   - Postgres/Redis implementations of the tick's dependencies
-  test/         - see testing.md
+apps/workers/
+  src/clan-guard/index.ts  - runWorker() wiring: env, tick interval, overlap guard
+  src/clan-guard/tick.ts   - runClanGuardTick(), matchProtectedTag(), findImpostorMatch(), message builder
+  src/clan-guard/deps.ts   - Postgres/Redis implementations of the tick's dependencies
+  test/clan-guard/         - see testing.md
 ```
 
 Depends on `@squad/worker-kit`, `@squad/db`, `@squad/shared-types` (`rconCommandRequestSchema`), `@squad/diag`. `worker-rcon` consumes the commands it appends; the player card's moderation history shows its `clan_tag_protection` ledger rows.

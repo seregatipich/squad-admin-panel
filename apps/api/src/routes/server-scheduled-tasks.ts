@@ -151,8 +151,8 @@ function taskTypeGuard(
  * `scheduled_tasks` table — server actions (restart, `set_next_layer` /
  * `change_layer`, broadcast) run on a one-off `scheduled_at` instant or a
  * recurring 5-field cron `recurrence`. Execution is performed out-of-band by
- * `@squad/worker-scheduler`'s `runScheduledTaskTick`
- * (`apps/workers/scheduler/src/scheduled-task-tick.ts`), not by this route,
+ * `worker-scheduler`'s `runScheduledTaskTick`
+ * (`apps/workers/src/scheduler/scheduled-task-tick.ts`), not by this route,
  * which only manages task definitions and surfaces their run history.
  *
  * Reads are gated on `panel_access`; the list response reports per-type

@@ -17,7 +17,7 @@ import {
 /**
  * The operator-facing half of the status channel — the route
  * that stores `servers.status_channel_id`. The worker half lives in
- * `apps/workers/discord/test/status-channel.test.ts`.
+ * `apps/workers/test/discord/status-channel.test.ts`.
  */
 
 const OWNER_STEAM = testSteamId(992001);

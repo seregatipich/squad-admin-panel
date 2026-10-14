@@ -18,11 +18,11 @@ YouTube is enabled only when all three `YOUTUBE_*` values are non-empty, Telegra
 
 ## Validation
 
-`MEDIA_PUBLISHER_INTERVAL_MS` and `MEDIA_PUBLISHER_BATCH_SIZE` are parsed by `integerEnv` (`@squad/worker-kit`, read in [`src/index.ts`](../../../../apps/workers/media-publisher/src/index.ts)) at module load. Unset or empty uses the default; anything else outside the range logs `<NAME> must be an integer between <min> and <max>, got "<value>"` at `fatal` and exits 1.
+`MEDIA_PUBLISHER_INTERVAL_MS` and `MEDIA_PUBLISHER_BATCH_SIZE` are parsed by `integerEnv` (`@squad/worker-kit`, read in [`src/index.ts`](../../../../apps/workers/src/media-publisher/index.ts)) at module load. Unset or empty uses the default; anything else outside the range logs `<NAME> must be an integer between <min> and <max>, got "<value>"` at `fatal` and exits 1.
 
 ## Optional timeout overrides
 
-[`src/publishers/youtube.ts`](../../../../apps/workers/media-publisher/src/publishers/youtube.ts) reads two more variables with `Number(...)`; neither compose file nor `.env.example` sets them.
+[`src/publishers/youtube.ts`](../../../../apps/workers/src/media-publisher/publishers/youtube.ts) reads two more variables with `Number(...)`; neither compose file nor `.env.example` sets them.
 
 | Variable | Default | Purpose |
 |---|---|---|

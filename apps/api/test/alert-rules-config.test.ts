@@ -6,7 +6,7 @@ import alertRulesRoutes from '../src/routes/alert-rules.js';
 
 /**
  * The per-type config checks of POST/PUT /api/v1/alert-rules must mirror what
- * worker-log-ingest accepts (`apps/workers/log-ingest/src/alerts/store.ts`):
+ * worker-log-ingest accepts (`apps/workers/src/log-ingest/alerts/store.ts`):
  */
 async function buildApp(storedType = 'unusual_activity'): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });

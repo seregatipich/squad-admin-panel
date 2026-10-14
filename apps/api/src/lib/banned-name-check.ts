@@ -7,7 +7,7 @@ import {
 
 /**
  * Wall-clock budget for one regex rule against one nickname. Same value as the
- * log-ingest matcher (`apps/workers/log-ingest/src/banname/matcher.ts`): stored
+ * log-ingest matcher (`apps/workers/src/log-ingest/banname/matcher.ts`): stored
  * patterns are operator-supplied, so a pattern the safety check accepts can
  * still spend ~100 ms backtracking and stall the event loop once per such rule.
  */

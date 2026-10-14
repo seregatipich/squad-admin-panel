@@ -26,7 +26,7 @@ export const BAN_LENGTH_UNIT_MILLISECONDS: Readonly<Record<string, number>> = {
 
 /**
  * Resolves a Squad `AdminBan` duration string (see `buildAdminBanCommand` in
- * `apps/workers/rcon/src/commands.ts`) to an absolute expiry `Date`, or
+ * `apps/workers/src/rcon/commands.ts`) to an absolute expiry `Date`, or
  * `null` for a permanent ban.
  *
  * Grammar: a bare number of days, or a number followed by a unit suffix
@@ -160,7 +160,7 @@ function singleLine(value: string | null): string {
  * Formats entries as a Squad `Bans.cfg`-style body: one line per ban,
  * `Banned:<SteamID64>:<unix-expiry>` (`0` for permanent) followed by an
  * optional `// <reason>` trailer. Consumed by `parseSquadBansCfg` on the
- * subscribing side (`apps/workers/ban-sync/src/adapters/squad-bans-cfg.ts`).
+ * subscribing side (`apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`).
  * Entries without a `steam_id64` cannot be represented in this format and
  * are skipped (they remain visible in `format=json`).
  */

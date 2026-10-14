@@ -10,11 +10,11 @@ All `recommended` rules apply, plus errors for `noUnusedImports`, `noUnusedVaria
 
 ## TypeScript
 
-`packages/tsconfig.base.json` sets `strict` plus `noUncheckedIndexedAccess` (`arr[i]` is `T | undefined`), `noUnusedLocals`/`noUnusedParameters`, `noImplicitOverride` (also set in `apps/web/tsconfig.json`, which does not extend the base), `verbatimModuleSyntax` and `exactOptionalPropertyTypes`. The last is `false` in the base and `true` per package, so an optional property rejects an explicit `undefined`; write `x?: T | undefined` when callers pass a possibly-undefined value. Still at `false`: `@squad/api` (`apps/api/tsconfig.json`), `@squad/worker-rcon` and `@squad/worker-log-ingest` (their `tsconfig.json` and `tsconfig.test.json`); `@squad/web` does not set it. To retire one, remove the override and fix what `tsc` reports. Type errors are blockers; worker test code is type-checked too ([testing.md](testing.md#linters-and-type-checkers)).
+`packages/tsconfig.base.json` sets `strict` plus `noUncheckedIndexedAccess` (`arr[i]` is `T | undefined`), `noUnusedLocals`/`noUnusedParameters`, `noImplicitOverride` (also set in `apps/web/tsconfig.json`, which does not extend the base), `verbatimModuleSyntax` and `exactOptionalPropertyTypes`. The last is `false` in the base and `true` per package, so an optional property rejects an explicit `undefined`; write `x?: T | undefined` when callers pass a possibly-undefined value. Still at `false`: `@squad/api` (`apps/api/tsconfig.json`); `@squad/web` does not set it. `@squad/workers` sets it for every worker (`apps/workers/tsconfig.json`, `tsconfig.build.json`). To retire one, remove the override and fix what `tsc` reports. Type errors are blockers; worker test code is type-checked too ([testing.md](testing.md#linters-and-type-checkers)).
 
 ## Type-aware lint (typescript-eslint)
 
-Biome has no type checker. `pnpm lint:types` runs typescript-eslint (`projectService`) over `src` of `apps/api`, `apps/web`, `apps/workers/*` and `packages/*`; run `pnpm turbo run typecheck` once first because it needs declaration output. Config: [`eslint.config.mjs`](../../eslint.config.mjs); CI step: [ci.md](ci.md#type-aware-lint). All rules are `error`:
+Biome has no type checker. `pnpm lint:types` runs typescript-eslint (`projectService`) over `src` of `apps/api`, `apps/web`, `apps/workers` and `packages/*`; run `pnpm turbo run typecheck` once first because it needs declaration output. Config: [`eslint.config.mjs`](../../eslint.config.mjs); CI step: [ci.md](ci.md#type-aware-lint). All rules are `error`:
 
 | Rule | Catches |
 |---|---|
@@ -37,7 +37,7 @@ camelCase variables and functions; PascalCase classes, interfaces, types and Rea
 
 ## Comments, control flow, imports
 
-- No comments unless the code cannot carry the context: no restating the next line or a signature, no commented-out code, no `TODO` without a ticket, no `FIXME` without an active fix. A brief algorithm reference is fine for genuinely complex code (Myers diff in `apps/api/src/lib/blame.ts`, Valve RCON framing in `apps/workers/rcon/src/protocol.ts`).
+- No comments unless the code cannot carry the context: no restating the next line or a signature, no commented-out code, no `TODO` without a ticket, no `FIXME` without an active fix. A brief algorithm reference is fine for genuinely complex code (Myers diff in `apps/api/src/lib/blame.ts`, Valve RCON framing in `apps/workers/src/rcon/protocol.ts`).
 - Prefer guard clauses to nested `if/else`.
 - Import order: Node stdlib (`node:`), third-party, `@squad/*` workspace packages, relative imports.
 - Error messages are precise (`"Database transaction failed: constraint violation on players.role_id"`, not `"Something went wrong"`). HTTP errors are `{ error: string }`; WebSocket protocol errors use `ProtocolError` from `packages/shared-types`.

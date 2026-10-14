@@ -4,7 +4,7 @@ No HTTP API and no port. The related route `POST /api/v1/players/:playerId/steam
 
 ## Code
 
-[`src/tick.ts`](../../../../apps/workers/steam-refresh/src/tick.ts): `runSteamRefreshTick(deps)` (one sweep of up to ten batches; returns `{ disabled, selected, updated, failed }`), `createSteamRefreshDeps(db, redis, apiKey)` (`redis` needs only `get` and `set`), `STEAM_REFRESH_STALE_MS` (7 days), `STEAM_REFRESH_BATCH_SIZE` (100). `@squad/steam-api` provides `fetchSteamProfiles`, `fetchSteamBans`, `fetchSteamOwnedGames`, `STEAM_BATCH_SIZE`, `SQUAD_APP_ID` (393380), `STEAM_REQUEST_TIMEOUT_MS`.
+[`src/tick.ts`](../../../../apps/workers/src/steam-refresh/tick.ts): `runSteamRefreshTick(deps)` (one sweep of up to ten batches; returns `{ disabled, selected, updated, failed }`), `createSteamRefreshDeps(db, redis, apiKey)` (`redis` needs only `get` and `set`), `STEAM_REFRESH_STALE_MS` (7 days), `STEAM_REFRESH_BATCH_SIZE` (100). `@squad/steam-api` provides `fetchSteamProfiles`, `fetchSteamBans`, `fetchSteamOwnedGames`, `STEAM_BATCH_SIZE`, `SQUAD_APP_ID` (393380), `STEAM_REQUEST_TIMEOUT_MS`.
 
 ## Outbound HTTP
 

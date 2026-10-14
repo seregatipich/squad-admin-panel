@@ -11,7 +11,7 @@ Builds the managed `Admins.cfg` segment from the DB and writes it through the br
 
 ## Code location
 
-`apps/workers/config-sync/src/`: `index.ts` (stream consumer, drift sweep, reclaim, outbox relay), `syncer.ts` (per-server reconcile), `delivery.ts` (outbox state, server-state checks, ACK/XDEL order), `rcon-reload.ts` (reload confirmation), `segment.ts` (pure generator/parser/splicer), `db-snapshot.ts` (roles + players + permissions), `audit.ts` (chained-hash `audit_log` append). Tests: `test/`.
+`apps/workers/src/config-sync/`: `index.ts` (stream consumer, drift sweep, reclaim, outbox relay), `syncer.ts` (per-server reconcile), `delivery.ts` (outbox state, server-state checks, ACK/XDEL order), `rcon-reload.ts` (reload confirmation), `segment.ts` (pure generator/parser/splicer), `db-snapshot.ts` (roles + players + permissions), `audit.ts` (chained-hash `audit_log` append). Tests: `test/config-sync/`.
 
 ## Dependencies and consumers
 

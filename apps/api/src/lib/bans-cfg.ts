@@ -4,7 +4,7 @@
  * bridge and writing the result back through `writeVersion`.
  */
 
-// Grammar copied from `apps/workers/ban-sync/src/adapters/squad-bans-cfg.ts`:
+// Grammar copied from `apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`:
 // optional "[admin prefix] " (anything up to "Banned:"), then
 // "Banned:<17-digit SteamID64>:<unix-expiry>", then an optional "// comment"
 // trailer used as the ban reason.

@@ -36,7 +36,7 @@ export type RconOperatorCommandName = z.infer<typeof rconOperatorCommandNameSche
 
 /**
  * Exact argument count worker-rcon's `buildOperatorCommand`
- * (apps/workers/rcon/src/commands.ts) demands for each operator command; any
+ * (apps/workers/src/rcon/commands.ts) demands for each operator command; any
  * other count is rejected there. Producers that persist a command for later
  * dispatch (automation rules) validate against this at save time so a rule can
  * never enqueue a command the worker is bound to refuse.

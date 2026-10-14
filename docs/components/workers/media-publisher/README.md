@@ -2,7 +2,7 @@
 
 Publishes stored media files to community channels, YouTube and Telegram. A showcase side-channel, not part of the moderation core: primary storage stays ours ([`media-storage.ts`](../../../../apps/api/src/lib/media-storage.ts)), publication is opt-in, and the worker is inert on a deployment without credentials.
 
-- Source: [`apps/workers/media-publisher/`](../../../../apps/workers/media-publisher/)
+- Source: [`apps/workers/src/media-publisher/`](../../../../apps/workers/src/media-publisher/)
 - Heartbeat key: `worker:heartbeat:media-publisher` (`GET /api/v1/health/workers`); diag component `worker-media-publisher`
 - Configuration: [configuration.md](configuration.md); tests: [testing.md](testing.md)
 
@@ -41,7 +41,7 @@ Each publisher is built by a factory that returns `null` without credentials; su
 - **Telegram**: `sendVideo`, `sendPhoto` or (image above 10 MiB) `sendDocument` over raw `fetch`. Bots cannot upload above 50 MiB, so a larger file is the permanent `telegram_file_too_large` (use YouTube). A public message URL exists only for an `@username` channel or a `-100...` supergroup; otherwise the publication succeeds with `external_id` set and `external_url` NULL, because a fabricated link could later justify deleting the local file.
 - **YouTube**: Data API v3 over raw `fetch` (no `googleapis`): OAuth refresh, resumable session, byte upload. The session URL is persisted in `media_publications.upload_session_url`, so a retry resumes from the reported offset (or reports an already finalized video). Video files only (`youtube_unsupported_kind`). Videos are uploaded `unlisted`, since they are moderation evidence.
 
-Every error string passes through [`src/redact.ts`](../../../../apps/workers/media-publisher/src/redact.ts): the Telegram request URL contains the bot token and `fetch` embeds the URL in thrown errors, so an unscrubbed failure would write the token into `media_publications.error`, logs and diag events.
+Every error string passes through [`src/redact.ts`](../../../../apps/workers/src/media-publisher/redact.ts): the Telegram request URL contains the bot token and `fetch` embeds the URL in thrown errors, so an unscrubbed failure would write the token into `media_publications.error`, logs and diag events.
 
 ## Releasing the local file
 

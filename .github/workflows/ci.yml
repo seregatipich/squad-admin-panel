@@ -200,7 +200,7 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
 
       - name: Build the workers the contract tests start
-        run: pnpm turbo run build --concurrency=2 --filter='./apps/workers/*'
+        run: pnpm turbo run build --concurrency=2 --filter=@squad/workers
       - name: Apply the migrations
         run: pnpm --filter @squad/db migrate
       - name: Run every test suite with coverage

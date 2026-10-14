@@ -10,6 +10,6 @@ Without `DATABASE_URL`/`APP_ENCRYPTION_KEY` the worker stays in heartbeat-only i
 
 ## Code location
 
-`apps/workers/discord/src/`: `index.ts` (heartbeat and all loops), `consume.ts` (notify consumer group), `sender.ts` (embed rendering, webhook POST), `mapping.ts` (event type to Discord event type), `role-sync.ts` (derivation, reconcile, `loadDiscordBotContext`), `role-sync-consume.ts` (`discord:role-sync` group, status publishing), `status-channel.ts` (rename tick and budget), `status-channel-loop.ts` (tick driver, slash-command registration), `command-registration.ts`, `discord-rest.ts` (raw-`fetch` REST calls).
+`apps/workers/src/discord/`: `index.ts` (heartbeat and all loops), `consume.ts` (notify consumer group), `sender.ts` (embed rendering, webhook POST), `mapping.ts` (event type to Discord event type), `role-sync.ts` (derivation, reconcile, `loadDiscordBotContext`), `role-sync-consume.ts` (`discord:role-sync` group, status publishing), `status-channel.ts` (rename tick and budget), `status-channel-loop.ts` (tick driver, slash-command registration), `command-registration.ts`, `discord-rest.ts` (raw-`fetch` REST calls).
 
 Related: [api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md), [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md).

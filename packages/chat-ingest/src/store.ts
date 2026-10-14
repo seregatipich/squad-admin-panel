@@ -253,7 +253,7 @@ export async function handleChat(
     onFlagError?: (err: Error) => void;
     onPublishError?: (err: Error) => void;
     onUnidentifiedSender?: () => void;
-    playerIds?: PlayerIdCache;
+    playerIds?: PlayerIdCache | undefined;
   },
   detector?: ChatFlagDetector | null,
 ): Promise<ChatMessageFrame> {

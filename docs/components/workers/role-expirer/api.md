@@ -4,7 +4,7 @@ No HTTP API and no port; the worker is driven by three timers. Grants, subscript
 
 ## Code
 
-Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/workers/role-expirer/src/tick.ts) (returns `{ expired, enqueued }`, batch default 500), `runRoleExpiryReminderTick` in [`src/reminders.ts`](../../../../apps/workers/role-expirer/src/reminders.ts) (`{ notified }`, batch 1000) and `runSubscriptionRenewalTick` in [`src/renewal.ts`](../../../../apps/workers/role-expirer/src/renewal.ts) (`{ renewed, expired, enqueued }`, batch 500). Each has a `create...Deps(db, redis, { batchSize? })`. [`src/system-events.ts`](../../../../apps/workers/role-expirer/src/system-events.ts) holds the audit entry shape and `publishAlertFrame`; audit rows go through `appendAuditEntry` from `@squad/db`.
+Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/workers/src/role-expirer/tick.ts) (returns `{ expired, enqueued }`, batch default 500), `runRoleExpiryReminderTick` in [`src/reminders.ts`](../../../../apps/workers/src/role-expirer/reminders.ts) (`{ notified }`, batch 1000) and `runSubscriptionRenewalTick` in [`src/renewal.ts`](../../../../apps/workers/src/role-expirer/renewal.ts) (`{ renewed, expired, enqueued }`, batch 500). Each has a `create...Deps(db, redis, { batchSize? })`. [`src/system-events.ts`](../../../../apps/workers/src/role-expirer/system-events.ts) holds the audit entry shape and `publishAlertFrame`; audit rows go through `appendAuditEntry` from `@squad/db`.
 
 ## Redis
 

@@ -4,9 +4,9 @@ No HTTP surface. The worker is timer-driven, reads Postgres, and writes Redis st
 
 ## Exported functions
 
-[`src/tick.ts`](../../../../apps/workers/clan-guard/src/tick.ts): `runClanGuardTick(deps)` (one pass, returns `{ skipped, warned, kicked, errors }`), `matchProtectedTag(rawName, tag)` (rules in [flows.md](./flows.md)), `findImpostorMatch(rawName, clans, playerId)` (first protected clan the player is not a member of with a matching tag; `{ clanId, clanName, tag }` or `null`), `buildClanGuardMessage(tag, clanName)`.
+[`src/tick.ts`](../../../../apps/workers/src/clan-guard/tick.ts): `runClanGuardTick(deps)` (one pass, returns `{ skipped, warned, kicked, errors }`), `matchProtectedTag(rawName, tag)` (rules in [flows.md](./flows.md)), `findImpostorMatch(rawName, clans, playerId)` (first protected clan the player is not a member of with a matching tag; `{ clanId, clanName, tag }` or `null`), `buildClanGuardMessage(tag, clanName)`.
 
-[`src/deps.ts`](../../../../apps/workers/clan-guard/src/deps.ts): `createClanGuardDeps(db, redis)` and its implementations. Importing `src/index.ts` from a test does not start the worker.
+[`src/deps.ts`](../../../../apps/workers/src/clan-guard/deps.ts): `createClanGuardDeps(db, redis)` and its implementations. Importing `src/index.ts` from a test does not start the worker.
 
 ## Redis stream written: `rcon:commands:<serverId>`
 

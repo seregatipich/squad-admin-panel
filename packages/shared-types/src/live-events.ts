@@ -202,7 +202,7 @@ export type LiveEvent =
   | {
       /**
        * A vehicle was damaged or destroyed; published by log-ingest
-       * (`apps/workers/log-ingest/src/combat/store.ts`). Gated like
+       * (`apps/workers/src/log-ingest/combat/store.ts`). Gated like
        * `combat.event`: only sockets with combat:view receive it.
        */
       type: 'combat.vehicle';

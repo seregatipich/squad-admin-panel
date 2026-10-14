@@ -3,17 +3,17 @@
 General tiers and DB setup: [../../../development/testing.md](../../../development/testing.md).
 
 ```bash
-pnpm --filter @squad/worker-config-sync exec vitest run test/segment.test.ts   # pure unit
+pnpm --filter @squad/workers exec vitest run test/config-sync/segment.test.ts   # pure unit
 
 # contract + integration tests need Redis, Postgres and a dist/ build
-pnpm --filter @squad/worker-config-sync build
+pnpm --filter @squad/workers build
 REDIS_URL=redis://127.0.0.1:6379/14 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin \
-  pnpm --filter @squad/worker-config-sync test
+  pnpm --filter @squad/workers exec vitest run --project config-sync
 ```
 
-Tests live in `apps/workers/config-sync/test/`.
+Tests live in `apps/workers/test/config-sync/`.
 
-- `contract.test.ts` spawns `dist/index.js` against real Redis (DB 14) and Postgres: heartbeat key within 30 s (TTL <= 30 s), exit 0 on SIGTERM within 5 s.
+- `contract.test.ts` spawns `dist/config-sync/index.js` against real Redis (DB 14) and Postgres: heartbeat key within 30 s (TTL <= 30 s), exit 0 on SIGTERM within 5 s.
 - `delivery.integration.test.ts` uses real PostgreSQL + Redis: durable DB then atomic `XACK`/exact `XDEL` order, failed/unacked entries are never deleted, crash/reclaim before and after `applied_at` does not repeat the file/RCON effect, a rejected reload and its retry leave exactly one `admins_cfg.synced` row, and the audit chain lock is not held during the reload wait.
 - `index.test.ts` mocks all deps: passive drift logs "awaiting force-sync" without writing; `NOGROUP` triggers an immediate server-list refresh and group re-creation without a hot loop; the relay is single-flight while delivery stalls.
 - Segment edge cases guarded by `segment.test.ts`: zero-permission roles emit no `Group=`/`Admin=`, `role_id = NULL` players are absent, an empty file yields a segment ending in `\r\n`, identical inputs give an identical hash.

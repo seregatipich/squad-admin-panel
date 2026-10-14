@@ -4,7 +4,7 @@ No HTTP surface and no Redis stream consumption; the worker is driven by its tim
 
 ## Exported functions
 
-All in [`src/tick.ts`](../../../../apps/workers/clan-priority-expirer/src/tick.ts): `runClanPriorityExpiryTick(deps)` (one pass, returns `{ expiredClans, enqueued }`, emits `run_ok`, or `run_failed` and rethrows), `createClanPriorityExpiryDeps(db)`, `findExpiredUnprocessedClans(db, now)` (marks empty expired clans processed, returns those with a `has_priority` member, oldest deadline first), `expireClans(db, candidates, now, event)` (the transaction in [flows.md](./flows.md); `expired` holds only clans the update actually changed), `buildClanPriorityExpiryAuditEntry(clan, now)`, `writeClanPriorityExpiryAuditEntry(db, entry)`. Importing `src/index.ts` from a test does not start the worker.
+All in [`src/tick.ts`](../../../../apps/workers/src/clan-priority-expirer/tick.ts): `runClanPriorityExpiryTick(deps)` (one pass, returns `{ expiredClans, enqueued }`, emits `run_ok`, or `run_failed` and rethrows), `createClanPriorityExpiryDeps(db)`, `findExpiredUnprocessedClans(db, now)` (marks empty expired clans processed, returns those with a `has_priority` member, oldest deadline first), `expireClans(db, candidates, now, event)` (the transaction in [flows.md](./flows.md); `expired` holds only clans the update actually changed), `buildClanPriorityExpiryAuditEntry(clan, now)`, `writeClanPriorityExpiryAuditEntry(db, entry)`. Importing `src/index.ts` from a test does not start the worker.
 
 ## Postgres outbox: `admins_cfg_sync_outbox`
 

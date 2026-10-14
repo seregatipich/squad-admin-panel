@@ -18,7 +18,7 @@ workers=$(sed -n 's/^      WORKER: \([a-z0-9-]*\)$/\1/p' docker/compose.stand.ym
 [[ -n "$workers" ]] || { echo "no WORKER entries in docker/compose.stand.yml" >&2; exit 1; }
 docker run --rm --entrypoint sh -e WORKERS="$workers" "${repo}/workers:${tag}" -c '
   for worker in $WORKERS; do
-    test -f "/app/apps/workers/${worker}/dist/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }
+    test -f "/app/apps/workers/dist/${worker}/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }
   done'
 echo "workers: all $(wc -w <<<"$workers") compose workers are built"
 

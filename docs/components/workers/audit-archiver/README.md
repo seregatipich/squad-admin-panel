@@ -6,7 +6,7 @@ Planned: cold-archive `audit_log` rows older than 90 days (JSONL export to a res
 
 ## Current status - stub
 
-None of the above exists yet. `apps/workers/audit-archiver/src/index.ts` runs through `runWorker` with optional Redis and only publishes a heartbeat whose status is `"архивация не реализована (P1)"` ("archiving not implemented (P1)"), so a live heartbeat is not mistaken for a working retention pipeline. It emits no diagnostics, reads no streams, uses no bridge, and touches no `audit_log` row.
+None of the above exists yet. `apps/workers/src/audit-archiver/index.ts` runs through `runWorker` with optional Redis and only publishes a heartbeat whose status is `"архивация не реализована (P1)"` ("archiving not implemented (P1)"), so a live heartbeat is not mistaken for a working retention pipeline. It emits no diagnostics, reads no streams, uses no bridge, and touches no `audit_log` row.
 
 Dependencies: `@squad/worker-kit` (`createWorkerLog`, `runWorker`).
 

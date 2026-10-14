@@ -23,7 +23,7 @@
 
 ### Journal-table retention windows
 
-`JOURNAL_RETENTION` in [`src/retention.ts`](../../../../apps/workers/event-partition/src/retention.ts): Postgres interval literals applied by `pruneJournalTables` once per hourly tick in batches of 5 000 rows (`RETENTION_BATCH_SIZE`; a statement affecting fewer rows ends the loop).
+`JOURNAL_RETENTION` in [`src/retention.ts`](../../../../apps/workers/src/event-partition/retention.ts): Postgres interval literals applied by `pruneJournalTables` once per hourly tick in batches of 5 000 rows (`RETENTION_BATCH_SIZE`; a statement affecting fewer rows ends the loop).
 
 | Key | Value | Table and rule |
 |---|---|---|

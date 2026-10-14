@@ -48,7 +48,7 @@ export interface SeedingWindow {
 /**
  * Reconstructs the seeding windows for a single server from its ordered
  * `server.seeding_started` / `server.seeding_ended` transitions (see
- * `apps/workers/rcon/src/seeding.ts`).
+ * `apps/workers/src/rcon/seeding.ts`).
  *
  * `transitions` must be sorted ascending by `atSec` and may include, as its
  * first element, the latest transition that occurred strictly before

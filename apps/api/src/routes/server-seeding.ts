@@ -17,7 +17,7 @@ const seedingSettingsBody = z
 /**
  * Seeding-threshold route: lets an admin with the `manageserver`
  * squad permission tune the thresholds of worker-rcon's seeding state machine
- * (`apps/workers/rcon/src/seeding.ts`). The write is gated on the `manageserver`
+ * (`apps/workers/src/rcon/seeding.ts`). The write is gated on the `manageserver`
  * squad permission (Owner already has every squad permission via
  * `loadUserPermissions`). The live state itself reaches clients through the
  * server detail payload.

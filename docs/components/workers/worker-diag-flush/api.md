@@ -2,7 +2,7 @@
 
 No HTTP, RPC or CLI surface (launched by the standard worker `CMD`). The public surface is the functions below, exported for tests, plus the effects on Redis and Postgres.
 
-## Exported functions (`apps/workers/diag-flush/src/index.ts`)
+## Exported functions (`apps/workers/src/diag-flush/index.ts`)
 
 - `flushBatch({ sql, redis, group, stream, entries })`: takes `[streamId, flatFieldList]` tuples from `XREADGROUP`, inserts all valid rows in one INSERT, then `XACK`s and `XDEL`s every id (valid and malformed). `redis` needs `xack` and `xdel`. Row-level Postgres rejections are isolated; other errors reject before the `XACK` (see [flows.md](flows.md#failure-handling)).
 - `parseEntry(fields)`: converts one flat field list to a typed row, or `null` for an entry Postgres would reject. Required: `id`, `ts`, `component`, `severity`, `kind`, `message`; `payload` defaults to `'{}'`.

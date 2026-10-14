@@ -1,7 +1,0 @@
-{
-  "extends": "../tsconfig.test.base.json",
-  "compilerOptions": {
-    // Remaining debt, counted in docs/development/code-style.md: enabling the flag still fails typecheck here.
-    "exactOptionalPropertyTypes": false
-  }
-}

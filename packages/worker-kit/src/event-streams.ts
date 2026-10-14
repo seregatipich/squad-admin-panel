@@ -14,7 +14,7 @@ export const LIVE_SERVER_STREAM = /^events:server:[^:]+$/;
 
 /**
  * Parses the `envelope` field out of a raw XREADGROUP field array (as produced by
- * `apps/workers/log-ingest/src/publish.ts`'s `['envelope', json]` XADD) and validates it against
+ * `apps/workers/src/log-ingest/publish.ts`'s `['envelope', json]` XADD) and validates it against
  * the shared `eventEnvelope` schema.
  *
  * @param fields - The flat `[name, value, ...]` field list of one stream entry.

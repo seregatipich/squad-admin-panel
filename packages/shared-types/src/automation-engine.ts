@@ -17,7 +17,7 @@ import {
  * persistence live in `automation-actions.ts`.
  *
  * Lives in `@squad/shared-types` so the evaluating worker and the dry-run API route share one
- * implementation. Mirrors the alerts engine (`apps/workers/log-ingest/src/alerts/engine.ts`).
+ * implementation. Mirrors the alerts engine (`apps/workers/src/log-ingest/alerts/engine.ts`).
  */
 
 export interface AutomationRuleInput {

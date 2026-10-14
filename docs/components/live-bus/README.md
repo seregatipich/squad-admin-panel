@@ -18,7 +18,7 @@ Process-local `EventEmitter` plus a Redis `PUB`/`SUB` fan-out, exposed to UI cli
 
 - Plugin [`apps/api/src/plugins/live-bus.ts`](../../../apps/api/src/plugins/live-bus.ts), route [`routes/live.ts`](../../../apps/api/src/routes/live.ts), access filter [`lib/live-event-access.ts`](../../../apps/api/src/lib/live-event-access.ts).
 - API-side producers: [`status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts) (`server.status` on each reconciled edge), [`bridge-heartbeat.ts`](../../../apps/api/src/plugins/bridge-heartbeat.ts) (`bridge.connection` on up/down edges), [`events-feed.ts`](../../../apps/api/src/plugins/events-feed.ts) (`server.events.appended`, see [flows](flows.md)); server delete/restore routes emit `server.deleted` / `server.restored`.
-- Worker producer: [`apps/workers/rcon/src/supervisor.ts`](../../../apps/workers/rcon/src/supervisor.ts) publishes `rcon:status:changed`, which the plugin re-wraps as `rcon.status`.
+- Worker producer: [`apps/workers/src/rcon/supervisor.ts`](../../../apps/workers/src/rcon/supervisor.ts) publishes `rcon:status:changed`, which the plugin re-wraps as `rcon.status`.
 - The `LiveEvent` union lives in `packages/shared-types/src/live-events.ts` (shared with the web client, `apps/web/src/lib/live-bus.ts`). Adding a variant is backward compatible (clients ignore unknown `type`); removing or renaming one is breaking.
 
 ## Usage

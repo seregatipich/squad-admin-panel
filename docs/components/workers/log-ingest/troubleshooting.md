@@ -13,7 +13,7 @@ The Squad container stopped or was removed (the follow ends when it exits), the 
 
 ## A log line produces no event
 
-Check the prefix format `[YYYY.MM.DD-HH.MM.SS:mmm][tick]Category: [Verbosity: ]message`, then `isBenignNoise`, then the pattern in `LogIngestor.handleMessage`. For a new Squad log format add a pattern to `parser/patterns.ts` and a test to `test/patterns.test.ts`.
+Check the prefix format `[YYYY.MM.DD-HH.MM.SS:mmm][tick]Category: [Verbosity: ]message`, then `isBenignNoise`, then the pattern in `LogIngestor.handleMessage`. For a new Squad log format add a pattern to `parser/patterns.ts` and a test to `test/log-ingest/patterns.test.ts`.
 
 ## `player.connected` missing
 

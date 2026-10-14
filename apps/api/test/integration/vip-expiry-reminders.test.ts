@@ -6,7 +6,7 @@ import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.j
 import {
   createRoleExpiryReminderDeps,
   runRoleExpiryReminderTick,
-} from '../../../workers/role-expirer/src/reminders.js';
+} from '../../../workers/src/role-expirer/reminders.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';

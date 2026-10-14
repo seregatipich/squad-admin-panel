@@ -19,10 +19,10 @@ Detects clans whose reserved-slot priority window (`clans.priority_expires_at`) 
 ## Code location
 
 ```
-apps/workers/clan-priority-expirer/
-  src/index.ts  - runWorker() wiring: env, tick interval, overlap guard
-  src/tick.ts   - runClanPriorityExpiryTick(), find/expire queries, audit entry builder
-  test/         - see testing.md
+apps/workers/
+  src/clan-priority-expirer/index.ts  - runWorker() wiring: env, tick interval, overlap guard
+  src/clan-priority-expirer/tick.ts   - runClanPriorityExpiryTick(), find/expire queries, audit entry builder
+  test/clan-priority-expirer/         - see testing.md
 ```
 
 Depends on `@squad/worker-kit`, `@squad/db` (`enqueueAdminsCfgSyncForAllServers`), `@squad/diag`. Redis is used only for the heartbeat and diagnostics. API `PATCH /api/v1/clans/:id/expire` resets `priority_expiry_processed` when a deadline is cleared or moved into the future.

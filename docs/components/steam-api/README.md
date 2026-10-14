@@ -10,7 +10,7 @@ It does not read environment variables (the caller passes the key in `deps.apiKe
 |---|---|---|
 | [`apps/api/src/routes/auth-steam.ts`](../../../apps/api/src/routes/auth-steam.ts) | `fetchSteamProfile` | After a verified login with `timeoutMs: 3_000`. `persona`/`avatarUrl` replace the placeholder `Player <last 4>`; any throw (e.g. Redis) is caught and logged as non-fatal, so a slow Steam delays login by at most about 3 s |
 | [`apps/api/src/routes/player-steam-refresh.ts`](../../../apps/api/src/routes/player-steam-refresh.ts) | profile, bans, owned games | `POST /api/v1/players/:playerId/steam-refresh`, three calls in parallel, 10 s timeout, 20 requests per minute per user |
-| [`apps/workers/steam-refresh/src/tick.ts`](../../../apps/workers/steam-refresh/src/tick.ts) | all three, `STEAM_BATCH_SIZE` | Background sweep, see [`worker-steam-refresh`](../workers/steam-refresh/README.md) |
+| [`apps/workers/src/steam-refresh/tick.ts`](../../../apps/workers/src/steam-refresh/tick.ts) | all three, `STEAM_BATCH_SIZE` | Background sweep, see [`worker-steam-refresh`](../workers/steam-refresh/README.md) |
 
 Manual refresh outcomes: 404 `player_not_found`, 409 `no_steam_id`, 503 `steam_api_key_missing`, 502 `steam_api_error` when any of the three results is `null` (the log shows which), otherwise the snapshot is written to `players` and returned.
 
@@ -22,14 +22,14 @@ The package reads no environment variables. Callers read:
 
 | Variable | Read by | Notes |
 |---|---|---|
-| `STEAM_API_KEY` | `apps/api/src/config.ts`, `apps/workers/steam-refresh/src/index.ts` | Passed as `deps.apiKey` (`?? ''`). Unset or empty disables every call (fetchers return `null` without Redis or network). API route answers 503 `steam_api_key_missing`; worker reports heartbeat status `disabled` (diag event `steam_refresh.disabled`) |
+| `STEAM_API_KEY` | `apps/api/src/config.ts`, `apps/workers/src/steam-refresh/index.ts` | Passed as `deps.apiKey` (`?? ''`). Unset or empty disables every call (fetchers return `null` without Redis or network). API route answers 503 `steam_api_key_missing`; worker reports heartbeat status `disabled` (diag event `steam_refresh.disabled`) |
 | `STEAM_REFRESH_INTERVAL_MS` | worker | Sweep interval (default 3 600 000) |
 
 See [environment-variables.md](../../operations/environment-variables.md). Constants (batch size 100, timeout, cache prefixes and TTLs) are fixed in source. The `development` export condition lets vitest and `tsx` import the source without a build; `test` and `test:unit` depend on `^build` in [`turbo.json`](../../../packages/steam-api/turbo.json).
 
 ## Testing
 
-Unit tests only (`packages/steam-api/test/*.test.ts`): an in-memory Redis stub and an injected `fetch`; no Postgres, Redis or network. Consumer behavior is covered by `apps/api/test/integration/steam-refresh.test.ts` (needs the API harness, see [local-test-setup.md](../../development/local-test-setup.md)) and `apps/workers/steam-refresh/test/tick.test.ts`. Real calls to `api.steampowered.com` are not tested.
+Unit tests only (`packages/steam-api/test/*.test.ts`): an in-memory Redis stub and an injected `fetch`; no Postgres, Redis or network. Consumer behavior is covered by `apps/api/test/integration/steam-refresh.test.ts` (needs the API harness, see [local-test-setup.md](../../development/local-test-setup.md)) and `apps/workers/test/steam-refresh/tick.test.ts`. Real calls to `api.steampowered.com` are not tested.
 
 ```bash
 pnpm --filter @squad/steam-api exec vitest run
