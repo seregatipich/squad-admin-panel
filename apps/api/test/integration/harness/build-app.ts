@@ -90,7 +90,8 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
     DISCORD_PUBLIC_KEY: opts.discordInteractionsPublicKey,
     DISCORD_CLIENT_ID: 'test-discord-client-id',
     DISCORD_CLIENT_SECRET: 'test-discord-client-secret',
-    PANEL_SETUP_TOKEN: opts.setupToken,
+    BALANCER_PROPOSAL_RETENTION_DAYS: 30,
+    ...opts.config,
   });
   app.decorate('encryptionKey', Buffer.from(TEST_ENCRYPTION_KEY, 'base64'));
   app.decorate('db', db);

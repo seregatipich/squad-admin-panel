@@ -33,6 +33,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 
 - [Setup](operations/setup.md) — first-time install on a host
 - [Deployment](operations/deployment.md) — dev stand deploy, rollback, runner install, container topology, image rebuild, update procedure
+- [Data retention](operations/data-retention.md) — what each store keeps, for how long, which windows are configurable, and what has no window
 - [Dossier aggregate repair](operations/dossier-repair.md) — dry run, backup, safe and full repair of the per-player weapon/vehicle aggregates
 - [Environment variables](operations/environment-variables.md) — `.env` reference
 - [Migrations](operations/migrations.md) — Drizzle migration workflow, forward-only policy, DB reset
