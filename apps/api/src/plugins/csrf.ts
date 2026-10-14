@@ -3,7 +3,6 @@ import fp from 'fastify-plugin';
 import { redactSensitiveUrl } from '../lib/logger.js';
 import { SESSION_COOKIE } from './auth.js';
 
-/** Methods that must not change state, so a cross-site read needs no guard. */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function isWebSocketUpgrade(req: FastifyRequest): boolean {
@@ -46,7 +45,7 @@ function isSameOriginRequest(req: FastifyRequest, panelOrigin: string | null): b
 }
 
 /**
- * Cross-site request guard (#66). `SameSite=Lax` on `__Host-sid` stops other
+ * Cross-site request guard. `SameSite=Lax` on `__Host-sid` stops other
  * sites, but not a sibling subdomain of the same registrable domain, which is
  * "same-site": its forms and WebSocket handshakes would carry the session.
  * Every state-changing request and every WebSocket handshake that carries the

@@ -60,7 +60,7 @@ export function BonusSection({
   canAssign,
 }: {
   playerId: string;
-  /** `me.can_manage_economy`, already loaded by the player card (#435). */
+  /** `me.can_manage_economy`, already loaded by the player card. */
   canManage: boolean;
   /** `me.permissions.includes('user:manage_roles')`, ditto. */
   canAssign: boolean;
@@ -75,9 +75,8 @@ export function BonusSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  // Tracks the most recently started load()/loadMore() request; a response is
-  // applied only if it is still current, so a slower loadMore() can never
-  // overwrite a fresher filter-driven load() (see finding #433).
+  // Latest load()/loadMore() request; a stale response is dropped so a slow loadMore()
+  // cannot overwrite a fresher filter-driven load().
   const requestIdRef = useRef(0);
   const typeFilterId = useId();
   const fromFilterId = useId();
@@ -164,9 +163,7 @@ export function BonusSection({
   function onAdjusted(result: AdjustResponse) {
     invalidateReadCache(`/api/v1/players/${playerId}`);
     setBalance(result.balance);
-    // Only splice the new row into the visible table when it would survive
-    // the current filters (#437); otherwise a "Списание"/date-range filter
-    // would show a row that a reload immediately drops again.
+    // Splice the row in only if it would survive the current filters; a reload would drop it otherwise.
     if (matchesFilters(result.transaction, applied)) {
       setTransactions((prev) => prependTransaction(prev, result.transaction));
     }

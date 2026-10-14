@@ -1,7 +1,6 @@
 /**
- * Pure view helpers for the ban-appeal queue (MOD-5, #62). Kept free of React
- * so the filter/URL round-trip and the status vocabulary can be unit-tested
- * without rendering.
+ * Pure view helpers for the ban-appeal queue, kept free of React so the filter/URL round-trip
+ * and status vocabulary unit-test without rendering.
  */
 
 import { APPEAL_TRANSITIONS, type AppealStatus } from '@squad/shared-types';

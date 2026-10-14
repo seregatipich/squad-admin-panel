@@ -10,11 +10,9 @@ import {
 import { migrationBySlug } from './helpers/migration-by-slug.js';
 
 /**
- * `events` and `player_sessions` had no DEFAULT partition: an insert dated past
- * the last monthly partition (the event-partition worker down for longer than
- * its horizon) failed with `no partition of relation … found for row`. The
- * migration gives both a DEFAULT partition without taking a lock that blocks
- * the parent's readers or writers, and is safe to apply twice.
+ * `events` and `player_sessions` had no DEFAULT partition: an insert dated past the last monthly
+ * partition (the event-partition worker down for longer than its horizon) failed with `no partition
+ * of relation … found for row`.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;

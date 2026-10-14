@@ -9,7 +9,7 @@ import {
 } from '../src/lib/logger.js';
 
 /**
- * Log volume (perf plan, Phase 4 item 2): the dashboard's 4 s status polls and
+ * Log volume: the dashboard's 4 s status polls and
  * the bridge heartbeat filled the API log, and every line is re-parsed and
  * XADDed to `panel:logs`. Polled routes lose their info-level request lines,
  * bridge RPC successes drop to debug; failures stay visible in both cases.

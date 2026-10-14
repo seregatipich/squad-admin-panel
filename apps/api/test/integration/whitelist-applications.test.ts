@@ -10,9 +10,8 @@ import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-// WL-3 auto-expiry reuses the existing worker-role-expirer machinery (VIPSUB-1);
-// the chain is driven here from the real production tick to prove the acceptance
-// criterion "an expired term automatically clears the role and syncs Admins.cfg".
+// Whitelist auto-expiry reuses worker-role-expirer; the chain is driven here from the real production tick
+// to prove an expired term clears the role and syncs Admins.cfg.
 import {
   createRoleExpiryDeps,
   type RoleExpiryTickDeps,
@@ -122,12 +121,7 @@ async function setSettings(enabled: boolean, defaultDays: number | null): Promis
   if (res.statusCode !== 200) throw new Error(`setSettings failed: ${res.statusCode} ${res.body}`);
 }
 
-/**
- * A Steam-verified session for the applicant, as `auth-steam.ts` mints it for a
- * player without panel access (#375: applications are tied to a proven
- * SteamID64). Creates the players row first when the SteamID is new, exactly as
- * a first Steam login does.
- */
+/** A Steam-verified session for the applicant, as `auth-steam.ts` mints it; creates the players row first when the SteamID is new. */
 async function applicantCookie(steamId64: bigint): Promise<string> {
   const [existing] = await h.db
     .select({ id: players.id })
@@ -289,9 +283,8 @@ describeIfDb('public portal — settings + submit', () => {
     expect(res.json().error).toBe('application_already_pending');
   });
 
-  // #52 finding 1138 / #375: a typed-in SteamID64 let anyone squat on someone
-  // else's id. Submissions now require the Steam login, so the squatter is
-  // refused and the real owner is never blocked.
+  // A typed-in SteamID64 would let anyone squat on someone else's id; submissions require the Steam
+  // login, so the squatter is refused and the real owner is never blocked.
   it('does not let an anonymous submission for a foreign SteamID block its owner (#52 finding 1138)', async () => {
     const squat = await h.app.inject({
       method: 'POST',
@@ -442,7 +435,6 @@ describeIfDb('panel application settings', () => {
       since,
     });
 
-    // restore the shared portal state for later tests
     await setSettings(true, null);
   });
 });
@@ -485,7 +477,7 @@ describeIfDb('approval — happy path grants a time-bounded role', () => {
   });
 
   it('resolves the role from panel_meta.whitelist_role_id when none is supplied', async () => {
-    // configure the fallback whitelist role via the WL-1 route
+    // configure the fallback whitelist role via the route
     const cfg = await h.app.inject({
       method: 'PUT',
       url: '/api/v1/whitelist/settings',

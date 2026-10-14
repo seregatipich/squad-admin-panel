@@ -8,7 +8,7 @@ import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import liveRoutes from '../src/routes/live.js';
 
 /**
- * #69 (finding #1305): high-volume and consumer-less event types (chat,
+ * High-volume and consumer-less event types (chat,
  * combat, roster snapshots, ban-match notifications) reach a socket only after
  * it subscribes to them, and the chat/combat tails are replayed on subscribe
  * rather than to every connection on connect.

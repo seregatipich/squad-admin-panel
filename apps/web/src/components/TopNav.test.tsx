@@ -24,10 +24,8 @@ function emit(type: string) {
 }
 
 // The bar fetches a pending-reports count on mount; each test decides the total.
-// jsdom не реализует ResizeObserver, а раскладка панели опирается на него.
-// Вёрстки в jsdom тоже нет — все ширины равны нулю, поэтому в тестах панель
-// всегда считает, что помещается целиком. Само решение о переполнении
-// проверяется отдельно, на чистой функции: `lib/nav-overflow.test.ts`.
+// jsdom не реализует ResizeObserver и раскладку: ширины нулевые, и панель считает, что помещается
+// целиком. Переполнение проверяется на чистой функции (`lib/nav-overflow.test.ts`).
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -230,8 +228,7 @@ describe('TopNav', () => {
     renderNav();
     const trigger = screen.getByRole('button', { name: /^Игроки/ });
 
-    // Стрелка вниз и открывает меню, и ставит фокус на первый пункт: до этого
-    // выпадающие списки панели вообще не отвечали на клавиатуру.
+    // Стрелка вниз открывает меню и ставит фокус на первый пункт.
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const items = screen.getAllByRole('menuitem');
     expect(items[0]).toHaveFocus();
@@ -272,14 +269,12 @@ describe('TopNav', () => {
   it('never puts the bar into a horizontal scroller', () => {
     const { container } = renderNav();
     const row = container.querySelector('nav ul');
-    // Уехавший за край пункт недостижим, а единственным намёком на него была
-    // полоска прокрутки — этого в панели больше нет.
+    // Уехавший за край пункт недостижим; полосы прокрутки быть не должно.
     expect(row?.className).not.toContain('overflow-x-auto');
     expect(row?.className).not.toContain('overflow-auto');
   });
 
-  // #796: bulk-resolve emits one report.updated per report; each used to fire
-  // its own count request, and whichever answered last won.
+  // Bulk-resolve emits one report.updated per report; they must cost a single count request.
   it('coalesces a burst of report events into one count request', async () => {
     renderNav();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

@@ -16,14 +16,9 @@ interface LocalTimeProps {
 }
 
 /**
- * The panel's one rule for a timestamp in a table: the viewer's local time as
- * the text, the UTC instant in the tooltip (`title`).
- *
- * A server render (and the hydration pass) has no viewer time zone, so it
- * prints the UTC value; the browser swaps in local time right after hydration.
- * Rendering local time on the server would print the server's zone and React
- * keeps mismatched server text on hydration, so the first pass is UTC on both
- * sides by construction.
+ * The panel's one rule for a timestamp in a table: viewer's local time as the text, the UTC instant in the tooltip (`title`).
+ * Server render and hydration have no viewer time zone, so the first pass prints UTC on both sides (React keeps mismatched server
+ * text); the browser swaps in local time right after hydration.
  */
 export function LocalTime({ value, fallback = '—', className }: LocalTimeProps) {
   const hydrated = useSyncExternalStore(subscribeNever, isHydrated, isServerRender);

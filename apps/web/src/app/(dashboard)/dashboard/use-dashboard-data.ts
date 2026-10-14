@@ -39,15 +39,13 @@ async function fetchJson<T>(path: string, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * Everything the dashboard shows, each source on its own cadence and with its
- * own error: a slow audit query or a failing health endpoint no longer holds
- * back (or re-renders) the server tiles. A failed source never keeps stale
- * numbers on screen (DASH-545) — except the audit feed, whose last rows stay
- * next to an error strip.
+ * Everything the dashboard shows, each source on its own cadence and with its own error, so a
+ * slow audit query or failing health endpoint does not hold back the server tiles. A failed
+ * source never keeps stale numbers on screen, except the audit feed, whose last rows stay next
+ * to an error strip.
  *
- * Polls pause while the tab is hidden and resume when it returns
- * (`usePolledResource`); a poll tick never overlaps a request in flight
- * (DASH-546).
+ * Polls pause while the tab is hidden and resume on return (`usePolledResource`); a tick never
+ * overlaps a request in flight.
  */
 export function useDashboardData() {
   const bridgeResource = usePolledResource<BridgeStatus>(
@@ -80,10 +78,8 @@ export function useDashboardData() {
     (signal) => fetchJson('/api/v1/health/workers', signal),
     { intervalMs: SLOW_POLL_MS },
   );
-  // `host/info` forks `docker --version` on the bridge and rereads
-  // `/etc/os-release`/`/proc` on every call (apps/bridge/internal/metrics/host.go),
-  // while its data (OS, kernel, CPU, IP) is effectively static: read once
-  // (DASH-546 / DASH-1334).
+  // `host/info` forks `docker --version` on the bridge and rereads `/etc/os-release`/`/proc` per call,
+  // while its data (OS, kernel, CPU, IP) is effectively static: read once.
   const infoResource = usePolledResource<HostInfo>('dashboard:info', (signal) =>
     fetchJson('/api/v1/host/info', signal),
   );

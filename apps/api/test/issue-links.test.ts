@@ -22,7 +22,7 @@ import {
   makeFakeBridge,
 } from './integration/harness.js';
 
-// ISSUE-3 (#156) owns the reserved block testSteamId(984000)–testSteamId(984999).
+// ISSUE-3 owns the reserved block testSteamId(984000)–testSteamId(984999).
 let steamCursor = 984000;
 function nextSteam(): bigint {
   steamCursor += 1;

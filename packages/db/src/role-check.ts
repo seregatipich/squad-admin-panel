@@ -10,20 +10,9 @@ interface RoleFinding {
 }
 
 /**
- * Warns, once per process, when the connection runs as a role that can switch
- * off the append-only guarantees of `audit_log` and `config_versions`: a
- * superuser, or a role that owns (or inherits ownership of) either table.
- *
- * Both tables are protected by triggers, but their owner can `ALTER TABLE …
- * DISABLE TRIGGER`, and a superuser can do anything, so a process that holds
- * such a role turns any SQL-injection or RCE in it into a rewritable audit
- * trail. The stack ships with the least-privilege role `panel_app`
- * (`PANEL_DB_USER`, see `app-role.ts`) and keeps falling back to the owner
- * when it is not configured; this warning makes that fallback visible.
- *
- * The check reads only catalogs every role may read, never throws and never
- * delays startup: a failed query (no connection yet, a mocked client, a
- * database that is not migrated) is silently ignored.
+ * Warns, once per process, when the connection runs as a role that can switch off the append-only
+ * guarantees of `audit_log` and `config_versions`: a superuser, or a role that owns (or inherits
+ * ownership of) either table.
  *
  * @param sql - A connection as the role the process uses.
  * @param warn - Receives the warning text; called at most once per role.

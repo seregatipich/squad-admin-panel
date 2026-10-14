@@ -32,13 +32,7 @@ interface TrendBar {
   kd: number;
 }
 
-/**
- * `MM.YYYY · K/D N.NN` for the hovered month.
- *
- * Resolved by filtering the rows rather than reading the tooltip payload, so
- * the formatter holds no conditional at all: an unmatched label simply
- * contributes nothing to the join.
- */
+/** `MM.YYYY · K/D N.NN` for the hovered month, resolved by filtering the rows (not the tooltip payload) so the formatter holds no conditional. */
 function trendTooltipLabel(label: ReactNode, bars: readonly TrendBar[]): string {
   return [
     String(label),
@@ -47,11 +41,8 @@ function trendTooltipLabel(label: ReactNode, bars: readonly TrendBar[]): string 
 }
 
 /**
- * DOSSIER-6 (#193) skill-tab visuals: a kills-vs-deaths donut and a stacked
- * month trend whose tooltip carries the month's K/D.
- *
- * Default-exported and reached only through `next/dynamic` in
- * {@link ../DossierSkillTab}, which keeps recharts out of the initial bundle.
+ * Skill-tab visuals: a kills-vs-deaths donut and a stacked month trend whose tooltip carries the month's K/D.
+ * Default-exported and reached only through `next/dynamic` in {@link ../DossierSkillTab}, keeping recharts out of the initial bundle.
  *
  * @param kills Lifetime kills for the selected window, the donut's first slice.
  * @param deaths Lifetime deaths for the selected window, the donut's second slice.

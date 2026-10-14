@@ -257,8 +257,8 @@ describeIfDb('accrueDailyBonuses', () => {
   });
 
   it('writes no ledger rows when the economy is disabled', async () => {
-    // Seed attribution still runs with the economy off (see the LEAD-6 test
-    // below), but no bonus ledger rows or balance changes may be produced.
+    // Seed attribution still runs with the economy off, but no bonus ledger rows or balance changes
+    // may be produced.
     await seedSession({
       playerId: PLAYER_STEAM,
       serverId: SERVER_1,
@@ -280,10 +280,8 @@ describeIfDb('accrueDailyBonuses', () => {
   });
 
   it('persists seed_seconds with the economy off but writes no ledger rows (LEAD-6, #177)', async () => {
-    // A seeding-window session on SERVER_2: seed attribution must run and persist
-    // seed_seconds even when the economy is disabled, so the seeding leaderboard
-    // is never silently empty. No ledger rows or balance changes may result —
-    // seeding accounting is decoupled from the monetization flag.
+    // A seeding-window session on SERVER_2: seed attribution must run and persist seed_seconds even
+    // when the economy is disabled, so the seeding leaderboard is never silently empty.
     await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T10:00:00.000Z`);
     await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T10:30:00.000Z`);
     await seedSession({
@@ -315,14 +313,14 @@ describeIfDb('accrueDailyBonuses', () => {
 
 describeIfDb('accrueDailyBonuses with SEED-1 seeding-window attribution', () => {
   it('attributes seed_seconds from session∩seeding-window intersection, splitting a session that crosses the seeding→live boundary', async () => {
-    // Server has seeding events → window-based attribution applies instead of
-    // the threshold sweep, even with a high seed_threshold that would
-    // otherwise treat a lone connected player as seeding for the whole session.
+    // Server has seeding events → window-based attribution applies instead of the threshold sweep,
+    // even with a high seed_threshold that would otherwise treat a lone connected player as seeding
+    // for the whole session.
     await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T10:00:00.000Z`);
     await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T10:30:00.000Z`);
 
-    // Session starts before the window and ends after it: only the 30 min
-    // inside [10:00, 10:30) should count as seed time.
+    // Session starts before the window and ends after it: only the 30 min inside [10:00, 10:30)
+    // should count as seed time.
     await seedSession({
       playerId: PLAYER_STEAM,
       serverId: SERVER_2,
@@ -372,9 +370,9 @@ describeIfDb('accrueDailyBonuses with SEED-1 seeding-window attribution', () => 
   });
 
   it('falls back to the threshold sweep, unchanged, for a server with no seeding events at all', async () => {
-    // SERVER_1 has never emitted a seeding event in this suite; a lone
-    // connected player below seed_threshold still accrues seed time exactly
-    // as before window-based attribution existed (regression guard).
+    // SERVER_1 has never emitted a seeding event in this suite; a lone connected player below
+    // seed_threshold still accrues seed time exactly as before window-based attribution existed
+    // (regression guard).
     await seedSession({
       playerId: PLAYER_STEAM,
       serverId: SERVER_1,

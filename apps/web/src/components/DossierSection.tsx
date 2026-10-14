@@ -39,18 +39,12 @@ const TABS: readonly { key: DossierTab; label: string }[] = [
 ];
 
 /**
- * DOSSIER-6 (#193) «Досье» block, shared by the player card and the operator's
- * own «Аккаунт» page.
+ * «Досье» block, shared by the player card and the operator's own «Аккаунт» page.
  *
- * Issues exactly one `GET /api/v1/players/:playerId/dossier` per (server,
- * period) selection and renders all four tabs from that single payload —
- * switching tabs never refetches. Somebody else's dossier is gated on
- * `combat:view`, which `GET /api/v1/me` does not report, so the block
- * self-hides on 401/403 rather than gating on a permission flag; on one's own
- * numbers the route lets the session through regardless, and that branch never
- * fires. The server selector drives the request and appears only on the tabs
- * whose aggregates carry a server dimension — and only where the consumer asks
- * for it at all (`serverFilter`).
+ * Issues one `GET /api/v1/players/:playerId/dossier` per (server, period) selection and renders all four tabs from that payload, so
+ * switching tabs never refetches. Somebody else's dossier is gated on `combat:view`, which `GET /api/v1/me` does not report, so the
+ * block self-hides on 401/403. The server selector drives the request, appears only on tabs whose aggregates have a server dimension,
+ * and only where the consumer asks for it (`serverFilter`).
  *
  * @param playerId UUID of the player whose numbers to show.
  * @param title Заголовок карточки; на своей странице это не «досье».

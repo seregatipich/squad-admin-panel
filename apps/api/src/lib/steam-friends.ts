@@ -40,7 +40,6 @@ export interface FetchSteamFriendCheckDeps {
   apiKey: string;
   redis: Pick<Redis, 'get' | 'set'>;
   fetch?: typeof fetch;
-  /** Per-request timeout for the Steam call; defaults to {@link STEAM_FRIENDS_TIMEOUT_MS}. */
   timeoutMs?: number;
   /**
    * Skip the cached answer and ask Steam again (an explicit re-check). A

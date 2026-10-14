@@ -39,7 +39,6 @@ function mp4Bytes(payloadLength = 2000): Buffer {
   return Buffer.concat([header, payload]);
 }
 
-/** Builds a `multipart/form-data` payload with plain fields followed by a single file part. */
 function buildMultipartPayload(
   fields: Record<string, string>,
   file: { fieldname: string; filename: string; contentType: string; content: Buffer },

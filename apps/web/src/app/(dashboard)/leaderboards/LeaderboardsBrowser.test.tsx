@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
-// LEAD-7 (#178): the period rail's season mode — a picker over real named
-// seasons, replacing the calendar-year placeholder, with closed/finalized
-// seasons offered read-only.
+// The period rail's season mode: a picker over named seasons, closed/finalized ones read-only.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,7 +118,6 @@ describe('LeaderboardsBrowser season selector', () => {
 
       const picker = await screen.findByLabelText('Сезон');
       const options = Array.from(picker.querySelectorAll('option')).map((o) => o.textContent);
-      // Newest first, and the frozen season is flagged read-only.
       expect(options).toEqual(['Лето 2026', 'Зима 2025 (архив)']);
     },
     TEST_TIMEOUT_MS,
@@ -399,12 +396,7 @@ describe('LeaderboardsBrowser error handling', () => {
   );
 });
 
-/*
- * LEAD-572: metricValue() had no 'revives' case and fell through to
- * `default: row.metric_value` — whichever metric the table is currently
- * sorted by — so the "Возрождения" column showed the sort metric's value
- * instead of the actual revive count.
- */
+/* The «Возрождения» column must show the revive count, not the current sort metric. */
 describe('LeaderboardsBrowser — LEAD-572 колонка «Возрождения»', () => {
   it(
     'показывает число возрождений, а не значение метрики сортировки',

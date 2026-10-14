@@ -39,10 +39,8 @@ interface ReportListResponse {
 }
 
 /**
- * "Жалобы на игрока" player-card section (REPORT-3, #113): lists reports
- * where this player is the target, backed by the existing REPORT-2 list
- * endpoint filtered by `target_player_id`. Hidden entirely for viewers
- * without panel access, matching the other player-card sections.
+ * "Жалобы на игрока" player-card section: reports where this player is the target (REPORT list
+ * endpoint filtered by `target_player_id`). Hidden for viewers without panel access.
  */
 export function ReportsSection({ playerId }: { playerId: string }) {
   const { data, loading, hidden, errorMessage, refresh } = useSectionResource<ReportListResponse>(

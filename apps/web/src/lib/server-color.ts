@@ -1,11 +1,6 @@
 /**
- * Deterministic per-server chart colours.
- *
- * Every chart on `/statistics` must paint a given server in the same colour, so
- * the eye can follow one server across the whole page. The assignment is by
- * position in the **sorted** list of known server ids rather than by the order
- * the API happened to return them, which keeps the colour stable across
- * re-fetches and independent of the current selection.
+ * Deterministic per-server chart colours: assigned by position in the sorted list of known
+ * server ids, so a server keeps its colour across re-fetches and selections.
  */
 
 /**

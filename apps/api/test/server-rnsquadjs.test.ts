@@ -90,8 +90,7 @@ interface CapturedRoute {
 
 /**
  * Registers the module against a bare Fastify instance and returns every route
- * it declared. `method` is captured alongside `url` because this module now
- * registers two routes on the same URL.
+ * it declared. `method` is captured alongside `url` because two routes share the same URL.
  */
 async function captureRoutes(): Promise<CapturedRoute[]> {
   const captured: CapturedRoute[] = [];
@@ -162,8 +161,6 @@ describe('POST /api/v1/servers/:id/rnsquadjs', () => {
         expect(sismember).toHaveBeenCalledWith(RNSQUADJS_CUTOVER_SET, SERVER_ID);
         expect(writeSidecarConfig).toHaveBeenCalledTimes(1);
         expect(containerRm).toHaveBeenCalledWith({ name: `rnsquadjs-${SERVER_ID}` });
-        // The tick above already drove the reconcile pass through to
-        // containerRunRnsquadjs, so mock.calls[0] is defined.
         const call = containerRunRnsquadjs.mock.calls[0] as unknown[];
         const runArg = call[0] as {
           server_id: string;
@@ -323,7 +320,7 @@ describe('POST /api/v1/servers/:id/rnsquadjs', () => {
     });
   });
 
-  // Regression (#43 finding 302): the cutover was neither idempotent nor
+  // Regression: the cutover was neither idempotent nor
   // restart-safe — a repeated POST spawned a second detached task, and an API
   // crash during the wait left the server without a production publisher.
   describe('→ production idempotency and restart safety', () => {
@@ -481,8 +478,6 @@ describe('POST /api/v1/servers/:id/rnsquadjs', () => {
 
       expect(writeSidecarConfig).toHaveBeenCalledTimes(1);
       expect(containerRm).toHaveBeenCalledWith({ name: `rnsquadjs-${SERVER_ID}` });
-      // inject() has already resolved, so the shadow-mode handler ran to
-      // completion and containerRunRnsquadjs was called: mock.calls[0] is defined.
       const call = containerRunRnsquadjs.mock.calls[0] as unknown[];
       const runArg = call[0] as {
         server_id: string;

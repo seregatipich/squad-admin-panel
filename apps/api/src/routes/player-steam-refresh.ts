@@ -17,7 +17,7 @@ const playerIdParams = z.object({ playerId: z.guid() });
 export const STEAM_REFRESH_RATE_LIMIT_PER_MINUTE = 20;
 
 /**
- * INT-1 (#76): on-demand Steam Web API enrichment for a single player.
+ * on-demand Steam Web API enrichment for a single player.
  *
  * Gated by the catalog permission `player:view` — whoever may open the player
  * card may also refresh it, because the call changes no game state, only the

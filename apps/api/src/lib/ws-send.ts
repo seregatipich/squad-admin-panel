@@ -11,7 +11,6 @@
 /** Queued bytes above which a client counts as stalled and is dropped. */
 export const WS_MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 
-/** The slice of a `ws` WebSocket this module needs. */
 export interface BufferedSocket {
   readonly bufferedAmount: number;
   send(data: string): void;

@@ -61,8 +61,7 @@ describe('LogConsole', () => {
     expect(screen.queryByRole('button', { name: 'Переподключиться' })).not.toBeInTheDocument();
   });
 
-  // #782: once the caller's buffer is capped, every append drops the head and
-  // shifts all indices. Index-based keys then remounted every row per line.
+  // Once the caller's buffer is capped every append shifts all indices, so index-based keys would remount every row per line.
   it('keeps existing rows mounted when a capped buffer drops its oldest line', () => {
     const first = { message: 'первая', ts: '2026-01-01T00:00:00Z' };
     const second = { message: 'вторая', ts: '2026-01-01T00:00:00Z' };
@@ -84,9 +83,7 @@ describe('LogConsole', () => {
     error.mockRestore();
   });
 
-  // The browser fires `scroll` only when the position moved. An auto-stick that
-  // changed nothing used to leave the "programmatic" flag armed, so the
-  // operator's first real scroll up was swallowed and the pill never appeared.
+  // The browser fires `scroll` only when the position moved; an auto-stick that moved nothing must not leave the "programmatic" flag armed.
   it('does not swallow a real scroll after an auto-stick that moved nothing', () => {
     const first = { message: 'первая', ts: '2026-01-01T00:00:00Z' };
     const second = { message: 'вторая', ts: '2026-01-01T00:00:00Z' };

@@ -15,10 +15,10 @@ import { loadModerationBanStates } from './moderation-ban-state.js';
 import { uuidArrayParam } from './sql-params.js';
 
 /**
- * ALT-1 candidate scoring shared by `GET /api/v1/players/:playerId/alt-candidates`
- * and the ALT-7 pre-ban warning (`ban-alt-warning.ts`), so both read the same
- * signals and settings without an in-process HTTP round-trip. The route's JSDoc
- * documents the signals, the ban convention and the `link` annotation.
+ * Candidate scoring shared by `GET /api/v1/players/:playerId/alt-candidates` and
+ * the pre-ban warning (`ban-alt-warning.ts`), so both read the same signals and
+ * settings without an in-process HTTP round-trip. The route's JSDoc documents
+ * the signals, the ban convention and the `link` annotation.
  */
 
 /** Caps `matches[]` per candidate (smallest time-delta first) to bound response size for CGNAT-heavy targets. */
@@ -82,7 +82,7 @@ interface CandidateLink {
   decided_at: string;
 }
 
-/** One scored ALT-1 candidate, in the route's response shape. */
+/** One scored candidate, in the route's response shape. */
 export interface AltCandidateView {
   player_id: string;
   current_name: string | null;
@@ -216,11 +216,10 @@ export async function computeAltCandidates(
     nameRows.map((row) => [row.candidate_id, row.shared_names ?? []]),
   );
 
-  // ALT-3 anti-signal: sum each candidate's rolling-window overlap with the
-  // target from `player_coplay` (same COPLAY_WINDOW_DAYS window as the
-  // `/coplay` route, so the two endpoints never disagree on which pairs
-  // count as high-overlap). `player_coplay` stores one row per unordered
-  // pair with `player_a_id < player_b_id`, so both directions are queried.
+  // Anti-signal: each candidate's rolling-window overlap with the target from
+  // `player_coplay` (same COPLAY_WINDOW_DAYS as the `/coplay` route). It stores
+  // one row per unordered pair with `player_a_id < player_b_id`, so both
+  // directions are queried.
   const toDay = new Date().toISOString().slice(0, 10);
   const fromDay = new Date(Date.parse(`${toDay}T00:00:00.000Z`) - (COPLAY_WINDOW_DAYS - 1) * DAY_MS)
     .toISOString()
@@ -368,11 +367,10 @@ export async function computeAltCandidates(
 }
 
 /**
- * The evidence a `player_links` row stores for a pair (#461): the ALT-1 score,
- * confidence and signals the server computes at decision time, so a decision
- * stays auditable after the candidate later scores differently and no client
- * can store fabricated evidence. `null` when `otherPlayerId` is not an ALT-1
- * candidate of `target` (a link recorded without any shared IP).
+ * The evidence a `player_links` row stores for a pair: the score, confidence and
+ * signals computed server-side at decision time, so a decision stays auditable
+ * and no client can store fabricated evidence. `null` when `otherPlayerId` is
+ * not a candidate of `target` (a link recorded without any shared IP).
  *
  * @param db - Database client.
  * @param target - The player the link is created from.

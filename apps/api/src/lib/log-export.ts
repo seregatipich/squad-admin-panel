@@ -93,13 +93,11 @@ interface LogSections {
 }
 
 /**
- * Reads `panel:logs` exactly once and sorts every entry into its export
- * section (#36): one scan per section used to cost 2N+4 full passes of the
- * stream for N servers. Memory is bounded by the stream's `MAXLEN`
- * (`PANEL_LOGS_MAXLEN`), the same data the per-section passes already
- * transferred. RCON/log-ingest entries for a server not in `servers` are dropped
- * as before; every `LogSource` must have a section (the `never` check in the
- * switch fails typecheck when a source is added without one).
+ * Reads `panel:logs` exactly once and sorts every entry into its export section
+ * (one scan per section cost 2N+4 full passes for N servers). Memory is bounded
+ * by the stream's `MAXLEN` (`PANEL_LOGS_MAXLEN`). Entries for a server not in
+ * `servers` are dropped; every `LogSource` must have a section (the `never`
+ * check in the switch fails typecheck otherwise).
  */
 async function collectLogSections(
   app: FastifyInstance,
@@ -233,9 +231,9 @@ export async function* exportBundle(
   }
 
   // Each tail of a running server waits out its whole deadline, so strictly one
-  // after another a bundle of N servers took N x 1.5 s. A sliding window keeps
-  // TAIL_CONCURRENCY tails running ahead of the section being written, and the
-  // sections still come out in server order.
+  // after another a bundle of N servers takes N x 1.5 s. A sliding window keeps
+  // TAIL_CONCURRENCY tails ahead of the section being written; sections still
+  // come out in server order.
   const tailOf = (s: ServerRef): Promise<string> =>
     tailContainerOneShot(app, `squad-${s.id}`).catch(
       (err: unknown) => `[squad-${s.id}: ${(err as Error).message}]\n`,
@@ -252,11 +250,10 @@ export async function* exportBundle(
 /**
  * Gzip-compressed stream of {@link exportBundle} for `GET /api/v1/logs/export`.
  *
- * Uses `stream.pipeline`, not `.pipe()`: a failure inside the export (Redis or
- * Postgres down mid-read) must destroy the returned gzip stream so Fastify
- * aborts the response. With `.pipe()` the source's `error` event had no
- * listener, became an `uncaughtException` and took down the API process, and
- * the gzip stream never ended (#36).
+ * Uses `stream.pipeline`, not `.pipe()`: a failure inside the export must
+ * destroy the returned gzip stream so Fastify aborts the response. With
+ * `.pipe()` the source's `error` event had no listener and became an
+ * `uncaughtException` that took down the API process.
  *
  * @param matches - Keeps only the `panel:logs` entries it accepts (see {@link exportBundle}).
  * @returns The gzip stream; it errors (and is destroyed) if the export fails.

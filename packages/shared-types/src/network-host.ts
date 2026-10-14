@@ -1,7 +1,7 @@
 /**
  * Classifies hosts an operator may point the panel at (external-server RCON,
  * log-source SSH) so none of them can aim the panel's own sockets back at the
- * panel host (#30, finding #333). `worker-rcon` runs with `network_mode: host`
+ * panel host. `worker-rcon` runs with `network_mode: host`
  * and dials the stored host as soon as a server is registered, so a loopback
  * `rcon_host` reaches every service bound to 127.0.0.1 — Redis, Postgres, the
  * bridge — and a link-local one reaches cloud metadata endpoints.
@@ -41,7 +41,6 @@ function isRestrictedIpv4(octets: readonly number[]): boolean {
   return false;
 }
 
-/** Parses a canonical dotted quad (no leading zeros), or returns null. */
 function parseCanonicalIpv4(host: string): number[] | null {
   const parts = host.split('.');
   if (parts.length !== 4) return null;
@@ -55,7 +54,6 @@ function parseCanonicalIpv4(host: string): number[] | null {
   return octets;
 }
 
-/** Whether an expanded IPv6 address falls in a range the panel must never dial. */
 function isRestrictedIpv6(groups: readonly number[]): boolean {
   const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
   const embeddedV4 = [g6 >> 8, g6 & 0xff, g7 >> 8, g7 & 0xff];
@@ -101,7 +99,6 @@ export function isRestrictedNetworkHost(host: string): boolean {
   return labels.length < 2;
 }
 
-/** A private-network allowlist entry: an address and how many leading bits must match. */
 export interface HostCidr {
   /** The address as a 128-bit integer; IPv4 is mapped into `::ffff:0:0/96`. */
   address: bigint;
@@ -111,7 +108,6 @@ export interface HostCidr {
 
 const IPV4_MAPPED_PREFIX = 0xffffn << 32n;
 
-/** Converts an IPv4/IPv6 literal (brackets allowed) to a 128-bit integer, or null when it is not a literal. */
 function literalToBigInt(host: string): bigint | null {
   let text = host.trim().toLowerCase();
   if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
@@ -150,7 +146,6 @@ export function isPrivateNetworkAddress(host: string): boolean {
   return address !== null && PRIVATE_NETWORKS.some((cidr) => isInCidr(address, cidr));
 }
 
-/** Parses `a.b.c.d`, `a.b.c.d/n`, `ipv6` or `ipv6/n`; throws on anything else. */
 function parseCidr(entry: string): HostCidr {
   const [literal = '', length, ...extra] = entry.trim().split('/');
   const address = literalToBigInt(literal);

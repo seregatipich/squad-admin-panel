@@ -7,12 +7,10 @@ import type { FileItem } from './FileList';
 /**
  * The list of config files of one server.
  *
- * #1335: the list reads every allowlisted file through the bridge, so it is
- * refreshed on mount, after writes and when the tab comes back — not on a
- * poll. A hard failure (the list route 404s, or containerOnlyPreHandler
- * answers 409 external_server for a server with no config tree at all) means
- * every later refresh would fail the same way, so the tab-return refresh stops
- * instead of re-banner-ing forever (#609).
+ * The list reads every allowlisted file through the bridge, so it is refreshed on mount,
+ * after writes and when the tab comes back, not on a poll. A hard failure (the list route
+ * 404s, or containerOnlyPreHandler answers 409 external_server for a server with no config
+ * tree) repeats on every refresh, so the tab-return refresh stops instead of re-bannering.
  *
  * @param serverId Server whose files are listed.
  * @param onError Receives the text of a failed refresh.

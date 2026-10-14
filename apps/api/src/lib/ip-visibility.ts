@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 
 /**
- * Whether the caller may see player IP addresses (ALT-8, #126). Read from the
+ * Whether the caller may see player IP addresses. Read from the
  * effective permission set, so an API token only sees IPs when its scopes
  * include `player:view_ips`.
  */
@@ -61,7 +61,7 @@ function redactPlayerIdsDeep(value: unknown): unknown {
  * payload without a registered schema is covered too.
  *
  * - Without `ips`: a top-level `ip` (`player.connected`, `banip.matched`) is
- *   nulled (#10) rather than deleted, so the payload keeps its schema's keys.
+ *   nulled rather than deleted, so the payload keeps its schema's keys.
  * - Without `playerIds`: every `steam_id64`/`eos_id` key, at any depth
  *   (`squad.*` player refs, `moderation.*`, `externalban.matched`), is nulled;
  *   the `rcon.players_polled` roster becomes an empty list; and SteamID64/EOS

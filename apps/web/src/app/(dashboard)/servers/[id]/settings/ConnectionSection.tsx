@@ -13,7 +13,6 @@ interface ConnectionDraft {
 
 type PortKey = 'rcon_port' | 'query_port' | 'game_port';
 
-/** Подпись порта для сообщений об ошибке (границы — как в схеме API). */
 const PORT_LABELS: Record<PortKey, string> = {
   rcon_port: 'Порт RCON',
   query_port: 'Порт запросов',
@@ -22,16 +21,13 @@ const PORT_LABELS: Record<PortKey, string> = {
 
 interface ConnectionSectionProps {
   serverId: string;
-  /** Сохранённый адрес RCON; `null` — подключение ещё не задано. */
   rconHost: string | null;
   rconPort: number;
   queryPort: number;
   gamePort: number;
-  /** Вызывается с ответом API после успешного сохранения, чтобы страница обновила свои данные. */
   onSaved: (updated: ExternalConnectionResponse) => void;
 }
 
-/** RCON-подключение внешнего сервера со своим состоянием сохранения. */
 export function ConnectionSection({
   serverId,
   rconHost,

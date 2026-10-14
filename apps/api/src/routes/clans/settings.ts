@@ -18,7 +18,7 @@ const TAGS_MAX = 16;
 const DESCRIPTION_MAX = 2000;
 const SLOTS_MAX = 999;
 
-// Written into Admins.cfg as `// clan:<name>`, so it must stay on one line (#11).
+// Written into Admins.cfg as `// clan:<name>`, so it must stay on one line.
 const nameSchema = z
   .string()
   .trim()
@@ -71,7 +71,6 @@ const expireBody = z.object({
   priority_expires_at: z.iso.datetime({ offset: true }).nullable(),
 });
 
-/** Clan creation, editing, priority expiry and disbanding. */
 const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   const { loadActiveClan, membershipRole } = clanAccess(app);

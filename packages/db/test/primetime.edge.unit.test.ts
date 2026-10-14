@@ -208,9 +208,7 @@ describe('bucketSessionsByLocalHour — edge cases', () => {
   });
 
   it('samples a per-instant offset at every segment start', () => {
-    // The offset steps from +60 to +120 at 10:30 UTC. The first segment (10:00-11:00 UTC) is
-    // bucketed with the offset at its start (+60: local hour 11); the next one starts after the
-    // step and uses +120 (local hour 13).
+    // The offset steps from +60 to +120 at 10:30 UTC.
     const stepAtMs = Date.parse('2026-07-02T10:30:00Z');
     const histogram = bucketSessionsByLocalHour(
       [

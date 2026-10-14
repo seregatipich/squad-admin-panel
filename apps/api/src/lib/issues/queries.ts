@@ -116,8 +116,7 @@ export function issueQueries(app: FastifyInstance) {
       const rows = await app.db
         .select({ id: servers.id, name: servers.displayName })
         .from(servers)
-        // Soft-deleted servers 404 on `/servers/:id`, so a link to one must
-        // read as gone rather than hand out a dead ref.
+        // Soft-deleted servers 404 on `/servers/:id`, so a link reads as gone.
         .where(and(inArray(servers.id, serverIds), isNull(servers.deletedAt)));
       for (const row of rows) {
         resolved.set(`server:${row.id}`, { label: row.name, ref: `/servers/${row.id}` });
@@ -138,8 +137,7 @@ export function issueQueries(app: FastifyInstance) {
       for (const row of rows) {
         resolved.set(`moderation_action:${row.id}`, {
           label: `${row.actionType} · ${row.createdAt.toISOString().slice(0, 10)}`,
-          // No moderation-action page exists yet (MOD-2, #59); the offender's
-          // card is the surface that shows the action.
+          // No moderation-action page exists; the offender's card shows the action.
           ref: `/players/${row.playerId}`,
         });
       }

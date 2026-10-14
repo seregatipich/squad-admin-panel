@@ -5,16 +5,14 @@ import { redactSensitiveUrl } from '../lib/logger.js';
 const STACK_TRUNCATE_LIMIT = 2000;
 const REASON_TRUNCATE_LIMIT = 2000;
 const MESSAGE_TRUNCATE_LIMIT = 200;
-/** Longest wait for the fatal diag event before the process exits anyway. */
 const FATAL_DIAG_TIMEOUT_MS = 2_000;
 
 const MAX_CAUSE_CHAIN_DEPTH = 5;
 
 /**
  * drizzle-orm wraps the driver error, so the postgres `23514` raised by the
- * `players_last_owner_guard` trigger can land on `err.cause` rather than on
- * the thrown object directly — walk the chain (see isUniqueViolation in
- * integrations-discord-role-mappings.ts for the same pattern).
+ * `players_last_owner_guard` trigger can land on `err.cause`: walk the chain (same pattern as
+ * isUniqueViolation in integrations-discord-role-mappings.ts).
  */
 function isConstraintViolation(err: unknown, constraintName: string): boolean {
   let current: unknown = err;
@@ -30,7 +28,6 @@ function isConstraintViolation(err: unknown, constraintName: string): boolean {
 
 const SNAKE_CASE_CODE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
-/** Machine code for a status whose error carries no code of its own. */
 const ERROR_CODE_BY_STATUS: Readonly<Record<number, string>> = {
   400: 'bad_request',
   401: 'unauthorized',

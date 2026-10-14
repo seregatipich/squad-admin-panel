@@ -134,7 +134,7 @@ describe('/api/v1/servers/:id/logs/ws', () => {
     expect(last.done).toBe(true);
   });
 
-  // #296: an external server (runtime='external') is marked status='running'
+  // an external server (runtime='external') is marked status='running'
   // at creation with no panel-managed container; without this check the
   // `installed` branch above would pass and ask the bridge to follow logs
   // for a container that was never created.
@@ -153,9 +153,8 @@ describe('/api/v1/servers/:id/logs/ws', () => {
     expect(frames).toEqual([{ error: 'external_server' }]);
   });
 
-  // #295: `findFirst` used to run before the try block, so a DB failure
-  // rejected the background IIFE with nothing awaiting it — the client saw
-  // no {error} and the socket stayed open on heartbeats alone.
+  // `findFirst` must run inside the try block: a DB failure otherwise rejects the background IIFE with
+  // nothing awaiting it, so the client sees no {error} and the socket stays open on heartbeats alone.
   it('sends an error frame and closes the socket when the DB lookup fails', async () => {
     // biome-ignore lint/suspicious/noExplicitAny: test fixture
     (app as any).db.query.servers.findFirst = async () => {

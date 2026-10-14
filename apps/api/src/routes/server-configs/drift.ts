@@ -29,9 +29,8 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   // ---------------------------------------------------------------------
-  // CFG-2 (#64): generic drift detection + resolution for the non-managed
-  // config files. No git anywhere — the `config_versions` tip is the panel's
-  // source of truth; drift is "disk sha256 != tip sha256".
+  // Generic drift detection and resolution for the non-managed config files: the `config_versions`
+  // tip is the panel's source of truth, and drift is `disk sha256 != tip sha256`.
   // ---------------------------------------------------------------------
 
   // --------- drift status for the whole sweep set (reads live) ---------
@@ -46,7 +45,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) return reply.code(404).send({ error: 'not_found' });
-      // #1335: one tip row per file (DISTINCT ON over the server_file_time
+      // One tip row per file (DISTINCT ON over the server_file_time
       // index), not the whole append-only history of the server.
       const tipRows = await app.db
         .selectDistinctOn([configVersions.filename], {
@@ -180,7 +179,7 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
       // dedup branch is taken — the force flag makes it repair the disk
       // byte-for-byte without appending a duplicate history row. A masked
       // Rcon.cfg tip is filled with the panel's password, not the drifted one
-      // on disk (#10, #280).
+      // on disk.
       return writeVersion(
         app,
         req.params.id,

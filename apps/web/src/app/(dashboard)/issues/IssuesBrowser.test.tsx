@@ -65,11 +65,7 @@ afterEach(() => {
   mockSearchParams = new URLSearchParams();
 });
 
-/*
- * ISSUES-558: issueMatchesFilters ignores filters.q, so a live
- * issue.created/issue.updated event could insert a ticket into an active
- * search's results that the server-side search_vector query would exclude.
- */
+/* Живые события не должны вставлять в активный поиск тикет, который запрос по `search_vector` исключил бы. */
 describe('IssuesBrowser — ISSUES-558 живые события не игнорируют поиск', () => {
   it('не вставляет новый тикет из живого события, пока активен поиск q', async () => {
     mockSearchParams = new URLSearchParams('q=краш');

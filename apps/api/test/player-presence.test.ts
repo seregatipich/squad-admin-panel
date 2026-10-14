@@ -232,9 +232,8 @@ describeIfDb('player presence API (PRES-4)', () => {
   });
 
   it('reports time played while the server was seeding instead of dropping it (regression)', async () => {
-    // A player who only ever played during seeding has every second in
-    // `seed_seconds`; the response used to omit that column, so the presence
-    // card read 0 online for someone with hours on the server.
+    // A player who only played during seeding has every second in `seed_seconds`; the response must
+    // include that column so the presence card does not read 0 online.
     const server = await seedServer(h.db, 'SeedOnlySrv');
     const player = await seedPlayer(h.db, { name: 'SeedOnlyPresence' });
 
@@ -268,7 +267,7 @@ describeIfDb('player presence API (PRES-4)', () => {
     expect(body.by_server).toEqual([
       expect.objectContaining({ server_id: server, seed_seconds: 7440, session_count: 1 }),
     ]);
-    // Seeding has its own reward track (SEED-2); it must not inflate the online bonus.
+    // Seeding has its own reward track; it must not inflate the online bonus.
     expect(body.bonus.value_seconds).toBe(0);
   });
 

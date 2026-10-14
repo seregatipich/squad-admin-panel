@@ -68,8 +68,7 @@ const HEALTHY_ITEM = {
 };
 
 /**
- * Routes the component's three endpoints to canned payloads. Returns the spy so
- * a test can assert the exact request the component made.
+ * Routes the three endpoints to canned payloads; returns the spy to assert the exact request.
  */
 function mockApi(options: {
   items?: unknown[];
@@ -165,7 +164,6 @@ describe('BalancerBrowser imbalance state', () => {
     });
     expect(screen.getByText('Серия побед: 4 (порог 3)')).toBeInTheDocument();
     expect(screen.getByText('Разница тикетов: 320 (порог 150)')).toBeInTheDocument();
-    // "Новое" is also a status-filter option; assert the row's own status cell.
     const row = screen.getByText('snap-imbalance').closest('tr');
     expect(within(row as HTMLElement).getByText('Новое')).toBeInTheDocument();
   });
@@ -386,15 +384,13 @@ describe('BalancerBrowser rules form', () => {
   it('does not let the 8s settings poll clobber an unsaved edit (#493)', async () => {
     mockApi({ items: [] });
 
-    // Captures the poll interval's own callback so it can be invoked directly
-    // — avoids mixing fake timers with testing-library's own setTimeout-based
-    // polling (`findBy*`/`waitFor`), which fight each other.
+    // Captures the poll interval's own callback to invoke it directly, avoiding fake timers that fight
+    // testing-library's setTimeout-based polling.
     const captured: { pollTick: (() => void) | null } = { pollTick: null };
     const setIntervalSpy = vi
       .spyOn(window, 'setInterval')
       .mockImplementation((handler: TimerHandler, timeout?: number) => {
-        // The component's own 8s poll — not vitest/testing-library's unrelated
-        // internal intervals, which also go through window.setInterval here.
+        // The component's own 8s poll, not testing-library's internal intervals.
         if (timeout === 8000 && captured.pollTick === null) {
           captured.pollTick = handler as () => void;
         }
@@ -409,8 +405,6 @@ describe('BalancerBrowser rules form', () => {
     fireEvent.change(field, { target: { value: '7' } });
     expect(field.value).toBe('7');
 
-    // Fire the poll tick (as if 8s had elapsed) while the edit is unsaved,
-    // then let its fetch round-trips settle.
     captured.pollTick?.();
     await new Promise((resolve) => setTimeout(resolve, 0));
 

@@ -44,27 +44,21 @@ export interface CleanupContext {
 }
 
 /**
- * Inventories the two panel data roots, the RNSquadJS sidecar config root,
- * and every squad-* / rnsquadjs-* container, and removes any UUID-named
- * child directory or container whose UUID is **not** in the `servers`
- * table — a soft-deleted server keeps its row, and with it its data, because
- * the panel still needs it for restore.
+ * Inventories the two panel data roots, the RNSquadJS sidecar config root, and
+ * every squad-* / rnsquadjs-* container, and removes any UUID-named directory or
+ * container whose UUID is **not** in the `servers` table (a soft-deleted server
+ * keeps its row, and with it its data, for restore).
  *
- * Containers are stopped+rm'd through the bridge's `container_stop` /
- * `container_rm` allowlists which strictly validate the `squad-{uuid}` /
- * `rnsquadjs-{uuid}` name regexes, so a corrupted DB query cannot broaden
- * the blast radius. A sidecar's config dir holds the server's plaintext
- * RCON password, so an orphaned one must not outlive its server.
+ * Containers are stopped+rm'd through the bridge's allowlisted `container_stop` /
+ * `container_rm`, which validate the `squad-{uuid}` / `rnsquadjs-{uuid}` names, so
+ * a corrupted DB query cannot broaden the blast radius. A sidecar config dir holds
+ * the server's plaintext RCON password, so an orphaned one must not outlive it.
  *
- * A bridge that predates sidecar listing omits the `sidecars` fields; the
- * sweep then treats the host as having no sidecars.
+ * A bridge that omits the `sidecars` fields is treated as having no sidecars.
  *
- * Safe by construction:
- *   - Only the allowlisted roots are inspected (bridge enforces this).
- *   - Only directories / container names matching the strict UUID regex
- *     are considered eligible. Anything else is skipped silently.
- *   - The corresponding live `servers.id` is queried in a single
- *     statement before any deletion.
+ * Safe by construction: only the allowlisted roots are inspected (the bridge
+ * enforces this), only names matching the strict UUID regex are eligible, and
+ * the live `servers.id` set is queried in one statement before any deletion.
  */
 export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult> {
   const [{ configs, saved, sidecars: sidecarDirs }, { containers, sidecars: sidecarContainers }] =
@@ -106,8 +100,7 @@ export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult
     errors: [],
   };
 
-  // Stop+rm orphan containers FIRST so they release the disk + RAM
-  // they were holding before we wipe their saved/configs dirs.
+  // Stop+rm orphan containers first so they release disk and RAM before their dirs are wiped.
   const removeContainer = async (
     uuid: string,
     name: string,

@@ -303,10 +303,8 @@ describeIfDb('POST /api/v1/servers/:serverId/map/next', () => {
     );
   });
 
-  // #304: patchNextLayer used to GET, patch in JS and SET with a fresh
-  // `EX 300`, resetting the TTL every time regardless of what it was before —
-  // extending a stale 'connected' status left by a dead worker instead of
-  // letting it expire on schedule.
+  // patchNextLayer must preserve the key's remaining TTL, not reset it with a fresh `EX 300`,
+  // which would extend a stale 'connected' status left by a dead worker.
   it('patches next_layer with KEEPTTL instead of resetting the key TTL', async () => {
     vi.mocked(sendRconCommandViaWorker).mockResolvedValueOnce(okOutcome());
     const key = `rcon:status:${serverId}`;

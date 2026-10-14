@@ -79,10 +79,8 @@ beforeAll(async () => {
   );
   monthStart = row.month_start;
 
-  // A dedicated connection for the drizzle executor: drizzle-orm/postgres-js
-  // overrides the client's type parsers, so it must not share the raw `sql`
-  // connection above. `prepare: false` mirrors createDatabaseClient() (the config
-  // log-ingest uses) so Date/numeric params serialize via the simple protocol.
+  // A dedicated connection for the drizzle executor: drizzle-orm/postgres-js overrides the client's
+  // type parsers, so it must not share the raw `sql` connection above.
   drzSql = postgres(DATABASE_URL, { max: 1, prepare: false, onnotice: () => undefined });
   drz = drizzle(drzSql);
 }, 60_000);
@@ -332,9 +330,9 @@ describeIfDb('applyCombatEventsToDossier — a batch equals the events applied o
   });
 });
 
-// A suicide (own grenade, own vehicle wreck) reaches combat_events as a death
-// whose attacker and victim are the same player; the match roster never
-// counts it as a kill, and neither may the dossier.
+// A suicide (own grenade, own vehicle wreck) reaches combat_events as a death whose attacker and
+// victim are the same player; the match roster never counts it as a kill, and neither may the
+// dossier.
 describeIfDb('suicides in the dossier aggregates', () => {
   const suicide = (overrides: Partial<DossierCombatEvent> = {}) =>
     death({ victimPlayerId: ATTACKER, attackerVehicle: 'BTR82A', ...overrides });
@@ -447,8 +445,8 @@ describeIfDb('reconcileDossierAggregates', () => {
     const repairing = reconcileDossierAggregates(sql, { repair: true }).then((result) => {
       repaired = result.repaired;
     });
-    // Positive evidence that the repair is parked behind the ingest's row lock, read from
-    // another connection: a not-granted lock request on the table it wants.
+    // Positive evidence that the repair is parked behind the ingest's row lock, read from another
+    // connection: a not-granted lock request on the table it wants.
     const observer = postgres(DATABASE_URL as string, { max: 1, onnotice: () => undefined });
     try {
       await vi.waitFor(
@@ -491,8 +489,6 @@ describeIfDb('reconcileDossierAggregates', () => {
 
 describeIfDb('applyCombatEventToDossier — drizzle executor path', () => {
   // The log-ingest writer holds a drizzle client, not a raw postgres.js `Sql`.
-  // These mirror the postgres.js assertions above but drive the fold through the
-  // drizzle `execute(sql`…`)` overload, proving both executor kinds agree.
   it('increments per-weapon kills through the drizzle executor', async () => {
     const at = new Date(monthStart.getTime() + 5000);
     await applyCombatEventToDossier(drz, death({ occurredAt: at }));
@@ -600,8 +596,8 @@ describeIfDb('reconcileDossierAggregates — 48h window', () => {
     await ingest(death({ occurredAt: new Date(Date.now() - 5 * DAY) }));
     await ingest(death({ occurredAt: new Date(Date.now() - HOUR) }));
 
-    // Stored kills = 2 (all-time); the window only sees the recent kill (1).
-    // A naive equality check would flag 1 != 2; the lower-bound check must not.
+    // Stored kills = 2 (all-time); the window only sees the recent kill (1). A naive equality check
+    // would flag 1 != 2; the lower-bound check must not.
     const windowed = await reconcileDossierAggregates(sql, { windowHours: 48 });
     expect(windowed.discrepancies.total).toBe(0);
 
@@ -616,9 +612,7 @@ describeIfDb('reconcileDossierAggregates — 48h window', () => {
 });
 
 describeIfDb('reconcileDossierAggregates — retainedOnly', () => {
-  // ATTACKER was first seen after the oldest retained event, so every event of
-  // theirs is retained. EOS_ONLY was first seen long before it: part of their
-  // history may have aged out with a dropped partition.
+  // ATTACKER was first seen after the oldest retained event, so every event of theirs is retained.
   const LONG_AGO = new Date('2000-01-01T00:00:00Z');
 
   async function storeKills(playerId: string, kills: number): Promise<void> {
@@ -638,8 +632,8 @@ describeIfDb('reconcileDossierAggregates — retainedOnly', () => {
     await sql`UPDATE players SET first_seen_at = ${LONG_AGO} WHERE id = ${EOS_ONLY}`;
   });
 
-  // A stored kill count that exceeds the retained events: for ATTACKER a
-  // suicide counted as a kill, for EOS_ONLY kills whose events were purged.
+  // A stored kill count that exceeds the retained events: for ATTACKER a suicide counted as a kill,
+  // for EOS_ONLY kills whose events were purged.
   async function seedOvercountedPlayers(): Promise<void> {
     await insertCombatEvent(sql, death({ occurredAt: new Date(monthStart.getTime() + 1000) }));
     await insertCombatEvent(

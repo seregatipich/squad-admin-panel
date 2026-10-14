@@ -17,7 +17,7 @@ const RESPONSE_NONCE_REDIS_PREFIX = 'steam-response-nonce:';
 const RESPONSE_NONCE_TTL_SECONDS = 3600;
 /**
  * Profile enrichment on login is best-effort (a stub name is used on failure),
- * so a slow Steam Web API may delay the sign-in by at most this long (#53).
+ * so a slow Steam Web API may delay the sign-in by at most this long.
  */
 const STEAM_LOGIN_PROFILE_TIMEOUT_MS = 3_000;
 
@@ -25,19 +25,18 @@ const STEAM_LOGIN_PROFILE_TIMEOUT_MS = 3_000;
  * Pages a Steam login may send the player back to (`?return_to=` on the login
  * route). An exact allow-list, never a prefix or URL check, so the login can
  * never become an open redirect. `/appeal` is the ban-appeal portal, which
- * needs a verified Steam identity to accept a submission (#40, finding #234).
+ * needs a verified Steam identity to accept a submission.
  * Without an allow-listed value the callback keeps its default: `/` for a
  * panel session, `/me` for a self-service one.
  */
 const STEAM_LOGIN_RETURN_PATHS: ReadonlySet<string> = new Set(['/appeal']);
 
-/** Returns `value` when it is an allow-listed return path, otherwise undefined. */
 function allowedReturnPath(value: unknown): string | undefined {
   return typeof value === 'string' && STEAM_LOGIN_RETURN_PATHS.has(value) ? value : undefined;
 }
 
 /**
- * Steam OpenID callback query (#96): our nonce `n` plus the provider's
+ * Steam OpenID callback query: our nonce `n` plus the provider's
  * `openid.*` fields. Every value must be a single string — a repeated key
  * (which the querystring parser turns into an array) is a 400 instead of
  * being dropped before signature verification. `n` stays optional so a

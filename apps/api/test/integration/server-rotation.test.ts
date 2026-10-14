@@ -15,7 +15,7 @@ import {
 
 const OWNER_STEAM_ID = testSteamId(145000);
 
-// Known-to-catalog layers seeded by migration 0042 (static ROT-1 fallback dataset).
+// Layers known to the catalog, seeded by migration 0042.
 const KNOWN_LAYER_A = 'Yehorivka RAAS v11';
 const KNOWN_LAYER_B = 'Gorodok RAAS v1';
 const UNKNOWN_LAYER = 'Custom_Layer_v9';
@@ -453,7 +453,7 @@ describe('PUT /api/v1/servers/:id/rotation', () => {
   });
 });
 
-// Regression (#43 finding 310): any bridge read failure was treated as an empty
+// Regression: any bridge read failure was treated as an empty
 // file, so a PUT during a bridge timeout rewrote LayerRotation.cfg with only the
 // managed segment and dropped every operator line outside it.
 describe('rotation reads that fail for a reason other than a missing file', () => {

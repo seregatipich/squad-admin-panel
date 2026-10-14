@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { csvCell } from '../src/lib/csv.js';
 
 /**
- * Audit #137 — CSV exports carry player-chosen text (nicknames, kits,
+ * CSV exports carry player-chosen text (nicknames, kits,
  * weapons). A cell starting with `=`, `+`, `-`, `@`, tab or CR is evaluated
  * as a formula by Excel/LibreOffice, so it is defused with a leading
  * apostrophe and quoted (OWASP "CSV Injection").

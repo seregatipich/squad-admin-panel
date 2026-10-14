@@ -39,7 +39,7 @@ function serialize(row: BanlistPublicationSettingsRow | null): BanlistPublicatio
 }
 
 /**
- * Master switch + scope for outbound banlist federation (CBAN-5): controls
+ * Master switch + scope for outbound banlist federation: controls
  * whether `GET /api/v1/public/banlist` serves anything at all, and whether it
  * includes temporary bans (`all_active`) or only permanent ones
  * (`permanent_only`). Both read and write require `can_manage_ban_sources`,

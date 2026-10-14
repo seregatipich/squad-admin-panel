@@ -272,9 +272,9 @@ describe('POST /api/v1/players/:playerId/links', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  // Regression (#461): the «audit» snapshot was whatever the browser sent,
+  // Regression: the «audit» snapshot was whatever the browser sent,
   // so a forged score or confidence was stored as evidence. The audit entry
-  // carries the snapshot's hash, not its body (#70).
+  // carries the snapshot's hash, not its body.
   it('stores the ALT-1 evidence computed by the server, ignoring a client-sent snapshot', async () => {
     const idA = await seedPlayer(PLAYER_A, 'PlayerA');
     const idB = await seedPlayer(PLAYER_B, 'PlayerB');

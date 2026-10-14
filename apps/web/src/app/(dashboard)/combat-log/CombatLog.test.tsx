@@ -196,7 +196,6 @@ describe('CombatLog — COMBAT-529 live cap does not create a pagination gap', (
     vi.stubGlobal('fetch', mockFetchWithHistory());
     render(<CombatLog />);
 
-    // Wait for the 300-row history page to load.
     await screen.findByText(/1\s*000/);
 
     fireEvent.click(screen.getByLabelText('Живая лента'));
@@ -215,10 +214,8 @@ describe('CombatLog — COMBAT-529 live cap does not create a pagination gap', (
       );
     });
 
-    // All 300 history rows must still be present: the live-row cap must never
-    // trim rows the loaded page's nextCursor still expects to find.
+    // All 300 history rows must remain: the live-row cap must never trim rows nextCursor expects.
     const rows = screen.getAllByRole('row');
-    // header row + 300 history rows + 1 live row
     expect(rows.length).toBe(302);
     // Renders and re-renders a 300-row table, so the default 5s is too tight under coverage load.
   }, 20_000);

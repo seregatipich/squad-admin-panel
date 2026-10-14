@@ -27,10 +27,8 @@ describe('schema surface', () => {
   });
 
   it('server_credentials.rcon_host is nullable (per-service RCON_HOST_DEFAULT fallback)', () => {
-    // The column used to be NOT NULL DEFAULT '127.0.0.1', which baked a
-    // value that worked for worker-rcon (--network host) but not api
-    // (bridge network). Migration 0007 dropped NOT NULL so NULL means
-    // "resolve against my caller's RCON_HOST_DEFAULT env var".
+    // Migration 0007 dropped NOT NULL so NULL means "resolve against my caller's RCON_HOST_DEFAULT
+    // env var".
     const cols = getTableColumns(schema.serverCredentials);
     expect(cols.rconHost.notNull).toBe(false);
   });
@@ -149,8 +147,8 @@ describe('schema surface', () => {
       'entity_id',
     ]);
 
-    // entity_id is polymorphic across four tables, so issue_id is the only
-    // cascading foreign key; created_by nulls out instead.
+    // entity_id is polymorphic across four tables, so issue_id is the only cascading foreign key;
+    // created_by nulls out instead.
     const issueFk = config.foreignKeys.find((fk) =>
       fk.reference().columns.some((c) => (c as { name?: string }).name === 'issue_id'),
     );

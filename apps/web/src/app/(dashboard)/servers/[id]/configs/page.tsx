@@ -57,10 +57,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   // `failed` keeps it hidden, so a file that could not be read is never shown
   // (or edited) under the content of the file opened before it.
   const [fileStatus, setFileStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-  // A config file opens read-only: these files run a live game server, and an
-  // editor that accepts keystrokes the moment it loads invites edits nobody
-  // meant to make. Editing is armed explicitly, per file, and disarms again
-  // on save or discard.
+  // A config file opens read-only: these files run a live game server. Editing is armed
+  // explicitly, per file, and disarms again on save or discard.
   const [editing, setEditing] = useState(false);
   const [commitMessage, setCommitMessage] = useState('');
   const [saving, setSaving] = useState(false);
@@ -107,7 +105,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  // Restart button for requires_restart files (CFG-1, #63) and the write
+  // Restart button for requires_restart files and the write
   // controls (config:edit / config:rollback). A failed read hides the restart
   // button and leaves the write controls enabled: the API enforces the rights
   // either way.
@@ -154,9 +152,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         const j = await apiFetch<{ content: string; sha256: string | null }>(
           `/api/v1/servers/${id}/configs/${name}`,
         );
-        // The operator may have clicked another file while this request was in
-        // flight; an out-of-order response must not land under the wrong
-        // file's editor (#607) — same guard the drift poller already uses.
+        // The operator may have clicked another file while this request was in flight; an
+        // out-of-order response must not land under the wrong file's editor.
         if (selectedRef.current !== name) return;
         const loaded = decodeFile(j.content);
         setContent(loaded.text);
@@ -178,7 +175,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const drift = useConfigDrift(id, selectedRef, setErr, setMsg, load);
   const { refreshDrift } = drift;
 
-  /** Replaces the editor's text with the version found on disk. */
   const applyExternalChange = useCallback(() => {
     if (!externalChange) return;
     const incoming = decodeFile(externalChange.content);
@@ -250,9 +246,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
 
   async function save() {
     if (!selected) return;
-    // Captured up front: if the operator switches files while the request is
-    // in flight, the response must not be applied to whatever file happens
-    // to be open when it resolves (#607).
+    // Captured up front: a response must not be applied to whatever file is open when it
+    // resolves after the operator switched files.
     const target = selected;
     const savedContent = content;
     setSaving(true);
@@ -263,10 +258,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         `/api/v1/servers/${id}/configs/${target}`,
         {
           method: 'PUT',
-          // base_sha256 lets the API refuse the write with 409 if the file
-          // changed on disk since this content was loaded (#608 — otherwise a
-          // concurrent edit, worker write, or manual SSH change is silently
-          // clobbered).
+          // base_sha256 lets the API refuse the write with 409 if the file changed on disk since this
+          // content was loaded, so a concurrent edit or worker write is not silently clobbered.
           json: {
             content: encodeFile(savedContent, format),
             message: commitMessage || undefined,
@@ -279,7 +272,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       // saved: it stays an unsaved edit instead of being marked as stored.
       const typedWhileSaving = contentRef.current !== savedContent;
       setServerContent(savedContent);
-      // What was written has a single EOL, so the file is no longer mixed.
       setFormat((current) => ({ ...current, mixed: false }));
       if (j.sha256) setServerSha(j.sha256);
       setDirty(typedWhileSaving);
@@ -385,7 +377,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         json: {},
       });
       await refreshDrift();
-      // Another file may have been opened meanwhile; do not reopen `name` over it.
       if (selectedRef.current === name) await load(name);
       setMsg(`${name}: сброшен к депо-дефолту`);
     } catch (e) {
@@ -395,7 +386,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     }
   }
 
-  /** Выполнить то действие, ради которого открывали диалог подтверждения. */
   async function runConfirmation() {
     const pending = confirmation;
     if (!pending) return;
@@ -426,7 +416,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setConfirmation(null);
   }
 
-  /** Идёт ли уже запрос по открытому вопросу — окно на это время запирается. */
   function confirmationBusy(pending: Confirmation): boolean {
     switch (pending.kind) {
       case 'switch-file':

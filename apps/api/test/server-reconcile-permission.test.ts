@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { narrowedOwnerHeaders } from './helpers/narrowed-token.js';
 import { buildIntegrationApp, type IntegrationHarness } from './integration/harness.js';
 
-// Regression test for finding #342: POST /api/v1/servers/:id/reconcile
+// Regression: POST /api/v1/servers/:id/reconcile
 // triggers a bridge containerInspect call, a DB status write, a live-event
 // publish, and an audit entry, so it must require a mutating permission
 // (server:restart), not the read-only server:view.

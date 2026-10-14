@@ -10,10 +10,9 @@ import {
 } from './helpers/isolated-database.js';
 
 /**
- * Issue #44 (w3-15): migration 0129 moves the billing date of active VIP
- * subscriptions created before `VIP_RENEWAL_LEAD_MS` existed ahead of their
- * role expiry (#364); migrations 0126 and 0128 add the indexes the reworked API
- * routes rely on.
+ * Issue  (w3-15): migration 0129 moves the billing date of active VIP subscriptions created before
+ * `VIP_RENEWAL_LEAD_MS` existed ahead of their role expiry; migrations 0126 and 0128 add the
+ * indexes the reworked API routes rely on.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;

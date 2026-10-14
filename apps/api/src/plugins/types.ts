@@ -26,7 +26,7 @@ declare module 'fastify' {
      */
     squadPermissions?: readonly SquadPermissionKey[];
     /**
-     * Audit policy of the route (TZ §17.12, enforced by
+     * Audit policy of the route (enforced by
      * `test/audit-coverage.test.ts` for every mutating route):
      * - `{ action, resource }` — `plugins/audit.ts` writes one audit_log row
      *   after the response;
@@ -36,15 +36,14 @@ declare module 'fastify' {
      */
     audit?: { action: string; resource: string } | 'manual' | false;
     /**
-     * Opts the route into being reachable by a `self_service`-scoped session
-     * (VIPSUB-5, #171) — a Steam login for a player whose role has no
-     * `panel_access`. Every other route treats such a session as anonymous
+     * Opts the route into being reachable by a `self_service`-scoped session — a Steam login for a
+     * player whose role has no `panel_access`. Every other route treats such a session as anonymous
      * (`apps/api/src/plugins/auth.ts`), so a self-service route MUST scope all
      * of its data to `req.user.playerId` and never accept a foreign id.
      */
     selfService?: boolean;
     /**
-     * Explicitly opts a route out of authentication (#246). The global
+     * Explicitly opts a route out of authentication. The global
      * `onRequest` hook in `apps/api/src/plugins/auth.ts` is fail-closed: any
      * route without this flag requires `req.user` to be set, even if it also
      * declares no `permissions`. Set this only for routes that are
@@ -73,18 +72,14 @@ declare module 'fastify' {
     apiTokenId?: string;
     requestId: string;
     /**
-     * Optional before/after snapshots for the declarative audit hook
-     * (`plugins/audit.ts`). A route that declares `config.audit` may set this
-     * during the handler; the hook then persists the snapshots alongside the
-     * entry it was already going to write, instead of leaving them null.
+     * Optional before/after snapshots for the declarative audit hook (`plugins/audit.ts`). A route that
+     * declares `config.audit` may set this during the handler; the hook persists them alongside the
+     * entry it was already going to write. This lets a route show before/after in audit_log without
+     * opting out of `config.audit` (the CI guard in `test/audit-coverage.test.ts` accepts `audit: false`
+     * on a mutating route only for its short allowlist of machine integrations).
      *
-     * This exists so a route can satisfy "the change is visible in audit_log
-     * with before/after" without opting out of `config.audit` — the CI guard in
-     * `test/audit-coverage.test.ts` only accepts `audit: false` on a mutating
-     * route for its short allowlist of machine integrations.
-     *
-     * `targetId` overrides the id the hook derives from route params, which is
-     * how a POST (no `:id` param) can still name the row it created.
+     * `targetId` overrides the id the hook derives from route params, so a POST (no `:id` param) can
+     * still name the row it created.
      */
     auditSnapshots?: {
       before?: unknown;

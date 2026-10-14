@@ -39,11 +39,14 @@ export interface BridgeMethodPolicy {
   /** Safe to repeat: retried once on a transport failure (never for a streaming call). */
   retry: boolean;
   /**
-   * The call has side effects on the host, so a timeout is ambiguous: it may
-   * still have taken effect. Its timeout error says "outcome unknown".
+   * The call has side effects on the host, so a timeout is ambiguous: it may still have taken
+   * effect. Its timeout error says "outcome unknown".
    */
   outcomeUnknown: boolean;
-  /** Interleaves stdout/stderr/event frames with the final response; the multiplexer must serialize it. */
+  /**
+   * Interleaves stdout/stderr/event frames with the final response; the multiplexer must serialize
+   * it.
+   */
   streaming: boolean;
 }
 
@@ -52,9 +55,8 @@ const SIDE_EFFECT = { retry: false, outcomeUnknown: true, streaming: false } as 
 const STREAM = { retry: false, outcomeUnknown: false, streaming: true } as const;
 
 /**
- * Per-method client policy in one place. The record is keyed by
- * {@link BridgeMethod}, so adding a method to {@link BRIDGE_METHODS} without a
- * policy fails the type check.
+ * Per-method client policy in one place. The record is keyed by {@link BridgeMethod}, so adding a
+ * method to {@link BRIDGE_METHODS} without a policy fails the type check.
  */
 export const BRIDGE_METHOD_POLICY: Record<BridgeMethod, BridgeMethodPolicy> = {
   ping: { ...REPEATABLE },
@@ -133,9 +135,8 @@ export const ALLOWED_CONFIG_FILES = [
 
 export type AllowedConfigFile = (typeof ALLOWED_CONFIG_FILES)[number];
 
-// Files Squad re-reads live from disk without needing a restart.
-// Everything else in ALLOWED_CONFIG_FILES \ HOT_RELOAD_FILES requires
-// the operator to restart the container.
+// Files Squad re-reads live from disk without needing a restart. Everything else in
+// ALLOWED_CONFIG_FILES \ HOT_RELOAD_FILES requires the operator to restart the container.
 export const HOT_RELOAD_FILES: readonly AllowedConfigFile[] = [
   'Admins.cfg',
   'Bans.cfg',

@@ -17,9 +17,6 @@ import {
   makeFakeBridge,
 } from './harness.js';
 
-// Issue #41 findings #259/#1237 (privilege ceiling), #255 (last-Owner race),
-// #256 (Discord role sync) and #272 (role audit snapshots).
-
 const OWNER_STEAM = testSteamId(741000);
 const SECOND_OWNER_STEAM = testSteamId(741001);
 const ASSIGNER_STEAM = testSteamId(741002);
@@ -217,7 +214,7 @@ describeIfDb('role management guards (#41)', () => {
       expect(await roleOf(TARGET_STEAM)).toBe(weakRoleId);
     });
 
-    // #233 (role hierarchy) is stricter than the ceiling for self-assignment:
+    // The role hierarchy is stricter than the ceiling for self-assignment:
     // a non-Owner may not change their own role at all.
     it('refuses PUT /players/:id/role self-escalation', async () => {
       const assignerId = await seedPlayer(ASSIGNER_STEAM, 'Assigner', assignerRoleId);
@@ -266,7 +263,7 @@ describeIfDb('role management guards (#41)', () => {
       expect(row[0]?.canAssignRoles).toBe(false);
     });
 
-    // #233 (role hierarchy) is stricter than the flag ceiling: a non-Owner
+    // The role hierarchy is stricter than the flag ceiling: a non-Owner
     // cannot edit the role they hold at all, so no self-escalation is possible.
     it('refuses a non-Owner editing their own role', async () => {
       await seedPlayer(EDITOR_STEAM, 'Editor', editorRoleId);
@@ -319,8 +316,8 @@ describeIfDb('role management guards (#41)', () => {
       expect(rows).toHaveLength(0);
     });
 
-    // #233 (role hierarchy) refuses any edit of a role that grants more than
-    // the editor holds, stricter than #1237, which would allow an edit that
+    // The role hierarchy refuses any edit of a role that grants more than
+    // the editor holds, stricter than the flag ceiling, which would allow an edit that
     // adds nothing.
     it('refuses editing a role stronger than the editor’s even when the edit grants nothing new', async () => {
       await seedPlayer(EDITOR_STEAM, 'Editor', editorRoleId);

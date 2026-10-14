@@ -3,9 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0143: `player_name_history_last_seen_at_idx` (on `last_seen_at`
- * alone, read by no query) is gone, while the indexes the name-history
- * readers use stay.
+ * Migration 0143: `player_name_history_last_seen_at_idx` (on `last_seen_at` alone, read by no
+ * query) is gone, while the indexes the name-history readers use stay.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 

@@ -1,5 +1,5 @@
 /**
- * Least-privilege Postgres login for the api and the workers (#47).
+ * Least-privilege Postgres login for the api and the workers.
  *
  * The schema is owned by the role the migrator connects as (`admin`, the
  * `POSTGRES_USER` of the postgres image, a superuser). A process connected as

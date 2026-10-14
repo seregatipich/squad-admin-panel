@@ -1,8 +1,6 @@
 /**
- * Pure helpers for the media-publication UI (VIDEO-4, #160).
- *
- * Kept out of the component so the branch-heavy label logic carries its own
- * unit tests, per this app's coverage split.
+ * Pure helpers for the media-publication UI, kept out of the component so the branch-heavy
+ * label logic carries its own unit tests.
  */
 
 import type { ApiError } from '@/lib/api';
@@ -41,9 +39,8 @@ export function publicationsUrl(mediaId: string): string {
 export const PUBLICATION_POLL_INTERVAL_MS = 15_000;
 
 /**
- * Upper bound on status re-reads per mount (40 × 15 s = 10 minutes): a job
- * parked on a YouTube quota window can stay queued for hours, and an open tab
- * must not poll it forever. A reload starts a fresh budget.
+ * Upper bound on status re-reads per mount (40 x 15 s = 10 minutes): a job parked on a YouTube
+ * quota window can stay queued for hours. A reload starts a fresh budget.
  */
 export const PUBLICATION_POLL_LIMIT = 40;
 
@@ -66,11 +63,8 @@ export function isPublishable(kind: MediaKind): boolean {
 }
 
 /**
- * Which destinations actually accept this media kind.
- *
- * The media-publisher worker rejects an image queued to YouTube with an
- * unrecoverable `youtube_unsupported_kind` (publishers/youtube.ts) — the UI
- * must not offer a destination that is guaranteed to fail (#439).
+ * Which destinations accept this media kind. The media-publisher worker rejects an image queued
+ * to YouTube (`youtube_unsupported_kind`), so the UI must not offer a destination bound to fail.
  */
 export function destinationsForKind(kind: MediaKind): readonly MediaPublicationDestination[] {
   if (kind === 'image') return PUBLICATION_DESTINATIONS.filter((d) => d !== 'youtube');
@@ -78,9 +72,8 @@ export function destinationsForKind(kind: MediaKind): readonly MediaPublicationD
 }
 
 /**
- * A destination is "occupied" only by a publication that isn't `failed` — a
- * failed job must not permanently block its destination slot from being
- * retried (#439).
+ * A destination is "occupied" only by a publication that is not `failed`, so a failed job does
+ * not block retrying its slot.
  */
 export function occupiedDestinations(
   publications: readonly MediaPublication[],
@@ -107,12 +100,8 @@ export function publicationRequestErrorLabel(error: ApiError, fallback: string):
 }
 
 /**
- * Human status for one publication.
- *
- * `queued` is deliberately split three ways in the UI: the API keeps a
- * quota-blocked job and a backing-off job in the same state as a brand-new
- * one, and an operator staring at "в очереди" for six hours has no way to tell
- * which of the three is happening.
+ * Human status for one publication. `queued` is split three ways because the API keeps a
+ * quota-blocked job and a backing-off job in the same state as a brand-new one.
  */
 export function statusLabel(publication: MediaPublication): string {
   // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- an unknown status from a newer API reads as queued
@@ -143,9 +132,8 @@ const ERROR_LABELS: Record<string, string> = {
 };
 
 /**
- * Translates a machine error code, passing an unrecognised one through
- * verbatim — hiding it would leave an operator with a failed publication and
- * no clue why.
+ * Translates a machine error code, passing an unrecognised one through verbatim so a failed
+ * publication is never left without a clue.
  */
 export function publicationErrorLabel(error: string | null): string | null {
   if (!error) return null;

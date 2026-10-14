@@ -20,7 +20,6 @@ const setMemberRoleBody = z.object({ member_role: assignableMemberRole });
 
 const transferBody = z.object({ player_id: z.guid() });
 
-/** Adding, re-roling and removing clan members, and leadership transfer. */
 const clanMembersRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
   const { loadActiveClan, membershipRole, clanManageLevel } = clanAccess(app);
@@ -103,7 +102,7 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
         clan_id: clan.id,
         player_id: req.body.player_id,
         member_role: memberRole,
-        // The API's own contract for #14's silent override: the UI can show a
+        // The API's own contract for the silent override: the UI can show a
         // hint whenever the requested role was not honored (first member of
         // an empty clan is always forced to 'leader').
         role_overridden: roleOverridden,
@@ -175,8 +174,8 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       }
       if (currentRole === 'leader') return reply.code(409).send({ error: 'sole_leader_removal' });
       await app.db.transaction(async (tx) => {
-        // The deleted row itself says whether a reserve slot was released
-        // (#129): reading has_priority beforehand raced a concurrent toggle.
+        // The deleted row itself says whether a reserve slot was released:
+        // reading has_priority beforehand raced a concurrent toggle.
         const [removed] = await tx
           .delete(clanMembers)
           .where(
@@ -217,7 +216,7 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
       if (!clan) return reply.code(404).send({ error: 'clan_not_found' });
       const level = await clanManageLevel(clan.id, user);
       if (level !== 'full') return reply.code(403).send({ error: 'forbidden' });
-      // The clan row lock serialises concurrent transfers (#130): each one
+      // The clan row lock serialises concurrent transfers: each one
       // re-reads the roster under it, so the second demotes whoever the first
       // promoted instead of both racing into the single-leader trigger.
       let outcome:

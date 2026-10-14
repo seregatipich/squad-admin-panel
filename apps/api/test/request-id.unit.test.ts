@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { genRequestId } from '../src/plugins/request-context.js';
 
-// Regression tests for findings #379 and #1309: genReqId used to trust the
-// client-supplied X-Request-Id header outright, so an anonymous caller
-// (including through public routes) could write an arbitrary string up to
-// ~16 KiB, or a colliding/forged id, into the immutable audit_log hash chain.
+// genReqId must not trust the client-supplied X-Request-Id outright: an anonymous caller (including
+// through public routes) could otherwise write an arbitrary string up to ~16 KiB, or a colliding/forged id,
+// into the immutable audit_log hash chain.
 describe('genRequestId', () => {
   it('reuses a header that matches the accepted request-id shape', () => {
     expect(genRequestId({ headers: { 'x-request-id': 'client-supplied-id_123' } })).toBe(

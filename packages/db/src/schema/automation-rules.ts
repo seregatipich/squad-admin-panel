@@ -3,7 +3,7 @@ import { boolean, check, index, jsonb, pgTable, text, timestamp, uuid } from 'dr
 import { players } from './players.js';
 import { servers } from './servers.js';
 
-/** Trigger condition kinds an automation rule can evaluate (AUTO-1, #72). */
+/** Trigger condition kinds an automation rule can evaluate. */
 export const AUTOMATION_CONDITION_TYPES = [
   'chat_keyword',
   'player_count',
@@ -26,20 +26,7 @@ export const AUTOMATION_RUN_STATUSES = [
 ] as const;
 export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number];
 
-/**
- * automation_rules (AUTO-1, #72): user-defined "if {condition} → {action}"
- * trigger engine. A row pairs one {@link AUTOMATION_CONDITION_TYPES} condition
- * (its parameters in `condition` jsonb) with one {@link AUTOMATION_ACTION_TYPES}
- * action (`action` jsonb). Event-driven conditions (`player_count`,
- * `time_of_day`, `player_flag`) are evaluated by `@squad/worker-automation`
- * over the Redis event streams; `chat_keyword` is evaluated inline in
- * `@squad/worker-log-ingest`'s chat path. Every firing writes an
- * {@link automationRuns} row and an `audit_log` entry.
- *
- * `server_id` scopes a rule to one server; a null `server_id` is a global rule
- * that applies to every server's events. Rules are managed via
- * `/api/v1/automation-rules`, which mirrors the AUTO-3 alert-rules route.
- */
+/** automation_rules: user-defined "if {condition} → {action}" trigger engine. */
 export const automationRules = pgTable(
   'automation_rules',
   {
@@ -68,16 +55,7 @@ export const automationRules = pgTable(
   ],
 );
 
-/**
- * automation_runs (AUTO-1, #72): append-only firing history for
- * {@link automationRules}. One row per evaluation that matched — whether a real
- * firing (`status` `executed`/`failed`/`skipped`, `dry_run=false`) or a
- * dry-run test (`status` `matched`/`no_match`, `dry_run=true`). `matched`
- * snapshots the trigger data that satisfied the condition; `action_result`
- * carries the executed command / delivery outcome (or a `{ skipped: true }`
- * preview for a dry-run). `server_id` is the server the triggering event came
- * from (may differ from a global rule's null `server_id`).
- */
+/** automation_runs: append-only firing history for {@link automationRules}. */
 export const automationRuns = pgTable(
   'automation_runs',
   {

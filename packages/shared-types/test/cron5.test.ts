@@ -85,7 +85,6 @@ describe('cron5Matches', () => {
     expect(cron5Matches(expr, new Date('2026-07-01T00:00:00.000Z'))).toBe(true);
     // 2026-07-11 is a Saturday: matches via day-of-week.
     expect(cron5Matches(expr, new Date('2026-07-11T00:00:00.000Z'))).toBe(true);
-    // Neither day-of-month nor day-of-week matches.
     expect(cron5Matches(expr, new Date('2026-07-02T00:00:00.000Z'))).toBe(false);
   });
 
@@ -141,9 +140,7 @@ describe('expandCron5Occurrences', () => {
 
 describe('findLastCron5Occurrence', () => {
   it('finds a quarterly occurrence more than 40 days behind `now` (#1014)', () => {
-    // Quarterly on the 1st of Jan/Apr/Jul/Oct; created 2026-02-05, "now" is
-    // 2026-09-28 — the cursor is ~235 days behind, well past the old 40-day
-    // minute-expansion cap. The most recent occurrence is 2026-07-01.
+    // Quarterly cron, cursor ~235 days behind (past the 40-day minute-expansion cap); latest occurrence is 2026-07-01.
     const occurrence = findLastCron5Occurrence(
       '0 0 1 1,4,7,10 *',
       new Date('2026-02-05T00:00:00.000Z'),
@@ -171,8 +168,7 @@ describe('findLastCron5Occurrence', () => {
   });
 
   it('collapses multiple missed daily occurrences after a long pause to the single latest one', () => {
-    // A daily 00:00 task paused for 100 days must fire exactly once, at the
-    // most recent midnight, not replay every missed day.
+    // A daily 00:00 task paused for 100 days fires once, at the most recent midnight.
     const occurrence = findLastCron5Occurrence(
       '0 0 * * *',
       new Date('2026-06-20T00:00:01.000Z'),

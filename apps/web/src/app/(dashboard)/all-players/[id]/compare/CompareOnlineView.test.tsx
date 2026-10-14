@@ -43,8 +43,8 @@ async function typeSearchAndWaitForDebounce(input: HTMLElement, value: string) {
 }
 
 describe('CompareOnlineView', () => {
-  // Regression (#471): «Повторить» dropped load()'s cancel function, so its
-  // late answer for the previous player overwrote the newly selected one.
+  // Regression: «Повторить» dropped load()'s cancel function, so a late answer for the previous
+  // player overwrote the newly selected one.
   it('never lets a retried request for the previous player overwrite the current one', async () => {
     let releaseRetry: (response: Response) => void = () => {};
     let compareCalls = 0;

@@ -13,7 +13,7 @@ import {
 } from './dossier';
 
 /**
- * DOSSIER-6 (#193) «Техника» tab: «На технике» from `vehicles` and
+ * «Техника» tab: «На технике» from `vehicles` and
  * «Уничтожено» from `vehicle_kills`.
  *
  * A catalogued row shows the vehicle's Russian display name and carries the raw

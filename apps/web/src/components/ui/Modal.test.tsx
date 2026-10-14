@@ -44,11 +44,8 @@ describe('Modal', () => {
   });
 
   it('carries the classes that keep the window centred', () => {
-    // Регрессия: без них окно появлялось в левом верхнем углу экрана. Браузер
-    // центрирует модальный `<dialog>` через `inset: 0` + `margin: auto`, но
-    // сброс Tailwind обнуляет поля, а `height: auto` при `inset: 0` растягивает
-    // элемент на всю высоту. jsdom не считает раскладку, поэтому проверяется
-    // сам контракт классов — единственное, что здесь вообще наблюдаемо.
+    // Регрессия: без этих классов окно появлялось в левом верхнем углу (сброс Tailwind обнуляет
+    // поля). jsdom не считает раскладку, поэтому проверяется контракт классов.
     renderModal();
     const dialog = screen.getByRole('dialog');
     expect(dialog.className).toContain('m-auto');
@@ -67,10 +64,7 @@ describe('Modal', () => {
   });
 
   it('never forces a display on a closed dialog', () => {
-    // Регрессия: безусловный `flex` перебивал браузерное `display: none` у
-    // закрытого `<dialog>`, и каждое смонтированное окно — по одному на строку
-    // таблицы — рисовалось прямо в потоке страницы. Раскладка окна включается
-    // только вместе с ним самим.
+    // Регрессия: безусловный `flex` перебивал `display: none` закрытого `<dialog>`, и окна рисовались в потоке страницы.
     renderModal({ open: false });
     const dialog = screen.getByRole('dialog', { hidden: true });
     expect(dialog).not.toHaveAttribute('open');
@@ -183,10 +177,8 @@ describe('Modal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
   describe('when the owner ignores a close request', () => {
-    // Регрессия #811: флаг «уже уведомили» оставался сброшенным после того, как
-    // владелец отклонил onClose (AlertDialog во время busy). Крестик больше не
-    // срабатывал, а Escape закрывал нативный диалог при open=true, и окно
-    // рассинхронизировалось с пропом до перемонтирования страницы.
+    // Регрессия: после отклонённого onClose (AlertDialog во время busy) флаг «уже уведомили»
+    // оставался сброшенным, и окно рассинхронизировалось с пропом.
     it('still reports every later click on the close button', () => {
       const { onClose } = renderModal();
       const closeButton = screen.getByRole('button', { name: 'Закрыть' });

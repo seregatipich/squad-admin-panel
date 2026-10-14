@@ -7,19 +7,8 @@ export const MEDIA_KINDS = ['video', 'image', 'external_link'] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 /**
- * Media library — uploaded video/image files stored on local disk, or
- * registered external links (e.g. YouTube/Twitch clips). Exactly one of
- * `storagePath` / `externalUrl` is set, enforced by a CHECK constraint.
- *
- * Uploaded files are addressed on disk via `storagePath` (relative to the
- * configured media base dir, see `apps/api/src/lib/media-storage.ts`) and
- * deduplicated by `sha256` — re-uploading identical bytes reuses the
- * existing row's `storagePath` instead of writing the file twice.
- *
- * `uploadTokenId` is set only for files delivered through a one-time
- * delegated-upload link (VIDEO-3, #159). It is both the provenance record and
- * the untrusted marker: such a row always has `uploaderPlayerId = NULL`
- * because the uploader had no panel session at all.
+ * Media library — uploaded video/image files stored on local disk, or registered external links
+ * (e.g. YouTube/Twitch clips).
  */
 export const mediaFiles = pgTable(
   'media_files',

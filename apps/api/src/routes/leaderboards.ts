@@ -34,8 +34,7 @@ const METRIC_FIELDS = {
 type Metric = keyof typeof METRIC_FIELDS;
 
 const ECONOMY_METRICS = new Set<Metric>(['bonus', 'boost']);
-// DOSSIER-4 (#191): combat columns are materialised from match_players by the
-// leaderboard recompute, so combat metrics are served for real.
+// Combat columns are materialised from match_players by the leaderboard recompute.
 const COMBAT_STATS_AVAILABLE = true;
 const CACHE_PREFIX = 'leaderboard:';
 const CACHE_TTL_SECONDS = 60;
@@ -80,7 +79,7 @@ const leaderboardsQuery = z.object({
 /**
  * Resolves `period_start` for every period whose window is derivable from the
  * clock. Returns `null` for `season`, whose start is a stored property of the
- * season row and therefore needs a database lookup (LEAD-7, #178).
+ * season row and therefore needs a database lookup.
  */
 function resolvePeriodStart(period: StatPeriodType, explicit: string | undefined): string | null {
   if (explicit) return explicit;
@@ -351,8 +350,8 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
         total = countRow?.total ?? 0;
 
         // Without a search the page is a slice of the board, so a row's rank is
-        // its position. A searched row keeps its place on the whole board
-        // (#176): numbered by one window over the stat rows alone, which walks
+        // its position. A searched row keeps its place on the whole board,
+        // numbered by one window over the stat rows alone, which walks
         // the same index and needs no sort.
         let ranks: Map<string, number> | null = null;
         if (searchFilter && pageRows.length > 0) {

@@ -15,7 +15,7 @@ const seedingSettingsBody = z
   });
 
 /**
- * Seeding-threshold route (SEED-1, #140): lets an admin with the `manageserver`
+ * Seeding-threshold route: lets an admin with the `manageserver`
  * squad permission tune the thresholds of worker-rcon's seeding state machine
  * (`apps/workers/rcon/src/seeding.ts`). The write is gated on the `manageserver`
  * squad permission (Owner already has every squad permission via
@@ -51,7 +51,7 @@ const serverSeedingRoutes: FastifyPluginAsync = async (app) => {
         seed_hysteresis: currentSettings.seedHysteresis,
       };
 
-      // #328: worker-rcon's live→seeding transition requires
+      // worker-rcon's live→seeding transition requires
       // `playerCount < liveAt - hysteresis`. Neither field's own bounds (1-200
       // / 0-50) rule out hysteresis >= live_at, which makes that threshold <=
       // 0 — the server can then never drop back into seeding outside the

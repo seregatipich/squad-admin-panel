@@ -261,9 +261,7 @@ describe('AlertsPage', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // #670: a partial failure (one of the three legs 500s) must not leave the
-  // page skeleton-only forever — the retry banner has to actually be visible
-  // alongside whatever data did load, not hidden behind a permanent skeleton.
+  // A partial failure (one of three requests 500s) must still show the retry banner alongside the data that loaded.
   it(
     'shows the retry banner without getting stuck on the skeleton when only one leg fails',
     async () => {
@@ -291,8 +289,7 @@ describe('AlertsPage', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // #670: a network-level rejection (not an HTTP error status) previously
-  // was an unhandled promise rejection with no error/retry UI at all.
+  // A network-level rejection (not an HTTP error) must also reach the error/retry UI.
   it(
     'surfaces the retry banner on a network-level rejection, not just an HTTP error',
     async () => {

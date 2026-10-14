@@ -44,19 +44,16 @@ const NO_SERVERS: ServerOption[] = [];
 const combatRowId = (row: CombatApiRow) => row.id;
 
 /**
- * Минимальный промежуток между добавлениями живых строк в таблицу: в бою
- * события идут десятками в секунду, а каждое добавление пересортировывает
- * до LIVE_CAP строк.
+ * Минимальный промежуток между добавлениями живых строк: в бою события идут десятками в секунду,
+ * а каждое добавление пересортировывает до LIVE_CAP строк.
  */
 const LIVE_FLUSH_MS = 1000;
 
 /**
  * Боевой лог: список событий боя с фильтрами и живым дополнением сверху.
  *
- * Собственного `<h1>` компонент не рендерит. Он встроен в две страницы —
- * `/combat-log` и `/servers/[id]/combat-log`, — и на второй заголовок страницы
- * принадлежит layout раздела сервера. Второй `<h1>` лишил бы экранный диктор
- * единственной опоры, по которой оператор понимает, где он оказался (§1).
+ * Собственного `<h1>` не рендерит: компонент встроен в `/combat-log` и
+ * `/servers/[id]/combat-log`, где заголовок принадлежит layout раздела сервера.
  *
  * @param lockedServerId Ограничивает лог одним сервером и убирает его фильтр.
  */
@@ -64,11 +61,9 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
   /**
-   * Live rows prepended via the `combat.event` live-bus subscription, kept in
-   * their own array separate from the paginated `rows` history. Capping this
-   * array on its own (instead of slicing the merged list) means an unattended
-   * Live view never drops history rows the loaded page's `nextCursor` still
-   * expects to find — see COMBAT-529.
+   * Live rows prepended via the `combat.event` subscription, kept apart from the paginated `rows`.
+   * Capping this array on its own means an unattended Live view never drops history rows that the
+   * loaded page's `nextCursor` still expects.
    */
   const [liveRows, setLiveRows] = useState<CombatApiRow[]>([]);
   const [approxTotal, setApproxTotal] = useState<number | null>(null);
@@ -82,9 +77,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
   const pendingLiveRowsRef = useRef<CombatApiRow[]>([]);
 
   const damageVisible = showsDamageColumn(filters.facet);
-  // The API orders the whole result set by damage, so the header sorts the
-  // true top rather than only the pages loaded so far; live rows are merged in
-  // client-side below.
+  // The API orders the whole result set by damage, so the header sorts the true top; live rows merge in client-side below.
   const serverDamageSort = damageVisible ? damageSort : undefined;
 
   const serverNames = useMemo(() => {
@@ -124,10 +117,9 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
   });
   const { items: rows, loading, error } = list;
 
-  // Live rows are buffered and flushed at most once per LIVE_FLUSH_MS (the
-  // first row after a quiet period goes through at once). The handler reads
-  // the filters through a ref so its identity stays fixed: re-subscribing on
-  // every filter change would make the server replay its buffered frames again.
+  // Live rows are buffered and flushed at most once per LIVE_FLUSH_MS (the first after a quiet period
+  // goes through at once). The handler reads filters through a ref so its identity stays fixed:
+  // re-subscribing on a filter change would make the server replay its buffered frames.
   const liveContextRef = useRef({ filters, lockedServerId });
   useEffect(() => {
     liveContextRef.current = { filters, lockedServerId };
@@ -151,8 +143,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
     },
     [flushLiveRows],
   );
-  // Subscribing declares interest to the server, which replays up to 100
-  // buffered frames on subscribe: stay unsubscribed until «Живая лента» is on.
+  // Subscribing makes the server replay up to 100 buffered frames: stay unsubscribed until «Живая лента» is on.
   useLiveSubscription('combat.event', onCombat, liveEnabled);
   useEffect(() => {
     if (!liveEnabled) pendingLiveRowsRef.current = [];

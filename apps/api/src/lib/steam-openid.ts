@@ -42,7 +42,6 @@ export interface SteamVerifyResult {
 
 export interface VerifyDeps {
   fetch?: typeof fetch;
-  /** Timeout for the Steam POST; defaults to {@link STEAM_OPENID_TIMEOUT_MS}. */
   timeoutMs?: number;
 }
 

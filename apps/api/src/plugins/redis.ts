@@ -5,7 +5,7 @@ import type { AppConfig } from '../config.js';
 /**
  * Longest a command waits for a reply, including time spent in the offline
  * queue while Redis is unreachable. HTTP handlers then fail fast instead of
- * hanging for the length of an outage (#37).
+ * hanging for the length of an outage.
  */
 const REDIS_COMMAND_TIMEOUT_MS = 5_000;
 

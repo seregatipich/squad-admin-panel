@@ -159,9 +159,8 @@ async function renderPage() {
 }
 
 /**
- * Кандидат ищется внутри собственного списка, а не по строке CSS-классов:
- * имя слоя встречается ещё в предпросмотре, в истории и в каталоге, и привязка
- * к оформлению ломалась бы от любой смены вёрстки.
+ * Кандидат ищется внутри собственного списка: имя слоя встречается ещё в предпросмотре,
+ * истории и каталоге.
  */
 async function findCandidate(layer: string) {
   return within(await screen.findByTestId('candidates-list')).findByText(layer);
@@ -249,7 +248,6 @@ describe('MapVotePage — история изменений', () => {
     const list = screen.getByTestId('versions-list');
     expect(list).toHaveTextContent('изменён пул слоёв (2)');
     expect(list).toHaveTextContent('Иван');
-    // Отпечаток сокращён, полный — в подсказке, как в редакторе конфигов.
     expect(within(list).getByTitle('b'.repeat(64))).toHaveTextContent('bbbbbbbb');
   });
 
@@ -314,13 +312,10 @@ describe('MapVotePage — независимые несохранённые пр
     await renderPage();
     await findCandidate('Yehorivka RAAS v11');
 
-    // An unsaved edit in the candidates section below…
     const weightField = screen.getByLabelText('Вес Yehorivka RAAS v11');
     fireEvent.change(weightField, { target: { value: '9' } });
     expect(weightField).toHaveValue(9);
 
-    // …must survive saving the settings section, which reloads from the
-    // server via the same combined GET /map-vote.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
     });
@@ -333,12 +328,10 @@ describe('MapVotePage — независимые несохранённые пр
     await renderPage();
     await findCandidate('Yehorivka RAAS v11');
 
-    // An unsaved edit in the settings section above…
     const cooldownField = screen.getByLabelText('Кулдаун слоя (матчей)');
     fireEvent.change(cooldownField, { target: { value: '7' } });
     expect(cooldownField).toHaveValue(7);
 
-    // …must survive saving the candidates section.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Сохранить кандидатов' }));
     });
@@ -498,7 +491,6 @@ describe('MapVotePage — пустые поля и сбои блоков', () =>
 });
 
 describe('MapVotePage — откат при несохранённых правках', () => {
-  /** Диалог подтверждения — нативный `<dialog>`: закрытый остаётся в DOM, открытый несёт `open`. */
   const openDialog = () => document.querySelector('dialog[open]') as HTMLElement | null;
 
   function restorePosts(fetchMock: ReturnType<typeof mockFetch>) {

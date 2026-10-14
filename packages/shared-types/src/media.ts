@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-/** Media allowlisted MIME types accepted by `POST /api/v1/media` uploads. */
 export const MEDIA_UPLOAD_MIME_TYPES = [
   'video/mp4',
   'video/webm',
@@ -12,7 +11,6 @@ export type MediaUploadMimeType = (typeof MEDIA_UPLOAD_MIME_TYPES)[number];
 export const mediaKind = z.enum(['video', 'image', 'external_link']);
 export type MediaKind = z.infer<typeof mediaKind>;
 
-/** Optional metadata fields accompanying a `POST /api/v1/media` multipart upload. */
 export const mediaUploadMetadata = z.strictObject({
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().max(2000).optional(),
@@ -37,7 +35,6 @@ export const externalMediaUrl = z
     }
   }, 'external_url must be an http(s) URL');
 
-/** Request body for `POST /api/v1/media/link` — registers an external URL. */
 export const mediaLinkInput = z.strictObject({
   external_url: externalMediaUrl,
   title: z.string().trim().min(1).max(200).optional(),
@@ -48,10 +45,8 @@ export type MediaLinkInput = z.infer<typeof mediaLinkInput>;
 /**
  * Response shape for a single media file/link row.
  *
- * `upload_token_id` is non-null only for files delivered through a one-time
- * delegated-upload link (VIDEO-3, #159); together with a null
- * `uploader_player_id` it is what marks evidence as anonymous/untrusted in the
- * UI. It is nullable so every pre-#159 caller keeps parsing unchanged.
+ * `upload_token_id` is non-null only for files delivered through a one-time delegated-upload
+ * link; together with a null `uploader_player_id` it marks evidence as anonymous/untrusted in the UI.
  */
 export const mediaFileResponse = z.strictObject({
   id: z.guid(),
@@ -70,7 +65,7 @@ export const mediaFileResponse = z.strictObject({
 });
 export type MediaFileResponse = z.infer<typeof mediaFileResponse>;
 
-/** Polymorphic entity kinds a `media_links` row can attach evidence to (VIDEO-2, #158). */
+/** Polymorphic entity kinds a `media_links` row can attach evidence to. */
 export const mediaLinkEntityType = z.enum(['player', 'moderation_action', 'match', 'issue']);
 export type MediaLinkEntityType = z.infer<typeof mediaLinkEntityType>;
 
@@ -81,7 +76,6 @@ export const mediaLinkAttachInput = z.strictObject({
 });
 export type MediaLinkAttachInput = z.infer<typeof mediaLinkAttachInput>;
 
-/** Response shape for a single `media_links` row. */
 export const mediaLinkResponse = z.strictObject({
   id: z.guid(),
   media_id: z.guid(),
@@ -92,14 +86,13 @@ export const mediaLinkResponse = z.strictObject({
 });
 export type MediaLinkResponse = z.infer<typeof mediaLinkResponse>;
 
-/** A `media_links` row joined with the `media_files` row it points at. */
 export const mediaLinkedFileResponse = z.strictObject({
   link: mediaLinkResponse,
   media: mediaFileResponse,
 });
 export type MediaLinkedFileResponse = z.infer<typeof mediaLinkedFileResponse>;
 
-/** Default lifetime of a delegated upload token — two hours (VIDEO-3, #159). */
+/** Default lifetime of a delegated upload token: two hours. */
 export const MEDIA_UPLOAD_TOKEN_DEFAULT_TTL_SECONDS = 7200;
 /** Hard ceiling on a mint-time `expires_in_seconds` — seven days. */
 export const MEDIA_UPLOAD_TOKEN_MAX_TTL_SECONDS = 604_800;
@@ -142,11 +135,10 @@ export const uploadTokenResponse = z.strictObject({
 });
 export type UploadTokenResponse = z.infer<typeof uploadTokenResponse>;
 
-/** Query string of the public, session-less `POST /api/v1/public/media`. */
 export const publicMediaUploadQuery = z.strictObject({ token: z.string().min(1).max(512) });
 export type PublicMediaUploadQuery = z.infer<typeof publicMediaUploadQuery>;
 
-/** Community channels a stored media file can be fanned out to (VIDEO-4, #160). */
+/** Community channels a stored media file can be fanned out to. */
 export const MEDIA_PUBLICATION_DESTINATIONS = ['youtube', 'telegram'] as const;
 export const mediaPublicationDestination = z.enum(MEDIA_PUBLICATION_DESTINATIONS);
 export type MediaPublicationDestination = z.infer<typeof mediaPublicationDestination>;
@@ -161,7 +153,6 @@ export const MEDIA_PUBLICATION_STATUSES = ['queued', 'uploading', 'published', '
 export const mediaPublicationStatus = z.enum(MEDIA_PUBLICATION_STATUSES);
 export type MediaPublicationStatus = z.infer<typeof mediaPublicationStatus>;
 
-/** Request body for `POST /api/v1/media/:id/publications`. */
 export const mediaPublishInput = z.strictObject({
   destinations: z
     .array(mediaPublicationDestination)

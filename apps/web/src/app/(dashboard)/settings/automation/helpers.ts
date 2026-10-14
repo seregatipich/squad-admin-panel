@@ -1,8 +1,4 @@
-/**
- * Pure helpers for the AUTO-1 (#72) automation-rules page's "Test" (dry-run)
- * action, split out from `page.tsx` so the sample-building logic is testable
- * without mounting the page (mirrors `settings/alt-detection/helpers.ts`).
- */
+/** Pure helpers for the automation-rules "Test" (dry-run) action; testable without mounting the page. */
 
 const WEEKDAY_INDEX: Record<string, number> = {
   Sun: 0,
@@ -53,13 +49,8 @@ function zoneInfo(
 }
 
 /**
- * Picks a timestamp that actually falls inside the rule's configured window
- * (mirrors `matchTimeOfDay` in `@squad/shared-types`'s automation engine),
- * instead of the raw current time — a sample whose match outcome depended on
- * the wall-clock time the operator happened to click "Test" at (#677).
- *
- * `referenceNow` defaults to the real current time; tests pin it to make the
- * window search deterministic.
+ * Picks a timestamp inside the rule's configured window (mirrors `matchTimeOfDay` in `@squad/shared-types`), so the sample does not
+ * depend on when the operator clicked "Test". `referenceNow` defaults to the real current time; tests pin it.
  */
 export function sampleTimeOfDay(
   condition: Record<string, unknown>,

@@ -6,10 +6,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * 0119 seeds the built-in message templates once (#40, finding #197), replacing
- * the per-GET `INSERT … ON CONFLICT DO NOTHING` that resurrected deleted
- * defaults. Each case runs inside a transaction that is rolled back, so the
- * shared test database keeps whatever templates it had.
+ * 0119 seeds the built-in message templates once, replacing the per-GET `INSERT … ON CONFLICT DO
+ * NOTHING` that resurrected deleted defaults.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;

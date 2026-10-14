@@ -27,9 +27,7 @@ const CHROME_ANDROID =
 
 describe('describeDevice', () => {
   it('tells two browsers on the same platform apart', () => {
-    // Регрессия: жадная `.*` в старой регулярке доедала строку до последней
-    // скобки, и каждая сессия показывалась как «Mozilla/5.0 (KHTML, like
-    // Gecko)» — колонка переставала различать устройства, ради чего она есть.
+    // Регрессия: жадная `.*` съедала строку до последней скобки, все сессии выглядели одинаково.
     expect(describeDevice(CHROME_LINUX)).toBe('Chrome 150 · Linux');
     expect(describeDevice(OPERA_LINUX)).toBe('Opera 134 · Linux');
     expect(describeDevice(CHROME_LINUX)).not.toBe(describeDevice(OPERA_LINUX));
@@ -95,8 +93,7 @@ describe('formatPermissionCount', () => {
 });
 
 describe('formatRelative', () => {
-  // Часы фиксируются: без этого «через 30 мин» превращается в «через 29 мин»,
-  // стоит паре миллисекунд уйти между построением метки и вызовом.
+  // Часы фиксируются, иначе «через 30 мин» плавает на миллисекунды.
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-24T12:00:00.000Z'));

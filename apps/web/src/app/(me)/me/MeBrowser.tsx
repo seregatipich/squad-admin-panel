@@ -43,12 +43,9 @@ import {
 const HISTORY_PAGE_SIZE = 20;
 
 /**
- * VIPSUB-5 (#171) self-service page for a logged-in player.
- *
- * Every request goes to `/api/v1/me/*`, which take no player id at all — the
- * subject is the session's own player — so this page structurally cannot show
- * or touch anybody else's data. It is reachable by a session with no panel
- * access, which is why it does not reuse any `(dashboard)` section.
+ * Self-service page for a logged-in player. Every request goes to `/api/v1/me/*`, which take no player id (the subject is the
+ * session's own player), so the page cannot show or touch anybody else's data. Reachable without panel access, hence it reuses
+ * no `(dashboard)` section.
  */
 /**
  * Text for a caught failure: an API answer is shown as the Russian text of its

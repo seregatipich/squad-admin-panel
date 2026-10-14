@@ -899,8 +899,6 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — RBAC', () => {
   });
 });
 
-// BANIP-1: the `ban_subject` selector picks what a ban binds to — EOS/Steam
-// through AdminBan, nick/IP through a `banned_*_rules` row + AdminKick.
 describeIfDb('POST /api/v1/moderation-actions/bulk — ban_subject', () => {
   beforeEach(async () => {
     vi.mocked(sendRconCommandViaWorker).mockReset();

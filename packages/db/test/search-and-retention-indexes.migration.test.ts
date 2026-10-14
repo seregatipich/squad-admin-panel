@@ -3,9 +3,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Issue #52: nickname search is `LIKE '%…%'`, which a plain B-tree cannot
- * serve, reporter lookups had no index, and `processed_events` kept an index
- * nothing queried while its retention delete had none to use.
+ * Before the fix, nickname search is `LIKE '%…%'`, which a plain B-tree cannot serve, reporter lookups had
+ * no index, and `processed_events` kept an index nothing queried while its retention delete had
+ * none to use.
  */
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -19,10 +19,10 @@ async function indexDef(name: string): Promise<string | null> {
 }
 
 /**
- * Plans `query` with sequential scans disabled and the B-tree index on the
- * same column hidden, inside a transaction that is always rolled back: on the
- * near-empty test tables the planner would otherwise pick a full B-tree scan,
- * and the point is that the trigram index can serve the leading wildcard.
+ * Plans `query` with sequential scans disabled and the B-tree index on the same column hidden,
+ * inside a transaction that is always rolled back: on the near-empty test tables the planner would
+ * otherwise pick a full B-tree scan, and the point is that the trigram index can serve the leading
+ * wildcard.
  */
 async function planWithoutBtree(query: string, btreeIndex: string): Promise<string> {
   let plan = '';

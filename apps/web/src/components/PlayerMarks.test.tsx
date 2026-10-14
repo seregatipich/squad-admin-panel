@@ -168,8 +168,7 @@ describe('PlayerMarks', () => {
     expect(await screen.findByText('Активных меток нет')).toBeInTheDocument();
   });
 
-  // #790: a failed reload used to escape `finally`, leaving busy=true forever
-  // and surfacing only as an unhandled rejection.
+  // A failed reload must not escape `finally` and leave busy=true.
   it('stays usable and explains a failed reload after setting a mark', async () => {
     let marksCalls = 0;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

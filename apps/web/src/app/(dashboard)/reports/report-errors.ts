@@ -1,6 +1,5 @@
 import { ApiError, describeHttpError } from '@/lib/api';
 
-/** Russian captions for the API error codes of the report endpoints. */
 const REPORT_ERROR_MESSAGES: Record<string, string> = {
   forbidden: 'Недостаточно прав для этого действия.',
   report_not_found: 'Жалоба не найдена: возможно, она уже удалена.',
@@ -22,9 +21,8 @@ const REPORT_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Russian caption for a failed report request: a known API error code maps to
- * its own sentence, any other API failure to a generic one that keeps the HTTP
- * status, and a non-API failure (network error) to its own message.
+ * Russian caption for a failed report request: a known API error code maps to its own
+ * sentence, any other API failure to a generic one with the HTTP status.
  */
 export function describeReportError(error: unknown): string {
   if (!(error instanceof ApiError)) return describeHttpError(error);

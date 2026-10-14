@@ -29,7 +29,7 @@ export function containerResourceLimits(
 
 /**
  * Replaces a server's squad container with a fresh `docker run` built from
- * its current `server_settings` (#30, finding #320). Ports, max players,
+ * its current `server_settings`. Ports, max players,
  * tickrate and MULTIHOME are baked into the container's arguments when it is
  * created, so restarting an existing container with `containerStart` would
  * silently ignore every PUT /settings change since — and leave it listening on

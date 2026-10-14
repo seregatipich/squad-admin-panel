@@ -10,10 +10,8 @@ interface TagProtectionCardProps {
   clanId: string;
   initialProtected: boolean;
   /**
-   * Whether the viewer holds `can_manage_clans` — the only permission the
-   * PATCH route (`/api/v1/clans/:id/settings`) accepts. Defaults to `true`
-   * so a caller that has not been updated keeps today's optimistic-toggle
-   * behavior (a 401/403 still falls back to the read-only badge below).
+   * Whether the viewer holds `can_manage_clans`, the only permission the PATCH route accepts.
+   * Defaults to `true` (optimistic toggle); a 401/403 still falls back to the read-only badge.
    */
   canToggle?: boolean;
 }
@@ -23,16 +21,13 @@ interface ClanSettingsResponse {
 }
 
 /**
- * Clan-tag-protection toggle (CLAN-5) co-located on the clan detail page.
- * Renders the toggle optimistically for every viewer — the PATCH route
- * (`/api/v1/clans/:id/settings`) is the actual authority on who may flip it
- * (`can_manage_clans`, or the clan's own leader/deputy). A 401/403 response
- * hides the interactive control for the rest of the session and falls back
- * to a read-only status badge, matching the player-card section pattern.
+ * Clan-tag-protection toggle on the clan detail page. Rendered optimistically for every viewer;
+ * the PATCH route (`/api/v1/clans/:id/settings`) decides who may flip it (`can_manage_clans`, or
+ * the clan's leader/deputy). A 401/403 hides the control for the rest of the session and falls
+ * back to a read-only badge.
  *
- * Состояние переключателя всегда продублировано словом рядом с ним: положение
- * тумблера — это цвет и геометрия, а по дизайн-системе (§5) ни то, ни другое
- * не имеет права быть единственным носителем смысла.
+ * Состояние переключателя всегда продублировано словом: тумблер — цвет и геометрия, они не
+ * могут быть единственным носителем смысла.
  */
 export default function TagProtectionCard({
   clanId,

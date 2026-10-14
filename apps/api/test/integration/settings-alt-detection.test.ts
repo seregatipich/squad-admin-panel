@@ -408,7 +408,7 @@ describe('POST/DELETE /api/v1/settings/alt-detection/ignored-ips', () => {
   });
 });
 
-// Regression (#43 finding 334): every write here was gated on the read-only
+// Regression: every write here was gated on the read-only
 // `player:view_ips`, so a role granted only IP history could disable alt
 // detection panel-wide (e.g. ignore 0.0.0.0/0 and ::/0).
 describe('alt-detection writes need player:manage_alt_detection', () => {

@@ -256,12 +256,7 @@ interface AccentPreset {
   label: string;
   accent: string;
   accentInk: string;
-  /**
-   * Переопределения рамп `sky`/`blue`: в `globals.css` они статически
-   * перекинуты на оливу, поэтому без них смена `--color-accent` меняла бы
-   * только ссылки и один активный пункт навигации — кисточка выглядела
-   * сломанной. Оттенки подобраны ступенями от акцента (светлее/темнее).
-   */
+  /** Переопределения рамп `sky`/`blue`: в `globals.css` они статически перекинуты на оливу, иначе смена `--color-accent` меняла бы лишь ссылки. */
   vars: Record<string, string>;
 }
 
@@ -587,10 +582,7 @@ function applyPrefs(prefs: ThemePrefs) {
   for (const [name, value] of Object.entries({ ...radius?.vars, ...font?.vars })) {
     root.style.setProperty(name, value);
   }
-  // Все размеры в панели заданы в rem (Tailwind), поэтому масштаб меняет
-  // размер шрифта на корне: растут и текст, и отступы разом. Раньше значение
-  // писалось на body — оно влияло только на элементы без собственного text-*,
-  // то есть почти ни на что, и кисточка выглядела сломанной.
+  // Размеры в панели заданы в rem, поэтому масштаб ставится на корне: растут и текст, и отступы.
   if (prefs.scale === '1') {
     root.style.removeProperty('font-size');
   } else {

@@ -13,11 +13,8 @@ export interface ProgressLine {
  * replay buffer so a WebSocket that connects mid-install sees what it missed.
  */
 interface InstallProgressBus {
-  /** Buffers the line and delivers it to the server's subscribers. */
   publish(serverId: string, line: ProgressLine): void;
-  /** Subscribes to one server's lines; returns the unsubscribe function. */
   subscribe(serverId: string, cb: (line: ProgressLine) => void): () => void;
-  /** Copy of the buffered lines of one server, oldest first. */
   snapshot(serverId: string): ProgressLine[];
   /**
    * Drops the buffered lines of one server — called when a new install

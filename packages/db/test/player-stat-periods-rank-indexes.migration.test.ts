@@ -3,11 +3,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0143: every per-metric `player_stat_periods` board index ends in
- * `player_id`, so the leaderboard page query (`ORDER BY server_id, <metric>
- * DESC, player_id LIMIT n`, and its mirror for `order=asc`) is an index walk
- * with no sort node. Before the migration the plan needed a (top-N or
- * incremental) sort over the whole board.
+ * Migration 0143: every per-metric `player_stat_periods` board index ends in `player_id`, so the
+ * leaderboard page query (`ORDER BY server_id, <metric> DESC, player_id LIMIT n`, and its mirror
+ * for `order=asc`) is an index walk with no sort node.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -49,8 +47,8 @@ beforeAll(async () => {
     FROM players
     WHERE steam_id64 >= ${STEAM_BASE.toString()}::bigint AND steam_id64 < ${(STEAM_BASE + 100_000n).toString()}::bigint`;
   await sql`ANALYZE player_stat_periods`;
-  // With only a few thousand rows the planner may prefer a seq scan; the test
-  // asks whether an index CAN serve the order, which is what the migration changes.
+  // With only a few thousand rows the planner may prefer a seq scan; the test asks whether an index
+  // CAN serve the order, which is what the migration changes.
   await sql`SET enable_seqscan = off`;
   await sql`SET enable_bitmapscan = off`;
 });

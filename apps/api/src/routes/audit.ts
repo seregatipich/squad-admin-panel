@@ -15,7 +15,6 @@ import { canViewIps } from '../lib/ip-visibility.js';
 export const AUDIT_VERIFY_LOCK_KEY = 'audit:verify-chain:lock';
 /** Upper bound on one verification; the lock expires even if the process dies mid-run. */
 const AUDIT_VERIFY_LOCK_TTL_MS = 10 * 60_000;
-/** Rows read and hashed per keyset page. */
 const AUDIT_VERIFY_BATCH_SIZE = 5_000;
 
 /**
@@ -34,11 +33,10 @@ export const AUDIT_EXACT_COUNT_CAP = 10_000;
 export const AUDIT_MAX_OFFSET = 100_000;
 
 /**
- * Redis key holding the last `GET /api/v1/audit` total as
- * `{ total, isEstimate, newestId }`. The list takes no filters, so there is
- * exactly one total; the key carries no user data and every caller shares it.
- * `newestId` is the newest `audit_log.id` the total was counted at: the log is
- * append-only, so an entry is valid exactly while that is still the newest row.
+ * Redis key holding the last `GET /api/v1/audit` total as `{ total, isEstimate, newestId }`. The list
+ * takes no filters, so one total (no user data) is shared by every caller. `newestId` is the
+ * `audit_log.id` the total was counted at: the log is append-only, so an entry is valid exactly while
+ * that is still the newest row.
  */
 export const AUDIT_TOTAL_CACHE_KEY = 'audit:list:total';
 /** How long a cached total is kept; a new audit row invalidates it sooner. */
@@ -89,7 +87,7 @@ const listQuery = z
   });
 
 /**
- * Optional external anchor for `verify-chain` (#1064): the `head` a previous
+ * Optional external anchor for `verify-chain`: the `head` a previous
  * run returned and the operator recorded outside the database. Both or neither.
  */
 const verifyChainQuery = z
@@ -145,7 +143,6 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         .from(auditLog)
         .where(cursor === undefined ? undefined : lt(auditLog.id, BigInt(cursor)))
         .orderBy(desc(auditLog.id))
-        // One extra row tells whether a next page exists.
         .limit(page_size + 1)
         .offset(cursor === undefined ? (page - 1) * page_size : 0);
       const hasMore = rows.length > page_size;
@@ -169,14 +166,10 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * {@link countAuditLog} behind a Redis cache: the list is polled every few
-   * seconds by every open tab, and the count (up to
-   * {@link AUDIT_EXACT_COUNT_CAP} rows) would otherwise run on each poll. The
-   * entry is served only while the newest `audit_log.id` (an index lookup) is
-   * the one it was counted at, so `total` is never stale: the first row
-   * appended after it was cached makes the next request count again. The
-   * entry also expires after {@link AUDIT_TOTAL_CACHE_TTL_SECONDS}. A Redis
-   * failure only costs the cache: the count is computed and served anyway.
+   * {@link countAuditLog} behind a Redis cache: the list is polled every few seconds by every open
+   * tab. The entry is served only while the newest `audit_log.id` (an index lookup) is the one it was
+   * counted at, so `total` is never stale; it also expires after {@link AUDIT_TOTAL_CACHE_TTL_SECONDS}.
+   * A Redis failure only costs the cache: the count is computed and served anyway.
    */
   async function auditTotal(): Promise<AuditTotal> {
     const newestId = await newestAuditId();
@@ -210,7 +203,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
   }
 
   /**
-   * `total` for the audit list (#94): the whole log, so a client can page past
+   * `total` for the audit list: the whole log, so a client can page past
    * the first `page_size` rows. The list is polled every few seconds, and an
    * exact `count(*)` over the ever-growing append-only `audit_log` costs a
    * full scan per poll, so rows are counted exactly only up to
@@ -236,10 +229,10 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
    * transaction (a consistent snapshot, `created_at::text` rendered in UTC as
    * the trigger hashes it), yields the event loop between pages, and runs
    * one verification at a time: a concurrent call answers
-   * `409 verify_in_progress` (#36). The response carries the verified `head`
+   * `409 verify_in_progress`. The response carries the verified `head`
    * (last row id and hash) to record outside the database; passing it back as
    * `anchor_id` + `anchor_hash` later also detects a truncated tail or a
-   * rewritten history (`reason: 'anchor'`, #1064).
+   * rewritten history (`reason: 'anchor'`).
    */
   fast.get(
     '/api/v1/audit/verify-chain',

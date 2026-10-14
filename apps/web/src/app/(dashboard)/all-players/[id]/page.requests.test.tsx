@@ -118,7 +118,6 @@ describe('player card requests', () => {
     expect(requested.some((url) => url.startsWith('/api/v1/chat/messages'))).toBe(false);
     expect(requested.some((url) => url.includes('/bonuses'))).toBe(false);
     expect(requested.some((url) => url.includes('/alts'))).toBe(false);
-    // Before the lazy tabs this card fired 30+ reads on open.
     expect(requested.length).toBeLessThanOrEqual(8);
   });
 

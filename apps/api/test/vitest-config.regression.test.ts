@@ -1,13 +1,9 @@
-// regression: parallel test files once raced on a shared DB + shared Redis, causing
-// flaky failures, so file parallelism was disabled. Each isolated file now gets
-// its own worker database name and a Redis logical DB keyed by its pool slot
-// (see worker-setup.ts), and each integration test clones its own database (see
-// harness.ts), so parallelism is safe. The worker database is cloned before the
-// file loads only when the file names it; every other file defers the clone to
-// ensureWorkerDatabase(), which saves a clone + drop for most files. These
-// invariants keep tests within a file sequential, provision and release the
-// file-level resources, sweep interrupted-run orphans, and bound worker count so
-// parallel clones do not exhaust Postgres connections.
+// Parallel test files must not race on a shared DB + Redis: each isolated file gets its own worker database name
+// and a Redis logical DB keyed by its pool slot (worker-setup.ts), and each integration test clones its own database
+// (harness.ts). The worker database is cloned before the file loads only when the file names it; every other file
+// defers the clone to ensureWorkerDatabase(). These invariants keep tests within a file sequential, provision and
+// release the file-level resources, sweep interrupted-run orphans, and bound worker count so parallel clones do
+// not exhaust Postgres connections.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';

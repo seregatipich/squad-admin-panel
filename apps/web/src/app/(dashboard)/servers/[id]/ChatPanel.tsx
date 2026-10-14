@@ -12,7 +12,6 @@ export const ChatPanel = memo(function ChatPanel({
   canBan = false,
 }: {
   serverId: string;
-  /** Shows a «Забанить ник» button per message author. Hidden without the 'ban' squad permission. */
   canBan?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -27,10 +26,8 @@ export const ChatPanel = memo(function ChatPanel({
   );
   useLiveSubscription('chat.message', onChat);
 
-  // Depends on the last message's id, not messages.length: once the buffer
-  // hits CHAT_LOG_CAP (chat-log.ts), appendChatMessage slices it back down to
-  // the same length on every new message, so a length-only dependency would
-  // stop firing and the panel would appear frozen on an active server.
+  // Depends on the last message id, not messages.length: once the buffer hits CHAT_LOG_CAP its
+  // length stops changing and a length-only dependency would freeze the panel.
   const lastMessageId = messages.at(-1)?.id;
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll follows the last message id, not its own use inside the effect
   useEffect(() => {

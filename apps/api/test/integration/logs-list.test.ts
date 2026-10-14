@@ -136,8 +136,6 @@ describe('GET /api/v1/logs', () => {
     expect(body.entries[0]?.id).toMatch(/^\d+-\d+$/);
   });
 
-  // Regression (#186): filters used to run after COUNT, so a run of more than
-  // `limit` non-matching entries hid every later match and froze the live tail.
   it('finds matches behind more than `limit` non-matching entries on the initial load', async () => {
     await seed([{ source: 'api', level: 'error', msg: 'old-error' }]);
     await seed(

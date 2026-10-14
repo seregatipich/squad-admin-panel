@@ -43,7 +43,7 @@ const privilegeCost = z.object({
   days: z.number().int().min(1).max(PRIVILEGE_DAYS_MAX),
   price: z.number().int().min(0).max(PRIVILEGE_PRICE_MAX),
 });
-// No API, worker or web screen reads this catalog yet (#349), so the field is
+// No API, worker or web screen reads this catalog yet, so the field is
 // kept for response compatibility but bounded: an unbounded record would bloat
 // the row and every audit snapshot up to the 1 MB body limit.
 const privilegeCosts = z
@@ -180,7 +180,7 @@ const settingsEconomyRoutes: FastifyPluginAsync = async (app) => {
       // invalid (granted panel_access, or deleted) — otherwise a caller with
       // can_manage_economy but not can_edit_roles could get permanently
       // locked out of unrelated economy edits (e.g. only k_online) with no
-      // way to fix the reward role themselves (finding #347). worker-seed-
+      // way to fix the reward role themselves. worker-seed-
       // reward re-validates the saved role on every tick regardless.
       const changesSeedReward =
         body.seed_reward_role_id !== undefined ||

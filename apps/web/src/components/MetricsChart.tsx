@@ -34,12 +34,7 @@ function defaultFormat(v: number): string {
 /** Служебный ярлык над значением — единственное место, где §1 разрешает капслок. */
 const LABEL_CLASS = 'text-2xs uppercase tracking-[0.1em] text-ink-3';
 
-/**
- * Карточка одной метрики: ярлык, текущее значение и линия за период.
- *
- * Цвет линии приходит пропсом и различает соседние метрики, а не оценивает их
- * (§5); оценку даёт шкала слева.
- */
+/** Карточка одной метрики: ярлык, текущее значение и линия за период; цвет линии различает метрики, а не оценивает их (§5). */
 export function MetricsChart({ points, label, unit, color, maxY, formatValue }: Props) {
   const fmt = formatValue ?? defaultFormat;
 

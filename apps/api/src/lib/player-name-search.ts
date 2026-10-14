@@ -9,22 +9,19 @@ import { containsPattern } from './sql-like.js';
  * name in their history contains `query` — the one nickname search the chat
  * archive, event journal, votes and combat-event routes share.
  *
- * The query goes through `normalizePlayerName`, exactly like the stored
- * `canonical_name_normalized`/`name_normalized` columns, so a search typed
- * with a clan tag or doubled spaces (`[TAG]  Nick`) still matches (audit
- * #118/#138).
+ * The query goes through `normalizePlayerName`, like the stored
+ * `canonical_name_normalized`/`name_normalized` columns, so a search typed with a
+ * clan tag or doubled spaces (`[TAG]  Nick`) still matches.
  *
- * The matching ids stay in a subquery instead of being loaded into Node and
- * bound one parameter per id: a short query on a large database used to
- * exceed Postgres' 65 535 bind-parameter limit and answer 500 (audit
- * #117/#118/#138). The subquery is an `= ANY(ARRAY(...))`, evaluated once
- * into an array the filtered table's player index probes, rather than an
- * `IN (subquery)` semi-join: for a name shared by thousands of players the
- * planner picked a nested loop over the whole feed (1.4 s vs 0.16 s for a
- * 1 100-player match on 2M combat rows, 6.5 s on a 5M-row event journal),
- * and for a rare name both forms take the same few milliseconds. The substring `LIKE` is served by the `gin_trgm_ops`
- * indexes on both columns (migration `0126_player_search_and_report_indexes`) for
- * queries of three or more characters.
+ * The matching ids stay in a subquery instead of being bound one parameter per
+ * id, which on a large database exceeded Postgres' 65 535 bind-parameter limit.
+ * It is an `= ANY(ARRAY(...))`, evaluated once into an array the filtered table's
+ * player index probes, rather than an `IN (subquery)` semi-join: for a name
+ * shared by thousands of players the planner picked a nested loop over the whole
+ * feed (1.4 s vs 0.16 s on 2M combat rows), and for a rare name both take the
+ * same few milliseconds. The substring `LIKE` is served by the `gin_trgm_ops`
+ * indexes on both columns (migration `0126_player_search_and_report_indexes`)
+ * for queries of three or more characters.
  *
  * @param column - The player-id column to filter (e.g. `chatMessages.playerId`); a
  *   `text` column such as `events.actor_id` is compared with the ids cast to text.

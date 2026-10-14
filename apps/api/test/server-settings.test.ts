@@ -89,7 +89,6 @@ describe('PUT /api/v1/servers/:id/settings', () => {
     expect(body.max_players).toBe(60);
     expect(body.tickrate).toBe(40);
 
-    // verify DB was actually updated
     const row = await h.db.query.serverSettings.findFirst({
       where: eq(serverSettings.serverId, serverId),
     });
@@ -101,15 +100,12 @@ describe('PUT /api/v1/servers/:id/settings', () => {
       resource: 'server',
       targetId: serverId,
     });
-    // #331: before/after used to be absent from config.audit-based writes;
-    // a security-sensitive change (ports, resource limits) could not be
-    // reconstructed from audit_log alone.
+    // before/after must be recorded: ports and resource limits are security-sensitive and must be reconstructible from audit_log.
     expect(audit.beforeSnapshot).toMatchObject({ max_players: 80, tickrate: 50 });
     expect(audit.afterSnapshot).toMatchObject({ max_players: 60, tickrate: 40 });
   });
 
-  // #330: server_settings.multihome is a Postgres `inet` column; a non-IP
-  // value used to reach the UPDATE and 500 there instead of 400ing.
+  // server_settings.multihome is a Postgres `inet` column; a non-IP value must 400, not reach the UPDATE and 500.
   it('rejects a non-IP multihome value → 400', async () => {
     const serverId = await seedServer({ slug: 'settings-bad-multihome', status: 'stopped' });
     const cookie = await loginAsOwner(h);
@@ -186,7 +182,7 @@ describe('PUT /api/v1/servers/:id/settings', () => {
     expect(body.error).toBe('port_conflict');
   });
 
-  // #53 (#1186): these knobs never reached `docker run`; a 200 told the
+  // These knobs never reached `docker run`; a 200 told the
   // operator a memory/CPU limit was in force on an unlimited container.
   it('rejects never-applied resource limits → 400 and leaves the row untouched', async () => {
     const serverId = await seedServer({ slug: 'settings-resource-running', status: 'running' });
@@ -216,7 +212,7 @@ describe('PUT /api/v1/servers/:id/settings', () => {
     expect(row?.extraArgs).toBe('');
   });
 
-  // #157: memory and PID limits are applied to the container at creation.
+  // memory and PID limits are applied to the container at creation.
   describe('resource limits (#157)', () => {
     async function putSettings(serverId: string, payload: object) {
       return h.app.inject({
@@ -362,7 +358,7 @@ describe('PUT /api/v1/servers/:id/settings', () => {
     expect((res.json() as { max_players: number }).max_players).toBe(90);
   });
 
-  // #53 (#1187): multihome becomes the RCONIP=/MULTIHOME= launch arguments.
+  // multihome becomes the RCONIP=/MULTIHOME= launch arguments.
   it('rejects a non-IP multihome → 400 and accepts an IP literal → 200', async () => {
     const serverId = await seedServer({ slug: 'settings-multihome', status: 'stopped' });
     const cookie = await loginAsOwner(h);
@@ -409,7 +405,7 @@ describe('PUT /api/v1/servers/:id/settings', () => {
     expect(ufwCalls).toContainEqual({ action: 'add', port: 7799, proto: 'udp' });
   });
 
-  // Regression (#43 finding 323): old rules were removed before the new ones
+  // Regression: old rules were removed before the new ones
   // were added and before the DB was written, so a failing `add` left the old
   // ports closed, some new ones open and server_settings on the old ports.
   it('keeps the old ports open and rolls back added rules when a ufw add fails', async () => {
@@ -521,9 +517,7 @@ describe('PATCH /api/v1/servers/:id', () => {
       resource: 'server',
       targetId: serverId,
     });
-    // #331: PATCH /servers/:id used to audit only the action, with no
-    // before/after — the license key itself must stay redacted even now
-    // that the snapshot exists.
+    // PATCH /servers/:id must audit before/after; the license key itself must stay redacted in the snapshot.
     expect(audit.beforeSnapshot).toMatchObject({ display_name: 'Test patch-meta' });
     expect(audit.afterSnapshot).toMatchObject({ display_name: 'New Name', tags: ['pvp', 'ru'] });
     expect(audit.afterSnapshot).not.toHaveProperty('license_key');

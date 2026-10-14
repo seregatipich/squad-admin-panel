@@ -58,7 +58,6 @@ import { CrownGlyph } from './squad-crown';
 
 const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
 
-/** Профиль из `GET /api/v1/players/:id` — поля нужные шапке карточки. */
 interface ProfilePlayer {
   steam_id64: string | null;
   canonical_name: string;
@@ -125,7 +124,6 @@ const PRESENCE_RANGES = [
 ] as const;
 type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
 
-/** Тон бордера метки по severity: 3+ — крит, 2 — warn, ниже — нейтральный акцент. */
 function markToneClass(severity: number): string {
   if (severity >= 3) return 'border-l-crit text-crit-ink';
   if (severity === 2) return 'border-l-warn text-warn-ink';
@@ -133,17 +131,14 @@ function markToneClass(severity: number): string {
 }
 
 /**
- * Карточка игрока по клику в живом составе: крупные действия с подписями
- * вместо ряда голых значков, метки, боевая сводка и последние наказания с
- * автором — всё то, ради чего раньше приходилось уходить в досье. Сама
- * карточка не выполняет действий: предупреждение/кик/бан передаёт выше в
- * `QuickModerationDialog`, сообщение — в `DirectMessageModal`, чтобы вся
- * модерация шла по одному проверенному пути.
+ * Карточка игрока по клику в живом составе: крупные действия с подписями, метки, боевая
+ * сводка и последние наказания с автором. Сама карточка действий не выполняет:
+ * предупреждение/кик/бан передаёт выше в `QuickModerationDialog`, сообщение — в
+ * `DirectMessageModal`, чтобы вся модерация шла по одному проверенному пути.
  *
- * Досье, метки и журнал догружаются лениво при открытии и по-отдельности:
- * каждая секция, не сумевшая загрузиться (нет `player:view`, игрок не
- * сопоставлен), просто не показывается — карточка остаётся рабочей. Боевые
- * вкладки без флага роли `combat_view` не показываются и не запрашиваются.
+ * Досье, метки и журнал догружаются лениво и по отдельности: секция, не сумевшая загрузиться,
+ * просто не показывается. Боевые вкладки без флага роли `combat_view` не показываются и не
+ * запрашиваются.
  */
 export function PlayerActionCard({
   player,
@@ -156,7 +151,6 @@ export function PlayerActionCard({
   onQuickAction,
   onMessage,
 }: {
-  /** `null`, пока карточка закрыта. */
   player: RosterPlayer | null;
   /** Сервер, с ростера которого открыта карточка, — для приоритета бана этого сервера. */
   serverId: string;
@@ -177,7 +171,6 @@ export function PlayerActionCard({
   onMessage: (player: RosterPlayer) => void;
 }) {
   const playerId = player?.player_id ?? null;
-  // По клику на ник оператор ждёт сразу историю наказаний — она и открыта.
   const [tab, setTab] = useState<CardTab>('history');
   const [tabPlayerId, setTabPlayerId] = useState(playerId);
   if (tabPlayerId !== playerId) {
@@ -185,7 +178,6 @@ export function PlayerActionCard({
     setTab('history');
   }
   const [presenceRange, setPresenceRange] = useState<PresenceRange>(PRESENCE_DEFAULT_RANGE);
-  // Вкладка «История» перечитывается, когда разбан поменял журнал под открытой карточкой.
   const [historyVersion, setHistoryVersion] = useState(0);
   const [unbanOpen, setUnbanOpen] = useState(false);
   const [unbanReason, setUnbanReason] = useState('');
@@ -202,7 +194,6 @@ export function PlayerActionCard({
   const marksRead = useCachedResource<{ items?: PlayerMark[] }>(
     playerPath && `${playerPath}/marks?include_cleared=true`,
   );
-  // Свежий активный бан — «Разбанить» и плашка показываются, только когда он реально есть.
   const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
     playerId && activeBansPath(playerId),
   );
@@ -252,7 +243,6 @@ export function PlayerActionCard({
   const canBanNick = panelPermissions.includes('mod:ban_temp');
   const hasActions =
     target !== null && (abilities.warn || abilities.kick || abilities.ban || canChat || showUnban);
-  // Без сопоставленного профиля вкладки с данными досье бессмысленны.
   const visibleTabs = TABS.filter((t) => {
     if (t.id === 'chat') return canViewEvents;
     if (COMBAT_TABS.has(t.id)) return canViewCombat;
@@ -305,8 +295,7 @@ export function PlayerActionCard({
             failed={marksRead.error !== null}
             canEdit={canFlags}
             onChanged={() => {
-              // Метки изменены действием — свежий ответ не должен
-              // прийти из кэша, который грел hover-префетч.
+              // Метки изменены действием — свежий ответ не должен прийти из кэша, который грел hover-префетч.
               invalidateReadCache(`/api/v1/players/${panelPlayerId}/marks`);
               void marksRead.refresh();
             }}
@@ -348,8 +337,6 @@ export function PlayerActionCard({
   ];
 
   return (
-    // Выдвижная панель справа: недельный график и история наказаний под рукой,
-    // а состав сервера остаётся виден слева за подложкой.
     <Modal
       open
       onClose={onClose}
@@ -363,8 +350,6 @@ export function PlayerActionCard({
         <div className="flex items-center gap-3">
           <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface text-ink-2">
             {profile?.avatar_url ? (
-              // Аватар из Steam CDN: домен уже разрешён в next.config, но
-              // img здесь проще, чем возня с sizes для 64px.
               // biome-ignore lint/performance/noImgElement: external avatar, small thumbnail
               <img
                 src={profile.avatar_url}
@@ -736,7 +721,6 @@ export function PlayerActionCard({
   );
 }
 
-/** Маленькая плашка «значение + подпись» для блока онлайна. */
 function StatPill({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-ctl border border-line bg-raised px-2.5 py-2 text-center">
@@ -766,7 +750,6 @@ function PresenceChart({
 }: {
   series: PresenceDay[];
   range: PresenceRange;
-  /** Серия не загрузилась. */
   failed: boolean;
   onRetry: () => void;
   onRangeChange: (value: string) => void;
@@ -841,7 +824,6 @@ function PresenceChart({
   );
 }
 
-/** Серая корона рядом с подписью «командир отряда» в шапке карточки. */
 function SquadLeaderMark() {
   return (
     <span role="img" aria-label="Командир отряда" className="inline-flex text-ink-2">
@@ -919,7 +901,6 @@ function MarksPanel({
 }: {
   playerId: string;
   marks: PlayerMark[];
-  /** Список меток не загрузился — вместо «Активных меток нет» показывается ошибка. */
   failed: boolean;
   canEdit: boolean;
   onChanged: () => void;
@@ -957,7 +938,6 @@ function MarksPanel({
       onChanged();
     } catch (e) {
       setError(describeMarkError(e));
-      // Метку уже поставили в другом окне — на экране устаревший список.
       if (isStaleMarkError(e)) {
         setTypeId(null);
         onChanged();

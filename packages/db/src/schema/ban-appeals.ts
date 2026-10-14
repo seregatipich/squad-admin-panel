@@ -15,31 +15,8 @@ import { moderationActions } from './moderation-actions.js';
 import { players } from './players.js';
 
 /**
- * Ban-appeal portal queue (MOD-5, #62). A row is created by an anonymous,
- * unauthenticated submission to `POST /api/v1/public/appeals` — a banned
- * player has no panel session by definition — and worked through the panel
- * queue gated on `mod:unban`.
- *
- * {@link playerId} is nullable on purpose: the portal accepts a submission for
- * any SteamID64, including one the panel has never seen, so the response
- * cannot be used to enumerate which SteamIDs are banned. Resolution is
- * best-effort at submit time, and approving an appeal without a resolved
- * player simply has no bans to revert.
- *
- * The tracking token is the applicant's only handle on the appeal: it is
- * returned once at submission and is the sole key to the public status page.
- * Only its sha256 hex ({@link trackingTokenHash}) is stored (migration 0134);
- * {@link trackingToken} is the legacy plaintext column, always NULL — a
- * trigger hashes and clears any plaintext a previous release still writes —
- * and will be dropped in a later release. {@link submitterIp} is cleared by
- * `worker-event-partition`'s retention sweep.
- * {@link decisionNote} is shown to the applicant through that page;
- * {@link internalNote} never leaves the panel.
- *
- * The partial unique index keys on `steam_id64` rather than `player_id`
- * because `player_id` is nullable (NULLs never collide, so it would not stop
- * spam for unresolved SteamIDs) — one open appeal per SteamID64, mirroring
- * `whitelist_applications_pending_steam_unique_idx`.
+ * Ban-appeal portal queue. Resolution is best-effort at submit time, and approving an appeal
+ * without a resolved player simply has no bans to revert.
  */
 export const banAppeals = pgTable(
   'ban_appeals',

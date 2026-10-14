@@ -46,7 +46,7 @@ const serverUpdateRoutes: FastifyPluginAsync = async (app) => {
 
       // The depot is one volume mounted into every Squad container, so this
       // "per-server" update rewrites the install under every server on the
-      // host (#20). Refuse while any other container server is live. The check
+      // host. Refuse while any other container server is live. The check
       // runs after the lock is taken because /start, /restart and /install
       // refuse while it is held, so a server stopped now stays down until the
       // update ends.

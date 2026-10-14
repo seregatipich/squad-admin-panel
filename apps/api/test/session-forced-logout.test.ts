@@ -138,7 +138,7 @@ async function connectWs(
 }
 
 async function closeWs(ws: WebSocket): Promise<void> {
-  // A socket the server already closed (the #12 revocation paths) has emitted
+  // A socket the server already closed (the revocation paths) has emitted
   // its 'close' event; waiting for another one would hang.
   if (ws.readyState === WebSocket.CLOSED) return;
   ws.close();

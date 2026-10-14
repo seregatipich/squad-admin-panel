@@ -139,8 +139,7 @@ describe('ServerBar', () => {
     unmount();
   });
 
-  // #791: the bar sits in the shared layout, so its live handlers run on every
-  // page and every rcon.status tick used to refetch the whole server list.
+  // The bar sits in the shared layout: rcon.status ticks must not refetch the whole list.
   it('patches the player count from rcon.status without refetching', async () => {
     respondWith(SERVERS);
     renderBar();

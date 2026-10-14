@@ -235,12 +235,8 @@ describe('/api/v1/depot', () => {
     await h.redis.del('depot:updating');
   });
 
-  // Regression (Wave 11 clarification of #45 / SRV-6, depot workflow #44):
-  // the dashboard modal used to POST the operator's server-stop selection under
-  // the wrong key `stop_server_ids`. The non-strict body schema silently dropped
-  // it, `server_ids` defaulted to [], and the depot was rewritten while those
-  // servers were still running. The body schema is now `.strict()`, so the old
-  // mismatched payload is rejected loudly instead of being a silent no-op.
+  // Regression: the dashboard modal posted the stop selection as `stop_server_ids`; the body schema is now `.strict()`, so the mismatched
+  // payload is rejected instead of silently rewriting the depot while those servers were still running.
   it('POST /depot/update rejects the legacy stop_server_ids body with 400', async () => {
     await h.redis.del('depot:updating');
     const cookie = await loginAsOwner(h);
@@ -362,7 +358,6 @@ describe('audit plugin', () => {
 
   it('writes an audit row even when an authenticated request returns 4xx', async () => {
     const cookie = await loginAsOwner(h);
-    // An empty body fails validation: 400, no role is created.
     const since = await auditLogMark(h.db);
     const res = await h.app.inject({
       method: 'POST',

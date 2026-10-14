@@ -11,10 +11,9 @@ import { hasPgErrorCode, PG_UNIQUE_VIOLATION } from '../lib/pg-errors.js';
 const INTEGRATION_PERMISSION = 'integration:manage' as const;
 
 /**
- * The only mapping source that exists today. Leaderboard-driven Discord roles
- * (top-kills, playtime tiers) are a post-STATS-3 extension and will introduce
- * their own stored source value; until then this is synthesised rather than
- * persisted so the wire contract can grow without a migration.
+ * The only mapping source that exists today. Leaderboard-driven Discord roles are a later extension
+ * with their own stored source value; until then this is synthesised rather than persisted so the
+ * wire contract can grow without a migration.
  */
 const MAPPING_SOURCE = 'panel_role' as const;
 
@@ -49,13 +48,11 @@ function serialize(row: DiscordRoleMappingRow, roleName: string | null) {
 }
 
 /**
- * CRUD over `discord_role_mappings` plus the manual reconcile trigger
- * (DISCORD-5, #152). Every route is gated on the existing catalogue key
- * `integration:manage`; mutations declare `config.audit` so `plugins/audit.ts`
- * persists them, and set `req.auditSnapshots` so the row's before/after state
- * (which panel role maps to which Discord role) survives in the audit log even
- * after a delete. Kept out of `integrations-discord.ts` so the mutating routes
- * fall under the `audit-coverage` static guard's import list.
+ * CRUD over `discord_role_mappings` plus the manual reconcile trigger. Every route is gated on the
+ * catalogue key `integration:manage`; mutations declare `config.audit` and set `req.auditSnapshots`
+ * so the row's before/after state (which panel role maps to which Discord role) survives in the
+ * audit log even after a delete. Kept out of `integrations-discord.ts` so the mutating routes fall
+ * under the `audit-coverage` static guard's import list.
  */
 const integrationsDiscordRoleMappingsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

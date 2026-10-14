@@ -1,5 +1,5 @@
 /**
- * Audit #333: private LAN addresses are an allowed RCON host by default, but an
+ * Private LAN addresses are an allowed RCON host by default, but an
  * operator can narrow them with `EXTERNAL_HOST_PRIVATE_ALLOWLIST`.
  */
 import { serverCredentials, servers } from '@squad/db/schema';

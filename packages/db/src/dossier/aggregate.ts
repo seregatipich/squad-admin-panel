@@ -3,7 +3,7 @@ import type postgres from 'postgres';
 import type { CombatEventType } from '../schema/combat-events.js';
 
 /**
- * DOSSIER-2 (#189): per-weapon and per-vehicle dossier aggregation.
+ * Per-weapon and per-vehicle dossier aggregation.
  *
  * Two update paths keep the three aggregate tables (`player_weapon_stats`,
  * `player_vehicle_stats`, `player_vehicle_kills`) current:

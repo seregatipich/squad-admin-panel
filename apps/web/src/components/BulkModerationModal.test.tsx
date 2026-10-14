@@ -300,9 +300,7 @@ describe('BulkModerationModal', () => {
     expect(screen.getByLabelText('Причина')).toBeInTheDocument();
   });
 
-  // Regression: LivePlayers rebuilds the targets array on every render (its
-  // "time on server" column re-renders once a second), so a reset keyed on the
-  // array identity wiped whatever the operator was typing.
+  // Regression: LivePlayers rebuilds the targets array every render (a once-a-second column), so a reset keyed on array identity wiped the typing.
   it('keeps the typed reason when the parent re-renders with an equal targets array', () => {
     const { rerender } = render(
       <BulkModerationModal
@@ -327,9 +325,7 @@ describe('BulkModerationModal', () => {
     expect(screen.getByRole('button', { name: 'Далее' })).toBeEnabled();
   });
 
-  // Regression: LivePlayers clears its selection from `onApplied`, so `targets`
-  // is already empty by the time the result screen renders. Names have to come
-  // from the batch that was submitted, not from the live selection.
+  // Regression: LivePlayers clears its selection from `onApplied`, so names must come from the submitted batch, not the live selection.
   it('names failed targets on the result screen after the parent cleared the selection', async () => {
     vi.stubGlobal(
       'fetch',
@@ -460,8 +456,7 @@ describe('BulkModerationModal', () => {
     expect(screen.getByLabelText('Введите количество целей')).toBeInTheDocument();
   });
 
-  // #764: on the server page `/api/v1/me` can land after the roster, so the
-  // modal mounts with no keys and only later learns what the caller may do.
+  // On the server page `/api/v1/me` can land after the roster, so the modal mounts with no keys and learns permissions later.
   it('derives the default action and ban length from permissions that arrive after mount', async () => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) =>
       Promise.resolve(bulkResponse({ requested: 3, applied: 3, failed: 0, results: [] })),

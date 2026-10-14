@@ -12,9 +12,9 @@ import {
   WS_CLOSE_TRY_AGAIN_LATER,
 } from '../lib/ws-stream-limit.js';
 
-/** Live log sockets one caller may hold open at once (#1298). */
+/** Live log sockets one caller may hold open at once. */
 export const LOG_STREAMS_PER_CALLER = 4;
-/** Live log sockets this API process holds open at once (#1298). */
+/** Live log sockets this API process holds open at once. */
 const LOG_STREAMS_TOTAL = 32;
 
 /**
@@ -27,16 +27,16 @@ const LOG_STREAMS_TOTAL = 32;
  *   {"error": string}          — terminal
  *   {"done": true}             — follow ended cleanly
  *
- *   {"error": "too_many_streams"} — terminal, close code 1013 (#1298)
+ *   {"error": "too_many_streams"} — terminal, close code 1013
  *
  * Query params:
  *   ?lines=<N>  — initial backfill (default 200, max 5000)
  *
  * The container's stdout is the same content as `SquadGame.log`, including
  * player IPs (`AddClientConnection … RemoteAddr`), so the stream needs
- * `server:download_logs` like the log-file routes, not just `server:view`
- * (#1239). Every socket costs a root `docker logs --follow` process on the
- * bridge, so sockets are capped per caller and per process (#1298).
+ * `server:download_logs` like the log-file routes, not just `server:view`.
+ * Every socket costs a root `docker logs --follow` process on the
+ * bridge, so sockets are capped per caller and per process.
  */
 const serverLogsRoutes: FastifyPluginAsync = async (app) => {
   const logStreams = createStreamLimiter({
@@ -96,7 +96,7 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
             return;
           }
 
-          // #296: an external server (runtime='external') is marked
+          // An external server (runtime='external') is marked
           // 'running' at creation and has no panel-managed container, so the
           // `installed` check below would pass and this would ask the bridge
           // to follow logs for a container that was never created.
@@ -179,7 +179,7 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
       });
 
       // A viewer that stops reading is dropped rather than buffering the
-      // container's log stream in the API process (#1297).
+      // container's log stream in the API process.
       function safeSend(payload: unknown) {
         if (closed) return;
         try {

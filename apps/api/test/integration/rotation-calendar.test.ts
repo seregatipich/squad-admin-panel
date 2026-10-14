@@ -113,9 +113,7 @@ describe('ROT-4 rotation calendar API', () => {
     expect(response.statusCode).toBe(201);
     const body = response.json<{ id: string; warnings: Array<{ type: string }> }>();
     expect(body.warnings).toEqual([expect.objectContaining({ type: 'depot_update_window' })]);
-    // #316: writeAuditEntry used to run before reply.code(201), recording
-    // statusCode 200 in the immutable hash chain for a route that actually
-    // replied 201.
+    // The audit entry must record statusCode 201, the status the route replies with.
     const audit = await assertAuditRow(h, {
       action: 'server.rotation_schedule.create',
       resource: 'rotation_schedule',
@@ -124,9 +122,7 @@ describe('ROT-4 rotation calendar API', () => {
     expect(audit.statusCode).toBe(201);
   });
 
-  // #314: an unbounded ?from/?to window let a caller request the server's
-  // entire match history in one response; the schema now rejects a window
-  // wider than the configured maximum and from > to.
+  // ?from/?to windows wider than the configured maximum, or with from > to, are rejected.
   it('rejects a calendar window wider than 90 days', async () => {
     const cookie = await loginAsOwner(h);
     const response = await h.app.inject({
@@ -147,10 +143,8 @@ describe('ROT-4 rotation calendar API', () => {
     expect(response.statusCode).toBe(400);
   });
 
-  // #312: rescheduling an already-executed one-off entry used to leave
-  // lastExecutedAt set, so worker-scheduler's resolveDueRotationSchedule
-  // (which skips any entry with lastExecutedAt !== null) would never fire it
-  // again — the calendar showed it as "planned" with no error.
+  // Rescheduling an executed one-off entry must clear lastExecutedAt, which worker-scheduler's
+  // resolveDueRotationSchedule uses to skip entries, or the entry would never fire again.
   it('resets lastExecutedAt when an already-executed entry is rescheduled', async () => {
     const cookie = await loginAsOwner(h);
     const created = await h.app.inject({
@@ -216,7 +210,7 @@ describe('ROT-4 rotation calendar API', () => {
     });
   });
 
-  // Regression (#43 finding 313): the read loaded every schedule row ever
+  // Regression: the read loaded every schedule row ever
   // written and re-queried depot:updating once per row.
   it('limits entries to the range and loads warning inputs once per request', async () => {
     const serverId = uuidv7();
@@ -291,7 +285,7 @@ describe('ROT-4 rotation calendar API', () => {
     }
   });
 
-  // Same root cause as #43 findings 311/327: the worker never runs an entry
+  // The worker never runs an entry
   // whose `last_executed_at` is set, so moving an executed entry must clear it.
   it('clears the cursor of an executed entry moved to a new time', async () => {
     const entryId = uuidv7();

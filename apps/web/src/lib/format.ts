@@ -74,7 +74,7 @@ const DATE_INPUT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /**
  * Converts an `<input type="date">` value into the ISO bound of that day in
  * the browser's time zone — the zone every panel timestamp is rendered in, so
- * a filter "с 01.09" keeps exactly the rows the table labels 01.09 (#462).
+ * a filter "с 01.09" keeps exactly the rows the table labels 01.09.
  *
  * @param value `YYYY-MM-DD` as produced by a date input; empty means no bound.
  * @param endOfDay `true` for the inclusive upper bound (23:59:59.999 local).

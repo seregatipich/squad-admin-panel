@@ -15,7 +15,7 @@ import {
 } from './harness.js';
 
 /**
- * Issue #11: values that end up in Admins.cfg (role names, assignment
+ * Values that end up in Admins.cfg (role names, assignment
  * comments, clan names) must be rejected by the API when they would change
  * the file's line structure, and accepted when they are ordinary text.
  */

@@ -2,11 +2,10 @@ import { ApiError } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 
 /**
- * Pure helpers for the ROT-3 current/next-map widget (`MapWidget`). Kept
+ * Pure helpers for the current/next-map widget (`MapWidget`). Kept
  * side-effect-free and framework-free so they're trivial to unit test.
  */
 
-/** Minimal shape of a picked/resolved layer needed to gate the deprecated-layer confirm. */
 export interface DeprecationGate {
   deprecated: boolean;
 }
@@ -38,7 +37,6 @@ export function canSubmitLayer(layer: DeprecationGate | null, confirmChecked: bo
   return true;
 }
 
-/** Case-insensitive substring filter over the layer catalog picker's search box. */
 export function filterLayers<T extends { name: string }>(rows: T[], query: string): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return rows;

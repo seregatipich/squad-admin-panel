@@ -33,7 +33,7 @@ const MeContext = createContext<MeState | null>(null);
 
 /**
  * Hands the operator that the dashboard layout already resolved on the server
- * to every client page below it, so a page no longer fetches `/api/v1/me` on
+ * to every client page below it, so a page does not fetch `/api/v1/me` on
  * mount and gated controls do not pop in after a second round trip.
  *
  * The layout renders once per session visit and stays mounted across client

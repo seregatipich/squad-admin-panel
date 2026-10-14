@@ -57,12 +57,7 @@ function makeTier(overrides: Partial<VipTier> = {}): VipTier {
   };
 }
 
-/**
- * Mock fetch serving the economy page's data endpoints and recording tier
- * mutations (POST/PUT/DELETE /api/v1/vip-tiers). `tierMutationError` makes
- * every tier mutation fail with the given response (or a thrown network
- * error), `economyPutError` does the same for PUT /api/v1/settings/economy.
- */
+/** Mock fetch serving the economy page's endpoints; `tierMutationError` / `economyPutError` make tier mutations / PUT settings fail. */
 function stubFetch(opts: {
   tiers?: VipTier[];
   roles?: Array<{ id: string; name: string; panel_access: boolean; is_system_role: boolean }>;
@@ -200,10 +195,8 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
     const scope = within(section);
     expect(scope.getByText('VIP Bronze')).toBeInTheDocument();
     expect(scope.getByText('VIP Gold')).toBeInTheDocument();
-    // The role_id column resolves role names from /api/v1/roles.
     expect(scope.getByText('VIP Role')).toBeInTheDocument();
     expect(scope.getByText('Premium Role')).toBeInTheDocument();
-    // default_days renders via formatTierDuration.
     expect(scope.getByText('30 дн.')).toBeInTheDocument();
     expect(scope.getByText('бессрочно')).toBeInTheDocument();
   });
@@ -328,7 +321,6 @@ describe('EconomySettingsPage — VIP tiers section (VIPSUB-3)', () => {
       default_days: null,
       is_active: false,
     });
-    // The form closes after a successful save.
     await waitFor(() => expect(scope.queryByText('Редактирование тира')).not.toBeInTheDocument());
   });
 

@@ -9,10 +9,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
-// Оба блока статистики ходят в свои маршруты и покрыты собственными тестами;
-// здесь проверяется только то, что страница отдаёт им нужного игрока.
-// Идентификатор проверяется атрибутом, а не текстом: страница обязана нигде
-// не печатать uuid игрока, и на этом стоит соседний тест.
+// Блоки статистики покрыты своими тестами; идентификатор проверяется атрибутом, так как
+// страница не должна печатать uuid игрока.
 vi.mock('@/components/DossierSection', () => ({
   DossierSection: ({
     playerId,
@@ -147,8 +145,6 @@ describe('AccountPage', () => {
     await renderPage();
     expect(await screen.findByText('Alpha')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ещё 1 ник' })).toBeInTheDocument();
-    // Строки «Идентификатор игрока» и «Имя» убраны: внутренний UUID оператору
-    // ничего не даёт, а имя переехало в шапку.
     expect(screen.queryByText('Идентификатор игрока')).not.toBeInTheDocument();
     expect(screen.queryByText('Имя')).not.toBeInTheDocument();
     expect(screen.queryByText('player-1')).not.toBeInTheDocument();
@@ -225,7 +221,6 @@ describe('AccountPage', () => {
     expect(banner).toHaveTextContent('Не удалось выполнить запрос');
     expect(banner).toHaveTextContent('Сервер вернул ошибку (код 503)');
 
-    // Второй заход отвечает нормально — полоса ошибки должна уйти.
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/v1/me') return Promise.resolve(new Response(JSON.stringify(ME)));
@@ -248,7 +243,6 @@ describe('AccountPage', () => {
     const dossier = await screen.findByTestId('dossier');
     expect(dossier).toHaveAttribute('data-player-id', 'player-1');
     expect(dossier).toHaveAttribute('data-title', 'Игровая статистика');
-    // Своя статистика считается по всем серверам сразу — выбирать нечего.
     expect(dossier).toHaveAttribute('data-server-filter', 'false');
     expect(screen.getByTestId('recent-matches')).toHaveAttribute('data-player-id', 'player-1');
   });
@@ -267,7 +261,6 @@ describe('AccountPage', () => {
 
     const dossier = await screen.findByTestId('dossier');
     const profile = screen.getByText('Профиль');
-    // SteamID64 и число ключей — справка, а не то, ради чего сюда заходят.
     expect(dossier.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
@@ -285,12 +278,10 @@ describe('AccountPage', () => {
     try {
       const fetchMock = installFetch();
       render(<AccountPage />);
-      // Initial mount: /me, /me/sessions and /me/names, once each.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
       act(() => {
         vi.advanceTimersByTime(30_000);
       });
-      // The poll tick re-fetches only /me/sessions, not /me or /me/names.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
       const urls = fetchMock.mock.calls.map((call) => String(call[0]));
       expect(urls.filter((url) => url === '/api/v1/me')).toHaveLength(1);
@@ -332,10 +323,7 @@ describe('AccountPage', () => {
         if (url === '/api/v1/me/names') return Promise.resolve(new Response(JSON.stringify(NAMES)));
         if (url === '/api/v1/me/sessions') {
           sessionsCallCount += 1;
-          // The first (mount) fetch resolves immediately; the second (the
-          // 30s poll, triggered below) stays pending until the test
-          // resolves it explicitly, *after* revokeOne has already landed —
-          // reproducing a poll that started before the mutation.
+          // Второй запрос (опрос) висит, пока тест не завершит его после revokeOne.
           if (sessionsCallCount === 1) {
             return Promise.resolve(new Response(JSON.stringify(SESSIONS)));
           }
@@ -352,14 +340,11 @@ describe('AccountPage', () => {
       });
       expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
 
-      // Fire the 30s poll: it starts a second /me/sessions request that we
-      // hold pending via resolveStalePoll.
       await act(async () => {
         vi.advanceTimersByTime(30_000);
       });
       expect(sessionsCallCount).toBe(2);
 
-      // Revoke sess-other through the UI while that poll is still in flight.
       fireEvent.click(screen.getByRole('button', { name: 'Завершить' }));
       const dialog = screen.getByRole('dialog', { name: 'Завершить сессию' });
       await act(async () => {
@@ -368,8 +353,7 @@ describe('AccountPage', () => {
       expect(screen.getByText('Сессия завершена.')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Завершить' })).not.toBeInTheDocument();
 
-      // The stale poll finally resolves with the pre-revoke list, which
-      // still contains sess-other.
+      // Устаревший опрос отвечает списком до отзыва.
       await act(async () => {
         resolveStalePoll(new Response(JSON.stringify(SESSIONS)));
       });

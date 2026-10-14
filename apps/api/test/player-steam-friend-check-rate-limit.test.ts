@@ -10,8 +10,8 @@ import playerSteamFriendCheckRoutes, {
 /**
  * GET /players/:id/steam-friend-check spends Steam Web API quota on every
  * uncached pair (and `fresh=true` makes every check uncached), so it carries
- * its own per-user limit on top of the global 1200/min — like steam-refresh
- * (#242). The real `@fastify/rate-limit` plugin is registered around the real
+ * its own per-user limit on top of the global 1200/min, like steam-refresh. The real
+ * `@fastify/rate-limit` plugin is registered around the real
  * route; the database is a stub that knows no player, so every admitted
  * request ends in a cheap 404 without touching Steam.
  */

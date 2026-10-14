@@ -27,36 +27,32 @@ export interface SegmentInputs {
 }
 
 /**
- * Synthetic role name used to grant the `reserve` Squad permission to clan
- * members with an active priority slot (CLAN-4). If a real DB role happens
- * to be named `ClanPriority`, its own Group= line is used instead and the
- * synthetic one is skipped (see risk note in the CLAN-4 issue) — the Admin=
- * lines for clan-priority members are still emitted either way.
+ * If a real DB role happens to be named `ClanPriority`, its own Group= line is used instead and the
+ * synthetic one is skipped — the Admin= lines for clan-priority members are still emitted either
+ * way.
  */
 export const CLAN_PRIORITY_GROUP_NAME = 'ClanPriority';
 const CLAN_PRIORITY_PERMISSION = 'reserve';
 
 /**
- * Characters that end a line in Admins.cfg or in an editor: every Unicode
- * control character (C0, DEL, C1 — which covers CR, LF, TAB and NEL) plus the
- * Unicode line and paragraph separators U+2028/U+2029.
+ * Characters that end a line in Admins.cfg or in an editor: every Unicode control character (C0,
+ * DEL, C1 — which covers CR, LF, TAB and NEL) plus the Unicode line and paragraph separators
+ * U+2028/U+2029.
  */
 const LINE_BREAKING_CHARACTERS = /[\p{Cc}\u2028\u2029]/u;
 const LINE_BREAKING_RUNS = /[\p{Cc}\u2028\u2029]+/gu;
 /**
- * Squad parses `Group=<name>:<perm>,<perm>` and `Admin=<id>:<name>`, and `//`
- * starts a comment (and both managed-segment markers), so a group name must
- * not contain `:`, `,` or `/`.
+ * Squad parses `Group=<name>:<perm>,<perm>` and `Admin=<id>:<name>`, and `//` starts a comment (and
+ * both managed-segment markers), so a group name must not contain `:`, `,` or `/`.
  */
 const ROLE_NAME_SYNTAX_CHARACTERS = /[:,/]/;
 const SLASH_RUNS = /\/{2,}/g;
 
 /**
- * Whether a panel role name can be written verbatim as an Admins.cfg group
- * name (`Group=<name>:…`, `Admin=<id>:<name>`) without changing the file's
- * structure. Letters of any script, digits, spaces, `-` and `_` are fine; a
- * blank name, any control or line-separator character, `:`, `,` and `/` are
- * not (issue #11).
+ * Whether a panel role name can be written verbatim as an Admins.cfg group name (`Group=<name>:…`,
+ * `Admin=<id>:<name>`) without changing the file's structure. Letters of any script, digits,
+ * spaces, `-` and `_` are fine; a blank name, any control or line-separator character, `:`, `,` and
+ * `/` are not.
  *
  * @param name - The role name as stored in `roles.name`.
  * @returns `true` when the name is safe to emit into the managed segment.
@@ -70,10 +66,10 @@ export function isAdminsCfgSafeRoleName(name: string): boolean {
 }
 
 /**
- * Whether free text (an assignment comment, a clan name) stays on one line
- * when written into Admins.cfg: it contains no control character and no
- * Unicode line/paragraph separator. Used by the API to reject such input up
- * front; the generator additionally flattens it (see `buildManagedSegmentBody`).
+ * Whether free text (an assignment comment, a clan name) stays on one line when written into
+ * Admins.cfg: it contains no control character and no Unicode line/paragraph separator. Used by the
+ * API to reject such input up front; the generator additionally flattens it (see
+ * `buildManagedSegmentBody`).
  *
  * @param text - The user-supplied text.
  * @returns `true` when the text contains no line-breaking character.
@@ -83,23 +79,20 @@ export function isAdminsCfgSingleLineText(text: string): boolean {
 }
 
 /**
- * Make free text safe for the trailing `// …` comment of an Admin= line:
- * every run of line-breaking characters becomes one space, and every run of
- * slashes collapses to one so neither `//SQUAD-PANEL BEGIN` nor
- * `//SQUAD-PANEL END` can appear inside the segment and cut it short on the
- * next sync.
+ * Make free text safe for the trailing `// …` comment of an Admin= line: every run of line-breaking
+ * characters becomes one space, and every run of slashes collapses to one so neither `//SQUAD-PANEL
+ * BEGIN` nor `//SQUAD-PANEL END` can appear inside the segment and cut it short on the next sync.
  */
 function toAdminsCfgCommentText(text: string): string {
   return text.replace(LINE_BREAKING_RUNS, ' ').replace(SLASH_RUNS, '/').trim();
 }
 
 /**
- * The byte-producing part of the managed segment: everything that is written
- * into Admins.cfg, without the sha256 idempotency hash (which needs
- * `node:crypto` and is therefore layered on top in a Node-only consumer). This
- * function is intentionally free of Node built-ins so the web panel can render
- * a byte-identical preview from the exact same code the config-sync worker uses
- * to write the file.
+ * The byte-producing part of the managed segment: everything that is written into Admins.cfg,
+ * without the sha256 idempotency hash (which needs `node:crypto` and is therefore layered on top in
+ * a Node-only consumer). This function is intentionally free of Node built-ins so the web panel can
+ * render a byte-identical preview from the exact same code the config-sync worker uses to write the
+ * file.
  */
 export interface ManagedSegmentBody {
   body: string;
@@ -108,24 +101,8 @@ export interface ManagedSegmentBody {
 }
 
 /**
- * Build the body of the //SQUAD-PANEL BEGIN/END managed segment from a
- * snapshot of the DB. Only roles with at least one Squad permission emit
- * a Group= line. Only admin entries whose role has at least one Squad
- * permission emit an Admin= line. The order is deterministic (sorted
- * alphabetically by role name then by eos_id) so a sha256 idempotency
- * check over the body is stable.
- *
- * Every value is written so the segment keeps its line structure (issue #11):
- * a role whose name fails `isAdminsCfgSafeRoleName` is left out together
- * with all of its Admin= lines, and comments and clan names are flattened to
- * one line with no `//` sequence. This holds for rows written by any path,
- * including ones older than the API-side validation.
- *
- * `clanPriority` (CLAN-4) is appended after the role-derived groups/admins:
- * a constant `Group=ClanPriority:reserve` line (skipped if a real role is
- * already named `ClanPriority`, to avoid a duplicate Group= definition),
- * followed by one `Admin=<eosId>:ClanPriority // clan:<name>` line per
- * entry, sorted by eos_id.
+ * Build the body of the //SQUAD-PANEL BEGIN/END managed segment from a snapshot of the DB. Only
+ * roles with at least one Squad permission emit a Group= line.
  */
 export function buildManagedSegmentBody(inputs: SegmentInputs): ManagedSegmentBody {
   const rolesWithPerms = inputs.roles
@@ -176,17 +153,7 @@ export function buildManagedSegmentBody(inputs: SegmentInputs): ManagedSegmentBo
   };
 }
 
-/**
- * Locate the existing managed segment in a file's content. Returns the
- * full segment string (markers included) and its [start, end) byte offsets,
- * or null if no begin marker is present.
- *
- * A begin marker with no matching end marker is a corrupt/orphaned segment
- * (e.g. from a write interrupted mid-flight): the "segment" is taken to run
- * to the end of the file so the next splice replaces it wholesale, rather
- * than leaving the orphaned `Admin=`/`Group=` lines behind forever while a
- * fresh segment is prepended in front of them.
- */
+/** Locate the existing managed segment in a file's content. */
 export function findManagedSegment(content: string): {
   segment: string;
   start: number;

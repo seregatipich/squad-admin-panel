@@ -1,7 +1,6 @@
 /**
- * Pure helpers for the BANNAME-3 «Ник забанен» badge / quick-add flow on the
- * player card. Kept dependency-free (no fetch, no React) so they're testable
- * in isolation from {@link NickBanSection}.
+ * Pure helpers for the «Ник забанен» badge / quick-add flow on the player card; dependency-free
+ * (no fetch, no React) so they test in isolation from {@link NickBanSection}.
  */
 
 interface NickBanCheckRule {

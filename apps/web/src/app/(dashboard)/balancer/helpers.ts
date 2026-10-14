@@ -1,11 +1,7 @@
 /**
- * Pure presentation helpers for the `/balancer` review surface (GAME-2, #81).
- *
- * Every branchy decision the page makes lives here rather than in JSX, so it is
- * unit-tested directly and the component stays a thin renderer. Most
- * importantly, the diff colouring is derived *only* from the payload's `state`
- * enum — never from free text — which is what makes the green/gray/red reading
- * deterministic and reviewable.
+ * Pure presentation helpers for the `/balancer` review surface. Branchy decisions live here
+ * instead of JSX so they unit-test directly; diff colouring derives only from the payload's
+ * `state` enum, never free text, which keeps the reading deterministic.
  */
 
 /** The colour family a diff row is rendered in. */
@@ -138,9 +134,8 @@ export function summarizeStates(entries: ReadonlyArray<{ state: string }>): Stat
 export type BalancerViewState = 'loading' | 'error' | 'empty' | 'healthy' | 'imbalance';
 
 /**
- * Picks the page state. `empty` (no upstream snapshot has ever arrived) is a
- * first-class, non-broken state: the exporter is an external dependency that
- * may simply not be wired up yet.
+ * Picks the page state. `empty` (no upstream snapshot ever arrived) is a first-class, non-broken
+ * state: the external exporter may simply not be wired up yet.
  */
 export function balancerViewState(input: {
   loading: boolean;

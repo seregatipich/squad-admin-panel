@@ -7,15 +7,8 @@ export const MEDIA_LINK_ENTITY_TYPES = ['player', 'moderation_action', 'match', 
 export type MediaLinkEntityType = (typeof MEDIA_LINK_ENTITY_TYPES)[number];
 
 /**
- * Canonical polymorphic evidence store — attaches a `media_files` row to a
- * player, moderation action, match, or issue (VIDEO-2, #158). `entityId` is
- * deliberately not a foreign key: it addresses one of four different target
- * tables depending on `entityType`, so existence is checked by the route
- * layer before insert rather than by the database.
- *
- * `linkedByPlayerId` is `SET NULL` on the linking player's deletion so the
- * evidence itself survives; it drives the ownership check on detach
- * (`can_manage_media` is required to remove someone else's link).
+ * Canonical polymorphic evidence store — attaches a `media_files` row to a player, moderation
+ * action, match, or issue.
  */
 export const mediaLinks = pgTable(
   'media_links',

@@ -14,9 +14,8 @@ import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 
 /**
- * Steam Web API snapshot as `GET /api/v1/players/:playerId` returns it
- * (INT-1 #76). Every field is optional so an older API build that predates the
- * columns still renders.
+ * Steam Web API snapshot as `GET /api/v1/players/:playerId` returns it. Every field is optional
+ * so an older API build still renders.
  */
 export interface SteamSnapshot {
   avatar_url?: string | null;
@@ -53,9 +52,8 @@ function ownershipLabel(ownsSquad: boolean | null | undefined): string {
  * Steam block of the player card: VAC/game-ban state, Squad ownership and the
  * manual "refresh from Steam" action.
  *
- * A player without a SteamID64 can never carry Steam data, so every row
- * collapses to a dash and the refresh button is not rendered at all rather
- * than offered and then rejected with 409 by the API.
+ * A player without a SteamID64 never carries Steam data: rows collapse to a dash and the refresh
+ * button is not rendered (the API would reject it with 409).
  *
  * @param playerId Panel player id used to build the refresh request.
  * @param steamId64 The player's SteamID64, or `null` for EOS-only accounts.

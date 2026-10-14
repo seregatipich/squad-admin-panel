@@ -10,16 +10,15 @@ import { ADMINS_CFG_SYNC_GROUP, ADMINS_CFG_SYNC_STREAM_PREFIX } from './admins-c
 import { maskConfigSecrets } from './config-secrets.js';
 import { purgeSidecarDir, removeSidecar } from './sidecar-lifecycle.js';
 
-// Prefix of the per-server Admins.cfg sync-status key the config-sync worker
-// publishes (mirrors the local const in `routes/admins-cfg.ts`). Dropped on
-// delete so a stale `unreachable` alert cannot outlive the server.
+// Per-server Admins.cfg sync-status key published by the config-sync worker (mirrors
+// `routes/admins-cfg.ts`); dropped on delete so a stale `unreachable` alert cannot outlive the server.
 const ADMINS_CFG_STATUS_KEY_PREFIX = 'admins-cfg:status:';
 
 /**
  * Prefix of the `config_versions.message` that marks a deletion backup row.
  * Archive restore (`server-restore.ts`, `server-archive.ts`) picks backups by
  * `LIKE 'deletion-backup-marker%'`, so the config editor refuses user messages
- * that start with it (#281).
+ * that start with it.
  */
 export const DELETION_BACKUP_MARKER = 'deletion-backup-marker';
 
@@ -30,12 +29,9 @@ export interface DeleteResult {
   container_removed: boolean;
   configs_dir_removed: boolean;
   saved_dir_removed: boolean;
-  /** True when the RNSquadJS sidecar's per-server config dir is gone. */
   sidecar_dirs_removed: boolean;
   ufw_rules_removed: number;
-  /** True when the per-server Redis sync queue cleanup ran (requires `redis`). */
   sync_queue_removed: boolean;
-  /** Count of unapplied outbox rows completed as `server_removed` on delete. */
   sync_outbox_cancelled: number;
   errors: Array<{ phase: string; error: string }>;
 }
@@ -51,11 +47,8 @@ export interface DeleteContext {
   actorIp: string | null;
   actorLabel: string;
   /**
-   * Optional Redis handle used to tear down the per-server Admins.cfg sync
-   * queue (SYNC-5). When omitted the queue cleanup is skipped and
-   * {@link DeleteResult.sync_queue_removed} stays `false` — kept optional so
-   * callers that do not touch the sync queue (archival helpers, unit fakes)
-   * compile unchanged.
+   * Optional Redis handle for tearing down the per-server Admins.cfg sync queue; when omitted the
+   * cleanup is skipped and {@link DeleteResult.sync_queue_removed} stays `false`.
    */
   redis?: Pick<Redis, 'xgroup' | 'unlink' | 'del'>;
 }
@@ -63,11 +56,9 @@ export interface DeleteContext {
 const NOT_FOUND_RE = /not_found|no such container/i;
 
 /**
- * Whether a bridge `file_read` failure means the file does not exist. The
- * bridge reports that with the structured `not_found` code; a bridge built
- * before that code existed sent `runtime_error` carrying the OS
- * "no such file or directory" text, which is still accepted so an API rolled
- * out ahead of the bridge keeps deleting never-installed servers.
+ * Whether a bridge `file_read` failure means the file does not exist: the structured `not_found`
+ * code, or the OS "no such file or directory" text from older bridges (so an API rolled out ahead
+ * of the bridge keeps deleting never-installed servers).
  */
 function isFileNotFound(err: unknown): boolean {
   if (!(err instanceof BridgeError)) return false;
@@ -119,12 +110,10 @@ export async function softDeleteServer(
         unreadable.push({ filename: file, error: (err as Error).message });
       }
     }
-    // Every file that exists must reach config_versions before the configs
-    // dir is deleted: a single unreadable file (timeout, transport, the 10 MB
-    // fsx.MaxReadBytes cap) aborts the delete, since tearing down afterwards
-    // would destroy its only copy (#50). A file the bridge reports as
-    // not_found has nothing to lose, so an all-missing set is the
-    // never-installed case — an install interrupted before seedConfigs ran.
+    // Every existing file must reach config_versions before the configs dir is deleted: one unreadable
+    // file (timeout, transport, the 10 MB fsx.MaxReadBytes cap) aborts the delete, since tearing down
+    // would destroy its only copy. A not_found file has nothing to lose, so an all-missing set is the
+    // never-installed case.
     if (unreadable.length > 0) {
       ctx.log.warn({ serverId, unreadable }, 'server-delete: config backup failed; aborting');
       const names = unreadable.map((u) => u.filename).join(', ');
@@ -148,8 +137,8 @@ export async function softDeleteServer(
             backed.map((b) => ({
               serverId,
               filename: b.filename,
-              // #10: the RCON password and the license key stay on disk only;
-              // `config_versions` is append-only and readable with config:view.
+              // The RCON password and the license key stay on disk only; `config_versions` is append-only and
+              // readable with config:view.
               content: maskConfigSecrets(b.filename, b.content),
               sha256: b.sha256,
               authorPlayerId: ctx.actorPlayerId,
@@ -272,11 +261,9 @@ export async function softDeleteServer(
     result.sync_outbox_cancelled = completed.length;
   });
 
-  // Phase 6 — per-server Admins.cfg sync-queue cleanup (SYNC-5). Runs AFTER
-  // the soft-delete UPDATE so the outbox relay's `deleted_at IS NULL` guard is
-  // already in effect. Each step is best-effort: a Redis fault is recorded on
-  // `result.errors` under `sync_queue_cleanup` and never aborts the delete —
-  // the server row is already marked deleted and must not be resurrected.
+  // Per-server Admins.cfg sync-queue cleanup, AFTER the soft-delete UPDATE so the outbox relay's
+  // `deleted_at IS NULL` guard is already in effect. Best-effort: a Redis fault goes to
+  // `result.errors` under `sync_queue_cleanup` and never aborts the delete.
   if (ctx.redis) {
     result.sync_queue_removed = true;
     const streamKey = `${ADMINS_CFG_SYNC_STREAM_PREFIX}${serverId}`;
@@ -293,15 +280,12 @@ export async function softDeleteServer(
       }
     }
 
-    // (b) Drop the stream itself. UNLINK reclaims memory off-thread.
     try {
       await ctx.redis.unlink(streamKey);
     } catch (err) {
       result.errors.push({ phase: 'sync_queue_cleanup', error: (err as Error).message });
     }
 
-    // (c) Drop the per-server sync-status key so no stale `unreachable` alert
-    // lingers for a server that no longer exists.
     try {
       await ctx.redis.del(`${ADMINS_CFG_STATUS_KEY_PREFIX}${serverId}`);
     } catch (err) {

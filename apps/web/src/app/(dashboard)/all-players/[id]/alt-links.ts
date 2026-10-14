@@ -34,7 +34,7 @@ export interface PlayerLink {
   other_player: PlayerLinkOtherPlayer | null;
 }
 
-/** The ALT-2 verdict annotation ALT-1 attaches to a candidate row (or `null` if undecided). */
+/** Verdict annotation attached to a candidate row (`null` if undecided). */
 export interface CandidateLinkAnnotation {
   id: string;
   link_type: PlayerLinkType;
@@ -49,7 +49,7 @@ interface AltCandidateSignal<T> {
   weight: number;
 }
 
-/** One row of the ALT-1 candidate engine response (`GET .../alt-candidates`). */
+/** One row of the candidate engine response (`GET .../alt-candidates`). */
 export interface AltCandidate {
   player_id: string;
   current_name: string | null;
@@ -71,11 +71,8 @@ export interface AltCandidate {
 }
 
 /**
- * Splits the full ALT-1 candidate list into the "unresolved" (undecided, or
- * confirmed) set shown as active and the "rejected" set — pairs the admin
- * already dismissed, kept visible but collapsed/marked rather than dropped
- * (AC: rejected pairs stay in the full ALT-1 output, just not among the
- * "possible alts" an admin still needs to act on).
+ * Splits the candidate list into the unresolved set (undecided or confirmed) and the rejected
+ * set, which stays visible but collapsed instead of being dropped.
  */
 export function splitCandidates(candidates: AltCandidate[]): {
   unresolved: AltCandidate[];
@@ -117,10 +114,8 @@ export interface CandidateResponse {
 }
 
 /**
- * Narrows an untyped `.json()` result to {@link LinksResponse} (#438) — a
- * shallow shape check, not a full schema, matching `parseDiscordLink`'s
- * depth: enough to catch a proxy error page or a changed API contract before
- * it reaches `.map`/`.filter` and crashes the whole player card.
+ * Narrows an untyped `.json()` result to {@link LinksResponse}: a shallow shape check that
+ * catches a proxy error page or a changed API contract before it crashes the player card.
  */
 export function parseLinksResponse(json: unknown): LinksResponse | null {
   if (!json || typeof json !== 'object') return null;
@@ -129,7 +124,7 @@ export function parseLinksResponse(json: unknown): LinksResponse | null {
   return { links: value.links as PlayerLink[] };
 }
 
-/** Narrows an untyped `.json()` result to {@link CandidateResponse} (#438). */
+/** Narrows an untyped `.json()` result to {@link CandidateResponse}. */
 export function parseCandidateResponse(json: unknown): CandidateResponse | null {
   if (!json || typeof json !== 'object') return null;
   const value = json as Record<string, unknown>;

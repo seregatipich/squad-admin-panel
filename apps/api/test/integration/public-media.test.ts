@@ -37,7 +37,6 @@ function pngBytes(payloadLength = 64): Buffer {
   return Buffer.concat([PNG_SIGNATURE, payload]);
 }
 
-/** Builds a `multipart/form-data` payload carrying a single file part. */
 function buildMultipartPayload(file: { filename: string; contentType: string; content: Buffer }): {
   body: Buffer;
   contentType: string;
@@ -53,7 +52,6 @@ function buildMultipartPayload(file: { filename: string; contentType: string; co
   };
 }
 
-/** Every regular file under the media storage root, relative to it. */
 async function listStoredFiles(root: string): Promise<string[]> {
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
   return entries
@@ -316,8 +314,7 @@ describe('POST /api/v1/public/media', () => {
   });
 
   it('re-arms the TTL of a rate counter left without one instead of blocking forever', async () => {
-    // An older, non-atomic limiter could leave the counter without a TTL when
-    // its EXPIRE failed, blocking the IP for good once it reached the cap.
+    // The counter must always carry a TTL, or the IP stays blocked once it reaches the cap.
     const key = `${PUBLIC_MEDIA_RATE_LIMIT_PREFIX}127.0.0.1`;
     await h.redis.set(key, '1');
     const minted = await mintToken();

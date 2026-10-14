@@ -8,12 +8,7 @@ import {
   MIGRATIONS_FOLDER,
 } from './helpers/isolated-database.js';
 
-/**
- * #69 (finding #180): name search runs `LIKE '%q%'`, which no btree index can
- * serve. Migration 0126 adds pg_trgm GIN indexes on the two searched columns;
- * this checks they exist after upgrading from 0118 and that the planner can use
- * them for an unanchored, escaped LIKE.
- */
+/** #69: name search runs `LIKE '%q%'`, which no btree index can serve. */
 const DATABASE_URL = process.env.DATABASE_URL;
 
 describeIfDb('migration 0126 player_name_trgm_indexes', () => {

@@ -5,15 +5,8 @@ import { useEffect } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 
 /**
- * Последняя граница ошибки — для сбоя самого корневого `layout.tsx`.
- *
- * `error.tsx` рендерится внутри корневого макета, поэтому поймать падение
- * макета он не может (https://nextjs.org/docs/app/api-reference/file-conventions/error#global-errorjs).
- * Эта граница заменяет весь документ, потому обязана сама отдать `<html>` и
- * `<body>` и сама подключить стили: корневой макет в этот момент не работает.
- * Провайдеры и шрифты макета недоступны — примитивы интерфейса обходятся без
- * них, а гарнитура падает на системную.
- *
+ * Последняя граница ошибки — для сбоя самого корневого `layout.tsx` (https://nextjs.org/docs/app/api-reference/file-conventions/error#global-errorjs).
+ * Заменяет весь документ, поэтому сама отдаёт `<html>`, `<body>` и стили; провайдеры и шрифты макета недоступны.
  * `digest` — идентификатор, под которым Next.js записал ошибку на сервере.
  */
 export default function GlobalError({

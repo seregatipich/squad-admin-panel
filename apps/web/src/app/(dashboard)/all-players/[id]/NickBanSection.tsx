@@ -9,13 +9,10 @@ import { useSectionResource } from '@/lib/use-section-resource';
 import { buildCheckUrl, type NickBanCheckResponse, ruleHref } from './nick-ban';
 
 /**
- * BANNAME-3 — checks whether the player's current canonical name matches an
- * active `banned_name_rules` row and renders either a «Ник забанен» badge
- * (with a link to the rule and a «Разбанить ник» quick action) or a
- * «Забанить ник» button that opens the shared prefilled create modal.
- * Hidden only on 401/403 (viewers without panel access never see it); any
- * other failure keeps the block with «Повторить» (#450). A newer re-check
- * supersedes a slower earlier one, so a stale answer never overwrites it.
+ * Checks whether the player's canonical name matches an active `banned_name_rules` row and renders
+ * a «Ник забанен» badge (rule link and «Разбанить ник» action) or a «Забанить ник» button that
+ * opens the shared prefilled create modal. Hidden only on 401/403; any other failure keeps the
+ * block with «Повторить». A newer re-check supersedes a slower earlier one.
  */
 export function NickBanSection({
   nick,

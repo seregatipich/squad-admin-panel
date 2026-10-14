@@ -786,7 +786,6 @@ describeIfDb('POST /api/v1/reports/bulk-resolve', () => {
       transactionSpy.mockRestore();
     }
 
-    // The batched per-report rows and the request's own summary row.
     expect(auditInserts).toBe(2);
     const perReport = await h.db
       .select({ targetId: auditLog.targetId, id: auditLog.id })

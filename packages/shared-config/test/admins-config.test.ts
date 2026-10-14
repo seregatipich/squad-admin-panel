@@ -11,12 +11,7 @@ import {
   spliceManagedSegment,
 } from '../src/admins-config.js';
 
-/**
- * A representative role + admin + clan-priority snapshot whose byte output is
- * pinned below. Both the config-sync worker (`buildManagedSegment`) and the web
- * Admins.cfg preview call `buildManagedSegmentBody`, so this expected string is
- * the single source of truth for "byte-identical" (issue ROLE-6 acceptance).
- */
+/** Representative role + admin + clan-priority snapshot whose byte output is pinned below; config-sync and the web preview both call `buildManagedSegmentBody`. */
 const REPRESENTATIVE_INPUTS: SegmentInputs = {
   roles: [
     { name: 'Admin', squadPermissions: ['kick', 'ban', 'cameraman'] },
@@ -197,7 +192,6 @@ describe('buildManagedSegmentBody — clan priority (CLAN-4)', () => {
 const INJECTED_EOS = '0002ffffffffffffffffffffffffffff';
 const VICTIM_EOS = '0002a10186d9414e8e15c66eb3dbf70a';
 
-/** Every line strictly between the BEGIN and END markers of a generated body. */
 function innerLines(body: string): string[] {
   const lines = body.split('\r\n');
   return lines.slice(1, -1);

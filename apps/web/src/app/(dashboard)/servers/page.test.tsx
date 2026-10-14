@@ -82,7 +82,6 @@ describe('ServersPage', () => {
   it('tag filter narrows the server list', async () => {
     mockServersFetch();
     await renderPage();
-    // Both servers listed before a tag is picked.
     expect(await screen.findByText('EU Main')).toBeInTheDocument();
     expect(screen.getByText('NA Main')).toBeInTheDocument();
 
@@ -93,7 +92,6 @@ describe('ServersPage', () => {
     expect(screen.getByText('EU Main')).toBeInTheDocument();
     expect(screen.queryByText('NA Main')).not.toBeInTheDocument();
 
-    // Back to «Все теги» restores the full list.
     fireEvent.change(screen.getByRole('combobox', { name: 'Фильтр по тегу' }), {
       target: { value: '' },
     });
@@ -121,7 +119,6 @@ describe('ServersPage', () => {
     expect(screen.getAllByRole('button', { name: 'Рестарт' })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: 'Открыть' })).toHaveLength(2);
 
-    // Состояние названо словом, а не только цветом точки.
     expect(screen.getAllByText('работает')).toHaveLength(2);
   });
 

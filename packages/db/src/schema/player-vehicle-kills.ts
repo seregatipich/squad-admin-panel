@@ -3,12 +3,8 @@ import { check, index, integer, pgTable, primaryKey, text, uuid } from 'drizzle-
 import { players } from './players.js';
 
 /**
- * Per-player vehicle-destruction aggregate (DOSSIER-2, issue #189).
- *
- * Counts how many vehicles of each asset type a player destroyed, broken down by
- * the weapon used. Source is `combat_events` rows with `event_type =
- * 'vehicle_destroyed'` (victim vehicle from `victim_vehicle`). Keyed on
- * `players.id` (uuid). Retention is indefinite.
+ * Per-player vehicle-destruction aggregate. Counts how many vehicles of each asset type a player
+ * destroyed, broken down by the weapon used.
  */
 export const playerVehicleKills = pgTable(
   'player_vehicle_kills',

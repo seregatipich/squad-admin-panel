@@ -36,7 +36,7 @@ function isUploadMimeType(value: string): value is MediaUploadMimeType {
 }
 
 /**
- * VIDEO-3 (#159) — redeeming half of the delegated-upload flow. Deliberately
+ * Redeeming half of the delegated-upload flow. Deliberately
  * unauthenticated: the one-time token in the query string *is* the credential,
  * so the route never consults `req.user` and works with no cookie at all.
  *
@@ -139,7 +139,7 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
             // Same per-storage_path lock worker-media-publisher's
             // releaseIfEnabled takes, then re-check the row is still live:
             // a concurrent release could otherwise delete the bytes this row
-            // is about to reference (#63 finding 944).
+            // is about to reference.
             await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${dedupPath}))`);
             const stillLive = await tx
               .select({ id: mediaFiles.id })

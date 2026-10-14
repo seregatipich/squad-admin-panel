@@ -62,11 +62,7 @@ interface IssueListResponse {
   per_page: number;
 }
 
-/**
- * Состояние тикета в терминах индикаторов дизайн-системы: открытый тикет жив,
- * взятый в работу ждёт исполнителя, закрытый выведен из наблюдения. Смысл
- * несёт подпись бейджа, тон её только дублирует (§5).
- */
+/** Состояние тикета в индикаторах дизайн-системы; смысл несёт подпись бейджа, тон её дублирует (§5). */
 const STATE_STATE: Record<IssueState, StatusState> = {
   open: 'good',
   in_progress: 'warn',
@@ -139,13 +135,9 @@ export function IssuesBrowser() {
     (issue: IssueView, insertUnknown: boolean) => {
       if (filters.page !== 1) return;
       const existed = idsRef.current.has(issue.id);
-      // `issueMatchesFilters` only checks state/assignee/label — it cannot
-      // evaluate the server's `search_vector @@ websearch_to_tsquery(q)`
-      // match client-side. With an active search, a ticket the viewer has
-      // not already seen must not be inserted just because it happens to
-      // satisfy the other filters: it might not match `q` at all, and would
-      // silently pollute the search results (ISSUES-558). A ticket already
-      // shown can still be updated or removed as usual.
+      // `issueMatchesFilters` cannot evaluate the server's `search_vector` match, so with an active
+      // search an unseen ticket must not be inserted: it might not match `q`. A ticket already
+      // shown can still be updated or removed.
       const matches = issueMatchesFilters(issue, filters) && (!filters.q || existed);
       if (!existed && !insertUnknown) return;
       if (matches && !existed) {
@@ -411,11 +403,7 @@ export function IssuesBrowser() {
   );
 }
 
-/**
- * Метка тикета. Цвет приходит из базы вместе с меткой, поэтому `Badge` здесь
- * не подходит — его тона перечислены заранее и произвольный `background` он
- * не принимает. Форма и кегль всё равно повторяют пилюлю дизайн-системы.
- */
+/** Метка тикета: цвет приходит из базы, поэтому `Badge` с фиксированными тонами не подходит. */
 function IssueLabelChip({ label }: { label: IssueLabel }) {
   return (
     <span

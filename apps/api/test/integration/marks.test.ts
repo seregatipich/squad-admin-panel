@@ -48,10 +48,6 @@ async function loginAsSteam(steamId64: bigint): Promise<string> {
  * mark", but before the route's own INSERT executes. That is the interleaving two
  * concurrent set requests produce, and the only way to reach the route's
  * unique-violation handler — the pre-check swallows every non-racing duplicate.
- *
- * Only the timing is simulated. The database, the drizzle client, the unique index
- * and the thrown `DrizzleQueryError` are all real, so the route's `23505` handling
- * is exercised exactly as it would be under a live race.
  */
 async function withRacingDuplicateInsert<T>(
   conflicting: { playerId: string; markTypeId: number },

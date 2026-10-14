@@ -31,12 +31,9 @@ function hourLabel(hour: number, seconds: number): string {
 }
 
 /**
- * «Праймтайм» block: when in the day the player usually plays.
- *
- * The body is validated before rendering (#456) and a retry refetches (#451).
- * Each hour is a labelled `role="img"` bar, not a button: it has no action,
- * and the hover caption is a pointer convenience on top of
- * labels a screen reader already announces (#458).
+ * «Праймтайм» block: when in the day the player usually plays. The body is validated before
+ * rendering and a retry refetches. Each hour is a labelled `role="img"` bar, not a button: it
+ * has no action, and the hover caption sits on top of labels a screen reader already announces.
  */
 export function PrimetimeSection({ playerId }: { playerId: string }) {
   const { data, errorMessage, refresh } = useApiResource(primetimeUrl(playerId), {

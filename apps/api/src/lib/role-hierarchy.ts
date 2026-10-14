@@ -1,29 +1,24 @@
 /**
  * Role-hierarchy guards for the routes that change who holds which role
- * (`PUT/DELETE /api/v1/players/:playerId/role`, `/api/v1/roles/:id/members*`)
- * and what a role grants (`POST/PUT/DELETE /api/v1/roles*`). Issue #30
- * (findings #233, #267): `user:manage_roles` and `role:edit` alone let their
- * holder assign themselves — or edit their own role into — any grant they did
- * not have, and strip the Owner role from other Owners.
+ * (`PUT/DELETE /api/v1/players/:playerId/role`, `/api/v1/roles/:id/members*`) and what a role
+ * grants (`POST/PUT/DELETE /api/v1/roles*`).
  *
- * The rule, for every actor except an Owner: a role may only be handed out,
- * taken away, created, edited or deleted when it fits entirely inside the
- * actor's own permissions ({@link grantsBeyond}), and the actor may never
- * change their own role assignment or edit the role they hold.
+ * The rule, for every actor except an Owner: a role may only be handed out, taken away, created,
+ * edited or deleted when it fits entirely inside the actor's own permissions
+ * ({@link grantsBeyond}), and the actor may never change their own role assignment or edit the
+ * role they hold.
  *
- * Relation to `role-guards.ts` (privilege ceiling): for an existing role the
- * comparison here is never weaker than `roleGrantBeyondActor` (it counts every
- * role flag, the ceiling skips the `panel_access`-gated ones), so the routes
- * that assign a role call only {@link checkRoleAssignment}. The ceiling stays
- * where no hierarchy check runs or where it must fail before request-body
- * validation (role creation, CSV import, bulk move).
+ * Relation to `role-guards.ts` (privilege ceiling): for an existing role the comparison here is never
+ * weaker than `roleGrantBeyondActor` (it counts every role flag, the ceiling skips the
+ * `panel_access`-gated ones), so assigning routes call only {@link checkRoleAssignment}. The ceiling
+ * stays where no hierarchy check runs or where it must fail before body validation (role creation,
+ * CSV import, bulk move).
  */
 import type { DatabaseClient } from '@squad/db';
 import { players } from '@squad/db/schema';
 import { and, inArray, isNotNull } from 'drizzle-orm';
 import { grantsBeyond, loadRolePermissions, type PermissionContext } from './rbac.js';
 
-/** The acting user as the auth plugin attaches it to `req.user`. */
 export interface RoleActor {
   playerId: string;
   permissions: PermissionContext;

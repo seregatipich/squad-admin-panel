@@ -25,21 +25,17 @@ interface PublicationListResponse {
 }
 
 /**
- * "Опубликовать" control on a media card (VIDEO-4, #160): queues the file for
- * fan-out to YouTube/Telegram and shows the state of each destination.
+ * "Опубликовать" control on a media card: queues the file for fan-out to YouTube/Telegram and
+ * shows the state of each destination.
  *
- * The publications and the viewer's `can_manage_media` flag come from the
- * evidence listing (`GET /api/v1/players/:id/media`), so a card with many
- * files costs one request, not one per file (#444). Only a `can_manage_media`
- * holder is offered «Опубликовать» (#440); everyone else still sees the status
- * of existing publications. A 403 on submit — the flag was revoked meanwhile —
- * names the missing right and withdraws the form.
+ * Publications and the viewer's `can_manage_media` flag come from the evidence listing
+ * (`GET /api/v1/players/:id/media`), so a card costs one request, not one per file. Only a
+ * `can_manage_media` holder is offered «Опубликовать»; a 403 on submit names the missing right
+ * and withdraws the form.
  *
- * While a destination is queued or uploading, the control re-reads its own
- * publications every {@link PUBLICATION_POLL_INTERVAL_MS}, at most
- * {@link PUBLICATION_POLL_LIMIT} times per mount, so a finished upload shows
- * its «Открыть» link without a reload. External links render nothing at all —
- * there is no local file to upload.
+ * While a destination is queued or uploading, the control re-reads its publications every
+ * {@link PUBLICATION_POLL_INTERVAL_MS}, at most {@link PUBLICATION_POLL_LIMIT} times per mount.
+ * External links render nothing: there is no local file to upload.
  */
 export function MediaPublishControl({
   mediaId,
@@ -84,8 +80,7 @@ export function MediaPublishControl({
     }
   }, [mediaId]);
 
-  // Each settled read bumps `pollCount`, which re-arms the timer while the
-  // job is still pending; the budget caps how long an open tab keeps asking.
+  // Each settled read bumps `pollCount`, re-arming the timer while the job is pending.
   useEffect(() => {
     if (!pending || pollCount >= PUBLICATION_POLL_LIMIT) return;
     const timer = setTimeout(() => {

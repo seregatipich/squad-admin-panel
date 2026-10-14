@@ -6,7 +6,7 @@ import { describeConfigError, isHardFailure, POLL_MS } from './config-model';
 import type { DriftDiff, DriftItem } from './DriftPanel';
 
 /**
- * Config drift banner and its resolution (CFG-2, #64): files whose content on
+ * Config drift banner and its resolution: files whose content on
  * disk diverged from the last version the panel stored. The state is polled
  * (best-effort: a transient error keeps the last known state) while the tab is
  * visible.

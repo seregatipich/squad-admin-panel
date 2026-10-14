@@ -49,17 +49,14 @@ export default {
   // apps/web/. Config (rewrites, headers, redirects) is embedded in the output.
   output: 'standalone',
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
-  // The web image build sits on the path of every `dev` deploy, and its type
-  // check and lint only repeat dedicated gates: `turbo run typecheck` and
-  // `biome check` run in the local pre-push checklist and in ci on master.
-  // This package's typecheck runs `next typegen` before `tsc --noEmit`, so
-  // it still checks page and layout exports against the generated route types
-  // the way the build did. Skipping both here cuts that time from every image
-  // build.
+  // The image build sits on the path of every `dev` deploy and its type check and lint only repeat
+  // dedicated gates (`turbo run typecheck`, `biome check` in the pre-push checklist and ci on master);
+  // typecheck runs `next typegen` before `tsc --noEmit`, so page and layout exports are still checked
+  // against the generated route types. Skipping both here shortens every image build.
   typescript: { ignoreBuildErrors: true },
   // The panel renders no `next/image`, so the `/_next/image` optimizer (and
   // the sharp/libheif decoding behind it) would only be reachable attack
-  // surface. With `unoptimized` Next serves no optimizer endpoint at all (#22).
+  // surface. With `unoptimized` Next serves no optimizer endpoint at all.
   images: { unoptimized: true },
   // `next dev` resolves the workspace packages to their TypeScript source (the
   // `development` export condition), whose relative imports are spelled `./x.js`.

@@ -303,7 +303,7 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
     this.call<{
       configs: string[];
       saved: string[];
-      /** RNSquadJS sidecar config dirs; absent on bridges that predate #66. */
+      /** RNSquadJS sidecar config dirs; absent on older bridges. */
       sidecars?: string[];
     }>('list_panel_dirs');
 
@@ -312,7 +312,7 @@ export class BridgeClient extends (EventEmitter as new () => TypedEmitter<Bridge
   listSquadContainers = () =>
     this.call<{
       containers: string[];
-      /** `rnsquadjs-{uuid}` sidecar containers; absent on bridges that predate #66. */
+      /** `rnsquadjs-{uuid}` sidecar containers; absent on older bridges. */
       sidecars?: string[];
     }>('list_squad_containers');
 

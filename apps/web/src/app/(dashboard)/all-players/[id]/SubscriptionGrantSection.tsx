@@ -60,19 +60,13 @@ function isSubscriptionStatus(status: string): status is SubscriptionStatus {
 }
 
 /**
- * VIPSUB-5 (#171): grant or review a player's VIP subscription from the player
- * card. The list itself self-hides on 401/403 (both GET endpoints only require
- * `panel_access`, so any panel user can view them). The grant footer is a
- * separate concern: `POST .../subscriptions` requires `can_manage_economy`
- * together with `can_assign_roles` (it both spends the ledger and grants a
- * role, mirroring the ECON-6 privilege-shop guard), so `canGrant` is derived
- * from those two flags on `/api/v1/me` — not from whether any tier happens to
- * be purchasable (#459).
+ * Grant or review a player's VIP subscription from the player card. The list self-hides on
+ * 401/403 (both GET endpoints need only `panel_access`). `POST .../subscriptions` requires
+ * `can_manage_economy` together with `can_assign_roles` (it spends the ledger and grants a
+ * role), so `canGrant` derives from those two `/api/v1/me` flags, not from tier availability.
  *
- * A failed read and a refused grant are separate states: the first offers
- * «Повторить», the second is translated through `purchaseErrorText` (#460),
- * including the role-hierarchy refusals (the tier's role must fit inside the
- * actor's own grants), which `/api/v1/me` cannot predict per tier.
+ * A failed read offers «Повторить»; a refused grant is translated through `purchaseErrorText`,
+ * including role-hierarchy refusals that `/api/v1/me` cannot predict per tier.
  */
 export function SubscriptionGrantSection({ playerId }: { playerId: string }) {
   const tierSelectId = useId();

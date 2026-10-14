@@ -54,18 +54,13 @@ function errorMessage(prefix: string, body: { error?: string }): string {
 }
 
 /**
- * Clan-owner settings card (CLAN-2): rename/description/tags/slots/primary
- * server (`PATCH /:id`), priority-expiry presets (`PATCH /:id/expire`), the
- * public-visibility toggle (`PATCH /:id/settings`), and a disband danger
- * zone (`DELETE /:id`) gated behind an arm-then-wait-3s cooldown to avoid
- * accidental clicks. Only rendered for `can_manage_clans` viewers — the API
- * gates rename/slots/server changes and disband to that same flag, so a
- * clan leader without it would just get 403s here.
+ * Clan-owner settings card: rename/description/tags/slots/primary server (`PATCH /:id`),
+ * priority-expiry presets (`PATCH /:id/expire`), public-visibility toggle (`PATCH /:id/settings`),
+ * and a disband danger zone (`DELETE /:id`) behind an arm-then-wait-3s cooldown. Rendered only for
+ * `can_manage_clans` viewers, the flag the API gates rename/slots/server/disband on.
  *
- * Последний шаг расформирования подтверждается диалогом с вводом точного
- * названия клана: операция необратима, и по дизайн-системе (§6, §8) такое
- * подтверждение не может быть нативным `confirm()` — оно обязано назвать, что
- * именно будет уничтожено, и потребовать это набрать.
+ * Расформирование подтверждается диалогом с вводом точного названия клана: операция необратима,
+ * поэтому не нативный `confirm()`.
  */
 export default function ClanSettingsPanel({
   clanId,
@@ -93,9 +88,8 @@ export default function ClanSettingsPanel({
   const [disbanding, setDisbanding] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  // Форма перезаполняется, только когда меняются сами серверные значения, а не
-  // ссылка на `initial`: страница клана перерисовывается каждую секунду, и сброс
-  // по ссылке стирал бы несохранённый ввод.
+  // Форма перезаполняется, только когда меняются серверные значения, а не ссылка на `initial`:
+  // страница перерисовывается каждую секунду, и сброс по ссылке стирал бы ввод.
   const initialName = initial.name;
   const initialDescription = initial.description ?? '';
   const initialTags = initial.tags.join(', ');
@@ -120,8 +114,7 @@ export default function ClanSettingsPanel({
 
   useEffect(() => {
     if (!armed) return;
-    // Остаток считается от момента окончания, а не накоплением тиков: один
-    // интервал на всё ожидание и без дрейфа при троттлинге фоновой вкладки.
+    // Остаток считается от момента окончания, а не накоплением тиков: без дрейфа при троттлинге вкладки.
     const tick = setInterval(() => {
       const remaining = Math.max(0, armedUntil - Date.now());
       setCooldownRemainingMs(remaining);

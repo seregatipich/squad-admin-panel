@@ -3,13 +3,8 @@ import { check, index, inet, pgTable, text, timestamp, uuid } from 'drizzle-orm/
 import { players } from './players.js';
 
 /**
- * Authority a session carries (VIPSUB-5, #171).
- *
- * `panel` is the historical behaviour: the session is honoured everywhere and
- * authorisation is decided per route. `self_service` is minted for a Steam
- * login whose role has no `panel_access`; it identifies the player but is only
- * honoured on routes that opt in with `config.selfService`, so widening
- * session minting cannot expose any pre-existing route.
+ * Authority a session carries. `panel` is the historical behaviour: the session is honoured
+ * everywhere and authorisation is decided per route.
  */
 export const SESSION_SCOPES = ['panel', 'self_service'] as const;
 export type SessionScope = (typeof SESSION_SCOPES)[number];

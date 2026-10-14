@@ -120,10 +120,8 @@ describe('prependLiveMessage', () => {
 });
 
 describe('liveToChatMsg', () => {
-  // Real live-bus frames carry a uuidv7 id (packages/chat-ingest/src/store.ts),
-  // never the archive row's numeric bigserial id — the fixture below uses a
-  // realistic uuidv7-shaped id instead of the old `'42'` stand-in that hid
-  // the NaN bug (#432, #470).
+  // Real live-bus frames carry a uuidv7 id, never the archive row's numeric id; a numeric
+  // stand-in hid the NaN bug.
   function live(overrides: Partial<LiveChatMessage> = {}): LiveChatMessage {
     return {
       id: '0192c1e4-9b2a-7c31-8f2e-5a1d3b6e7c90',

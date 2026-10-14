@@ -3,11 +3,10 @@ import { mediaFiles } from './media-files.js';
 import { playerReports } from './player-reports.js';
 
 /**
- * Link table between `player_reports` (REPORT-2) and `media_files` (MOD-3/VIDEO-1),
- * used by REPORT-4 to attach evidence (uploaded screenshots/clips or external links)
- * to a report submitted from the panel. A report may reference up to a small,
- * API-enforced number of media files; a media file may be attached to more than
- * one report.
+ * Link table between `player_reports` (REPORT-2) and `media_files`, used by REPORT-4 to attach
+ * evidence (uploaded screenshots/clips or external links) to a report submitted from the panel. A
+ * report may reference up to a small, API-enforced number of media files; a media file may be
+ * attached to more than one report.
  */
 export const reportEvidence = pgTable(
   'report_evidence',

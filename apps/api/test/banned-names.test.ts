@@ -258,7 +258,6 @@ describe('POST /api/v1/banned-names — three match types + audit', () => {
     expect((body.detail as string).length).toBeGreaterThan(0);
   });
 
-  // Audit #115.
   it('rejects a catastrophically backtracking regex with 422', async () => {
     const cookie = await loginAsOwner(h);
     const { statusCode, body } = await createRule(cookie, {
@@ -417,7 +416,6 @@ describe('RBAC — squad-permission "ban" gate', () => {
     expect(del.statusCode).toBe(403);
   });
 
-  // Audit #116 — denied and rejected mutations reach audit_log too.
   it('audits a 403 create by a user without ban and a 422 invalid regex', async () => {
     const noBanCookie = await asRole({ squadBan: false });
     const deniedSince = await auditLogMark(h.db);
@@ -489,7 +487,6 @@ describe('RBAC — squad-permission "ban" gate', () => {
 });
 
 describe('GET /api/v1/banned-names/check — BANNAME-3 nick badge check', () => {
-  // Audit #115 — the nickname is player-controlled input to every regex rule.
   it('400s a nickname longer than BANNED_NAME_NICK_MAX', async () => {
     const cookie = await loginAsOwner(h);
     const res = await h.app.inject({

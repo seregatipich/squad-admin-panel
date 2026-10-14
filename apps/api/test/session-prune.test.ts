@@ -7,9 +7,8 @@ import sessionPrunePlugin from '../src/plugins/session-prune.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness } from './integration/harness.js';
 
-// Regression for #37 finding #1317: expired sessions were never deleted —
-// pruneExpired had no caller, and its `rowCount` cast always reported 0
-// because postgres.js exposes the affected-row count as `count`.
+// Regression: expired sessions were never deleted — pruneExpired had no caller, and its `rowCount` cast always
+// reported 0 because postgres.js exposes the affected-row count as `count`.
 
 let h: IntegrationHarness;
 let playerId: string;

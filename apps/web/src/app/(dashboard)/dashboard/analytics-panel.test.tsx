@@ -51,15 +51,13 @@ describe('AnalyticsPanel — ANALYTICS-538 out-of-order responses', () => {
 
     render(<AnalyticsPanel servers={servers} />);
 
-    // Wait for the initial (all-servers) request to be issued.
     await vi.waitFor(() => expect(deferreds.length).toBe(1));
 
     // Switch server: a second request starts before the first resolves.
     fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: 'srv-1' } });
     await vi.waitFor(() => expect(deferreds.length).toBe(2));
 
-    // The second (latest) request resolves first, the first (now-stale) request
-    // resolves after it — a classic out-of-order race.
+    // The latest request resolves first, the stale one after it: an out-of-order race.
     deferreds[1]?.resolve(analyticsBody(222));
     await screen.findByText('222');
     deferreds[0]?.resolve(analyticsBody(111));

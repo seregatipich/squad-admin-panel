@@ -2,11 +2,10 @@ import type { DatabaseClient } from '@squad/db';
 import { type EconomySettingsRow, economySettings } from '@squad/db/schema';
 
 /**
- * How long a read of the `economy_settings` singleton is reused. The row is
- * read by the hottest endpoint (`GET /api/v1/me`, on every page render) and by
- * every economy route, yet only changes when an admin saves the settings page.
- * The settings route invalidates the cache at once after its write commits, so
- * the window only matters for writes made outside this process (workers, SQL).
+ * How long a read of the `economy_settings` singleton is reused. The row is read
+ * by the hottest endpoint (`GET /api/v1/me`) and every economy route, yet only
+ * changes on a settings save. The settings route invalidates the cache after its
+ * write commits, so the window only matters for writes made outside this process.
  */
 export const ECONOMY_SETTINGS_TTL_MS = 5_000;
 

@@ -192,7 +192,7 @@ describe('GET /api/v1/audit — HTTP integration', () => {
     });
     expect(created.statusCode, created.body).toBe(201);
     // The audit row is written by the onResponse hook, after inject() has
-    // resolved: wait for it instead of racing the read below (#25).
+    // resolved: wait for it instead of racing the read below.
     await assertAuditRow(h, { action: 'server.create', since });
     const res = await h.app.inject({
       method: 'GET',

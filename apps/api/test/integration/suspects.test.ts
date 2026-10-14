@@ -143,9 +143,7 @@ describeIfDb('GET /api/v1/suspects', () => {
     expect(res.json()).toEqual({ error: 'invalid_cursor' });
   });
 
-  // Regression tests for finding #353: both shapes below used to slip past
-  // parseCursor's old checks and 500 inside Postgres/the driver instead of
-  // being turned into a 400 invalid_cursor.
+  // Regression: both shapes below slipped past parseCursor and 500ed instead of a 400 invalid_cursor.
   it('rejects a cursor whose id is 36 hex/dash characters but not a real UUID with 400', async () => {
     // 36 dashes: matches the old /^[0-9a-f-]{36}$/ but is not a UUID shape,
     // so Postgres would reject it with "invalid input syntax for type uuid".

@@ -156,7 +156,7 @@ describe('LogList', () => {
     await vi.waitFor(() => expect(screen.getByText('запрос обработан')).toBeInTheDocument());
   });
 
-  // #781: config-sync is a real source; it must be listed and survive a narrowed filter.
+  // config-sync is a real source; it must be listed and survive a narrowed filter.
   it('offers config-sync as a source and keeps it in a narrowed filter', async () => {
     const fetchMock = stubFetch();
     render(<LogList servers={SERVERS} canExport={true} />);
@@ -174,8 +174,7 @@ describe('LogList', () => {
     });
   });
 
-  // #778: an empty first page (fresh stream, or a filter matching none of the
-  // recent entries) used to leave no cursor, so polling never started.
+  // An empty first page (fresh stream, or a filter matching none of the recent entries) must still leave a cursor so polling starts.
   it('keeps tailing after an empty first response', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn((_url: string) =>
@@ -192,8 +191,7 @@ describe('LogList', () => {
     );
   });
 
-  // Regression (#186): the live tail advanced only past matching entries, so a
-  // run of filtered-out entries was re-read forever and later matches never came.
+  // The live tail must advance past filtered-out entries, or they are re-read forever and later matches never come.
   it('advances the live-tail cursor to the newest scanned id even when nothing matched', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn((url: string) => {

@@ -11,13 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
-/**
- * Per-player, per-vehicle "stats FROM the vehicle" aggregate (DOSSIER-2, issue #189).
- *
- * Counts kills and damage a player dealt while crewing a vehicle; the source is
- * `combat_events.attacker_vehicle` (DOSSIER-1). Keyed on `players.id` (uuid).
- * `damage` is nullable (see {@link playerWeaponStats}). Retention is indefinite.
- */
+/** Per-player, per-vehicle "stats FROM the vehicle" aggregate. */
 export const playerVehicleStats = pgTable(
   'player_vehicle_stats',
   {
