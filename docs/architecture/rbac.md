@@ -5,7 +5,7 @@ A role is a set of access flags plus permission keys. The key registry is `PERMI
 Notes on specific keys:
 
 - `admin_group:*` guards `/api/v1/admins-cfg/drift` and `/sync`; `whitelist:*` guards `/api/v1/whitelist/*`. The whitelist role is an ordinary global role (`panel_meta.whitelist_role_id`) replicated into every server's `Admins.cfg`.
-- `api_token:create` is shown as a token scope, but `POST /api/v1/me/tokens` does not require it: every signed-in user may mint tokens within their own permissions.
+- `api_token:create` gates `POST /api/v1/me/tokens`: a role holds it through `can_manage_infrastructure` (or the Owner role), and a token's scopes are still limited to the minting user's own permissions.
 
 Roles have a `color`: a palette name from `ROLE_COLORS` (`packages/shared-config/src/role-colors.ts`) or a `#RRGGBB` hex, enforced by the `roles_color_format` CHECK.
 
