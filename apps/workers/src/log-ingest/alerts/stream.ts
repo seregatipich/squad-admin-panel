@@ -1,8 +1,8 @@
 import type { DatabaseClient } from '@squad/db';
-import { type EventEnvelope, eventEnvelope, STREAM_NAME } from '@squad/shared-types';
+import type { EventEnvelope } from '@squad/shared-types';
+import { parseStreamEnvelope, runStreamConsumer } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
-import { runStreamConsumer, scanStreams } from '../stream-consumer.js';
 import type { AlertSinkDeps } from './sink.js';
 import { type AlertRuleCache, handleAlertEvent } from './store.js';
 
@@ -40,19 +40,6 @@ export interface AlertStreamDeps {
   log: Pick<Logger, 'warn' | 'error'>;
 }
 
-/** Parses the `envelope` field of a raw stream entry; `null` for a missing or invalid one. */
-function readEnvelope(fields: string[]): EventEnvelope | null {
-  const at = fields.indexOf('envelope');
-  const raw = at < 0 ? undefined : fields[at + 1];
-  if (!raw) return null;
-  try {
-    const parsed = eventEnvelope.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Evaluates the alert rules against one event read from an event stream.
  * Events outside {@link STREAM_ALERT_KINDS} are skipped. A database or Redis
@@ -61,20 +48,15 @@ function readEnvelope(fields: string[]): EventEnvelope | null {
  * evaluates the event again, and a delivered entry is not raised twice.
  *
  * @param deps - database, Redis, the rule cache and the delivery transports
- * @param fields - the raw entry fields
+ * @param envelope - the event read from the stream
  */
-async function handleAlertStreamEntry(deps: AlertStreamDeps, fields: string[]): Promise<void> {
-  const envelope = readEnvelope(fields);
-  if (!envelope) {
-    deps.log.warn({}, 'malformed event entry skipped by the alert stream reader');
-    return;
-  }
+async function handleAlertStreamEntry(
+  deps: AlertStreamDeps,
+  envelope: EventEnvelope,
+): Promise<void> {
   if (!STREAM_ALERT_KINDS.has(envelope.type)) return;
   await handleAlertEvent(deps.db, deps.redis, deps.rules, envelope, deps.sink);
 }
-
-/** `events:global` plus every live per-server stream; the sidecar's `:shadow` copies duplicate events. */
-const LIVE_SERVER_STREAM = /^events:server:[^:]+$/;
 
 /**
  * Runs the alert reader of the event streams until `shouldStop` returns true.
@@ -95,11 +77,8 @@ export function runAlertStreamConsumer(
     log: deps.log,
     group: ALERT_STREAM_GROUP,
     consumer: `log-ingest-alerts-${process.pid}`,
-    discoverStreams: async (redis) => [
-      STREAM_NAME.eventsGlobal(),
-      ...(await scanStreams(redis, 'events:server:*', (key) => LIVE_SERVER_STREAM.test(key))),
-    ],
-    handle: (_stream, _id, fields) => handleAlertStreamEntry(deps, fields),
+    parse: (_stream, fields) => parseStreamEnvelope(fields),
+    handle: (envelope) => handleAlertStreamEntry(deps, envelope),
     shouldStop,
     onIteration,
   });

@@ -8,6 +8,8 @@ import type postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LONG_JOB_SESSION_TIMEOUTS,
+  type LoopControl,
+  type LoopJob,
   runWorker,
   startWorker,
   type TickJob,
@@ -54,6 +56,8 @@ function makeHarness(events: string[] = []) {
   const createPostgres = vi.fn((_url: string, _options: unknown) => sql);
   const createRedis = vi.fn((_url: string, _log: unknown) => redis);
   const createDatabase = vi.fn((_sql: unknown) => db);
+  const serviceDb = { fake: 'service-db', $client: sql };
+  const createServiceDatabase = vi.fn((_url: string, _timeouts: unknown) => serviceDb);
   const log = makeLog();
   const runtime = {
     env: { DATABASE_URL: 'postgres://db/test', REDIS_URL: 'redis://cache/0' },
@@ -61,6 +65,7 @@ function makeHarness(events: string[] = []) {
     createRedis,
     createPostgres,
     createDatabase,
+    createServiceDatabase,
     signalTarget: signals as unknown as WorkerRuntime['signalTarget'],
   } as unknown as Partial<WorkerRuntime> & { env: NodeJS.ProcessEnv };
 
@@ -84,6 +89,8 @@ function makeHarness(events: string[] = []) {
     createPostgres,
     createRedis,
     createDatabase,
+    createServiceDatabase,
+    serviceDb,
     log,
     runtime,
     diagKinds,
@@ -154,7 +161,7 @@ describe('startWorker resources', () => {
         idle_in_transaction_session_timeout: '600000',
       },
     });
-    expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', h.log);
+    expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', h.log, 5_000);
     expect(h.createDatabase).toHaveBeenCalledWith(h.sql);
     const ctx = (setup.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
     expect(ctx.name).toBe('clan-guard');
@@ -215,6 +222,41 @@ describe('startWorker resources', () => {
         idle_in_transaction_session_timeout: '600000',
       },
     });
+  });
+
+  it('opens the service database with the worker session timeouts and hands its pool to setup', async () => {
+    const h = makeHarness();
+    const setup = vi.fn(() => ({ ticks: [] }) satisfies WorkerPlan);
+    await startWorker(
+      {
+        name: 'automation',
+        log: h.log as unknown as Logger,
+        entrypoint: 'file:///unused.js',
+        postgres: { service: true },
+        setup,
+      },
+      h.runtime,
+    );
+
+    expect(h.createServiceDatabase).toHaveBeenCalledWith('postgres://db/test', {
+      statementTimeoutMs: 600_000,
+      lockTimeoutMs: 60_000,
+      idleInTransactionSessionTimeoutMs: 600_000,
+    });
+    expect(h.createPostgres).not.toHaveBeenCalled();
+    const ctx = (setup.mock.calls[0] as unknown[])[0] as { sql: unknown; db: unknown };
+    expect(ctx.db).toBe(h.serviceDb);
+    expect(ctx.sql).toBe(h.sql);
+  });
+
+  it('closes the service database pool at shutdown', async () => {
+    const h = makeHarness();
+    await startWorker(makeSpec(h, { ticks: [] }, { postgres: { service: true } }), h.runtime);
+
+    h.signals.emit('SIGTERM');
+    await settle();
+
+    expect(h.sql.end).toHaveBeenCalledWith({ timeout: 5 });
   });
 
   it('gives setup a null pool when the worker declares no Postgres', async () => {
@@ -405,6 +447,27 @@ describe('startWorker heartbeat and lifecycle diag', () => {
     );
   });
 
+  it('lets the plan supply a status that reads what setup built', async () => {
+    const h = makeHarness();
+    let pending = 3;
+    await startWorker(
+      makeSpec(
+        h,
+        { ticks: [], heartbeatStatus: () => `pending=${pending}` },
+        { heartbeatStatus: 'from the spec' },
+      ),
+      h.runtime,
+    );
+    await settle();
+    pending = 1;
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+
+    const statuses = h.redis.set.mock.calls.map(
+      (call) => JSON.parse(String((call as unknown[])[1])).status,
+    );
+    expect(statuses).toEqual(['from the spec', 'pending=1']);
+  });
+
   it('logs a failed heartbeat publish instead of crashing', async () => {
     const h = makeHarness();
     h.redis.set.mockRejectedValue(new Error('redis down'));
@@ -495,6 +558,21 @@ describe('startWorker passes', () => {
 
     expect(order.filter((entry) => entry === 'fast')).toHaveLength(1 + 3);
     expect(order.filter((entry) => entry === 'slow')).toHaveLength(1 + 1);
+  });
+
+  it('skips the startup pass of a job that opts out and runs it one interval after startup', async () => {
+    const h = makeHarness();
+    const sweep = vi.fn().mockResolvedValue(undefined);
+    await startWorker(
+      makeSpec(h, { ticks: [tickJob({ run: sweep, runAtStartup: false })] }),
+      h.runtime,
+    );
+    await settle();
+    expect(sweep).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+
+    expect(sweep).toHaveBeenCalledTimes(1);
   });
 
   it('aborts startup when a fatal first pass rejects and arms no interval', async () => {
@@ -898,6 +976,295 @@ describe('tick timeout, stale heartbeat and shutdown drain', () => {
   });
 });
 
+describe('startWorker redis timeout and logger', () => {
+  it('hands a custom Redis command timeout to the client factory', async () => {
+    const h = makeHarness();
+    await startWorker(
+      makeSpec(h, { ticks: [] }, { redis: { commandTimeoutMs: 15_000 } }),
+      h.runtime,
+    );
+
+    expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', h.log, 15_000);
+  });
+
+  it('creates the worker logger itself when the spec has none', async () => {
+    const h = makeHarness();
+    const setup = vi.fn(() => ({ ticks: [] }) satisfies WorkerPlan);
+    await startWorker({ name: 'ban-sync', entrypoint: 'file:///unused.js', setup }, h.runtime);
+
+    const ctx = (setup.mock.calls[0] as unknown[])[0] as { log: Logger };
+    expect(ctx.log.bindings()).toEqual({ service: 'worker-ban-sync' });
+    expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', expect.anything(), 5_000);
+  });
+
+  it('copies the created logger into the panel log stream when a log source is set', async () => {
+    vi.useRealTimers();
+    const h = makeHarness();
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    await startWorker(
+      {
+        name: 'rcon',
+        entrypoint: 'file:///unused.js',
+        redis: { logSource: 'rcon' },
+        setup: (ctx) => {
+          ctx.log.info('worker ready');
+          return { ticks: [] };
+        },
+      },
+      h.runtime,
+    );
+    await vi.waitFor(() =>
+      expect(h.redis.xadd.mock.calls.some((call) => call[0] === 'panel:logs')).toBe(true),
+    );
+    stdout.mockRestore();
+  });
+
+  it('exits 1 on a missing URL before any logger of the spec exists', async () => {
+    const h = makeHarness();
+    h.runtime.env = { REDIS_URL: 'redis://cache/0' };
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+    await expect(
+      startWorker(
+        {
+          name: 'ban-sync',
+          entrypoint: 'file:///unused.js',
+          postgres: {},
+          setup: () => ({ ticks: [] }),
+        },
+        h.runtime,
+      ),
+    ).rejects.toThrow('DATABASE_URL is required');
+
+    expect(h.exit).toHaveBeenCalledWith(1);
+    stdout.mockRestore();
+  });
+});
+
+describe('startWorker loops, health gate, cleanup and watchdog', () => {
+  /** A loop that runs until the test releases or fails it; records the control it was given. */
+  function controlledLoop(overrides: Partial<LoopJob> = {}) {
+    const controls: LoopControl[] = [];
+    let release: () => void = () => undefined;
+    let fail: (err: Error) => void = () => undefined;
+    const job: LoopJob = {
+      name: 'consumer',
+      staleAfterMs: 10 * SECOND,
+      run: (control) => {
+        controls.push(control);
+        return new Promise<void>((resolve, reject) => {
+          release = resolve;
+          fail = reject;
+        });
+      },
+      ...overrides,
+    };
+    return { job, controls, release: () => release(), fail: (err: Error) => fail(err) };
+  }
+
+  it('starts the loop after the startup passes and tells it to stop at shutdown', async () => {
+    const events: string[] = [];
+    const h = makeHarness(events);
+    const loop = controlledLoop({ stop: () => void events.push('loop.stop') });
+    const cleanup = vi.fn(async () => void events.push('cleanup'));
+    h.redis.xadd.mockImplementation(async (...args: unknown[]) => {
+      events.push(`diag:${String(args[args.indexOf('kind') + 1])}`);
+      return '1-0';
+    });
+    let finishFirstPass: () => void = () => undefined;
+    const run = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirstPass = resolve;
+        }),
+    );
+    const started = startWorker(
+      makeSpec(h, { ticks: [tickJob({ run })], loops: [loop.job], cleanup }, { postgres: {} }),
+      h.runtime,
+    );
+    await settle();
+    expect(loop.controls).toHaveLength(0);
+
+    finishFirstPass();
+    await started;
+    expect(loop.controls).toHaveLength(1);
+    expect(loop.controls[0]?.shouldStop()).toBe(false);
+
+    h.signals.emit('SIGTERM');
+    await settle();
+    expect(loop.controls[0]?.shouldStop()).toBe(true);
+    // The loop is still running, so shutdown waits for it.
+    expect(h.exit).not.toHaveBeenCalled();
+    loop.release();
+    await settle();
+
+    expect(events).toEqual([
+      'diag:role_expirer.started',
+      'loop.stop',
+      'cleanup',
+      'diag:role_expirer.stopped',
+      'sql.end',
+      'redis.quit',
+    ]);
+    expect(h.exit).toHaveBeenCalledWith(0);
+  });
+
+  it('never starts a loop when a signal arrives during the startup pass', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop();
+    let finishFirstPass: () => void = () => undefined;
+    const run = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirstPass = resolve;
+        }),
+    );
+    const started = startWorker(
+      makeSpec(h, { ticks: [tickJob({ run })], loops: [loop.job] }),
+      h.runtime,
+    );
+    await settle();
+    h.signals.emit('SIGTERM');
+    finishFirstPass();
+    await started;
+    await settle();
+
+    expect(loop.controls).toHaveLength(0);
+    expect(h.exit).toHaveBeenCalledWith(0);
+  });
+
+  it('exits 1 when a loop returns before shutdown', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop();
+    await startWorker(makeSpec(h, { ticks: [], loops: [loop.job] }), h.runtime);
+
+    loop.release();
+    await settle();
+
+    expect(h.log.fatal).toHaveBeenCalledWith(
+      { loop: 'consumer' },
+      'loop exited unexpectedly; exiting so the worker restarts',
+    );
+    expect(h.exit).toHaveBeenCalledWith(1);
+  });
+
+  it('exits 1 when a loop throws before shutdown', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop();
+    await startWorker(makeSpec(h, { ticks: [], loops: [loop.job] }), h.runtime);
+
+    loop.fail(new Error('stream gone'));
+    await settle();
+
+    expect(h.log.fatal).toHaveBeenCalledWith(
+      { loop: 'consumer', err: 'stream gone' },
+      'loop crashed; exiting so the worker restarts',
+    );
+    expect(h.exit).toHaveBeenCalledWith(1);
+  });
+
+  it('logs a loop that fails while the worker shuts down and still exits 0', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop();
+    await startWorker(makeSpec(h, { ticks: [], loops: [loop.job] }), h.runtime);
+
+    h.signals.emit('SIGTERM');
+    await settle();
+    loop.fail(new Error('connection closed'));
+    await settle();
+
+    expect(h.log.error).toHaveBeenCalledWith(
+      { loop: 'consumer', err: 'connection closed' },
+      'loop failed during shutdown',
+    );
+    expect(h.log.fatal).not.toHaveBeenCalled();
+    expect(h.exit).toHaveBeenCalledTimes(1);
+    expect(h.exit).toHaveBeenCalledWith(0);
+  });
+
+  it('stops publishing the heartbeat while a loop makes no progress, and resumes when it does', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop({ staleAfterMs: 12 * SECOND });
+    await startWorker(makeSpec(h, { ticks: [], loops: [loop.job] }), h.runtime);
+    await settle();
+
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    const beatsWhileFresh = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    const beatsAtStale = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBe(beatsAtStale);
+    expect(beatsAtStale).toBeGreaterThanOrEqual(beatsWhileFresh);
+
+    loop.controls[0]?.markProgress();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBeGreaterThan(beatsAtStale);
+  });
+
+  it('keeps beating for a loop without a stale window, however long it stays silent', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop();
+    const { staleAfterMs: _omitted, ...ungated } = loop.job;
+    await startWorker(makeSpec(h, { ticks: [], loops: [ungated] }), h.runtime);
+    await settle();
+
+    loop.controls[0]?.markProgress();
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    const beats = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+
+    expect(h.redis.set.mock.calls.length).toBeGreaterThan(beats);
+  });
+
+  it('stops publishing the heartbeat while the plan reports itself unhealthy', async () => {
+    const h = makeHarness();
+    let healthy = true;
+    await startWorker(makeSpec(h, { ticks: [], healthy: () => healthy }), h.runtime);
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    const beatsWhileHealthy = h.redis.set.mock.calls.length;
+
+    healthy = false;
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    const beatsAtUnhealthy = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBe(beatsAtUnhealthy);
+
+    healthy = true;
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(h.redis.set.mock.calls.length).toBeGreaterThan(beatsAtUnhealthy);
+    expect(beatsWhileHealthy).toBeGreaterThan(0);
+  });
+
+  it('forces exit 0 when the shutdown outlasts the watchdog, and disarms it otherwise', async () => {
+    const stuck = makeHarness();
+    await startWorker(
+      makeSpec(
+        stuck,
+        { ticks: [], cleanup: () => new Promise<void>(() => undefined) },
+        { shutdownWatchdogMs: 3 * SECOND },
+      ),
+      stuck.runtime,
+    );
+    stuck.signals.emit('SIGTERM');
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    expect(stuck.exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    expect(stuck.log.warn).toHaveBeenCalledWith('graceful shutdown timed out; forcing exit');
+    expect(stuck.exit).toHaveBeenCalledWith(0);
+
+    const clean = makeHarness();
+    await startWorker(
+      makeSpec(clean, { ticks: [] }, { shutdownWatchdogMs: 3 * SECOND }),
+      clean.runtime,
+    );
+    clean.signals.emit('SIGTERM');
+    await settle();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(clean.exit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('runWorker', () => {
   it('does not start a worker whose module is only imported', async () => {
     const h = makeHarness();
@@ -934,6 +1301,25 @@ describe('runWorker', () => {
     expect(h.log.fatal).toHaveBeenCalledWith({ err: 'DATABASE_URL is required' }, 'fatal');
     expect(exit).toHaveBeenCalledWith(1);
     expect(setup).not.toHaveBeenCalled();
+  });
+});
+
+describe('runWorker without a spec logger', () => {
+  it('reports a startup failure through the worker logger and exits 1', async () => {
+    vi.stubEnv('DATABASE_URL', '');
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+    runWorker({
+      name: 'role-expirer',
+      entrypoint: pathToFileURL(String(process.argv[1])).href,
+      postgres: {},
+      setup: () => ({ ticks: [] }),
+    });
+    await settle();
+
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(stdout.mock.calls.some((call) => String(call[0]).includes('"fatal"'))).toBe(true);
   });
 });
 

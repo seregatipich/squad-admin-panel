@@ -1,20 +1,6 @@
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { BridgeClient } from '@squad/bridge-client';
-import { type DatabaseClient, sessionTimeoutParameters, WORKER_SESSION_TIMEOUTS } from '@squad/db';
-import * as schema from '@squad/db/schema';
-import { createDiag, type Diag } from '@squad/diag';
-import {
-  createGracefulShutdownController,
-  createProgressGate,
-  intervalMsFromEnv,
-  startHeartbeat,
-  tickStaleAfterMs,
-} from '@squad/shared-config';
-import { createWorkerRedis, integerEnv, requiredEnv } from '@squad/worker-kit';
-import { drizzle } from 'drizzle-orm/postgres-js';
-import pino from 'pino';
-import postgres from 'postgres';
+import { intervalMsFromEnv } from '@squad/shared-config';
+import { integerEnv, runWorker } from '@squad/worker-kit';
 import {
   createMapVoteDeps,
   createRotationProfileDeps,
@@ -32,17 +18,8 @@ import { runRotationScheduleTick } from './rotation-schedule-tick.js';
 import { runScheduledTaskTick } from './scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from './season-finalize-tick.js';
 import { createSubTickRunner } from './sub-ticks.js';
-import { startTickLoop } from './tick-loop.js';
-
-const log = pino({
-  level: process.env.LOG_LEVEL ?? 'info',
-  base: { service: 'worker-scheduler' },
-});
 
 const TICK_INTERVAL_MS = intervalMsFromEnv(process.env.SCHEDULER_INTERVAL_MS, 30_000);
-
-/** A tick running longer than this is logged; a scheduled restart waits up to two minutes. */
-const SLOW_TICK_REPORT_MS = 5 * 60_000;
 
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
@@ -51,156 +28,85 @@ const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
  * `worker-scheduler`: hosts the one-off rotation schedule, weekly
  * rotation profile, scheduled task, map vote and season finalize ticks. RCON changes are queued for worker-rcon; weekly profiles use
  * the host bridge to replace only the managed LayerRotation.cfg segment.
+ *
+ * The runner never starts a tick while the previous one still runs and waits for the tick in
+ * flight at shutdown, before the database, the bridge and Redis are closed: a restart task waits
+ * up to two minutes for `containerStop`, and a second tick would read the task as still due and
+ * dispatch it again (#999, #1000, #1015).
  */
-async function main() {
-  const sql = postgres(requiredEnv('DATABASE_URL', log), {
-    max: 4,
-    prepare: false,
-    connection: sessionTimeoutParameters(WORKER_SESSION_TIMEOUTS),
-  });
-  const db: DatabaseClient = drizzle(sql, { schema });
-  const redis = createWorkerRedis(requiredEnv('REDIS_URL', log), {
-    // Fails a command during a Redis blip instead of hanging a sub-tick. The scheduler
-    // issues no blocking reads.
-    commandTimeout: 5_000,
-    log,
-  });
+runWorker({
+  name: 'scheduler',
+  entrypoint: import.meta.url,
+  postgres: { drizzle: true },
+  setup: ({ log, db, redis, diag }) => {
+    /** When the last tick finished; shown as the heartbeat status. */
+    let lastTickAt: string | null = null;
+    const bridge = new BridgeClient({
+      socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
+      onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
+    });
+    const rotationScheduleDeps = createRotationScheduleDeps(db, redis);
+    const rotationProfileDeps = createRotationProfileDeps(db, bridge);
+    const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);
+    const mapVoteDeps = createMapVoteDeps(db, redis);
+    const seasonFinalizeDeps = createSeasonFinalizeDeps(db, redis);
+    const profileApplyHour = integerEnv(
+      'ROTATION_PROFILE_APPLY_HOUR',
+      DEFAULT_ROTATION_PROFILE_APPLY_HOUR,
+      { min: 0, max: 23 },
+    );
 
-  const diag: Diag = createDiag({ redis, log });
-  const bridge = new BridgeClient({
-    socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
-    onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
-  });
-  let lastTickAt: string | null = null;
-  // A tick that never settles stops the beats, so the key ages out and
-  // `worker.heartbeat_lost` fires instead of reporting a wedged loop healthy.
-  const tickProgress = createProgressGate({ staleAfterMs: tickStaleAfterMs(TICK_INTERVAL_MS) });
-  const stopHeartbeat = startHeartbeat({
-    redis,
-    name: 'scheduler',
-    shouldPublish: tickProgress.shouldPublish,
-    statusFn: () => (lastTickAt ? `running (last tick ${lastTickAt})` : 'starting'),
-    onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
-  });
-  const rotationScheduleDeps = createRotationScheduleDeps(db, redis);
-  const rotationProfileDeps = createRotationProfileDeps(db, bridge);
-  const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);
-  const mapVoteDeps = createMapVoteDeps(db, redis);
-  const seasonFinalizeDeps = createSeasonFinalizeDeps(db, redis);
-  const profileApplyHour = integerEnv(
-    'ROTATION_PROFILE_APPLY_HOUR',
-    DEFAULT_ROTATION_PROFILE_APPLY_HOUR,
-    { min: 0, max: 23 },
-  );
+    let lastRunPruneAt = 0;
 
-  let lastRunPruneAt = 0;
+    /** Drops `scheduled_task_runs` rows past their retention, at most hourly (#1016). */
+    async function pruneRunHistoryIfDue(): Promise<void> {
+      const nowMs = Date.now();
+      if (nowMs - lastRunPruneAt < RUN_PRUNE_INTERVAL_MS) return;
+      lastRunPruneAt = nowMs;
+      await pruneScheduledTaskRuns(db, new Date(nowMs - RUN_RETENTION_MS));
+    }
 
-  /** Drops `scheduled_task_runs` rows past their retention, at most hourly (#1016). */
-  async function pruneRunHistoryIfDue(): Promise<void> {
-    const nowMs = Date.now();
-    if (nowMs - lastRunPruneAt < RUN_PRUNE_INTERVAL_MS) return;
-    lastRunPruneAt = nowMs;
-    await pruneScheduledTaskRuns(db, new Date(nowMs - RUN_RETENTION_MS));
-  }
+    const runSubTicks = createSubTickRunner({
+      failed: (name, err) => log.error({ err: err.message, tick: name }, 'scheduler tick failed'),
+      skipped: (name) =>
+        log.warn({ tick: name }, 'scheduler tick skipped: its previous run is still going'),
+    });
 
-  const runSubTicks = createSubTickRunner({
-    failed: (name, err) => log.error({ err: err.message, tick: name }, 'scheduler tick failed'),
-    skipped: (name) =>
-      log.warn({ tick: name }, 'scheduler tick skipped: its previous run is still going'),
-  });
+    /**
+     * Runs every scheduler tick concurrently. A tick that throws or outruns its
+     * deadline is logged under its own name and does not hide the others' results
+     * or stall the heartbeat; see `createSubTickRunner`.
+     */
+    async function tick(): Promise<void> {
+      const ticks = {
+        rotationSchedule: () => runRotationScheduleTick({ ...rotationScheduleDeps, diag }),
+        rotationProfile: () =>
+          runRotationProfileTick({ ...rotationProfileDeps, applyHour: profileApplyHour, diag }),
+        scheduledTask: async () => {
+          const result = await runScheduledTaskTick({ ...scheduledTaskDeps, diag });
+          await pruneRunHistoryIfDue();
+          return result;
+        },
+        mapVote: () => runMapVoteTick({ ...mapVoteDeps, diag }),
+        seasonFinalize: () => runSeasonFinalizeTick({ ...seasonFinalizeDeps, diag }),
+      };
+      const results = await runSubTicks(ticks);
+      lastTickAt = new Date().toISOString();
+      log.info({ results }, 'scheduler tick');
+    }
 
-  /**
-   * Runs every scheduler tick concurrently. A tick that throws or outruns its
-   * deadline is logged under its own name and does not hide the others' results
-   * or stall the heartbeat; see `createSubTickRunner`.
-   */
-  async function tick(): Promise<void> {
-    const ticks = {
-      rotationSchedule: () => runRotationScheduleTick({ ...rotationScheduleDeps, diag }),
-      rotationProfile: () =>
-        runRotationProfileTick({ ...rotationProfileDeps, applyHour: profileApplyHour, diag }),
-      scheduledTask: async () => {
-        const result = await runScheduledTaskTick({ ...scheduledTaskDeps, diag });
-        await pruneRunHistoryIfDue();
-        return result;
-      },
-      mapVote: () => runMapVoteTick({ ...mapVoteDeps, diag }),
-      seasonFinalize: () => runSeasonFinalizeTick({ ...seasonFinalizeDeps, diag }),
+    return {
+      heartbeatStatus: () => (lastTickAt ? `running (last tick ${lastTickAt})` : 'starting'),
+      // Connect eagerly for the log line and early failure signal, but do NOT die if the bridge
+      // is not up: `BridgeClient` dials on demand (`packages/bridge-client/src/client.ts`), so
+      // every later call reconnects on its own. Only the rotation-profile and scheduled-task
+      // ticks need it; refusing to boot took the others down too.
+      beforeFirstTick: () =>
+        bridge
+          .connect()
+          .catch((err: Error) => log.warn({ err: err.message }, 'bridge not reachable at startup')),
+      ticks: [{ intervalMs: TICK_INTERVAL_MS, run: tick, failureMessage: 'scheduler tick failed' }],
+      cleanup: () => bridge.close(),
     };
-    const results = await runSubTicks(ticks);
-    lastTickAt = new Date().toISOString();
-    tickProgress.markProgress();
-    log.info({ results }, 'scheduler tick');
-  }
-
-  // startTickLoop (#1000, #1015) skips an interval fire while a tick is
-  // still running instead of starting a concurrent one, and lets shutdown
-  // wait for the in-flight tick before closing the DB/bridge/Redis
-  // connections out from under it.
-  let tickLoop: ReturnType<typeof startTickLoop> | null = null;
-  const shutdown = createGracefulShutdownController({
-    cleanup: async (sig) => {
-      log.info({ sig }, 'shutdown');
-      tickLoop?.stop();
-      await tickLoop?.waitForCurrentTick();
-      await diag.emit({
-        component: 'worker-scheduler',
-        kind: 'scheduler.stopped',
-        severity: 'info',
-        message: `worker-scheduler received ${sig}`,
-        payload: { sig },
-      });
-      stopHeartbeat();
-      await bridge.close();
-      await sql.end({ timeout: 5 });
-      await redis.quit().catch(() => undefined);
-    },
-    onError: (err) => log.error({ err: err.message }, 'shutdown failed'),
-  });
-
-  // Connect eagerly for the log line and early failure signal, but do NOT die if
-  // the bridge is not up: `BridgeClient` dials on demand (`packages/bridge-client
-  // /src/client.ts` — `if (!this.socket) await this.connect()`), so every later
-  // call reconnects on its own. Only the rotation-profile and scheduled-task
-  // ticks need it; rotation schedule, map votes and season finalize do not, and
-  // refusing to boot took those down too — the heartbeat above never got
-  // published, so the worker looked dead rather than degraded.
-  // `metrics-sampler` and `log-ingest` (the other bridge consumers) already boot
-  // this way.
-  await bridge
-    .connect()
-    .catch((err: Error) => log.warn({ err: err.message }, 'bridge not reachable at startup'));
-  await diag.emit({
-    component: 'worker-scheduler',
-    kind: 'scheduler.started',
-    severity: 'info',
-    message: 'worker-scheduler started',
-    payload: { pid: process.pid },
-  });
-  await tick();
-  await shutdown.markReady();
-  if (shutdown.isShutdownRequested()) return;
-  tickLoop = startTickLoop({
-    tick,
-    intervalMs: TICK_INTERVAL_MS,
-    onError: (err) => log.error({ err: err.message }, 'scheduler tick failed'),
-    overrunMs: SLOW_TICK_REPORT_MS,
-    onOverrun: (elapsedMs) => log.warn({ elapsedMs }, 'scheduler tick still running'),
-  });
-}
-
-function isMainEntrypoint(): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isMainEntrypoint()) {
-  main().catch((err) => {
-    log.fatal({ err: (err as Error).message }, 'fatal');
-    process.exit(1);
-  });
-}
+  },
+});

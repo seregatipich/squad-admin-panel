@@ -2,9 +2,9 @@
 
 ## Startup
 
-Requires `REDIS_URL` (fatal if missing); connects Redis, creates `BridgeClient`, starts the heartbeat, then `runSampler({ bridge, redis, log })`.
+`runWorker` requires `REDIS_URL` (fatal if missing), connects Redis (logs also go to the panel log stream), starts the heartbeat and emits `metrics_sampler.started`; `setup` creates `BridgeClient` and the sampling pass `createSampler({ bridge, redis, log })`. A bridge call that never answers does not keep the worker from becoming ready (`firstRunFailure: 'log'`) and, once it outlasts the pass timeout, stops the heartbeat. Shutdown closes the bridge and Redis and is forced to exit `0` after 3 s if it stalls.
 
-## Sample loop (every 15 s, first run immediately)
+## Sample pass (every 15 s, first run at startup)
 
 1. `bridge.hostMetrics()`, `packHostMetrics`, `XADD host:metrics MAXLEN ~ 5760 * v <json>`.
 2. On bridge failure: `log.warn('metrics sample failed: ...')` and retry on the next tick forever. `BridgeClient` reconnects by itself.

@@ -10,6 +10,7 @@ import Redis from 'ioredis';
 import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { issueSetupClaim } from '../src/lib/setup-claim.js';
 import steamRoutes from '../src/routes/auth-steam.js';
 import { createIsolatedSchema, makeFakeBridge, runMigrations } from './integration/harness.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
@@ -111,6 +112,9 @@ describe('GET /api/v1/auth/steam/callback', () => {
     schemaInfo = await createIsolatedSchema();
     await runMigrations(schemaInfo.url);
     h = await buildApp({ dbUrl: schemaInfo.url });
+    // Most cases are about the Steam exchange, not ownership: start from a panel
+    // whose first Owner is already claimed. The first-owner cases reopen the claim.
+    await h.db.update(panelMeta).set({ firstOwnerClaimed: true }).where(eq(panelMeta.id, 1));
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       return new Response('is_valid:true\n', { status: 200 });
     });
@@ -153,44 +157,99 @@ describe('GET /api/v1/auth/steam/callback', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('first-login owner happy path: creates session + sets cookie', async () => {
-    const NONCE = 'happy-nonce';
+  /** A signed-in callback URL for `steamId`, with its nonce already stored in Redis. */
+  async function firstLoginRequest(steamId: string, nonce: string, extraCookies = {}) {
     await h.redis.set(
-      `steam-nonce:${NONCE}`,
+      `steam-nonce:${nonce}`,
       JSON.stringify({ ts: Date.now(), ip: null }),
       'EX',
       300,
     );
-    const url = new URL(`https://panel.test/api/v1/auth/steam/callback?n=${NONCE}`);
-    url.searchParams.set('openid.ns', 'http://specs.openid.net/auth/2.0');
-    url.searchParams.set('openid.mode', 'id_res');
-    url.searchParams.set(
-      'openid.claimed_id',
-      'https://steamcommunity.com/openid/id/76561198000000099',
-    );
-    url.searchParams.set(
-      'openid.identity',
-      'https://steamcommunity.com/openid/id/76561198000000099',
-    );
-    url.searchParams.set(
-      'openid.return_to',
-      `https://panel.test/api/v1/auth/steam/callback?n=${NONCE}`,
-    );
-    url.searchParams.set('openid.response_nonce', '2026-04-25T12:00:00Zhappy');
-    url.searchParams.set('openid.assoc_handle', 'x');
-    url.searchParams.set('openid.signed', 'signed,op_endpoint');
-    url.searchParams.set('openid.sig', 'sig');
-    const res = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/auth/steam/callback?${url.searchParams.toString()}`,
-      cookies: { '__Host-steam-nonce': NONCE },
+    const params = new URLSearchParams({
+      n: nonce,
+      'openid.ns': 'http://specs.openid.net/auth/2.0',
+      'openid.mode': 'id_res',
+      'openid.claimed_id': `https://steamcommunity.com/openid/id/${steamId}`,
+      'openid.identity': `https://steamcommunity.com/openid/id/${steamId}`,
+      'openid.return_to': `https://panel.test/api/v1/auth/steam/callback?n=${nonce}`,
+      'openid.response_nonce': `2026-04-25T12:00:00Z${nonce}`,
+      'openid.assoc_handle': 'x',
+      'openid.signed': 'signed,op_endpoint',
+      'openid.sig': 'sig',
     });
+    return h.app.inject({
+      method: 'GET',
+      url: `/api/v1/auth/steam/callback?${params.toString()}`,
+      cookies: { '__Host-steam-nonce': nonce, ...extraCookies },
+    });
+  }
+
+  async function reopenFirstOwnerClaim() {
+    await h.db.update(panelMeta).set({ firstOwnerClaimed: false }).where(eq(panelMeta.id, 1));
+  }
+
+  it('first login that spent a setup claim becomes Owner: creates a panel session + sets cookie', async () => {
+    await reopenFirstOwnerClaim();
+    const claim = await issueSetupClaim(h.redis);
+
+    const res = await firstLoginRequest('76561198000000099', 'happy-nonce', {
+      '__Host-setup-claim': claim,
+    });
+
     expect(res.statusCode).toBe(302);
-    const location = res.headers.location as string;
-    expect(location).toBe('/');
+    expect(res.headers.location).toBe('/');
     const cookieHeader = (res.headers['set-cookie'] ?? '') as string | string[];
     const flat = Array.isArray(cookieHeader) ? cookieHeader.join('\n') : cookieHeader;
     expect(flat).toMatch(/__Host-sid=s_/);
+    expect(flat).toMatch(/__Host-setup-claim=;/);
+    expect(await h.redis.get(`setup-claim:${claim}`)).toBeNull();
+    const [row] = await h.db
+      .select({ roleName: roles.name })
+      .from(players)
+      .innerJoin(roles, eq(roles.id, players.roleId))
+      .where(eq(players.steamId64, 76561198000000099n));
+    expect(row?.roleName).toBe('Owner');
+  });
+
+  // regression: the first Steam login used to become Owner with no secret at all
+  it.each([
+    ['no setup claim cookie', {}],
+    ['a forged setup claim cookie', { '__Host-setup-claim': 'never-issued' }],
+  ])('first login with %s is sent back to /setup and is not made Owner', async (_name, cookies) => {
+    await reopenFirstOwnerClaim();
+
+    const res = await firstLoginRequest('76561198000000097', 'no-claim-nonce', cookies);
+
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/setup?error=setup_token_required');
+    const cookieHeader = (res.headers['set-cookie'] ?? '') as string | string[];
+    const flat = Array.isArray(cookieHeader) ? cookieHeader.join('\n') : cookieHeader;
+    expect(flat).not.toMatch(/__Host-sid=/);
+    expect(await h.db.select().from(sessions).limit(1)).toHaveLength(0);
+    const [player] = await h.db
+      .select({ roleId: players.roleId })
+      .from(players)
+      .where(eq(players.steamId64, 76561198000000097n));
+    expect(player?.roleId).toBeNull();
+    const [meta] = await h.db.select().from(panelMeta).where(eq(panelMeta.id, 1));
+    expect(meta?.firstOwnerClaimed).toBe(false);
+  });
+
+  it('spends the setup claim even when an Owner already exists, so it cannot be replayed', async () => {
+    const claim = await issueSetupClaim(h.redis);
+
+    const res = await firstLoginRequest('76561198000000096', 'spent-nonce', {
+      '__Host-setup-claim': claim,
+    });
+
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/me');
+    expect(await h.redis.get(`setup-claim:${claim}`)).toBeNull();
+    const [player] = await h.db
+      .select({ roleId: players.roleId })
+      .from(players)
+      .where(eq(players.steamId64, 76561198000000096n));
+    expect(player?.roleId).toBeNull();
   });
 
   it('a hung Steam profile lookup does not block login past its short deadline', async () => {

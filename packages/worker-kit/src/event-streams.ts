@@ -51,6 +51,31 @@ export async function ensureConsumerGroup(
 }
 
 /**
+ * Finds every key matching `pattern` with `SCAN`, keeping those `accept` takes. Discovery is by
+ * key scan, not a database query, so a stream that appears after the consumer started is picked
+ * up on the next refresh.
+ *
+ * @param redis - The connection to scan with.
+ * @param pattern - A `MATCH` glob such as `events:server:*`.
+ * @param accept - Filter for keys the glob over-matches.
+ * @returns The accepted keys.
+ */
+export async function scanStreams(
+  redis: Redis,
+  pattern: string,
+  accept: (key: string) => boolean = () => true,
+): Promise<string[]> {
+  const found: string[] = [];
+  let cursor = '0';
+  do {
+    const [next, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+    for (const key of keys) if (accept(key)) found.push(key);
+    cursor = next;
+  } while (cursor !== '0');
+  return found;
+}
+
+/**
  * Discovers every event stream a consumer might care about: the shared `events:global` stream plus
  * every per-server `events:server:<id>` stream currently present in Redis (via `SCAN`, not a DB
  * query, so a consumer needs no database for it). Consumers call it every few seconds, so a newly
@@ -58,14 +83,8 @@ export async function ensureConsumerGroup(
  * (see {@link LIVE_SERVER_STREAM}).
  */
 export async function discoverEventStreams(redis: Redis): Promise<string[]> {
-  const streams = new Set<string>([STREAM_NAME.eventsGlobal()]);
-  let cursor = '0';
-  do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', 'events:server:*', 'COUNT', 100);
-    for (const key of keys) {
-      if (LIVE_SERVER_STREAM.test(key)) streams.add(key);
-    }
-    cursor = next;
-  } while (cursor !== '0');
-  return [...streams];
+  const serverStreams = await scanStreams(redis, 'events:server:*', (key) =>
+    LIVE_SERVER_STREAM.test(key),
+  );
+  return [...new Set([STREAM_NAME.eventsGlobal(), ...serverStreams])];
 }

@@ -6,6 +6,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -98,7 +99,10 @@ describeIfDb('Admins.cfg injection guards on the API (issue #11)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${assignableRoleId}`,
         headers: jsonHeaders(),
-        payload: { name: `Z\r\nAdmin=${INJECTED_EOS}:Z` },
+        payload: {
+          expected_etag: await currentRoleEtag(h, assignableRoleId),
+          name: `Z\r\nAdmin=${INJECTED_EOS}:Z`,
+        },
       });
       expect(res.statusCode).toBe(400);
       const [row] = await h.db

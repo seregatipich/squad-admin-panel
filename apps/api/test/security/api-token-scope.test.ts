@@ -74,6 +74,8 @@ async function ownerToken(scopes: string[]): Promise<string> {
 async function seedRole(opts: {
   panelAccess: boolean;
   canManageIssues?: boolean;
+  /** Grants `api_token:create`, which minting the player's own token needs. */
+  canManageInfrastructure?: boolean;
   squad?: string[];
 }): Promise<string> {
   const id = randomUUID();
@@ -82,6 +84,7 @@ async function seedRole(opts: {
     name: `ApiTokenScope-${id}`,
     panelAccess: opts.panelAccess,
     canManageIssues: opts.canManageIssues ?? false,
+    canManageInfrastructure: opts.canManageInfrastructure ?? false,
   });
   if (opts.squad?.length) {
     await h.db
@@ -219,6 +222,7 @@ beforeAll(async () => {
   const demotedPanelRoleId = await seedRole({
     panelAccess: true,
     canManageIssues: true,
+    canManageInfrastructure: true,
     squad: ['ban'],
   });
   demotedNoPanelRoleId = await seedRole({ panelAccess: false, squad: ['ban'] });

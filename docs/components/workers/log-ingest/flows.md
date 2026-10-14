@@ -2,13 +2,13 @@
 
 ## Startup
 
-Requires `DATABASE_URL` and `REDIS_URL` (fatal exit otherwise). Create the `BridgeClient`, run the raw-log retention sweep once and then hourly, run `reconcile()` immediately and every 15 s, start the heartbeat.
+`runWorker` requires `DATABASE_URL` and `REDIS_URL` (fatal exit otherwise) and starts the heartbeat. `setup` creates the `BridgeClient`, runs the raw-log retention sweep once and then hourly, and declares the reconcile tick (run immediately and every 15 s) and the two stream-consumer loops. The heartbeat stops when the reconcile pass or either consumer completes no iteration for its stale-after window; a quiet tail is not a stall.
 
 ## Reconcile loop (every 15 s)
 
 1. Query `servers JOIN server_settings`; `wanted` = rows with `status IN ('running','starting')` as `{ serverId, beaconPort }`.
 2. `TailManager.reconcile(wanted)` starts a tail (constructs `LogIngestor`, calls `tailContainerLogs`, stores the abort closure) for each new id and aborts tails no longer wanted. A non-empty delta emits `tails.changed`; unchanged ticks emit nothing.
-3. A tick that finds the previous reconcile still running is skipped (`singleFlight`). A DB failure logs an error and skips the cycle.
+3. A tick that finds the previous reconcile still running is skipped by the runner. A DB failure logs an error and skips the cycle.
 
 ## Log tail (per server)
 
