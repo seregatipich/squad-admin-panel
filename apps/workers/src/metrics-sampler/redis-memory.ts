@@ -1,7 +1,8 @@
 import type { Diag } from '@squad/diag';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
-import { COMPONENT } from './lifecycle.js';
+
+const COMPONENT = 'worker-metrics-sampler';
 
 /** Fraction of `maxmemory` at which the watch starts warning. */
 const REDIS_MEMORY_WARN_RATIO = 0.8;

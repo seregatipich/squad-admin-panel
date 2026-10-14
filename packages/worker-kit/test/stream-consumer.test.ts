@@ -410,6 +410,19 @@ describe('runStreamConsumer consumer groups', () => {
     );
   });
 
+  it('returns without a log or a pause when the read fails because shutdown closed the connection', async () => {
+    const redis = fakeRedis({ reads: [new Error('Connection is closed.')] });
+    let stopped = false;
+    redis.xreadgroup.mockImplementationOnce(async () => {
+      stopped = true;
+      throw new Error('Connection is closed.');
+    });
+
+    await run(redis, { shouldStop: () => stopped });
+
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
   it('keeps its groups after a read error that is not NOGROUP', async () => {
     const redis = fakeRedis({ reads: [new Error('connection reset'), null] });
     vi.useFakeTimers();

@@ -9,19 +9,12 @@ import {
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
-export interface RunSamplerOpts {
+export interface SamplerOpts {
   bridge: Pick<BridgeClient, 'hostMetrics' | 'containerStatsBatch'>;
   redis: Pick<Redis, 'xadd' | 'expire' | 'scan' | 'mget'>;
   log: Logger;
-  intervalMs?: number;
-  /** Runs every {@link REDIS_MEMORY_CHECK_EVERY_TICKS} ticks (about a minute at the default interval). */
+  /** Runs every {@link REDIS_MEMORY_CHECK_EVERY_TICKS} passes (about a minute at the default interval). */
   checkRedisMemory?: () => Promise<void>;
-  /**
-   * Called each time a sampling pass finishes, whatever its outcome. A pass
-   * that never finishes (a bridge call that never answers) leaves it
-   * uncalled, which is how the worker's heartbeat notices a wedged sampler.
-   */
-  onTickSettled?: () => void;
 }
 
 const REDIS_MEMORY_CHECK_EVERY_TICKS = 4;
@@ -143,30 +136,22 @@ export async function collectContainerMetrics(
   }
 }
 
-export function runSampler(opts: RunSamplerOpts): () => void {
+/**
+ * Builds the sampling pass the worker runs on its interval. The runner never overlaps passes
+ * (with a slow bridge a pass can outlast the interval, and stacking passes would multiply
+ * concurrent RPCs to the privileged bridge and duplicate stream writes) and counts a finished
+ * pass, whatever its outcome, as heartbeat progress; a pass that never finishes (a bridge call
+ * that never answers) is how the heartbeat notices a wedged sampler.
+ *
+ * @returns One pass: host metrics on every call, the Redis memory check on the first call and
+ *   every fourth one after, container metrics on every second call. A failing step is logged and
+ *   never rejects.
+ */
+export function createSampler(opts: SamplerOpts): () => Promise<void> {
   const { bridge, redis, log } = opts;
-  const intervalMs = opts.intervalMs ?? 15_000;
-  let stopped = false;
   let tickCount = 0;
-  let tickInFlight = false;
 
-  /**
-   * One sampling pass. Ticks never overlap: with a slow bridge a pass can
-   * outlast the interval, and stacking passes would multiply concurrent RPCs to
-   * the privileged bridge and duplicate stream writes.
-   */
-  async function tick(): Promise<void> {
-    if (stopped || tickInFlight) return;
-    tickInFlight = true;
-    try {
-      await sampleOnce();
-    } finally {
-      tickInFlight = false;
-      opts.onTickSettled?.();
-    }
-  }
-
-  async function sampleOnce(): Promise<void> {
+  return async () => {
     tickCount++;
     try {
       const m = await bridge.hostMetrics();
@@ -207,15 +192,5 @@ export function runSampler(opts: RunSamplerOpts): () => void {
         log.warn({ err: message }, 'container metrics collection failed');
       }
     }
-  }
-
-  const timer = setInterval(() => {
-    void tick();
-  }, intervalMs);
-  void tick();
-
-  return () => {
-    stopped = true;
-    clearInterval(timer);
   };
 }
